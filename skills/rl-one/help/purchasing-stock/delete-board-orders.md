@@ -30,7 +30,7 @@ Purchasing → **Delete board orders**. Needs `purchasing.view` to look; deletin
 - Only lines still open with nothing received, whose job and sales order are finished,
   cancelled or gone, are listed. A line with goods received must be completed instead.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Delete Board Orders (`PCKs003`), which deleted by customer ledger and code range. RL
 One has one ledger, so the range is by customer code only.

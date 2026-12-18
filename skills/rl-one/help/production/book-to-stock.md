@@ -48,7 +48,7 @@ Under **Stock received** on the job:
   job when they are made.
 - Stock goes in at the job's cost, adjusted for the board actually issued.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the BTS (book to stock) pseudo-operation. Booking the last step no longer books stock
 by itself, and booking stock twice now asks for a reason.

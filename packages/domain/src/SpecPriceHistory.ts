@@ -7,7 +7,7 @@ const PriceCurrency = Schema.Literals(["CAD", "USD"]);
 
 /**
  * One price an item was quoted at, on a date and at a quantity, from `spec_price_history`:
- * what an old quote letter's dated price columns say (docs/orderline-departures.md,
+ * what an old quote letter's dated price columns say (docs/departures.md,
  * "Quoted price history per item"). The quote-letter importer writes them.
  */
 export class SpecPriceHistoryRow extends Schema.Class<SpecPriceHistoryRow>("SpecPriceHistoryRow")({

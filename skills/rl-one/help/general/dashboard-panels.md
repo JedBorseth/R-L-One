@@ -54,7 +54,7 @@ beside it. It counts **orders**, not lines, each once.
 - An order with lines at different stages counts where its **furthest-behind** line is. One that
   has shipped anything counts as Part shipped, whatever its other lines are waiting for.
 - A kit has started once any of its component jobs has.
-- Jobs brought over from OrderlineBOX count as having their board.
+- Jobs brought over from the old system count as having their board.
 - Click a stage for the list it is worked from: Board to order, the open or running jobs on
   Production, or Despatch. Those list jobs and lines, so their counts differ from the orders here.
   Part shipped has no list of its own.
@@ -151,9 +151,9 @@ Production, Purchasing and Read-only never get them.
 - Money (sales, order book value, intake) shows only to staff who can see selling prices; others
   see counts, such as "Open orders" in place of "Open order book".
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had no home screen of figures. Supplier on-time takes the place of P/O Supplier
+The old system had no home screen of figures. Supplier on-time takes the place of P/O Supplier
 Performance (`PCKp018`), a printed report. The morning numbers follow rl-erp's home screen.
 
 ## Related

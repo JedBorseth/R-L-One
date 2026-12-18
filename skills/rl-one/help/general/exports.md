@@ -7,7 +7,7 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 
 # Exports
 
-Four ready-made CSV files that open in Excel, from OrderlineBOX's Special Routines exports. Every
+Four ready-made CSV files that open in Excel, from the old system's Special Routines exports. Every
 list also has its own **Export CSV** button ([Export a list to CSV](export-a-list-to-csv.md)).
 
 ## Where
@@ -40,7 +40,7 @@ Reports → **Exports**. Each export shows only if you can open the list it come
   [Purchasing and stock](../purchasing-stock/README.md), production reports under
   [Production](../production/README.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Export Specifications (`PCKs011`), Export Customer Contacts (`SOPs016`), Export
 Supplier Contacts (`PCKs023`) and Export Marketing Campaign Data (`PCKs027`). Nothing is marked

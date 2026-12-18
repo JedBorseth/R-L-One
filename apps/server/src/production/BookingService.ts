@@ -146,7 +146,7 @@ const FUTURE_SLACK_MS = 5 * 60_000;
  * corrections and returns are new rows.
  *
  * Issues and receipts are their own records, not operations on the route
- * (docs/orderline-departures.md, "Routing holds machine steps only").
+ * (docs/departures.md, "Routing holds machine steps only").
  */
 export class BookingService extends Context.Service<
   BookingService,
@@ -844,11 +844,11 @@ export class BookingService extends Context.Service<
             return yield* jobState(job.woNo, "job is cancelled");
           }
           if (job.isKit) {
-            // Kits reach stock with their components issued (docs/orderline-departures.md, "Kits").
+            // Kits reach stock with their components issued (docs/departures.md, "Kits").
             return yield* jobState(job.woNo, "a kit job's kits go to stock with assembleKits");
           }
           if (job.isSample) {
-            // Never saleable stock (docs/orderline-departures.md, "Samples are made on a job of
+            // Never saleable stock (docs/departures.md, "Samples are made on a job of
             // their own"): completing the job is all there is to do.
             return yield* jobState(
               job.woNo,

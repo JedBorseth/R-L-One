@@ -52,7 +52,7 @@ Columns: Post code, Covers, Zone, Own price, Colour. **New post code**:
 - How RL Packaging charges freight is still the owner's decision; until then leave it at No
   automatic freight.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Default Delivery Costs (`PCKm019`) and Delivery Post Codes (`PCKm020`). Post codes map
 to zones rather than delivery codes.

@@ -746,7 +746,7 @@ export class DespatchService extends Context.Service<
        * charges of the orders billed. "Make only" lines
        * (`works_only`) are made without invoicing: they ship with no invoice line, and a
        * despatch with nothing to bill raises no invoice. What a manual invoice billed ahead is
-       * left off: a line billed ahead in full has no invoice line, though its pallets are billed (docs/orderline-departures.md,
+       * left off: a line billed ahead in full has no invoice line, though its pallets are billed (docs/departures.md,
        * "Manual invoices from an open order").
        */
       const raiseInvoice = Effect.fn("DespatchService.raiseInvoice")(function* (input: {
@@ -1027,7 +1027,7 @@ export class DespatchService extends Context.Service<
               const deliveryAddressId = input.deliveryAddressId ?? lineAddress;
 
               // Tax follows where the goods go: the delivery address's code, else the
-              // customer's (docs/orderline-departures.md, "Addresses and tax").
+              // customer's (docs/departures.md, "Addresses and tax").
               let taxCode = customer.taxCode;
               let addressName = "";
               if (deliveryAddressId !== null) {

@@ -229,9 +229,9 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               {spec.customerName}
             </Link>
             <Code className="text-muted-foreground">{spec.customerCode}</Code>
-            {spec.orderlineSpecNo !== null && (
+            {spec.legacySpecNo !== null && (
               <span className="text-muted-foreground">
-                OrderlineBOX <Code>{spec.orderlineSpecNo}</Code>
+                Old no. <Code>{spec.legacySpecNo}</Code>
               </span>
             )}
             <SpecSourceQuote specNo={spec.specNo} />

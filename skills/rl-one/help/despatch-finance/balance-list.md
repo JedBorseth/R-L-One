@@ -31,7 +31,7 @@ line, Customer PO, Customer ref, Item, **Required**, **Despatch** and **Balance*
 - "Pick a customer" shows until a customer is chosen; "Nothing outstanding" when there is
   nothing due by that date.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Balance List (`PCKt031`).
 

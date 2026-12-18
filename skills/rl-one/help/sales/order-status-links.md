@@ -60,10 +60,10 @@ their requests with our answer.
 - A cancelled order can't get a new link; an existing one says the order was cancelled.
 - RL One sends no email: you send the link yourself.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had a customer portal with logons (`PCKm029`), switched off at RL Packaging. RL One
-uses links instead ([departures](../../../../docs/orderline-departures.md), "Customers get status
+The old system had a customer portal with logons (`PCKm029`), switched off at RL Packaging. RL One
+uses links instead ([departures](../../../../docs/departures.md), "Customers get status
 links, not portal logons").
 
 ## Related

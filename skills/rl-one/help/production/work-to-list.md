@@ -38,7 +38,7 @@ Press **Print**.
 - The tablet at each machine shows the same list, live: see [Start a job on the
   tablet](floor-start-a-job.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces WorkTo on the Works Order Plan, and the work-to list of Shopfloor Data Collection
 (`PCKt037`).

@@ -51,10 +51,10 @@ number it from the grade and size (`ECT 32 C-48x96`). See
 - **Board to order for jobs** jumps to [Board to order](board-to-order.md).
 - The dashboard's "Stock board below min" counts sizes due a re-order.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Maintain Stock Board (`PCKm007`, "Stock Board Prices") and Board Stock Orders
-(`PCKt005`). OrderlineBOX stored minimums but proposed nothing; RL One proposes the re-order.
+(`PCKt005`). The old system stored minimums but proposed nothing; RL One proposes the re-order.
 
 ## Related
 

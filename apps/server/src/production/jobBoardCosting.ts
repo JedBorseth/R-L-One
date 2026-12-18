@@ -4,7 +4,7 @@ import { BOARD_KINDS } from "./rows.ts";
 /**
  * What job `w`'s board costs it, for job `w` joined to its spec version `v` (null for a job with
  * no spec) and its order line `l` (null for a stock or component job): the rule in
- * docs/orderline-departures.md ("Board issued costs the job").
+ * docs/departures.md ("Board issued costs the job").
  *
  * The order line's cost price (a component or stock job's own unit cost) takes the job's board
  * at a planned cost a sheet. Finished stock booked from the job goes in at that cost price

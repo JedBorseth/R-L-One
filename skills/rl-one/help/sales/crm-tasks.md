@@ -59,7 +59,7 @@ Clicking an item opens it.
 - The Sales Dashboard's **My follow-ups due** opens your open tasks that are due; its **Quote
   follow-ups** panel lists the quote ones, each opening its quote.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces My CRM (`PCKe008d`): its task table and its list of your unapproved specs.
 

@@ -31,9 +31,9 @@ see costs).
   rate, plus the fixed overhead rate.
 - Reasons are kept in Setup → Code tables → Downtime reasons.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New. OrderlineBOX kept down hours on bookings with no report of them.
+New. The old system kept down hours on bookings with no report of them.
 
 ## Related
 

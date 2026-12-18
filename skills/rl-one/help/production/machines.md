@@ -49,7 +49,7 @@ Hourly rates show only to staff with `costs.view`.
 - **Recost** on a row (for staff who can) recosts the items that use the machine.
 - Use **Capability** and **Include inactive** to filter the list.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Maintain Machines (`WIPm002`) and its alternates (`WIPm002a`).
 

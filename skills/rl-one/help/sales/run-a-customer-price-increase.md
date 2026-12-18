@@ -62,10 +62,10 @@ version).
   removed or the box ticked before you save.
 - RL One doesn't email the letters: print them or copy them into your own email.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Selling Prices - Global Change (`PCKm004`), with its limits by style, corrugated or not,
-spec status, stock and date. OrderlineBOX changed prices at once and for good.
+spec status, stock and date. The old system changed prices at once and for good.
 
 ## Related
 

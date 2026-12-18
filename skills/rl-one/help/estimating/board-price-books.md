@@ -58,9 +58,9 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
 - The supplier prices on [Board grades](board-grades.md) are a different list, used for board
   purchase orders.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX held one price record per supplier and material with ten square-foot breaks, edited
+The old system held one price record per supplier and material with ten square-foot breaks, edited
 in Adjust Material Prices (`PCKm011`) with no history. RL One keeps the supplier's list as
 printed, versioned.
 

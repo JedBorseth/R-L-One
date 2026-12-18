@@ -17,7 +17,7 @@ import { ProductionHandlers } from "../src/production/handlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 /**
- * Which step of a job is the current one and which wait (docs/orderline-departures.md, "Current
+ * Which step of a job is the current one and which wait (docs/departures.md, "Current
  * and later steps"): one rule, read by the job, the planning board, the machine's list of jobs
  * and the tablet.
  */

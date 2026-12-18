@@ -40,7 +40,7 @@ Sales → **Items by size**. Needs `estimating.view`.
 - "No items within the tolerance": widen the tolerance or drop the customer code.
 - The search link keeps the sizes, so you can bookmark or share it.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Search Specifications By Size (`PCKe027`).
 

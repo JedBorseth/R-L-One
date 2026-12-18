@@ -579,7 +579,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       // The spec, its prices and route (the ISM pseudo-machine is dropped).
       const specs = yield* RpcTest.makeClient(SpecRpcs);
       const spec = yield* specs.getSpec({ specNo: ids.itemNo });
-      expect(spec.orderlineSpecNo).toBe(ids.specNo);
+      expect(spec.legacySpecNo).toBe(ids.specNo);
       expect(spec.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
         [500, 2],
         [1000, 1.5],

@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 /**
  * The `ai_*` columns `specs` and `quotes` share: where an AI-converted record came from and
- * whether someone has checked it (docs/orderline-departures.md, "AI-converted items and
+ * whether someone has checked it (docs/departures.md, "AI-converted items and
  * quotes").
  */
 

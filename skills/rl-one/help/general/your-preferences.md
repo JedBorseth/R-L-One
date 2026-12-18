@@ -40,9 +40,9 @@ Ask an admin to change them.
 - A default that has since been retired from its code table is ignored.
 - Your roles aren't a preference: see [Roles and permissions](roles-and-permissions.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-These are OrderlineBOX's user settings (`UTLm001`): default stock location, max search
+These are the old system's user settings (`UTLm001`): default stock location, max search
 results, "view prints immediately" and restricted access hours. Sales coordinator, language,
 default printer and multi-company access aren't in RL One.
 

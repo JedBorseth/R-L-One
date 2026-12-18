@@ -51,9 +51,9 @@ The filters are kept in the page address, so a view can be bookmarked or shared.
 - For printable outstanding-orders reports with totals by customer, use Reports →
   **Outstanding orders** or **Outstanding by customer**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Covers OrderlineBOX's outstanding orders, orders by date and outstanding orders by customer
+Covers the old system's outstanding orders, orders by date and outstanding orders by customer
 enquiries.
 
 ## Related

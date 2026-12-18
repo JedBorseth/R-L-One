@@ -30,7 +30,7 @@ Purchasing → **Print board orders**. Needs `purchasing.view`; **Mark N printed
 - Locked POs can't be edited until unlocked; see [Change or cancel a PO](change-or-cancel-a-po.md).
 - Emailing stays outside RL One: save as PDF and attach it.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Board Orders Batch (`PCKp005`) and Select (`PCKp045`).
 

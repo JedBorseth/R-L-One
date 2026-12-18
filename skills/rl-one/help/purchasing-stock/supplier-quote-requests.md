@@ -40,7 +40,7 @@ replied, cancelled), **Supplier**, **Item**, **Quantities**, **Reply by**, **Sen
 - **Cancel request** keeps it, marked cancelled: tell the supplier if it has gone to them.
 - **Mark as sent again** records a resend.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Supplier Requests (`PCKp023`) and Outstanding Supplier Quotes (`PCKp026`).
 

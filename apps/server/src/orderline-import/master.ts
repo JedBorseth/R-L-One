@@ -544,7 +544,7 @@ export const findStyle = (
     }
     const [r] = yield* run.sql`
       INSERT INTO styles (style_no, flute_code, description)
-      VALUES (${s}, ${f}, 'From an OrderlineBOX spec')
+      VALUES (${s}, ${f}, 'From an old-system spec')
       ON CONFLICT (style_no, flute_code) DO UPDATE SET style_no = EXCLUDED.style_no
       RETURNING id
     `.pipe(Effect.flatMap(decodeIds));
@@ -684,7 +684,7 @@ export const ensureSupplier = (run: Run, value: string | null | undefined) =>
     yield* run.sql`
       INSERT INTO suppliers (code, name, inactive, notes, created_by)
       VALUES (${code}, ${code}, true,
-              'Placeholder: OrderlineBOX records name this supplier but it was not in the import.',
+              'Placeholder: the old system''s records name this supplier but it was not in the import.',
               ${IMPORT_USER.id})
       ON CONFLICT (code) DO NOTHING
     `;

@@ -48,7 +48,7 @@ Press **Menu** (top right) for:
 - Hand work machines have no tablet: the office books the crew.
 - The office can link your account to your name too (Setup → Code tables → Operators).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the run screen of Shopfloor Data Collection (`PCKt037a`), which ran on a PC.
 

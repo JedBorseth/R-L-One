@@ -61,11 +61,11 @@ On a new request: **Create quote** or **Create order**, and **Decline**. See
 - The customer sees each request's status and your reply on their page. RL One sends them no
   email.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Customer Quote Requests (`PCKt022`) and Customer Order Requests (`PCKt023`) from the
-OrderlineBOX portal, which RL Packaging had switched off
-([departures](../../../../docs/orderline-departures.md), "Customers get status links, not portal
+old-system portal, which RL Packaging had switched off
+([departures](../../../../docs/departures.md), "Customers get status links, not portal
 logons").
 
 ## Related

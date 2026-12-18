@@ -39,7 +39,7 @@ Loaded, Booked, **Bookable** and **Labels**.
 - To book, open the job, or use **Batch bookings** (top right).
 - To fix a booking, edit it on the job: [Correct a booking](correct-a-booking.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Bookings By Machine / Jobs By Machine (`PCKt036`).
 

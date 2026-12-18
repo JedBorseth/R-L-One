@@ -88,7 +88,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
 /**
  * The fixed roles an admin can give. A user can hold several; their permissions add up.
  * OrderlineBOX ticks 12 security groups per user and per program instead
- * (docs/orderline-departures.md, "Fixed roles, not security groups").
+ * (docs/departures.md, "Fixed roles, not security groups").
  */
 export const ROLES = [
   "admin",

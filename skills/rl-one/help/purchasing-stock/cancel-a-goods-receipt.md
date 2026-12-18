@@ -36,9 +36,9 @@ The GRN's page, or the **Goods received** panel on the PO's page → **Cancel re
 - It is on a supplier invoice: clear it from the invoice first
   ([Match a supplier invoice](match-a-supplier-invoice.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX deleted the receipt ("CANCEL Receipt" on `PCKt006`); RL One keeps it, marked
+The old system deleted the receipt ("CANCEL Receipt" on `PCKt006`); RL One keeps it, marked
 cancelled.
 
 ## Related

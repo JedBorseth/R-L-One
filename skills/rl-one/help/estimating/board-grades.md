@@ -62,7 +62,7 @@ To add or change one, **Add supplier price** or click a row:
   each replacement of a price's bands is kept with who, when and why.
 - An item's board is "A mill" (a grade and supplier from here) or "Stock sheets" (a stock board part).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Material Prices (`PCKm001`) and Adjust Material Prices (`PCKm011`), which kept no history.
 

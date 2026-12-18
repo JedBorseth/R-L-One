@@ -57,9 +57,9 @@ and status (To deliver, Part despatched, Despatched).
 - Reports → **Customer stock status** shows stock held for customers
   ([Stock reports](../purchasing-stock/stock-reports.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's delivery slots on a line (`PCKt001es`) were switched off at RL Packaging. RL One's
+The old system's delivery slots on a line (`PCKt001es`) were switched off at RL Packaging. RL One's
 call-offs work the same way: one job for the whole quantity.
 
 ## Related

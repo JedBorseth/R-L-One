@@ -11,7 +11,7 @@ export const text = (value: string | number | null | undefined): string =>
 /**
  * OrderlineBOX's numeric tax codes that accounting replaced with its letter codes: 1 charged
  * GST 5%, 4 nothing (customers in the US) and 5 nothing (GST exempt). Code 3's rate is not
- * known, so it comes across as it is (docs/orderline-departures.md).
+ * known, so it comes across as it is (docs/departures.md).
  */
 const ACCOUNT_TAX_CODES: Readonly<Record<string, string>> = { "1": "G", "4": "Z", "5": "GE" };
 

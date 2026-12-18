@@ -35,7 +35,7 @@ after another; if that ends after the due date, the board shows "After due" or "
 A step added to a planned job goes on its suggested day too.
 
 Some steps still arrive with no date: older jobs, a route built step by step on a job that had
-none, jobs from the OrderlineBOX import, and steps someone unscheduled. They wait in the
+none, jobs from the old-system import, and steps someone unscheduled. They wait in the
 drawer, where the card shows "Suggested 12 Dec". Press **Plan** on a card for that job, or
 **Plan all suggested** for every one shown.
 
@@ -52,9 +52,9 @@ Changing a job's due date never moves days that are already planned.
 - Suggested days don't look at other jobs on the machine: check the hours bar.
 - Re-planning a whole job from a start day is on the job: **Re-plan dates**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX planned every step on the due date when the job was made, and Update saved the
+The old system planned every step on the due date when the job was made, and Update saved the
 whole factory at once. RL One leaves jobs unplanned, suggests days, and saves each drop.
 
 ## Related

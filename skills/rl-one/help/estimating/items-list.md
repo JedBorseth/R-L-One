@@ -37,7 +37,7 @@ The Description column shows **Customer ref** under the description: what the cu
 the item (BOX32).
 
 Search with **Search items, customers, customer refs…**: item number, customer, customer ref
-(what the customer calls it), the old OrderlineBOX number. Filter by status from the Status column.
+(what the customer calls it), the old old-system number. Filter by status from the Status column.
 
 Click a row for a **quick look** on the right: size, facts, price breaks (quantity breaks
 without `prices.view`), route and versions, with **Open full item**. On an archived item the
@@ -56,9 +56,9 @@ quick look offers **Restore**.
 - Shop floor staff see items but no prices.
 - To find a box by its size rather than its name, use [Items by size](find-an-item-by-size.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces Specifications (`PCKt001`) and Archived Specifications. Items brought from OrderlineBOX
+Replaces Specifications (`PCKt001`) and Archived Specifications. Items brought from the old system
 keep the number staff gave them; the old spec number is searchable and shows on the item.
 
 ## Related

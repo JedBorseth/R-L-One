@@ -38,7 +38,7 @@ Insufficient), **Sort by** (Due date, Customer, Zone, Trip), **Rep** (one rep's 
 - A post code with a colour in [Freight setup](freight-setup.md) tints its rows.
 - It shows the first lines only when the range is big: narrow the dates to see the rest.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Delivery Schedule (`PCKe014`).
 

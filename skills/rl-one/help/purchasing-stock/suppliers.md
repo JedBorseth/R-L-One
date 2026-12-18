@@ -62,7 +62,7 @@ board minimum in MSF, the small-order premium under it (when known), and the shi
 - Outwork contractors are suppliers too: outwork POs are raised from the job (see the
   [production area](../production/README.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Supplier Details (`POPm004`) and P/O Supplier Performance (`PCKp018`, a printed report). Buyers are a code list on Setup › Code tables, not a
 separate table, and are not tied to a login.

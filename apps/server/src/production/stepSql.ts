@@ -2,7 +2,7 @@ import { dueBack, placeOf } from "./outworkSql.ts";
 
 /**
  * Which step of a job is the current one, as SQL: the one place the rule is worked out (domain
- * `JobStep`; docs/orderline-departures.md, "Current and later steps"). Nothing is stored, so
+ * `JobStep`; docs/departures.md, "Current and later steps"). Nothing is stored, so
  * booking, completing, reopening, adding or removing a step shows at once everywhere.
  */
 

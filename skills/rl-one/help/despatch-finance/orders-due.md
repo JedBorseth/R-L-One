@@ -34,7 +34,7 @@ Order, Customer, Customer name, Customer PO, Item, Description, Job, Machine, Du
 - A week runs Monday to Sunday.
 - "Nothing is due on open orders." when the order book is clear.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Orders Due Analysis (`SOPe016`), which was only a chart.
 

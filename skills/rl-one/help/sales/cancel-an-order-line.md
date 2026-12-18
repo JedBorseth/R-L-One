@@ -42,7 +42,7 @@ Sales → Sales orders → the order → click the line → **Cancel line…**. 
 - Cancelling can't be undone. Enter the item again if the customer changes their mind.
 - When every line is cancelled, the order shows **Cancelled**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces deleting a line on Sales Order (`PCKt014`).
 

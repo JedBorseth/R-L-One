@@ -44,7 +44,7 @@ write in. Press **Label booked pallets instead** to go back.
 - A pallet's quantity is what is on it now (less anything shipped or used).
 - Label text is big and bold to read from a forklift and through shrink wrap.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Pallet Labels (`PCKp007`). Customer-specific label formats are not built: only the
 regular and blind labels.

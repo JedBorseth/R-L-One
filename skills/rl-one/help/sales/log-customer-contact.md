@@ -36,7 +36,7 @@ Sales → Customers → the account → **Contact log** tab → **Log activity**
 - Outcomes and task types come from code tables an admin keeps (Setup → Code tables).
 - Entries can't be edited or deleted once logged. Log a new one to correct the record.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the CRM log on Customer Details (`SLPm010`); Customer Activity (`PCKp032`) reports on
 the same history.

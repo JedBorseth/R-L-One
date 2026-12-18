@@ -53,11 +53,11 @@ $…") but never proposed. If you typed over the proposed price, **Back to $…*
 - Without `prices.view`, the last-order note shows the order and quantity only.
 - Changing an order's delivery address later doesn't re-price its lines.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX gave a line a price with no sign of where it came from, and could write a typed price
+The old system gave a line a price with no sign of where it came from, and could write a typed price
 back into the customer's prices. RL One shows the source and never changes the price list from
-an order ([departures](../../../../docs/orderline-departures.md), "A line's price stays on the
+an order ([departures](../../../../docs/departures.md), "A line's price stays on the
 line", "Minimum order value per quantity break").
 
 ## Related

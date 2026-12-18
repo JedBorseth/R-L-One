@@ -234,7 +234,7 @@ const statusLabel: Record<InvoiceStatus, string> = {
 /**
  * Manual invoices, credit notes and the issue / post / void lifecycle. An invoice is
  * `pending` until accounting issues it (sends or prints it, however they do that), then
- * `posted` once it is in the ledger (docs/orderline-departures.md, "Invoices are issued,
+ * `posted` once it is in the ledger (docs/departures.md, "Invoices are issued,
  * not printed").
  */
 export class InvoiceService extends Context.Service<
@@ -607,7 +607,7 @@ export class InvoiceService extends Context.Service<
           const invoiceOnly = input.invoiceOnly ?? true;
 
           // Lines picked from the order: its lines billed ahead of despatch, its one-off
-          // charges (docs/orderline-departures.md, "Manual invoices from an open order").
+          // charges (docs/departures.md, "Manual invoices from an open order").
           const lineIds = input.lines.flatMap((l) =>
             l.salesOrderLineId === undefined ? [] : [l.salesOrderLineId],
           );
@@ -1167,7 +1167,7 @@ export class InvoiceService extends Context.Service<
 
               // Crediting quantity billed ahead of despatch gives back what has not shipped
               // yet, so the despatch that ships it bills it; what has shipped stays shipped
-              // (docs/orderline-departures.md, "Manual invoices from an open order").
+              // (docs/departures.md, "Manual invoices from an open order").
               const released = new Map<number, number>();
               const aheadIds = [
                 ...new Set(

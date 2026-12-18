@@ -57,9 +57,9 @@ Orders for the item carry these charges.
   increase (Sales → Price increases) or a [new version](change-an-approved-item.md).
 - A converted quote's break prices are pinned (a pin icon): a recost keeps them.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces the prices tab of Specifications (`PCKt001`). OrderlineBOX had one minimum job value for
+Replaces the prices tab of Specifications (`PCKt001`). The old system had one minimum job value for
 the system and one per style, with no effect on orders; RL One sets a minimum per break.
 
 ## Related

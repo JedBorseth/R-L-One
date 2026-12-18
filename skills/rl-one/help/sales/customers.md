@@ -67,7 +67,7 @@ The newest accounts come first until you sort.
   to On stop. See [Put an account on stop, or lift it](put-an-account-on-stop.md).
 - Accounts are never deleted. One you no longer trade with is set inactive on its record.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Customer Details (`SLPm010`) and Prospect Details (`PCKm006`): customers and prospects
 are one list here, told apart by Type.

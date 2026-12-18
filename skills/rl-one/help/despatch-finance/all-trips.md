@@ -27,7 +27,7 @@ Planned, Out, Done), **Truck** and **Driver**.
 - Collection trips are listed apart, on [Collection trips](collection-trips.md).
 - Click a trip to go to its day on the day board.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Like the trips summary of Delivery Trips (`PCKm028`).
 

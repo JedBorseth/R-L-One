@@ -11,7 +11,7 @@ import { fixtures, testLayer } from "./support.ts";
 /**
  * Board issued costs the job (PCKt011; go-live questionnaire P7, 2026-12-14): finished stock
  * goes in at the order line's cost price plus, for each box, its sheets times what the board
- * issued cost a sheet less the planned cost (docs/orderline-departures.md).
+ * issued cost a sheet less the planned cost (docs/departures.md).
  */
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));

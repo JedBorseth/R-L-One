@@ -9,7 +9,7 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 
 RL One is RL Packaging's ERP: customers, quotes and items, sales orders, jobs and planning,
 board and purchasing, stock, despatch, invoicing and reports, in one web app. It replaces
-OrderlineBOX. You open it in a browser (or on a phone or a machine tablet) and sign in with
+the old system. You open it in a browser (or on a phone or a machine tablet) and sign in with
 your @rlpackaging.ca Microsoft 365 account.
 
 ## How it is organised
@@ -84,8 +84,8 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 
 ## Words
 
-- **Item**: what OrderlineBOX calls a specification (spec). The item number is the spec number.
-- **Job**: a works order. **BOL**: a bill of lading, OrderlineBOX's despatch note.
+- **Item**: what the old system calls a specification (spec). The item number is the spec number.
+- **Job**: a works order. **BOL**: a bill of lading, the old system's despatch note.
 - **Code**: customers, suppliers and most setup records are known by a short code
   (customer `ZZACME`). Screens and this guide use the code, not the name.
 - **Role**: a job title in RL One (Sales / CSR, Shop floor…) that bundles **permissions**, the

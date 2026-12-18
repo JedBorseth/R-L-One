@@ -26,7 +26,7 @@ import { JobSample } from "./Spec.ts";
  * runs on a machine at a time, except that operations whose code is flagged multi-op (WIPm003)
  * are timed together: several run at once while every one of them is multi-op. Stopping it makes an ordinary production booking: its hours
  * go to setup, run or down hours, and stopping a run also takes the good and scrap
- * quantities. Every booking rule applies (docs/orderline-departures.md, "Booking rules" and
+ * quantities. Every booking rule applies (docs/departures.md, "Booking rules" and
  * "Shop-floor timers").
  *
  * A setup or run timer can be paused (a break, lunch) and resumed: paused time is not booked.

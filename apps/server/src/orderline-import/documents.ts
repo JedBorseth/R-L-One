@@ -693,9 +693,9 @@ const setPallet = (
         quantity_delta: delta,
         unit_cost: Number(columns.unit_cost ?? current?.unitCost ?? 0),
         reference: current
-          ? "OrderlineBOX import: stock changed"
-          : "OrderlineBOX import: opening stock",
-        reason_text: "Stock as OrderlineBOX held it",
+          ? "Stock changed in the old system"
+          : "Opening stock from the old system",
+        reason_text: "Stock as the old system held it",
         stock_after: stock!.n,
         created_by: IMPORT_USER.id,
       })}

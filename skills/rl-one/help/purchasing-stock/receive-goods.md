@@ -69,9 +69,9 @@ Tick **Show complete lines, to receive against one again**. You'll be asked to c
   in any other currency, or a US$ one when no recent bank rate is saved, is refused until you
   enter the rate on the PO (**Edit** on the PO's page).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces Receive Orders (`PCKt006`, `PCKt006a`). OrderlineBOX accepted any quantity with no
+Replaces Receive Orders (`PCKt006`, `PCKt006a`). The old system accepted any quantity with no
 warning and didn't record damage; RL One holds to the tolerance and raises follow-ups.
 
 ## Related

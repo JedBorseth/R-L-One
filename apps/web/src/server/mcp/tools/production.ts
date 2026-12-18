@@ -47,7 +47,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "(to_order = nobody has ordered it; ordered; late; from_stock = cut from a stock sheet " +
       "there is too little of) and compare board.dueOn with " +
       'plannedOn. "in_stock" lists jobs that can run, with those that need no board and those ' +
-      "brought over from OrderlineBOX. Free stock is not reserved, so the same sheets can show " +
+      "brought over from the old system. Free stock is not reserved, so the same sheets can show " +
       "against several jobs. Narrow with customerCode or dates; 50 rows unless limit.",
     defaults: ({ today }) => ({ dueTo: addDays(today, 14), limit: PAGE }),
   }),

@@ -5,7 +5,7 @@
 Every page of the RL One user guide, with what it covers. Each area starts with its
 README: what the area is for, its screens and its words.
 
-- [Glossary](glossary.md): Every word RL One uses, A to Z, with a pointer to the area that explains it, and the OrderlineBOX words people still use.
+- [Glossary](glossary.md): Every word RL One uses, A to Z, with a pointer to the area that explains it, and the old-system words people still use.
 
 ## Getting started, dashboards, reports and setup
 

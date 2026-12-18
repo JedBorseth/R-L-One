@@ -36,9 +36,9 @@ Needs `purchasing.edit`.
 
 A cleared follow-up stays in the list as history, with who cleared it and when.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New in RL One. OrderlineBOX did not record damage or flag over- and short deliveries.
+New in RL One. The old system did not record damage or flag over- and short deliveries.
 
 ## Related
 

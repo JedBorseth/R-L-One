@@ -71,7 +71,7 @@ export const StyleDimsMode = Schema.Literals(["calculated", "manual", "manual_sc
 export type StyleDimsMode = typeof StyleDimsMode.Type;
 
 /**
- * The FEFCO family the quoting engine lays a style's blank out as (docs/orderline-departures.md,
+ * The FEFCO family the quoting engine lays a style's blank out as (docs/departures.md,
  * "Styles follow FEFCO"): `rsc` 0201, `hsc` 0200, `fol` 0203, `sleeve`, `tray`, `wrap`
  * (5-panel), `pad` and `die_cut` (a flat blank from the CAD). Null: the engine has no layout
  * for it, so its blank is keyed.
@@ -610,7 +610,7 @@ const trims = (machine: MachineTrimAndTooling) =>
  * The sheet a job needs on a machine (OrderlineBOX's non-die-cut trim, WIPm002): a machine
  * that does not die-cut trims the sheet's edges, so it needs at least the blanks plus its
  * deckle and chop trim. A sheet already that big is unchanged. The board ordered and its cost
- * stay the spec's (docs/orderline-departures.md, "Sheet sizes are checked against the machine").
+ * stay the spec's (docs/departures.md, "Sheet sizes are checked against the machine").
  */
 export const sheetOnMachine = (
   machine: MachineTrimAndTooling,

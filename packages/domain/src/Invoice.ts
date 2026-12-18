@@ -24,7 +24,7 @@ import { inDifferentProvinces } from "./Province.ts";
  * BOL's number); manual invoices (700000+) and credit notes (900000+) have their own series.
  * Lifecycle: pending (raised, not yet sent) -> issued (sent; amended only with a reason,
  * `amendIssuedInvoice`) -> posted (handed to accounting; corrections only by credit note); void
- * cancels a pending one (docs/orderline-departures.md).
+ * cancels a pending one (docs/departures.md).
  */
 
 /** Invoice, manual invoice or credit note number. Unique across the three series. */
@@ -59,7 +59,7 @@ export const InvoiceLine = Schema.Struct({
   salesOrderChargeId: Schema.NullOr(RowId),
   /**
    * Manual invoices: the line bills its order line ahead of despatch, so the despatch that
-   * ships the goods does not bill them again (docs/orderline-departures.md).
+   * ships the goods does not bill them again (docs/departures.md).
    */
   billsAhead: Schema.Boolean,
   /** The sales order the line bills (its order line's or charge's); null on manual lines. */

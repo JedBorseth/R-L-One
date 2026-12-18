@@ -63,7 +63,7 @@ const decodeStatus = Schema.decodeUnknownEffect(
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * The order acknowledgement (rl-erp round 22; docs/orderline-departures.md): what the
+ * The order acknowledgement (rl-erp round 22; docs/departures.md): what the
  * customer ordered at what price, when it ships, against which PO and quote, and the one-time
  * charges billed on the first invoice. Marking it sent records when and by whom.
  */

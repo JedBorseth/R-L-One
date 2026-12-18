@@ -30,9 +30,9 @@ Date, Machine, Reason, Operator, Job, Customer PO, Item, Scrap, Scrap sq ft.
 - Reasons are kept in Setup → Code tables → Waste reasons.
 - Leftover stock written off when a job closes is not scrap here; it is on the job.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New. OrderlineBOX recorded scrap on bookings with no report by reason.
+New. The old system recorded scrap on bookings with no report by reason.
 
 ## Related
 

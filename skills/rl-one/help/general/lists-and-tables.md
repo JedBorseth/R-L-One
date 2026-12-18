@@ -76,9 +76,9 @@ A main list keeps its search, filters and sort in the browser's address. So:
   ([Who sees prices, costs and contact details](prices-costs-and-contact-details.md)).
 - Most lists have an **Export CSV** button ([Export a list to CSV](export-a-list-to-csv.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX enquiries had a "Max Search Results" setting per user. RL One loads long lists
+The old system's enquiries had a "Max Search Results" setting per user. RL One loads long lists
 without a cap; the admin-set **Rows to load at a time** only sets how many appear at once.
 
 ## Related

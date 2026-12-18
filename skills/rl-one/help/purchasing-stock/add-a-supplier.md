@@ -41,7 +41,7 @@ purchases usually go to) and **Notes**. Click **Save changes**.
 - The tolerance is used at goods in: deliveries more than this over the order are refused, and
   lines closed more than this short are flagged to ask for the rest.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Supplier Details (`POPm004`). The buyer is checked against the active buyer codes.
 

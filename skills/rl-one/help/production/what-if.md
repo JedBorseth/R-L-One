@@ -27,7 +27,7 @@ Production → **Planning** → **What if**. Anyone who can see production can t
 - Locking dates is not part of a what-if: save or discard first.
 - Two planners can't clash: saving checks the plan again.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces What If on the Works Order Plan (`PCKt020c`), which worked on a scratch copy.
 

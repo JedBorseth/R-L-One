@@ -40,9 +40,9 @@ Buttons:
 
 Damaged, Wrong item sent, Quality fault, Delivered too many, Not ordered, Other.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX has no customer return, only a "Return Goods" tick on a manual credit (`PCKt013`).
+The old system has no customer return, only a "Return Goods" tick on a manual credit (`PCKt013`).
 
 ## Related
 

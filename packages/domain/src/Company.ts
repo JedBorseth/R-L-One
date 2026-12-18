@@ -50,7 +50,7 @@ export const CompanySettings = Schema.Struct({
   revenuePerLabourHourTarget: Schema.NullOr(Schema.Number),
   /**
    * Stock board is issued to a job with this many percent more sheets than it needs, rounded
-   * up, unless the person issuing chooses another percent (docs/orderline-departures.md, "Stock board is
+   * up, unless the person issuing chooses another percent (docs/departures.md, "Stock board is
    * issued with an overage"). 5 unless changed.
    */
   stockBoardOveragePct: Schema.Number,

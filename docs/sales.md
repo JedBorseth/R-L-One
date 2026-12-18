@@ -9,14 +9,14 @@ A call-off schedule splits an order line into planned instalments: each has a de
 a quantity and the customer's call-off (release) reference. A blanket order is an order line
 for the whole agreed quantity with a schedule; the customer calls off instalments against it.
 
-OrderlineBOX keeps the same thing as delivery slots on a line (`PCKt001es`: date, quantity,
+The old system keeps the same thing as delivery slots on a line (`PCKt001es`: date, quantity,
 identifier), switched off at RL Packaging (`calloffsused = N`). Its works order is for the
 line's whole quantity, whatever the slots say.
 
 **Production makes the whole quantity up front.** The line keeps one works order for
 its full quantity, due on the line's due date. Finished
 stock is booked to the job's pallets, which are held for that line, and each instalment takes
-its quantity from them when it is despatched. This is what OrderlineBOX does, it keeps one job
+its quantity from them when it is despatched. This is what the old system does, it keeps one job
 per line (job sheets, planning, costs and pallet labels all assume that), and it matches how
 RL Packaging holds stock for a customer: pallets allocated to the customer's job. If a
 customer wants runs made per instalment instead, enter each run as its own order line.
@@ -56,7 +56,7 @@ customer's default list (the one with no address), and is edited the same way: f
 prices and the customer's Prices tab ("Deliver-to price…" on a list), or from the delivery
 address card ("Prices").
 
-OrderlineBOX has the same screen (`PCKt001dd`, deliver-to prices per address and break),
+The old system has the same screen (`PCKt001dd`, deliver-to prices per address and break),
 unused at RL Packaging.
 
 "Margins" on a deliver-to list (`PCKt015a`; `getDeliverToPricing`, `approveDeliverToPrices`)

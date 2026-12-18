@@ -3,7 +3,7 @@
 What stops RL Packaging running one job from quote to a shipped, invoiced order using only RL
 One's screens, and what has to be built. Checked on 2026-12-15 against `main` at `b0e8156`.
 
-`data/parity.json` tracks OrderlineBOX program by program. This page follows one job through
+`data/parity.json` tracks the old system's program by program. This page follows one job through
 the app instead, so it shows where the steps do not join up.
 
 ## Status, 2026-12-15
@@ -35,7 +35,7 @@ Fixed by these pull requests:
 Still open:
 
 - **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), US dollars (6.3),
-  tax by province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
+  tax by province, and the behaviour chosen for make-only lines (6.6, to check against the old system).
 - **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
 - **Not built yet:** balances and statements (6.7).
 
@@ -51,7 +51,7 @@ invoice, but production and purchasing get nothing to work with:
    drop the route, so the job never shows on Planning.
 2. No screen can edit or approve a spec, so nobody can put that right.
 
-A job whose spec is already complete (imported from OrderlineBOX, for example) does get all
+A job whose spec is already complete (imported from the old system, for example) does get all
 the way through. Three things still get in the way there:
 
 - **Almost nothing can be undone**: not a despatch, a receipt, a board issue, a booking or a
@@ -209,7 +209,7 @@ Each step can ship on its own.
 5. **Show whose turn it is.** 4.8, 5.3, 5.7, 3.8, 2.6 and the dashboard queues.
 6. **Get the money right.** 6.1, 6.3 to 6.6, 1.7, 3.7 and 5.10.
 7. **The rest.** Kits and multi-piece specs (1.4, 1.5) move up if you sell many of them. The
-   Production list (4.3) must be fixed before OrderlineBOX's jobs are imported.
+   Production list (4.3) must be fixed before the old system's jobs are imported.
 
 Start step 1 with one browser test that goes from a new quote to an issued invoice using only
 buttons. It fails today, and each step gets it further.
@@ -218,7 +218,7 @@ buttons. It fails today, and each step gets it further.
 
 1. **QuickBooks** (A3, A4): what should RL One send, and should it read balances back?
 2. **Freight** (A14, D3): when is it charged, and how is it worked out? RL One can do each of
-   OrderlineBOX's ways, off until you pick one ([transport.md](transport.md), "The owner's choice").
+   the old system's ways, off until you pick one ([transport.md](transport.md), "The owner's choice").
 3. **US dollars**: do any customers get billed in US dollars?
 4. **Deliveries**: answered 2026-12-15: build trucks, trips and driver mode, following rl-erp ([transport.md](transport.md)).
 5. **Stock board** (U3, U4): answered 2026-12-14: stock sheets are re-ordered, and board

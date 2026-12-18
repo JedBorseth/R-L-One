@@ -42,10 +42,10 @@ Sales → Items → **New item**. Needs `estimating.edit` (Sales / CSR, Quoting,
 - An item you buy in rather than make: tick **Bought in** under Supply in the design form; it
   gets no board or route.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces adding a spec in Specifications (`PCKt001`). Styles follow FEFCO rather than
-OrderlineBOX's style formulas.
+the old system's style formulas.
 
 ## Related
 

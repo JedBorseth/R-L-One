@@ -1,4 +1,4 @@
-"""Build the function inventory from the OrderlineConnector's menu snapshot and coverage register.
+"""Build the function inventory from the old-system connector's menu snapshot and coverage register.
 
 Run from the connector repo so its package is importable:
     cd ../orderlineconnector && uv run python ../orderline-rebuild/tools/build_inventory.py
@@ -31,10 +31,10 @@ for item in load_snapshot():
 (OUT / "data" / "function_inventory.json").write_text(json.dumps(rows, indent=2) + "\n")
 
 lines = [
-    "# OrderlineBOX function inventory",
+    "# the old system function inventory",
     "",
-    "Every program on OrderlineBOX's menu (211 menu entries, 192 distinct programs, as RL Packaging's user sees it), generated",
-    "by `tools/build_inventory.py` from the OrderlineConnector's `menu_snapshot.json` and",
+    "Every program on the old system's menu (211 menu entries, 192 distinct programs, as RL Packaging's user sees it), generated",
+    "by `tools/build_inventory.py` from the old-system connector's `menu_snapshot.json` and",
     "`coverage.py`. `status` is the connector's status for that screen (built, partial,",
     "covered_elsewhere, mapped, excluded); the note is what is known about the screen.",
     "Functional detail and what it takes to rebuild each one live in `docs/functional/`.",

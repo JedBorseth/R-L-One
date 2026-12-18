@@ -219,7 +219,7 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   despatchedQty: Schema.Number,
   /**
    * Billed on a manual invoice ahead of despatch and not shipped yet: the despatch that ships
-   * it does not bill it again (docs/orderline-departures.md).
+   * it does not bill it again (docs/departures.md).
    */
   billedAheadQty: Schema.Number,
   outstandingQty: Schema.Number,
@@ -303,7 +303,7 @@ export const RepriceSource = Schema.Literals(["spec_break", "customer_price"]);
 export type RepriceSource = typeof RepriceSource.Type;
 
 /**
- * What amending a kit line does to one of its components (docs/orderline-departures.md,
+ * What amending a kit line does to one of its components (docs/departures.md,
  * "Kits"):
  *
  * - `job`: its component job is resized (to 0: cancelled), re-dated, or both;

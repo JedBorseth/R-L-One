@@ -294,7 +294,7 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
       )}
       {part.kind === "board" && canCall("previewSpecRecost") && (
         // OrderlineBOX's Recost on Stock Board Prices: the items made from this board, costed
-        // again from the price books (docs/orderline-departures.md, "Bulk price changes").
+        // again from the price books (docs/departures.md, "Bulk price changes").
         <Button variant="outline" asChild>
           <Link to="/specs/recost" search={{ board: part.id }}>
             <RefreshCwIcon />

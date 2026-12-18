@@ -47,7 +47,7 @@ Click a location to see its [pallets](pallets.md) of that part.
 - A new pallet made by an adjustment starts at your default location, else your default cost
   centre's.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 **By part** replaces Location Stock (`PCKp046`); **By warehouse bin** replaces Located Stock
 (`PCKp078`).

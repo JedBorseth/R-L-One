@@ -91,9 +91,9 @@ On **Sent back**, read the question and click **Send again** with an **Answer or
 - The job's page (**Board needed**) and its job sheet show the board's MSF, before and after
   the decision.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New in RL One. OrderlineBOX settled board where the order was keyed ("Use Stock Board", or the
+New in RL One. The old system settled board where the order was keyed ("Use Stock Board", or the
 item's supplier) and recorded nobody's choice.
 
 ## Related

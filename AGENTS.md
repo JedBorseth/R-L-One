@@ -1,20 +1,20 @@
 # Agent instructions
 
-RL One is a full rebuild of OrderlineBOX, the ERP RL Packaging (a corrugated box
-manufacturer) runs on. [docs/function-inventory.md](docs/function-inventory.md) lists every
+RL One is a full rebuild of the old system RL Packaging (a corrugated box manufacturer)
+ran on. [docs/function-inventory.md](docs/function-inventory.md) lists every
 program in the old system and [docs/functional/](docs/functional/) describes how they work.
 The [README](README.md) covers the stack, layout, and commands.
 
-## Parity with OrderlineBOX
+## Parity with the old system
 
-`data/parity.json` tracks, program by program, how far RL One is from doing what OrderlineBOX
+`data/parity.json` tracks, program by program, how far RL One is from doing what the old system
 does. Use the [parity](.agents/skills/parity/SKILL.md) skill to report progress, pick what to
-build next, or look up how OrderlineBOX does something, and whenever a change adds or changes
+build next, or look up how the old system does something, and whenever a change adds or changes
 RPCs, staff screens, or browser tests: the tracker is updated in the same pull request.
 
-Parity means doing what OrderlineBOX does, not copying how. [docs/orderline-departures.md](docs/orderline-departures.md)
+Parity means doing what the old system does, not copying how. [docs/departures.md](docs/departures.md)
 lists where RL One deliberately works differently and why; read it before matching an
-OrderlineBOX behaviour it covers, and add an entry when you depart from OrderlineBOX on purpose.
+old-system behaviour it covers, and add an entry when you depart from the old system on purpose.
 
 ## The user guide
 
@@ -40,7 +40,7 @@ only.
 | Run the stack | `pnpm dev` (`alchemy dev`; prints the website URL) |
 | Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
 | Typecheck | `pnpm typecheck` |
-| Parity with OrderlineBOX | `pnpm parity` (`next`, `show <program>`, `check`) |
+| Parity with the old system | `pnpm parity` (`next`, `show <program>`, `check`) |
 | User guide (Claude skill) | `pnpm skill index` after editing a help page; `pnpm skill zip` builds the upload |
 | Tests | `pnpm test` (needs the migrated local database) |
 | Browser tests | GitHub Actions runs the whole suite on every pull request; don't run it locally before you push. `pnpm e2e <spec files>` boots the stack to write or debug a test |

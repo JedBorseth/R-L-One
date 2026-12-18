@@ -40,9 +40,9 @@ and what it was worth.
 - Hand work booked by crew has no hours, so it is left out of efficiency and OEE.
 - Areas are in square feet.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX printed these to a spool file. RL One shows them on screen, with print and CSV.
+The old system printed these to a spool file. RL One shows them on screen, with print and CSV.
 Downtime, waste and OEE are new.
 
 ## Related

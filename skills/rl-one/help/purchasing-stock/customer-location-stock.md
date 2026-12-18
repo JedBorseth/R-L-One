@@ -44,7 +44,7 @@ pallet splits onto a new pallet.
   whether it is invoiced on transfer or on use.
 - Customer locations are set up on Setup → Code tables → Locations, with "Customer site of" set.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Transfer Customer Location Stock (`PCKt019`) and its report (`PCKp048`).
 

@@ -83,9 +83,9 @@ from then on.
 - In the Delivery schedule, a row tinted for its post code keeps that colour; its filled star shows
   it is starred.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had nothing like it: following an order meant looking it up in Order Status, Job
+The old system had nothing like it: following an order meant looking it up in Order Status, Job
 Status and the despatch lists in turn.
 
 ## Related

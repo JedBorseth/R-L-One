@@ -74,9 +74,9 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
   default.
 - The tab you pick is in the address (`?dashboard=production`), so you can bookmark it.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX opened on its menu; it had no home screen of figures or work queues, so nothing
+The old system opened on its menu; it had no home screen of figures or work queues, so nothing
 to customize.
 
 ## Related

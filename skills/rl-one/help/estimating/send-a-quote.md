@@ -53,9 +53,9 @@ with who sent it, to whom and the prices that went.
 - When the validity runs out the quote shows "Expired" and counts as expired on the list.
 - The customer says yes: [convert it](convert-a-quote.md). No: [mark it lost](mark-a-quote-lost.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX printed quotations in a batch from Quotations (`PCKp004`) and kept no record of
+The old system printed quotations in a batch from Quotations (`PCKp004`) and kept no record of
 sends. Several RL One quotes for one customer print together from **Add more quotes** on the
 print screen.
 

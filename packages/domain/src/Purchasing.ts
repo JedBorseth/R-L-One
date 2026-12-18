@@ -81,7 +81,7 @@ export const RECEIPT_TOLERANCE_PCT = 10;
  * Whether a line priced this way is refused beyond the tolerance over. Chipboard
  * rolls (`per_ton`) are bought by weight and arrive whole, so a full roll often lands well
  * over the order: beyond the tolerance they take the same confirmation as any over-receipt
- * and are flagged, never refused (docs/orderline-departures.md, "Whole rolls can be received
+ * and are flagged, never refused (docs/departures.md, "Whole rolls can be received
  * over the PO tolerance").
  */
 export const refusesBeyondOverReceiptTolerance = (priceBasis: PurchasePriceBasis) =>

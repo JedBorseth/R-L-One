@@ -40,9 +40,9 @@ The panel then lists each component with its quantity per kit and free stock, an
 - When the kit is ordered, free stock of a component is held for the kit job first; the rest is
   made or proposed to buy. The kit job assembles the kits into stock.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX listed a spec's components on the spec (`PCKt001db`) and offered component orders at
+The old system listed a spec's components on the spec (`PCKt001db`) and offered component orders at
 Create Order. RL One makes each component its own job, tied to the kit job.
 
 ## Related

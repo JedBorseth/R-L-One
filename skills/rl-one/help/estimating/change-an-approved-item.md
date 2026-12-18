@@ -34,9 +34,9 @@ Needs `estimating.edit`.
   live items in place, and **Minimums** can be set at any status.
 - A requote won on an item already made becomes its next version.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX let staff save over a version a customer approved or that orders were made to. RL
+The old system let staff save over a version a customer approved or that orders were made to. RL
 One never does: a version is changed only while pending or unapproved and never ordered.
 
 ## Related

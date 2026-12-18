@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 
 /**
- * Items and quotes an AI read from an old file (docs/orderline-departures.md, "AI-converted
+ * Items and quotes an AI read from an old file (docs/departures.md, "AI-converted
  * items and quotes"): where they came from, and the button that marks them checked.
  */
 

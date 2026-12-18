@@ -1,21 +1,21 @@
-# Where RL One departs from OrderlineBOX
+# Where RL One departs from the old system
 
-RL One copies what OrderlineBOX does, not how it does it. OrderlineBOX has run RL Packaging for
+RL One copies what the old system does, not how it does it. The old system has run RL Packaging for
 years, but some of its design comes from the limits of an old system: fixed-width fields,
 magic values, free text where a link belongs, one record overwritten where a history belongs.
 This page lists each place RL One does it differently on purpose, and why, so nobody
-"fixes" it back to match OrderlineBOX.
+"fixes" it back to match the old system.
 
-Each entry says what OrderlineBOX does, what RL One does, why, and where the change lives.
+Each entry says what the old system does, what RL One does, why, and where the change lives.
 The last two sections list what we looked at and chose to keep, and what is waiting on a
 decision.
 
-When you change RL One away from OrderlineBOX on purpose, add an entry here in the same pull
+When you change RL One away from the old system on purpose, add an entry here in the same pull
 request.
 
 ## Lot prices
 
-**OrderlineBOX** marks a lot price (one sum for the whole quantity) with the magic unit value
+**The old system** marks a lot price (one sum for the whole quantity) with the magic unit value
 99999.
 
 **RL One** stores it as the `LOT` unit with `perValue` 0. Phase 1 read that 0 two ways: a sales
@@ -42,7 +42,7 @@ owed once, however many deliveries it takes. Migration `20261213000000_priced_va
 
 ## Account codes
 
-**OrderlineBOX** accepts any character in an account code; one customer's code starts with
+**The old system** accepts any character in an account code; one customer's code starts with
 `#`.
 
 **RL One** codes are upper-case letters and digits, so they work in URLs, file names and
@@ -55,7 +55,7 @@ Why: one code format everywhere beats escaping rules in every screen and export.
 
 ## Number ranges
 
-**OrderlineBOX** tells document types apart by number range (bought-in POs 40xxx, sundry
+**The old system** tells document types apart by number range (bought-in POs 40xxx, sundry
 50xxx, board 70xxx; despatch notes and their invoices 500xxx, manual invoices 700xxx, credit
 notes 900xxx). Nothing stops one range growing into the next; the first sign is a duplicate
 number.
@@ -82,12 +82,12 @@ Migrations `20261213000100_number_ranges.sql`, `20261228180000_document_number_s
 
 ## BOLs and invoices are numbered apart
 
-**OrderlineBOX** gives a despatch note and the invoice it raises one number (500xxx). Its
+**The old system** gives a despatch note and the invoice it raises one number (500xxx). Its
 "Separate Desp/Invoice Nos" parameter is off.
 
 **RL One** numbers them apart: the invoice carries on the 500xxx series and the BOL takes the
 next number of its own (600001 on). The ranges never meet, so a number says which document it
-is. Each prints the other's number. A despatch brought over from OrderlineBOX keeps the number
+is. Each prints the other's number. A despatch brought over from the old system keeps the number
 it shares with its invoice.
 
 Why: the owner's word (2026-12-15); and a despatch can raise no invoice (make-only lines) or
@@ -96,13 +96,13 @@ Migration `20261228180000_document_number_series.sql`; `DespatchService.create`.
 
 ## Job numbers
 
-**OrderlineBOX** numbers the works order of an order's first line with the order number itself
+**The old system** numbers the works order of an order's first line with the order number itself
 (300052), and later lines order x 100 + line (30005202). Stock jobs take a number from the
 sales order series.
 
 **RL One** numbers every job from one running series, 10001 on: an order line's job, a kit
 component's and a stock job alike. The job shows its order, PO and item beside it. Jobs brought
-over from OrderlineBOX, and those RL One numbered order x 100 + line before this, keep their
+over from the old system, and those RL One numbered order x 100 + line before this, keep their
 numbers; the series stops at 299999, below all of them.
 
 Why: the owner's word (2026-12-15). A job number is read, said and typed on the floor all day,
@@ -111,7 +111,7 @@ and five digits beat eight. Migration `20261228180000_document_number_series.sql
 
 ## Account codes can change
 
-**OrderlineBOX** has no way to rename a customer or supplier code once records use it; a
+**The old system** has no way to rename a customer or supplier code once records use it; a
 mistyped code stays.
 
 **RL One** renames an account with `renameCustomer` and `renameSupplier`. Every foreign key to
@@ -122,7 +122,7 @@ Migration `20261213000700_rename_account_codes.sql`.
 
 ## Spec versions are frozen
 
-**OrderlineBOX** lets staff save over a spec version that a customer approved or that orders
+**The old system** lets staff save over a spec version that a customer approved or that orders
 were made to, so an old order can point at a design it was never made to.
 
 **RL One** allows design, price, route and charge edits only on the latest version while it is
@@ -134,7 +134,7 @@ Why: a version is what the customer signed off and what the factory made; editin
 history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
 
 Two exceptions, both commercial terms rather than design: a customer price increase (below)
-changes the quantity-break prices of approved and live versions in place, as OrderlineBOX's
+changes the quantity-break prices of approved and live versions in place, as the old system's
 Selling Prices - Global Change does when "Raise Spec Version" is off; and a break's minimum
 order value (below) is set in place at any status (`setSpecMinOrderValues`). The design is
 untouched, every old and new price is recorded with the increase, and the increase can be
@@ -144,7 +144,7 @@ recosted after a price increase", go-live questionnaire Q5, 2026-12-14). `PriceI
 
 ## Spec clean-up
 
-**OrderlineBOX** moves a spec to another customer with Amend Specification Customer
+**The old system** moves a spec to another customer with Amend Specification Customer
 (`PCKs022`, "Change Customer On Spec?"), a special routine that changes the spec's customer
 and nothing else. Archive Specifications (`PCKs020`) moves every Pending spec entered or last
 amended before a date to a separate archive file, with everyone out of the system and a
@@ -179,7 +179,7 @@ downtime or backup and is undone with one click. Migration `20261218200000_spec_
 
 ## Quotes are worksheets
 
-**OrderlineBOX** has no quote record. A quotation is a spec version with approved prices,
+**The old system** has no quote record. A quotation is a spec version with approved prices,
 printed from Quotations (`PCKp004`); a quote the customer turns down stays behind as a spec.
 
 **RL One** keeps a quote as its own record: the quote type (slotted, pad, die cut, partition,
@@ -197,7 +197,7 @@ works. `packages/domain/src/quoting/`, `QuoteRepo`, `ConvertQuote`; design in
 
 ## Item numbers
 
-**OrderlineBOX** numbers specs from one series for every customer (200247), a version as
+**The old system** numbers specs from one series for every customer (200247), a version as
 `200247.001`, and a quotation by its spec. It has no field for RL Packaging's own item number,
 so staff typed that into the customer reference ("12-3456 - ZZP238").
 
@@ -213,9 +213,9 @@ part carries its version's number.
   start as the letters of the account code (CPP001 gives CPP), else some suggested from the name.
   New letters apply to draft quotes and everything numbered after; items and sent quotes keep
   theirs, as does an item moved to another customer.
-- **Items brought from OrderlineBOX** keep the number staff gave them (CPP252B), read from their
+- **Items brought from the old system** keep the number staff gave them (CPP252B), read from their
   references on import; one with no clear number gets the customer's next new one, and the import
-  lists it ([orderline-migration.md](orderline-migration.md)). The OrderlineBOX number stays
+  lists it ([old-system-import.md](old-system-import.md)). The old-system number stays
   searchable and shows on the item's page.
 - Quotes numbered before this (CPP0001, 10001) keep the number the customer was sent.
 
@@ -227,7 +227,7 @@ migration `20261229010000_item_numbers.sql`. Code, RPCs and URLs still call the 
 
 ## The customer's PO comes first
 
-**OrderlineBOX** leads with its own order number (300052/1) on every screen and document; the
+**The old system** leads with its own order number (300052/1) on every screen and document; the
 customer's purchase order number is one more field.
 
 **RL One** shows the customer's PO first wherever an order is named, with RL Packaging's own
@@ -243,7 +243,7 @@ on the job, planning, buying and summary records.
 
 ## Item, job, BOL
 
-**OrderlineBOX** says specification, works order and despatch note.
+**The old system** says specification, works order and despatch note.
 
 **RL One** says item, job and BOL on screens and paper, the words the plant uses. A spec number
 is always the item number. Code, RPCs, tables and URLs keep `spec`, `worksOrder` and
@@ -255,7 +255,7 @@ Why: the owner's word (2026-12-15): "I want it to always be item number".
 
 ## Items by size look within 1 inch, not 3
 
-**OrderlineBOX** finds specs within a whole number of inches of a length, width and depth, 3
+**The old system** finds specs within a whole number of inches of a length, width and depth, 3
 unless changed (`PCKe027`, parameter `searchdimtol`).
 
 **RL One** allows 1 inch on each side when the tolerance is left blank, and any tolerance to
@@ -266,7 +266,7 @@ the near match worth reusing (8 × 6.75 × 3 for 8 × 6 × 3).
 
 ## Board prices are supplier price books
 
-**OrderlineBOX** holds one price record per supplier and material (grade and flute), each with
+**The old system** holds one price record per supplier and material (grade and flute), each with
 ten square-foot quantity breaks priced per MSF. Adjust Material Prices (`PCKm011`) edits them
 one supplier at a time and keeps no history.
 
@@ -281,7 +281,7 @@ history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRep
 
 ## A quote can use a board that isn't on file
 
-**OrderlineBOX** quotes only from its board list: an unusual board means leaving the quote to
+**The old system** quotes only from its board list: an unusual board means leaving the quote to
 create its material and flute (`PCKm001`), then a supplier price, before it can be picked.
 
 **RL One** takes the board on the quote itself: ECT, wall, flute, liner, supplier, price per MSF
@@ -296,7 +296,7 @@ and most such boards are quoted once and never made. `BoardSpec.custom`, `BoardL
 
 ## The buying exchange rate follows the Bank of Canada
 
-**OrderlineBOX** keeps an exchange rate on each spec (`exchrate`), which costs foreign-supplier
+**The old system** keeps an exchange rate on each spec (`exchrate`), which costs foreign-supplier
 board and bought-in items. Spec Rate Change (`PCKs008`) sets it by hand on the latest version of
 every spec at once.
 
@@ -311,7 +311,7 @@ staff's hands. `FxRateRepo`, `BankOfCanada`, `fx_rates`; [quoting.md](quoting.md
 
 ## Price increases can be undone, and take effect on their date
 
-**OrderlineBOX**'s global price changes (`PCKs005`, `PCKm004`) either print what would change
+**The old system**'s global price changes (`PCKs005`, `PCKm004`) either print what would change
 or update and print; an update cannot be reversed, and it changes prices the moment it runs.
 RL Packaging decides when to raise prices, writes to every customer that prices go up as of a
 date, and from that date all prices are adjusted, with the odd exception rolled back for one
@@ -334,7 +334,7 @@ repeats follow the same rule and undo still puts it back.
   the date, and each of their prices before and after (their price list where a part has one,
   else the spec's quoted breaks). It prints from the increase (Letters) with the letterhead,
   or copies as text for an email. RL One sends nothing itself yet.
-- **Past increases.** OrderlineBOX keeps no record of a global change once it has run. RL One
+- **Past increases.** the old system keeps no record of a global change once it has run. RL One
   records each increase with its date and %s, and one from before go-live can be entered as
   record-only (no price changes), so a reorder years later shows the last order's price and
   every increase since (docs/sales.md, "The last order and the increases since").
@@ -354,20 +354,20 @@ book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `Sal
 
 ## A line's price stays on the line
 
-**OrderlineBOX** asks "Update Customer Special Price?" when someone changes the price on an
+**The old system** asks "Update Customer Special Price?" when someone changes the price on an
 order line, and can write it into the customer's price list.
 
 **RL One** never does: a price keyed on a line, at entry or later, is that line's alone. The
 customer's price bands change only through the price list screens or a price increase, and the
 spec's breaks only through the spec or an increase. The first order still starts the price list
-at its price, as in OrderlineBOX.
+at its price, as in the old system.
 
 Why: the owner's answer was "Never" (go-live questionnaire Q3, 2026-12-14); a one-off deal on
 one order must not become the customer's price. `SalesOrderRepo.updateLine`.
 
 ## Minimum order value per quantity break
 
-**OrderlineBOX** has a system-wide minimum job value (`PCKs001`, 150) and one per style
+**The old system** has a system-wide minimum job value (`PCKs001`, 150) and one per style
 (`PCKm003`), with no visible effect on orders.
 
 **RL One** gives each spec quantity break its own minimum order value (`min_order_value`). Order
@@ -385,7 +385,7 @@ while a deliberate small order still goes through and says who let it. Migration
 
 ## A whole order is entered at once, one line per job
 
-**OrderlineBOX** saves an order's header, then each line on its own screen (`PCKt014a`), or
+**The old system** saves an order's header, then each line on its own screen (`PCKt014a`), or
 several specs of one customer on Batch Order Entry (`PCKt030`), which stamps the orders with a
 batch number. A line takes a price with no sign of where it came from.
 
@@ -405,7 +405,7 @@ entry".
 
 ## Only approved and live specs are ordered
 
-**OrderlineBOX** refuses an order only for an Unapproved spec, so a Pending one can be ordered.
+**The old system** refuses an order only for an Unapproved spec, so a Pending one can be ordered.
 
 **RL One** orders only approved and live specs that are not archived, however the line is
 entered; order entry does not offer the others.
@@ -414,9 +414,9 @@ Why: "only live and approved specs should be ordered" (go-live questionnaire Q5,
 
 ## Job sheets come in five dockets, in inches and millimetres
 
-**OrderlineBOX** prints one job sheet layout for every job (`PCKt001ej` Print). Its spec keeps
+**The old system** prints one job sheet layout for every job (`PCKt001ej` Print). Its spec keeps
 scores as free text (`firstwayscores`, `secondwayscores`). The floor also keeps Excel docket
-workbooks for jobs the OrderlineBOX sheet does not fit.
+workbooks for jobs the old system sheet does not fit.
 
 **RL One** prints one of five dockets: box, laminated, labour, pad / die cut and partition.
 `getJobSheet` suggests one from the spec and route (partition or laminating in the
@@ -453,14 +453,14 @@ docket's title and the job's barcode share the top line, and the customer and cu
 print largest under it. The board box has a blank "Sheets received" area for writing in the
 board as it arrives.
 
-A two-piece box (OrderlineBOX style 2201, "RSC 2-piece, 2 x component") is two half-blanks,
+A two-piece box (the old system's style 2201, "RSC 2-piece, 2 x component") is two half-blanks,
 each a glue flap and two panels, glued at the corners. A box takes as many of its spec's blank
 as its style's first component says (a two-piece style is one component of quantity 2; words
 in its names no longer count). Its spec describes one piece; the docket prints a TWO PIECE band
 with the pieces per box and the pieces to make, draws one piece, and its sheets needed, the
 job's board, Board to order and the stock screen's board demand all count that many blanks for
 every box. A spec of a style with more components keeps the second component's blank and number
-out and manual scores for components 2 and 3 (OrderlineBOX `dimwidth2`, `nodecal2`,
+out and manual scores for components 2 and 3 (the old system `dimwidth2`, `nodecal2`,
 `PCKt001ds`) on the spec page. The docket prints the second component as its own band, on a
 sheet of its blank times its number out (no trim), and the board counts add its sheets (the
 style's second-component quantity a box, over its own number up): the job's sheets needed and
@@ -492,7 +492,7 @@ need. Migration `20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-doc
 
 ## Laminated boxes: an inner sleeve cut to the outer's scores
 
-**OrderlineBOX** has no laminated product: a spec has one board and one set of scores, and the
+**The old system** has no laminated product: a spec has one board and one set of scores, and the
 floor keeps laminated jobs on an Excel docket workbook. rl-erp's laminated quote priced an
 inner box made to the box inside size with the outer fitted over it, a caliper bigger.
 
@@ -520,7 +520,7 @@ sleeve 1/8" off does not line up. Migration `20261229000000_laminated_inner_slee
 
 ## Invoices print each tax on its own line
 
-**OrderlineBOX** prints one VAT figure on an invoice.
+**The old system** prints one VAT figure on an invoice.
 
 **RL One** prints goods and tax by tax code, and splits a combined code into its components:
 a tax code's attributes can list `components` (name, rate and registration number, e.g. GST 5%
@@ -539,15 +539,15 @@ parts: G (GST 5%), P (PST 7%), GP (GST 5% + PST 7%), H (HST 13% ON), GQ (GST 5% 
 government changes one, accounting changes the code on Setup > Codes, and invoice lines keep
 the rate they were charged at.
 
-A code with no rate at all (the OrderlineBOX import makes each customer's code without one,
+A code with no rate at all (the old-system import makes each customer's code without one,
 then gives it the rate its imported invoices charged) is never read as 0%: issuing refuses an
 invoice that uses one, and once the code has a rate, issuing charges it on lines raised at 0%
 while it had none (`InvoiceStore.fillMissingTax`). Amending or correcting a line onto such a
 code is refused.
 
-OrderlineBOX's numeric tax codes are not kept on customers. Accounting's letter codes replace
+The old system's numeric tax codes are not kept on customers. Accounting's letter codes replace
 them (migration `20270116100000_orderline_tax_codes_to_letters.sql`, and the import maps them
-the same way): 1, under which OrderlineBOX charged GST 5%, became G; 4, used by customers in the
+the same way): 1, under which the old system charged GST 5%, became G; 4, used by customers in the
 US and charged at 0%, became Z (zero-rated export, a new code); 5, charged at 0%, became GE
 (GST exempt). The old codes stay retired with those rates, so a line already raised under one
 still issues, and an invoice line keeps the code and rate it was raised under. Code 3 had no
@@ -557,7 +557,7 @@ and show a code with no rate as "no rate set", never as 0%.
 
 ## Acknowledgements are marked sent, not printed
 
-**OrderlineBOX** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
+**The old system** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
 (`PCKp033`) and ticks the order line's "Prt Ackn" flag when it prints.
 
 **RL One** shows the acknowledgement for one order (`/orders/<no>/acknowledgement`) to print or
@@ -572,7 +572,7 @@ Why: as with invoices, what matters is that the customer has it, however it went
 
 ## Quote charges are billed on the order
 
-**OrderlineBOX** spreads a spec's LOT charges (steel die, print plates) into its cost per
+**The old system** spreads a spec's LOT charges (steel die, print plates) into its cost per
 1000; billing them takes a separate extra charge on the order (`PCKt014x`), entered by hand.
 
 **RL One** does both when a quote is converted with an order: the quote's one-time charges
@@ -590,7 +590,7 @@ first order, where staff can change or remove them; after that order they are no
 
 ## Pallets are charged from the item, by the pallets shipped
 
-**OrderlineBOX** has no price per pallet. Staff type a recurring extra charge on each order
+**The old system** has no price per pallet. Staff type a recurring extra charge on each order
 (`PCKt014x`), and it bills the same sum with every despatch however many pallets went.
 
 **RL One** keeps a price per pallet on the item (`spec_versions.pallet_price`; null for none, 0
@@ -605,7 +605,7 @@ migration `20270116500000_pallet_charge.sql`.
 
 ## Planning board
 
-**OrderlineBOX** plans every operation the moment a job is created: the first machine
+**The old system** plans every operation the moment a job is created: the first machine
 operation on the order's due date, each later one on its machine's next working day. Planners
 then drag jobs on the Works Order Plan board (`PCKt020`), whose Update re-saves the day and
 run order of every job in the factory at once. It records a crew size per machine but not who
@@ -623,7 +623,7 @@ card dragged back to the drawer is unplanned. Each machine also has a **crew for
 operators (the `operator` codes) chosen per Monday-to-Sunday week, compared with the
 machine's crew size, and copied from the week before.
 
-**What if** (`PCKt020c`) works the other way round from OrderlineBOX, where the board is a
+**What if** (`PCKt020c`) works the other way round from the old system, where the board is a
 scratch copy until Update saves it: on RL One's board What if keeps the moves on the screen
 and shows the hours and flags they would give (`planWhatIf` applies them in a transaction and
 rolls it back), then Save moves applies all of them in one call (`applyPlanMoves`) or Discard
@@ -633,27 +633,27 @@ rather than re-planning the whole factory. **Plan morning** prints where each op
 a day: operator, then machine, then the machine's jobs in run order. It is filled in from the
 week's crew and the day's plan, and every line can be typed over or have its machine dragged
 to another operator; the sheet is kept in the browser, one per day, and never changes the
-plan or the crew (OrderlineBOX has nothing like it).
+plan or the crew (the old system has nothing like it).
 
 **On order** is a second view on the planning page: the purchase order lines for board, rolls
 and bought-in parts that haven't all come in, the job each is for, and which jobs are planned to
 run before their stock is due. A line leaves it when it is received in full, closed or
 cancelled. **Hide jobs waiting for stock** on the board's toolbar (off by default) leaves the
 cards of jobs not started that wait for such a line off the board and the drawer, and says how
-many; their hours still count in every total, so a full day never looks free. OrderlineBOX's
+many; their hours still count in every total, so a full day never looks free. The old system's
 board has neither. The team asked for it on 2026-12-16, to plan around stock that isn't here
 yet. `StockOnOrderRepo.ts` says which lines and jobs count.
 
-Why: the due date is not a plan. Planners pull most jobs off the date OrderlineBOX sets
+Why: the due date is not a plan. Planners pull most jobs off the date the old system sets
 ([02-production-planning.md](functional/02-production-planning.md) 3.2), so a date set
 automatically only hides which jobs nobody has planned yet. Saving one job at a time means two planners never overwrite each other's board, and the
 crew roster is what the floor plans the week around (it was kept in a separate planner app
-before). Jobs imported from OrderlineBOX keep their planned dates. Migration
+before). Jobs imported from the old system keep their planned dates. Migration
 `20261217000200_planning_crew.sql`; `JobFactory`, `WorksOrderRepo.move`, `CrewRepo`.
 
 ## Current and later steps
 
-**OrderlineBOX** shows an order on its Works Order Plan board once, with its next machine. Its
+**The old system** shows an order on its Works Order Plan board once, with its next machine. Its
 machine lists (the work-to list, Jobs By Machine) show every operation not yet booked, with
 nothing to say which can run now beyond a loaded quantity of 0.
 
@@ -687,7 +687,7 @@ to come (production team, 2026-12-17).
 
 ## A job's steps can be reordered
 
-**OrderlineBOX** has no move on a job's routing: a step in the wrong place is deleted and added
+**The old system** has no move on a job's routing: a step in the wrong place is deleted and added
 again with another sequence number (Job Status `PCKt024`, routing maintenance `PCKt001ejx`).
 
 **RL One** moves it, by drag and drop or **Move up** / **Move down** on the job's Route panel
@@ -714,7 +714,7 @@ Why: staff asked, after having to delete and add steps put in the wrong place (2
 
 ## Pallet labels fold into the pallet and carry no barcode
 
-**OrderlineBOX** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,
+**The old system** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,
 filling the label from top to bottom, on a 4 x 6 inch label.
 
 **RL One** prints each label on a US Letter page from a regular office printer, one to a page:
@@ -727,7 +727,7 @@ the customer and the customer PO, and in a box at the bottom the product with it
 the quantity, centred. A bundled product shows its whole
 bundles under the quantity ("32 bundles of 25"); a pallet that is not whole bundles shows no
 count.
-OrderlineBOX's customer-specific label formats (`labeltype`) are not built: the regular and
+The old system's customer-specific label formats (`labeltype`) are not built: the regular and
 blind labels are the only two.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
@@ -742,7 +742,7 @@ own label send it once the order is complete (go-live questionnaire E5, 2026-12-
 
 ## Over-despatch is held to the over/under %
 
-**OrderlineBOX** refuses a despatch above the line's free finished stock unless staff confirm
+**The old system** refuses a despatch above the line's free finished stock unless staff confirm
 "Despatch Excess Stock to Customer" (`excessstock=Y`), and then takes any quantity.
 
 **RL One** lets a despatch line ship more than is outstanding, without a confirmation, as long
@@ -758,7 +758,7 @@ come later if a customer agrees different terms. `DespatchService.create`.
 
 ## Blind despatch notes are saved on the despatch
 
-**OrderlineBOX** has a "No Company Details?" tick (`nocompanyadd`) on Despatch By Customer that
+**The old system** has a "No Company Details?" tick (`nocompanyadd`) on Despatch By Customer that
 prints the bill of lading without the company's details.
 
 **RL One** keeps a `blind` flag on the despatch, ticked when the despatch is created or later
@@ -781,7 +781,7 @@ who the customer buys from; the customer's PO identifies the order to them. Migr
 
 ## Despatch narrative starts empty
 
-**OrderlineBOX** pre-fills a new despatch's narrative from the customer, so the customer's
+**The old system** pre-fills a new despatch's narrative from the customer, so the customer's
 standing text prints on the despatch note.
 
 **RL One** prints the customer's standing delivery instructions on every BOL anyway (under
@@ -795,7 +795,7 @@ per despatch, it needs a field of its own on the customer. `create-despatch-dial
 
 ## Despatch history weight is the despatch's, shared by quantity
 
-**OrderlineBOX** shows despatch history by value or by weight (`valueorweight`).
+**The old system** shows despatch history by value or by weight (`valueorweight`).
 
 **RL One** records weight on the despatch, not per item, so the history's weight for a line is
 its share of the despatch's net weight (gross when no net was keyed) by quantity; a despatch
@@ -808,7 +808,7 @@ Why: specs carry no weight per box, and staff key the consignment's weight when 
 
 ## Proof of delivery is kept with the despatch
 
-**OrderlineBOX** keeps no proof of delivery: the signed bill of lading stays on paper.
+**The old system** keeps no proof of delivery: the signed bill of lading stays on paper.
 
 **RL One** stores one signed proof of delivery per despatch note: a PDF scan or a photo (JPEG,
 PNG or WebP, up to 5 MB; large photos are shrunk in the browser first), with who uploaded it
@@ -823,7 +823,7 @@ bring in object storage, `ProofOfDeliveryStore` moves there. Migration
 
 ## Draft despatch notes can be cancelled, and hold their lines
 
-**OrderlineBOX** saves a draft despatch note from the Despatch By Customer layout (PCKt027) and
+**The old system** saves a draft despatch note from the Despatch By Customer layout (PCKt027) and
 confirms it by reopening that screen on the draft (PCKt028). No screen deletes a draft, and
 nothing stops the same line going on two drafts.
 
@@ -838,7 +838,7 @@ confirmed" report forever, and two drafts of one line would pick its goods twice
 
 ## Drop-ship despatches take no stock
 
-**OrderlineBOX** lists back-to-back despatches on their own screens (PCKt018b/bc/bd). Whether
+**The old system** lists back-to-back despatches on their own screens (PCKt018b/bc/bd). Whether
 they issue stock or ship straight from the supplier is not recorded (docs/functional,
 "Back-to-back orders").
 
@@ -853,7 +853,7 @@ or completed on the PO, as before.
 
 ## Customer returns are recorded against the despatch
 
-**OrderlineBOX** has no customer return. A credit note (PCKt013) has a "Return Goods" tick
+**The old system** has no customer return. A credit note (PCKt013) has a "Return Goods" tick
 that puts the credited quantity back to a bin; nothing records why the goods came back,
 whether they were thrown away, or that the order still owes them (docs/functional,
 "Create Manual Credit").
@@ -875,7 +875,7 @@ to a return, so goods are never restocked twice.
 
 ## Dies and plates are a register of their own
 
-**OrderlineBOX** keeps a forme (cutting die) and a stereo (printing plate) as part of a spec's
+**The old system** keeps a forme (cutting die) and a stereo (printing plate) as part of a spec's
 origination record (`PCKt001o`): a reference typed on the spec, with its supplier, cost, sell
 price, the invoice it was charged on and when it was last used. The Forme List and Stereo List
 (`PCKe021`, `PCKe022`) list those records, one row per spec, so one die used on three specs is
@@ -894,7 +894,7 @@ run) are about the tool, not the spec. Migration `20261218000000_tooling.sql`.
 
 ## Chipboard rolls are bought by weight
 
-**OrderlineBOX** buys board as sheets: a board PO line is a board size priced per 1000 ft²
+**The old system** buys board as sheets: a board PO line is a board size priced per 1000 ft²
 (MSF), and stock is counted in sheets.
 
 **RL One** also stocks chipboard rolls: a roll part has a width and a basis weight (lb per
@@ -909,7 +909,7 @@ docs/quoting.md, "Chipboard rolls".
 
 ## Prospects become customers at their first purchase order
 
-**OrderlineBOX** converts a prospect with one button ("Convert To a Live Customer - Are You
+**The old system** converts a prospect with one button ("Convert To a Live Customer - Are You
 Sure?"), optionally under a new code, and checks nothing first. It keeps no record of the new
 customer form or credit application, and Home/Export, Cash Account and Apply Delivery Charge
 are bare flags with more flags beside them (FSC, consignment, OTIF, GS1 and others).
@@ -928,14 +928,14 @@ Why: the owner said a prospect becomes a customer at its first purchase order, w
 happens with new customer form and credit app" (go-live questionnaire S3, 2026-12-14), and
 named the three flags actually used (S7). "Usually" reads as a warning with an explicit
 override rather than a hard stop. Conversion is a button on the prospect, and a step in entering
-its first order and in converting its quote with an order: those wait until it is done. The OrderlineBOX import does not
+its first order and in converting its quote with an order: those wait until it is done. The old-system import does not
 carry the three flags (the connector's `get_customer` and `get_prospect` do not return them),
 so imported accounts start as home, not cash, no delivery charge. Migration
 `20261219130000_customer_flags_onboarding.sql`.
 
 ## Production reports are screens over the bookings
 
-**OrderlineBOX** runs the Production Report (`PCKp073`), Production Efficiency (`WIPp028`) and
+**The old system** runs the Production Report (`PCKp073`), Production Efficiency (`WIPp028`) and
 Production Valuation (`PCKp063`) through Print into a spool file: a CSV or a PDF with a fixed
 layout, area in square metres. A booking amended later changes the figures of whatever day the
 amendment was keyed.
@@ -958,7 +958,7 @@ original day keeps a past week's figures right after it is put straight. `Produc
 
 ## Downtime, waste and OEE
 
-**OrderlineBOX** records down hours and scrap on each booking but reports them only as
+**The old system** records down hours and scrap on each booking but reports them only as
 columns of the production reports, with one reason code per booking and no OEE.
 
 **RL One** has three more report screens over the bookings, in the same style (date range,
@@ -991,7 +991,7 @@ performance. `productionDowntime`, `productionWaste`, `productionOee` in
 
 ## Morning numbers on the dashboard
 
-**OrderlineBOX** has no home screen of figures.
+**The old system** has no home screen of figures.
 
 **RL One**'s dashboard shows the owner's morning numbers under the work queues, as rl-erp's
 home screen does, each linking to the list or report behind it:
@@ -1025,7 +1025,7 @@ Sales were already on the dashboard. `morningNumbers` (`packages/domain/src/Summ
 
 ## Board stock is its own screen, and re-orders against its minimum
 
-**OrderlineBOX** keeps stock board on Maintain Stock Board (`PCKm007`, menu "Stock Board
+**The old system** keeps stock board on Maintain Stock Board (`PCKm007`, menu "Stock Board
 Prices"): grade, size, reference, price per sheet, minimum, re-order level, stock and on order.
 The minimum and re-order level are stored but nothing proposes an order from them; the Minimum
 Stock List (`PCKp042`) prints what is short, and board POs are keyed by hand on Board Stock
@@ -1049,14 +1049,14 @@ a grade is added, and Setup › Board grades can add rl-erp's price-book grades 
 Why: purchasing asked for stock board to be separated from other stock and to order stock sheets
 against an inventory minimum, and for more grades and ECTs (business feedback, 2026-12-16). The
 re-order quantity (up to the minimum or re-order level) and the supplier choice are RL One's
-reading of fields OrderlineBOX stores but does not act on; the buyer changes either before
+reading of fields the old system stores but does not act on; the buyer changes either before
 raising. Migration `20270104100000_board_grade_tests.sql`; `StockBoardPurchasing`,
 `packages/domain/src/StockBoard.ts`, `packages/domain/src/BoardGrades.ts`;
 `apps/web/src/routes/_staff/stock/board.tsx`.
 
 ## Job board is proposed, then confirmed
 
-**OrderlineBOX** raises job board with the sales order: the Create Order screen's board section
+**The old system** raises job board with the sales order: the Create Order screen's board section
 suggests the spec's supplier, the sheets for the order quantity (plus a company-wide uplift %,
 0 at RL) and the supplier's price, and saving the order raises one 70xxx board PO for that
 order. Board Shortages (`PCKe009`) only lists what is short.
@@ -1099,7 +1099,7 @@ same purchasing right and sees the same proposal (PCKt030). Migrations
 
 ## Booking rules
 
-**OrderlineBOX** takes a booking with the operator as optional free text (the run screen alone
+**The old system** takes a booking with the operator as optional free text (the run screen alone
 insists on one), asks for a downtime reason only on the run screen's downtime timer, and lets
 any booking through once the job sheet is printed and the operation loaded. Ticking the last
 operation complete there also books to stock and completes the job, closing its order line
@@ -1110,9 +1110,9 @@ a separate, unused screen.
 
 - Every booking names an operator from the operator codes; the database refuses a new booking
   without one (bookings made before the rule keep theirs empty).
-- Steps are loaded as in OrderlineBOX: printing the job sheet loads the first step of each piece
+- Steps are loaded as in the old system: printing the job sheet loads the first step of each piece
   with its planned quantity, and each booking loads the next step with its good quantity. Every
-  step shows what is loaded and whether OrderlineBOX would take a booking on it (`loadedQty`,
+  step shows what is loaded and whether the old system would take a booking on it (`loadedQty`,
   `bookable`, on the job, the booking dialog and each machine's outstanding jobs), but a booking
   is not refused when the sheet is not printed or the step is not loaded. Whether to refuse is
   waiting on the owner (see "Waiting on a decision").
@@ -1120,13 +1120,13 @@ a separate, unused screen.
   from its own code table seeded with the owner's lists. Both are optional.
 - No booking (good, scrap, time or finished stock) until board is issued to a job whose spec names a board: a
   mill board or a stock sheet, net of returns. Bought-in and labour-only specs name none, so
-  their jobs book freely; jobs brought over from OrderlineBOX are exempt, as their board was
+  their jobs book freely; jobs brought over from the old system are exempt, as their board was
   issued there.
 - Booking the job's last operation complete completes the job: ticked on the booking, or by
   itself once its good quantity reaches the planned quantity. It does not touch the order line
   or the stock, and finished stock can still be booked to stock on the complete job.
 - "Operation complete" starts ticked when the office books production, stops a run timer or
-  enters a good quantity on a batch line; staff untick it for a partial run. OrderlineBOX's
+  enters a good quantity on a batch line; staff untick it for a partial run. The old system's
   completion is a tick made by hand, whatever the quantity. Until somebody sets the box it
   follows the good quantity, so a booking of time or scrap alone, or a setup or downtime timer,
   completes nothing. When the step is short of its plan the form says by how much and does not
@@ -1163,7 +1163,7 @@ is closed by amending its quantity to what shipped. Migration `20261220110000_bo
 
 ## Board issued costs the job
 
-**OrderlineBOX** records a cost per unit on each material issue (`PCKt011`) and feeds the issues
+**The old system** records a cost per unit on each material issue (`PCKt011`) and feeds the issues
 to material WIP valuation, but its finished stock is valued at selling price, board cost or
 total spec cost (`PCKp016`), not from what was issued. Replace Material (`PCKt011a`), its
 substitute board, is not used.
@@ -1198,7 +1198,7 @@ not. `jobBoardCosting.ts`, `BookingService.bookToStock`.
 
 ## Board is issued from its stock as one
 
-**OrderlineBOX** issues material (`PCKt011`) against the job's material line and, for it, a list
+**The old system** issues material (`PCKt011`) against the job's material line and, for it, a list
 of stock bins (pallets): staff type a quantity against each bin, or the issue runs down the bins
 in their order. Replace Material (`PCKt011a`) swaps in a substitute board first. Sheet sizes show
 as the stock code, its zero-padded sizes reading like millimetres.
@@ -1228,7 +1228,7 @@ does something. `BookingService.issue`, `issue-material-dialog.tsx`.
 
 ## Stock board is issued with an overage
 
-**OrderlineBOX** issues whatever quantity is typed against the job's material line; the
+**The old system** issues whatever quantity is typed against the job's material line; the
 sheets the job needs carry no overs, and nothing adds extra board for the job.
 
 **RL One** issues stock board with an overage by default:
@@ -1272,7 +1272,7 @@ a constant so the percentage can change without a release. Migration
 
 ## Completing and reopening jobs
 
-**OrderlineBOX**'s `Complete` on the job screen toggles the works order between complete and
+**The old system**'s `Complete` on the job screen toggles the works order between complete and
 open after "Change Order Status - Are You Sure?", whatever was issued or booked. Reopening
 unticks every operation. Board bought for the job stays allocated to it after it is complete.
 
@@ -1282,7 +1282,7 @@ unticks every operation. Board bought for the job stays allocated to it after it
   (no production or time, no outwork back, no finished stock), asks why, and the reason is kept
   on the job until it is reopened. Ticking the last step complete on such a job is refused while
   its board is not issued; the job page sends the last step through Complete job. Jobs brought
-  over from OrderlineBOX are exempt.
+  over from the old system are exempt.
 - Reopen job puts a complete job back in progress (open if nothing was done on it). It unticks
   the steps completing the job ticked, and always the last step, so overs can be booked; steps
   finished before stay ticked. Leftover stock already cleared and an order line already closed
@@ -1306,7 +1306,7 @@ steps back on the plan. Migration `20261224013000_job_reopen.sql`; `WorksOrderRe
 
 ## Shop-floor timers
 
-**OrderlineBOX** has a run screen (`PCKt037a`) opened from the machine's work-to list on a PC.
+**The old system** has a run screen (`PCKt037a`) opened from the machine's work-to list on a PC.
 Start and Stop buttons time setup, production and downtime for the browser that has it open;
 Stop books the hours, the operator is picked each time and downtime must have a reason.
 
@@ -1375,13 +1375,13 @@ Booking by hand in the office stays as it was.
 Why: the owner wants office booking now and tablets with setup and production timers later
 (go-live questionnaire P2, P3, 2026-12-14), a short list of optional reasons (P4), an operator
 on every booking (P5) and operators on their own Microsoft 365 account (X3). Linking by account
-rather than by name keeps operator codes as they are in OrderlineBOX's history. Migration
+rather than by name keeps operator codes as they are in the old system's history. Migration
 `20261223200000_production_timers.sql`; `TimerService`, `FloorRepo`, `OperatorAccounts` in
 `apps/server/src/floor`; `apps/web/src/components/floor`.
 
 ## Booking finished goods to stock
 
-**OrderlineBOX** books finished stock with the BTS pseudo-operation: booking the last machine
+**The old system** books finished stock with the BTS pseudo-operation: booking the last machine
 operation books BTS too, set to that operation's total, and a separate BTS booking adds more
 on top (doubling the stock), with nothing to stop or question it. Pallets are filled from the
 standard pallet quantity and can be adjusted one by one. A wrong BTS booking is put right by
@@ -1395,9 +1395,9 @@ customer `STOCK`.
 - Booking more than the job has made (its last operation's good quantity, less what is
   already in stock), or anything on a job with no route that has nothing booked or issued,
   needs a reason on the screen, which the receipt keeps. The server records it but does not
-  refuse the stock, as OrderlineBOX does not.
+  refuse the stock, as the old system does not.
 - A receipt is **amended** to the quantity it should have been, with a reason
-  (`amendJobReceipt`), and the stock moves with it as in OrderlineBOX: a decrease comes off the
+  (`amendJobReceipt`), and the stock moves with it as in the old system: a decrease comes off the
   job's undespatched pallets in stock, first pallet on, and is refused when they no longer hold
   it; an increase goes onto the job's last pallet in stock, or a new one. The amendment is kept
   as its own row beside the receipt, so the history shows both, and an amended receipt is put
@@ -1419,7 +1419,7 @@ Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping ou
 with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
 split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
 untouched keeps the stock and its ledger in step without moving stock that has since gone
-elsewhere; amending, as OrderlineBOX does, covers a miscount without taking the whole receipt
+elsewhere; amending, as the old system does, covers a miscount without taking the whole receipt
 back. Migrations `20261228134650_stock_receipt_reversal.sql`,
 `20270101060000_job_receipt_amendments.sql`; `StockReceipts`,
 `WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
@@ -1427,7 +1427,7 @@ back. Migrations `20261228134650_stock_receipt_reversal.sql`,
 
 ## Stocktakes are counted live and posted in one step
 
-**OrderlineBOX** prints numbered stocktake sheets (`PCKp020` finished parts, `PCKp021`
+**The old system** prints numbered stocktake sheets (`PCKp020` finished parts, `PCKp021`
 material), takes the counts back by sheet (`PCKs007`, one row per product with an "Updated"
 flag) or from an imported file (`PCKs028`), and values each sheet (`PCKp029`, `PCKp030`).
 
@@ -1445,7 +1445,7 @@ twice. A count taken before such a movement would undo it, though, so a line who
 since the freeze is flagged ("Now" differs from "Book", and the "Moved" filter) and posting
 refuses until the supervisor confirms the moved lines were counted, or recounted, after the
 movement. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
-quantity and location. The count list is split into numbered count sheets, as OrderlineBOX's
+quantity and location. The count list is split into numbered count sheets, as the old system's
 are (each location starts a sheet, optionally of at most so many lines), so a supervisor can
 print a sheet for each counter or area; the counts still come in by scan or import, not sheet
 by sheet.
@@ -1461,7 +1461,7 @@ approval; it needs the stock adjustment permission. Migration
 
 ## Stock reports value stock at pallet cost
 
-**OrderlineBOX** values finished stock at selling price, board cost or total spec cost
+**The old system** values finished stock at selling price, board cost or total spec cost
 (`PCKp016` `value_using`) and material at pallet cost (`PCKp017`).
 
 **RL One** values both at each pallet's own unit cost (what it was received, booked or
@@ -1475,7 +1475,7 @@ CSV, not a report runner.
 
 ## Working week and catch-up Mondays
 
-**OrderlineBOX** stores every day of every machine's year in its production calendar
+**The old system** stores every day of every machine's year in its production calendar
 (`WIPm016`), next to a factory-wide resource calendar (`PCKm023`) that disagrees with it, and
 an hours-per-day figure on each machine. Its machine calendars show Tuesday to Friday at 9.5
 hours and Mondays closed.
@@ -1493,10 +1493,10 @@ it starts.
 
 Why: the owner's normal week is Tuesday to Friday, and Mondays are worked by some of the crew
 for catch-up and overtime, 8 hours for most and 10 for a few (go-live questionnaire P1,
-2026-12-14), so Monday hours are real but not capacity to plan new work into. The OrderlineBOX
-import leaves a catch-up weekday to the working week (OrderlineBOX shows Mondays closed) and
+2026-12-14), so Monday hours are real but not capacity to plan new work into. The old-system
+import leaves a catch-up weekday to the working week (the old system shows Mondays closed) and
 gives a machine its own week when its usual hours differ from the company's. Which machines
-run 10-hour Mondays is set per machine on the calendar screen. Instead of OrderlineBOX's
+run 10-hour Mondays is set per machine on the calendar screen. Instead of the old system's
 whole-year grid, a range of dated days (up to a year, on chosen weekdays) is set or cleared at
 once, each dated day has a class (normal, closed, holiday, short or catch-up), and "copy to
 every machine" gives every active machine one machine's weekday hours and dated days.
@@ -1505,7 +1505,7 @@ Migrations `20261220170000_working_week.sql`, `20261230060000_machine_limits_and
 
 ## Suggested plan dates
 
-**OrderlineBOX** plans a new job's first operation on the order's due date and each later one
+**The old system** plans a new job's first operation on the order's due date and each later one
 on its machine's next working day, then leaves the planner to drag it.
 
 **RL One** **suggests** a day for each unplanned operation, working back from the job's due
@@ -1525,7 +1525,7 @@ a stock job, or a kit's component job. Planners then drag it on the board as bef
 added to a job that is already planned goes on its suggested day too, unless a day is given.
 Left alone: a route built step by step on a job that had none stays unplanned until the planner
 accepts its suggestions together (planned one at a time, each step would be dated before the
-rest of the route existed); jobs brought over from OrderlineBOX keep the dates they had there;
+rest of the route existed); jobs brought over from the old system keep the dates they had there;
 and a changed due date never moves days already planned. Unplanned operations still show their
 suggestion, and the planner accepts it for one job (drawer card or job screen) or for every
 suggested job in the drawer.
@@ -1536,7 +1536,7 @@ straight away (owner decision 2026-12-16). `PlanSuggestions`, `JobFactory`.
 
 ## Sheet sizes are checked against the machine
 
-**OrderlineBOX** stores minimum and maximum board width, length, panel and chop per machine
+**The old system** stores minimum and maximum board width, length, panel and chop per machine
 (`WIPm002`) and a list of up to five alternate machines with their board widths (`WIPm002a`).
 
 **RL One** stores each machine's smallest and largest sheet width (along the deckle) and length
@@ -1569,7 +1569,7 @@ with the spec. Migrations `20261220170000_working_week.sql`,
 
 ## Spec documents are links
 
-**OrderlineBOX** attaches documents to a spec (`PCKt001g`): artwork, drawings and the
+**The old system** attaches documents to a spec (`PCKt001g`): artwork, drawings and the
 customer's instructions, each with notes and flags to remind staff of it on the job sheet and
 the acknowledgement.
 
@@ -1591,7 +1591,7 @@ no reminder flags.
 
 ## Customers get status links, not portal logons
 
-**OrderlineBOX** has a customer portal with its own logons and passwords (`PCKm029` Portal
+**The old system** has a customer portal with its own logons and passwords (`PCKm029` Portal
 Customers, `PCKt022`/`PCKt023` portal quote and order requests). RL Packaging has it switched
 off (`portalinuse=N`).
 
@@ -1608,15 +1608,15 @@ ETAs (go-live questionnaire X4); a full portal is for later (S5). Migration
 **Quote and order requests** (`PCKt022`, `PCKt023`) come through the same links. Staff tick
 "Let them send requests" when they create a customer's link (never an order's), and that page
 then lets the customer ask for a quote or for a repeat of an item they have ordered before.
-OrderlineBOX's request forms differ in three ways, on purpose:
+The old system's request forms differ in three ways, on purpose:
 
-- **No prices.** OrderlineBOX's order request shows a price and its unit; the status page never
+- **No prices.** the old system's order request shows a price and its unit; the status page never
   shows prices, so a request says only what and how many, and staff confirm the price when they
   enter the order.
-- **Free text for style, board and closure.** OrderlineBOX offered pickers of styles and
+- **Free text for style, board and closure.** the old system offered pickers of styles and
   materials flagged "Portal selectable"; customers don't know RL's style and grade codes, and
   staff turn the words into a spec on the quote.
-- **Accepting starts a quote, not a spec.** OrderlineBOX's "Action" opened a new spec from the
+- **Accepting starts a quote, not a spec.** the old system's "Action" opened a new spec from the
   request (`ValidateRequest`); RL One starts a quote of the type staff pick, with the request in
   its internal notes, because quotes are where RL prices new work (docs/quoting.md). An order
   request goes through order entry, so on-stop accounts, prospects, unapproved items and
@@ -1629,7 +1629,7 @@ Migration `20270101120000_portal_requests.sql`; `packages/domain/src/PortalReque
 
 ## Deliver-to prices are customer price lists
 
-**OrderlineBOX** keeps deliver-to prices on the spec (`PCKt001dd`/`dda`): a price per quantity
+**The old system** keeps deliver-to prices on the spec (`PCKt001dd`/`dda`): a price per quantity
 break per delivery address, with its own margin, allowance and recost-and-approve screen
 (`PCKt015a`). RL Packaging never used it.
 
@@ -1654,7 +1654,7 @@ deliver-to price does not need the spec re-costed. Migration
 
 ## Goods in holds to a tolerance and flags supplier follow-ups
 
-**OrderlineBOX** books any receive quantity against an open PO line, however far above the
+**The old system** books any receive quantity against an open PO line, however far above the
 outstanding quantity, with no warning. Damage is not recorded at goods in, and nothing marks a
 line closed short or over-delivered as something to take up with the supplier; the only
 related tool is a return against a receipt (`PCKt001err`).
@@ -1680,7 +1680,7 @@ stock; writing it off is a stock adjustment. Migration
 
 ## Whole rolls can be received over the PO tolerance
 
-**OrderlineBOX** books any receive quantity against an open PO line, so a roll delivery
+**The old system** books any receive quantity against an open PO line, so a roll delivery
 heavier than the order is simply booked.
 
 **RL One** holds most goods to the supplier's tolerance above ("Goods in holds to a tolerance and
@@ -1701,7 +1701,7 @@ limit beyond the confirmation, and nothing rounds a roll PO up to whole rolls.
 
 ## Quote follow-ups, win chance and potential value
 
-**OrderlineBOX** raises a spec CRM task (default T1, due in 5 days) when a spec is quoted, and
+**The old system** raises a spec CRM task (default T1, due in 5 days) when a spec is quoted, and
 keeps the chance of winning (0, 10, 20, 25, 33, 50, 66, 75, 80, 90 or 100%) and a read-only
 potential value on that spec task. A lost spec records a lost reason code.
 
@@ -1713,7 +1713,7 @@ worksheets"). The task links to the quote (`crm_tasks.quote_id`), goes to the qu
 quoting settings (default T1), and a second follow-up `secondFollowUpDays` (default 10) working
 days after sending, which sales asked for (a chase at 5 and at 10 days). A resend or a sent
 requote keeps the open tasks, moved to the newest version; winning any version completes them,
-and losing the quote completes them with the reason. The chance of winning lives on the quote (`rateQuote`, OrderlineBOX's steps) and is
+and losing the quote completes them with the reason. The chance of winning lives on the quote (`rateQuote`, the old system's steps) and is
 copied to its follow-up; the quotes list totals a weighted pipeline from it. Potential value is
 an estimated value a year on the spec itself (`setSpecPotentialValue`), not on a task or a
 version, and the customer record adds up its specs'. Marking a quote lost needs a lost reason
@@ -1727,7 +1727,7 @@ given the reason their note names, else Other. Migration `20261220910000_quote_c
 
 ## Reprints are marked "Copy" when asked
 
-**OrderlineBOX** prints a batch of invoices by number range and date (`SOPp016`), which marks
+**The old system** prints a batch of invoices by number range and date (`SOPp016`), which marks
 them printed, and reprints by number range (`SOPp043`), which knows from the invoice's status
 that it is a reprint.
 
@@ -1745,7 +1745,7 @@ Why: issuing is accounting's step, not the printer's. Migration
 
 ## Manual invoices: free-text lines, part prices and price credits
 
-**OrderlineBOX** takes a part or spec reference on every manual invoice line (`PCKt007a`),
+**The old system** takes a part or spec reference on every manual invoice line (`PCKt007a`),
 resets the price to the spec's price for the quantity, and asks for a cost price when the part
 has none. A manual credit line (`PCKt013a`) takes any price, and the invoice it credits is not
 checked.
@@ -1771,7 +1771,7 @@ invoice keeps credit notes from crediting more than was billed.
 
 ## Manual invoices from an open order
 
-**OrderlineBOX** takes "Our order no." on a manual invoice (`PCKt007`) as a reference, checked
+**The old system** takes "Our order no." on a manual invoice (`PCKt007`) as a reference, checked
 against the customer (`ValidateOrder`); the lines are keyed by hand, and nothing on the order
 records that they were billed. In Sage, accounting picks one of the customer's open orders and
 the invoice fills from it.
@@ -1812,7 +1812,7 @@ What it bills **counts as invoiced on the order**:
   quantity is not amended.
 - The order page shows each line's quantity invoiced ahead under what has shipped.
 
-Manual invoices imported from OrderlineBOX keep their order lines for reference but are not
+Manual invoices imported from the old system keep their order lines for reference but are not
 billed ahead: their despatches billed as usual.
 
 Why: accounting bills deposits, tooling and goods ahead of delivery from the order, as in Sage
@@ -1821,7 +1821,7 @@ again on the despatch. Migration `20270116300000_invoice_order_lines_ahead.sql`.
 
 ## Invoice weights come from the despatch
 
-**OrderlineBOX** shows gross weight, net weight, volume and stillages on the invoice enquiry
+**The old system** shows gross weight, net weight, volume and stillages on the invoice enquiry
 (`SOPe002`); where it gets them is not documented.
 
 **RL One** records gross and net weight (lb) and volume (ft³) on the despatch, typed by the
@@ -1834,7 +1834,7 @@ Why: RL One holds no box weights to work them out from. Migration
 
 ## Kits
 
-**OrderlineBOX** lists a spec's bought-in components (`PCKt001db`: another spec or a bought
+**The old system** lists a spec's bought-in components (`PCKt001db`: another spec or a bought
 item, quantity off, supplier, cost per break) and folds their cost into the spec's cost per
 1000. Create Order offers "Create Component Orders" for a multi-component spec. The
 assembled product is one works order.
@@ -1910,7 +1910,7 @@ components follow the owner's "RL One proposes POs and a buyer confirms" (U1), a
 follow "options to adjust the job quantity" (S2). Migrations `20261221010000_kits.sql` and
 `20261223300000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
 
-A bought-in part's cost per quantity break: **OrderlineBOX** keys a cost per break on the
+A bought-in part's cost per quantity break: **the old system** keys a cost per break on the
 component (`PCKt001db`). **RL One** keeps the buying terms rl-erp's kit template prices one
 with (`legacy/js/templates/kit.js`): the cost of one, the supplier's minimum order, the overs
 bought on top and a one-time set-up. The kit's cost at each break buys max(minimum, ⌈need × (1
@@ -1920,7 +1920,7 @@ carries its minimum and set-up. Why: rl-erp is the owner's source for how prices
 spec cost alike. The PO line is still priced at the unit cost; the buyer rounds up to the
 minimum. Migration `20261230050000_spec_packing_and_charge_breaks.sql`; `boughtInEach`.
 
-A product quoted in pieces: **OrderlineBOX** keeps a partition's A and B pieces as components 1
+A product quoted in pieces: **the old system** keeps a partition's A and B pieces as components 1
 and 2 of one spec (`dimwidth2`, `nodecal2`) and one board. **RL One** converts a quote whose
 pieces each need their own blank and sheet (a partition's long and short pieces, a custom quote's
 board lines) into a kit with an item per piece, the kit taking as many of each as the quote
@@ -1932,7 +1932,7 @@ any job's, through the kit machinery that already exists. `ConvertQuote`, `SpecD
 
 ## Outwork
 
-**OrderlineBOX** routes a supplier's step through a work centre made for it (RL's `OP1`, outside
+**The old system** routes a supplier's step through a work centre made for it (RL's `OP1`, outside
 digital printing), so the step is planned and booked like a machine's. Its purchase order is an
 ordinary sundry PO (50xxx) with the job number typed on a line, and nothing ties the two
 together: receiving the goods does not touch the step, and someone books it by hand. A bought-in
@@ -1947,7 +1947,7 @@ product has its own back-to-back PO (40xxx), raised with its sales order line.
   the machine it would run on in-house, so it can come back with its standards. A step done
   outside is never planned, suggested, timed or booked here. Its PO is raised from the job:
   supplier, quantity, price and due date, numbered from the sundry series with the category
-  Outwork, as OrderlineBOX numbered it. The supplier may count something else than the job does
+  Outwork, as the old system numbered it. The supplier may count something else than the job does
   (sheets that make two boxes, or one lot at one price); the order covers all that is left of
   the step.
 - **The whole item.** Any open order line can be bought complete from a supplier on a
@@ -1972,7 +1972,7 @@ product has its own back-to-back PO (40xxx), raised with its sales order line.
 - **Due back** shows on the job, the order and the planning screen, and suggested plan dates for
   the steps after it start no earlier than that day.
 
-The OrderlineBOX import reads a step on a work centre that is also an outside process code as
+The old-system import reads a step on a work centre that is also an outside process code as
 outwork.
 
 Why: go-live questionnaire P9 (2026-12-14): work goes out "not often, sometimes the whole box,
@@ -1984,7 +1984,7 @@ come back. Approving and emailing POs waits for the owner (U5, U6, U13). Migrati
 
 ## Hand work is booked by crew
 
-**OrderlineBOX** books hand assembly and stripping like a machine, with hours, but RL's work
+**The old system** books hand assembly and stripping like a machine, with hours, but RL's work
 centres for them carry a crew of 0 (and stripping a speed and rate of 0), so their time costs
 nothing.
 
@@ -2010,7 +2010,7 @@ labour rate costs nothing until one is set. Migration
 
 ## Fixed roles, not security groups
 
-**OrderlineBOX** ticks 12 security groups (IT, Director, Personnel, Sales, Accounts,
+**The old system** ticks 12 security groups (IT, Director, Personnel, Sales, Accounts,
 Purchasing, Engineering, Planning, Stores, Shopfloor, Supervisor, Team Leader) on each user
 (`UTLm001`) and on each program (`UTLm002`); a user sees a menu entry when they share a group
 with it. Spec Pricing Access (`PCKs026`) is a separate per-user setting, and some screens
@@ -2025,10 +2025,10 @@ permissions add up. Every RPC names the permission it needs, and the server refu
 without it, so locking a menu entry is never the only protection. Prices and costs are
 blanked on the server for users without permission to see them, which replaces Spec Pricing
 Access. So are customer contact details (addresses, phone numbers, emails, contact people,
-payment terms and credit standing) for the Shop floor role, which OrderlineBOX shows to
+payment terms and credit standing) for the Shop floor role, which the old system shows to
 anyone who can open the screen: the plant owner's rule is that operators see a customer's
 name, to label skids, and nothing else about it ([auth.md](auth.md)). Approving prices
-(OrderlineBOX's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
+(The old system's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
 `quotes.approve`: moving a spec to approved is refused without it (`setSpecStatus`), and a quote
 approver must both be named in the quoting settings and hold it. Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
 give a role. There are no screen passwords.
@@ -2040,7 +2040,7 @@ RPC needs), migration `20261221100000_staff_roles.sql`; [auth.md](auth.md) descr
 
 ## Supplier buyers, nominal codes and order addresses
 
-**OrderlineBOX** gives a supplier a 2-character buyer code checked against its buyer table
+**The old system** gives a supplier a 2-character buyer code checked against its buyer table
 (`ValidateBuyer`), shows the default nominal code (`defnom`) read-only, and never deletes a
 supplier's numbered order address. The PO order book shows a buyer per line.
 
@@ -2059,7 +2059,7 @@ so the PO still reads true. Migration `20261222000000_supplier_details.sql`.
 
 ## Sundry and stocked-product purchase orders
 
-**OrderlineBOX** raises a sundry PO on `POPt001` and a stocked-product PO on `PCKt016`, then
+**The old system** raises a sundry PO on `POPt001` and a stocked-product PO on `PCKt016`, then
 adds lines on `POPt001b` and `PCKt016a`. A sundry line takes a department, cost centre and
 nominal (`expdept`, `expcc`, `exp1`) and, on a foreign PO, a local price next to the currency
 price. A stocked-product line asks "THIS IS NOT LATEST VERSION - USE LATEST INSTEAD??" for an
@@ -2096,7 +2096,7 @@ ordered. Migration `20261222020000_sundry_and_stocked_pos.sql`.
 
 ## Order book reports and PO acknowledgements
 
-**OrderlineBOX** runs Outstanding Orders (`PCKp050`), Outstanding Orders by Customer
+**The old system** runs Outstanding Orders (`PCKp050`), Outstanding Orders by Customer
 (`SOPp022`), Outstanding P/Orders (`PCKp025`) and P/Orders by Supplier (`PCKp040`) through
 Print into a CSV or PDF spool file. On the PO Order Book (`PCKt008`) staff toggle a
 supplier acknowledgement (`OrderAckn`) behind a "Change Order Acknowledgment Status?" prompt
@@ -2131,7 +2131,7 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 
 ## Slotted blanks: glue tab on the width panel, closing panel short
 
-**OrderlineBOX** lays a regular slotted box out from its style formula (`PCKm003b`), its
+**The old system** lays a regular slotted box out from its style formula (`PCKm003b`), its
 panels in the order width, length, width, length, glue flap, with the end width panel carrying
 1/8" less allowance than the others ([01-sales-estimating.md](functional/01-sales-estimating.md)
 3.3).
@@ -2150,7 +2150,7 @@ says to check the spec. `blankOf`, `scoreLayout` (quoting geometry).
 
 ## Styles follow FEFCO
 
-**OrderlineBOX** works a spec's blank out from its style's components and their element
+**The old system** works a spec's blank out from its style's components and their element
 formulae (`PCKm003b`/`PCKm003c`: up to twelve elements per component, each a sum of factors of
 L, B, H, F and other elements plus an allowance), a formula set per style and flute.
 
@@ -2158,7 +2158,7 @@ L, B, H, F and other elements plus an allowance), a formula set per style and fl
 0200 HSC, 0203 FOL, sleeve, tray, 5-panel wrap, pad, die cut) and works the blank and scores out
 from that and RL One's per-flute allowance chart (the quoting rates' `allow` table), the same
 geometry quotes use. A style keeps its components (up to five, with a quantity a box) and
-OrderlineBOX's three dimensions modes; no formula language is stored. A style with no layout,
+the old system's three dimensions modes; no formula language is stored. A style with no layout,
 or with manual dimensions, has its blank keyed. FEFCO styles the engine does not draw (0204
 CSSC and others) have no layout until it does.
 
@@ -2169,7 +2169,7 @@ and specs keeps a spec's blank equal to the quote's. Migration
 
 ## Specs are costed on the quote engine
 
-**OrderlineBOX** costs a spec from its board's price per 1000 ft² band (in the supplier's
+**The old system** costs a spec from its board's price per 1000 ft² band (in the supplier's
 currency at the spec's exchange rate), the route's machine labour and overhead rates
 (`WIPm002`), cost centre percentages, and a standard markup on cost (`stdmargin`).
 
@@ -2184,7 +2184,7 @@ spec costed differently from the quote that won it would disagree with it.
 
 ## Quotes name their ink colours, and an item holds six
 
-**OrderlineBOX** keeps up to five colour names on a specification, typed there; its quotation
+**The old system** keeps up to five colour names on a specification, typed there; its quotation
 carries what the specification says, and nothing marks an ink as a special one.
 
 **RL One** prices the quote first, so the colours are named on the quote (docs/quoting.md, "Ink
@@ -2197,7 +2197,7 @@ kept in bulk. With five on the item, converting a six-colour quote dropped the l
 
 ## Die and plate locations come from the tooling register
 
-**OrderlineBOX** keeps a location (10 characters) on each spec's origination record
+**The old system** keeps a location (10 characters) on each spec's origination record
 (`PCKt001o`), one per tool type, beside its status, suppliers and charge.
 
 **RL One** keeps where each cutting die and print plate is kept on its entry in the tooling
@@ -2214,7 +2214,7 @@ change, so it must not need a new spec version. `SpecRepo.setToolLocation`,
 
 ## Board top-ups, cancelled receipts and PO sends
 
-**OrderlineBOX** shows a job's board shortage on Board Shortages (`PCKe009`) until it is
+**The old system** shows a job's board shortage on Board Shortages (`PCKe009`) until it is
 covered, deletes a goods receipt with "CANCEL Receipt" on `PCKt006`, and locks a PO once it is
 printed (`orderslocked`).
 
@@ -2252,7 +2252,7 @@ supplier has the latest version. Migration `20261228150000_purchasing_gaps.sql`;
 
 ## Whose turn it is
 
-**OrderlineBOX** has no queue of work per person: each step has its own enquiry (unapproved
+**The old system** has no queue of work per person: each step has its own enquiry (unapproved
 specs, board shortages, overdue POs, the despatch list) that someone has to think to open. An
 order line's "Prt Ackn" flag says an acknowledgement printed, not whether the order changed
 after. Saving a sales order for a bought-in spec raises its 40xxx supplier PO with the order.
@@ -2278,7 +2278,7 @@ owner asked to be proposed and confirmed by a buyer (go-live questionnaire U1). 
 
 ## A despatch can be cancelled until its invoice is issued
 
-**OrderlineBOX** has no screen that undoes a confirmed despatch: a wrong one is invoiced, then
+**The old system** has no screen that undoes a confirmed despatch: a wrong one is invoiced, then
 credited, and the stock and order are put right by hand.
 
 **RL One** cancels a despatch with a reason ("Cancel despatch" on the despatch note, the
@@ -2296,7 +2296,7 @@ issued invoice has gone to the customer, so it is corrected the way any issued i
 
 ## Invoices are corrected before they are issued, and amended with a reason until posted
 
-**OrderlineBOX** amends a printed invoice on Maintain Printed/Updated Invoices (`PCKs025`):
+**The old system** amends a printed invoice on Maintain Printed/Updated Invoices (`PCKs025`):
 customer PO, price, per, VAT code, cost price, date and narrative, each behind a confirm, and
 keeps no record of what changed.
 
@@ -2306,12 +2306,12 @@ customer PO and notes, each line's price, tax code and PO, and a charge's quanti
 pallets). The invoice date is set when it
 is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
 `amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025` and
-each line's quantity, which OrderlineBOX only shows, and a reason is required: every changed
+each line's quantity, which the old system only shows, and a reason is required: every changed
 value is kept with the old and new value, who and when (`invoice_amendments`). A posted invoice is corrected by a credit note, a credit note is
 voided and raised again, and a credited line keeps its quantity, price, per and tax
 code. An amended quantity changes what is billed only: the BOL, the order and stock keep theirs.
 
-Why: in RL One the pending state is the one OrderlineBOX's "printed, not updated" stands for,
+Why: in RL One the pending state is the one the old system's "printed, not updated" stands for,
 and an issued invoice has reached the customer ("Invoices are issued, not printed"). Amending it
 leaves the customer's copy and ours different, so RL One says who changed what and why, and
 stops once accounting has posted it ([finance.md](finance.md)). The quantity was added because
@@ -2319,7 +2319,7 @@ accounting needs to correct it before posting, without a credit note (2026-12-17
 
 ## A credit override lets one order or one despatch through
 
-**OrderlineBOX** keeps a password-protected list of customers whose credit check is overridden
+**The old system** keeps a password-protected list of customers whose credit check is overridden
 (`PCKs017`: customer, user, date), which stays until someone deletes it.
 
 **RL One** gives an override for one order (and the lines later added to it) or one despatch,
@@ -2332,7 +2332,7 @@ through is the record credit control needs ([finance.md](finance.md)).
 
 ## Each invoice line carries its own order and PO
 
-**OrderlineBOX** prints one customer order and PO per invoice, from the despatch's order.
+**The old system** prints one customer order and PO per invoice, from the despatch's order.
 
 **RL One** lets one despatch ship several orders of a customer to one address, so each
 invoice line keeps its sales order and the customer's PO for it (the order line's, else the
@@ -2345,7 +2345,7 @@ needs to match it (docs/quote-to-invoice-gaps.md 6.4).
 
 ## Make-only lines ship without an invoice line
 
-**OrderlineBOX** has the order type W "Works Only" (made without invoicing); the functional
+**The old system** has the order type W "Works Only" (made without invoicing); the functional
 docs do not record what its despatch does.
 
 **RL One** despatches a make-only (`works_only`) line like any other (stock off its pallets,
@@ -2353,12 +2353,12 @@ the line closed) but gives it no invoice line, and a despatch with nothing to bi
 invoice. Order charges are billed with an order's lines that are invoiced.
 
 Why: the order type exists to make goods that are not billed through the order
-(docs/quote-to-invoice-gaps.md 6.6). Check this against OrderlineBOX's live behaviour when a
+(docs/quote-to-invoice-gaps.md 6.6). Check this against the old system's live behaviour when a
 works-only order is next despatched there. `DespatchService.raiseInvoice`.
 
-## Transport follows the reference app, not OrderlineBOX's zones
+## Transport follows the reference app, not the old system's zones
 
-**OrderlineBOX** has a transport module (drivers, vehicles, zones, post codes, delivery and
+**The old system** has a transport module (drivers, vehicles, zones, post codes, delivery and
 collection trips) that RL Packaging has switched off. A despatch records its haulier as free
 text, and an account has a delivery code, a zone and delivery restrictions but no delivery
 method, window, freight terms or call-ahead.
@@ -2374,14 +2374,14 @@ freight ("Freight is off until the owner picks how", below).
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
 goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
-schedule), but a trip does not raise its own despatches. A trip is planned, out or done, where OrderlineBOX steps through planning,
+schedule), but a trip does not raise its own despatches. A trip is planned, out or done, where the old system steps through planning,
 picking, loading, ready, en route, drops made, drops confirmed and complete. The load is
 checked against the truck's floor spots (a pallet takes one unless set by hand) and maximum
 weight, and Plan the day packs the day into the fewest trips, morning deliveries first, each
 in driving order. Distances are straight lines times a road factor; RL One calls no map
 service, and links to Google Maps for directions.
 
-Deliveries are confirmed by the driver at the door, on their phone, where OrderlineBOX's
+Deliveries are confirmed by the driver at the door, on their phone, where the old system's
 office confirms drops after the trip. Driver mode records who received the goods, whether any
 were short, damaged or refused, a signature, a photo and where it was signed, and the signed
 receipt becomes the despatch's proof of delivery. It works without signal and sends later.
@@ -2397,20 +2397,20 @@ day's despatches, then puts them on the trips.
 
 ## Freight is off until the owner picks how
 
-**OrderlineBOX** adds a delivery charge for accounts that tick Apply Delivery Charge, priced by
+**The old system** adds a delivery charge for accounts that tick Apply Delivery Charge, priced by
 the delivery code, the zone or the delivery post code (each with a price per unit), and keeps
 default pallet transport costs (PCKm019) that feed costing. Its post codes map to delivery
 codes. At RL Packaging every one of those prices is 0, so no freight is ever charged.
 
 **RL One** builds the same three ways of working freight out, behind one setting on Setup >
 Freight that starts at *No automatic freight*: no invoice changes until the owner picks a
-method ([transport.md](transport.md), "Freight"). The tick is the account's (OrderlineBOX's
+method ([transport.md](transport.md), "Freight"). The tick is the account's (the old system's
 order screen has no tick of its own). Post codes map to **zones**, not delivery codes, because
 the zone is what RL One's transport screens already group deliveries by and RL's delivery
 codes are themselves areas. The default delivery cost per pallet can be the freight method
-(pallets times the single or double wall cost), where OrderlineBOX uses it only for costing.
+(pallets times the single or double wall cost), where the old system uses it only for costing.
 The shipper sees the proposed freight in the despatch dialog and can change or remove it,
-and can change it on the despatch until the invoice is issued; OrderlineBOX gives no such
+and can change it on the despatch until the invoice is issued; the old system gives no such
 step.
 
 Why: how RL Packaging charges freight is an open owner decision (go-live questionnaire A14,
@@ -2421,7 +2421,7 @@ before it is invoiced keeps a wrong price off a customer's invoice. Migration
 
 ## Collection trips are trips, planned, out or done
 
-**OrderlineBOX** runs collection trips (PCKm031) beside delivery trips, with their own
+**The old system** runs collection trips (PCKm031) beside delivery trips, with their own
 statuses: planning, en route, collections made, booking in and complete. The quantity on a
 trip's line opens goods-in, and the collection schedule (PCKe019) keeps each PO line's
 collection status.
@@ -2434,7 +2434,7 @@ goods are received on goods-in as before, and the trip's page links to Receive b
 for each of its suppliers. A PO line is on at most one trip that has yet to collect it; the
 rest of a line collected in part goes on another trip, and each done trip keeps what it
 collected. A collection trip has no estimated times
-or Google Maps route: suppliers are not on the map. The collection statuses are OrderlineBOX's
+or Google Maps route: suppliers are not on the map. The collection statuses are the old system's
 four, set by staff; Late is not worked out from the due date.
 
 Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
@@ -2444,7 +2444,7 @@ receive goods. Migrations `20270101080000_collection_trips.sql` and
 
 ## Delivery notes over several POs, and back-to-back orders
 
-**OrderlineBOX** books one supplier delivery note against lines of several POs on `PCKt029` as
+**The old system** books one supplier delivery note against lines of several POs on `PCKt029` as
 one receipt, and enters a back-to-back sales order and its PO on `PCKt018` together, with later
 changes to the sales line's quantity carried to the PO line.
 
@@ -2473,7 +2473,7 @@ changes to the sales line's quantity carried to the PO line.
 
 ## CSV exports read as they open in Excel
 
-**OrderlineBOX**'s Special Routines exports (`PCKs011`, `SOPs016`, `PCKs023`, `PCKs027`) write
+**The old system**'s Special Routines exports (`PCKs011`, `SOPs016`, `PCKs023`, `PCKs027`) write
 the stored fields as they are: spec sizes as raw binary numbers that need decoding, and a
 marketing export that relies on staff to remove the contacts who asked not to be mailed.
 
@@ -2490,7 +2490,7 @@ is the reason staff kept their own copies.
 
 ## Supplier invoice numbers come from matching
 
-**OrderlineBOX** has staff type a supplier invoice number (`InvNo`) on a PO order book row
+**The old system** has staff type a supplier invoice number (`InvNo`) on a PO order book row
 (`PCKt008`), apart from matching the supplier's invoice to receipts on Allocate PO Invoice
 (`PCKt017`).
 
@@ -2503,14 +2503,14 @@ to send the goods again; otherwise the line keeps its state and a follow-up asks
 Returns on lines that pay for outwork or a back-to-back job are refused: cancel the receipt.
 
 Why: a number typed in two places drifts apart, and a receipt that is billed or partly sent
-back can no longer be undone as if it never happened. OrderlineBOX's effect of a return on the
+back can no longer be undone as if it never happened. The old system's effect of a return on the
 outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md section 2.11), so
 the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
 `apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
 
 ## Bulk price changes and recosts
 
-**OrderlineBOX** has a Special Routine per kind of bulk change: Supplier Prices - Global
+**The old system** has a Special Routine per kind of bulk change: Supplier Prices - Global
 Change (`PCKs010`) moves bought-in product prices on specs by a %; Costing Material Prices -
 Global Change (`PCKs021`) sets each material's costing price to the dearest supplier's price
 per break; Spec Rate Change (`PCKs008`) writes a new exchange rate on the latest version of
@@ -2567,7 +2567,7 @@ before". Migration `20270101050000_price_changes_and_recosts.sql`; `SpecRecostRe
 
 ## Printed POs lock
 
-**OrderlineBOX** marks a board order printed when `PCKp005` prints it, and a printed PO is
+**The old system** marks a board order printed when `PCKp005` prints it, and a printed PO is
 locked (`orderslocked`) until an administrator clears it on `PCKs016` Unlock Printed PO.
 
 **RL One** locks a PO when Print board orders marks it printed or when it is first recorded as
@@ -2585,7 +2585,7 @@ the unlock is recorded. Migration `20270101020000_po_documents.sql`.
 
 ## Delete board orders cancels them
 
-**OrderlineBOX** `PCKs003` deletes board orders in bulk by customer ledger and code range and
+**The old system** `PCKs003` deletes board orders in bulk by customer ledger and code range and
 order date.
 
 **RL One** cancels them instead, by the same rules as cancelling one line: only open board
@@ -2597,7 +2597,7 @@ be completed, not removed. RL One keeps one customer ledger, so a ledger range a
 
 ## Lead times
 
-**OrderlineBOX** keeps a sales and a purchase lead time on `PCKs014` (both 0 at RL).
+**The old system** keeps a sales and a purchase lead time on `PCKs014` (both 0 at RL).
 
 **RL One** keeps them with the system parameters (Setup › Document numbers), in calendar days.
 A new order line in order entry proposes today plus the sales lead time as its due date, and a
@@ -2609,7 +2609,7 @@ days would need the plant calendar, which a proposal staff can change does not j
 
 ## A record of changes on every document
 
-**OrderlineBOX** keeps a stock audit, a booking history and a price history for customer
+**The old system** keeps a stock audit, a booking history and a price history for customer
 special prices, but no general change log: an edited order, spec or invoice overwrites what it
 was, and the record says only who created it.
 
@@ -2626,7 +2626,7 @@ migration `20270102200000_change_history.sql`; `asActor` in `apps/server/src/Aut
 
 ## Board sizes are width and length, in inches
 
-**OrderlineBOX** names a board sheet's two sizes deckle (across the corrugator, the way the
+**The old system** names a board sheet's two sizes deckle (across the corrugator, the way the
 flutes run) and chop (along it), on screens, dockets and machine limits. RL One's first board
 part numbers carried the size in zero-padded sixteenths of an inch (`ECT 32 C-0768x1280`),
 and dockets printed each sheet size in millimetres beside the inches.
@@ -2640,19 +2640,19 @@ board pickers) the size leads and the part number is muted beside it (`PartNo` i
 `apps/web/src/components/stock/part-no.tsx`). New board parts are numbered in inches,
 `ECT 32 C-48x80` or `ECT 32 C-39.25x78.5` (`newBoardPartNo` in `StockRepo.ts`); existing and
 imported part numbers keep their sixteenths, since they are keys other records and the
-OrderlineBOX import match on, and adding a part for a grade and size that already has one,
+old-system import match on, and adding a part for a grade and size that already has one,
 whatever its number, is refused. Board sheet sizes on dockets and the floor screen are inches
 only; a box's own sizes (dimensions, blank, scores) keep millimetres beside the inches for the
 Jumbo.
 
 Why: the shop does not say deckle or chop, and the sixteenths in board part numbers read as
 millimetres; RL Packaging buys and stocks board in inches (business feedback, 2026-12-16).
-Internal names (`deckle16ths`, `numberOutChop`, the database columns) keep OrderlineBOX's
+Internal names (`deckle16ths`, `numberOutChop`, the database columns) keep the old system's
 words so the import and the contract stay as they are.
 
 ## Sizes in decimal inches
 
-**OrderlineBOX** takes a size as whole inches and a sixteenths list (18 and 5/16). RL One first
+**The old system** takes a size as whole inches and a sixteenths list (18 and 5/16). RL One first
 showed a quote's sizes, board sheets, flutes and machine limits as fractions (18 5/16) and an
 item's and a docket's as decimals.
 
@@ -2671,7 +2671,7 @@ feedback, 2026-12-17). `packages/domain/src/Inches.ts`.
 
 ## Board sourcing is decided, then processed
 
-**OrderlineBOX** settles a job's board where the order is keyed: "Use Stock Board" on order
+**The old system** settles a job's board where the order is keyed: "Use Stock Board" on order
 entry, or the spec's supplier, then the buyer raises board POs from Board Shortages (`PCKe009`).
 Production can substitute stock board later (`NewMaterial`). Nothing records who chose the
 board, or why.
@@ -2724,14 +2724,14 @@ from Board to order (Trello cards 16 and 18). Migration `20270104200000_board_de
 
 ## Gaps between invoice lines
 
-**OrderlineBOX**'s printed invoice, as staff marked one up, leaves a blank gap between the
+**The old system**'s printed invoice, as staff marked one up, leaves a blank gap between the
 product lines and the extra charges below them (die charge, delivery). Neither docs/functional
 nor the screen dumps show any way to move, add or remove it, and staff asked for the "ability
 to add/remove extra spacing b/tw items".
 
 **RL One** keeps the gap as a per-line mark, `spaceBefore` on each invoice line: the printed
 invoice leaves a blank row above a marked line. A new invoice marks its first charge when goods
-come before it, so it prints like OrderlineBOX's. While the invoice is pending, **Edit** has a
+come before it, so it prints like the old system's. While the invoice is pending, **Edit** has a
 **Gap above line …** tick on every line but the first, to move, add or remove gaps. Gaps are
 layout only: no value, total, the accounting export or a credit note reads them, and an issued
 invoice keeps the gaps it was issued with.
@@ -2743,7 +2743,7 @@ Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
 
 ## Income accounts on invoice lines, and charge items
 
-**OrderlineBOX** has no account on an invoice line: its manual invoice (PCKt007) takes a part
+**The old system** has no account on an invoice line: its manual invoice (PCKt007) takes a part
 or free text, and the posting export (PCKs013) leaves accounting to decide which ledger account
 each line goes to. Its charge types are only a code list.
 
@@ -2762,7 +2762,7 @@ Migration `20270116200000_charge_items_income_accounts.sql`; `InvoiceStore.inser
 
 ## Lists have no pages
 
-**OrderlineBOX** shows an enquiry a page at a time, stopping at each user's Max Search Results.
+**The old system** shows an enquiry a page at a time, stopping at each user's Max Search Results.
 
 **RL One** keeps adding rows as the list is scrolled, with the search box, filters and column
 headings held in view (office feedback: scrolling a list is quicker than clicking through it).
@@ -2773,7 +2773,7 @@ in [ui.md](ui.md#tables-tanstack-table-v9).
 
 ## The quotes list shows the smallest quantity
 
-**OrderlineBOX** has no list of quotes with prices: a spec's quantity breaks show only once the
+**The old system** has no list of quotes with prices: a spec's quantity breaks show only once the
 spec is opened.
 
 **RL One** lists each quote with the price at its smallest quantity (quantity, unit price, margin
@@ -2791,15 +2791,15 @@ Where: `quote-list.tsx`, `pageQuotes`; docs/quoting.md, "CRM".
   an accounting decision, not a design fix.
 - **Two price sources.** A line is priced from the spec's break quoted for exactly its quantity,
   else from the customer's price bands, which the first order starts; both are raised by customer
-  price increases, as in OrderlineBOX: "quantity breaks first and then adjusted with future
+  price increases, as in the old system: "quantity breaks first and then adjusted with future
   price increases" (go-live questionnaire Q2, 2026-12-14).
-- **Field lengths.** OrderlineBOX caps many fields (names, references, address lines) because
+- **Field lengths.** the old system caps many fields (names, references, address lines) because
   its documents print them in fixed boxes. RL One does not copy those caps; it will set limits
   from its own document layouts when they are designed.
 
 ## Fixed pallet quantity is a mark, not a lock on a calculation
 
-**OrderlineBOX** works a spec's pallet quantity out from the style's stack factor and the
+**The old system** works a spec's pallet quantity out from the style's stack factor and the
 flute's stack height unless "Fix Pallet Qty?" is ticked.
 
 **RL One** has staff enter the quantity per pallet, so the spec's "Fixed pallet quantity" says
@@ -2808,20 +2808,20 @@ change it. The other packing fields (labels and straps per pallet, maximum palle
 overhang, shrink wrap, shroud) and hand holes print on the job sheet, and pallet labels print
 the spec's labels per pallet by default.
 
-Why: OrderlineBOX's stack-factor formula is not known (docs/functional/01-sales-estimating.md
+Why: the old system's stack-factor formula is not known (docs/functional/01-sales-estimating.md
 section 4, "stack factor" [?]), and a calculated quantity nobody can check would be worse than
 the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_breaks.sql`.
 
 ## No sales coordinators
 
-**OrderlineBOX** gives a customer or prospect a sales coordinator beside its rep, from a code
+**The old system** gives a customer or prospect a sales coordinator beside its rep, from a code
 table of their own (`SLPm001?progtype=C`), and a user a default one (`UTLm001`). RL Packaging
 has no coordinators on file.
 
 **RL One** has reps only. The new customer dialog, the customer's record, user preferences,
 Setup › Codes and the RPCs have no sales coordinator. The columns stay
 (`customers.sales_coordinator_code`, `staff_preferences.sales_coordinator_code`), as does the
-`sales_coordinator` code kind in the database, and the OrderlineBOX import still carries the
+`sales_coordinator` code kind in the database, and the old-system import still carries the
 codes and a prospect's coordinator, so nothing on file is lost and the field can come back.
 
 Why: sales feedback. It duplicated the rep, nobody used it, and it was one more choice in a
@@ -2829,7 +2829,7 @@ dialog that is meant to be short.
 
 ## Buyers and delivery contacts are typed where the customer is set up
 
-**OrderlineBOX** adds an account first and its contacts afterwards on a screen of their own
+**The old system** adds an account first and its contacts afterwards on a screen of their own
 (`SLPm011`). A delivery address (`PCKm015`) has a phone but nobody to ask for.
 
 **RL One** takes the buyer's name, email and phone in the new customer dialog and saves them as
@@ -2847,10 +2847,10 @@ with several warehouses has a different person at each. Migration
 
 ## Customer locations are RL's stock at the customer
 
-**OrderlineBOX** moves a customer's finished stock between "customer locations" with Transfer
+**The old system** moves a customer's finished stock between "customer locations" with Transfer
 Customer Location Stock (`PCKt019`) and reports it by location and sales area (`PCKp048`) and by
 warehouse bin (`PCKp078`). At RL multi-location stock was off and the location lookups empty, so
-how OrderlineBOX invoices such stock (on transfer or on use) cannot be read from the docs.
+how the old system invoices such stock (on transfer or on use) cannot be read from the docs.
 
 **RL One** keeps one stock system. A customer location is a stock location (Setup, Code tables,
 Locations) with "Customer site of" set to the customer's account: a site of the customer's own
@@ -2875,8 +2875,8 @@ location code.
 
 ## AI-converted items and quotes
 
-**OrderlineBOX** has only what staff keyed in. RL Packaging's older quotes and spec sheets
-live as Excel quote letters and PDFs in the shared drive, outside OrderlineBOX.
+**The old system** has only what staff keyed in. RL Packaging's older quotes and spec sheets
+live as Excel quote letters and PDFs in the shared drive, outside the old system.
 
 **RL One** can take items and quotes an AI read from those files, marked as converted by AI
 (`aiConversion` on `createSpec` and `createQuote`): the file it came from, when, how sure the
@@ -2895,7 +2895,7 @@ for the won quotes on the shared drive is [docs/quote-import.md](quote-import.md
 
 ## Stock is split by the stock team's types, with Trim and Overrun
 
-**OrderlineBOX** lists stock by part type: finished (spec) stock, board and other material. It
+**The old system** lists stock by part type: finished (spec) stock, board and other material. It
 has no type for board offcuts kept to use again, and finished goods left over from a job are
 plain free stock once released.
 
@@ -2920,18 +2920,18 @@ boxes sold to any customer, and **Finish customer's product**, boxes made to one
 spec. The line is who owns the item: a finished part of the house account is finish stock (see
 "Stock items belong to a house account any customer orders from").
 
-Why: the stock team works with these types, not with OrderlineBOX's part kinds. Migration
+Why: the stock team works with these types, not with the old system's part kinds. Migration
 `20270106000000_stock_categories.sql`; `StockRepo`, `apps/web/src/routes/_staff/stock/index.tsx`.
 
 ## Stock items belong to a house account any customer orders from
 
-**OrderlineBOX** keeps RL's own generic boxes as "stocked specs" of a customer account named
+**The old system** keeps RL's own generic boxes as "stocked specs" of a customer account named
 `STOCK` (Customer Specs `PCKp004` extracts "Customer and Stocked Specs"; its stock jobs carry
 customer `STOCK`).
 
 **RL One** keeps the same shape: one customer row is the **house account**
 (`customers.house_account`, at most one, set on the customer's edit sheet with `setup.edit`;
-the OrderlineBOX import marks `STOCK`). Its items are ordinary specs, so item numbers, joins
+the old-system import marks `STOCK`). Its items are ordinary specs, so item numbers, joins
 and reports work unchanged, and are **stock items**:
 
 - Any customer orders them. Order entry lists a customer's own items, then the stock items,
@@ -2954,7 +2954,7 @@ house account with full ordering by any customer. Migration `20270108000000_hous
 
 ## Quoted price history per item
 
-**OrderlineBOX** keeps an item's current price breaks and its orders' prices, but no history of
+**The old system** keeps an item's current price breaks and its orders' prices, but no history of
 the prices it was quoted at.
 
 **RL One** keeps one: `spec_price_history` holds a price per item, date and quantity (with its
@@ -2972,7 +2972,7 @@ table; there is no screen or RPC to edit it. Migration
 
 ## Supplier on-time is a dashboard panel
 
-**OrderlineBOX** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and
+**The old system** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and
 late for a range of due dates, with a number of days' tolerance.
 
 **RL One** shows it on the dashboard (**Supplier on-time**) and on each supplier's page, always
@@ -2995,7 +2995,7 @@ counts deliveries the same way (latest despatch, no tolerance). `supplierOnTime`
 
 ## Samples are made on a job of their own
 
-**OrderlineBOX** keeps a Samples List (`PCKe023`): what was asked for and the customer's answer.
+**The old system** keeps a Samples List (`PCKe023`): what was asked for and the customer's answer.
 Nothing links a sample to production, so one was made on a stock job, whose boxes then had to be
 written off, or on an order at no charge.
 
@@ -3026,7 +3026,7 @@ Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
 
 ## One stock by location screen
 
-**OrderlineBOX** has two programs that show where stock is: Location Stock (`PCKp046`), each
+**The old system** has two programs that show where stock is: Location Stock (`PCKp046`), each
 part's stock summed per location, and Located Stock (`PCKp078`), stock per warehouse and bin
 with the oldest pallet.
 
@@ -3043,18 +3043,18 @@ twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
 
 ## Waiting on a decision
 
-- **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is
+- **Booking a step that is not loaded.** the old system refuses a booking when the job sheet is
   not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the step is not loaded ("OPERATION
   IS NOT LOADED"). RL One works out both and shows them, and books anyway: refusing would stop
   the floor booking a step before the step ahead of it is booked, and stop jobs whose sheet went
   to the floor without being marked printed. The owner decides whether RL One should refuse them.
-- **Credit status codes.** RL One keeps OrderlineBOX's keyed credit statuses (clear, refer,
+- **Credit status codes.** RL One keeps the old system's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).
-- **Planning timestamps.** Operations are planned by day, as in OrderlineBOX. Planning by
+- **Planning timestamps.** Operations are planned by day, as in the old system. Planning by
   time of day belongs with the scheduler (left for later).
 - **Where supplier invoices are matched** (go-live questionnaire A5). RL One matches them to
-  receipts as OrderlineBOX does and records when accounting has keyed one
+  receipts as the old system does and records when accounting has keyed one
   (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
   supplier credit notes on them, until the owner decides where matching belongs.
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
@@ -3069,7 +3069,7 @@ twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
 
 ## Orders are followed, not looked up
 
-**OrderlineBOX** shows where an order is on the screens of each department: the order, Job Status
+**The old system** shows where an order is on the screens of each department: the order, Job Status
 (`PCKt024`), the delivery schedule (`PCKe014`) and the despatches, each searched in turn. A rep
 is a code on the account, tied to no user, and the order, job and despatch lists are everyone's.
 

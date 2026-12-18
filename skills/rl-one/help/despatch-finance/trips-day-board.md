@@ -48,7 +48,7 @@ Despatch and invoicing → **Trips**. Needs `despatch.view`; building trips need
   They need the plant and the ship-to on the map ([transport setup](transport-setup.md)).
 - Carrier and customer-pickup BOLs never show here.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Delivery Trips (`PCKm028`), which RL Packaging had switched off. RL One follows the
 reference app rl-erp: three statuses instead of eight, and loads by truck spots and weight

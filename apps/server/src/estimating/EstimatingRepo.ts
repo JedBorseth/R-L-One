@@ -1160,7 +1160,7 @@ export class EstimatingRepo extends Context.Service<
         return yield* transaction(
           Effect.gen(function* () {
             // Spec routes that can still change: the latest version of a current spec,
-            // pending or unapproved, never ordered (docs/orderline-departures.md, "Spec
+            // pending or unapproved, never ordered (docs/departures.md, "Spec
             // versions are frozen").
             const specOps = yield* sql<{ seq: number }>`
               UPDATE spec_route_ops r

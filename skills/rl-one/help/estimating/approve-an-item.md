@@ -56,9 +56,9 @@ and can be **Revive as pending** later. The first order makes an item **Live**.
   [new version](change-an-approved-item.md).
 - Converting a quote with an order approves the item for you.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces Approve Prices (`PCKt015`). OrderlineBOX let a Pending spec be ordered; RL One orders
+Replaces Approve Prices (`PCKt015`). The old system let a Pending spec be ordered; RL One orders
 only approved and live items.
 
 ## Related

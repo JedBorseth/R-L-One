@@ -34,7 +34,7 @@ Manager, Admin).
 - The close is recorded with who closed it and how many invoices were still not posted.
 - An invoice issued later with a date in the closed period goes into the current period.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Period End (`SOPs010`). Its "Re-number Retained Items" and "Clearing Periods" options
 are not built.

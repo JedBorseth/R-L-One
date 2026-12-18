@@ -47,7 +47,7 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 - A step a supplier does is not booked here: receiving its purchase order books it.
 - To book many jobs at once use [Batch bookings](batch-bookings.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Production Bookings (`PCKt003`). The operator is now required, and booking the last
 step no longer books to stock or closes the order line. **Operation complete** starts ticked.

@@ -37,7 +37,7 @@ import { JobSample, SpecRoutePiece } from "./Spec.ts";
  * A job's routing holds machine operations only, each run in-house or done outside by a
  * supplier (Outwork.ts). Board goes to the job with
  * `issueMaterial`; finished goods come off it with `bookToStock`, which puts them on pallets
- * allocated to the job (docs/orderline-departures.md, "Routing holds machine steps only").
+ * allocated to the job (docs/departures.md, "Routing holds machine steps only").
  *
  * Job numbers: every job, for an order line or for stock, takes the next number of one series
  * (10001, 10002, ...). Jobs brought over from OrderlineBOX keep theirs (300052, 30005202).
@@ -296,7 +296,7 @@ export class WorksOrderSummary extends Schema.Class<WorksOrderSummary>("WorksOrd
 ) {}
 
 /**
- * What a job's board costs it (docs/orderline-departures.md, "Board issued costs the job"):
+ * What a job's board costs it (docs/departures.md, "Board issued costs the job"):
  * finished stock goes in at the cost price plus, for each box, its sheets times what the board
  * issued cost a sheet less the planned cost.
  */

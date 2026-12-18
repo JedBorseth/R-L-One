@@ -56,11 +56,11 @@ press **Mark sent again**.
 - RL One doesn't email the customer itself.
 - The order book's **To acknowledge** tab lists open orders still to send.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces "Prt Ackn" on Sales Order (`PCKt014`) and Order Acknowledgements (`PCKp033`).
-OrderlineBOX ticked a flag when it printed; RL One records when it was sent and by whom
-([departures](../../../../docs/orderline-departures.md), "Acknowledgements are marked sent, not
+The old system ticked a flag when it printed; RL One records when it was sent and by whom
+([departures](../../../../docs/departures.md), "Acknowledgements are marked sent, not
 printed").
 
 ## Related

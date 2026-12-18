@@ -55,10 +55,10 @@ charge.
   someone else edits them), saving is refused: close the dialog, open it again and check.
 - The acknowledgement lists the one-time charges billed on the first invoice.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the order's extra charges on Sales Order (`PCKt014`). Quote charges are billed on the
-order ([departures](../../../../docs/orderline-departures.md), "Quote charges are billed on the
+order ([departures](../../../../docs/departures.md), "Quote charges are billed on the
 order").
 
 ## Related

@@ -5,7 +5,7 @@ RL One's quoting is built to do everything RL Packaging's quoting app, **rl-erp*
 price books, a quote type per box style, quantity breaks, approvals, a requirements page, the
 customer's copy, price increases, and turning a won quote into a spec and an order. It is
 designed around RL One: quotes are Postgres records behind Effect RPCs, the screens are staff
-routes, and a won quote becomes an RL One spec (OrderlineBOX's "quotation") and sales order.
+routes, and a won quote becomes an RL One spec (the old system's "quotation") and sales order.
 
 This page is the design. Read it before changing quoting code.
 
@@ -220,7 +220,7 @@ base grade + liner + upgrades and the pricer composes the price. `supplier: "aut
 cheapest book that can make it, in CAD (USD books × `settings.fxUSDCAD`). Every change to a book
 keeps the previous version in `board_price_book_history`.
 
-A grade row can carry the supplier's sheet limits (`PriceGrade.limits`, OrderlineBOX's Adjust
+A grade row can carry the supplier's sheet limits (`PriceGrade.limits`, the old system's Adjust
 Material Prices `PCKm011`): minimum deckle and chop, maximum number of scores and minimum gap
 between scores, in inches, edited on the book's **Sheet limits** tab. The pricer warns when a
 quote's sheet is under the grade's minimum deckle (sheet width) or chop (sheet length); it never
@@ -374,7 +374,7 @@ records each step with who and when.
 
 **Quote numbers.** A quote takes the number its item will have: the customer's letters + that
 customer's own count from 1000, shared with items entered without a quote (CPP1000, CPP1001). The
-rules are in [the departures](orderline-departures.md#item-numbers); rl-erp's one sequence for
+rules are in [the departures](departures.md#item-numbers); rl-erp's one sequence for
 every customer (CONTRACT-10 round 22) is gone.
 
 - `quotes.item_no` and `item_version` hold the number, and the generated column
@@ -427,7 +427,7 @@ accepts `draft` for the API).
   sent, won or lost quote with a customer, every approved customer increase for that customer
   whose effective date is after the quote date and on or before today, each at that customer's
   %, compounded in date order. An increase still waiting for its date does not count yet, and an
-  undone one is a draft again and never counts (docs/orderline-departures.md, "Price increases
+  undone one is a draft again and never counts (docs/departures.md, "Price increases
   can be undone, and take effect on their date"). `with_increase` raises each price sent by the
   compound factor and rounds it once as a unit price (2.74 × 1.155 → 3.165), as rl-erp's
   `raise` does; with no increase since it is refused (`InvalidState`) and the dialog does not
@@ -508,7 +508,7 @@ than in a separate saved PDF record (so a reprint matches what was sent); the US
 tick on the print page, as before; each break also prints its total; the signer is per quote
 rather than one letterhead setting; and the terms come from the quoting settings.
 
-**CRM** (go-live questionnaire S4; docs/orderline-departures.md, "Quote follow-ups, win
+**CRM** (go-live questionnaire S4; docs/departures.md, "Quote follow-ups, win
 chance and potential value").
 
 - *Follow-up.* Sending a quote (`sendQuote`, or `setQuoteStatus` to `sent`) raises a CRM task
@@ -607,7 +607,7 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   components (`components`): existing items, or bought-in parts (parts of kind `other`), each
   with how many go in one kit. The spec becomes a kit of them (`setSpecComponents`), so the order
   raises the kit job and a job (or a buyer's proposal) for each component, and `assembleKits`
-  puts the kits into stock ([Kits](orderline-departures.md#kits)). An order needs at least one
+  puts the kits into stock ([Kits](departures.md#kits)). An order needs at least one
   component; without an order the kit can be converted bare and its components listed on the
   item page, then approved as usual. A component must already be an item (convert its own quote
   first) or a bought-in part; a part's supplier and buying terms are set on the item afterwards.
@@ -634,7 +634,7 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   matches). The job sheet prints it. Board to order does not yet propose the sleeve's board
   (only the outer's), though the job's board figures count the sleeve's sheets.
 
-This follows OrderlineBOX, where a spec has one board and Create Order offers component orders
+This follows the old system, where a spec has one board and Create Order offers component orders
 for a multi-component product; the departure is that RL One makes each piece an item of its own
 rather than a second blank on one spec, because a piece's board and sheet are then bought and
 made like any job's.
@@ -674,7 +674,7 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
 
 ### Costing a spec
 
-OrderlineBOX costs every spec from its style formula, board price bands and route
+The old system costs every spec from its style formula, board price bands and route
 (PCKt001). RL One costs a spec made without a quote the way it costs a quote
 (`SpecCostingRpcs`, `SpecCostingRepo`, `quoting/spec-costing.ts`, the spec page's Costing panel):
 
@@ -709,7 +709,7 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
   (all, a customer's, those whose route runs on a machine, those made from a stock board) is
   costed again with its saved inputs, as `costSpec` does; the preview shows each break's cost
   and price before and after, and the recost keeps them with who, when and why. Approved,
-  live, dead and ordered versions are left alone (docs/orderline-departures.md, "Bulk price
+  live, dead and ordered versions are left alone (docs/departures.md, "Bulk price
   changes and recosts").
 - **New specs.** `createSpec` with a style and no blank gets the blank and scores from the same
   engine (`fillNew`), its glue flap from the flute when the style has a glue tab, and the style's
@@ -729,7 +729,7 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
 
 - **Which sheets.** `listStockSheets` (QuoteRpcs, `StockSheetRepo`) returns active board parts
   flagged as stock board (`is_stock_board`) with free stock (open pallets not allocated to a
-  job). Board bought for one job (OrderlineBOX's bespoke job board, imported unflagged) is not
+  job). Board bought for one job (the old system's bespoke job board, imported unflagged) is not
   a full stock sheet and is left out; RL One has no separate offcut record, so a board part
   that is not flagged stock board is how an offcut stays out. Deckle is the sheet width, chop
   its length.
@@ -908,12 +908,12 @@ a % per customer (with a reason whenever it differs), is checked for impact (rev
 board cost increase), then approved: it sets those customers' selling prices (spec
 quantity-break prices and customer price bands) to the new prices, keeping what it changed so it
 can be undone, and takes effect on its effective date (orders dated before it keep the old
-prices). This is OrderlineBOX's "Selling Prices - Global Change" done rl-erp's way. A letter for
+prices). This is the old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
 each customer, with their prices before and after, prints from the increase, and order lines can
-be rolled back to the old price as an exception (docs/orderline-departures.md, "Price increases
+be rolled back to the old price as an exception (docs/departures.md, "Price increases
 can be undone, and take effect on their date").
 
-The limits OrderlineBOX's global changes offer are kept. A supplier increase (`PCKs005`) can
+The limits the old system's global changes offer are kept. A supplier increase (`PCKs005`) can
 raise only some of its book's grades (`gradeIds`; adders, size adders and set-ups then stay) and
 round the new grade prices to whole currency units, nearest, up or down (`rounding`); the impact
 lists each grade's prices before and after. A customer increase (`PCKm004`) can be limited to

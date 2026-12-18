@@ -5,7 +5,7 @@
  *
  * The database is DATABASE_URL, or this checkout's database on the shared dev server. Any
  * other server than this machine's is refused unless `--confirm-remote <host>` names it.
- * See docs/orderline-migration.md.
+ * See docs/old-system-import.md.
  */
 
 import * as NodePath from "node:path";

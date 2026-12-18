@@ -54,10 +54,10 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
 - A BOL going on our own truck then waits for a trip on [Trips](trips-day-board.md).
 - Until the invoice is issued, a mistake is undone with [Cancel BOL](cancel-a-bol.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces `PCKt004` and `PCKt009`. BOLs and invoices are numbered apart (BOL 600001 on,
-invoices 500xxx); OrderlineBOX gave both one number. The notes start empty instead of copying
+invoices 500xxx); the old system gave both one number. The notes start empty instead of copying
 the customer's narrative, because the customer's standing instructions already print on every BOL.
 
 ## Related

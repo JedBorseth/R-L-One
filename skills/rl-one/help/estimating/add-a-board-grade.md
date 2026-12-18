@@ -19,7 +19,7 @@ Setup → **Board grades**. Needs `setup.edit` (Manager, Admin).
 1. Click **Add standard grades**.
 2. Pick the **Flute**.
 3. Tick the grades to add (**Tick all** for every one) and click **Add grades**. Each is named
-   as OrderlineBOX names grades (`ECT 32 C`) and carries its test.
+   as the old system's names grades (`ECT 32 C`) and carries its test.
 4. Add what each supplier charges ([Board grades](board-grades.md#supplier-prices)).
 
 ## One grade

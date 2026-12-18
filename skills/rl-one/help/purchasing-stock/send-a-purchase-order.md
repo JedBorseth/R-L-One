@@ -33,9 +33,9 @@ The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing
 - A PO can be sent again after a change (**Mark as sent again**); each send is kept.
 - A cancelled PO can't be printed.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX locked a board order when it was printed (`PCKp005`) and emailed from `POPt001e`.
+The old system locked a board order when it was printed (`PCKp005`) and emailed from `POPt001e`.
 RL One keeps a send log instead and locks on the first send or on Mark printed.
 
 ## Related

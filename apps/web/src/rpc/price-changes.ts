@@ -3,7 +3,7 @@ import { specsKey } from "@/rpc/specs";
 import { RlOneClient } from "@/rpc-client";
 
 /**
- * Bulk price changes, recosts and spec deletions (docs/orderline-departures.md, "Bulk price
+ * Bulk price changes, recosts and spec deletions (docs/departures.md, "Bulk price
  * changes and recosts"). Previews are lookups that run on demand; applying passes the keys of
  * what it changes, so the specs and supplier prices on screen refresh.
  */

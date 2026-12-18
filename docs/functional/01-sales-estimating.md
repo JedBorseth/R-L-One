@@ -1,6 +1,6 @@
-# 01 Sales & Estimating: functional specification of OrderlineBOX
+# 01 Sales & Estimating: functional specification of the old system
 
-What OrderlineBOX does for RL Packaging between a customer enquiry and a confirmed sales order line, written so the company can rebuild it. Covers customers, contacts, delivery addresses, prospects, CRM, the customer portal, specifications (box designs and estimates), the costing and pricing engine, quotations, price approval, sales orders and their acknowledgements, plus the master data and reference tables estimating depends on.
+What the old system does for RL Packaging between a customer enquiry and a confirmed sales order line, written so the company can rebuild it. Covers customers, contacts, delivery addresses, prospects, CRM, the customer portal, specifications (box designs and estimates), the costing and pricing engine, quotations, price approval, sales orders and their acknowledgements, plus the master data and reference tables estimating depends on.
 
 Production (works orders, routing, bookings), purchasing (board POs, goods-in), despatch/invoicing and finance are covered by the other three documents; this one hands off to them at the points marked **→ handoff**.
 
@@ -8,7 +8,7 @@ Production (works orders, routing, bookings), purchasing (board POs, goods-in), 
 
 Sources:
 
-- The OrderlineConnector repository (`/home/jedbor/orderlineconnector`, latest `origin/main`, PR #35): `AGENTS.md`, `docs/COVERAGE.md` (every menu program and 302 sub-screens), `docs/API.md`, the module docstrings of `writes/{quotes,specs,spec_fields,spec_design,spec_pricing,spec_records,customers,crm,prospects,portal,approvals,sales_orders,order_extras}.py`, `reference/tables.py`, `reports/definitions.py`. These record behaviour verified live on test records between 2026-12-04 and 2026-12-10.
+- The old-system connector repository (`/home/jedbor/orderlineconnector`, latest `origin/main`, PR #35): `AGENTS.md`, `docs/COVERAGE.md` (every menu program and 302 sub-screens), `docs/API.md`, the module docstrings of `writes/{quotes,specs,spec_fields,spec_design,spec_pricing,spec_records,customers,crm,prospects,portal,approvals,sales_orders,order_extras}.py`, `reference/tables.py`, `reports/definitions.py`. These record behaviour verified live on test records between 2026-12-04 and 2026-12-10.
 - New read-only probes for this document (2026-12-11), using only page opens and `Display`/`Refresh`/`Validate*`: the style formula screens (`PCKm003`, `PCKm003a`-`d`, `PCKm003da`, `PCKm039`), flutes (`PCKm014`), material prices (`PCKm001`, `PCKm001a`), machines (`WIPm002`, `WIPm002r`/`w`/`a`), cost centres (`WIPm001`), classifications (`PCKm018`), system parameters (`PCKs001`, `PCKs001a`, `PCKs001b`), and the full pricing of test spec 200257 (`PCKt001d`, `PCKt001daa`, `PCKt001dr`). A sample of 24 real specs' pricing was read to see how markups are used (only statuses, styles and percentages were noted).
 - Sanitized field inventories (names/types/options only) were saved to `docs/screens/`: `PCKt001.md`, `PCKt001d.md`, `PCKt001dr.md`, `PCKt001-subscreens.md`, `PCKm003.md`, `PCKm014.md`, `PCKm001.md`, `PCKm018.md`, `WIPm001.md`, `WIPm002.md`, `PCKs001.md`, `SLPm010.md`, `PCKm006.md`, `PCKt014.md`, `PCKt001na.md`, `PCKt015.md`, `PCKt030.md`, `PCKt022.md`, `PCKp004.md`, `sales-maintenance-lists.md`, `sales-enquiries.md`. Other researchers' files there (e.g. `PCKm004.md`, `PCKm008.md`, `PCKm017.md`, `PCKm020.md`, `PCKs0xx.md`) are referenced where relevant.
 
@@ -51,7 +51,7 @@ System-wide facts that shape this domain:
         |  staff may override sell price per break ("Approved" price), add charges, change route
         v
  Save (PCKt001f): new spec number or new version; status Pending (new quote)
-        |  OrderlineBOX raises a CRM follow-up task for the spec (default task T1, +5 days)
+        |  The old system raises a CRM follow-up task for the spec (default task T1, +5 days)
         v
  Status/approval (PCKt001a / PCKt015): Unapproved -> Approved; Dead if lost (lost reason)
         |
@@ -73,7 +73,7 @@ System-wide facts that shape this domain:
  Repeat orders: staff key the part on a sales order; price comes from the customer special price bands (PCKt001dx)
 ```
 
-Roles seen in the data: sales reps (3 on file, codes 1-3; `SLPm001`), sales coordinators (none), estimators/order entry users (OrderlineBOX users; `PCKe015` Employee KPI counts specs and orders entered per user), accounting (invoicing, credit control, Sage), purchasing (board), production planners.
+Roles seen in the data: sales reps (3 on file, codes 1-3; `SLPm001`), sales coordinators (none), estimators/order entry users (the old system's users; `PCKe015` Employee KPI counts specs and orders entered per user), accounting (invoicing, credit control, Sage), purchasing (board), production planners.
 
 Company policies recorded by the connector project that the rebuild should encode as rules or permissions:
 
@@ -114,7 +114,7 @@ Each function lists: programs; purpose; data and key fields; rules, calculations
 | zone (transport) | `ValidateZone` crashes because transport is off. |
 | currency (home/export) | On prospects; customers inherit [I]. |
 | notes (`SLPm010b`) | Free text, stored as up to 15 lines of 80; longer lines cut, blank lines dropped silently; saving empty deletes the note. |
-| sales diary (`PCKm008d`) | Last contact date, contacted by (free text), last quote date and last order date (maintained by OrderlineBOX), follow-up date, next contact date, no further contact, outcome code, lapsed reason code. Dates DD/MM/YY on this screen. |
+| sales diary (`PCKm008d`) | Last contact date, contacted by (free text), last quote date and last order date (maintained by the old system), follow-up date, next contact date, no further contact, outcome code, lapsed reason code. Dates DD/MM/YY on this screen. |
 
 **Rules** [V]: unknown code opens create mode; the connector refuses to overwrite an existing code. Codes are case-sensitive. Code lookups never error; the rebuild should validate foreign keys properly.
 
@@ -165,7 +165,7 @@ Each function lists: programs; purpose; data and key fields; rules, calculations
 **Fields** [V]: task key = customer code padded to 10 + `C` + 10-digit number (account task) or `S` + spec (6) + sequence (4) (spec task); task code (e.g. T1 "Follow Up - Telephone Call"); user; due date; notes (25 lines x 60); created on/by; complete flag + completion date; spec tasks also have rating (chance of winning: 0,10,20,25,33,50,66,75,80,90,100%) and potential value (read-only).
 
 **Rules** [V]:
-- **OrderlineBOX raises a spec task automatically when a spec is quoted** (`crminuse=Y`, `crmdefaulttask=T1`, `crmdefaultdays=5`) [V for existence; trigger moment [I]: on first save of a new spec].
+- **The old system raises a spec task automatically when a spec is quoted** (`crminuse=Y`, `crmdefaulttask=T1`, `crmdefaultdays=5`) [V for existence; trigger moment [I]: on first save of a new spec].
 - Completion actions: D "Complete Task"; A complete and raise a new task; E/B set the spec Live/Dead; C create order (opens order entry). Completed tasks are read-only.
 - Notes wrap at 60 chars mid-word.
 - `PCKe008` shows at most 252 tasks, no paging.
@@ -358,7 +358,7 @@ Header shows component sizes (blank W x L per component, up to 4) and scores per
 **Line** [V]: item, part (spec+version), description (style + dims), print & finish summary, customer ref / customer part, customer order, quantity (`orderqty`/`orderqtyselect`), despatched qty, stock, selling price + per + unit (`baseprice`, `stockunit`), cost price, due date, routing, alt ref, proforma uplift, trip, call-off/schedule; despatches list (date, qty, desp no).
 
 **Rules** [V]:
-- Amend line: quantity, price, due date, customer PO. A new quantity takes the spec's break price unless given; OrderlineBOX does **not** change the works order quantity or the line's cost price (must be handled by the rebuild). `ValidateQty` re-prices from customer price bands but zeroes price and cost on spec-quoted lines.
+- Amend line: quantity, price, due date, customer PO. A new quantity takes the spec's break price unless given; the old system does **not** change the works order quantity or the line's cost price (must be handled by the rebuild). `ValidateQty` re-prices from customer price bands but zeroes price and cost on spec-quoted lines.
 - Cost price stored to the cent, truncated.
 - Add line ("Add Stock Item"): one spec of the order's customer, not already on the order ("ALREADY EXISTS ON ORDER"), not Unapproved; price and cost from spec breaks; creates **no works order and no board PO**. "Add Non Stock" (`itemtype=N`) not used.
 - Delete line ("DELETE Item - Are You Sure?"): header stays; works order is **unlinked, not deleted**, and re-attaches if the same part is re-added. The connector refuses deletes with despatches, a trip, a board PO, or a started works order.
@@ -465,7 +465,7 @@ Read through `reference_data` (all [V] 2026-12-09/11):
 
 ### 3.1 Summary
 
-For each quantity break `Q` of a spec, OrderlineBOX computes, per 1000 boxes:
+For each quantity break `Q` of a spec, the old system computes, per 1000 boxes:
 
 ```
 board/1000      = blank_ft2_per_box x board_price(area_band(Q x blank_ft2_per_box)) x (1 + waste%)        [V, waste 0 at RL]
@@ -735,7 +735,7 @@ Relationships to other domains: `sales_order_line.works_order` → production; `
 Design notes for the rebuild:
 
 - Keep the costing result as a **snapshot per break** (so quotes are reproducible) and store the inputs used (prices, rates, exchange rate) or a costing version id.
-- Use surrogate keys for contacts and customer prices (OrderlineBOX keys them by name/part reference and re-keys on rename).
+- Use surrogate keys for contacts and customer prices (the old system keys them by name/part reference and re-keys on rename).
 - Make the working copy an explicit **draft** owned by a user and spec, not per-login temp records.
 - Store dimensions as integer sixteenths to avoid float drift.
 
@@ -745,11 +745,11 @@ Design notes for the rebuild:
 
 Costing and pricing
 
-1. Should the new system reproduce OrderlineBOX's costing exactly (so existing approved prices stay explainable), or is it a chance to change the model (e.g. include overheads, waste, ink)?
+1. Should the new system reproduce the old system's costing exactly (so existing approved prices stay explainable), or is it a chance to change the model (e.g. include overheads, waste, ink)?
 2. Is 55% on total cost still the house markup? Should it vary by classification (the classification table holds margin ranges 20-40%, 25-40%, 35-50%), by quantity, or by customer?
 3. What is the "Specification Cost Uplift Parameters" matrix (quantity x box area, 2000 down to 40) for? Is it used?
 4. How should the minimum job value (150) work: a floor on each quantity break's value, on an order line, or not at all?
-5. Are machine labour rates (e.g. 88/h for the Jumbos, 70/h gluer) all-in rates or labour only? Should setup be costed per operator? (OrderlineBOX costs setup at one person's rate and running at rate x crew.)
+5. Are machine labour rates (e.g. 88/h for the Jumbos, 70/h gluer) all-in rates or labour only? Should setup be costed per operator? (The old system costs setup at one person's rate and running at rate x crew.)
 6. Should board waste be costed? (All waste settings are zero today.)
 7. How should board prices in USD be converted: one stored rate per spec (today 0.72), a daily rate, or a company rate updated by purchasing?
 8. When a material has several suppliers, should quotes use the chosen supplier, the most expensive ("costing prices"), or the cheapest?
@@ -759,12 +759,12 @@ Costing and pricing
 Process and policy
 
 11. When should a spec be Unapproved vs Pending? Who may approve prices? Should approval be required only below a margin threshold?
-12. Is "Live" set automatically on the first order? Should specs go Dead automatically after a time (OrderlineBOX archives old Pending specs with a manual routine)?
-13. What should happen to the customer price list when a spec price changes: update it, ask, or leave it? (OrderlineBOX asks "Update Customer Special Price?".)
-14. When an order line quantity changes, should the works order quantity and cost price follow? (OrderlineBOX leaves them.)
+12. Is "Live" set automatically on the first order? Should specs go Dead automatically after a time (the old system archives old Pending specs with a manual routine)?
+13. What should happen to the customer price list when a spec price changes: update it, ask, or leave it? (The old system asks "Update Customer Special Price?".)
+14. When an order line quantity changes, should the works order quantity and cost price follow? (The old system leaves them.)
 15. Should quotations and acknowledgements be emailed from the new system (with a log), or always sent by a person?
 16. What does the "email" tick on the spec save screen send, and to whom?
-17. Should board be ordered automatically with each order (OrderlineBOX can raise the job's board PO with the order) or always by purchasing?
+17. Should board be ordered automatically with each order (the old system can raise the job's board PO with the order) or always by purchasing?
 18. Are pro-forma orders, call-off schedules, deliver-to prices, supplier quote requests, board special prices, multi-factory and the customer portal needed? (All are off or unused today.)
 19. Should prospects be a status on customers? Who converts a prospect to a customer, and what checks (credit) apply?
 20. Which CRM features matter: automatic follow-up tasks on quotes (T1, 5 days), win rating, potential value, sales diary dates?

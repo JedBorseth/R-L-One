@@ -15,7 +15,7 @@ export const LINE_VALUE = (l = "l") =>
 
 /**
  * The value of `qty` of the line still to ship: its share of the line's value by quantity.
- * A lot price is billed whole on the line's first despatch (docs/orderline-departures.md,
+ * A lot price is billed whole on the line's first despatch (docs/departures.md,
  * "Lot prices"), so a lot line is worth all of its value until anything ships, then nothing.
  */
 export const VALUE_TO_SHIP = (qty: string, l = "l") => `

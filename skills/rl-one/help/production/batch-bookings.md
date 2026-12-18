@@ -36,7 +36,7 @@ Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `pro
 - Completing a job's last step completes the job.
 - Remove a line with its remove button.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Batch Production Bookings (`PCKt033`).
 

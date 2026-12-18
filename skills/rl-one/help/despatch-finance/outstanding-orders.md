@@ -34,7 +34,7 @@ and Routing when ticked.
   could ship now.
 - For a per-customer total, use [Outstanding by customer](outstanding-orders-by-customer.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Outstanding Orders (`PCKp050`).
 

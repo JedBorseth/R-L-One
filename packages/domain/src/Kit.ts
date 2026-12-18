@@ -36,7 +36,7 @@ import { SpecStatus } from "./Spec.ts";
  * the crew size, not hours per operator), and puts the kits into stock, so the kit line is
  * despatched and invoiced as one item. A kit costs its components plus the assembly labour on
  * its route.
- * See docs/orderline-departures.md ("Kits").
+ * See docs/departures.md ("Kits").
  */
 
 /** Quantity of a component in one kit (3 decimals: one pad per two kits is 0.5). */

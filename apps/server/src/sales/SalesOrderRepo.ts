@@ -62,7 +62,7 @@ import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
 
 /**
  * Value of a sales order line `l`: the same `priced_value` rule the invoice uses, so a lot
- * price is a fixed sum on both (docs/orderline-departures.md, "Lot prices").
+ * price is a fixed sum on both (docs/departures.md, "Lot prices").
  */
 const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 2)`;
 

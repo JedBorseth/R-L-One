@@ -47,9 +47,9 @@ Offered only while nothing was done on the job: no bookings, no board issued, no
 - A job with a supplier on it is refused for cancelling.
 - To cancel the order line too, cancel it on the sales order (see the Sales help).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Re-plan dates replaces reschedule on Job Status (`PCKt024`). OrderlineBOX hid works order
+Re-plan dates replaces reschedule on Job Status (`PCKt024`). The old system hid works order
 cancel.
 
 ## Related

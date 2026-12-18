@@ -1,7 +1,7 @@
-# OrderlineBOX function inventory
+# The old system function inventory
 
-Every program on OrderlineBOX's menu (211 menu entries, 192 distinct programs, as RL Packaging's user sees it), generated
-by `tools/build_inventory.py` from the OrderlineConnector's `menu_snapshot.json` and
+Every program on the old system's menu (211 menu entries, 192 distinct programs, as RL Packaging's user sees it), generated
+by `tools/build_inventory.py` from the old-system connector's `menu_snapshot.json` and
 `coverage.py`. `status` is the connector's status for that screen (built, partial,
 covered_elsewhere, mapped, excluded); the note is what is known about the screen.
 Functional detail and what it takes to rebuild each one live in `docs/functional/`.

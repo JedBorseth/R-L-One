@@ -62,7 +62,7 @@ what you see: nobody else's board and nothing in the plan.
 - The list shows the first 500 lines and says so when there are more.
 - The CSV, work-to lists and morning plan always include every job.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 The Works Order Plan (`PCKt020`) has no list like this, and can't leave jobs off the board.
 

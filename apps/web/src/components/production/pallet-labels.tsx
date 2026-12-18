@@ -41,7 +41,7 @@ import { sampleText } from "./job-sample";
  *
  * The top of the label is left blank: the floor folds it over and tucks it into the stack of
  * material, so the printed part hangs down the side of the pallet. No barcode: nothing on the
- * floor scans pallets yet (docs/orderline-departures.md).
+ * floor scans pallets yet (docs/departures.md).
  *
  * A blind label is for goods shipped without RL Packaging's name (a customer reselling them,
  * or shipping them on to its own customer): it leaves off RL Packaging's logo and its own

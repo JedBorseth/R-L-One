@@ -74,7 +74,7 @@ What you see depends on your permissions and the job's state.
   book, and the job completes when the goods are received.
 - Costs show only to staff with `costs.view`.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the job screen (`PCKt001ej`) and Job Status (`PCKt024`).
 

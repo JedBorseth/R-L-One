@@ -28,7 +28,7 @@ import { PurchaseOrder } from "./Purchasing.ts";
  *
  * What goes out is recorded against the PO line (`recordOutworkSend`). What comes back is an
  * ordinary goods receipt (`receiveGoods`): it books the step, completes it when the line is
- * complete, and puts the PO's price on the job. See docs/orderline-departures.md ("Outwork").
+ * complete, and puts the PO's price on the job. See docs/departures.md ("Outwork").
  */
 
 export const OutworkKind = Schema.Literals(["step", "whole_item"]);

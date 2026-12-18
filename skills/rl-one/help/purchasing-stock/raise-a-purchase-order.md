@@ -54,7 +54,7 @@ Manager, Admin).
 - The price is never reset when you change the quantity.
 - Printing or sending the PO locks it; see [Send a PO](send-a-purchase-order.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the sundry PO (`POPt001`, `POPt001b`), stocked-product PO (`PCKt016`, `PCKt016a`) and
 stock board orders (`PCKt005`) with one dialog. Department, cost centre and nominal are free

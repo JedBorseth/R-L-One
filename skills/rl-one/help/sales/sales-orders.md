@@ -77,10 +77,10 @@ To check a rep's week: **Due this week**, then pick the rep (or My orders), and 
 - The figures across the top are for the whole order book, whoever's orders the list shows.
 - **Export CSV** includes the Rep and Production columns.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the order list of Sales Order (`PCKt014`). RL One leads with the customer's PO
-([departures](../../../../docs/orderline-departures.md), "The customer's PO comes first").
+([departures](../../../../docs/departures.md), "The customer's PO comes first").
 
 ## Related
 

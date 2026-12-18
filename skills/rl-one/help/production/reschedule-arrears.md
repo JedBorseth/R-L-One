@@ -26,7 +26,7 @@ Production → **Planning** → **Arrears** (the button shows how many). Needs `
 
 - Steps in arrears also show in the **Behind** column and with a **Behind** flag.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Reschedule Works Order Arrears (`PCKt020c`), which re-planned the whole factory.
 

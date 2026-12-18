@@ -58,9 +58,9 @@ role with every permission it grants. Some you'll hear about:
 - **Let one order or despatch through for an account on stop**: Accounts, Manager, Admin.
 - **Manage users and roles**: Admin only.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX ticked 12 security groups (IT, Director, Sales, Accounts, Stores, Shopfloor…) on
+The old system ticked 12 security groups (IT, Director, Sales, Accounts, Stores, Shopfloor…) on
 each user and each program, with a separate Spec Pricing Access setting and some screens behind
 passwords. RL One has ten fixed roles instead, and prices, costs and contact details are
 permissions of their own.

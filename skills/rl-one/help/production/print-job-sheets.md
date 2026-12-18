@@ -60,9 +60,9 @@ Planning, Manager, Admin) record the print.
 - If a band says "Die ref not on the item" or "Location not recorded", fix it on the item or in
   [Dies and plates](dies-and-plates.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces the job sheet print on `PCKt001ej`. OrderlineBOX had one layout; RL One has five, and
+Replaces the job sheet print on `PCKt001ej`. The old system had one layout; RL One has five, and
 the floor's Excel docket workbooks are no longer needed.
 
 ## Related

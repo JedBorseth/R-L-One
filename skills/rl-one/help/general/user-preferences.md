@@ -37,9 +37,9 @@ Setup → **Users and roles** → Users tab → **Preferences** on the person's 
 - Staff can't change these themselves; they see what they do on
   [Your preferences](your-preferences.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-The same settings were on OrderlineBOX's Users screen (`UTLm001`): default stock location,
+The same settings were on the old system's Users screen (`UTLm001`): default stock location,
 max search results, "view prints immediately" and restricted access hours. Its sales coordinator
 setting isn't in RL One: an account has a rep only. Linking a person to a rep is new.
 

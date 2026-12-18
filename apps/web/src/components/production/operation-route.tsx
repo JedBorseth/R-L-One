@@ -374,7 +374,7 @@ export function OperationRoute({
                       </span>
                     )}
                     {/* OrderlineBOX's loading: printing the sheet loads the first step, each
-                      booking the next. Shown, not enforced (docs/orderline-departures.md). */}
+                      booking the next. Shown, not enforced (docs/departures.md). */}
                     {op.completedAt === null && op.outsideProcessCode === null && (
                       <span
                         className={cn(

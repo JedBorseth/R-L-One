@@ -1,6 +1,6 @@
 ---
 title: Glossary
-summary: Every word RL One uses, A to Z, with a pointer to the area that explains it, and the OrderlineBOX words people still use.
+summary: Every word RL One uses, A to Z, with a pointer to the area that explains it, and the old-system words people still use.
 screens: []
 roles: []
 ---
@@ -12,9 +12,9 @@ The words RL One's screens use. Each area's README explains its own words more f
 [production](production/README.md), [purchasing and stock](purchasing-stock/README.md),
 [despatch and finance](despatch-finance/README.md).
 
-## Words from OrderlineBOX
+## Words from the old system
 
-People who used OrderlineBOX may use its words. RL One says:
+People who used the old system may use its words. RL One says:
 
 | They say | RL One says |
 | --- | --- |
@@ -25,7 +25,7 @@ People who used OrderlineBOX may use its words. RL One says:
 | Chop | Board **length** |
 | Millimetres | Decimal inches (12.375") |
 | `STOCK` customer, stocked specs | The **house account** and its **stock items** |
-| A program code (`PCKm012`) | The screen's name in the sidebar; each help page's "Coming from OrderlineBOX" names the program it replaces |
+| A program code (`PCKm012`) | The screen's name in the sidebar; each help page's "Coming from the old system" names the program it replaces |
 
 ## A to Z
 
@@ -155,7 +155,7 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Quote / quote type / quote status**: a priced worksheet; which engine prices it; Draft,
   Sent, Won, Lost. **Requote**: a new draft version of a sent quote.
 - **Readiness**: the "Before approval" checklist on an item.
-- **Rep**: the salesperson who looks after an account. OrderlineBOX's sales coordinator isn't used.
+- **Rep**: the salesperson who looks after an account. The old system's sales coordinator isn't used.
 - **Return (supplier)**: goods sent back to a supplier from a receipt.
 - **Role / permission**: a job title that bundles permissions, the single things you may do.
 - **Roll**: chipboard on a roll, bought by the ton.

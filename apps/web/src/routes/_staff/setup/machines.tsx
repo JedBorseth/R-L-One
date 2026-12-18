@@ -74,7 +74,7 @@ function MachinesPage() {
   const seeCosts = access.can("costs.view");
   const canEdit = access.canCall("updateMachine");
   // OrderlineBOX's "recost spec process cost": the items whose route runs on the machine,
-  // costed again from the quoting rates (docs/orderline-departures.md, "Bulk price changes").
+  // costed again from the quoting rates (docs/departures.md, "Bulk price changes").
   const canRecost = access.canCall("previewSpecRecost");
   const columns: ReadonlyArray<Column<Machine>> = [
     ...baseColumns.filter((c) => seeCosts || !rateHeaders.has(String(c.header))),

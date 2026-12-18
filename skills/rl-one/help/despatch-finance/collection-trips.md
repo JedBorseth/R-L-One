@@ -38,7 +38,7 @@ Done), **Truck**, **Driver**.
 - Plan the day leaves out a truck on a collection trip that day.
 - The collection schedule's statuses (On order, Ready, Collected, Late) are set by purchasing.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Collection Trips (`PCKm031`). Statuses are Planned, Out and Done; booking in happens
 on goods-in, not as a trip status.

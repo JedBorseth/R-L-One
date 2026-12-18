@@ -20,7 +20,7 @@ route) in the same list.
    own transactions nest inside it. The same transaction tells whoever watches a record of its
    key changes ([notifications.md](notifications.md#watching)). Reads run without a transaction: one would make their
    parallel queries wait on a single connection.
-3. **Scripts name themselves.** The OrderlineBOX importer connects as `orderline-import`, the
+3. **Scripts name themselves.** The old system importer connects as `orderline-import`, the
    RL ERP rates import as `rl-erp-import` and the seed as `dev-seed`, set as connection startup
    settings (`historySession` in `apps/server/src/history/session.ts`). Their new and removed
    rows are recorded **briefly**: that the row was made or removed, without its fields, so a bulk

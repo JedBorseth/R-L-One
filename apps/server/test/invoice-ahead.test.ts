@@ -13,7 +13,7 @@ import { fixtures, testLayer, zz } from "./support.ts";
 
 /**
  * Manual invoices that bill an open order's lines ahead of despatch: the order counts them
- * invoiced, and a despatch bills only what was not (docs/orderline-departures.md, "Manual
+ * invoiced, and a despatch bills only what was not (docs/departures.md, "Manual
  * invoices from an open order").
  */
 

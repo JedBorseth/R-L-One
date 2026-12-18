@@ -35,9 +35,9 @@ Production → **Planning** → **Plan morning**. Needs `production.view`.
 - **Start again from the plan** throws your changes away.
 - Operators on no machine this week are listed at the end, with no machine yet.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New: OrderlineBOX has nothing like it.
+New: the old system has nothing like it.
 
 ## Related
 

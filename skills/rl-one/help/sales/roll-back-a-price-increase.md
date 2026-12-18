@@ -42,11 +42,11 @@ type **Why … is rolled back**, and enter the order. **Keep the increase** canc
 - To change a customer's price for good, edit the price list instead
   ([Change a customer's prices](change-customer-prices.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had no way back once a global price change ran. RL One keeps the old price on each
+The old system had no way back once a global price change ran. RL One keeps the old price on each
 line so it can be put back as an exception
-([departures](../../../../docs/orderline-departures.md), "Price increases can be undone, and take
+([departures](../../../../docs/departures.md), "Price increases can be undone, and take
 effect on their date").
 
 ## Related

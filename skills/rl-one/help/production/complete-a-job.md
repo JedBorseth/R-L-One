@@ -48,9 +48,9 @@ an order line already closed, stay as they are.
   Production and Planning.
 - A stock job keeps its stock.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's Complete toggled the job with no questions and closed the order line with
+The old system's Complete toggled the job with no questions and closed the order line with
 whatever stock was on hand. RL One asks for a reason when nothing was done, and clears leftovers
 only when the order needs nothing more.
 

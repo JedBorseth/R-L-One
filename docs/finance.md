@@ -1,6 +1,6 @@
 # Finance routines
 
-How RL One does OrderlineBOX's finance special routines: the accounting calendar and period
+How RL One does the old system's finance special routines: the accounting calendar and period
 end, the invoice export file, income accounts and charge items, amending issued invoices and
 credit-check overrides. The RPCs
 are `FinanceRpcs` ([api-phase-1.md](api-phase-1.md)); the screens are under **Finance** in the
@@ -8,9 +8,9 @@ sidebar.
 
 ## Accounting calendar (UTLm009, UTLm009a)
 
-An account year is numbered as OrderlineBOX numbers it: 2627 is the year 2026-27. It has up to
-13 periods, either of whole weeks (4-4-5, or 13 periods of 4, as OrderlineBOX's calendar) or
-twelve calendar months beginning on the 1st of a month. OrderlineBOX's 'Calendar Year/Week
+An account year is numbered as the old system numbers it: 2627 is the year 2026-27. It has up to
+13 periods, either of whole weeks (4-4-5, or 13 periods of 4, as the old system's calendar) or
+twelve calendar months beginning on the 1st of a month. The old system's 'Calendar Year/Week
 Number For Week 1' is kept for a weeks year and shown, nothing more.
 
 - **Finance > Accounting periods** lists the years and their periods with each one's state:
@@ -31,7 +31,7 @@ who closed it and how many invoices in it were still not posted. The last period
 closes only once the next year's calendar exists. Closing does not wait for every invoice to
 be posted: an unposted invoice keeps its period and is posted later.
 
-Not built: OrderlineBOX's 'Re-number Retained Items' and 'Clearing Periods' options. What they
+Not built: the old system's 'Re-number Retained Items' and 'Clearing Periods' options. What they
 did is not documented, and RL One has no retained-items ledger for them to act on.
 
 ## Periods on invoices (PCKe013)
@@ -41,7 +41,7 @@ date falls in, or the current period when its date is in a closed period (or aft
 year made). Before there is a calendar, invoices get none. Amending an issued invoice's date
 works its period out again the same way. The invoice page shows it.
 
-Marking invoices posted can be limited to the current period (OrderlineBOX's 'Only Update Where
+Marking invoices posted can be limited to the current period (the old system's 'Only Update Where
 Period Matches'): the posting dialog has the tick, ticked to start with when every invoice in
 the batch is in the current period. With it ticked the server refuses a batch holding any
 invoice from another period, naming it, and posts nothing.
@@ -52,7 +52,7 @@ invoice from another period, naming it, and posts nothing.
 notes, one row per invoice line with the invoice's values, by invoice date or posting date
 (posting date: only posted ones). Pending and void invoices are never in it. Posting a batch
 also downloads the file for that batch (the tick in the posting dialog), which is the export
-OrderlineBOX's posting made (`OPT=sage`).
+the old system's posting made (`OPT=sage`).
 
 Columns: invoice no, type, status, invoice date, posting date, posting reference, period,
 customer code and name, currency, BOL, the invoice a credit note credits, narrative, line,
@@ -98,9 +98,9 @@ their own.
 ## Amending issued invoices (PCKs025, SOPe002)
 
 A pending invoice is edited freely ("Edit", `updatePendingInvoice`). Once issued and until it
-is posted, **Amend** on the invoice changes, as OrderlineBOX's Maintain Printed/Updated
+is posted, **Amend** on the invoice changes, as the old system's Maintain Printed/Updated
 Invoices does: the customer PO, notes and invoice date, and each line's price, per, tax code,
-cost, PO and income account, and also its quantity, which OrderlineBOX only shows. A reason is required.
+cost, PO and income account, and also its quantity, which the old system only shows. A reason is required.
 Goods, tax and totals are worked out again, and every value that changed is kept with the old
 and new value, the reason, who and when; the invoice page lists them under **Amendments**. It
 needs the `invoices.amend` permission (Accounts, Manager, Admin).
@@ -111,7 +111,7 @@ needs the `invoices.amend` permission (Accounts, Manager, Admin).
 - A line a credit note has credited keeps its quantity, price, per and tax code.
 - A manual invoice line that bills an order line ahead of despatch keeps its quantity: the
   order counts it as invoiced and despatches use it up. Credit it, or invoice more on another
-  manual invoice ([orderline-departures.md](orderline-departures.md), "Manual invoices from an
+  manual invoice ([departures.md](departures.md), "Manual invoices from an
   open order").
 - The customer already has the issued copy: amend, then send them the new one.
 

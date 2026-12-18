@@ -57,7 +57,7 @@ another.
   route. RL One calls no map service.
 - Customers and delivery addresses are put on the map on the customer's record the same way.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Maintain Drivers (`PCKm025`) and Maintain Vehicles (`PCKm026`).
 

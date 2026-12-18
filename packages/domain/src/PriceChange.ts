@@ -30,7 +30,7 @@ const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualT
  * - **Spec recosts** cost many specs again on the quote engine from today's price books,
  *   quoting rates and FX, the way `costSpec` costs one (docs/quoting.md, "Costing a spec").
  *   Only versions that can still change are recosted: approved and live specs keep their
- *   prices, which follow customer price increases (docs/orderline-departures.md).
+ *   prices, which follow customer price increases (docs/departures.md).
  */
 
 // ---------------------------------------------------------------------------------------

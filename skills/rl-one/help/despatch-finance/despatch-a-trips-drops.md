@@ -31,7 +31,7 @@ per customer). Needs `despatch.edit`.
 - **Show all lines** takes the Despatch screen back to every customer.
 - A trip doesn't raise its own despatches: someone makes the BOLs when the goods are loaded.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Like the trip "Desp" button of Despatch By Customer (`PCKt009`).
 

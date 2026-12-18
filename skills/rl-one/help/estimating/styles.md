@@ -34,10 +34,10 @@ Flags, Min job value, Status. Click a style to open it.
 | --- | --- |
 | Style number, Flute | The style is one row per number and flute (`201` on `C`). |
 | Description | Its name. |
-| Minimum job value | Kept from OrderlineBOX. |
+| Minimum job value | Kept from the old system. |
 | Blank layout (FEFCO) | 0201 Regular slotted (RSC), 0200 Half slotted (HSC), 0203 Full overlap (FOL), Sleeve (no flaps), Tray, 5-panel wrap, Pad, or Die cut (blank from the CAD). None: the blank is keyed by hand. |
 | Dimensions | **Calculated blank and scores**, **Calculated blank, manual scores**, or **Manual blank and scores**. |
-| Percentage of flat, Pallet stack factor % | Kept from OrderlineBOX. |
+| Percentage of flat, Pallet stack factor % | Kept from the old system. |
 | Components | Up to five pieces with a quantity each; a two-piece box is one component of quantity 2. |
 | Live | Untick to retire: retired styles stay on existing items but are no longer offered. |
 
@@ -55,9 +55,9 @@ A new item copies a standard route step only when its design meets every conditi
   the same way a quote does, so an item's blank matches its quote.
 - FEFCO styles the engine doesn't draw yet (such as 0204) have no layout: key their blanks.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces Styles (`PCKm003`). OrderlineBOX worked blanks out from per-style formulas; RL One uses
+Replaces Styles (`PCKm003`). The old system worked blanks out from per-style formulas; RL One uses
 FEFCO layouts and one allowance chart per flute, and stores no formula language.
 
 ## Related

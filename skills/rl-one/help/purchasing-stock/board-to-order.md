@@ -78,7 +78,7 @@ item's first component's line offers it.
 - The order entrant can also tick "Order the board now" on a job line when entering the order,
   which raises the same proposal with the order (see the [sales area](../sales/README.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the board section of Create Order (`PCKt001eb`) and Board Shortages (`PCKe009`). RL One
 proposes and a buyer confirms; there is no company-wide uplift %.

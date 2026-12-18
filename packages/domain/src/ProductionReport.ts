@@ -18,7 +18,7 @@ import { AccountCode, IsoDate, ValidationFailed } from "./Common.ts";
  * - `productionDowntime`, `productionWaste` and `productionOee`: the down hours booked, by
  *   reason and machine; the scrap booked, by waste reason and machine; and each machine's
  *   OEE (availability x performance x quality). OrderlineBOX has none of these; they follow
- *   the reference app rl-erp (docs/orderline-departures.md, "Downtime, waste and OEE").
+ *   the reference app rl-erp (docs/departures.md, "Downtime, waste and OEE").
  *
  * A booking's day is its business date (Vancouver). A correction counts on the day of the
  * booking it corrects, so a report for a past week stays right after a later correction.
@@ -213,7 +213,7 @@ export const ProductionWaste = Schema.Struct({
 export type ProductionWaste = typeof ProductionWaste.Type;
 
 /**
- * One machine's OEE over the range, as rl-erp defines it (docs/orderline-departures.md,
+ * One machine's OEE over the range, as rl-erp defines it (docs/departures.md,
  * "Downtime, waste and OEE"). Work booked by crew has no hours, so it is left out.
  */
 export const MachineOee = Schema.Struct({

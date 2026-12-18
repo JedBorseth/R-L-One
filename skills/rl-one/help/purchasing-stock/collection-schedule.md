@@ -51,7 +51,7 @@ separate receipt for each collection.
 
 - **Download CSV** exports the schedule.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Purchase Delivery Schedule (`PCKe019`) and its UpdateStatus. Collection trips
 (`PCKm031`) are ordinary trips with planned, out and done; booking in is done on goods in.

@@ -35,7 +35,7 @@ quantities, carrier and the signature boxes.
 - Turning blind off is always allowed.
 - The BOL's page shows "Blind (no RL Packaging details)".
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Like "No Company Details?" on Despatch By Customer (`PCKt009`), but saved on the despatch.
 

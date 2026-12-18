@@ -34,9 +34,9 @@ Parts whose free stock plus stock on order is below their minimum: **Part**, **K
 - How RL values stock at month end is still an open question for the owner; until it is
   decided every valuation uses pallet cost.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX valued finished stock at selling price, board cost or total spec cost (`PCKp016`);
+The old system valued finished stock at selling price, board cost or total spec cost (`PCKp016`);
 RL One uses pallet cost for everything.
 
 ## Related
