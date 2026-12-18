@@ -37,7 +37,7 @@ opens on **Quote** and has tabs of its own, **Board and costing** and **Customer
 - Clicking a comment's notification opens the record on Comments, at that comment.
 - Warnings, the status and the main buttons stay above the tabs whichever one is open.
 - Every tab is always in view: on a narrow screen the tabs wrap onto a second line. On a phone,
-  swipe the row of tabs sideways. With the keyboard, use the left and right arrows.
+  and in compact view, they stay on one row: swipe or scroll it sideways. With the keyboard, use the left and right arrows.
 - You don't see a tab you may not open: without the right to see contact details, customers, orders
   and BOLs have no Documents tab.
 - Printing a record prints the same document whichever tab is open.

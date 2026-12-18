@@ -49,8 +49,15 @@ const sampleColumns = (
     cell: (s) => text(s.notes),
     className: "max-w-56 whitespace-normal [overflow-wrap:anywhere]",
   },
-  { header: "Making", cell: (s) => <SampleMaking sample={s} /> },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
+  {
+    header: "Status / making",
+    cell: (s) => (
+      <span className="flex flex-col items-start gap-1">
+        <StatusBadge status={s.status} />
+        <SampleMaking sample={s} />
+      </span>
+    ),
+  },
   {
     header: "Reply",
     cell: (s) =>
