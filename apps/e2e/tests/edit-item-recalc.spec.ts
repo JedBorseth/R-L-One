@@ -177,6 +177,8 @@ test("edits scores a row each, against the blank", async ({ page, request }) => 
   // Drag the last score to the top.
   const handle = (n: number) =>
     sheet.getByRole("button", { name: `Drag score ${n} of Mill scores` });
+  // Mid-screen first: a drag near the sheet's edge scrolls it, and the rows leave the pointer.
+  await handle(2).evaluate((el) => el.scrollIntoView({ block: "center" }));
   const from = await handle(4).boundingBox();
   const to = await handle(1).boundingBox();
   if (!from || !to) throw new Error("No drag handles");
@@ -184,6 +186,8 @@ test("edits scores a row each, against the blank", async ({ page, request }) => 
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2, from.y - 10, { steps: 5 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+  // The first row lights up once the drag is over it; let go sooner and it drops nowhere.
+  await expect(sheet.getByTestId("mill-scores-row").first()).toHaveClass(/ring-2/);
   await page.mouse.up();
   await expect(scoreField(sheet, "Mill scores", 1)).toHaveValue("2");
   await expect(scoreField(sheet, "Mill scores", 2)).toHaveValue("6");

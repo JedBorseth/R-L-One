@@ -88,10 +88,11 @@ describe("mapping what the files say", () => {
 const setUp = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const customer = yield* fixtures.customer(zz("C"), { name: `ZZ Widgets ${zz()}` });
-  // Five letters nobody has yet (tests never clean up, so draw until one is free).
+  // Five letters nobody has yet (tests never clean up, so draw until one is free). No D or N:
+  // the letters are also the flute, where "DW" reads as double wall and "NF" as N-flute.
   let letters = "";
   for (;;) {
-    letters = `ZZ${Array.from({ length: 3 }, () => "ABCDEFGHJKLMNPRSTUVWXY"[Math.floor(Math.random() * 22)]).join("")}`;
+    letters = `ZZ${Array.from({ length: 3 }, () => "ABCEFGHJKLMPRSTUVWXY"[Math.floor(Math.random() * 20)]).join("")}`;
     const taken = yield* sql`
       SELECT 1 FROM customers WHERE item_prefix = ${letters}
       UNION ALL SELECT 1 FROM specs WHERE item_no LIKE ${`${letters}%`}
