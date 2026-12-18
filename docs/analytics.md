@@ -56,6 +56,6 @@ the browser already counts screen views.
 
 Session replay and exception autocapture are switched on in the project's settings, the
 project's time zone is America/Vancouver, and its "test account" filter excludes the
-`Internal / Test users` cohort. Events from the OrderlineBOX connector (`$mcp_tool_call`,
+`Internal / Test users` cohort. Events from the old system's connector (`$mcp_tool_call`,
 `api_request`) are still in the project from before RL One; that app is retired and its
 dashboard was deleted.
