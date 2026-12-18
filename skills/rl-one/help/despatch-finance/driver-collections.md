@@ -7,7 +7,9 @@ roles: [driver, purchasing, manager, admin]
 
 # Collect from a supplier in driver mode
 
-A driver's collection trips show in driver mode after their delivery trips.
+A driver's collection trips show in driver mode after their delivery trips. A collection stop
+on a delivery trip shows in its place among the drops, with the same buttons
+([collection stop on a delivery trip](collection-stops.md)).
 
 ## What you see
 

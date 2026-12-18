@@ -21,10 +21,14 @@ first. For each BOL line, the pallets it was despatched from and where they are.
 order lines planned on the trip (not shipped yet) with the pallets to pick: the job's first,
 then free stock, oldest first.
 
+A [collection stop](collection-stops.md) shows as **PICK-UP** in its place, with what to
+collect and how many pallets to leave room for.
+
 ## Drop list
 
 The stops in driving order: estimated arrival, address, window, call-ahead, delivery
-restrictions, PO and BOL, pallets, weight, and a column for who received it.
+restrictions, PO and BOL, pallets, weight, and a column for who received it. A collection
+stop is a **PICK-UP** row: the supplier, its address, the PO lines and pallets to collect.
 
 ## Steps
 

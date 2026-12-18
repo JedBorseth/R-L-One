@@ -306,6 +306,11 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
    * else the last that collected some of it; null when on none.
    */
   collectionTripNo: Schema.NullOr(Schema.Int),
+  /**
+   * What that trip is: a collection trip, or a delivery trip collecting it at a collection
+   * stop among its drops; null with no trip.
+   */
+  collectionTripKind: Schema.NullOr(Schema.Literals(["collection", "delivery"])),
   collectionTripDate: Schema.NullOr(IsoDate),
   /**
    * That trip has collected its part, so what is left to collect (`toCollectQty`) can go on

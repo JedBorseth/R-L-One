@@ -324,8 +324,8 @@ collection trip that day.
   the phone.
 - **Plan the day.** A truck on a collection trip that day that is not done is left out of
   the plan, and the dialog says it is out collecting; ticking it plans deliveries on it
-  anyway. Collection trips have no clock (suppliers are not on the map), so the planner does
-  not fit deliveries around one.
+  anyway. Collection trips have no clock, so the planner does not fit deliveries around one.
+  A delivery trip with a collection stop is not a collection trip: see below.
 - **Zones and colours.** The collection schedule shows the zone the collection address's post
   code maps to (Setup > Freight, PCKm020), sorts and groups by it, and highlights a row in
   its post code's colour, as the delivery schedules do.
@@ -347,6 +347,54 @@ Code: `packages/domain/src/CollectionTrip.ts` (contract),
 `apps/web/src/routes/_staff/trips/collections/`, `apps/web/src/components/trips/collection-trip.tsx`,
 migrations `20270101080000_collection_trips.sql` and
 `20270104300000_collection_trip_quantities.sql`.
+
+## Collection stops
+
+A delivery trip can call at a supplier on the way and bring PO lines back: a **collection
+stop**. It is the same collection as on a collection trip (the lines are in
+`trip_collections`, with the stop's `pickup_id`), not a second way of collecting; the stop
+is a place in the trip's order (`trip_pickups`), sharing one sequence with the drops.
+
+- **Adding one.** The trip's card on the day board has **Add collection stop**: the supplier,
+  which of its addresses to collect from (its own by default), where on the trip (after
+  which drop), the outstanding PO lines to collect there and notes (`saveTripPickup`,
+  `despatch.edit`; the line list needs `purchasing.view`). Edit changes the address, lines
+  and notes; the arrows move it among the drops like a stop (`setTripStops` with `pickups`,
+  each placed by how many drops come before it); Take off removes it (`removeTripPickup`).
+  A stop that has lost its last line goes away by itself.
+- **From the collection schedule.** The trip choice on a line lists planned collection trips
+  and planned delivery trips. A line put on a delivery trip goes to its supplier's stop at
+  the PO's collection address, or a new stop at the end of the trip. A line is on one trip
+  at a time, of either kind; the schedule links a delivery trip to its day on the board and
+  its CSV says which kind each trip is.
+- **Times and the route.** A supplier, and each supplier address, has a map position set
+  like a customer's delivery address (a Google Maps link or "lat, lng"). A stop whose
+  address has one is in the ETAs and the Google Maps route; an address without one has no
+  position of its own (it does not borrow the supplier's), and the stop says its time is not
+  estimated. It adds no unloading time.
+- **The load.** The trip counts the pallets it carries at each point: everything to deliver
+  leaves the plant, each drop takes its pallets off and each collection stop puts its lines'
+  pallets on. The trip's spots used is the most it carries at once, against the truck's
+  spots. Order lines planned on but not despatched count aboard the whole trip. Weight is
+  not added: PO lines carry none.
+- **Printouts.** The pick list and drop list show the stop in its place, marked PICK-UP,
+  with the supplier, address, PO lines and pallets; the pick list says how much room to leave.
+- **Driver mode.** The stop is in its place among the drops with Navigate and Call, and each
+  line has the collection trip's **Collected** and **Collected only part** (`confirmCollection`
+  works on delivery trips too). The trip is done once every drop is delivered and every line
+  collected; marking it done in the office collects what is left, as a collection trip does.
+  Goods are booked in on goods-in as before.
+- **Locks.** Once a line is collected its stop cannot be removed and the line cannot be
+  taken off it; a trip with collections recorded cannot go back to planned.
+- **Plan the day.** A truck whose delivery trip has a collection stop is not "out
+  collecting". The planner keeps such a planned trip as it is (it does not move its drops or
+  delete it) and plans that truck's other work after it is back; the dialog lists the trips
+  it kept.
+
+Code: `apps/server/src/transport/tripOrder.ts` (the shared order),
+`CollectionTripService.savePickup`/`removePickup`, `TripService` (timeline and load),
+`apps/web/src/components/trips/collection-stop.tsx`, migration
+`20270127000000_collection_stops.sql`.
 
 ## Decisions still open
 

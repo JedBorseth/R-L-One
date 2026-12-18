@@ -534,13 +534,15 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `getTrip` | One trip with its stops in order. |
 | `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
 | `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
-| `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. |
+| `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. Its collection stops keep their place, or go where `pickups` puts them. |
 | `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
 | `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
 | `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
 | `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |
+| `saveTripPickup` | Add or change a collection stop on a planned delivery trip: a supplier, the address to collect from, its place among the drops and the PO lines to pick up there. |
+| `removeTripPickup` | Take a collection stop off a planned delivery trip; its PO lines can go on another trip. |
 | `getTripSheet` | A trip with its goods and the pallets to pick, for its pick list and drop list. |
 
 **Collection trips** (`CollectionTripRpcs`, [transport.md](transport.md), "Collection trips").

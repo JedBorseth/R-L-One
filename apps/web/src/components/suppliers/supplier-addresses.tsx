@@ -5,6 +5,12 @@ import * as Schema from "effect/Schema";
 import { EllipsisIcon, MapPinPlusIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+  LocationField,
+  LocationText,
+  locationOf,
+  locationText,
+} from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +46,7 @@ const AddressForm = Schema.Struct({
     Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" }),
   ),
   postcode: Schema.String,
+  location: LocationText,
   phone: Schema.String,
   active: Schema.Boolean,
 });
@@ -202,6 +209,7 @@ function AddressFields({
     city: address?.city ?? "",
     region: address?.region ?? "",
     postcode: address?.postcode ?? "",
+    location: locationText(address?.location ?? null),
     phone: address?.phone ?? "",
     active: address?.active ?? true,
   };
@@ -219,6 +227,7 @@ function AddressFields({
         city: value.city.trim(),
         region: value.region.trim().toUpperCase(),
         postcode: value.postcode.trim().toUpperCase(),
+        location: locationOf(value.location),
         phone: value.phone.trim(),
       };
       const reactivityKeys = [supplierKey(supplierCode)];
@@ -272,6 +281,9 @@ function AddressFields({
             )}
           </form.AppField>
         </div>
+        <form.AppField name="location">
+          {() => <LocationField label="Location on the map (for collection stops)" />}
+        </form.AppField>
         <form.AppField name="phone">
           {(f) => <f.TextField label="Phone" type="tel" autoComplete="off" />}
         </form.AppField>

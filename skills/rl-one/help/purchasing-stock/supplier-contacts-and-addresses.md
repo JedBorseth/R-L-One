@@ -26,7 +26,9 @@ Order or collection addresses are only needed when POs should go somewhere other
 supplier's main address.
 
 1. On the Addresses tab click **Add address**.
-2. Give it a **Name**, **Address**, **City**, **Province**, **Postal code** and **Phone**.
+2. Give it a **Name**, **Address**, **City**, **Province**, **Postal code** and **Phone**, and
+   optionally its **Location on the map** (a Google Maps link or "lat, lng") for
+   [collection stops](../despatch-finance/collection-stops.md).
 3. Save. Each address gets a number.
 4. When raising a PO, pick it under **Order address**.
 
@@ -34,6 +36,9 @@ supplier's main address.
 
 - An address no PO uses can be deleted. One a PO names can only be made inactive (untick
   **Active**): it stays on file, marked out of use, so the PO still reads true.
+
+- An address without a location is not on the map, even when the supplier itself is: set it
+  on the address for a collection stop there to get a time.
 
 ## Related
 

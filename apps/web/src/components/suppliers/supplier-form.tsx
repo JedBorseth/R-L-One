@@ -8,6 +8,12 @@ import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import {
+  LocationField,
+  LocationText,
+  locationOf,
+  locationText,
+} from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,6 +90,7 @@ const SupplierFormValues = Schema.Struct({
     Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
   ),
   postcode: Schema.String,
+  location: LocationText,
   boardMinMsf: Schema.String.pipe(
     Schema.check(Schema.isPattern(DECIMAL, { message: "A number of MSF, like 5" })),
   ),
@@ -119,6 +126,7 @@ const emptyValues: SupplierFormValues = {
   city: "",
   region: "",
   postcode: "",
+  location: "",
   boardMinMsf: "5",
   boardSmallOrderPremium: "",
   boardTolerancePct: "10",
@@ -142,6 +150,7 @@ const valuesOf = (s: Supplier): SupplierFormValues => ({
   city: s.city,
   region: s.region,
   postcode: s.postcode,
+  location: locationText(s.location),
   boardMinMsf: String(s.boardMinMsf),
   boardSmallOrderPremium: s.boardSmallOrderPremium === null ? "" : String(s.boardSmallOrderPremium),
   boardTolerancePct: String(s.boardTolerancePct),
@@ -167,6 +176,7 @@ const fieldsOf = (v: SupplierFormValues) => ({
   city: v.city.trim(),
   region: v.region.trim().toUpperCase(),
   postcode: v.postcode.trim().toUpperCase(),
+  location: locationOf(v.location),
   boardMinMsf: Number(v.boardMinMsf),
   boardSmallOrderPremium:
     v.boardSmallOrderPremium.trim() === "" ? null : Number(v.boardSmallOrderPremium),
@@ -355,6 +365,9 @@ const SupplierFields = withForm({
             )}
           </AppField>
         </div>
+        <AppField name="location">
+          {() => <LocationField label="Location on the map (for collection stops)" />}
+        </AppField>
         {mode === "edit" && (
           <>
             <FieldSeparator />
