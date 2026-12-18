@@ -120,6 +120,7 @@ export class SpecCostingRepo extends Context.Service<
         partition: engines.engine("partition"),
         sheeter: engines.engine("sheeter"),
         lamination: engines.engine("lamination"),
+        custom_lamination: engines.engine("custom_lamination"),
         kitting: engines.engine("kitting"),
         custom: engines.engine("custom"),
       } satisfies Record<QuoteTypeId, unknown>;

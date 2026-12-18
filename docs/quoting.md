@@ -702,6 +702,10 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
   matches). The job sheet prints it. Board to order does not yet propose the sleeve's board
   (only the outer's), though the job's board figures count the sleeve's sheets.
+  Quoted by its blank size, the item takes that blank and no scores: the sleeve is cut once
+  scores are added on the item.
+- **A custom laminated quote** becomes a kit of an item per layer, each with the blank, its
+  board and any machine step; the laminator passes are the kit's own steps.
 
 This follows the old system, where a spec has one board and Create Order offers component orders
 for a multi-component product; the departure is that RL One makes each piece an item of its own
@@ -990,6 +994,25 @@ converts the weight to the area and length it holds.
   a price is given. The won quote's page and the spec made from it show the rolls with
   **Raise roll PO**. rl-erp's buying list across every job ("less open roll POs") is not
   built: each quote or spec shows its rolls with what is in stock and on order.
+
+### Laminated quotes
+
+**Laminated** (`lamination.ts`) is an outer box and an inner sleeve laminated face to face.
+The outer is made to its own typed inside size (estimators type it every time: it is never the
+box inside, so there is no tick to follow it; until it is typed the box inside is used). **Quote
+by the blank size** (`sizeBy: "blank"`) is for octagons and other shapes the box formulas don't
+lay out: both pieces are cut to one typed blank (`blankW` × `blankL`) and priced as flat pieces
+(`priceFlatPiece`: a pad one up from a sheet the blank's size) on their own board and machine;
+style, glue tab and scores are not worked out.
+
+**Custom laminated** (`custom-lamination.ts`, type `custom_lamination`) is flat sheets, two to
+eight layers, all cut to one blank, each on its own board (and optionally a machine; the
+outside layer can be printed on the Jumbo). Every join between two layers is a laminator pass
+with its own set-up, running time and glue line:
+
+    layers + joins × (set-up ÷ Q + crew $/hr ÷ pcs/hr + blank sq ft ÷ 1000 × glue $/MSF), ÷ (1 − margin)
+
+Both read the laminator figures and margin from the `lamination` rate table.
 
 ### Price increases
 
