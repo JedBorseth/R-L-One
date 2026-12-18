@@ -145,7 +145,7 @@ export interface BoardPricer {
   label(spec: BoardSpec): string;
   /** Grades any active book sells for a wall. */
   grades(wall: Wall): ReadonlyArray<BoardGradeOption>;
-  /** Flutes any active book sells for a wall. */
+  /** Flutes any active book names for a wall (the wall's default flute when none does). */
   flutes(wall: Wall): ReadonlyArray<string>;
   /** Every upgrade and extra the active books offer. */
   upgrades(): ReadonlyArray<BoardUpgradeOption>;
@@ -221,10 +221,19 @@ export const ADDER_ON_OPTIONS: ReadonlyArray<{ readonly value: string; readonly 
   { value: "nonskid", label: "Non-skid" },
   { value: "oilResist", label: "Oil/water coating" },
   { value: "extra", label: "Optional (More options)" },
+  { value: "flute", label: "Flute upcharge" },
 ];
 
 export const FLUTE_ORDER: ReadonlyArray<string> = ["A", "B", "C", "E", "F", "BC", "EB", "BE", "CC"];
 export const DEFAULT_BOARD_GRADE: Readonly<Record<Wall, string>> = { SW: "ECT32", DW: "ECT48" };
+/** The flute a new board, or a board changed to this wall, starts in. */
+export const DEFAULT_BOARD_FLUTE: Readonly<Record<Wall, string>> = { SW: "C", DW: "BC" };
+
+/** The flute to pick for `wall` from the flutes offered: the default when offered, else the first. */
+export const defaultBoardFlute = (wall: Wall, offered: ReadonlyArray<string>): string =>
+  !offered.length || offered.includes(DEFAULT_BOARD_FLUTE[wall])
+    ? DEFAULT_BOARD_FLUTE[wall]
+    : offered[0]!;
 /** A list older than this many days gets a warning. */
 export const BOARD_STALE_DAYS = 90;
 
@@ -469,11 +478,32 @@ const offers = (book: Book, k: string) => {
 /** Optional extras a book lists (the "More options" in the dropdown). */
 const extrasOf = (book: Book) => book.adders.filter((a) => a.on === "extra" || a.on === "vinamyl");
 
+/**
+ * The rows that price `flute`. A book prices a grade by wall, so a row's price holds for every
+ * flute of its wall: a flute no row lists is never refused. Only a book that lists the flute
+ * on a row of its own (priced apart from the others) prices it from that row; otherwise rows
+ * that name no flutes come before rows named for other flutes.
+ */
+const rowsForFlute = (rows: ReadonlyArray<PriceGrade>, flute: string | null | undefined) => {
+  if (!flute) return rows;
+  const named = rows.filter((g) => Array.isArray(g.flutes) && g.flutes.length);
+  const listed = named.filter((g) => g.flutes!.includes(flute));
+  if (listed.length) return listed;
+  const unnamed = rows.filter((g) => !named.includes(g));
+  return unnamed.length ? unnamed : rows;
+};
+
+/** Does adder `a` apply to `flute`? An adder with flutes applies only to those. */
+const adderForFlute = (a: PriceAdder, flute: string | null | undefined) =>
+  !Array.isArray(a.flutes) || !a.flutes.length || (!!flute && a.flutes.includes(flute));
+
 /** Grade rows a book would price this spec from (resolve's filters, before tiers and adders). */
 const rowsFor = (book: Book, s: BoardSpec) => {
   if (!s.grade) return [];
-  let c = book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade));
-  if (s.flute) c = c.filter((g) => !Array.isArray(g.flutes) || g.flutes.includes(s.flute!));
+  const c = rowsForFlute(
+    book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade)),
+    s.flute,
+  );
   // A quoted row is sold in its own liner only, whatever way the book lists liners.
   const quoted = c.filter((g) => g.quoted && (g.liner || "kraft") === s.liner);
   const listed = c.filter((g) => !g.quoted);
@@ -576,7 +606,9 @@ const evalGrade = (
   let setup = 0;
   // outside liner as an adder
   if (s.liner !== "kraft" && !book.linerInGrades && !g.quoted) {
-    let opts = book.adders.filter((a) => a.on === s.liner && pricedPerMSF(a) && adderMatches(a, g));
+    let opts = book.adders.filter(
+      (a) => a.on === s.liner && pricedPerMSF(a) && adderMatches(a, g) && adderForFlute(a, s.flute),
+    );
     if (s.whiteTo) {
       const o2 = opts.filter((a) => a.to === s.whiteTo);
       if (o2.length) opts = o2;
@@ -602,7 +634,9 @@ const evalGrade = (
   for (const u of BOARD_UPGRADES) {
     const v = s.upgrades[u.key];
     if (!v) continue;
-    let opts = book.adders.filter((a) => a.on === u.key && adderMatches(a, g));
+    let opts = book.adders.filter(
+      (a) => a.on === u.key && adderMatches(a, g) && adderForFlute(a, s.flute),
+    );
     if (u.key === "nonskid") {
       const want = nonskidVariant(v);
       opts = opts.filter((a) => !a.variant || a.variant === want);
@@ -643,11 +677,16 @@ const evalGrade = (
       chosen.splice(i, 1);
     }
   }
+  // flute upcharges: on the book's own price for the flutes they name, never picked
+  if (!g.quoted)
+    for (const a of book.adders)
+      if (a.on === "flute" && a.flutes?.length && adderForFlute(a, s.flute) && adderMatches(a, g))
+        chosen.push(a);
   // extras picked by adder id
   for (const id of s.extras) {
     const a = book.adders.find((x) => x.id === id);
     if (!a || chosen.includes(a)) continue;
-    if (!adderMatches(a, g)) {
+    if (!adderMatches(a, g) || !adderForFlute(a, s.flute)) {
       warnings.push(`${a.label} doesn’t apply to ${g.label} — skipped.`);
       continue;
     }
@@ -858,14 +897,7 @@ export const makeBoardPricer = (
         ...r,
         reason: `${book.name} doesn’t list ${gl}${s.wall === "DW" ? " double wall" : " single wall"}.`,
       };
-    if (s.flute) {
-      const f = cands.filter((g) => !Array.isArray(g.flutes) || g.flutes.includes(s.flute!));
-      if (!f.length) {
-        const fl = [...new Set(cands.flatMap((g) => g.flutes ?? []))];
-        return { ...r, reason: `${book.name} lists ${gl} in ${fl.join("/")} flute only.` };
-      }
-      cands = f;
-    }
+    cands = rowsForFlute(cands, s.flute).slice();
     const quoted = cands.filter((g) => g.quoted && (g.liner || "kraft") === s.liner);
     cands = cands.filter((g) => !g.quoted);
     if (quoted.length) {
@@ -918,8 +950,6 @@ export const makeBoardPricer = (
         `Order is ${n2(tp.msf)} MSF — below ${book.name}’s lowest tier (${book.tiers[0]!.label}); priced at that tier${best.setup ? ` plus ${boardMoney(best.setup, book.currency)} setup` : ""}.`,
       );
     if (tq?.note && tp.idx === best.used) warnings.push(`${tq.label}: ${tq.note}`);
-    if (!Array.isArray(best.g.flutes) && s.flute && /^(E|F|EB|A)$/.test(s.flute))
-      warnings.push(`${book.name} doesn’t state flutes — confirm ${s.flute} flute is available.`);
     warnings.push(...best.warnings);
     const age = ageByCode.get(book.code) ?? null;
     if (age != null && age > BOARD_STALE_DAYS)
@@ -1121,6 +1151,8 @@ export const makeBoardPricer = (
       for (const g of b.grades)
         if ((!wall || g.wall === wall) && Array.isArray(g.flutes))
           for (const f of g.flutes) set.add(f);
+    // A board always has a flute: with no book naming one, the wall's default.
+    if (wall && !set.size) set.add(DEFAULT_BOARD_FLUTE[wall]);
     const out = [...set].sort((a, b) => fluteRank(a) - fluteRank(b) || a.localeCompare(b));
     flutesCache.set(wall ?? "", out);
     return out;
@@ -1440,7 +1472,7 @@ export const boardBookGradeKeys = (book: PriceBook, wall: Wall): ReadonlySet<str
 /** The default spec for new quotes. */
 export const defaultBoardSpec = (wall: Wall = "SW"): BoardSpec => ({
   wall,
-  flute: wall === "SW" ? "C" : "BC",
+  flute: DEFAULT_BOARD_FLUTE[wall],
   grade: wall === "SW" ? "ECT32" : "ECT48",
   liner: "kraft",
   upgrades: {},

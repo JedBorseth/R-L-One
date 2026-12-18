@@ -313,6 +313,12 @@ purchasing (`PCKm001`) are unchanged.
 Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
 history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
 
+A book prices a grade by wall, not by flute: its single-wall price holds for B, C, E or any
+single-wall flute, and its double-wall price for any double-wall flute, as the mills price
+them (staff, Trello cards 42 and 46). A mill that charges more for a flute carries it as a
+**Flute upcharge** adder (or a % surcharge) limited to that flute. The quote's board picker has
+no "Any" flute: every board names one, C single wall and BC double wall unless picked.
+
 ## A quote can use a board that isn't on file
 
 **The old system** quotes only from its board list: an unusual board means leaving the quote to

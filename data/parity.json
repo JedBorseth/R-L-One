@@ -2340,6 +2340,7 @@
         "apps/e2e/tests/quote-layout.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
         "apps/e2e/tests/quote-board-prices.spec.ts",
+        "apps/e2e/tests/quote-board-flute.spec.ts",
         "apps/e2e/tests/quote-custom-board.spec.ts",
         "apps/e2e/tests/quote-pallets.spec.ts",
         "apps/e2e/tests/quote-pallet-charge.spec.ts",

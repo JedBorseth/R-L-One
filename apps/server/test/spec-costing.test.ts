@@ -338,8 +338,14 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, SpecHandlers, SpecCostingHand
         expect(seeded.notes.some((n) => n.includes("no board"))).toBe(true);
 
         // With no price for the board the cost would leave it out: nothing goes on the item.
+        // (A grade no book lists: a book's wall price holds for any flute, B included.)
+        const seededInputs = seeded.inputs as Record<string, unknown>;
+        const unlisted = {
+          ...seededInputs,
+          board: { ...(seededInputs.board as Record<string, unknown>), grade: "ECT9997" },
+        };
         const unpriced = yield* cost
-          .costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs: seeded.inputs })
+          .costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs: unlisted })
           .pipe(Effect.flip);
         expect(unpriced._tag).toBe("ValidationFailed");
         expect(String((unpriced as { message?: string }).message)).toContain(

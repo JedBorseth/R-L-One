@@ -12,6 +12,7 @@ import {
   boardUpgradeMenuEmpty,
   CUSTOM_BOARD_TEXT,
   DEFAULT_BOARD_GRADE,
+  defaultBoardFlute,
   gradeLabel,
   NONSKID_VARIANTS,
   type NonskidVariant,
@@ -101,8 +102,13 @@ export function BoardPicker({
 
   const s: Spec = useMemo(() => {
     const n = normalizeBoardSpec(value);
-    return n.grade ? n : { ...n, grade: DEFAULT_BOARD_GRADE[n.wall] };
-  }, [value]);
+    const g = n.grade ? n : { ...n, grade: DEFAULT_BOARD_GRADE[n.wall] };
+    // A board always has a flute: one saved without (before "Any" went) shows the wall's
+    // default, and keeps it once anything on the board changes.
+    return g.flute || readOnly || g.custom
+      ? g
+      : { ...g, flute: defaultBoardFlute(g.wall, board.flutes(g.wall)) };
+  }, [value, readOnly, board]);
   const r = useMemo(() => board.resolve(s, msf ?? 0), [board, s, msf]);
   const menu = useMemo(
     () => (readOnly || !board.books.length ? [] : boardUpgradeMenu(board, s)),
@@ -154,7 +160,9 @@ export function BoardPicker({
   }
   if (s.custom) {
     const back = () => {
-      const flute = s.flute && board.flutes(s.wall).includes(s.flute) ? s.flute : null;
+      const offered = board.flutes(s.wall);
+      const flute =
+        s.flute && offered.includes(s.flute) ? s.flute : defaultBoardFlute(s.wall, offered);
       onChange(
         replaced ?? {
           wall: s.wall,
@@ -243,7 +251,8 @@ export function BoardPicker({
       : gs.some((g) => g.key === DEFAULT_BOARD_GRADE[w])
         ? DEFAULT_BOARD_GRADE[w]
         : (gs[0]?.key ?? "");
-    const flute = s.flute && board.flutes(w).includes(s.flute) ? s.flute : null;
+    const offered = board.flutes(w);
+    const flute = s.flute && offered.includes(s.flute) ? s.flute : defaultBoardFlute(w, offered);
     commit({ ...s, wall: w, grade, flute });
   };
 
@@ -298,21 +307,21 @@ export function BoardPicker({
         </Group>
         <Group label="Flute">
           <fieldset aria-label="Flute" className="flex flex-wrap gap-1.5 border-0 p-0">
-            {["", ...flutes].map((f) => (
+            {flutes.map((f) => (
               <button
-                key={f || "any"}
+                key={f}
                 type="button"
-                aria-pressed={(s.flute ?? "") === f}
-                onClick={() => commit({ ...s, flute: f || null })}
+                aria-pressed={s.flute === f}
+                onClick={() => commit({ ...s, flute: f })}
                 className={cn(
                   "min-w-9 rounded-full border px-3 text-sm font-medium",
                   compact ? "min-h-8" : "min-h-9",
-                  (s.flute ?? "") === f
+                  s.flute === f
                     ? "border-foreground bg-foreground text-background"
                     : "border-border bg-card hover:bg-muted",
                 )}
               >
-                {f || "Any"}
+                {f}
               </button>
             ))}
           </fieldset>
