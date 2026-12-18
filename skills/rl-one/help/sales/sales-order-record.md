@@ -45,6 +45,12 @@ Then the panels:
 - **Outwork**: items, or steps of their jobs, that suppliers do for this order.
 - **Call-off schedules**: lines delivered in instalments ([Schedule call-offs](call-offs.md)).
 - **Despatches**, **Returns** and **Invoices** raised for the order (for staff who may see them).
+  Each BOL shows its number, the delivery trip it went on (**RT-105**, which opens that day's
+  trip board on the trip) and its invoice, all links. **All despatches** and **All invoices**
+  open those lists for this order only.
+- **Purchase orders**: PO lines raised for the order, such as board for its jobs or bought-in
+  goods: the PO, supplier, the order line and job it is for, quantity, due date and status (for
+  staff with `purchasing.view`).
 - **Details**: customer, account, order date, **Customer PO** (pencil to edit), acknowledgement
   (Not sent, sent date, or **Changed since sent**), **Delivery** (pencil to edit), entered and
   last change.

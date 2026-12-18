@@ -21,7 +21,8 @@ planning lines onto trips needs `despatch.edit`.
 instalment). Columns: Order, Customer, Deliver to (name and town), Post code, Zone, Customer
 PO, Item, Quantity, Pallets, Stock (the job's and free stock; red when they don't cover it),
 Where (the job's last machine with goods booked, "Not started", "Done", "Stock" or "No job"),
-Flags (Late, Board to order, Board on order, Board late) and Trip.
+Flags (Late, Board to order, Board on order, Board late) and Trip. The order, customer, item
+and the job under Where are links; a trip's **RT-…** opens that day's trip board on the trip.
 
 Filters: **Due from** / **Due to**, **Trips** (Planned or Unplanned), **Stock** (Sufficient or
 Insufficient), **Sort by** (Due date, Customer, Zone, Trip), **Rep** (one rep's customers) and

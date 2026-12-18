@@ -21,11 +21,13 @@ with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md). On **Details**:
 
 - **BOL**: customer, despatch date, Delivery (method and carrier), Delivery window, Freight
-  terms, Call ahead, Deliver to, Invoice (with its status), Invoice total, Freight, Lines,
-  Total quantity, Narrative, BOL (Standard or Blind) and Created.
+  terms, Call ahead, Deliver to, **Trip** (the delivery trip it is a stop on, which opens that
+  day's trip board on the trip, or "Not on a trip"), Invoice (with its status), Invoice total,
+  Freight, Lines, Total quantity, Narrative, BOL (Standard or Blind) and Created.
 - **Proof of delivery**: the signed receipt or scan, or "Missing".
-- **Lines**: Customer PO, Order / line, Item, Description, Quantity, Closed line (Yes when it
-  shipped the line in full) and Pallets.
+- **Lines**: Customer PO, Order / line, Job, Item, Description, Quantity, Closed line (Yes when it
+  shipped the line in full) and Pallets. The job opens the job, and the item opens the item at
+  the version shipped (a stock part opens its stock page).
 - **Returns**: goods the customer sent back against this BOL.
 
 ## Buttons

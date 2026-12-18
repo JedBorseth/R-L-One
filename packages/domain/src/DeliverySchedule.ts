@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import { FollowFilters, IsoDate, RowId, ValidationFailed } from "./Common.ts";
 import { DeliveryMethod } from "./Delivery.ts";
 import { PostCodeColour } from "./Freight.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { JobBoardState } from "./JobBoard.ts";
 import { TripStatus } from "./Trip.ts";
 
@@ -40,7 +41,11 @@ export const ScheduleRow = Schema.Struct({
   /** The colour its post code highlights the row in (PCKm020); null when none is set. */
   postcodeColour: Schema.NullOr(PostCodeColour),
   customerPo: Schema.String,
+  partId: RowId,
   partNo: Schema.String,
+  /** The item (spec) and version the line's part is made to; null for a part with no spec. */
+  specNo: Schema.NullOr(ItemNo),
+  versionNo: Schema.NullOr(Schema.Int),
   description: Schema.String,
   /** Still to deliver on this row. */
   quantity: Schema.Number,

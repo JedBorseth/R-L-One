@@ -58,6 +58,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   shows the dates, quantities and sources only.
 - **Kit components** ([Make an item a kit](make-a-kit.md)).
 - **Order history**: every order line for the item (needs `orders.view`), click to open the order.
+- **Jobs**: the item's latest 20 jobs, sample jobs included, each with its order (or Sample or
+  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
   `prices.edit` to set).
@@ -65,7 +67,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
   ([Cost an item](cost-an-item.md)).
-- **Tooling**: the die and plates and where they are kept. Changing a location needs
+- **Tooling**: the die and plates and where they are kept; a die or plate number opens it on
+  the Dies or Plates list. Changing a location needs
   `production.edit`.
 - **Samples**: sample requests and the customer's replies, with **New sample**
   ([Request a sample](request-a-sample.md)).

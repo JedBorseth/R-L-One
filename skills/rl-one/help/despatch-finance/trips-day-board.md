@@ -22,7 +22,9 @@ Despatch and invoicing → **Trips**. Needs `despatch.view`; building trips need
 - **Waiting for a trip (n)**: BOLs of this date going on our own truck that are on no trip.
   Each has **Add to trip** (pick a planned trip) or **New trip**. One planned for a trip shows
   "Planned for RT-…".
-- **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top.
+- **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top. A trip
+  number clicked elsewhere (an order, a BOL, the delivery schedule) opens the board on its day
+  with its card outlined and scrolled to.
 
 ## A trip card
 
@@ -31,7 +33,7 @@ Despatch and invoicing → **Trips**. Needs `despatch.view`; building trips need
 - **Load check**: Pallets (floor spots × stacked high) and Weight against the truck's. The
   card turns red when over. It says how many stops have no weight.
 - Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
-- **Stops**, in driving order: customer, BOL, ETA, delivery window (and how late, if it will
+- **Stops**, in driving order: customer (a link to the customer), BOL, ETA, delivery window (and how late, if it will
   miss it), a **Call ahead** tick for when the customer was rung, the spots the stop takes, up
   and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
   location.

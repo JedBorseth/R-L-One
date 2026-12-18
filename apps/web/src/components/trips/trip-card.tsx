@@ -26,11 +26,11 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
-import { DespatchLink, OrderLink } from "@/components/links";
+import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -68,7 +68,9 @@ export function StopSummary({
   return (
     <div className="min-w-0 flex-1">
       <p className="truncate font-medium">
-        {stop.customerName}
+        <CustomerLink code={stop.customerCode}>
+          <span className="font-sans">{stop.customerName}</span>
+        </CustomerLink>
         {shipTo && <span className="text-muted-foreground font-normal"> · {shipTo}</span>}
       </p>
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -141,12 +143,15 @@ const NEXT: Record<TripStatus, ReadonlyArray<{ status: TripStatus; label: string
 
 export function TripCard({
   trip,
+  picked = false,
   plant,
   canEdit,
   onEdit,
   comments,
 }: {
   readonly trip: Trip;
+  /** A link opened the day for this trip: it is picked out and scrolled to. */
+  readonly picked?: boolean;
   readonly plant: GeoPoint | null;
   readonly canEdit: boolean;
   readonly onEdit: () => void;
@@ -160,6 +165,10 @@ export function TripCard({
   const planLines = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   const label = tripLabel(trip.tripNo);
   const editable = canEdit && trip.status === "planned";
+  const cardRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (picked) cardRef.current?.scrollIntoView({ block: "nearest" });
+  }, [picked]);
 
   const report = (exit: Exit.Exit<unknown, unknown>, done?: string) => {
     if (Exit.isSuccess(exit)) {
@@ -194,7 +203,12 @@ export function TripCard({
   return (
     <article
       aria-label={label}
-      className="bg-card text-card-foreground shadow-card flex min-w-0 flex-col gap-3 rounded-xl p-4"
+      aria-current={picked ? "true" : undefined}
+      ref={cardRef}
+      className={cn(
+        "bg-card text-card-foreground shadow-card flex min-w-0 flex-col gap-3 rounded-xl p-4",
+        picked && "ring-primary ring-2",
+      )}
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">

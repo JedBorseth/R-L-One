@@ -3,6 +3,7 @@ import type { JobBoardState, JobBoardStatus } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
+import { PurchaseOrderLink } from "@/components/links";
 import { useAccess } from "@/lib/access";
 import { formatDayMonth, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -82,7 +83,10 @@ export function BoardStatusLine({
   );
 }
 
-/** The board badge for one job (its page header). Nothing while loading or not allowed. */
+/**
+ * The board badge for one job (its page header), with a link to each purchase order its board
+ * is on. Nothing while loading or not allowed.
+ */
 export function JobBoardBadge({ woNo }: { readonly woNo: number }) {
   const allowed = useAccess().canCall("jobBoardStatus");
   if (!allowed) return null;
@@ -93,7 +97,23 @@ function LoadedJobBoardBadge({ woNo }: { readonly woNo: number }) {
   const today = todayIso();
   const result = useAtomValue(jobBoardStatusQuery(today, woNo));
   const status = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
-  return status ? <BoardStatusBadge status={status} /> : null;
+  const seesPos = useAccess().canCall("getPurchaseOrder");
+  if (!status) return null;
+  return (
+    <>
+      <BoardStatusBadge status={status} />
+      {seesPos && status.poNos.length > 0 && (
+        <span className="text-sm font-normal tracking-normal" data-testid="job-board-pos">
+          {status.poNos.map((poNo, i) => (
+            <span key={poNo}>
+              {i > 0 && ", "}
+              <PurchaseOrderLink poNo={poNo}>Board PO {poNo}</PurchaseOrderLink>
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  );
 }
 
 const BoardStatusContext = createContext<ReadonlyMap<number, JobBoardStatus>>(new Map());

@@ -986,6 +986,8 @@ const purchaseOrderLineFilters = {
   category: Schema.optionalKey(PurchaseOrderCategory),
   partId: Schema.optionalKey(RowId),
   worksOrderNo: Schema.optionalKey(Schema.Int),
+  /** Lines bought for this sales order: for a line or job of it, or on a PO raised for it. */
+  salesOrderNo: Schema.optionalKey(Schema.Int),
   status: Schema.optionalKey(PurchaseOrderLineStatus),
   /** Only open and part-received lines. */
   outstandingOnly: Schema.optionalKey(Schema.Boolean),
