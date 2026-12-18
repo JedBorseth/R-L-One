@@ -242,7 +242,14 @@ export interface SpecDraft {
    * Scores for the spec, inches, each part in order: corrugator scores across the blank
    * width and slotter panels along its length. Only for blanks laid out from allowances.
    */
-  readonly scores?: { readonly mill: ReadonlyArray<number>; readonly cross: ReadonlyArray<number> };
+  readonly scores?: {
+    readonly mill: ReadonlyArray<number>;
+    readonly cross: ReadonlyArray<number>;
+    /** Set by hand on the quote (a box quote's score editor), so the item keeps them as typed. */
+    readonly manual?: boolean;
+    /** Cross score lines scored from the other side, each counted from 1 (set by hand only). */
+    readonly reverse?: ReadonlyArray<number>;
+  };
   /**
    * A laminated box: an inner sleeve glued to the outer, cut to the outer's blank and cross
    * scores (the spec keeps no separate size for it).

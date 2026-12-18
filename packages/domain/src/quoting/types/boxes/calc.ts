@@ -38,6 +38,7 @@ import {
 import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
 import { coloursText, customInks, printColours } from "./print.ts";
 import { type BoxesRates, type MachineCost, machineCalc } from "./rates.ts";
+import { scoreOverrideMismatch, withScoreOverride } from "./score-override.ts";
 import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
 
 /**
@@ -178,7 +179,10 @@ export interface BoxGeometry {
   readonly smallLine: SheetLine | null;
   /** Inside / outside sizes when the style uses allowances. */
   readonly dims: { readonly id: Dims; readonly od: Dims; readonly flute: string } | null;
+  /** The scores in use: set by hand on the quote (`scoreOverride`), else worked out. */
   readonly scores: ScoreLayout | null;
+  /** The scores worked out from the sizes, whatever was set by hand. */
+  readonly workedOutScores: ScoreLayout | null;
   /** Pads and die cut, unless the sheet is set by hand. */
   readonly layout: SheetLayout | null;
 }
@@ -232,6 +236,7 @@ export const boxGeometry = (
     st.padSheet && inp.padSheet.mode !== "manual"
       ? padLayout(inp, inp.padSheet.mode === "custom" ? "custom" : "stock", R)
       : null;
+  const workedOutScores = scoreLayout(inp, blank);
   return {
     inp,
     rates: R,
@@ -244,7 +249,8 @@ export const boxGeometry = (
     actualSqft,
     smallLine,
     dims: usesAllow(inp) ? dimsOf(inp, R) : null,
-    scores: scoreLayout(inp, blank),
+    scores: withScoreOverride(workedOutScores, inp.scoreOverride),
+    workedOutScores,
     layout,
   };
 };
@@ -395,6 +401,8 @@ export const calcBoxes = (
   }
   const extraSetupRate = M.find((m) => m.key === "jumbo")?.totalWages ?? 0;
   if (!(g.sqftBlank > 0)) warnings.push("Enter the length and width to work out the blank.");
+  const scoresOff = scoreOverrideMismatch(g.scores);
+  if (scoresOff) warnings.push(scoresOff);
   const oline = g.orderLine;
   const osqft = (oline.sheetW * oline.sheetL) / 144;
   const custom = g.customSheet;

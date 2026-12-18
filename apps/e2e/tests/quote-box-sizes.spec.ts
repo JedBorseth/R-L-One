@@ -4,7 +4,7 @@ import { newQuote, openQuote } from "./quotes-helpers.ts";
 
 /**
  * The quote editor's Box section for a slotted box: each size shows the other way round (ID or
- * OD) under its input, and the sheet to order with its mill scores sits beside Extra scores.
+ * OD) under its input, and the sheet to order with its mill scores sits beside Score notes.
  * Made-up ZZ data only.
  */
 

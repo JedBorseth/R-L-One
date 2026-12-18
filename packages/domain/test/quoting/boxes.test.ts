@@ -241,6 +241,63 @@ describe("corrugator scores and slotter panels (order only)", () => {
   });
 });
 
+describe("scores set by hand on the quote (score editor)", () => {
+  // The worked-out RSC scores (above): mill 4.625 – 13.375 – 4.5625, cross
+  // 1.625 | 9.1875 | 12.1875 | 9.1875 | 12.0625 on a 22.5625 × 44.25 blank.
+  const override = {
+    mill: [4.625, 6.6875, 6.6875, 4.5625],
+    cross: [1.625, 9.1875, 12.1875, 9.1875, 12.0625],
+    reverse: [2, 4],
+  };
+
+  it("a quote saved before has none, and its scores follow the sizes", () => {
+    const inp = slotted();
+    expect(inp.scoreOverride).toBeUndefined();
+    expect(geometry(inp).scores?.manual).toBe(false);
+  });
+  it("one that does not decode is dropped, not half read", () => {
+    expect(
+      slotted({ scoreOverride: { mill: [4, -1], cross: [], reverse: [] } } as never),
+    ).not.toHaveProperty("scoreOverride");
+    expect(slotted({ scoreOverride: "4 – 13 – 4" } as never)).not.toHaveProperty("scoreOverride");
+  });
+  it("survives a save and takes the place of the worked-out scores", () => {
+    const inp = slotted({ scoreOverride: override });
+    expect(inp.scoreOverride).toEqual(override);
+    const g = geometry(inp);
+    expect(g.scores?.corrugator).toEqual(override.mill);
+    expect(g.scores?.panels).toEqual(override.cross);
+    expect(g.scores?.reverse).toEqual([2, 4]);
+    expect(g.scores?.manual).toBe(true);
+    expect(g.workedOutScores?.corrugator).toEqual([4.625, 13.375, 4.5625]);
+    expect(slottedEngine.calc(inp, ctx).warnings.join(" ")).not.toContain("set by hand");
+  });
+  it("warns, and keeps them, when the sizes change and they no longer add up", () => {
+    const inp = slotted({ D: 14, scoreOverride: override });
+    expect(geometry(inp).scores?.corrugator).toEqual(override.mill);
+    expect(slottedEngine.calc(inp, ctx).warnings).toContain(
+      "The scores set by hand add up to 22.5625 × 44.25 in, not the blank's 23.5625 × 44.25 in: edit the scores, or go back to the worked-out ones.",
+    );
+  });
+  it("toSpec hands them to the item as set, with the reverse score lines", () => {
+    const inp = slotted({ machines: { aopack: true }, scoreOverride: override });
+    const col = slottedEngine.calc(inp, ctx).columns[1];
+    if (!col) throw new Error("no column");
+    const spec = slottedEngine.toSpec(inp, col, ctx);
+    expect(spec.scores).toEqual({ ...override, manual: true });
+    expect(spec.sheets[0]?.scores).toBe("4.625 – 6.6875 – 6.6875 – 4.5625");
+    expect(spec.jobNotes).toContain(
+      "Cross scores (set on the quote): 1.625 | 9.1875 | 12.1875 | 9.1875 | 12.0625 in · reverse score lines 2, 4",
+    );
+  });
+  it("reverse lines past the cross scores are dropped", () => {
+    const inp = slotted({
+      scoreOverride: { ...override, cross: [22.125, 22.125], reverse: [1, 3] },
+    });
+    expect(geometry(inp).scores?.reverse).toEqual([1]);
+  });
+});
+
 describe("number up on a sheet", () => {
   it("pads: 11 × 11 on 48 × 80 is 28 up (4 × 7), 11.8% trim; the custom sheet is 44 × 77", () => {
     const inp = padEngine.normalize(

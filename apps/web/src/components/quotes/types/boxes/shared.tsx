@@ -13,9 +13,12 @@ import {
   intText,
   type QuotingContext,
   round16,
+  scoreOverrideMismatch,
   stockSheetOnBox,
 } from "@rl-one/domain/quoting";
+import { RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -39,6 +42,7 @@ import type { QuoteFormProps } from "../form-types.ts";
 import { GpField } from "../pricing.tsx";
 import { PalletCard } from "./pallet-card.tsx";
 import { PrintFields, PrintHelp } from "./print-fields.tsx";
+import { EditScoresButton, withoutScoreOverride } from "./score-editor.tsx";
 
 /**
  * Pieces the box quote forms share (boxes-form.tsx). They edit `BoxesInputs` immutably
@@ -176,43 +180,74 @@ export function ConvertedSize({
 
 /**
  * The sheet to order (the blank) and its mill scores, as the calculation works them out for the
- * sheet order. "Blank" when the sheet ordered is another size or several up.
+ * sheet order, or as set by hand in the score editor. "Blank" when the sheet ordered is another
+ * size or several up. With `onChange`, "Edit scores…" opens the score editor.
  */
 export function SheetAndScores({
   inputs,
   ctx,
   className,
+  onChange,
 }: {
   readonly inputs: BoxesInputs;
   readonly ctx: QuotingContext;
   readonly className?: string | undefined;
+  readonly onChange?: ((next: BoxesInputs) => void) | undefined;
 }) {
   const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
   const sl = g.scores;
   const w = sl ? sl.width : g.blank.w;
   const l = sl ? sl.length : g.blank.l;
   if (!(w > 0 && l > 0)) return null;
+  const off = scoreOverrideMismatch(sl);
   return (
-    <p
-      className={cn(
-        "text-muted-foreground min-w-0 self-end pb-0.5 text-xs leading-4 tabular-nums",
-        className,
+    <div className={cn("grid min-w-0 gap-1 self-end pb-0.5", className)}>
+      <p className="text-muted-foreground min-w-0 text-xs leading-4 tabular-nums">
+        {g.customSheet ? "Blank" : "Sheet"}{" "}
+        <b className="text-foreground font-medium">
+          {inchesText(w)} × {inchesText(l)} in
+        </b>
+        {sl && (
+          <>
+            <br />
+            Mill scores{" "}
+            <b className="text-foreground font-medium">
+              {sl.corrugator.length > 0 ? `${boxScoreText(sl)} in` : "none"}
+            </b>
+          </>
+        )}
+      </p>
+      {sl && onChange && (
+        <div className="flex flex-wrap items-center gap-2">
+          <EditScoresButton inputs={inputs} onChange={onChange} ctx={ctx} />
+          {sl.manual && (
+            <>
+              <Badge
+                variant="outline"
+                className="border-amber-500/50 text-amber-700 dark:text-amber-400"
+              >
+                Set by hand
+              </Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7"
+                onClick={() => onChange(withoutScoreOverride(inputs))}
+              >
+                <RotateCcwIcon />
+                Use worked-out scores
+              </Button>
+            </>
+          )}
+        </div>
       )}
-    >
-      {g.customSheet ? "Blank" : "Sheet"}{" "}
-      <b className="text-foreground font-medium">
-        {inchesText(w)} × {inchesText(l)} in
-      </b>
-      {sl && (
-        <>
-          <br />
-          Mill scores{" "}
-          <b className="text-foreground font-medium">
-            {sl.corrugator.length > 0 ? `${boxScoreText(sl)} in` : "none"}
-          </b>
-        </>
+      {off && (
+        <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+          {off}
+        </p>
       )}
-    </p>
+    </div>
   );
 }
 
@@ -240,8 +275,9 @@ export function ScoreNote({
   );
 }
 
-/** What the extra scores are for, for a section's help. */
-export const SCORES_HELP = "Extra scores go on the sheet order and the job, at no charge.";
+/** What the scores and score notes are for, for a section's help. */
+export const SCORES_HELP =
+  "Edit scores… opens the score editor: change, add, reorder or reverse the scores worked out from the sizes. Score notes go on the sheet order and the job, at no charge.";
 
 /** Board picker and the manual $/MSF. The price in use is beside the prices. */
 export function BoardSection({

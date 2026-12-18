@@ -62,11 +62,22 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   item's customer ref when the quote is converted.
 - **The quote type's rows**: for a slotted box, **Box** (Style, Length, Width and Depth in
   inches, typed `12.375` or `12 3/8`, with each size the other way round in light italic under
-  it; Glue tab; **Sizes are** Inside (ID) or Outside (OD); Extra scores; and the sheet to order
-  with its mill scores), **Board**, **Printing**, **Making
+  it; Glue tab; **Sizes are** Inside (ID) or Outside (OD); **Score notes**; and the sheet to
+  order with its mill scores and **Edit scores…**), **Board**, **Printing**, **Making
   it** (machines, extras, gluing difficulty; point at one to see its cost) and **Sheets** (what is
   ordered, Overs, and the stock sheet small runs are cut from). Other types have their own. See
   [Box sizes, blanks and scores](box-geometry.md).
+- **Edit scores…** (slotted boxes, trays and wraps): opens the same score editor as Edit item,
+  starting from the scores worked out from the sizes. The blank is drawn to scale; each **Mill
+  scores** and **Cross scores** row can be changed, deleted or dragged into order, **Add score**
+  adds one, and the running total says whether they add up to the blank width or length. Tick
+  **Reverse scores** for cross score lines scored from the other side, and type **Score notes**
+  for the sheet supplier and the job. **Save scores** keeps them on the quote: the mill scores
+  line shows them with **Set by hand**, and the sheet order and the item the quote becomes get
+  them. Scores saved the same as the worked-out ones (and no reverse scores) follow the sizes
+  again. A size change keeps scores set by hand and warns when they no longer add up to the
+  blank; **Use worked-out scores** (in the editor or beside the line) goes back to the ones
+  worked out from the sizes.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
