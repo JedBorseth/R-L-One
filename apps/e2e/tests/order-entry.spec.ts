@@ -530,7 +530,7 @@ test("dates new lines from the order date and makes a new item without leaving t
 }) => {
   const { code } = await newAccount(request);
   await approvedSpec(request, code, "ZZ dated carton");
-  const leadTimes = await rpc<{ salesDays: number }>(request, "getLeadTimes", {});
+  const leadTimes = await rpc<{ salesDays: number }>(request, "getLeadTimes", null);
   const addDays = (iso: string, days: number) => {
     const date = new Date(`${iso}T00:00:00Z`);
     date.setUTCDate(date.getUTCDate() + days);
