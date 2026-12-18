@@ -20,7 +20,7 @@ needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 **New quote** asks for **Customer**, **Title: what is it?** and **Customer's name for it** (all
 optional, you can fill them in later), then a card per quote type, grouped: Boxes (Slotted boxes, Pads, Trays, 5-panel
 wraps, Specialty boxes), Die cut, Partitions & sheets (Partitions, Sheeter & laminating),
-Laminated & kitted (Laminated, Kitted) and Other (Custom (free-form)). Picking a card creates the
+Laminated & kitted (Laminated, Custom laminated, Kitted) and Other (Custom (free-form)). Picking a card creates the
 draft from a worked example and opens it.
 
 ## The header

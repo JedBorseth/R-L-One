@@ -21,6 +21,7 @@ const OWN_PLATES: ReadonlySet<QuoteTypeId> = new Set([
   "specialty",
   "diecut",
   "lamination",
+  "custom_lamination",
 ]);
 
 /**

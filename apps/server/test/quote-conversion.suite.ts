@@ -1048,6 +1048,71 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a custom laminated quote becomes a kit of an item per layer, each cut to the blank",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const kits = yield* RpcTest.makeClient(KitRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C`, [mill]);
+          const b = quoteBoard(grade, book);
+          const layer = { board: b, msfOverride: null, machine: "none" };
+          const { quote } = yield* quoteFor("custom_lamination", (d) => ({
+            ...(d as object),
+            blankW: 40,
+            blankL: 48,
+            layers: [layer, layer, layer],
+          }));
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.pieces.map((p) => [p.label, p.perUnit])).toEqual([
+            ["Layer 1", 1],
+            ["Layer 2", 1],
+            ["Layer 3", 1],
+          ]);
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          expect(result.pieceSpecNos).toHaveLength(3);
+          for (const specNo of result.pieceSpecNos) {
+            const item = yield* specs.getSpec({ specNo });
+            expect(item.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
+            expect([item.blankWidth16ths, item.blankLength16ths]).toEqual([640, 768]);
+          }
+          const kit = yield* kits.getSpecKit({ specNo: result.specNo });
+          expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
+            result.pieceSpecNos.map((n) => [n, 1]),
+          );
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a laminated quote priced by its blank converts with that blank and the sleeve's board",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C`, [mill]);
+          const b = quoteBoard(grade, book);
+          const { quote } = yield* quoteFor("lamination", (d) => {
+            const i = withBoard(d as Record<string, unknown>, b) as Record<string, unknown>;
+            return { ...i, sizeBy: "blank", blankW: 40, blankL: 48 };
+          });
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          expect(result.pieceSpecNos).toEqual([]);
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([640, 768]);
+          expect(spec.innerSleeve).toBe(true);
+          expect(spec.innerSupplierMaterialId).toBe(board.supplierMaterialIds[0]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a board typed on the quote keeps its price through requotes and copies, and is put on the board list to convert",
       () =>
         rolledBack(

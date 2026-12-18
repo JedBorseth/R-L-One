@@ -12,6 +12,7 @@ import {
   WrapForm,
 } from "./boxes-form.tsx";
 import { CustomForm, CustomPricing, CustomRates } from "./custom-form.tsx";
+import { CustomLaminationForm } from "./custom-lamination-form.tsx";
 import type { QuoteTypeUi, RatesEditor } from "./form-types.ts";
 import { KittingForm, KittingPricing, KittingRates } from "./kitting-form.tsx";
 import { LaminationForm, LaminationPricing, LaminationRates } from "./lamination-form.tsx";
@@ -43,6 +44,7 @@ export const QUOTE_TYPE_UI: Readonly<Record<QuoteTypeId, QuoteTypeUi>> = {
   },
   sheeter: { Form: SheeterForm, Pricing: SheeterPricing },
   lamination: { Form: LaminationForm, Pricing: LaminationPricing },
+  custom_lamination: { Form: CustomLaminationForm, Pricing: LaminationPricing },
   kitting: { Form: KittingForm, Pricing: KittingPricing },
   custom: { Form: CustomForm, Pricing: CustomPricing },
 };

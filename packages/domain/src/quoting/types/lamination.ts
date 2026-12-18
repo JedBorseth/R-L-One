@@ -32,7 +32,9 @@ import { coloursText, normalizePrint, printColours } from "./boxes/print.ts";
 import {
   type BoxesInputs,
   type FlapStyle,
+  type FlatPiece,
   type PricedPiece,
+  priceFlatPiece,
   priceSlottedPiece,
   type SlottedPiece,
 } from "./boxes.ts";
@@ -55,30 +57,34 @@ import {
  *   price       = (pieces + set-up + laminating + glue) ÷ (1 − margin) + both pieces' print add-on × f
  *   labour hrs  = (set-up min ÷ 60 + made ÷ pieces/hr) × crew + both pieces' labour hours
  *
- * Sizes: both pieces are the same size, so they line up when laminated. The outer is the box
- * inside (or a typed size); the inner is always a sleeve made to the outer's size with the
- * outer's glue tab, glued flat to the back of the outer's body and scored where its panels
- * are (rl-erp fitted the outer over an inner box: docs/departures.md). A won quote's
- * spec keeps only the outer's blank and scores; the sleeve is cut to them. Plates are a
- * one-time charge. rl-erp's lamination has no kitting add-on (kitting is
- * its own quote type).
+ * Sizes: both pieces are the same size, so they line up when laminated. The outer is made to
+ * its own typed inside size (the box inside until one is typed); the inner is always a sleeve
+ * made to the outer's size with the outer's glue tab, glued flat to the back of the outer's
+ * body and scored where its panels are (rl-erp fitted the outer over an inner box:
+ * docs/departures.md). A won quote's spec keeps only the outer's blank and scores; the sleeve
+ * is cut to them. Plates are a one-time charge. rl-erp's lamination has no kitting add-on
+ * (kitting is its own quote type).
  *
- * RL One additions: a manual $/MSF per piece (as on boxes, for a board the books can't price)
- * and the rate table's `machineCode` for the laminator step of a won quote's route.
+ * Quoted by the blank size (`sizeBy: "blank"`, for octagons and other shapes the box formulas
+ * don't lay out): both pieces are cut to the one typed blank, each priced as a flat piece
+ * (`priceFlatPiece`) on its own board and machine; no style, glue tab or scores are worked out.
+ *
+ * RL One additions: a manual $/MSF per piece (as on boxes, for a board the books can't price),
+ * the rate table's `machineCode` for the laminator step of a won quote's route, and quoting by
+ * the blank size.
  */
 
 export type LaminationMachine = "aopack" | "jumbo" | "jumboprint";
 export type LaminationPieceKey = "outer" | "inner";
+export type LaminationSizeBy = "inside" | "blank";
 
 export interface LaminationPiece {
   readonly flaps: FlapStyle;
   readonly board: BoardSpec;
   /**
-   * The outer's size follows the box inside. When false and L, W (and D, unless a sleeve) are
-   * typed, the typed inside size is used. The inner always follows the outer.
+   * The outer's inside size, inches; null = not typed. Until L, W (and D, unless a sleeve) are
+   * typed the outer is made to the box inside. The inner always follows the outer.
    */
-  readonly auto: boolean;
-  /** Typed inside size, inches; null = blank. */
   readonly L: number | null;
   readonly W: number | null;
   readonly D: number | null;
@@ -110,6 +116,14 @@ export interface LaminationInputs extends BaseInputs {
   readonly L: number;
   readonly W: number;
   readonly D: number;
+  /**
+   * "inside": each piece's blank is worked out from its style and inside size. "blank": both
+   * pieces are cut to the typed blank (`blankW` × `blankL`), as for an octagon.
+   */
+  readonly sizeBy: LaminationSizeBy;
+  /** The typed blank, inches: across the flutes × along. Read when `sizeBy` is "blank". */
+  readonly blankW: number;
+  readonly blankL: number;
   readonly outer: LaminationPiece;
   readonly inner: LaminationPiece;
   readonly lam: LaminationLam;
@@ -185,7 +199,7 @@ const money2Format = new Intl.NumberFormat("en-CA", {
 const money = (v: number) => `$${money2Format.format(v)}`;
 const flapLabel = (f: FlapStyle) => LAMINATION_FLAPS.find((x) => x.value === f)?.label ?? f;
 
-const newBoard = (flute: string): BoardSpec => ({
+export const newLaminationBoard = (flute: string): BoardSpec => ({
   wall: "SW",
   flute,
   grade: "ECT32",
@@ -197,10 +211,7 @@ const newBoard = (flute: string): BoardSpec => ({
 /** A new piece (rl-erp `newPiece`): an HSC outer on C flute on the Jumbo, a sleeve inner on B flute on the AOpack. */
 export const newLaminationPiece = (which: LaminationPieceKey): LaminationPiece => ({
   flaps: which === "outer" ? "HSC" : "SLEEVE",
-  board: newBoard(which === "outer" ? "C" : "B"),
-  // rl-erp starts the inner unticked with blank sizes, which also means "the box inside";
-  // RL One ticks it so the form says so.
-  auto: true,
+  board: newLaminationBoard(which === "outer" ? "C" : "B"),
   L: null,
   W: null,
   D: null,
@@ -217,16 +228,12 @@ const defaults = (ctx: QuotingContext): LaminationInputs => {
     L: 12,
     W: 10,
     D: 8,
+    sizeBy: "inside",
+    blankW: 0,
+    blankL: 0,
     outer: newLaminationPiece("outer"),
     inner: newLaminationPiece("inner"),
-    lam: {
-      setupMin: R.setupMin,
-      crew: R.crew,
-      ratePerPerson: R.ratePerPerson,
-      speed: R.speed,
-      adhesivePerMSF: R.adhesivePerMSF,
-      spoilPct: R.spoilPct,
-    },
+    lam: laminationLamOf(R),
     marginPct: R.marginPct,
   };
 };
@@ -238,7 +245,8 @@ const nullableSize = (v: unknown, fallback: number | null): number | null => {
   return Number.isFinite(x) ? Math.max(0, x) : fallback;
 };
 
-const normalizeBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
+/** A piece's board as saved, with the fallback's flute and grade where it has none. */
+export const normalizeLaminationBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
   if (!isRecord(v)) return clone(fallback);
   const { extras, ...b } = normalizeBoardSpec(v);
   return {
@@ -263,13 +271,15 @@ const normalizePiece = (raw: unknown, which: LaminationPieceKey): LaminationPiec
   // Only the outer is printed.
   if (which === "inner" && machine === "jumboprint") machine = "jumbo";
   const ov = numOr(o.msfOverride, 0);
+  // A quote saved while the outer still followed the box inside ("auto") kept whatever size
+  // had been typed before: it was not in use, so it is dropped.
+  const typed = o.auto !== true;
   return {
     flaps,
-    board: normalizeBoard(o.board, d.board),
-    auto: typeof o.auto === "boolean" ? o.auto : d.auto,
-    L: nullableSize(o.L, d.L),
-    W: nullableSize(o.W, d.W),
-    D: nullableSize(o.D, d.D),
+    board: normalizeLaminationBoard(o.board, d.board),
+    L: typed ? nullableSize(o.L, d.L) : null,
+    W: typed ? nullableSize(o.W, d.W) : null,
+    D: typed ? nullableSize(o.D, d.D) : null,
     machine,
     glueTab: Math.max(0, numOr(o.glueTab, d.glueTab)),
     print: normalizePrint(o.print, d.print),
@@ -277,26 +287,44 @@ const normalizePiece = (raw: unknown, which: LaminationPieceKey): LaminationPiec
   };
 };
 
+/** The laminator's figures as saved, each missing one taking the fallback's. */
+export const normalizeLaminationLam = (raw: unknown, d: LaminationLam): LaminationLam => {
+  const lam = isRecord(raw) ? raw : {};
+  return {
+    setupMin: Math.max(0, numOr(lam.setupMin, d.setupMin)),
+    crew: Math.max(0, numOr(lam.crew, d.crew)),
+    ratePerPerson: Math.max(0, numOr(lam.ratePerPerson, d.ratePerPerson)),
+    speed: Math.max(0, numOr(lam.speed, d.speed)),
+    adhesivePerMSF: Math.max(0, numOr(lam.adhesivePerMSF, d.adhesivePerMSF)),
+    spoilPct: Math.max(0, numOr(lam.spoilPct, d.spoilPct)),
+  };
+};
+
+/** The laminator's figures a new quote copies from the rate table. */
+export const laminationLamOf = (R: LaminationRateTable): LaminationLam => ({
+  setupMin: R.setupMin,
+  crew: R.crew,
+  ratePerPerson: R.ratePerPerson,
+  speed: R.speed,
+  adhesivePerMSF: R.adhesivePerMSF,
+  spoilPct: R.spoilPct,
+});
+
 const normalize = (raw: unknown, ctx: QuotingContext): LaminationInputs => {
   const d = defaults(ctx);
   if (!isRecord(raw)) return d;
-  const lam = isRecord(raw.lam) ? raw.lam : {};
   const columns = normalizeColumns(raw.columns, d.columns);
   return {
     columns: { mode: "qty", values: columns.values },
     L: Math.max(0, numOr(raw.L, d.L)),
     W: Math.max(0, numOr(raw.W, d.W)),
     D: Math.max(0, numOr(raw.D, d.D)),
+    sizeBy: raw.sizeBy === "blank" ? "blank" : "inside",
+    blankW: Math.max(0, numOr(raw.blankW, d.blankW)),
+    blankL: Math.max(0, numOr(raw.blankL, d.blankL)),
     outer: normalizePiece(raw.outer, "outer"),
-    inner: { ...normalizePiece(raw.inner, "inner"), flaps: "SLEEVE", auto: true },
-    lam: {
-      setupMin: Math.max(0, numOr(lam.setupMin, d.lam.setupMin)),
-      crew: Math.max(0, numOr(lam.crew, d.lam.crew)),
-      ratePerPerson: Math.max(0, numOr(lam.ratePerPerson, d.lam.ratePerPerson)),
-      speed: Math.max(0, numOr(lam.speed, d.lam.speed)),
-      adhesivePerMSF: Math.max(0, numOr(lam.adhesivePerMSF, d.lam.adhesivePerMSF)),
-      spoilPct: Math.max(0, numOr(lam.spoilPct, d.lam.spoilPct)),
-    },
+    inner: { ...normalizePiece(raw.inner, "inner"), flaps: "SLEEVE", L: null, W: null, D: null },
+    lam: normalizeLaminationLam(raw.lam, d.lam),
     marginPct: numOr(raw.marginPct, d.marginPct),
     ...gpByColIfAny(raw),
   };
@@ -311,6 +339,16 @@ export interface LaminationDims {
   readonly D: number;
 }
 
+/** The outer's own inside size is typed in full (else it is made to the box inside). */
+export const laminationOuterTyped = (I: Pick<LaminationInputs, "outer">): boolean => {
+  const p = I.outer;
+  return num(p.L) > 0 && num(p.W) > 0 && (num(p.D) > 0 || p.flaps === "SLEEVE");
+};
+
+/** Quoted by the typed blank, not by style and inside size. */
+export const laminationByBlank = (I: Pick<LaminationInputs, "sizeBy">): boolean =>
+  I.sizeBy === "blank";
+
 /** The inside size each piece is made to (rl-erp `pieceDims`). */
 export const laminationPieceDims = (
   I: LaminationInputs,
@@ -320,8 +358,7 @@ export const laminationPieceDims = (
 } => {
   const box = { L: I.L, W: I.W, D: I.D };
   const p = I.outer;
-  const typed = num(p.L) > 0 && num(p.W) > 0 && (num(p.D) > 0 || p.flaps === "SLEEVE");
-  const outer = !p.auto && typed ? { L: num(p.L), W: num(p.W), D: num(p.D) } : box;
+  const outer = laminationOuterTyped(I) ? { L: num(p.L), W: num(p.W), D: num(p.D) } : box;
   // The sleeve is glued to the outer and folds with it: always the outer's size.
   return { outer, inner: outer };
 };
@@ -346,15 +383,47 @@ const slottedPiece = (p: LaminationPiece, which: LaminationPieceKey, dims: Lamin
     msfOverride: p.msfOverride,
   }) satisfies SlottedPiece;
 
+/**
+ * The outer's blank as its style and inside size lay it out, inches (w across the flutes): what
+ * the blank starts from when the quote switches to quoting by the blank size.
+ */
+export const laminationOuterBlank = (
+  I: LaminationInputs,
+  ctx: QuotingContext,
+): { readonly w: number; readonly l: number } => {
+  const dims = laminationPieceDims(I);
+  const g = priceSlottedPiece(slottedPiece(I.outer, "outer", dims.outer), [1], ctx).geometry;
+  return { w: g.blank.w, l: g.blank.l };
+};
+
 /** Good laminated pieces → pieces made, with the lamination spoilage. */
 const madeOf = (I: LaminationInputs) => {
   const spoil = Math.max(0, num(I.lam.spoilPct)) / 100;
   return (q: number) => Math.ceil(q * (1 + spoil) - 1e-9);
 };
 
-/** Each piece priced on the Slotted boxes engine at the made quantities. */
+/** A piece cut to the typed blank. */
+const flatPiece = (I: LaminationInputs, p: LaminationPiece, which: LaminationPieceKey) =>
+  ({
+    board: p.board,
+    W: num(I.blankW),
+    L: num(I.blankL),
+    machine: which === "inner" && p.machine === "jumboprint" ? "jumbo" : p.machine,
+    print: p.print,
+    msfOverride: p.msfOverride,
+  }) satisfies FlatPiece;
+
+/**
+ * Each piece priced at the made quantities: on the Slotted boxes engine, or as a flat piece
+ * cut to the typed blank.
+ */
 const pricePieces = (I: LaminationInputs, made: ReadonlyArray<number>, ctx: QuotingContext) => {
   const dims = laminationPieceDims(I);
+  if (laminationByBlank(I)) {
+    const outer = priceFlatPiece(flatPiece(I, I.outer, "outer"), made, ctx);
+    const inner = priceFlatPiece(flatPiece(I, I.inner, "inner"), made, ctx);
+    return { dims, outer, inner } as const;
+  }
   const outer = priceSlottedPiece(slottedPiece(I.outer, "outer", dims.outer), made, ctx);
   const inner = priceSlottedPiece(
     slottedPiece(innerSleevePiece(I), "inner", dims.inner),
@@ -369,7 +438,12 @@ const quantities = (I: LaminationInputs) =>
     (a, b) => a - b,
   );
 
-const relabelSheet = (s: OrderSheet, which: LaminationPieceKey, label: string): OrderSheet => ({
+/** A piece's sheet to order, keyed and labelled by the piece it is for. */
+export const relabelLaminationSheet = (
+  s: OrderSheet,
+  which: string,
+  label: string,
+): OrderSheet => ({
   ...s,
   key: `${which}-${s.key}`,
   label: `${label}: ${s.label}`,
@@ -388,13 +462,21 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
   const runQ = madeOf(I);
   const { dims, outer, inner } = pricePieces(I, qtys.map(runQ), ctx);
   const P = { outer, inner } as const;
+  const byBlank = laminationByBlank(I);
   for (const { key, label } of LAMINATION_PIECES) {
     for (const w of P[key].result.warnings) {
-      if (!/small runs/i.test(w)) warnings.push(`${label}: ${w}`);
+      if (/small runs/i.test(w) || /work out the blank/i.test(w)) continue;
+      warnings.push(`${label}: ${w}`);
     }
   }
   const glueSqft = Math.min(outer.geometry.sqftBox || 0, inner.geometry.sqftBox || 0);
-  if (!(glueSqft > 0)) warnings.push("Enter the box size to work out both blanks.");
+  if (!(glueSqft > 0)) {
+    warnings.push(
+      byBlank
+        ? "Enter the blank width and length to price both pieces."
+        : "Enter the box size to work out both blanks.",
+    );
+  }
   const crewRate = num(L.crew) * num(L.ratePerPerson);
 
   const columns: Array<CalcColumn> = qtys.map((q, i) => {
@@ -451,8 +533,8 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
       labourHrs,
       values,
       orderSheets: [
-        ...(po?.orderSheets ?? []).map((s) => relabelSheet(s, "outer", "Outer piece")),
-        ...(pi?.orderSheets ?? []).map((s) => relabelSheet(s, "inner", "Inner piece")),
+        ...(po?.orderSheets ?? []).map((s) => relabelLaminationSheet(s, "outer", "Outer piece")),
+        ...(pi?.orderSheets ?? []).map((s) => relabelLaminationSheet(s, "inner", "Inner piece")),
       ],
       ...(po?.unpriced !== undefined
         ? { unpriced: `outer piece: ${po.unpriced}` }
@@ -494,14 +576,22 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
   const summary: Array<{ label: string; value: string }> = [
     { label: "Box inside", value: `${dimTxt({ L: I.L, W: I.W, D: I.D })} in (L × W × D)` },
   ];
+  if (byBlank) {
+    summary.push({
+      label: "Quoted by blank",
+      value: `${inchesText(num(I.blankW))} × ${inchesText(num(I.blankL))} in, both pieces`,
+    });
+  }
   for (const { key, label } of LAMINATION_PIECES) {
     const p = P[key];
     const g = p.geometry;
     summary.push({
       label,
-      value: `${flapLabel(I[key].flaps)} · ${ctx.board.label(I[key].board) || "—"} · inside ${dimTxt(dims[key])}${
-        key === "inner" ? " (same as the outer)" : ""
-      }`,
+      value: byBlank
+        ? `${ctx.board.label(I[key].board) || "—"} · cut to the blank`
+        : `${flapLabel(I[key].flaps)} · ${ctx.board.label(I[key].board) || "—"} · inside ${dimTxt(dims[key])}${
+            key === "inner" ? " (same as the outer)" : ""
+          }`,
     });
     const per = pieceSummaryValue(p, "$/MSF");
     summary.push({
@@ -544,24 +634,39 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
 // Describe and spec
 
 const boxText = (I: LaminationInputs) => [I.L, I.W, I.D].map(inchesText).join(" × ");
+const blankText = (I: LaminationInputs) =>
+  `${inchesText(num(I.blankW))} × ${inchesText(num(I.blankL))}`;
+/** A box size is typed (quoted by the blank, it is only for the description). */
+const hasBox = (I: LaminationInputs) => num(I.L) > 0 && num(I.W) > 0;
 
 const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription => {
   const colours = printColours(I.outer.print);
   const printed = I.outer.machine === "jumboprint";
   const outerLabel = ctx.board.label(I.outer.board);
   const innerLabel = ctx.board.label(I.inner.board);
+  const byBlank = laminationByBlank(I);
+  const box = !byBlank || hasBox(I);
+  const printedText = printed ? `, printed ${coloursText(colours, I.outer.print.inks)}` : "";
   return {
-    title: `Laminated box ${boxText(I)} ID`,
-    dims: { length: I.L, width: I.W, depth: I.D },
-    dimsAre: "ID",
-    lines: [
-      `Laminated box · ${boxText(I)} in ID (L × W × D)`,
-      `Outer: ${flapLabel(I.outer.flaps)}, ${outerLabel}${
-        printed ? `, printed ${coloursText(colours, I.outer.print.inks)}` : ""
-      }`,
-      `Inner: ${flapLabel(I.inner.flaps)}, ${innerLabel}`,
-      "Laminated together",
-    ],
+    title: box ? `Laminated box ${boxText(I)} ID` : `Laminated blank ${blankText(I)}`,
+    dims: box ? { length: I.L, width: I.W, depth: I.D } : null,
+    dimsAre: box ? "ID" : null,
+    lines: byBlank
+      ? [
+          box
+            ? `Laminated box · ${boxText(I)} in ID (L × W × D)`
+            : `Laminated blank · ${blankText(I)} in`,
+          `Blank ${blankText(I)} in, outer and inner`,
+          `Outer: ${outerLabel}${printedText}`,
+          `Inner: ${innerLabel}`,
+          "Laminated together",
+        ]
+      : [
+          `Laminated box · ${boxText(I)} in ID (L × W × D)`,
+          `Outer: ${flapLabel(I.outer.flaps)}, ${outerLabel}${printedText}`,
+          `Inner: ${flapLabel(I.inner.flaps)}, ${innerLabel}`,
+          "Laminated together",
+        ],
     boardLabel: `Outer ${outerLabel} / inner ${innerLabel}`,
     colours: printed ? colours : 0,
     ...(printed && I.outer.print.inks ? { inks: I.outer.print.inks } : {}),
@@ -620,7 +725,89 @@ const sleeveNotes = (sheet: OrderSheet | null, boardLabel: string) =>
       ]
     : ["  Sleeve, the same size as the outer: cut to the outer's blank and cross scores"];
 
+const laminatorStep = (I: LaminationInputs, R: LaminationRateTable): SpecRouteDraft => ({
+  machineKey: "laminator",
+  label: `Laminate outer and inner (${num(I.lam.crew)} people, glue at lamination)`,
+  setupMinutes: num(I.lam.setupMin),
+  runPerHour: num(I.lam.speed),
+  basis: "pieces",
+  operators: Math.max(1, num(I.lam.crew)),
+  machineCode: R.machineCode,
+});
+
+/**
+ * Quoted by the blank: both pieces cut to it, one to a sheet. The spec keeps the blank and the
+ * inner's board; it has no scores, so the sleeve is cut once they are added to the item.
+ */
+const toSpecByBlank = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
+  const R = laminationRates(ctx);
+  const q = num(column.qty);
+  const made = madeOf(I)(q);
+  const { outer, inner } = pricePieces(I, [made], ctx);
+  const P = { outer, inner } as const;
+  const route: Array<SpecRouteDraft> = [];
+  const sheets: Array<OrderSheet> = [];
+  const notes: Array<string> = [];
+  for (const { key, label } of LAMINATION_PIECES) {
+    const col = P[key].columns[0];
+    if (!col) continue;
+    const s = P[key].toSpec(col);
+    for (const r of s.route) route.push({ ...r, label: `${label}: ${r.label}`, piece: key });
+    for (const x of s.sheets)
+      sheets.push(relabelLaminationSheet({ ...x, label: "Blank" }, key, label));
+    const boardLabel = ctx.board.label(I[key].board);
+    const sheet = s.sheets[0];
+    notes.push(
+      `${label} —`,
+      `  Cut to the blank ${blankText(I)} in`,
+      `  Board: ${boardLabel || "—"}`,
+      ...(sheet && sheet.sheets > 0
+        ? [
+            `  Order: ${intText(sheet.sheets)} sheets ${inchesText(sheet.sheetW)} × ${inchesText(sheet.sheetL)} in${sheet.oversPct > 0 ? ` (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)` : ""}`,
+          ]
+        : []),
+    );
+  }
+  route.push(laminatorStep(I, R));
+  const d = describe(I, ctx);
+  notes.unshift(
+    `${d.title} · quoted by the blank, ${blankText(I)} in · ${intText(q)} good pieces (${intText(made)} made, ${num(I.lam.spoilPct)}% spoilage)`,
+  );
+  notes.push(
+    `Laminate: glue at the laminator, ${num(I.lam.crew)} people, set-up ${num(I.lam.setupMin)} min`,
+    "Scores: none worked out from a blank; add them on the item",
+  );
+  const printed = I.outer.machine === "jumboprint";
+  const box = hasBox(I);
+  return {
+    style: "Laminated",
+    description: [d.title, ...d.lines.slice(1)].join(", "),
+    lengthIn: box ? I.L : 0,
+    widthIn: box ? I.W : 0,
+    depthIn: box ? I.D : 0,
+    blankWidthIn: num(I.blankW),
+    blankLengthIn: num(I.blankL),
+    numberUp: 1,
+    ...(num(I.blankW) > 0 && num(I.blankL) > 0
+      ? { orderedSheet: { widthIn: num(I.blankW), lengthIn: num(I.blankL), custom: true } }
+      : {}),
+    dieCut: false,
+    printed,
+    colours: printed ? printColours(I.outer.print) : 0,
+    ...(printed && I.outer.print.inks ? { inks: I.outer.print.inks } : {}),
+    board: I.outer.board,
+    boardLabel: ctx.board.label(I.outer.board),
+    route,
+    sheets,
+    jobNotes: notes,
+    innerSleeve: true,
+    innerBoard: { board: I.inner.board, boardLabel: ctx.board.label(I.inner.board) },
+    ...(printed ? { printMethod: "flexo" as const } : {}),
+  };
+};
+
 const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
+  if (laminationByBlank(I)) return toSpecByBlank(I, column, ctx);
   const R = laminationRates(ctx);
   const q = num(column.qty);
   const made = madeOf(I)(q);
@@ -651,21 +838,13 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
       notes.push(`${label} —`, ...sleeveNotes(sleeve, ctx.board.label(I.inner.board)));
       continue;
     }
-    for (const x of s.sheets) sheets.push(relabelSheet(x, key, label));
+    for (const x of s.sheets) sheets.push(relabelLaminationSheet(x, key, label));
     notes.push(
       `${label} —`,
       ...s.jobNotes.filter((x) => x && !/^(Priced column|Freight)/.test(x)).map((x) => `  ${x}`),
     );
   }
-  route.push({
-    machineKey: "laminator",
-    label: `Laminate outer and inner (${num(I.lam.crew)} people, glue at lamination)`,
-    setupMinutes: num(I.lam.setupMin),
-    runPerHour: num(I.lam.speed),
-    basis: "pieces",
-    operators: Math.max(1, num(I.lam.crew)),
-    machineCode: R.machineCode,
-  });
+  route.push(laminatorStep(I, R));
   notes.unshift(
     `Laminated box: ${boxText(I)} in ID · ${intText(q)} good pieces (${intText(made)} made, ${num(I.lam.spoilPct)}% spoilage)`,
   );
