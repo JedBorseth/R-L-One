@@ -3033,6 +3033,19 @@ have taken effect since the last price they were given. The quote-letter importe
 table; there is no screen or RPC to edit it. Migration
 `20270109100000_spec_price_history.sql`; `apps/server/src/specs/priceHistory.ts`.
 
+## Delivery trips call at suppliers
+
+**The old system** keeps collections and deliveries apart: Collection Trips (`PCKm031`) are runs of
+their own, and a delivery trip only drops goods.
+
+**RL One** lets a delivery trip stop at a supplier on the way and bring PO lines back: a collection
+stop, placed among the drops, on the printouts and in driver mode, using the same collection
+records as a collection trip ([transport.md](transport.md#collection-stops)). Collection trips work
+as before.
+
+Why: despatch asked for it ("Can we add a collection stop to a delivery route"). A truck passing a supplier on a delivery run made a second trip, or
+the collection was arranged outside the system.
+
 ## Supplier on-time is a dashboard panel
 
 **The old system** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and
@@ -3143,16 +3156,3 @@ to "My customers", or to any rep's ([sales.md](sales.md#following-orders)).
 
 Why: sales feedback. A rep answers for a few customers' orders, and looked each one up in four
 places to say when it would arrive.
-
-## Delivery trips call at suppliers
-
-**The old system** keeps collections and deliveries apart: Collection Trips (`PCKm031`) are runs of
-their own, and a delivery trip only drops goods.
-
-**RL One** lets a delivery trip stop at a supplier on the way and bring PO lines back: a collection
-stop, placed among the drops, on the printouts and in driver mode, using the same collection
-records as a collection trip ([transport.md](transport.md#collection-stops)). Collection trips work
-as before.
-
-Why: despatch asked for it ("Can we add a collection stop to a delivery route"). A truck passing a supplier on a delivery run made a second trip, or
-the collection was arranged outside the system.
