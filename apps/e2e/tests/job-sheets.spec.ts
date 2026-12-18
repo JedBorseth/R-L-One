@@ -49,6 +49,12 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet.getByRole("img", { name: "Finished box" })).toBeVisible();
   await expect(sheet.getByRole("img", { name: /^Blank, printed side up/ })).toBeVisible();
   await expect(sheet.getByText("Flute direction").first()).toBeVisible();
+  // A tiny sixteenths-to-decimals chart in the footer, 1/16 to 15/16 in lowest terms.
+  const chart = sheet.getByRole("table", { name: "Sixteenths of an inch as decimals" });
+  await expect(chart).toBeVisible();
+  await expect(chart.getByRole("cell")).toHaveCount(15);
+  await expect(chart.getByRole("cell").nth(1)).toHaveText("1/8.125");
+  await expect(chart.getByRole("cell").nth(14)).toHaveText("15/16.9375");
   // Planning figures and addresses stay on screen; an empty notes box is left out.
   await expect(sheet).not.toContainText("Run/h");
   await expect(sheet).not.toContainText("Deliver to");
