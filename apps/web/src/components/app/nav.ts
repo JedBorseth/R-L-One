@@ -143,7 +143,7 @@ export const navRows = (items: ReadonlyArray<NavItem>): ReadonlyArray<NavRow> =>
 // The sidebar's sub-groups. Labels are unique within a section: a folded sub-group is
 // remembered by its section and label.
 const pricing: NavGroup = { label: "Pricing", icon: TagsIcon };
-const tooling: NavGroup = { label: "Tooling", icon: ScissorsIcon };
+const tooling: NavGroup = { label: "Dies and plates", icon: ScissorsIcon };
 const boardOrders: NavGroup = { label: "Board orders", icon: LayersIcon };
 const poTracking: NavGroup = { label: "Tracking", icon: PhoneCallIcon };
 const shippingLists: NavGroup = { label: "Shipping lists", icon: ListChecksIcon };

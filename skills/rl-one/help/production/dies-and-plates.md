@@ -12,7 +12,7 @@ its condition, when a job last used it, and the items that use it.
 
 ## Where
 
-Production → Tooling → **Dies**, or Production → Tooling → **Printing plates**. Needs `production.view` to look;
+Production → Dies and plates → **Dies**, or Production → Dies and plates → **Printing plates**. Needs `production.view` to look;
 `production.edit` (Production / Planning, Manager, Admin) to add, edit or retire.
 
 ## Find a die or plate

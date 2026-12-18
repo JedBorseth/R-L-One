@@ -160,7 +160,10 @@ test("board prices shows a supplier increase applied after navigating in the app
   await page.getByRole("tab", { name: "History" }).click({ timeout: 30_000 });
   const history = page.getByRole("tabpanel", { name: "History" });
   await expect(history.getByText("No earlier versions")).toBeVisible();
-  await page.getByRole("link", { name: "Price increases" }).first().click();
+  // From the sidebar, where Price increases is in the Pricing sub-group.
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: "Pricing", exact: true }).click();
+  await nav.getByRole("link", { name: "Price increases" }).click();
   await page.getByPlaceholder("Search increases…").fill(`ZZ ${book.code} 5%`);
   await page
     .getByRole("row")

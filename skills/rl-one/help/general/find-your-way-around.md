@@ -29,7 +29,7 @@ and the screen itself in the middle.
   | Section | Sub-groups |
   | --- | --- |
   | Sales | Pricing |
-  | Production | Tooling |
+  | Production | Dies and plates |
   | Purchasing | Board orders, Tracking |
   | Delivery and invoicing | Shipping lists, Trucks and drivers |
   | Reports | Order reports, Purchase reports, Production reports, Stock reports |
