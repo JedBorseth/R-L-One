@@ -51,6 +51,7 @@ import { showNotificationSettings } from "./notification-settings-store";
 import { Code } from "./page";
 import { openableRecents, type RecentRecord, readRecents, rememberRecord } from "./recent-records";
 import { recordKinds } from "./record-kinds";
+import { SaveMarathon } from "./save-marathon";
 
 const noSearch = Atom.make(AsyncResult.initial<GlobalSearchResult, never>());
 
@@ -132,7 +133,7 @@ const copyLink = async () => {
 };
 
 /** Carries out one of the app's own actions. */
-function useAppAction(onSignOut: () => void) {
+function useAppAction(onSignOut: () => void, onSave: () => void) {
   const { setPreference } = useTheme();
   // The shop-floor tablet has no sidebar.
   const sidebar = useSidebarIfAny();
@@ -153,6 +154,8 @@ function useAppAction(onSignOut: () => void) {
         return void celebrate(run.celebration);
       case "preview":
         return setPreviewRole(run.role);
+      case "save":
+        return onSave();
       case "sign-out":
         return onSignOut();
     }
@@ -188,15 +191,17 @@ function CommandMenuBody({
   user,
   onClose,
   onCreate,
+  onSave,
   onSignOut,
 }: {
   readonly user: SessionUser;
   readonly onClose: () => void;
   readonly onCreate: (request: CreateRequest) => void;
+  readonly onSave: () => void;
   readonly onSignOut: () => void;
 }) {
   const navigate = useNavigate();
-  const runAppAction = useAppAction(onSignOut);
+  const runAppAction = useAppAction(onSignOut, onSave);
   /** The customer whose page is behind the menu. */
   const customerCode = useMatch({
     from: "/_staff/customers/$code",
@@ -274,9 +279,9 @@ function CommandMenuBody({
       onSelect={() =>
         run(() => {
           // These never become favourites: opening the menu and pressing Enter must not sign
-          // anyone out, or reload the page as another role. Confetti and the like would only take
-          // the place of something useful.
-          if (!["sign-out", "preview", "celebrate"].includes(action.run.do)) {
+          // anyone out, or reload the page as another role. Confetti, Save and the like would
+          // only take the place of something useful.
+          if (!["sign-out", "preview", "celebrate", "save"].includes(action.run.do)) {
             recordUse(user.id, appActionId(action));
           }
           runAppAction(action);
@@ -441,6 +446,7 @@ export default function CommandMenuDialog({
   // The last form asked for stays mounted while it closes, so it can animate out.
   const [creating, setCreating] = useState<CreateRequest | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   return (
     <>
       <CommandDialog
@@ -460,9 +466,11 @@ export default function CommandMenuDialog({
             setCreating(request);
             setCreateOpen(true);
           }}
+          onSave={() => setSaving(true)}
           onSignOut={onSignOut}
         />
       </CommandDialog>
+      <SaveMarathon open={saving} onOpenChange={setSaving} />
       {creating && (
         <CreateDialog
           id={creating.id}

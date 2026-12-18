@@ -41,6 +41,9 @@ sidebar, or **Jump to…** in the top bar.
 - **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Compact view on or
   off, Notification settings, Light / Dark / System theme, Sign out, and for admins Preview as a role. Type one in full ("logout") and it goes
   to the top.
+- **Just for fun**: Throw confetti, Rain boxes, and **Save**, which walks you through a long
+  run of Save and Update buttons and then saves nothing. It doesn't touch any record; real
+  saving happens on each screen's own Save button.
 
 ## Narrow it to one kind
 
