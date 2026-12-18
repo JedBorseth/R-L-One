@@ -21,6 +21,8 @@ export interface Column<T> {
    * out for a column the screen is no use without.
    */
   priority?: 1 | 2 | 3;
+  /** Never left out, in a table that sets no priorities, which otherwise leaves out from the right. */
+  keep?: boolean;
   /** Long text (a description, a name): wraps onto more lines rather than widen the table. */
   wrap?: boolean;
 }
@@ -95,7 +97,11 @@ export function DataTable<T>({
       id: String(i),
       priority: column.priority,
       numeric: column.numeric,
-      keep: typeof column.header !== "string" || column.header === "" || actedOn(column.header),
+      keep:
+        column.keep === true ||
+        typeof column.header !== "string" ||
+        column.header === "" ||
+        actedOn(column.header),
     })),
     rows.length > 0,
   );

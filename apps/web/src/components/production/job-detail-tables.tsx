@@ -172,7 +172,7 @@ const bookingColumns = bookingHelper.columns([
         </span>
       );
     },
-    meta: { priority: 3, label: "Crew" },
+    meta: { label: "Crew" },
   }),
   bookingHelper.accessor("notes", {
     header: "Notes",

@@ -43,7 +43,12 @@ const sampleColumns = (
     ),
   },
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
-  { header: "Notes", cell: (s) => text(s.notes), className: "max-w-xs whitespace-normal" },
+  {
+    header: "Notes",
+    keep: true,
+    cell: (s) => text(s.notes),
+    className: "max-w-xs whitespace-normal",
+  },
   { header: "Making", cell: (s) => <SampleMaking sample={s} /> },
   { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
   {

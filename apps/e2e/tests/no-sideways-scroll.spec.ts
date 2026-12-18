@@ -352,6 +352,25 @@ const settle = (page: Page) =>
     for (let i = 0; i < 5; i++) await new Promise((done) => requestAnimationFrame(done));
   });
 
+/**
+ * What still scrolls sideways once the page has stopped changing. A list that is still fitting
+ * itself (rows arriving, the sidebar sliding, a scroll bar coming) can be a few pixels over for
+ * a moment: anything found is measured again until two readings agree, for up to two seconds.
+ * A page that fits is measured once.
+ */
+async function steady(page: Page) {
+  let found = await measure(page, Object.keys(EXCEPTIONS));
+  const until = Date.now() + 2000;
+  while (found.length > 0 && Date.now() < until) {
+    await page.waitForTimeout(150);
+    await settle(page);
+    const again = await measure(page, Object.keys(EXCEPTIONS));
+    if (JSON.stringify(again) === JSON.stringify(found)) break;
+    found = again;
+  }
+  return found;
+}
+
 async function loaded(page: Page) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
 }
@@ -387,9 +406,7 @@ async function measureSizes(
       const label = fullScreen
         ? `${size.width}×${size.height}`
         : `${size.width}×${size.height} sidebar ${open ? "open" : "folded"}`;
-      for (const f of await measure(page, Object.keys(EXCEPTIONS))) {
-        findings.push({ path: where, size: label, ...f });
-      }
+      for (const f of await steady(page)) findings.push({ path: where, size: label, ...f });
     }
   }
   await page.setViewportSize(DESKTOP[0]);
