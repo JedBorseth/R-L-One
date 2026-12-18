@@ -41,7 +41,14 @@ const board = (ect: number) => ({
 });
 
 type Tier = { key: string; label: string; minMsf: number };
-type Adder = { id: string; label: string; on: string; perMSF: number };
+type Adder = {
+  id: string;
+  label: string;
+  on: string;
+  perMSF: number;
+  from?: string;
+  to?: string;
+};
 
 /** A made-up book for one grade: `prices` per tier, in `currency`; returns its code and name. */
 async function book(
@@ -317,4 +324,69 @@ test("lists every supplier's upgrade options, and Add puts one on the quote", as
   ).toContainText(b.name);
   // The prices are still over the plain board, so the table keeps both suppliers.
   await expect(row("White top")).toContainText("US$8.00");
+});
+
+test("the board picker's upgrade list starts with the common upgrades, in bold", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ common upgrades ${testCode()}`,
+  });
+  const all = [{ key: "t1", label: "Every order", minMsf: 0 }];
+  // WRA, 33# medium and a 35# white top, plus wax medium (not common). The 56# white top is
+  // for a 52K outside liner, which this grade doesn't have, so it isn't offered.
+  const a = await book(request, 76, "CAD", all, [200], "SW", [
+    { id: "zz-wax", label: "ZZ wax medium", on: "waxMedium", perMSF: 6 },
+    { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
+    { id: "zz-m33", label: "ZZ 33# medium", on: "medium33", perMSF: 5 },
+    { id: "zz-w35", label: "ZZ white top #35", on: "white", perMSF: 10 },
+    { id: "zz-w56", label: "ZZ white 52K to 56W", on: "white", perMSF: 16, from: "52K", to: "56W" },
+  ]);
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: { ...board(76), supplier: a.code },
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+
+  await openQuote(page, quote);
+  const upgrades = page.getByRole("combobox", { name: "Upgrades" });
+  await upgrades.click();
+  const list = page.getByRole("listbox");
+  const groups = list.getByRole("group");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.first()).toHaveAccessibleName("Common upgrades");
+  const common = groups.first().getByRole("option");
+  await expect(common).toHaveText([
+    "ZZ WRA — +$4.00/MSF",
+    "ZZ 33# medium — +$5.00/MSF",
+    "35# white top — +$10.00/MSF",
+  ]);
+  await expect(common.first()).toHaveCSS("font-weight", "700");
+  // The rest follow as before, without repeating the common ones.
+  await expect(groups.nth(1)).toHaveAccessibleName(`${a.name} upgrades`);
+  await expect(groups.nth(1).getByRole("option")).toHaveText(["ZZ wax medium — +$6.00/MSF"]);
+  await expect(groups.nth(1).getByRole("option").first()).toHaveCSS("font-weight", "400");
+  await expect(list.getByRole("option", { name: /WRA/ })).toHaveCount(1);
+
+  // 35# white top makes the liner white, as a chip with its price.
+  await list.getByRole("option", { name: "35# white top — +$10.00/MSF" }).click();
+  const chosen = page.getByRole("list", { name: "Chosen upgrades" });
+  await expect(chosen).toContainText("35# white top");
+  await expect(chosen).toContainText("+$10.00/MSF");
+  await expect(
+    page.getByRole("group", { name: "Outside liner" }).getByRole("button", { name: "White" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // By keyboard: open the list and take the first common upgrade.
+  await upgrades.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(list.getByRole("option").first()).toHaveText("ZZ WRA — +$4.00/MSF");
+  await page.keyboard.press("Enter");
+  await expect(chosen).toContainText("ZZ WRA");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
 });

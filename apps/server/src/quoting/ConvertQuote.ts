@@ -1015,6 +1015,10 @@ export class ConvertQuote extends Context.Service<
             // The quote's ink names; one it leaves unnamed is `Colour n`, to name on the item.
             colours: itemColours(colourCount, draft?.inks),
             palletQty: input.palletQty ?? Math.max(0, Math.round(draft?.palletQty ?? 0)),
+            // The quote's bundles (box freight): the item is bundled in that many.
+            ...(draft?.bundleQty && draft.bundleQty > 0
+              ? { bundled: true, bundleQty: Math.round(draft.bundleQty) }
+              : {}),
             palletPrice: row.palletPrice,
             boughtIn: boughtIn !== undefined,
             boughtInType: boughtIn ?? null,

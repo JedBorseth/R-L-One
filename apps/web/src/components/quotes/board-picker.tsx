@@ -18,10 +18,21 @@ import {
   type NonskidVariant,
   normalizeBoardSpec,
   type QuotingContext,
+  type UpgradeMenuGroup,
   type UpgradeMenuOption,
 } from "@rl-one/domain/quoting";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
 
@@ -257,7 +268,9 @@ export function BoardPicker({
   };
 
   const addOption = (o: UpgradeMenuOption) => {
-    if (o.kind === "up" && o.k) {
+    if (o.kind === "white" && o.to) {
+      commit({ ...s, liner: "white", whiteTo: o.to });
+    } else if (o.kind === "up" && o.k) {
       if (o.k === "nonskid") {
         const v = o.v ?? nsv;
         setNsv(v);
@@ -273,6 +286,11 @@ export function BoardPicker({
     }
   };
   const remove = (key: string) => {
+    if (key === "white") {
+      const { whiteTo: _gone, ...rest } = s;
+      commit({ ...rest, liner: "kraft" });
+      return;
+    }
     if (key.startsWith("up:")) {
       const { [key.slice(3)]: _gone, ...upgrades } = s.upgrades;
       commit({ ...s, upgrades });
@@ -345,7 +363,11 @@ export function BoardPicker({
           <Seg
             label="Outside liner"
             value={s.liner}
-            onChange={(v) => commit({ ...s, liner: v as BoardLiner })}
+            onChange={(v) => {
+              // A white top weight (a common upgrade) goes with the liner it was picked for.
+              const { whiteTo: _gone, ...rest } = s;
+              commit({ ...rest, liner: v as BoardLiner });
+            }}
             options={liners.map((l) => {
               const off = l.value !== "kraft" && sel && !boardBookOffers(sel, l.value);
               return {
@@ -379,31 +401,12 @@ export function BoardPicker({
             </option>
           )}
         </NativeSelect>
-        <NativeSelect
-          label="Upgrades"
-          value=""
-          disabled={!options.length}
-          onChange={(v) => {
-            const o = options[Number(v)];
-            if (o) addOption(o);
-          }}
-        >
-          <option value="">
-            {options.length ? "Add an upgrade…" : boardUpgradeMenuEmpty(board, s)}
-          </option>
-          {menu.map((g) => (
-            <optgroup key={g.label} label={g.label}>
-              {g.options.map((o) => (
-                <option
-                  key={`${o.kind}:${o.k ?? ""}:${o.v ?? ""}:${o.id ?? ""}`}
-                  value={options.indexOf(o)}
-                >
-                  {o.text}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </NativeSelect>
+        <UpgradeSelect
+          menu={menu}
+          options={options}
+          placeholder={options.length ? "Add an upgrade…" : boardUpgradeMenuEmpty(board, s)}
+          onPick={addOption}
+        />
       </div>
       {!compact && !sel && menu.some((g) => g.supplierOnly) && (
         <p className="text-muted-foreground text-xs">
@@ -590,6 +593,63 @@ function NativeSelect({
       >
         {children}
       </select>
+    </div>
+  );
+}
+
+/**
+ * The "Add an upgrade" list. A shadcn Select rather than a native one so the common upgrades
+ * (`COMMON_BOARD_UPGRADES`) can be bold: a native option can't be styled in every browser.
+ * Picking an option adds it and the list goes back to its placeholder.
+ */
+function UpgradeSelect({
+  menu,
+  options,
+  placeholder,
+  onPick,
+}: {
+  readonly menu: ReadonlyArray<UpgradeMenuGroup>;
+  readonly options: ReadonlyArray<UpgradeMenuOption>;
+  readonly placeholder: string;
+  readonly onPick: (o: UpgradeMenuOption) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-muted-foreground text-xs font-medium">
+        Upgrades
+      </label>
+      <Select
+        value=""
+        disabled={!options.length}
+        onValueChange={(v) => {
+          const o = options[Number(v)];
+          if (o) onPick(o);
+        }}
+      >
+        <SelectTrigger id={id} className="h-9 w-full min-w-0 px-2">
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent position="popper" align="start" className="max-w-[min(36rem,90vw)]">
+          {menu.map((g, i) => [
+            i > 0 && <SelectSeparator key={`${g.label}:sep`} />,
+            <SelectGroup key={g.label}>
+              <SelectLabel className={cn(g.common && "text-foreground font-bold")}>
+                {g.label}
+              </SelectLabel>
+              {g.options.map((o) => (
+                <SelectItem
+                  key={`${o.kind}:${o.k ?? ""}:${o.v ?? ""}:${o.id ?? ""}:${o.to ?? ""}`}
+                  value={String(options.indexOf(o))}
+                  className={cn("whitespace-normal", g.common && "font-bold")}
+                >
+                  {o.text}
+                </SelectItem>
+              ))}
+            </SelectGroup>,
+          ])}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

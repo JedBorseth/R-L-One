@@ -70,8 +70,12 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
-  the sheet and number up; partitions say **Type in sheets to order**). When the other sheet is
-  cheaper it shows under **Another way to make it**.
+  the sheet and number up; partitions say **Type in sheets to order**). New pads and die cut
+  start on **Custom sheet**. Clicking **Stock sheet** opens **Choose a stock sheet**: the stock
+  sheets on hand of the quote's board, least trim first, each with its number up, trim and **%
+  board used**. **Use** cuts the job from that sheet; **Type a size instead** closes it and keeps
+  the stock size typed beside **Cut from**. **Choose from stock…** opens it again. When the other
+  sheet is cheaper it shows under **Another way to make it**.
 - **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
   Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
   - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
@@ -98,9 +102,27 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
   has one. **Your $/MSF** prices the board
   yourself when no book can.
+  - **Upgrades** lists every upgrade the price books offer for the board, with its price. The
+    most-used ones come first, in bold, under **Common upgrades**: WRA, 33# medium, 35# white top
+    and 56# white top, each only when a book offers it for this grade. The rest follow as before
+    (by supplier, then each supplier's own options) and don't repeat them. Pick one to add it; it
+    shows as a chip with its price, and **×** on the chip takes it off.
+  - A **35# or 56# white top** turns the Liner to White and prices that weight's white top. A white
+    top adder counts as a weight when its name says it ("#35" or "35#", set on the book's Adders
+    tab). Changing the Liner afterwards drops the weight.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
-    this job's pallet and stack height, and a picture of one layer.
+    bundle quantity, this job's pallet and stack height, and a picture of one layer.
+    - **Bundle qty**: how many go in a bundle. Click **15** or **25**, type another number, or
+      **None** for not bundled. Blank takes the default on Quoting rates: boxes (shipped knocked
+      down) are not bundled until you pick, and flat work (pads, sheets, trays, wraps, die-cut
+      blanks) is bundled in 25s.
+    - With a bundle quantity, the worked-out quantity per pallet rounds **down** to whole
+      bundles: 612 in bundles of 25 is 600, 24 bundles. The pallet card shows both numbers and
+      the bundles, and the pallets per quantity and per truck use the rounded number.
+    - A quantity per pallet you type is kept as typed. If it isn't whole bundles, the form says
+      so.
+    - When the quote becomes an item, the item is marked bundled with the same bundle quantity.
   - **Tooling** (not on a custom quote, which has its own tooling list): charges
     billed once that the quote has no field for. Add **Cutting die**, **Printing plates** or
     **Tooling**, type its amount, or tick **To be confirmed**.
@@ -166,7 +188,7 @@ kept their rates follows the quoting settings until you type one.
 - **Cost breakdown**: every cost behind each price. Look here; set prices on the Quote tab.
 - **Sheets to order**: what the board order would be. Never on the customer's copy.
 - **Stock sheets** (box types, corrugated partitions): full stock sheets of matching board with free
-  stock; **Use** cuts the job from one.
+  stock, each with its number up, trim and **% board used**; **Use** cuts the job from one.
 - **Board prices** (box types and corrugated partitions; needs `prices.view` and `costs.view`):
   every supplier's price for this board by tier, which tier each quantity lands in, breaks worth
   ordering a few more sheets for, and an upgrades table by supplier. **Use** switches supplier;

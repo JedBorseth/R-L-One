@@ -614,8 +614,13 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
   const R = ratesFor(ctx);
   const st = BOX_STYLES[inputs.style];
   const pallet = result.pallet;
-  const worked = pallet?.load.perPallet ?? 0;
+  const worked = pallet?.worked ?? 0;
   const typed = inputs.freight.perPallet > 0;
+  // Bundles: blank takes the rates' default for how the piece ships (knocked down or flat).
+  const typedBundle = inputs.freight.bundleQty ?? null;
+  const defaultBundle = (pallet?.folded ? R.bundleQtyFolded : R.bundleQtyFlat) || 0;
+  const bundleQty = pallet?.bundleQty ?? 0;
+  const offBundles = typed && bundleQty > 0 && pallet !== undefined && pallet.bundles === null;
   const setFreight = (patch: Partial<BoxesInputs["freight"]>) =>
     set({ freight: { ...inputs.freight, ...patch } });
   return (
@@ -663,7 +668,8 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
         help={
           <p>
             Blank takes the worked-out quantity, and the rates' pallet and stack height. What you
-            type is for this job only. What a pallet costs the customer is under the prices.
+            type is for this job only. With a bundle quantity the worked-out quantity rounds down to
+            whole bundles. What a pallet costs the customer is under the prices.
           </p>
         }
       >
@@ -690,6 +696,55 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
               ) : undefined
             }
           />
+          <NumberInput
+            label="Bundle qty"
+            className={span(3)}
+            allowBlank
+            min={0}
+            value={typedBundle}
+            placeholder={defaultBundle > 0 ? String(defaultBundle) : "none"}
+            onChange={(v) =>
+              setFreight({ bundleQty: v === null ? null : Math.max(0, Math.round(v)) })
+            }
+            hint={
+              <fieldset
+                aria-label="Bundles of"
+                className="m-0 flex min-w-0 flex-wrap gap-x-2 border-0 p-0"
+              >
+                {[15, 25].map((q) => (
+                  <Button
+                    key={q}
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    className="h-auto p-0 text-[11px]"
+                    aria-pressed={bundleQty === q}
+                    onClick={() => setFreight({ bundleQty: q })}
+                  >
+                    {q}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  className="h-auto p-0 text-[11px]"
+                  aria-pressed={bundleQty === 0}
+                  onClick={() => setFreight({ bundleQty: 0 })}
+                >
+                  None
+                </Button>
+              </fieldset>
+            }
+          />
+          {offBundles && (
+            <p className="text-warning-ink col-span-6 self-end pb-1 text-xs">
+              {intText(inputs.freight.perPallet)} is not a whole number of bundles of{" "}
+              {intText(bundleQty)}.
+            </p>
+          )}
+        </FieldRow>
+        <FieldRow>
           <NumberInput
             label="Pallet W"
             className={span(3)}

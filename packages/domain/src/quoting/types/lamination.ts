@@ -704,6 +704,7 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     ...(outerDraft?.joint ? { joint: outerDraft.joint } : {}),
     ...(outerDraft?.closure ? { closure: outerDraft.closure } : {}),
     ...(outerDraft?.palletQty ? { palletQty: outerDraft.palletQty } : {}),
+    ...(outerDraft?.bundleQty ? { bundleQty: outerDraft.bundleQty } : {}),
     ...(outerDraft?.dieRef ? { dieRef: outerDraft.dieRef } : {}),
     ...(printed ? { printMethod: "flexo" as const } : {}),
   };

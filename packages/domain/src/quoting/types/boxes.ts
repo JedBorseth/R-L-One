@@ -63,7 +63,7 @@ export {
   machineCalc as boxMachineCost,
 } from "./boxes/rates.ts";
 export type { ShippedPiece } from "./boxes/shipping.ts";
-export { boxPallet, shippedPiece } from "./boxes/shipping.ts";
+export { boxPallet, bundleQtyOf, bundlesText, shippedPiece } from "./boxes/shipping.ts";
 
 const RATES_KEY = BOXES_RATES_KEY;
 

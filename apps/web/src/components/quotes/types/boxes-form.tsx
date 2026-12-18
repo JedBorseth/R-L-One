@@ -1,10 +1,15 @@
 import {
   BOX_TYPES,
   type BoxesInputs,
+  boxStockPieces,
   boxTypeOf as boxType,
   inchesText,
   type QuotingContext,
+  stockSheetOnBox,
 } from "@rl-one/domain/quoting";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   CheckChip,
   FieldRow,
@@ -19,6 +24,7 @@ import {
   span,
   TextInput,
 } from "../fields.tsx";
+import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
 import { PrintFields } from "./boxes/print-fields.tsx";
 import { BoxesRates } from "./boxes/rates-editor.tsx";
@@ -280,19 +286,28 @@ function layoutHelp(inputs: BoxesInputs, R: ReturnType<typeof ratesFor>) {
   return <p>A custom sheet adds ${R.padCustomSetup} one-time, so it only wins at volume.</p>;
 }
 
-/** Custom sheet, stock sheet or by hand, with the layout line (pads and die cut). */
+/**
+ * Custom sheet, stock sheet or by hand, with the layout line (pads and die cut). Picking Stock
+ * sheet opens the stock sheets on hand to choose one there and then.
+ */
 function SheetLayoutFields({
   inputs,
   set,
   result,
   what,
+  R,
+  readOnly,
 }: {
   readonly inputs: BoxesInputs;
   readonly set: SetInputs;
   readonly result: BoxFormProps["result"];
   readonly what: string;
+  readonly R: ReturnType<typeof ratesFor>;
+  readonly readOnly: boolean;
 }) {
   const ps = inputs.padSheet;
+  const [choosing, setChoosing] = useState(false);
+  const { pieces, rotate } = boxStockPieces(inputs, R);
   const line = inputs.orderSheets[0] ?? {
     auto: false,
     sheetW: 0,
@@ -315,7 +330,10 @@ function SheetLayoutFields({
               { value: "stock", label: "Stock sheet" },
               { value: "manual", label: "By hand" },
             ]}
-            onChange={(mode) => set({ padSheet: { ...ps, mode } })}
+            onChange={(mode) => {
+              set({ padSheet: { ...ps, mode } });
+              if (mode === "stock") setChoosing(true);
+            }}
           />
         </QField>
         {ps.mode === "manual" ? (
@@ -354,9 +372,29 @@ function SheetLayoutFields({
               value={ps.stockL}
               onChange={(stockL) => set({ padSheet: { ...ps, stockL } })}
             />
+            {ps.mode === "stock" && !readOnly && (
+              <div className={cn(span(2), "flex items-end")}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setChoosing(true)}>
+                  Choose from stock…
+                </Button>
+              </div>
+            )}
           </>
         )}
       </FieldRow>
+      <StockSheetDialog
+        open={choosing}
+        onOpenChange={setChoosing}
+        board={inputs.board}
+        pieces={pieces}
+        rotate={rotate}
+        readOnly={readOnly}
+        what={what === "pad" ? "Pad" : "Blank"}
+        onUse={(sheet) => {
+          const next = stockSheetOnBox(inputs, sheet, R);
+          if (next) set({ padSheet: next.padSheet });
+        }}
+      />
       {ps.mode === "manual" ? (
         <LiveLine>
           Cutting <b>{line.up} up</b> from {inchesText(line.sheetW)} × {inchesText(line.sheetL)}
@@ -408,7 +446,14 @@ export function PadForm(props: BoxFormProps) {
             className={span(6)}
           />
         </FieldRow>
-        <SheetLayoutFields inputs={inputs} set={set} result={result} what="pad" />
+        <SheetLayoutFields
+          inputs={inputs}
+          set={set}
+          result={result}
+          what="pad"
+          R={R}
+          readOnly={readOnly}
+        />
       </QuoteSection>
       <BoardSection {...props} set={set} />
       <PrintSection inputs={inputs} set={set} ctx={ctx} />
@@ -496,7 +541,14 @@ export function DiecutForm(props: BoxFormProps) {
             </>
           )}
         </FieldRow>
-        <SheetLayoutFields inputs={inputs} set={set} result={result} what="blank" />
+        <SheetLayoutFields
+          inputs={inputs}
+          set={set}
+          result={result}
+          what="blank"
+          R={R}
+          readOnly={readOnly}
+        />
       </QuoteSection>
       <QuoteSection
         title="Die"

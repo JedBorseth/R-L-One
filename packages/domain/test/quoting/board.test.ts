@@ -446,6 +446,7 @@ describe("catalogue", () => {
   it("builds the upgrade dropdown and chips", () => {
     const menu = boardUpgradeMenu(pricer, spec());
     expect(menu.map((g) => g.label)).toEqual([
+      "Common upgrades",
       "Any supplier",
       "ZZ Board A only",
       "ZZ Board B only",
@@ -455,7 +456,7 @@ describe("catalogue", () => {
     );
     const atA = boardUpgradeMenu(pricer, spec({ supplier: "ZZA", upgrades: { wra: true } }));
     expect(atA.map((g) => [g.label, g.options.map((o) => o.text)])).toEqual([
-      ["ZZ Board A upgrades", ["ZZ 33# medium — +$5.00/MSF"]],
+      ["Common upgrades", ["ZZ 33# medium — +$5.00/MSF"]],
       ["More ZZ Board A options", ["ZZ print — +$2.00/MSF"]],
     ]);
     const s = spec({ supplier: "ZZA", upgrades: { wra: true, nonskid: "flaps" } });
@@ -469,6 +470,71 @@ describe("catalogue", () => {
         nonskid: "flaps",
       },
     ]);
+  });
+
+  it("puts the common upgrades first, in bold, and not again below", () => {
+    // White tops by weight: one book names it in the label, the other in `to`.
+    const ZZW = book("ZZW", "ZZ White", "CAD", "2026-11-01", {
+      ...ZZA.body,
+      adders: [
+        { id: "w35", label: "ZZ white top #35", on: "white", perMSF: 9, topMax: 35 },
+        { id: "w56", label: "ZZ white top #56", on: "white", perMSF: 15, topMin: 43 },
+        { id: "m33", label: "ZZ 33# medium", on: "medium33", perMSF: 5, per: "medium" },
+        { id: "wra", label: "ZZ WRA", on: "wra", perMSF: 3 },
+        { id: "wax", label: "ZZ wax medium", on: "waxMedium", perMSF: 4 },
+      ],
+    });
+    const ZZT = book("ZZT", "ZZ To", "CAD", "2026-11-01", {
+      ...ZZA.body,
+      adders: [
+        { id: "t35", label: "ZZ white 35K to 35W", on: "white", perMSF: 11, from: "35", to: "35W" },
+      ],
+    });
+    const p = makeBoardPricer([ZZW, ZZT], settings, "2026-12-12");
+    const menu = boardUpgradeMenu(p, spec());
+    expect(menu.map((g) => [g.label, g.common ?? false])).toEqual([
+      ["Common upgrades", true],
+      ["Any supplier", false],
+    ]);
+    expect(menu[0]?.options.map((o) => o.text)).toEqual([
+      "Water-resistant adhesive (WRA) — ZZ White +$3.00/MSF",
+      "33# medium — ZZ White +$5.00/MSF",
+      "35# white top — ZZ White +$9.00/MSF · ZZ To +$11.00/MSF",
+    ]);
+    // 56# white is for heavier outside liners: not on this 35 top grade.
+    expect(menu[1]?.options.map((o) => o.k)).toEqual(["waxMedium"]);
+    expect(menu[0]?.options[2]).toMatchObject({ kind: "white", to: "35W" });
+
+    // One supplier: the same order, its own prices.
+    const atT = boardUpgradeMenu(p, spec({ supplier: "ZZT" }));
+    expect(atT.map((g) => [g.label, g.options.map((o) => o.text)])).toEqual([
+      ["Common upgrades", ["35# white top — +$11.00/MSF"]],
+    ]);
+
+    // Picked: the white top is a chip and leaves the list; the price uses the weight's adder.
+    const picked = spec({
+      supplier: "ZZW",
+      liner: "white",
+      whiteTo: "35W",
+      upgrades: { wra: true },
+    });
+    expect(boardUpgradeMenu(p, picked)[0]?.options.map((o) => o.text)).toEqual([
+      "ZZ 33# medium — +$5.00/MSF",
+    ]);
+    const r = p.resolve(picked, 10);
+    expect(r.adders[0]).toMatchObject({ id: "w35", short: "35# white", perMSF: 9 });
+    expect(boardUpgradeChips(p, picked, r)[0]).toEqual({
+      key: "white",
+      label: "35# white top",
+      price: "+$9.00/MSF",
+      warn: "",
+      nonskid: null,
+    });
+    // A heavier grade has no 35# white there: the chip says so.
+    const heavy = { ...picked, grade: "ECT44" };
+    expect(boardUpgradeChips(p, heavy, p.resolve(heavy, 10))[0]?.warn).toBe(
+      "not for this grade at ZZ White",
+    );
   });
 
   it("reads a stored item tolerantly", () => {
