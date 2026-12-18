@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
+import { fillScores, scoreField } from "./score-helpers.ts";
 
 /**
  * The spec editor's OrderlineBOX fields (PCKt001): delivery address, contact, classification,
@@ -98,8 +99,8 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await sheet.getByLabel("Ordered sheet width (in)").fill("48");
   await sheet.getByLabel("Custom sheet size").check();
   // Scores divide the blank, so they must add up to it.
-  await sheet.getByLabel("Mill scores (in)").fill("6 3/8, 10 7/8, 6 3/8");
-  await sheet.getByLabel("Cross scores (in)").fill("1 5/8, 12 11/16, 18 1/2, 12 11/16, 18 3/8");
+  await fillScores(sheet, "Mill scores", ["6 3/8", "10 7/8", "6 3/8"]);
+  await fillScores(sheet, "Cross scores", ["1 5/8", "12 11/16", "18 1/2", "12 11/16", "18 3/8"]);
   await choose(page, "Hand holes", "Slits");
   await sheet.getByLabel("Quantity per pallet").fill("300");
   await sheet.getByLabel("Fixed pallet quantity").check();
@@ -113,7 +114,7 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await sheet.getByLabel("Ordered sheet length (in)").fill("66");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 23.625");
-  await sheet.getByLabel("Mill scores (in)").fill("6 3/8, 10 7/8, 6 5/16");
+  await scoreField(sheet, "Mill scores", 3).fill("6 5/16");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
 
@@ -195,12 +196,12 @@ test("keeps a second component's blank and number out, and each component's scor
   await field("Component 2 blank width (in)").fill("14");
   await field("Component 2 blank length (in)").fill("20");
   await field("Component 2 number out across").fill("2");
-  await field("Component 2 mill scores (in)").fill("2, 10, 2");
-  await field("Component 2 cross scores (in)").fill("2, 16, 3");
-  await field("Component 3 mill scores (in)").fill("1/2, 11, 1/2");
+  await fillScores(sheet, "Component 2 mill scores", ["2", "10", "2"]);
+  await fillScores(sheet, "Component 2 cross scores", ["2", "16", "3"]);
+  await fillScores(sheet, "Component 3 mill scores", ["1/2", "11", "1/2"]);
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("Component 2's cross scores add up to 21");
-  await field("Component 2 cross scores (in)").fill("2, 16, 2");
+  await scoreField(sheet, "Component 2 cross scores", 3).fill("2");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
 

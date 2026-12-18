@@ -88,14 +88,44 @@ Sections: **Product** (Description, **Customer's name for it**: the customer ref
 customer calls it (BOX32), printed as "Your ref" on their acknowledgement, BOL and invoice; Alt
 ref, Classification, Selling price unit),
 **Customer** (Deliver to, Contact), **Style and size** (Style and flute, Length, Width, Depth,
-Joint, Closure, Glue flap), **Blank** (Blank width and length, Number out across and along, Width
-and Length trim, Ordered sheet width and length, Custom sheet size, Mill scores, Cross scores,
-and further components' blanks and scores), **Board** (Board from: No board yet, A mill, or Stock
+Joint, Closure, Glue flap), **Blank** (Blank width and length, a drawing of the blank with its
+scores, Mill scores, Cross scores), **Sheet** (Number out across and along, Width and Length
+trim, Ordered sheet width and length, Custom sheet size), further components' blanks and scores,
+**Board** (Board from: No board yet, A mill, or Stock
 sheets), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
 cut, Die number, Hand holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
 quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
 allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
 type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
+
+### The blank, scores and sheet follow the box
+
+For a style that works its blank out (its dimensions mode is calculated, with a FEFCO blank
+layout), changing the **style and flute**, **Length**, **Width**, **Depth** or **Glue flap**
+works the **blank** and the **scores** out again, exactly as a quote for the same box does.
+The **ordered sheet**, when the item has one, follows the blank too: the blank times the number
+out plus trim (an item cut from stock board has none: it runs on the stock board's sheet).
+Changing the number out or the trim works it out again.
+
+Each of the three shows **Calculated** or **Manual**:
+
+- Type over the blank, a score or the ordered sheet and it turns **Manual**: later changes to
+  the box leave it as you typed it. **Recalculate** puts the worked-out value back.
+- While the blank is typed over, the scores wait too (they add up to the worked-out blank).
+- An item saved before RL One worked this out keeps its blank: where it differs from the
+  calculation it opens as **Manual**, with **Recalculate** offered. Nothing changes unless you
+  press it.
+- Manual or calculated is saved with the item, so it opens the same next time.
+- A style whose blank or scores are keyed (manual dimensions, pads, die cut) says so, and you
+  type them.
+
+### Scores
+
+Each score is its own row: **Add score** adds one, the bin deletes one, and the handle drags it
+into place (or Alt + arrow up or down on the handle). Each row shows where its score line falls.
+Above the list, the running total shows against the blank width (mill scores) or length (cross
+scores): **adds up**, or how much it is short or over. Save refuses scores that do not add up
+to the blank. The drawing of the blank shows the score lines to scale.
 
 ## Good to know
 
