@@ -6,6 +6,7 @@ import { CommentThread } from "@/components/comments/comment-thread";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
 import { ConvertedSpecWaiting, convertedItem } from "@/components/quotes/converted-spec";
+import { QuoteCustomer } from "@/components/quotes/quote-customer";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { ApprovalBar } from "./approval-bar";
@@ -57,7 +58,12 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
             )}
             <span>
               {quoteTypeTitle(quote.quoteType)}
-              {quote.customerName ? ` · ${quote.customerName}` : ""}
+              {quote.customerName && (
+                <>
+                  {" · "}
+                  <QuoteCustomer quote={quote} />
+                </>
+              )}
             </span>
           </span>
         }
@@ -104,7 +110,7 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
               <Fact label="Title">{quote.title || "Untitled"}</Fact>
               <Fact label="Customer's name for it">{quote.yourRef || "—"}</Fact>
               <Fact label="Customer">
-                {quote.customerName ?? quote.customerCode ?? "No customer"}
+                {quote.customerCode !== null ? <QuoteCustomer quote={quote} /> : "No customer"}
               </Fact>
               <Fact label="What">{quote.description || "—"}</Fact>
               <Fact label="Quoted by">{quote.createdByName ?? quote.createdBy ?? "—"}</Fact>

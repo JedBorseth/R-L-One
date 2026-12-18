@@ -30,6 +30,7 @@ import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
 import { asDataTable, useInvoiceTable } from "@/components/invoices/invoice-table";
 import { ManualInvoiceDialog } from "@/components/invoices/manual-invoice-dialog";
+import { OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -46,6 +47,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { invoiceRegisterAtom, invoiceSummaryAtom } from "@/rpc/invoices";
+import { orderInvoicesQuery } from "@/rpc/orders";
 
 /**
  * The invoice register (invoice enquiry, invoices awaiting issue and invoices not yet
@@ -66,12 +68,16 @@ const viewStatus: Record<View, InvoiceSummary["status"] | undefined> = {
 interface InvoicesSearch {
   readonly view?: View;
   readonly invoice?: number;
+  /** Only this sales order's invoices and credit notes, whenever they were raised. */
+  readonly order?: number;
 }
 
 export const Route = createFileRoute("/_staff/invoices/")({
   validateSearch: (search: Record<string, unknown>): InvoicesSearch => {
     const invoice = Number(search.invoice);
+    const order = Number(search.order);
     return {
+      ...(Number.isInteger(order) && order > 0 ? { order } : {}),
       ...(views.includes(search.view as View) && search.view !== "all"
         ? { view: search.view as View }
         : {}),
@@ -194,6 +200,29 @@ function FiguresView({
 }
 
 function RegisterRows({ today }: { readonly today: string }) {
+  const { order } = Route.useSearch();
+  return order === undefined ? <AllRows today={today} /> : <OrderRows orderNo={order} />;
+}
+
+/** One sales order's invoices and credit notes, from "All invoices" on the order. */
+function OrderRows({ orderNo }: { readonly orderNo: number }) {
+  const result = useAtomValue(orderInvoicesQuery(orderNo));
+  return AsyncResult.builder(result)
+    .onInitial(() => <TableLoading />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load invoices"
+          description="The server didn't answer. Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess((rows, r) => <RegisterTable rows={rows} refreshing={r.waiting} />)
+    .render();
+}
+
+function AllRows({ today }: { readonly today: string }) {
   const result = useAtomValue(invoiceRegisterAtom(today));
   return AsyncResult.builder(result)
     .onInitial(() => <TableLoading />)
@@ -483,7 +512,7 @@ function RegisterTable({
   readonly refreshing: boolean;
 }) {
   const search = Route.useSearch();
-  const { view = "all" } = search;
+  const { view = "all", order } = search;
   const navigate = Route.useNavigate();
   const counts = useMemo(() => {
     const c: Record<View, number> = { all: rows.length, issue: 0, post: 0, posted: 0 };
@@ -533,9 +562,25 @@ function RegisterTable({
       <ListHead className="space-y-3 compact:space-y-1.5">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
-            <h2 className="text-sm font-semibold tracking-[-0.01em]">Register</h2>
+            <h2 className="text-sm font-semibold tracking-[-0.01em]">
+              {order === undefined ? "Register" : `Order ${order}`}
+            </h2>
             <p className="text-muted-foreground mt-0.5 text-xs compact:mt-0">
-              Last 12 months, plus anything older still waiting on accounting
+              {order === undefined ? (
+                "Last 12 months, plus anything older still waiting on accounting"
+              ) : (
+                <>
+                  Every invoice and credit note raised for{" "}
+                  <OrderLink orderNo={order}>order {order}</OrderLink> ·{" "}
+                  <Link
+                    to="/invoices"
+                    search={view === "all" ? {} : { view }}
+                    className="text-primary underline-offset-4 hover:underline"
+                  >
+                    Show all invoices
+                  </Link>
+                </>
+              )}
             </p>
           </div>
           <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">

@@ -150,6 +150,8 @@ export const JobBoardStatus = Schema.Struct({
   heldQty: Schema.Number,
   /** Sheets issued to the job, net of returns. */
   issuedQty: Schema.Number,
+  /** Purchase orders with board for the job (or its order line), not cancelled, oldest first. */
+  poNos: Schema.Array(Schema.Int),
 });
 export type JobBoardStatus = typeof JobBoardStatus.Type;
 

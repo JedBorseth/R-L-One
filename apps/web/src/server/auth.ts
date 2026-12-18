@@ -1,4 +1,5 @@
 import { env, waitUntil } from "cloudflare:workers";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { getSessionCookie } from "better-auth/cookies";
 import { Pool } from "pg";
@@ -40,17 +41,69 @@ const makeAuth = (pool: Pool) =>
 
 export type Auth = ReturnType<typeof makeAuth>;
 
+/** The pool of the request `withAuth` is running for. */
+const requestPool = new AsyncLocalStorage<Pool>();
+
+const currentPool = (): Pool => {
+  const pool = requestPool.getStore();
+  if (!pool) throw new Error("Better Auth reached the database outside withAuth");
+  return pool;
+};
+
 /**
- * Runs `use` with a Better Auth instance for this request. Workers can't share
- * sockets between requests, so each request gets its own small pool on the
- * Hyperdrive binding (Hyperdrive does the real pooling). The pool only opens a
- * connection if Better Auth actually queries (a valid cookie cache needs none),
- * and it is closed once the response has gone out.
+ * Stands in for a `pg` Pool in the isolate's one Better Auth (`isolateAuth`): every call goes
+ * to the pool of the request making it. Better Auth's Kysely driver keeps the pool it is
+ * given for good, and a Worker can't use one request's sockets in another.
+ */
+const poolOfRequest = {
+  connect: () => currentPool().connect(),
+  query: (...args: Parameters<Pool["query"]>) =>
+    (currentPool().query as (...a: Parameters<Pool["query"]>) => unknown)(...args),
+  // Each request's own pool is ended by `withAuth`.
+  end: () => Promise.resolve(),
+  get options() {
+    return currentPool().options;
+  },
+  get Client() {
+    return (currentPool() as unknown as { readonly Client: unknown }).Client;
+  },
+} as unknown as Pool;
+
+/** The isolate's Better Auth, once one has started (`authFor`). */
+let isolateAuth: Auth | undefined;
+
+/**
+ * Better Auth for this request. Building it (its OAuth server plugins most of all) takes a
+ * couple of milliseconds of CPU, so the isolate keeps one, which sends its database calls to
+ * the request's own pool (`poolOfRequest`). It is kept only once it has started: starting
+ * writes to the database, and a start left waiting by a request that ended would never
+ * finish, so until one has, each request builds its own. Where BETTER_AUTH_URL isn't set
+ * (local dev without it), Better Auth takes its address from the first request it sees, so
+ * it is built per request there.
+ */
+const authFor = (pool: Pool): Auth => {
+  if (!env.BETTER_AUTH_URL) return makeAuth(pool);
+  if (isolateAuth) return isolateAuth;
+  const auth = makeAuth(poolOfRequest);
+  auth.$context.then(
+    () => {
+      isolateAuth ??= auth;
+    },
+    () => undefined,
+  );
+  return auth;
+};
+
+/**
+ * Runs `use` with Better Auth and a small pool of this request's own on the Hyperdrive
+ * binding (Hyperdrive does the real pooling): Workers can't share sockets between requests.
+ * The pool only opens a connection if something actually queries (a valid cookie cache needs
+ * none), and it is closed once the response has gone out.
  */
 export const withAuth = async <A>(use: (auth: Auth, pool: Pool) => Promise<A>): Promise<A> => {
   const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 2 });
   try {
-    return await use(makeAuth(pool), pool);
+    return await requestPool.run(pool, () => use(authFor(pool), pool));
   } finally {
     waitUntil(pool.end().catch(() => undefined));
   }

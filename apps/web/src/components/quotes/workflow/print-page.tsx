@@ -9,6 +9,7 @@ import { ArrowLeftIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DocumentSkeleton } from "@/components/print/print-page";
+import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -125,8 +126,7 @@ export function quoteFileName(
   return name === "" ? undefined : name;
 }
 
-/** At most this many quotes on one customer's copy. */
-export const MAX_PRINT_QUOTES = 20;
+export { MAX_PRINT_QUOTES };
 
 /** What the print rules read from a quote (a full quote or a list row). */
 export type PrintableQuote = Pick<

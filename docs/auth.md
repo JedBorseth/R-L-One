@@ -16,16 +16,22 @@ sessions in our own Postgres (`auth_*` tables).
    redirects to `/sign-in`.
 2. **RPCs.** The website's `/rpc` proxy reads the session cookie and passes the user to the
    private backend in the `x-rl-one-user` header. It always drops the browser's own copy of
-   that header first. The backend has no public URL, so only the proxy can set it. A
+   that header first. The backend has no public URL, so only the proxy can set it, and it
+   reads the header from the HTTP request only, never from a call in the request's body
+   (`apps/server/src/RpcWire.ts`). A write that a page on another site sends is refused
+   (`fromAnotherSite` in `apps/web/src/server/backend.ts`). A
    request with no session cookie is passed on without building Better Auth at all, and
    with one, the signed cookie cache answers without a database read for 5 minutes at a
-   time. Each request that does build Better Auth gets its own small pool, closed once the
-   response is sent (`apps/web/src/server/auth.ts`). Better Auth's own check of the
+   time. Each Worker isolate keeps one Better Auth, built once, and each request gets its own
+   small pool, closed once the response is sent (`apps/web/src/server/auth.ts`). Better
+   Auth's rate limiting is off: it would count per isolate. Better Auth's own check of the
    database schema is off, because it would run on every request;
    `apps/web/test/auth-schema.test.ts` checks the schema in CI instead.
 3. **Backend.** Staff `RpcGroup`s apply `.middleware(Authentication)`
    (`packages/domain/src/Auth.ts`). The middleware (`apps/server/src/Authentication.ts`)
-   decodes the header into `CurrentUser`, or fails the call with `Unauthorized`.
+   decodes the header into `CurrentUser`, or fails the call with `Unauthorized`. A call that
+   fails unexpectedly (a defect) answers `Something went wrong on the server.` and nothing
+   more; the details go to the Worker's logs.
 
 ## Claude connector
 
@@ -62,13 +68,14 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
 - **Who makes them.** Staff create a link from a sales order (one order) or from a customer
   (every open order of that customer), copy it and send it themselves; RL One sends no email.
   Staff see who created each link, when it expires, when it was last opened and how often,
-  and who revoked it. Making, listing and revoking links are staff RPCs (`StatusLinkRpcs`,
+  and who revoked it. Making, listing, replacing and revoking links are staff RPCs (`StatusLinkRpcs`,
   behind the middleware).
 - **The token.** 32 bytes from the Web Crypto random generator, written as 43 base64url
   characters: 256 bits, so guessing or enumerating links is pointless and needs no rate
   limit. The database keeps only its SHA-256 (`status_links.token_hash`) and its first six
   characters, to tell links apart. The full link is shown once, when it is made; a lost link
-  is revoked and replaced.
+  is replaced (`replaceStatusLink`): one transaction revokes the old link and makes a new one
+  with the same scope, last day and requests setting, whose token is shown once in turn.
 - **When it stops working.** When revoked (for good), or after its last day if it has one
   (on the business calendar). A link to an order cancelled later still opens and says the
   order was cancelled; a cancelled order can't get a new link.

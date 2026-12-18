@@ -210,6 +210,15 @@ const DETAIL_LISTS = `
   w.completion_reason AS "completionReason",
   ${NOTHING_BOOKED} AS "nothingBooked",
   coalesce((SELECT sum(pl.quantity) FROM ${HELD_BOARD} pl), 0)::float8 AS "heldBoardQty",
+  coalesce((
+    SELECT json_agg(json_build_object('despatchNo', jd.despatch_no,
+                                      'despatchDate', jd.despatch_date::text,
+                                      'quantity', jd.quantity)
+                    ORDER BY jd.despatch_date, jd.despatch_no)
+    FROM (SELECT dn.despatch_no, dn.despatch_date, sum(jdl.quantity)::float8 AS quantity
+          FROM despatch_lines jdl JOIN despatch_notes dn ON dn.despatch_no = jdl.despatch_no
+          WHERE jdl.sales_order_line_id = w.sales_order_line_id AND dn.status <> 'cancelled'
+          GROUP BY dn.despatch_no, dn.despatch_date) jd), '[]'::json) AS despatches,
   json_build_object(
     'material', round(coalesce((SELECT sum(i.quantity * i.unit_cost) FROM material_issues i
                                 WHERE i.wo_no = w.wo_no), 0), 2)::float8,
@@ -585,6 +594,7 @@ export class WorksOrderRepo extends Context.Service<
         }
         if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
         if (input.dueTo !== undefined) where.push(sql`w.due_on <= ${input.dueTo}::date`);
+        if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
         if (input.jobSheetPrinted === true) where.push(sql`w.job_sheet_printed_at IS NOT NULL`);
         if (input.jobSheetPrinted === false) where.push(sql`w.job_sheet_printed_at IS NULL`);
         if (input.toBookToStock === true) where.push(sql.literal(TO_BOOK_TO_STOCK));

@@ -4,12 +4,12 @@ import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "lucide-react";
 import { QuoteDocument } from "@/components/quotes/quote-document";
+import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
 import {
   BackToQuotes,
   Blocked,
   DocumentSkeleton,
   LoadQuotes,
-  MAX_PRINT_QUOTES,
   MarkSentButton,
   PrintButton,
   PrintShell,

@@ -35,6 +35,9 @@ Columns: Number, Type (Invoice, Manual invoice, Credit note), Customer, Email, D
 References (order and BOL), Items, Goods excl. charges, Charges, Goods, Total and Status
 (**To issue**, **Issued**, **Posted**, **Void**).
 
+An order's **All invoices** link opens the register for that order only, headed **Order 123**;
+**Show all invoices** goes back to the whole register.
+
 Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open full page**).
 
 ## Buttons

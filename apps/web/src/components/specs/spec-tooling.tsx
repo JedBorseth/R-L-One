@@ -5,8 +5,9 @@ import * as Schema from "effect/Schema";
 import { MapPinIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Code, Panel } from "@/components/app/page";
+import { Panel } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
+import { ToolingLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,7 +69,11 @@ function ToolRow({
       <div className="min-w-0 space-y-0.5 text-sm">
         <div className="text-muted-foreground text-xs font-medium">{label}</div>
         <div>
-          {ref ? <Code>{ref}</Code> : <span className="text-muted-foreground">No ref</span>}
+          {ref ? (
+            <ToolingLink kind={kind} toolRef={ref} />
+          ) : (
+            <span className="text-muted-foreground">No ref</span>
+          )}
         </div>
         {ref && (
           <div className="flex items-center gap-1.5">

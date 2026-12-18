@@ -1,13 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ComponentType, lazy, Suspense, useMemo } from "react";
+import { type ComponentType, useMemo } from "react";
+import { preloadable } from "@/lib/preloadable";
 import { stockPartsAtom } from "@/rpc/stock";
 import type { CreateDialogId } from "./create-commands";
 
 /**
  * The create forms the ⌘K menu opens over whatever screen is showing: the same dialogs the
- * screens' own "New …" buttons open. Each is its own chunk, fetched when it is first asked for.
+ * screens' own "New …" buttons open. Each is its own chunk, fetched when it is first asked for
+ * (`preloadable`: no Suspense, so the form appears as soon as its chunk is in).
  */
 
 interface DialogProps {
@@ -17,80 +19,59 @@ interface DialogProps {
   readonly customerCode?: string | undefined;
 }
 
-const NewSpecDialog = lazy(() =>
-  import("@/components/specs/new-spec-dialog").then((m) => ({ default: m.NewSpecDialog })),
+const NewSpecDialog = preloadable(() =>
+  import("@/components/specs/new-spec-dialog").then((m) => m.NewSpecDialog),
 );
-const NewSampleDialog = lazy(() =>
-  import("@/components/specs/sample-dialogs").then((m) => ({ default: m.NewSampleDialog })),
+const NewSampleDialog = preloadable(() =>
+  import("@/components/specs/sample-dialogs").then((m) => m.NewSampleDialog),
 );
-const NewCustomerDialog = lazy(() =>
-  import("@/components/customers/new-customer-dialog").then((m) => ({
-    default: m.NewCustomerDialog,
-  })),
+const NewCustomerDialog = preloadable(() =>
+  import("@/components/customers/new-customer-dialog").then((m) => m.NewCustomerDialog),
 );
-const NewCrmTaskDialog = lazy(() =>
-  import("@/components/crm/crm-task-dialogs").then((m) => ({ default: m.NewCrmTaskDialog })),
+const NewCrmTaskDialog = preloadable(() =>
+  import("@/components/crm/crm-task-dialogs").then((m) => m.NewCrmTaskDialog),
 );
-const NewPurchaseOrderDialog = lazy(() =>
-  import("@/components/purchasing/new-po-dialog").then((m) => ({
-    default: m.NewPurchaseOrderDialog,
-  })),
+const NewPurchaseOrderDialog = preloadable(() =>
+  import("@/components/purchasing/new-po-dialog").then((m) => m.NewPurchaseOrderDialog),
 );
-const NewRollPoDialog = lazy(() =>
-  import("@/components/purchasing/new-roll-po-dialog").then((m) => ({
-    default: m.NewRollPoDialog,
-  })),
+const NewRollPoDialog = preloadable(() =>
+  import("@/components/purchasing/new-roll-po-dialog").then((m) => m.NewRollPoDialog),
 );
-const NewSupplierDialog = lazy(() =>
-  import("@/components/suppliers/supplier-form").then((m) => ({ default: m.NewSupplierDialog })),
+const NewSupplierDialog = preloadable(() =>
+  import("@/components/suppliers/supplier-form").then((m) => m.NewSupplierDialog),
 );
-const NewStockJobDialog = lazy(() =>
-  import("@/components/production/new-stock-job-dialog").then((m) => ({
-    default: m.NewStockJobDialog,
-  })),
+const NewStockJobDialog = preloadable(() =>
+  import("@/components/production/new-stock-job-dialog").then((m) => m.NewStockJobDialog),
 );
-const ManualInvoiceDialog = lazy(() =>
-  import("@/components/invoices/manual-invoice-dialog").then((m) => ({
-    default: m.ManualInvoiceDialog,
-  })),
+const ManualInvoiceDialog = preloadable(() =>
+  import("@/components/invoices/manual-invoice-dialog").then((m) => m.ManualInvoiceDialog),
 );
-const PartFormDialog = lazy(() =>
-  import("@/components/stock/part-form-dialog").then((m) => ({ default: m.PartFormDialog })),
+const PartFormDialog = preloadable(() =>
+  import("@/components/stock/part-form-dialog").then((m) => m.PartFormDialog),
 );
-const AdjustStockDialog = lazy(async () => {
+const AdjustStockDialog = preloadable(async () => {
   const [{ AdjustStockDialog: Dialog }, { buildPartRows }] = await Promise.all([
     import("@/components/stock/adjust-stock-dialog"),
     import("@/components/stock/model"),
   ]);
-  return {
-    default: function AdjustAnyStockDialog({ open, onOpenChange }: DialogProps) {
-      const result = useAtomValue(stockPartsAtom);
-      const parts = AsyncResult.isSuccess(result) ? result.value : undefined;
-      const rows = useMemo(
-        () => (parts ? buildPartRows(parts, undefined, undefined) : []),
-        [parts],
-      );
-      return <Dialog open={open} onOpenChange={onOpenChange} rows={rows} part={null} />;
-    },
+  return function AdjustAnyStockDialog({ open, onOpenChange }: DialogProps) {
+    const result = useAtomValue(stockPartsAtom);
+    const parts = AsyncResult.isSuccess(result) ? result.value : undefined;
+    const rows = useMemo(() => (parts ? buildPartRows(parts, undefined, undefined) : []), [parts]);
+    return <Dialog open={open} onOpenChange={onOpenChange} rows={rows} part={null} />;
   };
 });
-const NewStocktakeDialog = lazy(() =>
-  import("@/components/stock/new-stocktake-dialog").then((m) => ({
-    default: m.NewStocktakeDialog,
-  })),
+const NewStocktakeDialog = preloadable(() =>
+  import("@/components/stock/new-stocktake-dialog").then((m) => m.NewStocktakeDialog),
 );
-const NewCustomerIncreaseDialog = lazy(() =>
-  import("@/components/quotes/increases/increase-dialogs").then((m) => ({
-    default: m.NewCustomerIncreaseDialog,
-  })),
+const NewCustomerIncreaseDialog = preloadable(() =>
+  import("@/components/quotes/increases/increase-dialogs").then((m) => m.NewCustomerIncreaseDialog),
 );
-const SupplierIncreaseDialog = lazy(() =>
-  import("@/components/quotes/increases/increase-dialogs").then((m) => ({
-    default: m.SupplierIncreaseDialog,
-  })),
+const SupplierIncreaseDialog = preloadable(() =>
+  import("@/components/quotes/increases/increase-dialogs").then((m) => m.SupplierIncreaseDialog),
 );
-const ToolingDialog = lazy(() =>
-  import("@/components/tooling/tooling-dialogs").then((m) => ({ default: m.ToolingDialog })),
+const ToolingDialog = preloadable(() =>
+  import("@/components/tooling/tooling-dialogs").then((m) => m.ToolingDialog),
 );
 
 /**
@@ -187,9 +168,5 @@ const dialogs: { readonly [Id in CreateDialogId]: ComponentType<DialogProps> } =
 
 export function CreateDialog({ id, ...props }: DialogProps & { readonly id: CreateDialogId }) {
   const Dialog = dialogs[id];
-  return (
-    <Suspense fallback={null}>
-      <Dialog {...props} />
-    </Suspense>
-  );
+  return <Dialog {...props} />;
 }

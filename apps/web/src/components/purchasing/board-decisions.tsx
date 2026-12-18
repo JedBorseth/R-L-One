@@ -940,6 +940,11 @@ export function JobBoardDecisions({ woNo }: { readonly woNo: number }) {
       title="Board decision"
       description="Where this job's board comes from: stock sheets on hand, or board ordered for it"
       contentClassName="grid gap-5"
+      action={
+        <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+          <Link to="/board-decisions">All board decisions</Link>
+        </Button>
+      }
     >
       {decisions.map((d, i) => (
         <div key={d.id} className={cn(i > 0 && "border-t pt-4")}>

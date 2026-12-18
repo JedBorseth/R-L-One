@@ -35,7 +35,8 @@ import { describeExit } from "@/lib/errors";
 import { boolean, literal, searchParams } from "@/lib/search-params";
 import { keys, RlOneClient } from "@/rpc-client";
 
-type Kind = typeof ReferenceCodeKind.Type;
+// From the plain list, not the schema: a type naming the schema keeps it in the entry chunk.
+type Kind = (typeof referenceCodeKinds)[number];
 
 const kindLabels: Record<Kind, string> = {
   rep: "Reps",

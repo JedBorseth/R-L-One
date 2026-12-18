@@ -10,6 +10,14 @@ export const Route = createRootRoute({
   loader: () => getAppName(),
   // The same for the whole visit, so going from page to page never asks again.
   staleTime: Number.POSITIVE_INFINITY,
+  // Every page: no other site may show RL One in a frame (RL One's own file previews may),
+  // and the browser never guesses a type the server didn't send.
+  headers: () => ({
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "X-Frame-Options": "SAMEORIGIN",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+  }),
   head: ({ loaderData: appName = "RL One" }) => ({
     meta: [
       { charSet: "utf-8" },

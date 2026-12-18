@@ -1618,6 +1618,8 @@ off (`portalinuse=N`).
 an order-status link from a sales order, or one per customer for all their open orders, and
 email it themselves. The link opens a read-only page under `/s/<token>` with each line's
 progress, shipments, call-offs and ETA, and no prices; staff can revoke it or give it a last day.
+The full link is shown only when it is made, because only a hash of its token is kept; a lost
+link is replaced (the old one revoked and a new one shown, in one step), never shown again.
 [auth.md](auth.md), "Customer pages", has the token and ETA rules.
 
 Why: the owner wants only RL Packaging staff to sign in, and customers to see order status and
@@ -2185,6 +2187,26 @@ Why: the owner decided (2026-12-15) that box styles follow FEFCO with RL One's a
 with the glue tab on the smaller width panel ("Slotted blanks" above); one geometry for quotes
 and specs keeps a spec's blank equal to the quote's. Migration
 `20261230040000_styles_flutes_spec_costing.sql`; `seedSpecCosting`, `SpecCostingRepo.fillNew`.
+
+## Edit item recalculates the blank unless it is typed over
+
+**The old system** works a specification's blank out again when staff press `Dimensions`, and
+its costing screen has `UpdateComponents` ("Update Blank Sizes - Are You Sure?") to override the
+blank sizes and `UpdateScores` / `ResetScores` for the scores
+([01-sales-estimating.md](functional/01-sales-estimating.md) 2.7, 3). Scores are typed as text.
+
+**RL One** works the blank, scores and ordered sheet out again on Edit item whenever the style,
+a size, the glue flap, the number out or the trim changes, on the quote engine (`specBlankOf`,
+so an item and a quote for the same box agree). A value staff type over is kept and flagged
+manual (`spec_versions.blank_manual`, `scores_manual`, `sheet_manual`), with Recalculate. A
+flag is NULL on versions saved before RL One kept it: Edit item shows such a value as manual
+where it differs from the calculation, and saves the flag. An item with no ordered sheet keeps
+none (the job sheet already works it out from the blank). Scores are a row each.
+
+Why: staff asked (Trello, Edit item) for the blank never to be left out of step with the box by
+accident, without losing a blank they set on purpose. Existing items keep their stored blanks:
+this release changes none of them by itself. Migration
+`20270122000000_spec_calc_overrides.sql`.
 
 ## Specs are costed on the quote engine
 

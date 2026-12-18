@@ -14,7 +14,14 @@ import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
 import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
-import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
+import {
+  CustomerLink,
+  InvoiceLink,
+  ItemLink,
+  JobLink,
+  OrderLink,
+  TripLink,
+} from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -37,7 +44,15 @@ const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
     header: "Order / line",
     cell: (l) => <OrderLink orderNo={l.orderNo}>{orderNumber(l)}</OrderLink>,
   },
-  { header: "Item", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  { header: "Job", cell: (l) => (l.woNo === null ? "—" : <JobLink woNo={l.woNo} />) },
+  {
+    header: "Item",
+    cell: (l) => (
+      <ItemLink specNo={l.specNo} versionNo={l.versionNo} partId={l.partId}>
+        {l.partNo}
+      </ItemLink>
+    ),
+  },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Due", cell: (l) => date(l.dueOn) },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
@@ -190,6 +205,14 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                             ],
                             ["Despatch date", date(d.despatchDate)],
                             ["Delivery", deliveryMethodText(d.deliveryMethod, d.haulier)],
+                            [
+                              "Trip",
+                              d.tripNo === null ? (
+                                "Not on a trip"
+                              ) : (
+                                <TripLink key="t" tripNo={d.tripNo} tripDate={d.tripDate} />
+                              ),
+                            ],
                             ["Delivery window", deliveryWindowLabel(d.deliveryWindow)],
                             ["Freight terms", FREIGHT_TERMS_LABELS[d.freightTerms]],
                             ["Call ahead", d.callAhead ? d.callAheadNote || "Yes" : "No"],

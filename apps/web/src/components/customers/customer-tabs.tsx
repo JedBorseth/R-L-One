@@ -10,7 +10,7 @@ import type {
   SalesOrderStatus,
   SalesOrderSummary,
 } from "@rl-one/domain";
-import { useNavigate } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 import type { RowData } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -46,6 +46,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { OrderLink } from "@/components/links";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useAccess } from "@/lib/access";
 import {
@@ -104,19 +105,24 @@ const RECORD_ROWS = 10;
 function RecordTable<T extends RowData>({
   table,
   noun,
-  onRowClick,
+  getRowLink,
+  linkColumn,
 }: {
   readonly table: DataTableInstance<T>;
   /** What the rows are, plural ("orders"). */
   readonly noun: string;
-  readonly onRowClick?: (row: T) => void;
+  /** The record a row opens, as a real link (Ctrl-click opens it in a new tab). */
+  readonly getRowLink?: (row: T) => LinkProps;
+  /** The column holding the record's number, which carries the link. */
+  readonly linkColumn?: string;
 }) {
   return (
     <div className="space-y-4">
       <DataTable<T>
         table={table}
         dense
-        {...(onRowClick ? { onRowClick: (row) => onRowClick(row.original) } : {})}
+        {...(getRowLink ? { getRowLink } : {})}
+        {...(linkColumn ? { linkColumn } : {})}
       />
       {table.getFilteredRowModel().rows.length > RECORD_ROWS && (
         <DataTableScrollRows table={table} noun={noun} step={RECORD_ROWS} />
@@ -221,7 +227,6 @@ export function OrdersTab({
 }
 
 function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSummary> }) {
-  const navigate = useNavigate();
   const showMoney = useAccess().can("prices.view");
   const byMonth = useMemo(() => orderValueByMonth(orders), [orders]);
   const total = byMonth.reduce((sum, m) => sum + m.value, 0);
@@ -270,9 +275,8 @@ function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSu
         <RecordTable
           table={table}
           noun="orders"
-          onRowClick={(o) =>
-            navigate({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })
-          }
+          linkColumn="orderNo"
+          getRowLink={(o) => ({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })}
         />
       </Panel>
     </div>
@@ -331,7 +335,7 @@ const invoiceColumns = invoiceColumnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
     cell: (info) => {
       const no = info.getValue();
-      return no ? <Code className="text-muted-foreground">{no}</Code> : <Dash />;
+      return no ? <OrderLink orderNo={no} /> : <Dash />;
     },
     sortFn: "basic",
   }),
@@ -393,7 +397,15 @@ function InvoicesContent({ invoices }: { readonly invoices: ReadonlyArray<Invoic
       title="Invoices and credit notes"
       description={`${invoices.length} on file · credit notes shown negative`}
     >
-      <RecordTable table={table} noun="invoices" />
+      <RecordTable
+        table={table}
+        noun="invoices"
+        linkColumn="invoiceNo"
+        getRowLink={(i) => ({
+          to: "/invoices/$invoiceNo",
+          params: { invoiceNo: String(i.invoiceNo) },
+        })}
+      />
     </Panel>
   );
 }

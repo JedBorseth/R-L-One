@@ -17,6 +17,7 @@ import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksA
 import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
 import { isQuickBooksRoute, quickBooksRoutes } from "./quickbooks/routes.ts";
 import { FxRateRepo } from "./quoting/FxRateRepo.ts";
+import { serializationFor } from "./RpcWire.ts";
 import { Analytics, analyticsFromConfig } from "./shared/Analytics.ts";
 import { Background } from "./shared/afterCommit.ts";
 
@@ -79,7 +80,6 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     const services = yield* Layer.buildWithScope(
       Layer.mergeAll(
         RpcHandlers,
-        RpcSerialization.layerJson,
         FxRateRepo.layerLive,
         QuickBooksRepo.layerLive,
         TaskNotices.layer,
@@ -130,26 +130,32 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     );
 
     // The RPC server itself stays per request: it forks into the request's
-    // Scope and must not outlive it. File storage is made per request too, as
-    // the bucket binding is read from the running request's environment, and
-    // given both to the server and to the request it handles: handlers run in
-    // a context built from both.
+    // Scope and must not outlive it, and is only built for an RPC request. File
+    // storage is made per request too, as the bucket binding is read from the
+    // running request's environment, and given both to the server and to the
+    // request it handles: handlers run in a context built from both.
     return Effect.gen(function* () {
       const files = FileStorage.r2((yield* bucket.raw) as unknown as R2Bucket);
       // Work a save leaves for afterwards (pushes to people's browsers) runs once the answer
       // has gone out, so nobody waits for it. The request gives `waitUntil` its context.
       const background = (job: Effect.Effect<void>) =>
         Cloudflare.waitUntil(job) as Effect.Effect<void>;
-      const rpc = yield* RpcServer.toHttpEffect(RlOneRpcs).pipe(
-        Effect.provideService(FileStorage, files),
-        Effect.provideService(Background, background),
-        analytics ? Effect.provideService(Analytics, analytics) : (effect) => effect,
-      );
       return Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const url = new URL(request.url, "http://backend");
         if (isAttachmentRoute(url)) return yield* attachmentRoutes(request, url);
         if (isQuickBooksRoute(url)) return yield* quickBooksRoutes(request, url);
+        // A call that fails unexpectedly answers only for itself: by default one defect
+        // would end every other call in the same request, and the browser's in-flight calls.
+        const rpc = yield* RpcServer.toHttpEffect(RlOneRpcs, { disableFatalDefects: true }).pipe(
+          Effect.provideService(
+            RpcSerialization.RpcSerialization,
+            serializationFor(request.headers["content-type"]),
+          ),
+          Effect.provideService(FileStorage, files),
+          Effect.provideService(Background, background),
+          analytics ? Effect.provideService(Analytics, analytics) : (effect) => effect,
+        );
         return yield* rpc;
       }).pipe(
         Effect.provideService(FileStorage, files),

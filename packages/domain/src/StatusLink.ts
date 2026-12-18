@@ -17,11 +17,11 @@ import { SalesOrderStatus } from "./SalesOrder.ts";
 /**
  * Order-status links (docs/auth.md, "Customer pages"): a read-only page under `/s/<token>`
  * that shows a customer how their order is getting on, without signing in. Staff create,
- * copy and revoke links (`StatusLinkRpcs`, staff only); the page reads through
+ * copy, replace and revoke links (`StatusLinkRpcs`, staff only); the page reads through
  * `OrderStatusRpcs`, the one group without the `Authentication` middleware.
  *
  * The token is 32 random bytes (256 bits) in base64url: guessing one is pointless. Only its
- * SHA-256 is stored, so the full link is shown once, when it is created. Unknown, malformed,
+ * SHA-256 is stored, so the full link is shown once, when it is created (or replaced). Unknown, malformed,
  * revoked and expired tokens all fail the same way (`StatusLinkInvalid`), so the page never
  * says which.
  */
@@ -99,6 +99,16 @@ export class StatusLinkRpcs extends RpcGroup.make(
     payload: { id: RowId },
     success: StatusLink,
     error: NotFound,
+  }),
+  /**
+   * For a lost link: in one step, revokes an active link (now, by the caller) and creates a
+   * new one with the same scope, last day and requests setting; returns the new token once.
+   * Fails with `InvalidState` when the link is no longer active, or its order is cancelled.
+   */
+  Rpc.make("replaceStatusLink", {
+    payload: { id: RowId },
+    success: StatusLinkCreated,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}
 

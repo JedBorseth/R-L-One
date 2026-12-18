@@ -1,7 +1,7 @@
 import * as NodePath from "node:path";
 import { PgClient } from "@effect/sql-pg";
 import { RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
-import { RpcHandlers } from "@rl-one/server";
+import { guardedSerialization, RpcHandlers } from "@rl-one/server";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -38,14 +38,20 @@ beforeAll(async () => {
   inProcess = await Effect.runPromise(
     Effect.gen(function* () {
       const services = yield* Layer.buildWithScope(
-        Layer.mergeAll(RpcHandlers, RpcSerialization.layerJson).pipe(
+        Layer.mergeAll(
+          RpcHandlers,
+          // As on the backend worker (`RpcWire.ts`).
+          Layer.succeed(RpcSerialization.RpcSerialization)(
+            guardedSerialization(RpcSerialization.json),
+          ),
+        ).pipe(
           Layer.provide(
             PgClient.layerConfig({ url: Config.succeed(Redacted.make(connectionString)) }),
           ),
         ),
         scope,
       );
-      const http = yield* RpcServer.toHttpEffect(RlOneRpcs).pipe(
+      const http = yield* RpcServer.toHttpEffect(RlOneRpcs, { disableFatalDefects: true }).pipe(
         Effect.provideContext(services),
         Scope.provide(scope),
       );

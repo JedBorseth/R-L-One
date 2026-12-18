@@ -1,4 +1,5 @@
-import { type ComponentProps, type ComponentType, lazy, Suspense } from "react";
+import type { ComponentProps, ComponentType } from "react";
+import { preloadable } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import type * as Library from "./chart-library";
 import type * as Donut from "./donut-chart";
@@ -39,23 +40,15 @@ function lazyChart<P extends { readonly className?: string }>(
   load: () => Promise<ComponentType<P>>,
   heightOf: (props: P) => number,
 ) {
-  const Loaded = lazy(() => load().then((Chart) => ({ default: Chart })));
-  return function LazyChart(props: P) {
-    return (
-      <Suspense
-        fallback={
-          <div
-            aria-hidden="true"
-            className={cn("rl-chart", props.className)}
-            style={{ width: "100%", height: heightOf(props) }}
-          />
-        }
-      >
-        {/* biome-ignore lint/suspicious/noExplicitAny: React.lazy loses the generic props. */}
-        <Loaded {...(props as any)} />
-      </Suspense>
-    );
-  };
+  // Not React.lazy: that suspends each chart type the first time it renders, and React then
+  // holds the chart back 300 ms after its placeholder showed, even with the library loaded.
+  return preloadable(load, (props: P) => (
+    <div
+      aria-hidden="true"
+      className={cn("rl-chart", props.className)}
+      style={{ width: "100%", height: heightOf(props) }}
+    />
+  ));
 }
 
 type Props<K extends keyof typeof Library> = ComponentProps<(typeof Library)[K]>;

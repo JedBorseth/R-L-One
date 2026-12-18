@@ -16,7 +16,7 @@ order is: what was ordered, what has shipped, and when the rest should ship. No 
 - Every open order of a customer: Sales → Customers → the account → **Customer status link**
   panel.
 
-Seeing links needs `orders.view`; creating and revoking them needs `orders.edit` (Sales / CSR,
+Seeing links needs `orders.view`; creating, replacing and revoking them needs `orders.edit` (Sales / CSR,
 Manager, Admin).
 
 ## Create and send a link
@@ -27,19 +27,34 @@ Manager, Admin).
    repeat an item they have ordered before, from the page
    ([Customer requests](customer-requests.md)).
 4. Press **Create link**.
-5. **Copy the link now**: press **Copy** and paste it into your own email to the customer. It is
-   shown only this once.
+5. **Copy the link now**: press **Copy link** and paste it into your own email to the customer.
+   This is the only time the full link is shown; if it is lost later, replace it (below).
 6. Press **Done**.
 
 ## What the panel shows
 
 Each link with its state (Active, Revoked, Expired), **Takes requests** if it does, who created
-it and when, when it expires, and how often and when it was last opened.
+it and when, when it expires, and how often and when it was last opened. A link shows only its
+first characters (`/s/HxVkP1…`), to tell links apart: the full link can't be shown again.
+
+## Replace a lost link
+
+If you didn't copy the link, or need to send it to the customer again:
+
+1. Press **Replace link** beside the active link.
+2. Read the warning: the old link stops working straight away, for anyone who has it.
+3. Press **Replace link**. RL One revokes the old link and makes a new one with the same last
+   day (and still taking requests, if it did) in one step.
+4. **Copy the link now**: press **Copy link** and send the new link to the customer, then
+   **Done**.
+
+The old link shows as Revoked, by you; the new one is listed above it as Active.
 
 ## Revoke a link
 
 Press **Revoke** beside an active link, then **Revoke link**. Anyone who opens it sees "This link
-is no longer valid". This can't be undone: create a new link if the customer still needs one.
+is no longer valid". This can't be undone: if the customer still needs a link, use **Replace
+link** instead.
 
 ## What the customer sees (`/s/…`)
 
@@ -55,9 +70,10 @@ their requests with our answer.
 - Never shown: prices, costs, notes, account details, staff names or other customers' orders.
 - The ETA is the line's due date (or next call-off's), later if the production plan says the job
   will finish after it.
-- A lost link can't be shown again: RL One keeps only a scrambled copy. Revoke it and create
-  another.
-- A cancelled order can't get a new link; an existing one says the order was cancelled.
+- A lost link can't be shown again: RL One keeps only a scrambled copy, so nobody who reads
+  the database can open a customer's page. Use **Replace link** to get a working one.
+- A cancelled order can't get a new link, or have its link replaced; an existing one says the
+  order was cancelled. An expired or revoked link can't be replaced: create a new one.
 - RL One sends no email: you send the link yourself.
 
 ## Coming from the old system

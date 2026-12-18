@@ -201,3 +201,19 @@ export const jobsWithoutBoardAtom = RlOneClient.query(
   {},
   { reactivityKeys: [purchasingKey] },
 );
+
+/** Purchase order lines bought for a sales order: board and bought-in items for its lines. */
+export const orderPurchaseLinesAtom = (salesOrderNo: number) =>
+  RlOneClient.query(
+    "listPurchaseOrderLines",
+    { salesOrderNo, sortBy: "ordered", limit: 100 },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+/** One purchase order's lines with the sales order, customer and item each is bought for. */
+export const purchaseOrderBookLinesAtom = (poNo: number) =>
+  RlOneClient.query(
+    "listPurchaseOrderLines",
+    { poNo, limit: 500 },
+    { reactivityKeys: [purchasingKey] },
+  );

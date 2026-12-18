@@ -85,6 +85,8 @@ export interface ListPurchaseOrderLinesInput extends Page {
   readonly category?: PurchaseOrderCategory;
   readonly partId?: number;
   readonly worksOrderNo?: number;
+  /** Lines bought for this sales order (its line, its job's line, or the PO's order). */
+  readonly salesOrderNo?: number;
   readonly status?: PurchaseOrderLineStatus;
   readonly outstandingOnly?: boolean;
   readonly dueFrom?: IsoDate;
@@ -802,6 +804,7 @@ export class PurchasingRepo extends Context.Service<
           ...(input.worksOrderNo !== undefined
             ? [sql`l.works_order_no = ${input.worksOrderNo}`]
             : []),
+          ...(input.salesOrderNo !== undefined ? [sql`lso.order_no = ${input.salesOrderNo}`] : []),
           ...(input.status ? [sql`l.status = ${input.status}`] : []),
           ...(input.outstandingOnly ? [sql`l.status IN ('open', 'part_received')`] : []),
           ...(input.dueFrom ? [sql`l.due_on >= ${input.dueFrom}::date`] : []),

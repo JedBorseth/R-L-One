@@ -143,6 +143,15 @@ const SpecDesignFields = {
   /** Cross (second-way, slotter) scores along the blank length, as `millScores16ths`. */
   crossScores16ths: Scores,
   /**
+   * Staff typed over the blank, the scores or the ordered sheet (with its number out and
+   * trim) that Edit item works out from the style and sizes (`specBlankOf`), so a change to
+   * the box does not recalculate it. Null: saved before RL One kept this; the value counts
+   * as manual where it differs from the calculation.
+   */
+  blankManual: Schema.NullOr(Schema.Boolean),
+  scoresManual: Schema.NullOr(Schema.Boolean),
+  sheetManual: Schema.NullOr(Schema.Boolean),
+  /**
    * The second component's blank and number out, for a style of two or more components
    * (OrderlineBOX `dimwidth2`, `dimlength2`, `nodecal2`): 0 and 1 when none is recorded. The
    * fields above are component 1's.
