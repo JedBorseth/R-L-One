@@ -496,6 +496,13 @@ export function buildLanes(input: BuildLanesInput): Lanes {
   const byCode = new Map(machines.map((m) => [m.code, m]));
   const items = collectItems(input);
   const { capacity, catchUp } = capacityOf(schedule);
+  // Each resource's days, found once rather than by searching every machine's for each lane.
+  const daysByResource = new Map<string, Array<MachineSchedule["days"][number]>>();
+  for (const load of schedule.days) {
+    const list = daysByResource.get(load.machineCode);
+    if (list === undefined) daysByResource.set(load.machineCode, [load]);
+    else list.push(load);
+  }
 
   const byDay = new Map<string, Map<string, Array<PlanItem>>>();
   const unplanned: Array<PlanItem> = [];
@@ -530,10 +537,13 @@ export function buildLanes(input: BuildLanesInput): Lanes {
         catchUp: catchUp.has(`${code}|${day}`),
       });
     }
-    for (const [key, hours] of capacity) {
-      const [resource, day] = key.split("|");
-      if (resource !== code || day === undefined || loads.has(day)) continue;
-      loads.set(day, { plannedHours: 0, capacityHours: hours, catchUp: catchUp.has(key) });
+    for (const load of daysByResource.get(code) ?? []) {
+      if (loads.has(load.day)) continue;
+      loads.set(load.day, {
+        plannedHours: 0,
+        capacityHours: load.capacityHours,
+        catchUp: load.catchUp,
+      });
     }
     return {
       code,

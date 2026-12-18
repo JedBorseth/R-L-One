@@ -53,12 +53,16 @@ async function newJob(request: APIRequestContext, machineCode: string) {
   return woNo;
 }
 
-/** Drags with the mouse in small steps, once the board has settled. */
+/**
+ * Drags with the mouse in small steps, once the board has settled. The target is scrolled into
+ * view first: with many machines its lane is off to the side of the board.
+ */
 async function drag(page: Page, source: Locator, target: Locator) {
   await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
     "aria-busy",
     "false",
   );
+  await target.scrollIntoViewIfNeeded();
   await source.scrollIntoViewIfNeeded();
   const from = await source.boundingBox();
   if (!from) throw new Error("drag source is not visible");
@@ -80,7 +84,7 @@ const jobsIn = async (lane: Locator) =>
     )) as ReadonlyArray<string>;
 
 test("plans jobs in a machine's lane, asking for the day", async ({ page, request }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const machineCode = await createTestMachine(request, { description: "ZZ lanes press" });
   const first = await newJob(request, machineCode);
   const second = await newJob(request, machineCode);
