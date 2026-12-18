@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { millBoard, newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
@@ -92,7 +92,9 @@ test("the planning board flags short board, shows ten days, prints the work-to l
 
   await page.goto(`/planning?layout=calendar&week=${monday}`);
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
-  const card = page.getByRole("button", { name: `Job ${job.woNo} on ${job.machineCode} ${later}` });
+  const card = page.getByRole("button", {
+    name: `Job ${job.woNo} on ${job.machineCode} ${shownDate(later)}`,
+  });
   await expect(card).toHaveCount(0);
 
   await page.getByRole("checkbox", { name: "Ten days" }).check();

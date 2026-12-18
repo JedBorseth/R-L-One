@@ -9,6 +9,10 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 
 Most screens are a list: sales orders, jobs, purchase orders, stock. They all work the same way.
 
+Dates show as month/day/year, two digits each: **12/11/26** is December 11, 2026. Times
+follow the date (12/11/26 2:05 p.m.). Only a few headings spell the day out, such as the
+dashboard greeting and the morning plan's title.
+
 ## Hide the figures above a list
 
 Most lists have figures, and some have charts, across the top. **Hide figures**, at the top right

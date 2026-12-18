@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Several RPCs and two despatches; a busy dev server can take a while.
@@ -84,7 +84,7 @@ async function despatch(
   await dialog.getByLabel("Ship date").fill(date);
   // A date other than today has to be confirmed: the invoice takes it too.
   if (date !== businessToday()) {
-    await dialog.getByRole("checkbox", { name: `Use ${date} anyway` }).check();
+    await dialog.getByRole("checkbox", { name: `Use ${shownDate(date)} anyway` }).check();
   }
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
@@ -137,19 +137,14 @@ test("one order's lines are made, shipped and invoiced separately, on different 
   const despatches = page.locator("section").filter({ hasText: "BOLs that shipped" });
   const shipped = despatches.getByRole("listitem");
   await expect(shipped).toHaveCount(2);
-  const dayLabel = (iso: string) =>
-    new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-CA", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-  await expect(shipped.filter({ hasText: dayLabel(dayTwo) })).toContainText("1,100 pcs on 2 lines");
-  await expect(shipped.filter({ hasText: dayLabel(dayOne) })).toContainText("400 pcs on 1 line");
+  await expect(shipped.filter({ hasText: shownDate(dayTwo) })).toContainText(
+    "1,100 pcs on 2 lines",
+  );
+  await expect(shipped.filter({ hasText: shownDate(dayOne) })).toContainText("400 pcs on 1 line");
   const invoices = page.locator("section").filter({ hasText: "Invoices and credit notes" });
   await expect(invoices.getByRole("listitem")).toHaveCount(2);
-  await expect(invoices.getByRole("listitem").filter({ hasText: dayLabel(dayOne) })).toBeVisible();
-  await expect(invoices.getByRole("listitem").filter({ hasText: dayLabel(dayTwo) })).toBeVisible();
+  await expect(invoices.getByRole("listitem").filter({ hasText: shownDate(dayOne) })).toBeVisible();
+  await expect(invoices.getByRole("listitem").filter({ hasText: shownDate(dayTwo) })).toBeVisible();
 });
 
 test("amends a line's quantity and date, moving its job and re-pricing it", async ({

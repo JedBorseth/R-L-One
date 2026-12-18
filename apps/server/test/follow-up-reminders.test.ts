@@ -70,7 +70,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
           recordKind: "customer",
           recordLabel: `Customer ${code} · ZZ Follow Co`,
           path: `/crm?assignedTo=${encodeURIComponent(austin.email)}`,
-          excerpt: "Test crm_task_type, due Mon, Mar 1: Ask about the spring range",
+          excerpt: "Test crm_task_type, due Mon 03/01/27: Ask about the spring range",
           readAt: null,
         },
       ]);
@@ -112,7 +112,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
       });
       expect(yield* mine(angela)).toEqual([]);
       expect(yield* mine(austin)).toMatchObject([
-        { kind: "assigned", excerpt: "Test crm_task_type, due Thu, Apr 1" },
+        { kind: "assigned", excerpt: "Test crm_task_type, due Thu 04/01/27" },
       ]);
       expect(done.followUp?.assignedTo).toBe(austin.email);
     }),
@@ -166,7 +166,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
       const sent = yield* reminders();
       expect(sent.map((n) => n.excerpt).sort()).toEqual([
         "Test crm_task_type, due today: Call the buyer",
-        expect.stringMatching(/^Test crm_task_type, was due \w{3}, \w{3} \d+$/),
+        expect.stringMatching(/^Test crm_task_type, was due \w{3} \d{2}\/\d{2}\/\d{2}$/),
       ]);
       expect(sent[0]).toMatchObject({
         actorName: null,

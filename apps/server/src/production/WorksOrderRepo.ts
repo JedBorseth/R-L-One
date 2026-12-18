@@ -9,6 +9,7 @@ import {
   type CompleteWorksOrderInput,
   type CreateStockWorksOrderInput,
   type CurrentUser,
+  dateText,
   type Forbidden,
   InvalidState,
   type IsoDate,
@@ -1118,7 +1119,7 @@ export class WorksOrderRepo extends Context.Service<
           const plan = reorderedPlan(before, after, view, today);
           if (plan._tag === "LockedDay") {
             return yield* refuse(
-              `${name(plan.locked)} is locked on ${plan.locked.plannedOn} and ${name(plan.step)} can't be done before then; unlock its day first`,
+              `${name(plan.locked)} is locked on ${plan.locked.plannedOn === null ? "?" : dateText(plan.locked.plannedOn)} and ${name(plan.step)} can't be done before then; unlock its day first`,
             );
           }
           const seqs = reorderedSeqs(after);

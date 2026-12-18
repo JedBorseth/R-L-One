@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -70,7 +70,7 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await expect(submit).toBeDisabled();
   // The dialog says why, beside the button.
   await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText("Use this date anyway");
-  await dialog.getByRole("checkbox", { name: `Use ${yesterday} anyway` }).check();
+  await dialog.getByRole("checkbox", { name: `Use ${shownDate(yesterday)} anyway` }).check();
   await expect(submit).toBeEnabled();
   await submit.click();
   await expect(dialog).toBeHidden();

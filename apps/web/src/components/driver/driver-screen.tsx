@@ -50,7 +50,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { formatNumber, formatPlace, todayIso } from "@/lib/format";
+import { dateTime, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { driversAtom, transportSettingsAtom } from "@/rpc/transport";
@@ -879,7 +879,7 @@ function DeliveryForm({
           stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
           `Received by: ${name}`,
           `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${note.trim() ? ` · ${note.trim()}` : ""}`,
-          `Signed: ${capturedAt.toLocaleString("en-CA")}`,
+          `Signed: ${dateTime(capturedAt)}`,
           `Location: ${location ? `${location.lat}, ${location.lng}` : "not available"}`,
           `${tripLabel(trip.tripNo)} · ${trip.truckName}${driverName ? ` · ${driverName}` : ""}`,
         ].filter((line) => line.trim() !== ""),

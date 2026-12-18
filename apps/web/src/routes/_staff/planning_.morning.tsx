@@ -51,7 +51,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays, dateTime, formatInteger, todayIso } from "@/lib/format";
+import { addDays, dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
@@ -521,7 +521,8 @@ function SaveStatus({ state, kept }: { readonly state: SaveState; readonly kept:
       </span>
     );
   }
-  if (kept.previous !== null) return <span>Started from the sheet for {kept.previous.day}</span>;
+  if (kept.previous !== null)
+    return <span>Started from the sheet for {formatDate(kept.previous.day)}</span>;
   return null;
 }
 

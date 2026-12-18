@@ -43,7 +43,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatPlace, qty } from "@/lib/format";
+import { formatDate, formatPlace, qty } from "@/lib/format";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom } from "@/rpc/suppliers";
@@ -370,7 +370,7 @@ function LinePicker({
                   <span className="text-muted-foreground block text-xs">
                     {qty(l.toCollectQty)} {l.unitCode} to collect
                     {l.pallets !== null && ` · ${l.pallets} pallet${l.pallets === 1 ? "" : "s"}`}
-                    {l.dueOn && ` · due ${l.dueOn}`}
+                    {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
                     {onOther(l) && ` · on ${tripLabel(l.collectionTripNo!)}: moves here`}
                   </span>
                 </span>

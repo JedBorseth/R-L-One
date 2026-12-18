@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addDays, formatDate, formatDayMonth } from "@/lib/format";
+import { addDays, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { hours, weekdayOf } from "./board";
 import type { LaneDay, PlanItem } from "./model";
@@ -99,7 +99,7 @@ function DayForm({
     if (load?.capacityHours === 0) {
       notes.push({
         tone: "warn",
-        text: `${lane} is closed on ${formatDayMonth(day)}: the job goes on its next working day.`,
+        text: `${lane} is closed on ${formatDate(day)}: the job goes on its next working day.`,
       });
     }
     if (day < today) notes.push({ tone: "warn", text: "That day has passed." });
@@ -170,7 +170,7 @@ function DayForm({
                   )}
                 >
                   <span className="font-medium">
-                    {weekdayOf(d)} {formatDayMonth(d)}
+                    {weekdayOf(d)} {formatDate(d)}
                   </span>
                   <span
                     className={cn(
@@ -206,7 +206,7 @@ function DayForm({
           Cancel
         </Button>
         <Button type="submit" disabled={!valid}>
-          {valid ? `Plan on ${weekdayOf(day)} ${formatDayMonth(day)}` : "Plan"}
+          {valid ? `Plan on ${weekdayOf(day)} ${formatDate(day)}` : "Plan"}
         </Button>
       </DialogFooter>
     </form>

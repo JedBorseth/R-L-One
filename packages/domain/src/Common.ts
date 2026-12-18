@@ -38,6 +38,14 @@ export const businessDate = (at: Date = new Date()): IsoDate => {
   return `${part("year")}-${part("month")}-${part("day")}` as IsoDate;
 };
 
+/**
+ * A calendar date as staff read it, MM/DD/YY: "2026-12-11" → "12/11/26". Every screen,
+ * document and message shows dates this way; a heading may spell one out instead
+ * ("Friday, December 18, 2026").
+ */
+export const dateText = (isoDate: string): string =>
+  `${isoDate.slice(5, 7)}/${isoDate.slice(8, 10)}/${isoDate.slice(2, 4)}`;
+
 /** Integer sixteenths of an inch. */
 export const Sixteenths = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 

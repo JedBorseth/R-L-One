@@ -29,7 +29,7 @@ export const reportInput = (search: ProductionReportSearch) => ({
   ...(search.machine ? { machineCode: search.machine } : {}),
 });
 
-/** "Dec 1, 2026 to Dec 14, 2026", for the printed parameters. */
+/** "12/01/26 to 12/14/26", for the printed parameters. */
 export const rangeText = (search: ProductionReportSearch) => {
   const { from, to } = reportRange(search);
   return from === to ? date(from) : `${date(from)} to ${date(to)}`;

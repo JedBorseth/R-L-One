@@ -167,7 +167,7 @@ test("giving someone a follow-up tells them on the bell", async ({ request, brow
   const notice = theirs.getByRole("list", { name: "Notifications" }).getByRole("button").first();
   await expect(notice).toContainText(`gave you a follow-up on Customer ${code}`);
   await expect(notice).toContainText(
-    `ZZ Call ${taskType}, due Mon, Mar 1: Ask about the spring range`,
+    `ZZ Call ${taskType}, due Mon 03/01/27: Ask about the spring range`,
   );
 
   // It opens their follow-ups, with the task on the list.

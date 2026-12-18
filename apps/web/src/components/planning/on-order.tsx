@@ -16,7 +16,7 @@ import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { DueDate } from "@/components/purchasing/po-meta";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
-import { formatDayMonth, formatInteger, formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { stockOnOrderQuery } from "@/rpc/queues";
 
@@ -166,7 +166,7 @@ function NextStep({ line }: { readonly line: StockOnOrderLine }) {
         ) : (
           <>
             <span className="font-mono text-xs font-semibold">{job.nextMachineCode}</span>{" "}
-            {job.nextPlannedOn === null ? "not planned" : formatDayMonth(job.nextPlannedOn)}
+            {job.nextPlannedOn === null ? "not planned" : formatDate(job.nextPlannedOn)}
           </>
         )}
       </span>

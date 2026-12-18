@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDayMonth } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { globalSearchAtom } from "@/rpc/search";
@@ -219,7 +219,7 @@ function ToolingCard({ id, onBack }: { readonly id: number; readonly onBack: () 
               {tool.colours.length > 0 && <Fact label="Colours">{tool.colours.join(", ")}</Fact>}
               {tool.maker && <Fact label="Made by">{tool.maker}</Fact>}
               <Fact label="Last used">
-                {tool.lastUsedOn ? formatDayMonth(tool.lastUsedOn) : "Never"}
+                {tool.lastUsedOn ? formatDate(tool.lastUsedOn) : "Never"}
               </Fact>
             </dl>
           </div>

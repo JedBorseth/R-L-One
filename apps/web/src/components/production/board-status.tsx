@@ -5,7 +5,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { PurchaseOrderLink } from "@/components/links";
 import { useAccess } from "@/lib/access";
-import { formatDayMonth, todayIso } from "@/lib/format";
+import { formatDate, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { boardStatusesQuery, jobBoardStatusQuery } from "@/rpc/queues";
 
@@ -35,9 +35,9 @@ export const boardStatusText = (status: Pick<JobBoardStatus, "state" | "dueOn">)
     case "from_stock":
       return "Board from stock";
     case "ordered":
-      return status.dueOn ? `Board due ${formatDayMonth(status.dueOn)}` : "Board ordered";
+      return status.dueOn ? `Board due ${formatDate(status.dueOn)}` : "Board ordered";
     case "late":
-      return status.dueOn ? `Board late, due ${formatDayMonth(status.dueOn)}` : "Board late";
+      return status.dueOn ? `Board late, due ${formatDate(status.dueOn)}` : "Board late";
     case "received":
       return "Board in, not issued";
     case "issued":

@@ -10,6 +10,7 @@ import type {
   ScheduledOperation,
   UsualMachine,
 } from "@rl-one/domain";
+import { dateText } from "@rl-one/domain";
 import { stepLine } from "@/components/production/job-step-text";
 import { resourceOf } from "./model";
 
@@ -110,16 +111,10 @@ export const lineOrder = (
   return orderText(orders.get(code) ?? []);
 };
 
-const shortDate = new Intl.DateTimeFormat("en-CA", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
 /**
  * Keep on track as the plan has it: every job with work still to do that is behind (planned
  * before the day), planned after its due date, or due by the day, soonest due first, as
- * "MMP4C ZZ Customer PO: 18939 (due Dec 9)".
+ * "MMP4C ZZ Customer PO: 18939 (due 12/09/26)".
  */
 export const trackFromPlan = (
   day: string,
@@ -133,7 +128,7 @@ export const trackFromPlan = (
   }
   return [...jobs.values()]
     .sort((a, b) => a.jobDueOn.localeCompare(b.jobDueOn) || a.woNo - b.woNo)
-    .map((op) => `${jobText(op)} (due ${shortDate.format(new Date(`${op.jobDueOn}T00:00:00Z`))})`);
+    .map((op) => `${jobText(op)} (due ${dateText(op.jobDueOn)})`);
 };
 
 const operatorLabel = (op: ReferenceCode) => op.description.trim() || op.code;

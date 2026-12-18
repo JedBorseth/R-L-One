@@ -10,3 +10,7 @@ export const businessDaysFromToday = (days: number) => {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
+
+/** A date as RL One shows it, MM/DD/YY: "2026-12-11" → "12/11/26". */
+export const shownDate = (iso: string) =>
+  `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(2, 4)}`;

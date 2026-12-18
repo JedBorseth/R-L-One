@@ -33,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
 
@@ -697,7 +698,7 @@ function QuotedCombination({
 
 /** Until when the supplier's price for a typed board holds. */
 function GoodUntil({ date }: { readonly date: string }) {
-  return <p className="text-muted-foreground text-xs">Price good until {date}.</p>;
+  return <p className="text-muted-foreground text-xs">Price good until {formatDate(date)}.</p>;
 }
 
 /** The live price line: supplier, tier, base + adders (+ %) = $/MSF, CAD, set-up, warnings. */

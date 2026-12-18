@@ -99,7 +99,7 @@ export function StockReportResult<T>({
   readonly rows: ReadonlyArray<T>;
   readonly columns: ReadonlyArray<StockReportColumn<T>>;
   readonly rowKey: (row: T) => string | number;
-  /** What the report was run for, e.g. ["As at Dec 14, 2026", "Stock board only"]. */
+  /** What the report was run for, e.g. ["As at 12/14/26", "Stock board only"]. */
   readonly criteria: ReadonlyArray<string>;
   readonly summary?: ReactNode;
   readonly empty: string;

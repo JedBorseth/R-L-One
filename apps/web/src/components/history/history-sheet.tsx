@@ -24,15 +24,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
+import { dateTime } from "@/lib/format";
 import { recordHistoryAtom } from "@/rpc/history";
-
-const when = new Intl.DateTimeFormat("en-CA", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
 
 /**
  * "History" on a quote's page: who changed it and its lines, when, and each field before
@@ -174,7 +167,7 @@ function HistoryEntry({
           className="text-muted-foreground text-xs tabular-nums"
           dateTime={entry.at.toISOString()}
         >
-          {when.format(entry.at)}
+          {dateTime(entry.at)}
         </time>
       </div>
       <div className="text-muted-foreground text-xs">{actorOf(entry)}</div>

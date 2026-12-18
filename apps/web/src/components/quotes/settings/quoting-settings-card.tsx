@@ -39,7 +39,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, dateTime, formatDayMonth, formatMoney } from "@/lib/format";
+import { date, dateTime, formatDate, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { crmTaskTypesAtom } from "@/rpc/customers";
 import { quotesKey } from "@/rpc/quotes";
@@ -209,7 +209,7 @@ export function QuotingSettingsCard({
               fetch the rate's hint says there is none). */}
           {draft.fxAuto && fx && (
             <p className="text-sm tabular-nums">
-              Bank of Canada {showRate(fx.rate)} ({formatDayMonth(fx.rateDate)})
+              Bank of Canada {showRate(fx.rate)} ({formatDate(fx.rateDate)})
               {draft.fxBufferPct > 0 && ` + ${draft.fxBufferPct}% buffer`} ={" "}
               <span className="font-semibold">{showRate(buying)}</span> buying rate
             </p>
@@ -241,7 +241,7 @@ export function QuotingSettingsCard({
               label="US$ selling divisor"
               hint={
                 fx
-                  ? `CA$ price ÷ this = the US$ price on a quote. Bank of Canada, ${formatDayMonth(fx.rateDate)}: ${showRate(fx.rate)}`
+                  ? `CA$ price ÷ this = the US$ price on a quote. Bank of Canada, ${formatDate(fx.rateDate)}: ${showRate(fx.rate)}`
                   : "CA$ price ÷ this = the US$ price on a quote"
               }
               value={draft.usdSell}

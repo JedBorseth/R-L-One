@@ -10,13 +10,7 @@ import { BoardStockFlag, boardSummaryText } from "@/components/production/job-bo
 import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
-import {
-  formatCompact,
-  formatDate,
-  formatDayMonth,
-  formatInteger,
-  formatNumber,
-} from "@/lib/format";
+import { formatCompact, formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cn } from "@/lib/utils";
 import { dueIn, type Flag, fitWarning, flagLabel, flagsOf, type PlanItem } from "./model";
@@ -42,7 +36,7 @@ const laterCard = "bg-muted/50 border-dashed shadow-none";
 
 /** When the step before it is planned, said after its machine on a card that waits for it. */
 const previousDay = (item: PlanItem) =>
-  item.previousPlannedOn ? ` · ${formatDayMonth(item.previousPlannedOn)}` : " (unplanned)";
+  item.previousPlannedOn ? ` · ${formatDate(item.previousPlannedOn)}` : " (unplanned)";
 
 /**
  * An operation as a card on the board: job, quantity left, customer, which of the job's steps
@@ -174,7 +168,7 @@ export function DrawerCard({
       <span className="block text-muted-foreground mt-1 flex items-center justify-between gap-2 text-[11px] tabular">
         <span>
           {formatInteger(item.remainingQty > 0 ? item.remainingQty : item.plannedQty)} ·{" "}
-          {hours(item.estimatedHours)} · due {formatDayMonth(item.jobDueOn)}
+          {hours(item.estimatedHours)} · due {formatDate(item.jobDueOn)}
         </span>
       </span>
       <StepLine

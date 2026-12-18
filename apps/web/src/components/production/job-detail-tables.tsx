@@ -13,18 +13,13 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { dateTime, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { AmendReceiptDialog, ReverseReceiptDialog } from "./reverse-receipt-dialog";
 
-const dateTime = new Intl.DateTimeFormat("en-CA", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-export const formatDateTime = (d: Date) => dateTime.format(d);
+/** When it happened, "12/11/26 2:05 p.m.". */
+export const formatDateTime = (d: Date) => dateTime(d);
 
 const hours = (v: number) => (v === 0 ? "—" : `${formatNumber(Math.round(v * 100) / 100)}h`);
 const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));

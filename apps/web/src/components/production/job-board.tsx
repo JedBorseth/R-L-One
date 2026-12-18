@@ -1,6 +1,6 @@
 import type { JobBoard } from "@rl-one/domain";
 import { CheckIcon, XIcon } from "lucide-react";
-import { formatDayMonth, formatInteger } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 export const boardGradeText = (board: JobBoard): string =>
   [board.grade, board.fluteCode].filter(Boolean).join(" ") || board.partNo || "Board";
 
-/** "In: WHSE, BAY2" / "550 in stock: WHSE" / "PO 4211 due Dec 18" / "To order". */
+/** "In: WHSE, BAY2" / "550 in stock: WHSE" / "PO 4211 due 12/18/26" / "To order". */
 export const boardWhereText = (board: JobBoard): string => {
   const where = board.locations.length > 0 ? `: ${board.locations.join(", ")}` : "";
   if (board.state === "issued") return "Issued";
@@ -23,7 +23,7 @@ export const boardWhereText = (board: JobBoard): string => {
   }
   if (board.onOrderQty > 0) {
     const po = board.poNo === null ? "On order" : `PO ${board.poNo}`;
-    return board.dueOn ? `${po} due ${formatDayMonth(board.dueOn)}` : po;
+    return board.dueOn ? `${po} due ${formatDate(board.dueOn)}` : po;
   }
   if (board.source === "stock") return "None in stock";
   return "To order";
