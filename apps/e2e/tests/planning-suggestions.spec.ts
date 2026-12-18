@@ -75,7 +75,7 @@ test("suggests a day for an unplanned job and plans it from the drawer", async (
 
   // The job screen shows the planned day.
   await page.goto(`/production/${woNo}`);
-  await expect(page.getByText(/Planned \w/).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /on the planning board$/ }).first()).toBeVisible();
 });
 
 test("warns when a job's sheet does not fit its machine and names one it fits", async ({
@@ -150,7 +150,7 @@ test("plans a new job from its item's route on the suggested days", async ({ pag
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText(/^Planned \w/)).toHaveCount(2);
+  await expect(page.getByRole("link", { name: /on the planning board$/ })).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Plan on suggested days" })).toHaveCount(0);
 
   // Not waiting in the planning drawer.

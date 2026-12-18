@@ -109,9 +109,9 @@ test("read-only staff see a job with no booking or edit controls", async ({ brow
   try {
     await page.goto(`/production/${woNo}`);
     await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Route" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Job status" })).toBeVisible();
     await expect(page.getByText("Nothing booked yet")).toBeVisible();
-    for (const name of ["Book production", "Book to stock", "Mark sheet printed", "Add step"]) {
+    for (const name of ["Book production", "Book to stock", "More actions", "Add step"]) {
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     }
     await expect(page.getByRole("button", { name: "Book", exact: true })).toHaveCount(0);

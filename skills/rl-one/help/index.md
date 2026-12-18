@@ -143,7 +143,7 @@ README: what the area is for, its screens and its words.
 ## Production and the shop floor
 
 - [Production and the shop floor](production/README.md): How a job goes from a sales order to finished stock, who does what, every production screen, and the words used.
-- [A job's page](production/job-page.md): Everything about one job, its route, board, bookings, stock and pallets, and the buttons to work on it.
+- [A job's page](production/job-page.md): Everything about one job in a Job status table (material in, each machine step, book to stock), its board, bookings, stock and pallets, and the buttons to work on it.
 - [Batch bookings](production/batch-bookings.md): Book good, scrap and hours on many jobs and machines at once from one screen.
 - [Book finished goods to stock](production/book-to-stock.md): Put what a job made into stock on pallets, print labels, and amend or reverse a receipt that was wrong.
 - [Book production in the office](production/book-production.md): Book good, scrap, hours, downtime and waste on a job's step from a PC, book the last step and its stock in one go, or book a hand-work crew.

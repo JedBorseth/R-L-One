@@ -194,8 +194,11 @@ const bookingColumns = bookingHelper.columns([
 export function BookingsTable({
   rows,
   onEdit,
+  empty,
 }: {
   readonly rows: ReadonlyArray<ProductionBooking>;
+  /** Said on one line when there are none. */
+  readonly empty?: string;
   /** Offers Edit on each booking (not on corrections). */
   readonly onEdit?: ((booking: ProductionBooking) => void) | undefined;
 }) {
@@ -211,6 +214,8 @@ export function BookingsTable({
       <DataTable
         table={table}
         dense
+        emptyState={empty}
+        compactEmpty={empty !== undefined}
         onRowClick={onEdit ? (row) => onEdit(row.original) : undefined}
         canClickRow={editable}
       />
@@ -299,8 +304,11 @@ const issueColumns = issueHelper.columns([
 export function MaterialIssuesTable({
   rows,
   onReturn,
+  empty,
 }: {
   readonly rows: ReadonlyArray<MaterialIssue>;
+  /** Said on one line when there are none. */
+  readonly empty?: string;
   /** Offers Return on each issue with something left to return. */
   readonly onReturn?: ((issue: MaterialIssue) => void) | undefined;
 }) {
@@ -313,7 +321,7 @@ export function MaterialIssuesTable({
   });
   return (
     <ReturnIssueContext.Provider value={onReturn ?? null}>
-      <DataTable table={table} dense />
+      <DataTable table={table} dense emptyState={empty} compactEmpty={empty !== undefined} />
     </ReturnIssueContext.Provider>
   );
 }
@@ -366,8 +374,11 @@ const palletColumns = palletHelper.columns([
 export function PalletsTable({
   rows,
   leftovers = [],
+  empty,
 }: {
   readonly rows: ReadonlyArray<WorksOrderPallet>;
+  /** Said on one line when there are none. */
+  readonly empty?: string;
   /** Marks pallets cleared when the job closed. */
   readonly leftovers?: ReadonlyArray<JobLeftover>;
 }) {
@@ -383,7 +394,7 @@ export function PalletsTable({
     pageSize: 100,
     getRowId: (r) => String(r.palletId),
   });
-  return <DataTable table={table} dense />;
+  return <DataTable table={table} dense emptyState={empty} compactEmpty={empty !== undefined} />;
 }
 
 /* Stock received ----------------------------------------------------------------------------- */
@@ -526,9 +537,12 @@ const receiptColumnsFor = (
 export function ReceiptsTable({
   rows,
   woNo,
+  empty,
 }: {
   readonly rows: ReadonlyArray<JobReceipt>;
   readonly woNo?: number;
+  /** Said on one line when there are none. */
+  readonly empty?: string;
 }) {
   const { can, canCall } = useAccess();
   const [reversing, setReversing] = useState<JobReceipt | null>(null);
@@ -550,7 +564,7 @@ export function ReceiptsTable({
   });
   return (
     <>
-      <DataTable table={table} dense />
+      <DataTable table={table} dense emptyState={empty} compactEmpty={empty !== undefined} />
       <ReverseReceiptDialog
         receipt={reversing}
         woNo={woNo ?? reversing?.woNo ?? 0}

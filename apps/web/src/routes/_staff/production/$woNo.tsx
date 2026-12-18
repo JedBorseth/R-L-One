@@ -6,6 +6,8 @@ import {
   type JobOperation,
   type MaterialIssue,
   type ProductionBooking,
+  type SpecClosure,
+  type SpecJoint,
   type WorksOrder,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
@@ -21,6 +23,7 @@ import {
   FileCheckIcon,
   FileTextIcon,
   FlaskConicalIcon,
+  MoreHorizontalIcon,
   PackageCheckIcon,
   PackageIcon,
   PackageOpenIcon,
@@ -74,7 +77,7 @@ import {
   ReplanJobDialog,
 } from "@/components/production/job-plan-dialogs";
 import { SampleBadge, sampleText } from "@/components/production/job-sample";
-import { OperationRoute } from "@/components/production/operation-route";
+import { JobStatusTable } from "@/components/production/job-status-table";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import {
   AddOperationDialog,
@@ -94,15 +97,25 @@ import {
   JobBoardDecisions,
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
+import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
+import { inchText } from "@/lib/units";
 import { kitProgressQuery } from "@/rpc/kits";
 import { outworkQuery } from "@/rpc/outwork";
 import {
   completeOperationAtom,
+  jobSheetQuery,
   markJobSheetPrintedAtom,
   productionKey,
   updateJobOperationAtom,
@@ -224,6 +237,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     job.status !== "cancelled" &&
     !AsyncResult.isInitial(kitResult) &&
     !isKitJob;
+  const canMarkPrinted =
+    canCall("markJobSheetPrinted") && outstanding && job.jobSheetPrintedAt === null;
   const canComplete = canCall("completeWorksOrder") && (outstanding || needsCloseOut(job));
   const canReopen = canCall("reopenWorksOrder") && job.status === "complete";
   const canEditJob = canCall("updateWorksOrder") && outstanding;
@@ -333,18 +348,6 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
         actions={
           <>
-            {job.specNo !== null && canCall("getSpec") && (
-              <Button variant="outline" asChild>
-                <Link
-                  to="/specs/$specNo"
-                  params={{ specNo: job.specNo }}
-                  search={job.versionNo === null ? {} : { v: job.versionNo }}
-                >
-                  <FileTextIcon />
-                  Open spec
-                </Link>
-              </Button>
-            )}
             {job.status !== "cancelled" && (
               <Button variant={job.jobSheetPrintedAt === null ? "default" : "outline"} asChild>
                 <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
@@ -353,22 +356,10 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 </Link>
               </Button>
             )}
-            {canCall("markJobSheetPrinted") && outstanding && job.jobSheetPrintedAt === null && (
-              <Button variant="outline" onClick={onMarkPrinted} disabled={printing}>
-                <FileCheckIcon />
-                Mark sheet printed
-              </Button>
-            )}
             {canIssue && (
               <Button variant="outline" onClick={() => setIssueOpen(true)}>
                 <PackageOpenIcon />
                 Issue material
-              </Button>
-            )}
-            {canBookToStock && (
-              <Button variant="outline" onClick={openStock}>
-                <PackageCheckIcon />
-                {isKitJob ? "Assemble kits" : "Book to stock"}
               </Button>
             )}
             {canBook && (
@@ -377,25 +368,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Book production
               </Button>
             )}
+            {canBookToStock && (
+              <Button variant="outline" onClick={openStock}>
+                <PackageCheckIcon />
+                {isKitJob ? "Assemble kits" : "Book to stock"}
+              </Button>
+            )}
             {canSendForDecision && <SendForBoardDecisionButton woNo={job.woNo} />}
-            {canEditJob && (
-              <Button variant="outline" onClick={() => setEditOpen(true)}>
-                <PencilIcon />
-                Edit job
-              </Button>
-            )}
-            {canReplanJob && (
-              <Button variant="outline" onClick={() => setReplanOpen(true)}>
-                <CalendarClockIcon />
-                Re-plan dates
-              </Button>
-            )}
-            {canReconcile && (
-              <Button variant="outline" onClick={() => setReconcileOpen(true)}>
-                <ScaleIcon />
-                Reconcile job
-              </Button>
-            )}
             {canComplete && (
               <Button variant="outline" onClick={() => setCompleteOpen(true)}>
                 <CircleCheckIcon />
@@ -408,11 +387,62 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Reopen job
               </Button>
             )}
-            {canCancelJob && (
-              <Button variant="outline" onClick={() => setCancelOpen(true)}>
-                <XCircleIcon />
-                Cancel job
+            {job.specNo !== null && canCall("getSpec") && (
+              <Button variant="outline" asChild>
+                <Link
+                  to="/specs/$specNo"
+                  params={{ specNo: job.specNo }}
+                  search={job.versionNo === null ? {} : { v: job.versionNo }}
+                >
+                  <FileTextIcon />
+                  Open spec
+                </Link>
               </Button>
+            )}
+            {(canMarkPrinted || canEditJob || canReplanJob || canReconcile || canCancelJob) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" aria-label="More actions">
+                    <MoreHorizontalIcon />
+                    More
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  {canMarkPrinted && (
+                    <DropdownMenuItem disabled={printing} onSelect={() => void onMarkPrinted()}>
+                      <FileCheckIcon />
+                      Mark sheet printed
+                    </DropdownMenuItem>
+                  )}
+                  {canEditJob && (
+                    <DropdownMenuItem onSelect={() => setEditOpen(true)}>
+                      <PencilIcon />
+                      Edit job
+                    </DropdownMenuItem>
+                  )}
+                  {canReplanJob && (
+                    <DropdownMenuItem onSelect={() => setReplanOpen(true)}>
+                      <CalendarClockIcon />
+                      Re-plan dates
+                    </DropdownMenuItem>
+                  )}
+                  {canReconcile && (
+                    <DropdownMenuItem onSelect={() => setReconcileOpen(true)}>
+                      <ScaleIcon />
+                      Reconcile job
+                    </DropdownMenuItem>
+                  )}
+                  {canCancelJob && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onSelect={() => setCancelOpen(true)}>
+                        <XCircleIcon />
+                        Cancel job
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </>
         }
@@ -539,52 +569,49 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         />
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-3">
-        <Panel
-          title="Route"
-          description={`Material in, ${job.operations.length} ${job.operations.length === 1 ? "operation" : "operations"}${job.sample === null ? ", stock out" : ""}`}
-          className="lg:col-span-2"
-          contentClassName="pt-5"
-          action={
-            canAddStep && (
-              <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
-                <PlusIcon />
-                Add step
-              </Button>
-            )
-          }
-        >
-          <OperationRoute
-            job={job}
-            onBook={openBook}
-            onIssue={() => setIssueOpen(true)}
-            onBookToStock={openStock}
-            canBook={canBook}
-            canBookToStock={canBookToStock}
-            stockLabel={isKitJob ? "Assemble kits" : "Book to stock"}
-            onChangeMachine={setMoving}
-            onRemove={setRemoving}
-            onSendOutside={setSendingOutside}
-            onBringInHouse={onBringInHouse}
-            onToggleComplete={canTickSteps ? onToggleStep : undefined}
-            outwork={outwork}
-          />
-        </Panel>
-        <div className="flex flex-col gap-6">
-          <JobBoardPanel woNo={job.woNo} />
-          {job.costs !== null && (
-            <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />
+      <Panel
+        title="Job status"
+        description={`Material in, ${job.operations.length} ${job.operations.length === 1 ? "operation" : "operations"}${job.sample === null ? ", stock out" : ""}`}
+        action={
+          canAddStep && (
+            <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
+              <PlusIcon />
+              Add step
+            </Button>
+          )
+        }
+      >
+        <JobStatusTable
+          job={job}
+          onBook={openBook}
+          onIssue={() => setIssueOpen(true)}
+          onBookToStock={openStock}
+          canBook={canBook}
+          canBookToStock={canBookToStock}
+          stockLabel={isKitJob ? "Assemble kits" : "Book to stock"}
+          onChangeMachine={setMoving}
+          onRemove={setRemoving}
+          onSendOutside={setSendingOutside}
+          onBringInHouse={onBringInHouse}
+          onToggleComplete={canTickSteps ? onToggleStep : undefined}
+          outwork={outwork}
+        />
+      </Panel>
+
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Panel title="Special requirements">
+          {job.specialRequirements.trim() ? (
+            <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm whitespace-pre-wrap">
+              {job.specialRequirements}
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-sm">None.</p>
           )}
-          <Panel title="Special requirements">
-            {job.specialRequirements.trim() ? (
-              <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5 text-sm whitespace-pre-wrap">
-                {job.specialRequirements}
-              </div>
-            ) : (
-              <p className="text-muted-foreground text-sm">None.</p>
-            )}
-          </Panel>
-        </div>
+        </Panel>
+        <JobBoardPanel woNo={job.woNo} />
+        {job.costs !== null && (
+          <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />
+        )}
       </div>
 
       <OutworkPanel
@@ -592,62 +619,29 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         description="Work suppliers do for this job. Receiving it on the purchase order books the step."
       />
 
-      <Panel
-        title="Bookings"
-        description="Good, scrap and time booked against each operation"
-        contentClassName={job.bookings.length ? "" : "pt-0"}
-      >
-        {job.bookings.length > 0 ? (
-          <BookingsTable
-            rows={job.bookings}
-            onEdit={
-              canCall("correctBooking") && job.status !== "cancelled"
-                ? setEditingBooking
-                : undefined
-            }
-          />
-        ) : (
-          <EmptyMessage
-            icon={ClipboardListIcon}
-            title="Nothing booked yet"
-            description={
-              canBook ? "Book good and scrap quantities as each machine runs the job." : undefined
-            }
-            action={
-              canBook ? (
-                <Button size="sm" variant="outline" onClick={() => openBook(null)}>
-                  Book production
-                </Button>
-              ) : undefined
-            }
-          />
-        )}
+      <Panel title="Bookings" description="Good, scrap and time booked against each operation">
+        <BookingsTable
+          rows={job.bookings}
+          empty="Nothing booked yet"
+          onEdit={
+            canCall("correctBooking") && job.status !== "cancelled" ? setEditingBooking : undefined
+          }
+        />
       </Panel>
 
-      <div className="grid items-start gap-6 2xl:grid-cols-2">
-        <Panel
-          title="Material issued"
-          description="Board and materials taken from stock for the job"
-        >
-          {job.materialIssues.length > 0 ? (
-            <MaterialIssuesTable
-              rows={job.materialIssues}
-              onReturn={canCall("reverseMaterialIssue") ? setReturningIssue : undefined}
-            />
-          ) : (
-            <EmptyMessage icon={FileTextIcon} title="No material issued" />
-          )}
+      <Panel title="Material issued" description="Board and materials taken from stock for the job">
+        <MaterialIssuesTable
+          rows={job.materialIssues}
+          empty="No material issued"
+          onReturn={canCall("reverseMaterialIssue") ? setReturningIssue : undefined}
+        />
+      </Panel>
+
+      {job.sample === null && (
+        <Panel title="Stock received" description="Finished goods booked off the job into stock">
+          <ReceiptsTable rows={job.receipts} woNo={job.woNo} empty="Nothing in stock yet" />
         </Panel>
-        {job.sample === null && (
-          <Panel title="Stock received" description="Finished goods booked off the job into stock">
-            {job.receipts.length > 0 ? (
-              <ReceiptsTable rows={job.receipts} woNo={job.woNo} />
-            ) : (
-              <EmptyMessage icon={PackageCheckIcon} title="Nothing in stock yet" />
-            )}
-          </Panel>
-        )}
-      </div>
+      )}
 
       <Panel
         title="Pallets"
@@ -676,11 +670,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )
         }
       >
-        {job.pallets.length > 0 ? (
-          <PalletsTable rows={job.pallets} leftovers={job.leftovers} />
-        ) : (
-          <EmptyMessage icon={PackageIcon} title="No pallets yet" />
-        )}
+        <PalletsTable rows={job.pallets} leftovers={job.leftovers} empty="No pallets yet" />
       </Panel>
 
       <ReconciliationsPanel woNo={job.woNo} />
@@ -891,88 +881,203 @@ function BoardCostingFacts({
   );
 }
 
+/**
+ * The job's header facts, laid out as the old system's Job Status screen: the item on the left,
+ * the customer and board on the right, then the job's quantity, due date, order and job sheet.
+ * Sizes are in inches. The item's style, size, board and closure come from the job sheet, for
+ * staff who may read it.
+ */
 function JobFacts({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();
+  const mayReadSheet = canCall("getJobSheet");
   // A sample's job shows what it has made: none of it goes into stock.
   const stocked = job.sample === null ? job.bookedToStockQty : job.madeQty;
   const toStock = job.quantity > 0 ? stocked / job.quantity : 0;
   return (
-    <section className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
-      <Fact label="Quantity">
-        <span className="text-lg font-semibold tracking-[-0.02em] whitespace-nowrap tabular lg:text-xl">
-          {formatInteger(job.quantity)}
-        </span>
-      </Fact>
-      <Fact label={job.sample === null ? "Booked to stock" : "Made"}>
-        <div className="flex items-baseline gap-2">
-          <span className="text-lg font-semibold tracking-[-0.02em] whitespace-nowrap tabular lg:text-xl">
-            {formatInteger(stocked)}
-          </span>
-          <span className="text-muted-foreground text-xs tabular">
-            {Math.round(toStock * 100)}%
-          </span>
-        </div>
-        <Meter
-          value={toStock}
-          tone={toStock >= 1 ? "success" : "brand"}
-          className="mt-2"
-          label={job.sample === null ? "Booked to stock" : "Made"}
-        />
-      </Fact>
-      <Fact label="Due">
-        <span className="text-lg font-semibold tracking-[-0.02em] whitespace-nowrap tabular lg:text-xl">
-          {formatDate(job.dueOn)}
-        </span>
-        <DueLabel dueOn={job.dueOn} status={job.status} className="mt-0.5 block" />
-      </Fact>
-      <Fact label="Order">
-        {job.orderNo !== null ? (
-          <span className="text-base">
+    <section
+      className="bg-card shadow-card rounded-xl text-sm"
+      aria-label="Job facts"
+      data-testid="job-facts"
+    >
+      <div className="grid gap-x-10 gap-y-1.5 px-5 py-4 md:grid-cols-2">
+        {mayReadSheet ? (
+          <SheetFacts job={job} />
+        ) : (
+          <FactList>
+            <FactRow label="Item">
+              <ItemRef job={job} />
+            </FactRow>
+            <FactRow label="Account">{job.customerCode ?? "—"}</FactRow>
+            <FactRow label="Customer ref">{job.customerRef || "—"}</FactRow>
+            <FactRow label="Customer">{job.customerName ?? "—"}</FactRow>
+          </FactList>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-t px-5 py-3 sm:grid-cols-3 lg:grid-cols-5">
+        <Fact label="Quantity">
+          <span className="text-base font-semibold tabular">{formatInteger(job.quantity)}</span>
+        </Fact>
+        <Fact label={job.sample === null ? "Booked to stock" : "Made"}>
+          <div className="flex items-baseline gap-2">
+            <span className="text-base font-semibold tabular">{formatInteger(stocked)}</span>
+            <span className="text-muted-foreground text-xs tabular">
+              {Math.round(toStock * 100)}%
+            </span>
+          </div>
+          <Meter
+            value={toStock}
+            tone={toStock >= 1 ? "success" : "brand"}
+            className="mt-1 h-1.5"
+            label={job.sample === null ? "Booked to stock" : "Made"}
+          />
+        </Fact>
+        <Fact label="Due on">
+          <span className="text-base font-semibold tabular">{formatDate(job.dueOn)}</span>
+          <DueLabel dueOn={job.dueOn} status={job.status} className="ml-2" />
+        </Fact>
+        <Fact label="Order">
+          {job.orderNo !== null ? (
             <OrderRef
               customerPo={job.customerPo}
               orderNo={job.orderNo}
               lineNo={job.lineNo}
               link={canCall("getSalesOrder")}
             />
-          </span>
-        ) : (
-          <span className="text-muted-foreground text-sm">
-            {sampleText(job.sample) ?? "Stock job"}
-          </span>
-        )}
-        {job.customerCode && (
-          <div className="text-muted-foreground mt-0.5 font-mono text-xs">{job.customerCode}</div>
-        )}
-        {job.despatches.length > 0 && (
-          <div className="text-muted-foreground mt-0.5 text-xs" data-testid="job-despatches">
-            Shipped on{" "}
-            {job.despatches.map((d, i) => (
-              <span key={d.despatchNo}>
-                {i > 0 && ", "}
-                {canCall("getDespatch") ? (
-                  <DespatchLink despatchNo={d.despatchNo}>BOL {d.despatchNo}</DespatchLink>
-                ) : (
-                  `BOL ${d.despatchNo}`
-                )}
-              </span>
-            ))}
+          ) : (
+            <span className="text-muted-foreground">{sampleText(job.sample) ?? "Stock job"}</span>
+          )}
+          {job.despatches.length > 0 && (
+            <div className="text-muted-foreground mt-0.5 text-xs" data-testid="job-despatches">
+              Shipped on{" "}
+              {job.despatches.map((d, i) => (
+                <span key={d.despatchNo}>
+                  {i > 0 && ", "}
+                  {canCall("getDespatch") ? (
+                    <DespatchLink despatchNo={d.despatchNo}>BOL {d.despatchNo}</DespatchLink>
+                  ) : (
+                    `BOL ${d.despatchNo}`
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+        </Fact>
+        <Fact label="Job sheet" className="col-span-2 sm:col-span-1">
+          {job.jobSheetPrintedAt ? (
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <CheckIcon className="text-success size-4" />
+              Printed {formatDateTime(job.jobSheetPrintedAt)}
+            </span>
+          ) : isOutstanding(job.status) ? (
+            <StatusBadge tone="warning">To print</StatusBadge>
+          ) : (
+            <span className="text-muted-foreground">Not printed</span>
+          )}
+          <div className="text-muted-foreground mt-0.5 text-xs">
+            Raised {formatDate(job.createdAt)}
           </div>
-        )}
-      </Fact>
-      <Fact label="Job sheet" className="col-span-2 sm:col-span-1">
-        {job.jobSheetPrintedAt ? (
-          <span className="inline-flex items-center gap-1.5 text-sm font-medium">
-            <CheckIcon className="text-success size-4" />
-            Printed {formatDateTime(job.jobSheetPrintedAt)}
-          </span>
-        ) : isOutstanding(job.status) ? (
-          <StatusBadge tone="warning">To print</StatusBadge>
-        ) : (
-          <span className="text-muted-foreground text-sm">Not printed</span>
-        )}
-        <div className="text-muted-foreground mt-1 text-xs">Raised {formatDate(job.createdAt)}</div>
-      </Fact>
+        </Fact>
+      </div>
     </section>
+  );
+}
+
+/** The item and its customer as the job sheet has them: style, size, board, closure. */
+function SheetFacts({ job }: { readonly job: WorksOrder }) {
+  const result = useAtomValue(jobSheetQuery(job.woNo));
+  const sheet = AsyncResult.isSuccess(result) ? result.value : null;
+  const inches = (v: number | undefined) =>
+    v === undefined ? "…" : v > 0 ? `${inchText(v)}″` : "—";
+  const board = sheet?.board ?? null;
+  const delivery = sheet?.deliveryAddress ?? sheet?.invoiceAddress ?? null;
+  const style = sheet
+    ? [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" · ") || "—"
+    : "…";
+  const closure = sheet
+    ? [
+        closureLabel[sheet.closure as SpecClosure] ?? sheet.closure,
+        sheet.joint !== "none" && `${jointLabel[sheet.joint as SpecJoint] ?? sheet.joint} joint`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "…";
+  return (
+    <>
+      <FactList>
+        <FactRow label="Item">
+          <ItemRef job={job} />
+        </FactRow>
+        <FactRow label="Account">
+          <span className="font-mono">{job.customerCode ?? "—"}</span>
+        </FactRow>
+        <FactRow label="Style">{style}</FactRow>
+        <FactRow label="Length">{inches(sheet?.length16ths)}</FactRow>
+        <FactRow label="Width">{inches(sheet?.width16ths)}</FactRow>
+        <FactRow label="Depth">{inches(sheet?.depth16ths)}</FactRow>
+        <FactRow label="Glue flap">{inches(sheet?.glueFlap16ths)}</FactRow>
+      </FactList>
+      <FactList>
+        <FactRow label="Customer ref">{job.customerRef || "—"}</FactRow>
+        <FactRow label="Customer">{job.customerName ?? "—"}</FactRow>
+        <FactRow label="Deliver to">
+          {delivery
+            ? [delivery.name, delivery.lines[0], delivery.city].filter(Boolean).join(", ")
+            : sheet
+              ? "—"
+              : "…"}
+        </FactRow>
+        <FactRow label="Board">
+          {board
+            ? [board.grade, board.fluteCode && `${board.fluteCode} flute`]
+                .filter(Boolean)
+                .join(" · ")
+            : sheet
+              ? "—"
+              : "…"}
+        </FactRow>
+        <FactRow label="Supplier">
+          {board
+            ? board.source === "stock"
+              ? `Stock sheet ${board.partNo ?? ""}`.trim()
+              : (board.supplierName ?? board.supplierCode ?? "Ordered for the job")
+            : sheet
+              ? "—"
+              : "…"}
+        </FactRow>
+        <FactRow label="Closure">{closure}</FactRow>
+      </FactList>
+    </>
+  );
+}
+
+function ItemRef({ job }: { readonly job: WorksOrder }) {
+  const { canCall } = useAccess();
+  return (
+    <>
+      {job.specNo !== null && canCall("getSpec") ? (
+        <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
+          {job.partNo}
+        </SpecLink>
+      ) : (
+        <span className="font-mono">{job.partNo}</span>
+      )}
+      {job.versionNo !== null && (
+        <span className="text-muted-foreground ml-1.5 text-xs">v{job.versionNo}</span>
+      )}
+    </>
+  );
+}
+
+function FactList({ children }: { readonly children: ReactNode }) {
+  return <dl className="grid grid-cols-[7.5rem_1fr] content-start gap-x-4 gap-y-1">{children}</dl>;
+}
+
+function FactRow({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="contents">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate">{children}</dd>
+    </div>
   );
 }
 
@@ -986,8 +1091,8 @@ function Fact({
   readonly className?: string;
 }) {
   return (
-    <div className={`min-w-0 px-5 py-4 ${className ?? ""}`}>
-      <div className="text-muted-foreground mb-1.5 text-xs font-medium">{label}</div>
+    <div className={`min-w-0 ${className ?? ""}`}>
+      <div className="text-muted-foreground mb-0.5 text-xs font-medium">{label}</div>
       {children}
     </div>
   );

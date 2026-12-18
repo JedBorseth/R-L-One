@@ -1,14 +1,14 @@
 ---
 title: A job's page
-summary: Everything about one job, its route, board, bookings, stock and pallets, and the buttons to work on it.
+summary: Everything about one job in a Job status table (material in, each machine step, book to stock), its board, bookings, stock and pallets, and the buttons to work on it.
 screens: ["/production/$woNo", "/jobs/$woNo"]
 roles: [production, shopfloor, manager, admin, readonly]
 ---
 
 # A job's page
 
-Each job has one page with everything about it: what it is, where it is on its route, what has
-been booked, and what is in stock.
+Each job has one page with everything about it, laid out like the old Job Status screen: what it
+is, what came in, what each machine has booked, which steps are done, and what is in stock.
 
 ## Where
 
@@ -30,13 +30,26 @@ Production → **Production**, then press a job. Or type the job number in the s
 
 On **Details**:
 
-- **Facts**: Quantity, Booked to stock (with a bar), Due, Order (or "Stock job" or
-  "Sample 1"; once the order line has shipped, **Shipped on BOL 123** links each BOL), Job sheet
-  (printed or "To print").
-- **Route**: material issued at the top, each step in order, then stock received. Each step
-  shows its machine, state (Complete, Running, Planned, Not planned, Outwork), planned day and
-  how much is booked. The planned day is a link to that week on the planning board. A lock means the planned day is locked. On a job of several steps, **▶ 2/3
-  Current step** marks the one to run now and "3/3 After step 2, ZZM1" the ones that wait.
+- **Facts**, in two columns as on the old screen: on the left the item (a link to it, with its
+  version), account, style, length, width, depth and glue flap (inches); on the right the
+  customer ref, customer, deliver to, board (grade and flute), supplier (or the stock sheet) and
+  closure. Under them: Quantity, Booked to stock (with a bar), Due on, Order (or "Stock job" or
+  "Sample 1"; once the order line has shipped, **Shipped on BOL 123** links each BOL), and Job
+  sheet (printed, or "To print").
+- **Job status**: one table, a row for each stage of the job:
+  - **Material in**: the board needed and issued ("500 needed + 5% = 525 sheets · 200 issued ·
+    325 to issue"), with **Issue**.
+  - **Each machine step**, in order: Seq, Machine, Step (the machine's name, its speed, setup
+    and crew, and the hours to go), Planned (the day, a link to that week on the planning board;
+    a lock means the day is locked), Planned qty, Issued / loaded (what has reached the step, and
+    whether it is bookable), Good booked, Scrap, Status (Complete, Running, Planned, Not planned,
+    Outwork; "Behind plan" or "After due date" when late) and **Done**, a tick box. On a job of
+    several steps, **▶ 2/3 Current step** marks the one to run now and "3/3 After step 2, ZZM1"
+    the ones that wait. **Book** books that step; the **…** menu changes it.
+  - **Book to stock** (not on a sample's job): the job quantity against what is in stock, with
+    **Book to stock** (**Assemble kits** on a kit).
+  A step that doesn't fit its machine has a red note under its row, naming a machine it fits.
+- **Special requirements**, which stay here because the work depends on them.
 - **Board needed**: each board the job runs on (the box, a second component, a laminated box's
   inner sleeve) with its sheet size, the sheets the quantity needs (no overs) and their MSF,
   and a total when they are all one grade. These are the job sheet's figures: before the board
@@ -44,27 +57,32 @@ On **Details**:
   decided onto stock sheets, the stock sheets chosen.
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
-- **Special requirements**, which stay here because the work depends on them.
 - **Outwork**: work suppliers do for this job.
-- **Bookings**, **Material issued**, **Stock received**, **Pallets**, and **Leftover stock**
+- **Bookings**, **Material issued**, **Stock received** and **Pallets**, each a full-width table;
+  one with nothing in it yet says so on one line ("Nothing booked yet"). Then **Leftover stock**
   once the job is closed, and **Reconciliations** once the job has been reconciled.
 
 ## The buttons
 
-What you see depends on your permissions and the job's state.
+What you see depends on your permissions and the job's state. Across the top, in the old
+screen's order: **Print job sheet**, **Issue material**, **Book production**, **Book to stock**,
+**Complete job**, **Open spec**. The less used ones are under **More**: Mark sheet printed, Edit
+job, Re-plan dates, Reconcile job and Cancel job.
 
 | Button | What it does | Page |
 | --- | --- | --- |
 | Open spec | Opens the item at the version the job was made to | [An item's page](../estimating/item-page.md) |
 | Print job sheet / Reprint job sheet | Opens the docket to print | [Print job sheets](print-job-sheets.md) |
-| Mark sheet printed | Records the sheet as printed without printing | [Print job sheets](print-job-sheets.md) |
+| More → Mark sheet printed | Records the sheet as printed without printing | [Print job sheets](print-job-sheets.md) |
 | Issue material | Board from stock to the job | [Issue board](issue-board.md) |
 | Book production | Good, scrap and hours on a step | [Book production](book-production.md) |
 | Book to stock (Assemble kits on a kit) | Finished goods into stock | [Book to stock](book-to-stock.md) |
-| Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
-| Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
+| More → Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
+| More → Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
 | Complete job / Close out / Reopen job | Finish or reopen it | [Complete a job](complete-a-job.md) |
-| Add step, step menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
+| Book, Issue, Book to stock on a row | The same as the buttons at the top, for that step | [Book production](book-production.md) |
+| Done tick on a step | Ticks the step complete, or back; the last step completes the job | [Change a job's route](change-a-job-route.md) |
+| Add step, a step's … menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
 
 ## Good to know

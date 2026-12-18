@@ -59,7 +59,7 @@ Planning, Manager, Admin) record the print.
   so it matches what a board PO for those sheets would order. Once a job is decided onto stock
   sheets, the sheets and MSF are the stock sheets chosen.
 - A reprint keeps the first print date and says "Reprint".
-- **Mark sheet printed** on the job records the print without printing (for a sheet printed
+- **More** → **Mark sheet printed** on the job records the print without printing (for a sheet printed
   another way).
 - Until a job's sheet is marked printed, booking it (in the office, in batch bookings or on the
   tablet) shows the warning "Job sheet not printed: book anyway?". It still books.
