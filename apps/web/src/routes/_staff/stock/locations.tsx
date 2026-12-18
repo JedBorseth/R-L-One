@@ -61,17 +61,17 @@ const locationCell = (l: { readonly partId: number; readonly locationCode: strin
 const byPartColumns: ReadonlyArray<Column<LocationStockLine>> = [
   { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
   descriptionColumn,
-  { header: "Kind", cell: (l) => label(l.kind) },
+  { header: "Kind", priority: 2, cell: (l) => label(l.kind) },
   {
     header: "Customer",
     cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
   },
   { header: "Location", cell: locationCell },
-  { header: "Pallets", cell: (l) => qty(l.pallets), numeric: true },
+  { header: "Pallets", priority: 2, cell: (l) => qty(l.pallets), numeric: true },
   { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
   { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true },
   { header: "Free", cell: (l) => qty(l.free), numeric: true },
-  { header: "Unit", cell: (l) => l.unitCode },
+  { header: "Unit", priority: 3, cell: (l) => l.unitCode },
 ];
 
 const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
@@ -89,16 +89,16 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
   },
   { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
   descriptionColumn,
-  { header: "Kind", cell: (l) => label(l.kind) },
+  { header: "Kind", priority: 2, cell: (l) => label(l.kind) },
   {
     header: "Customer",
     cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
   },
-  { header: "Pallets", cell: (l) => qty(l.pallets), numeric: true },
+  { header: "Pallets", priority: 2, cell: (l) => qty(l.pallets), numeric: true },
   { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
   { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true },
   { header: "Free", cell: (l) => qty(l.free), numeric: true },
-  { header: "Unit", cell: (l) => l.unitCode },
+  { header: "Unit", priority: 3, cell: (l) => l.unitCode },
   { header: "Oldest pallet", cell: (l) => formatDate(l.oldestPalletAt) },
 ];
 

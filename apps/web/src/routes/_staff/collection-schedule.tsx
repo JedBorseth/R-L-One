@@ -99,7 +99,11 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     cell: (l) => (
       <span className="flex flex-col">
         <SupplierLink code={l.supplierCode} />
-        {l.zoneCode && <span className="text-muted-foreground text-xs">Zone {l.zoneCode}</span>}
+        {l.zoneCode && (
+          <span className="text-muted-foreground text-xs" title="Zone">
+            {l.zoneCode}
+          </span>
+        )}
       </span>
     ),
   },

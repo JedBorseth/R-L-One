@@ -1,12 +1,15 @@
 import { type RefObject, useLayoutEffect, useSyncExternalStore } from "react";
 
+import { useIsMobile } from "@/hooks/use-mobile";
+
 /**
  * A list that is too wide for the screen drops its least needed columns instead of scrolling
  * sideways. First, columns of long text (names, descriptions) wrap onto more lines and the
  * headings wrap onto two. Then a column says how much it can be spared with `meta.priority` (3
  * goes first, then 2, then 1); one without a priority always stays, and so does one holding a
  * control (a button, a tick box, a field, a menu). A table that sets no priorities leaves out
- * columns from the right, except the first and those staff act on (`actedOn`). The columns dropped are still reachable: the
+ * columns from the right, except the first and those staff act on (`actedOn`), but not on a
+ * phone, where such a table scrolls sideways under its pinned headings. The columns dropped are still reachable: the
  * list's View menu shows them, unticked, and ticking one brings it back (and keeps it, even if
  * the list then scrolls). A table with no View menu says under it which columns it left out.
  *
@@ -177,10 +180,12 @@ export function useFitToWidth(
   shown = true,
 ) {
   const state = stateOf(table);
+  const phone = useIsMobile();
   const anyPriority = given.some((c) => c.priority !== undefined);
-  const columns = anyPriority
-    ? given
-    : given.map((c, at) => ({ ...c, priority: at === 0 || c.keep ? undefined : 1 }));
+  const columns =
+    anyPriority || phone
+      ? given
+      : given.map((c, at) => ({ ...c, priority: at === 0 || c.keep ? undefined : 1 }));
   const key = `${columns.map((c) => `${c.id}:${c.priority ?? ""}:${c.numeric ? 1 : ""}`).join()} ${[...state.kept].join()} ${shown}`;
   useLayoutEffect(() => {
     const box = scroller.current;
@@ -267,13 +272,14 @@ export function useFitToWidth(
       }
       if (next !== level) apply(next);
     };
-    /** What rows the table lists, by their first cells: a row drawn again is no change. */
+    /**
+     * What the rows say: a row drawn again is no change, but a row whose status moved on may
+     * now hold a button in a column that was left out, so that starts again too.
+     */
     const listed = () => {
       let out = "";
       for (const body of box.querySelectorAll("tbody")) {
-        for (const row of [...body.rows].slice(0, 300)) {
-          out += `${row.cells[0]?.textContent ?? ""}|${row.cells[1]?.textContent ?? ""}\n`;
-        }
+        for (const row of [...body.rows].slice(0, 300)) out += `${row.textContent ?? ""}\n`;
       }
       return out;
     };
@@ -288,7 +294,9 @@ export function useFitToWidth(
       controls.clear();
       apply(0);
     });
-    for (const body of box.querySelectorAll("tbody")) rows.observe(body, { childList: true });
+    for (const body of box.querySelectorAll("tbody")) {
+      rows.observe(body, { childList: true, subtree: true, characterData: true });
+    }
     const sizes = new ResizeObserver(measure);
     sizes.observe(box);
     const inner = box.firstElementChild;

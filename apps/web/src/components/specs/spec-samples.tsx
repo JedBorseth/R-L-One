@@ -23,7 +23,7 @@ const sampleColumns = (
   onReply: ((sample: SpecSample) => void) | undefined,
 ): ReadonlyArray<Column<SpecSample>> => [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
-  { header: "Version", cell: (s) => s.versionNo, numeric: true },
+  { header: "Version", priority: 2, cell: (s) => s.versionNo, numeric: true },
   // Who asked and who replied are blank for staff without contacts.view.
   {
     header: "Requested",
