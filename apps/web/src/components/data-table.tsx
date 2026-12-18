@@ -1,5 +1,10 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
+import {
+  actedOn,
+  useFitColumns,
+  useFitToWidth,
+  useFitWrapped,
+} from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import {
   clickableRowClass,
@@ -91,8 +96,14 @@ export function DataTable<T>({
   useFitToWidth(
     instance.current,
     scroller,
-    all.map((column, i) => ({ id: String(i), priority: column.priority })),
+    all.map((column, i) => ({
+      id: String(i),
+      priority: column.priority,
+      numeric: column.numeric,
+      keep: typeof column.header !== "string" || column.header === "" || actedOn(column.header),
+    })),
   );
+  const wrapped = useFitWrapped(instance.current);
   const shown = all.flatMap((column, i) => (fit.hidden.has(String(i)) ? [] : [{ column, i }]));
   const columns = shown.map(({ column }) => column);
   const leftOut = all.flatMap((_, i) => (fit.hidden.has(String(i)) ? [i] : []));
@@ -135,7 +146,7 @@ export function DataTable<T>({
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     column.numeric && "text-right",
-                    column.wrap && "whitespace-normal",
+                    (column.wrap || wrapped.has(String(shown[i]?.i))) && "whitespace-normal",
                     column.className,
                   )}
                 >
@@ -179,10 +190,12 @@ export function DataTable<T>({
                       {columns.map((column, i) => (
                         <td
                           key={i}
+                          data-col={shown[i]?.i}
                           className={cn(
                             "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)",
                             column.numeric && "text-right tabular",
-                            column.wrap && "min-w-40 whitespace-normal",
+                            (column.wrap || wrapped.has(String(shown[i]?.i))) &&
+                              "min-w-40 whitespace-normal",
                             column.className,
                           )}
                         >

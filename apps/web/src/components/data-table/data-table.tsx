@@ -47,7 +47,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
-import { useFitColumns, useFitMenu, useFitToWidth } from "./fit";
+import { actedOn, useFitColumns, useFitMenu, useFitToWidth, useFitWrapped } from "./fit";
 import { ListHead, scrollToListStart, TableFrame } from "./frozen";
 import { clickableRowClass, clickableRowProps, followLinkIn } from "./row-click";
 import {
@@ -396,10 +396,19 @@ export function DataTable<TData extends RowData>({
   // Another search, filter or sort lists other rows: show the first of them.
   const frame = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const wrapped = useFitWrapped(table);
   useFitToWidth(
     table,
     scroller,
-    shownColumns.map((c) => ({ id: c.id, priority: c.columnDef.meta?.priority })),
+    shownColumns.map((c) => ({
+      id: c.id,
+      priority: c.columnDef.meta?.priority,
+      numeric: c.columnDef.meta?.align === "right",
+      keep:
+        !c.accessorFn ||
+        c.id === linkColumnId ||
+        actedOn(c.columnDef.meta?.label ?? (typeof c.columnDef.header === "string" ? c.columnDef.header : c.id)),
+    })),
   );
   const leftOut = shownColumns.filter((c) => fit.hidden.has(c.id));
   const listed = JSON.stringify([
@@ -456,7 +465,8 @@ export function DataTable<TData extends RowData>({
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     alignClass(header.column.columnDef.meta?.align),
-                    header.column.columnDef.meta?.wrap && "whitespace-normal",
+                    (header.column.columnDef.meta?.wrap || wrapped.has(header.column.id)) &&
+                      "whitespace-normal",
                   )}
                 >
                   {header.isPlaceholder ? null : <table.FlexRender header={header} />}
@@ -503,12 +513,14 @@ export function DataTable<TData extends RowData>({
                   {visibleCells(row, fit.hidden).map((cell) => (
                     <td
                       key={cell.id}
+                      data-col={cell.column.id}
                       className={cn(
                         cellClass,
                         dense ? "h-(--row-h-dense)" : "h-(--row-h)",
                         alignClass(cell.column.columnDef.meta?.align),
                         cell.column.columnDef.meta?.align === "right" && "tabular",
-                        cell.column.columnDef.meta?.wrap && wrapClass,
+                        (cell.column.columnDef.meta?.wrap || wrapped.has(cell.column.id)) &&
+                          wrapClass,
                         cell.column.columnDef.meta?.cellClassName,
                       )}
                     >

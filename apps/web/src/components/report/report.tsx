@@ -1,6 +1,11 @@
 import { DownloadIcon } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useRef } from "react";
-import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
+import {
+  actedOn,
+  useFitColumns,
+  useFitToWidth,
+  useFitWrapped,
+} from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
@@ -152,9 +157,15 @@ export function ReportTable<T>({
   useFitToWidth(
     instance.current,
     scroller,
-    columns.map((column) => ({ id: column.header, priority: column.priority })),
+    columns.map((column) => ({
+      id: column.header,
+      priority: column.priority,
+      numeric: column.numeric,
+      keep: actedOn(column.header),
+    })),
   );
   const hidden = fit.hidden;
+  const wrapped = useFitWrapped(instance.current);
   const leftOut = columns.filter((column) => hidden.has(column.header));
   const groups = useMemo(() => {
     if (!groupBy) return [{ key: "", rows }];
@@ -207,6 +218,7 @@ export function ReportTable<T>({
                 className={cn(
                   column.numeric && "text-right",
                   column.className,
+                  wrapped.has(column.header) && "whitespace-normal",
                   hidden.has(column.header) && leftOutClass,
                 )}
               >
@@ -236,9 +248,11 @@ export function ReportTable<T>({
                     {columns.map((column) => (
                       <TableCell
                         key={column.header}
+                        data-col={column.header}
                         className={cn(
                           column.numeric && "text-right tabular-nums",
                           column.className,
+                          wrapped.has(column.header) && "min-w-40 whitespace-normal",
                           hidden.has(column.header) && leftOutClass,
                         )}
                       >
