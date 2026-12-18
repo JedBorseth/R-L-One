@@ -33,11 +33,19 @@ import type {
   SpecPieceDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { boxesRates } from "./boxes/rates.ts";
 import {
   type PartitionPieceLayout,
   partitionRollLayout,
   partitionSheetLayout,
 } from "./partition/layout.ts";
+import {
+  collapsedPartition,
+  type PartitionPallet,
+  partitionBundleQty,
+  partitionPallet,
+  partitionPalletText,
+} from "./partition/pallet.ts";
 import {
   defaultPartitionRates,
   PARTITION_CHIP_BRACKETS,
@@ -50,18 +58,32 @@ import {
   partitionChipBracketIdx,
   partitionRates,
 } from "./partition/rates.ts";
+import {
+  type PartitionSetLayout,
+  type PartitionSetPieces,
+  partitionSetsCustom,
+  partitionSetsOnRoll,
+  partitionSetsOnSheet,
+  partitionStripsText,
+} from "./partition/sets.ts";
 
 export * from "./partition/layout.ts";
+export * from "./partition/pallet.ts";
 export * from "./partition/rates.ts";
+export * from "./partition/sets.ts";
 
 /**
  * Partitions (rl-erp legacy/js/templates/partition.js, PARTITIONS COSTING in partition.xlsm,
  * rounds 17, 18 and 20 of rl-erp's docs/CONTRACT-10.md). Current (v2) behaviour only.
  *
  *   pieces           long pieces H × L and short pieces H × W from the cell count (a pad is one W × L piece)
- *   layout           chipboard: across a roll width (least trim), sheet length = whole pieces ≤ maxSheetL;
+ *   layout           whole partitions on one sheet (`sheet.layout` "sets", RL One, Trello card 54): every
+ *                    piece of a partition from the same sheet, sets a sheet = number up (`partition/sets.ts`);
+ *                    or each piece on its own sheet ("pieces", rl-erp, and quotes saved before card 54):
+ *                    chipboard: across a roll width (least trim), sheet length = whole pieces ≤ maxSheetL;
  *                    corrugated: on a stock sheet, or a custom no-trim sheet; or sheets typed by hand ('manual')
- *   sq ft / partition = Σ pieces × sheet area ÷ number up × (1 + waste)   (manual: piece area × (1 + waste))
+ *   sq ft / partition = Σ pieces × sheet area ÷ number up × (1 + waste)   (sets: sheet area ÷ sets × (1 + waste);
+ *                    manual: piece area × (1 + waste))
  *   material         = $/MSF × sq ft ÷ 1000 (chipboard row by total sq ft, or the price books)
  *   machines         $/pc = (wages × (1 + benefits) + machine $/hr) ÷ speed × (pieces | sheets | 1) per partition
  *   set-up           = Σ ticked machines' set-up ÷ partitions (slotter twice unless square with the same slots)
@@ -69,6 +91,12 @@ export * from "./partition/rates.ts";
  */
 
 export type PartitionSheetMode = "stock" | "custom" | "manual";
+
+/**
+ * "sets": whole partitions on one sheet (RL One, Trello card 54, new quotes); "pieces": each
+ * piece on a sheet of its own (rl-erp; a quote saved before card 54 keeps it, and its prices).
+ */
+export type PartitionSheetLayout = "sets" | "pieces";
 
 /** A sheet-to-order line as the estimator left it (rl-erp `inputs.orderSheets`). */
 export interface PartitionOrderLine {
@@ -127,6 +155,20 @@ export interface PartitionInputs extends BaseInputs {
     readonly rollW: number;
     /** Longest sheet off the roll. */
     readonly maxL: number;
+    readonly layout: PartitionSheetLayout;
+    /** Whole partitions a sheet typed by hand ("sets" layout); 0 = the layout's best. */
+    readonly sets: number;
+  };
+  /** How the partitions go on a pallet (Trello card 56, RL One only). */
+  readonly pallet: {
+    /** Partitions per pallet as typed; 0 = worked out. */
+    readonly perPallet: number;
+    /** Partitions in a bundle, a multiple of 5; null = the rates'. */
+    readonly bundleQty: number | null;
+    /** This job's pallet and stack height, inches; null = the box quotes' rates. */
+    readonly palletW: number | null;
+    readonly palletL: number | null;
+    readonly loadHeight: number | null;
   };
   readonly wastePct: number;
   readonly gpPct: number;
@@ -165,7 +207,12 @@ export interface PartitionGeometry {
   readonly pieces: number;
   readonly parts: ReadonlyArray<PartitionPart>;
   readonly mode: "roll" | "stock" | "custom" | "manual";
-  /** Every part laid out. */
+  /**
+   * Whole partitions on one sheet ("sets" layout, not a pad, not typed by hand): the sheet and
+   * sets a sheet. null otherwise.
+   */
+  readonly set: PartitionSetLayout | null;
+  /** Every part laid out (or, with sets, at least one set fits). */
   readonly laid: boolean;
   readonly waste: number;
   readonly pieceSqft: number;
@@ -218,6 +265,17 @@ const cellOf = (I: PartitionInputs, R: PartitionRates): PartitionCell => {
   );
 };
 
+/**
+ * Whole partitions on one sheet: the "sets" layout, for a partition (a pad is one piece). Pieces
+ * typed by hand keep a sheet line each when the layout is "pieces", one line for the set otherwise.
+ */
+const setsLayoutOf = (I: PartitionInputs, cell: PartitionCell) =>
+  I.sheet.layout === "sets" && !cell.pad;
+
+/** The quote is laid out (or typed) as whole partitions on one sheet. */
+export const partitionUsesSets = (I: PartitionInputs, R: PartitionRates) =>
+  setsLayoutOf(I, cellOf(I, R));
+
 export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): PartitionGeometry => {
   const cell = cellOf(I, R);
   const f = numOr(R.metricFactor, 0.03937);
@@ -239,27 +297,45 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): Partit
   const SL = num(I.sheet.stockL);
   const rw = num(I.sheet.rollW) > 0 ? [num(I.sheet.rollW)] : R.rollWidths;
   const maxL = num(I.sheet.maxL) > 0 ? num(I.sheet.maxL) : numOr(R.maxSheetL, 80);
+  const sets = setsLayoutOf(I, cell);
   const parts: ReadonlyArray<PartitionPart> = raw.map((p) => ({
     ...p,
     sq: (p.w * p.l) / 144,
     lay:
-      mode === "manual"
+      mode === "manual" || sets
         ? null
         : mode === "roll"
           ? partitionRollLayout(p.w, p.l, rw, maxL)
           : partitionSheetLayout(p.w, p.l, SW, SL, mode),
   }));
   const pieceArea = cell.pad ? L * W : L * H * long + W * H * short;
-  const laid = mode !== "manual" && parts.every((p) => p.lay !== null && p.lay.up > 0);
-  // Stock / custom / roll: the sheet area each piece uses (trim included) + waste; manual: piece area + waste.
-  const sqft = laid
-    ? (parts.reduce((a, p) => {
-        const lay = p.lay as PartitionPieceLayout;
-        return a + (p.ppu * lay.sheetW * lay.sheetL) / lay.up;
-      }, 0) *
-        wf) /
-      144
-    : (pieceArea * wf) / 144;
+  const typed = Math.max(0, Math.round(num(I.sheet.sets)));
+  const setPieces: PartitionSetPieces = { h: H, longL: L, longN: long, shortL: W, shortN: short };
+  const set =
+    !sets || mode === "manual"
+      ? null
+      : mode === "roll"
+        ? partitionSetsOnRoll(setPieces, rw, maxL, typed)
+        : mode === "stock"
+          ? partitionSetsOnSheet(setPieces, SW, SL, typed)
+          : partitionSetsCustom(setPieces, SW, SL, typed);
+  const laid =
+    set !== null
+      ? set.sets > 0
+      : mode !== "manual" && parts.every((p) => p.lay !== null && p.lay.up > 0);
+  // Sets: the sheet's area ÷ sets + waste. Stock / custom / roll: the sheet area each piece uses
+  // (trim included) + waste; manual: piece area + waste.
+  const sqft =
+    set !== null && laid
+      ? (((set.sheetW * set.sheetL) / set.sets) * wf) / 144
+      : laid
+        ? (parts.reduce((a, p) => {
+            const lay = p.lay as PartitionPieceLayout;
+            return a + (p.ppu * lay.sheetW * lay.sheetL) / lay.up;
+          }, 0) *
+            wf) /
+          144
+        : (pieceArea * wf) / 144;
   return {
     cell,
     L,
@@ -271,6 +347,7 @@ export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): Partit
     pieces: cell.pad ? 1 : long + short,
     parts,
     mode,
+    set,
     laid,
     waste,
     pieceSqft: pieceArea / 144,
@@ -338,21 +415,48 @@ const COST_ORDER: ReadonlyArray<PartitionMachineKey> = [
 const boardLabelOf = (I: PartitionInputs, ctx: QuotingContext) =>
   I.material === "board" ? ctx.board.label(I.board) : I.chipLabel || "Chipboard";
 
-/** One order line per piece type; stored lines keep the estimator's size, up and overs. */
+/** The one sheet line of the "sets" layout. */
+export const PARTITION_SET_KEY = "set";
+
+/**
+ * One order line per piece type, or one for the whole partitions ("sets"); stored lines keep
+ * the estimator's size, up and overs.
+ */
 export const partitionOrderLines = (
   I: PartitionInputs,
   g: PartitionGeometry,
   ctx: QuotingContext,
 ): ReadonlyArray<SheetLine> => {
   const boardLabel = boardLabelOf(I, ctx);
+  const oversOf = (x: PartitionOrderLine | undefined) =>
+    x !== undefined && x.oversPct !== null && Number.isFinite(x.oversPct)
+      ? Math.max(0, x.oversPct)
+      : Math.max(0, num(ctx.settings.oversPct));
+  if (setsLayoutOf(I, g.cell)) {
+    const x = I.orderSheets.find((o) => o.key === PARTITION_SET_KEY);
+    const auto = x === undefined || x.auto;
+    const lay = auto && g.set !== null && g.set.sets > 0 ? g.set : null;
+    // Typed by hand with nothing typed yet: one row of a partition's pieces end to end.
+    const rowL = g.long * g.L + g.short * g.W;
+    return [
+      {
+        key: PARTITION_SET_KEY,
+        label: "Whole partitions",
+        sheetW: lay ? lay.sheetW : auto ? g.H : num(x?.sheetW),
+        sheetL: lay ? lay.sheetL : auto ? rowL : num(x?.sheetL),
+        up: lay ? lay.sets : Math.max(1, Math.round(numOr(x?.up, 1))),
+        piecesPerUnit: 1,
+        oversPct: oversOf(x),
+        boardLabel,
+        pieceSqft: g.pieceSqft,
+      },
+    ];
+  }
   return g.parts.map((p) => {
     const x = I.orderSheets.find((o) => o.key === p.key);
     const auto = x === undefined || x.auto;
     const lay = auto && p.lay !== null && p.lay.up > 0 ? p.lay : null;
-    const oversPct =
-      x !== undefined && x.oversPct !== null && Number.isFinite(x.oversPct)
-        ? Math.max(0, x.oversPct)
-        : Math.max(0, num(ctx.settings.oversPct));
+    const oversPct = oversOf(x);
     return {
       key: p.key,
       label: p.label,
@@ -370,6 +474,14 @@ export const partitionOrderLines = (
 const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? `${inText(w)} × ${inText(l)}` : "—");
 const upText = (u: number) =>
   `${Math.abs(u - Math.round(u)) < 1e-9 ? String(Math.round(u)) : String(Math.round(u * 100) / 100)} up`;
+
+/** "4 up on 40 × 54 · 4 rows of 2 long + 3 short · no trim". */
+export const partitionSetText = (lay: PartitionSetLayout) =>
+  `${lay.sets} up on ${inText(lay.sheetW)} × ${inText(lay.sheetL)}${
+    lay.roll ? ` from a ${inText(num(lay.rollW))}" roll` : ""
+  } · ${partitionStripsText(lay)}, rows ${lay.run === "length" ? "along the Length" : "across the Width"}${
+    lay.trimPct > 0.05 ? ` · trim ${lay.trimPct.toFixed(1)}%` : " · no trim"
+  }`;
 
 const layText = (p: PartitionPart) => {
   const lay = p.lay as PartitionPieceLayout;
@@ -411,6 +523,56 @@ export const partitionCellSize = (
 };
 
 // ---------------------------------------------------------------------------------------
+// Pallet
+
+/**
+ * How the partitions go on a pallet (`partition/pallet.ts`): assembled partitions collapsed
+ * flat, or pads flat, in bundles of the quote's bundle quantity on the box quotes' pallet. A
+ * partition shipped knocked down has no worked-out pallet: only a typed quantity per pallet.
+ * null when there is nothing to show.
+ */
+export const partitionPalletOf = (
+  I: PartitionInputs,
+  g: PartitionGeometry,
+  R: PartitionRates,
+  ctx: QuotingContext,
+): PartitionPallet | null => {
+  const typed = Math.max(0, num(I.pallet.perPallet));
+  const cal = partitionCellSize(I, g, R, ctx).cal;
+  const shipped = g.cell.pad
+    ? { w: g.W, l: g.L, thickness: cal }
+    : I.assembly
+      ? collapsedPartition({
+          L: g.L,
+          W: g.W,
+          H: g.H,
+          long: g.long,
+          short: g.short,
+          caliper: cal,
+          boardsPerPiece: numOr(R.collapsedBoardsPerPiece, 1),
+        })
+      : null;
+  if (shipped === null && !(typed > 0)) return null;
+  const B = boxesRates(ctx.savedRates("boxes"));
+  return partitionPallet(
+    shipped ?? { w: 0, l: 0, thickness: 0 },
+    I.pallet.bundleQty ?? numOr(R.bundleQty, 25),
+    {
+      pallet: {
+        w: num(I.pallet.palletW) > 0 ? num(I.pallet.palletW) : num(B.palletWidthIn),
+        l: num(I.pallet.palletL) > 0 ? num(I.pallet.palletL) : num(B.palletLengthIn),
+      },
+      overhang: num(B.palletOverhangIn),
+      maxHeight:
+        num(I.pallet.loadHeight) > 0 ? num(I.pallet.loadHeight) : num(B.palletLoadHeightIn),
+      trailer: { w: num(B.truckWidthIn), l: num(B.truckLengthIn) },
+      palletsHigh: num(B.palletsHigh),
+    },
+    typed,
+  );
+};
+
+// ---------------------------------------------------------------------------------------
 // Pricing
 
 interface ColSpec {
@@ -441,6 +603,7 @@ interface Ctx {
   readonly disc: number;
   readonly usd: number;
   readonly fromSheets: boolean;
+  readonly pallet: PartitionPallet | null;
 }
 
 interface Priced {
@@ -496,6 +659,7 @@ const prepare = (I: PartitionInputs, ctx: QuotingContext): Ctx => {
     disc: Math.max(0, Math.min(100, num(I.discountPct))) / 100,
     usd: num(ctx.settings.usdSell) > 0 ? num(ctx.settings.usdSell) : 1.32,
     fromSheets: I.costFromSheets,
+    pallet: partitionPalletOf(I, g, R, ctx),
   };
 };
 
@@ -548,6 +712,8 @@ const boardPrice = (
     warnings: [`Board price: ${unpricedWhy(bp)} — enter your $/MSF for this board.`],
   };
 };
+
+const perPalletOf = (C: Ctx) => C.pallet?.facts.perPallet ?? 0;
 
 const priceColumn = (C: Ctx, c: ColSpec): Priced => {
   const { I, R, ctx, g, lines, perMach } = C;
@@ -665,6 +831,8 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     labourOnly: selling - material,
     bracketLabel: PARTITION_CHIP_BRACKETS[c.bIdx] ?? "",
     orderMsf: orderSheets.reduce((a, x) => a + x.msf, 0),
+    // Not prices: how many pallets the column's quantity takes.
+    pallets: perPalletOf(C) > 0 && qty > 0 ? Math.ceil(qty / perPalletOf(C) - 1e-9) : null,
   };
   for (const o of orderSheets) values[`os_${o.key}`] = o.sheets;
   return {
@@ -752,7 +920,19 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   if (!(g.sqft > 0)) warnings.push("Enter the partition dimensions to price this.");
   const specs = columnSpecs(I, g);
   if (!specs.length) warnings.push("Add at least one price column.");
-  if (g.mode !== "manual") {
+  const typedSets = Math.max(0, Math.round(num(I.sheet.sets)));
+  if (g.set !== null && !(g.set.sets > 0)) {
+    const where =
+      g.mode === "roll"
+        ? "off the roll — check the roll width and longest sheet"
+        : `on the ${inText(I.sheet.stockW)} × ${inText(I.sheet.stockL)} sheet — enter a larger stock sheet`;
+    warnings.push(
+      typedSets > 0
+        ? `${intText(typedSets)} whole partitions don’t fit ${where}, or type fewer a sheet.`
+        : `A whole partition (${g.long} long and ${g.short} short pieces ${inText(g.H)} high) doesn’t fit ${where}.`,
+    );
+  }
+  if (g.mode !== "manual" && g.set === null) {
     for (const p of g.parts) {
       if (p.lay && p.lay.up > 0) continue;
       warnings.push(
@@ -833,6 +1013,14 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     { key: "usdSell", label: `US$ selling price (÷ ${C.usd})`, fmt: "money4" },
     { key: "labourOnly", label: "Labour-only sell", fmt: "money4" },
   );
+  if (perPalletOf(C) > 0) {
+    rows.push({
+      key: "pallets",
+      label: `Pallets (${intText(perPalletOf(C))} per pallet)`,
+      fmt: "int",
+      section: "Shipping",
+    });
+  }
 
   const summary: Array<{ label: string; value: string }> = [
     {
@@ -856,9 +1044,11 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
       label: "Material method",
       value: C.fromSheets
         ? "ordered sheets incl. overs (Cost from ordered sheets)"
-        : g.laid
-          ? `sheet area per piece incl. trim + ${g.waste}% waste`
-          : `piece area + ${g.waste}% waste${g.mode === "manual" ? " (sheets typed by hand)" : ""}`,
+        : g.set !== null && g.laid
+          ? `sheet area ÷ partitions a sheet incl. trim + ${g.waste}% waste`
+          : g.laid
+            ? `sheet area per piece incl. trim + ${g.waste}% waste`
+            : `piece area + ${g.waste}% waste${g.mode === "manual" ? " (sheets typed by hand)" : ""}`,
     },
     {
       label: "Material",
@@ -873,7 +1063,9 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
           : `${I.chipLabel || "Chipboard / special"} ($/MSF by bracket)`,
     },
   ];
-  if (g.mode !== "manual") {
+  if (g.set !== null && g.set.sets > 0) {
+    summary.push({ label: "Layout — whole partitions", value: partitionSetText(g.set) });
+  } else if (g.mode !== "manual") {
     for (const p of g.parts) {
       if (p.lay && p.lay.up > 0) summary.push({ label: `Layout — ${p.label}`, value: layText(p) });
     }
@@ -898,6 +1090,8 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     summary.push({
       label: `Order — ${l.label}`,
       value: `${sizeText(l.sheetW, l.sheetL)} · ${upText(l.up)}${
+        l.key === PARTITION_SET_KEY ? " (whole partitions)" : ""
+      }${
         l.piecesPerUnit !== 1 ? ` · ${l.piecesPerUnit} per partition` : ""
       }${l.oversPct > 0 ? ` · +${l.oversPct}% overs` : ""}`,
     });
@@ -921,6 +1115,9 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     { label: "Set-up charges", value: `${money(C.setupTotal)} per run` },
     { label: "US$ rate", value: `CAD ÷ ${C.usd}` },
   );
+  if (C.pallet !== null) {
+    summary.push({ label: "Pallet", value: partitionPalletText(C.pallet) });
+  }
 
   const oneTime: Array<OneTimeCharge> = [];
   if (on.rotary || on.flatbed) {
@@ -941,6 +1138,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     nearBreaks: nested ? [] : nearBreakList(C, priced),
     oneTime,
     alternatives: nested ? [] : sheetAlternative(C, priced),
+    ...(C.pallet === null ? {} : { pallet: C.pallet.facts }),
   };
   return { C, result, priced };
 };
@@ -998,8 +1196,11 @@ const sheetAlternative = (C: Ctx, priced: ReadonlyArray<Priced>): ReadonlyArray<
   const { I, g, ctx } = C;
   if (!(g.mode === "stock" || g.mode === "custom") || !g.laid) return [];
   const other = g.mode === "custom" ? "stock" : "custom";
-  if (other === "custom" && g.parts.every((p) => (p.lay?.trimPct ?? 0) < 0.05)) return [];
+  const noTrim =
+    g.set !== null ? g.set.trimPct < 0.05 : g.parts.every((p) => (p.lay?.trimPct ?? 0) < 0.05);
+  if (other === "custom" && noTrim) return [];
   const sheet = { ...I.sheet, mode: other } as const;
+  const otherSet = g.set !== null ? partitionGeometry({ ...I, sheet }, C.R).set : null;
   const sub = calcFull({ ...I, sheet }, ctx, true).result;
   const prices: Record<string, number> = {};
   let better = false;
@@ -1011,13 +1212,18 @@ const sheetAlternative = (C: Ctx, priced: ReadonlyArray<Priced>): ReadonlyArray<
   });
   if (!better) return [];
   const label =
-    other === "custom"
-      ? `Custom sheets (${g.parts
-          .map(
-            (p) => `${inText(num(p.lay?.custom?.sheetW))} × ${inText(num(p.lay?.custom?.sheetL))}`,
-          )
-          .join(", ")})`
-      : `Stock sheet ${inText(I.sheet.stockW)} × ${inText(I.sheet.stockL)}`;
+    otherSet !== null
+      ? other === "custom"
+        ? `Custom sheet ${inText(otherSet.sheetW)} × ${inText(otherSet.sheetL)}, ${otherSet.sets} up`
+        : `Stock sheet ${inText(I.sheet.stockW)} × ${inText(I.sheet.stockL)}, ${otherSet.sets} up`
+      : other === "custom"
+        ? `Custom sheets (${g.parts
+            .map(
+              (p) =>
+                `${inText(num(p.lay?.custom?.sheetW))} × ${inText(num(p.lay?.custom?.sheetL))}`,
+            )
+            .join(", ")})`
+        : `Stock sheet ${inText(I.sheet.stockW)} × ${inText(I.sheet.stockL)}`;
   return [{ key: `sheet-${other}`, label, pricePerPc: prices, patch: { sheet } }];
 };
 
@@ -1099,7 +1305,10 @@ const partitionDefaults = (ctx: QuotingContext): PartitionInputs => {
       stockL: numOr(R.stock.l, 80),
       rollW: 0,
       maxL: numOr(R.maxSheetL, 80),
+      layout: "sets",
+      sets: 0,
     },
+    pallet: { perPallet: 0, bundleQty: null, palletW: null, palletL: null, loadHeight: null },
     wastePct: numOr(R.wastePct, 10),
     gpPct: numOr(R.gpPct, 40),
     discountPct: 0,
@@ -1113,6 +1322,11 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
   if (!isRecord(raw)) return d;
   const custom = isRecord(raw.custom) ? raw.custom : {};
   const sheet = isRecord(raw.sheet) ? raw.sheet : {};
+  const pallet = isRecord(raw.pallet) ? raw.pallet : {};
+  const positiveOrNull = (v: unknown) => {
+    const n = nullableNum(v);
+    return n !== null && n > 0 ? n : null;
+  };
   const mode =
     sheet.mode === "stock" || sheet.mode === "custom" || sheet.mode === "manual"
       ? sheet.mode
@@ -1166,6 +1380,18 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
       stockL: numIn(sheet.stockL, d.sheet.stockL),
       rollW: Math.max(0, numIn(sheet.rollW, d.sheet.rollW)),
       maxL: numIn(sheet.maxL, d.sheet.maxL),
+      // A quote saved before whole partitions on one sheet (Trello card 54) keeps each piece on
+      // its own sheet, and so its prices, until someone changes it.
+      layout: sheet.layout === "sets" ? "sets" : "pieces",
+      sets: Math.max(0, Math.round(numIn(sheet.sets, 0))),
+    },
+    pallet: {
+      perPallet: Math.max(0, Math.round(numIn(pallet.perPallet, 0))),
+      bundleQty:
+        nullableNum(pallet.bundleQty) === null ? null : partitionBundleQty(num(pallet.bundleQty)),
+      palletW: positiveOrNull(pallet.palletW),
+      palletL: positiveOrNull(pallet.palletL),
+      loadHeight: positiveOrNull(pallet.loadHeight),
     },
     wastePct: Math.max(0, numIn(raw.wastePct, d.wastePct)),
     gpPct: numIn(raw.gpPct, d.gpPct),
@@ -1216,7 +1442,7 @@ export const partitionRollOrders = (
   return sheets
     .filter((s) => s.sheetW > 0 && s.sheetL > 0 && s.sheets > 0)
     .map((s) => {
-      const lay = g.parts.find((p) => p.key === s.key)?.lay;
+      const lay = s.key === PARTITION_SET_KEY ? g.set : g.parts.find((p) => p.key === s.key)?.lay;
       const rollW = lay?.roll && num(lay.rollW) > 0 ? num(lay.rollW) : s.sheetW;
       const linFt = (s.sheets * s.sheetL) / 12;
       const msf = (s.sheets * s.sheetW * s.sheetL) / 144 / 1000;
@@ -1239,7 +1465,7 @@ export const partitionRollOrders = (
 };
 
 const rollOrderText = (r: RollOrder) =>
-  `Sheet ${r.label.toLowerCase()} off a ${r.grade} roll ${inText(r.rollW)}" wide: ${intText(r.sheets)} sheets × ${inText(r.sheetL)} in (${intText(r.linFt)} lin ft, ${r.msf} MSF, about ${intText(r.lbs)} lb). Order by weight: ${r.tons} tons at ${money(r.perTon)}/ton`;
+  `${r.key === PARTITION_SET_KEY ? "Sheet" : `Sheet ${r.label.toLowerCase()}`} off a ${r.grade} roll ${inText(r.rollW)}" wide: ${intText(r.sheets)} sheets × ${inText(r.sheetL)} in (${intText(r.linFt)} lin ft, ${r.msf} MSF, about ${intText(r.lbs)} lb). Order by weight: ${r.tons} tons at ${money(r.perTon)}/ton`;
 
 /** Hand stripping speed on the route, sheets per hour (rl-erp's fixed 1,000). */
 const STRIP_SHEETS_PER_HOUR = 1000;
@@ -1252,6 +1478,9 @@ const partitionToSpec = (
   const C = prepare(I, ctx);
   const { R, g, on, dw } = C;
   const M = R.machines;
+  // Whole partitions on one sheet: the partition is one item cut from that sheet, as the old
+  // system kept it (docs/departures.md), so a step's speed is partitions an hour.
+  const asOne = setsLayoutOf(I, g.cell);
   const route: Array<SpecRouteDraft> = [];
   // Which piece each step makes, for a partition converted as a kit of its pieces: one piece
   // ("long", "short"), the assembled partition ("unit"), or every piece cut from sheets (null).
@@ -1263,13 +1492,19 @@ const partitionToSpec = (
     label: string,
     basis: "sheets" | "pieces",
     setupMinutes = Math.round(num(mc.setupHrs) * 60),
+    /** Pieces of a partition each run makes ("pieces" basis), for a speed in partitions. */
+    piecesEach = g.pieces,
   ) => {
     stepPiece.push(forPiece);
     route.push({
       machineKey: key,
       label,
       setupMinutes,
-      runPerHour: Math.round(machSpeed(mc, dw)),
+      runPerHour: Math.round(
+        asOne && basis === "pieces"
+          ? div(machSpeed(mc, dw), Math.max(1, piecesEach))
+          : machSpeed(mc, dw),
+      ),
       basis,
       operators: 1,
       machineCode: mc.machineCode ?? null,
@@ -1292,6 +1527,8 @@ const partitionToSpec = (
           mc,
           `${mc.label} — ${nm} pieces ${inText(g.H)} × ${inText(len)}, ${n}/partition`,
           basis,
+          Math.round(num(mc.setupHrs) * 60),
+          n,
         );
         forPiece = null;
       }
@@ -1339,21 +1576,30 @@ const partitionToSpec = (
   const sheets =
     column.orderSheets.length > 0 ? column.orderSheets : C.lines.map((l) => sheetOrder(l, qty));
   const layTxt =
-    g.mode === "manual"
-      ? []
-      : g.parts
-          .filter((p) => p.lay && p.lay.up > 0)
-          .map((p) => {
-            const lay = p.lay as PartitionPieceLayout;
-            return `Cut ${p.label.toLowerCase()} ${inText(p.w)} × ${inText(p.l)}: ${lay.up} up (${lay.cols} × ${lay.rows}) from ${inText(lay.sheetW)} × ${inText(lay.sheetL)}${
-              g.mode === "roll"
-                ? ` sheeted from a ${inText(num(lay.rollW))}" roll, trim ${lay.trimPct.toFixed(1)}%`
-                : g.mode === "custom"
-                  ? " custom sheet, no trim"
-                  : ` stock sheet, trim ${lay.trimPct.toFixed(1)}%`
-            }`;
-          });
+    g.set !== null
+      ? g.set.sets > 0
+        ? [
+            `Cut whole partitions, ${g.long} long ${inText(g.H)} × ${inText(g.L)} + ${g.short} short ${inText(g.H)} × ${inText(g.W)} each: ${partitionSetText(g.set)}`,
+          ]
+        : []
+      : g.mode === "manual"
+        ? []
+        : g.parts
+            .filter((p) => p.lay && p.lay.up > 0)
+            .map((p) => {
+              const lay = p.lay as PartitionPieceLayout;
+              return `Cut ${p.label.toLowerCase()} ${inText(p.w)} × ${inText(p.l)}: ${lay.up} up (${lay.cols} × ${lay.rows}) from ${inText(lay.sheetW)} × ${inText(lay.sheetL)}${
+                g.mode === "roll"
+                  ? ` sheeted from a ${inText(num(lay.rollW))}" roll, trim ${lay.trimPct.toFixed(1)}%`
+                  : g.mode === "custom"
+                    ? " custom sheet, no trim"
+                    : ` stock sheet, trim ${lay.trimPct.toFixed(1)}%`
+              }`;
+            });
   if (!I.assembly) layTxt.push("Ship knocked down (unassembled)");
+  const pallet = C.pallet;
+  const perPallet = Math.round(pallet?.facts.perPallet ?? 0);
+  if (pallet !== null && perPallet > 0) layTxt.push(`Pallet: ${partitionPalletText(pallet)}`);
   if ((on.rotary || on.flatbed) && I.dieToConfirm) {
     layTxt.push("Die: new die needed");
   } else if ((on.rotary || on.flatbed) && num(I.dieCost) > 0) {
@@ -1367,7 +1613,7 @@ const partitionToSpec = (
       .filter((s) => s.sheetW > 0 && !rolls.some((r) => r.key === s.key))
       .map(
         (s) =>
-          `Order ${s.label}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets${s.oversPct > 0 ? ` (${intText(s.sheetsNet)} + ${s.oversPct}% overs)` : ""}`,
+          `Order${s.key === PARTITION_SET_KEY ? "" : ` ${s.label}`}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets${s.oversPct > 0 ? ` (${intText(s.sheetsNet)} + ${s.oversPct}% overs)` : ""}`,
       ),
   ];
   const jobNotes = [
@@ -1442,9 +1688,11 @@ const partitionToSpec = (
     sheets,
     ...(rolls.length > 0 ? { rolls } : {}),
     jobNotes,
-    ...(pieces.length >= 2
+    ...(pieces.length >= 2 && !asOne
       ? { kit: { pieces, route: route.filter((_, i) => stepPiece[i] === "unit") } }
       : {}),
+    ...(perPallet > 0 ? { palletQty: perPallet } : {}),
+    ...(pallet !== null && pallet.facts.bundleQty > 0 ? { bundleQty: pallet.facts.bundleQty } : {}),
     joint: "none",
     closure: "none",
     ...(g.mode === "stock" && I.sheet.stockW > 0 && I.sheet.stockL > 0
@@ -1490,5 +1738,8 @@ export const partitionHints = (inputs: PartitionInputs, ctx: QuotingContext) => 
     orderLines: C.lines,
     cellSize: C.g.cell.pad ? null : partitionCellSize(inputs, C.g, C.R, ctx),
     layoutText: (p: PartitionPart) => (p.lay && p.lay.up > 0 ? layText(p) : null),
+    /** Whole partitions on one sheet: the layout in words, null when none fits. */
+    setText: C.g.set !== null && C.g.set.sets > 0 ? partitionSetText(C.g.set) : null,
+    pallet: C.pallet,
   };
 };

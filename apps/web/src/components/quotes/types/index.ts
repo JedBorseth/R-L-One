@@ -22,6 +22,7 @@ import {
   PartitionRates,
   PartitionStockSheets,
 } from "./partition-form.tsx";
+import { PartitionShipping } from "./partition-pallet.tsx";
 import { SheeterForm, SheeterPricing, SheeterRates } from "./sheeter-form.tsx";
 
 export type * from "./form-types.ts";
@@ -40,6 +41,7 @@ export const QUOTE_TYPE_UI: Readonly<Record<QuoteTypeId, QuoteTypeUi>> = {
   partition: {
     Form: PartitionForm,
     Pricing: PartitionPricing,
+    Shipping: PartitionShipping,
     StockSheets: PartitionStockSheets,
   },
   sheeter: { Form: SheeterForm, Pricing: SheeterPricing },
