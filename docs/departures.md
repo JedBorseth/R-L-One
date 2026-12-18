@@ -3182,3 +3182,42 @@ to "My customers", or to any rep's ([sales.md](sales.md#following-orders)).
 
 Why: sales feedback. A rep answers for a few customers' orders, and looked each one up in four
 places to say when it would arrive.
+
+## Stock sheets are re-ordered from usage
+
+**The old system** keeps a minimum stock and re-order level on each stock sheet size, typed in
+by hand, and proposes nothing (Maintain Stock Board, `PCKm007`; Board Stock Orders, `PCKt005`).
+
+**RL One** proposes the re-order back to the minimum or re-order level (see "Board stock"), and
+on Board stock's Re-order panel, and on a stock sheet line added to a board PO by hand, also
+works out on the server (`reviewStockBoardOrder`, `packages/domain/src/StockBoardCover.ts`):
+
+- **Usage**: sheets issued to jobs, less returns, a week over the last 4, 13 and 52 weeks.
+  While RL One holds less history than a window (counted from the first board it issued), the
+  average is over the history there is. Cover and suggestions go by the 13-week figure.
+- **Weeks of cover**: available (on hand less held for jobs, plus on order for stock) ÷ usage.
+- **Suggested order**: enough to cover the supplier's lead time plus the weeks to order, less
+  what is available, rounded up to a bundle. Shown beside the next price break and the re-order
+  level proposal, each with its MSF and weeks of cover, one click each; an order past the
+  maximum weeks of cover is flagged.
+- **Price tier and next break**: from the supplier's area bands (as Board to order), with the
+  MSF more that reaches the next cheaper break and what it saves per MSF and on the order; the
+  supplier's minimum and small-order premium against each PO's total MSF.
+- **Suggested minimum and re-order level**: the minimum covers the lead time plus a week, the
+  re-order level the lead time plus the weeks to order. Only applied when a buyer clicks **Use
+  these** and saves.
+
+Settings: a supplier's **board lead time** (blank: the company purchase lead time), **weeks to
+order** (blank: 4), **most weeks of cover** (blank: 8) and whether its **price breaks count the
+whole order's area**; a size's own weeks to order and most weeks of cover over its supplier's,
+and **sheets per bundle**.
+
+Why: the purchasing team asked for MSF, price breaks and a suggested quantity from usage while
+re-ordering stock sheets (Trello card "Re-ordering stock board: show MSF and price breaks, and
+suggest an order quantity from usage"). Choices made where the card left it open: usage is the
+13-week average (the 4-week reacts to a spike, the 52-week lags); defaults of 4 and 8 weeks are
+the card's own examples; a supplier's breaks count each line's area unless it is set to count
+the whole order, so existing board POs are priced exactly as before, and Board to order for job
+board keeps counting each line's area; suggestions round up to a bundle only once one is set.
+Migration `20270123000000_stock_board_cover.sql`; `StockBoardPurchasing`,
+`apps/web/src/components/stock/stock-board-review.tsx`.

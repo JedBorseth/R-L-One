@@ -159,6 +159,21 @@ export const cancelWorksOrderAtom = RlOneClient.mutation("cancelWorksOrder");
 export const jobSheetQuery = (woNo: number) =>
   RlOneClient.query("getJobSheet", { woNo }, { reactivityKeys: [productionKey] });
 
+/**
+ * The jobs made for an order's lines, with where each has got, its board and its sheet: the
+ * order page's Lines panel. Anyone who can see the order may read it.
+ */
+export const orderLineJobsQuery = (orderNo: number, today: string) =>
+  RlOneClient.query(
+    "listOrderLineJobs",
+    { orderNo, asOf: today as IsoDate },
+    { reactivityKeys: [productionKey] },
+  );
+
+/** A job's sheet seen from its order (`orders.view`); reading it records nothing. */
+export const orderJobSheetQuery = (orderNo: number, woNo: number) =>
+  RlOneClient.query("getOrderJobSheet", { orderNo, woNo }, { reactivityKeys: [productionKey] });
+
 /** Suggested plan days for unplanned operations: every job, or one job. */
 export const planSuggestionsQuery = (woNo?: number) =>
   RlOneClient.query("planSuggestions", woNo === undefined ? {} : { woNo }, {

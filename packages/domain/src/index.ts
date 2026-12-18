@@ -66,6 +66,7 @@ export * from "./SpecPriceHistory.ts";
 export * from "./StatusLink.ts";
 export * from "./Stock.ts";
 export * from "./StockBoard.ts";
+export * from "./StockBoardCover.ts";
 export * from "./StockReport.ts";
 export * from "./Stocktake.ts";
 export * from "./Summary.ts";

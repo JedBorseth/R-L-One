@@ -52,6 +52,14 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
   boardSmallOrderPremium: Schema.NullOr(Schema.Number),
   /** Board orders: how far the supplier may ship over or under the quantity, % (default 10). */
   boardTolerancePct: Schema.Number,
+  /** Board orders: days from ordering to delivery; null = the company's purchase lead time. */
+  boardLeadDays: Schema.NullOr(Schema.Int),
+  /** Stock sheets: weeks of usage to order on top of the lead time; null = 4. */
+  boardCoverWeeks: Schema.NullOr(Schema.Number),
+  /** Stock sheets: weeks of cover an order is flagged past; null = 8. */
+  boardMaxCoverWeeks: Schema.NullOr(Schema.Number),
+  /** Board orders: price breaks count the whole order's area, not each line's. */
+  boardBreaksPerOrder: Schema.Boolean,
   /** The buyer who looks after the account: a `buyer` reference code. */
   buyerCode: Schema.NullOr(Code),
   homeImport: SupplierHomeImport,
@@ -81,6 +89,21 @@ const SupplierFields = {
   boardTolerancePct: Schema.optionalKey(
     NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
   ),
+  boardLeadDays: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Int.pipe(
+        Schema.check(Schema.isGreaterThanOrEqualTo(0)),
+        Schema.check(Schema.isLessThanOrEqualTo(365)),
+      ),
+    ),
+  ),
+  boardCoverWeeks: Schema.optionalKey(
+    Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104)))),
+  ),
+  boardMaxCoverWeeks: Schema.optionalKey(
+    Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104)))),
+  ),
+  boardBreaksPerOrder: Schema.optionalKey(Schema.Boolean),
   /** Must be an active `buyer` code; null clears it. */
   buyerCode: Schema.optionalKey(Schema.NullOr(Code)),
   homeImport: Schema.optionalKey(SupplierHomeImport),

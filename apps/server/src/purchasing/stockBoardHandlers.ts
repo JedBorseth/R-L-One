@@ -1,4 +1,4 @@
-import { StockBoardLine, StockBoardRpcs } from "@rl-one/domain";
+import { CurrentUser, StockBoardLine, StockBoardRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { eachOf, withCosts } from "../stock/redact.ts";
@@ -7,7 +7,7 @@ import { StockBoardPurchasing } from "./StockBoardPurchasing.ts";
 
 /** Sheet costs and supplier prices are costs: blanked for staff without `costs.view`. */
 const blankLine = (line: StockBoardLine) =>
-  new StockBoardLine({ ...line, sheetCost: null, suppliers: [] });
+  new StockBoardLine({ ...line, sheetCost: null, suppliers: [], lastPricePerMsf: null });
 
 export const StockBoardHandlers = StockBoardRpcs.toLayer(
   Effect.gen(function* () {
@@ -15,6 +15,12 @@ export const StockBoardHandlers = StockBoardRpcs.toLayer(
     return {
       listStockBoard: (input) => service.list(input).pipe(withCosts(eachOf(blankLine))),
       raiseStockBoardPurchaseOrders: (input) => service.raise(input),
+      reviewStockBoardOrder: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* service.review(input, user.can("costs.view"));
+        }),
+      setStockBoardSettings: (input) => service.setSettings(input).pipe(withCosts(blankLine)),
     };
   }),
 ).pipe(Layer.provide(StockBoardPurchasing.layer), Layer.provide(PurchasingRepo.layer));

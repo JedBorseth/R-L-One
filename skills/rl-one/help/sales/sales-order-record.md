@@ -36,10 +36,11 @@ Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outs
 
 Then the panels:
 
-- **Lines**: #, Part, Ordered, Despatched, **To ship**, Price, Value, Due and Status, with the
-  description, **Customer ref** (what the customer calls the item, BOX32) when the item has one,
-  and the line's flags (Exact quantity, Disposable pallets…). Price and value are hidden without
-  `prices.view`. Click a line to open its menu.
+- **Lines**: #, Part, **Production**, Ordered, Despatched, **To ship**, Price, Value, Due and
+  Status, with the description, **Customer ref** (what the customer calls the item, BOX32) when
+  the item has one, and the line's flags (Exact quantity, Disposable pallets…). Price and value
+  are hidden without `prices.view`. Click a line to open its menu. **Production** is shown when
+  a line has a job: see [A line's job](#a-lines-job).
 - **Line changes**: every quantity, due date and price amendment, newest first.
 - **Kit on line n**: each kit's components and their progress (kits only).
 - **Outwork**: items, or steps of their jobs, that suppliers do for this order.
@@ -67,6 +68,25 @@ Then the panels:
   **standing instructions** (what applies to every order, from the customer's record), when it
   has any.
 
+## A line's job
+
+A Make & sell line has a job that makes it. The **Production** column says how far the job has
+got, so "where's my order?" can be answered without opening the job:
+
+- **Progress**: the machine the job is on now and how many it has made of the job's quantity,
+  such as "On Jumbo · 0 of 550". Other wordings: "At a supplier" (a step done outside), "No route
+  yet" (the job has no steps, so it is on no machine), "Every step done" (made, not yet booked to
+  stock), "Complete" (with how many went to stock) and "Job cancelled". "Made" is the good
+  quantity booked on the job's last step.
+- **Job sheet: To print** or **Job sheet: Printed**, as on the job page. Printed means the job has
+  been released to the floor; hover it for when.
+- **Where the board is**, while the job is open: Board to order, Board from stock, Board due
+  Dec 20, Board late, Board in, not issued, or Board issued. Nothing shows for a job that needs
+  no board.
+
+A kit line shows its kit job and each component's job, one under the other. A line from stock or
+bought in has no job and shows a dash. The column updates by itself as the floor books work.
+
 ## A line's menu
 
 Shown to staff who may use each item:
@@ -74,11 +94,19 @@ Shown to staff who may use each item:
 | Item | What it does | Needs |
 | --- | --- | --- |
 | Open item n | Opens the item (spec). | |
+| Open job n | Opens the line's job. | `production.view` |
+| View job sheet | Opens the job's docket in a side panel, without leaving the order. Viewing records nothing. | `orders.view` |
+| Print job sheet (or Reprint job sheet) | Opens the job's [print page](../production/print-job-sheets.md); printing there records the print, as from the job. | `production.edit` |
 | Amend quantity, date or price… | [Amend an order line](amend-an-order-line.md) | `orders.edit` |
 | Edit PO, reference or description… | [Change an order's details](change-order-details.md) | `orders.edit` |
 | Buy from a supplier… | Raises outwork or a bought-in PO for what is left to ship. | `purchasing.edit` |
 | Roll back price increase… | [Roll an order back](roll-back-a-price-increase.md) | `prices.edit` |
 | Cancel line… | [Cancel an order line](cancel-an-order-line.md) | `orders.edit` |
+
+A line with several jobs (a kit) lists these job items under each job's number.
+
+Printing a job sheet releases the job to the floor, so **Print job sheet** is only for
+Production / Planning, Manager and Admin; anyone who can see the order can view the sheet.
 
 ## Good to know
 

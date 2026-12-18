@@ -75,3 +75,23 @@ export const stockBoardAtom = (query: {
 export const raiseStockBoardPurchaseOrdersAtom = RlOneClient.mutation(
   "raiseStockBoardPurchaseOrders",
 );
+
+/**
+ * A review of stock sheets being ordered (MSF, price breaks, weeks of cover, the suggestion
+ * from usage); orders nothing. Built in render from a settled payload.
+ */
+export const stockBoardReviewAtom = (payload: {
+  readonly lines: ReadonlyArray<{
+    readonly partId: number;
+    readonly supplierCode: string;
+    readonly quantity: number;
+    readonly pricePerMsf?: number;
+  }>;
+  readonly poNo?: number;
+}) =>
+  RlOneClient.query("reviewStockBoardOrder", payload, {
+    reactivityKeys: [stockKey, purchasingKey],
+    timeToLive: "1 minute",
+  });
+
+export const setStockBoardSettingsAtom = RlOneClient.mutation("setStockBoardSettings");
