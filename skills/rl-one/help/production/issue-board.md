@@ -87,9 +87,9 @@ the pallet they came off.
   tablet won't start a timer.
 - Jobs for items with no board (bought-in, labour only) don't need an issue.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces Issue Material (`PCKt011`). Substitute board (OrderlineBOX's unused Replace Material)
+Replaces Issue Material (`PCKt011`). Substitute board (the old system's unused Replace Material)
 is marked on the line automatically, and board can be returned.
 
 ## Related

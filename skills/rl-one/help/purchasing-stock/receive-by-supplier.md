@@ -35,7 +35,7 @@ booking needs `purchasing.edit`.
 - Damage and roll weights are entered on the PO's own **Receive goods** dialog.
 - A collection trip's page links here for each of its suppliers.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Receive Orders By Supplier (`PCKt025`, `PCKt029`), which booked one receipt across POs.
 

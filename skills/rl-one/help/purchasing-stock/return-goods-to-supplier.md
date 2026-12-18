@@ -45,7 +45,7 @@ GRN's **Returns to supplier** panel or the Supplier returns report.
 - A whole receipt booked by mistake is [cancelled](cancel-a-goods-receipt.md), not returned.
 - The **How** column on lists reads **For credit**, **Kept in stock** or **To be sent again**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Return (`PCKt001err`) and the Supplier Returns report (`PCKp062`). The buyer says
 whether the supplier will send the goods again.

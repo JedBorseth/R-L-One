@@ -26,7 +26,7 @@ where its job is. **Rep** and **Starred only** narrow it, and the star beside an
 - A line due on a day the plant is shut shows on the working day before.
 - Post code colours from [Freight setup](freight-setup.md) show as a stripe down the row.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Delivery Schedule By Day (`PCKe016`).
 

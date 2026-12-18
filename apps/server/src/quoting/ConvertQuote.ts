@@ -1084,7 +1084,7 @@ export class ConvertQuote extends Context.Service<
               );
             orderNo = created.order.orderNo;
             // Plates, dies and tooling are billed once, on the order's first invoice
-            // (rl-erp round 22; docs/orderline-departures.md, "Quote charges are billed on
+            // (rl-erp round 22; docs/departures.md, "Quote charges are billed on
             // the order").
             // Later orders from the spec, and repeat orders, get none.
             if (charges.length > 0) {

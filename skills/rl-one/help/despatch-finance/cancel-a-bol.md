@@ -34,9 +34,9 @@ A BOL's page → **Cancel BOL**. Needs `despatch.edit`.
   points you to raise a [credit note](raise-a-credit-note.md) on the invoice.
 - A BOL with a customer return recorded against it can't be cancelled.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX has no way to undo a despatch: it was invoiced, credited and the stock fixed by
+The old system has no way to undo a despatch: it was invoiced, credited and the stock fixed by
 hand.
 
 ## Related

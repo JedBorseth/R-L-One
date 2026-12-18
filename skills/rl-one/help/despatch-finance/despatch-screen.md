@@ -58,7 +58,7 @@ Only one instalment of a call-off line goes on a BOL: ticking another replaces i
   for that customer ([despatch a trip's drops](despatch-a-trips-drops.md)); **Show all lines**
   goes back to everything.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Despatch Order (`PCKt004`) and Despatch By Customer (`PCKt009`): one screen ships one
 line or several lines of one customer to one address.

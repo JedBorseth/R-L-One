@@ -45,7 +45,7 @@ Goods sent back to suppliers over the dates, per supplier. Needs `purchasing.vie
   **Part**, **Quantity**, **Unit**, **How** (For credit, Kept in stock, To be sent again),
   **Value** (costs only).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Outstanding P/Orders (`PCKp025`), P/Orders by Supplier (`PCKp040`), Unallocated
 Purchase Receipts (`PCKp066`) and Supplier Returns (`PCKp062`). There is no report runner: they

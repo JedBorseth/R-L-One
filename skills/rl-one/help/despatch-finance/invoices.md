@@ -50,7 +50,7 @@ Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open
 - RL One never sends an invoice to the customer: accounts print and send them, then post them
   to QuickBooks.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Invoices Not Updated (`PCKe013`) and Invoice/Credit Notes (`SOPe002`).
 

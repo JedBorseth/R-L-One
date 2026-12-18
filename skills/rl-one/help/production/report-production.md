@@ -30,7 +30,7 @@ Run h, Down h, Good, Scrap, Good per run h, Sq ft.
 - "No operator named" groups bookings made before every booking needed an operator.
 - Good per run hour leaves out crew bookings (no hours).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the Production Report (`PCKp073`). Area is in square feet, not square metres.
 

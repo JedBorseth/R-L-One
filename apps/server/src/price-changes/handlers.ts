@@ -9,7 +9,7 @@ import { SpecRecostRepo } from "./SpecRecostRepo.ts";
 import { SupplierPriceChangeRepo } from "./SupplierPriceChangeRepo.ts";
 
 /**
- * Spec recosts and supplier price changes (docs/orderline-departures.md, "Bulk price changes
+ * Spec recosts and supplier price changes (docs/departures.md, "Bulk price changes
  * and recosts"). Every RPC here needs `costs.view` or an edit permission, so nothing is
  * redacted.
  */

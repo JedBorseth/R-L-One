@@ -89,7 +89,7 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   as its order.
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
   the token is not sent to sites it links to.
-- **Requests** (OrderlineBOX `PCKt022`, `PCKt023`). A customer's link (never an order's) can be
+- **Requests** (the old system `PCKt022`, `PCKt023`). A customer's link (never an order's) can be
   created to take requests. Its page then lets the customer ask for a quote, or for a repeat of
   one of their items that has been ordered before, and lists their requests with status and
   staff's reply (`PortalRequestRpcs`, no middleware, `apps/server/src/portal-requests/`). The
@@ -141,7 +141,7 @@ A user can hold several roles; their permissions add up. Admins give and take th
 - **Disabling** someone deletes their sessions and refuses new sign-ins (a Better Auth session
   hook); their roles are kept for when they are enabled again.
 - **Access hours.** An admin can restrict someone to set hours of the day (Setup > Users and
-  roles > Preferences, OrderlineBOX's restricted access), in Vancouver time; an end before the
+  roles > Preferences, the old system's restricted access), in Vancouver time; an end before the
   start runs past midnight. Outside them the user gets an "Outside your access hours" page and
   no permissions, checked on every call like the disabled flag (`staff_preferences`). An admin
   can't restrict their own hours.

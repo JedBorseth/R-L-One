@@ -76,7 +76,7 @@ export const purchaseOrderCategories = [
 /**
  * The `reference_codes.kind` values. Keep in step with the migration's CHECK list, which also
  * has `sales_coordinator`: OrderlineBOX's codes are still imported, but RL One has no screen for
- * them (docs/orderline-departures.md, "No sales coordinators").
+ * them (docs/departures.md, "No sales coordinators").
  */
 export const referenceCodeKinds = [
   "rep",

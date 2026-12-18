@@ -11,7 +11,7 @@ test.describe.configure({ timeout: 120_000 });
  * whichever pallets it sits on; boards show as their size in inches; one issue can take
  * several boards; and a board other than the job's is a substitute the job is costed with.
  * Stock board goes out with 5% more than the job needs unless another percent, up to 10, is
- * chosen (Mike, 2026-12-17; docs/orderline-departures.md, "Stock board is issued with an
+ * chosen (Mike, 2026-12-17; docs/departures.md, "Stock board is issued with an
  * overage"). Each board says how many out of a sheet and the % of the sheet used.
  */
 

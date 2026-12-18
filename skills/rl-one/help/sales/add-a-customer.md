@@ -62,7 +62,7 @@ Add anything the customer wants on every order under **Standing instructions** o
 - New accounts start with credit status **Clear**. Change it on the record's **Edit**, under
   Credit and terms ([Put an account on stop](put-an-account-on-stop.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces adding an account in Customer Details (`SLPm010`) and Prospect Details (`PCKm006`). There
 is no sales coordinator: the account's rep is the person who looks after it.

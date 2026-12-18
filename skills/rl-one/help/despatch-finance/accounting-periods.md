@@ -46,7 +46,7 @@ day after it ends. Do it before closing the last period of a year.
 - An invoice's period: the open period its date falls in, or the current period when its date
   is in a closed one.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Create / Update Accounting Calendar (`UTLm009`, `UTLm009a`).
 

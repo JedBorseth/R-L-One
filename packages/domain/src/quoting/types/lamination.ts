@@ -58,7 +58,7 @@ import {
  * Sizes: both pieces are the same size, so they line up when laminated. The outer is the box
  * inside (or a typed size); the inner is always a sleeve made to the outer's size with the
  * outer's glue tab, glued flat to the back of the outer's body and scored where its panels
- * are (rl-erp fitted the outer over an inner box: docs/orderline-departures.md). A won quote's
+ * are (rl-erp fitted the outer over an inner box: docs/departures.md). A won quote's
  * spec keeps only the outer's blank and scores; the sleeve is cut to them. Plates are a
  * one-time charge. rl-erp's lamination has no kitting add-on (kitting is
  * its own quote type).

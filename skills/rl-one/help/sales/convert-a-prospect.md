@@ -43,11 +43,11 @@ A wrong entry can be taken back with **Clear** beside it.
 - A prospect can't be ordered for until it is converted.
 - Home or export, cash account and apply delivery charge carry over.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's "Convert To a Live Customer" (`PCKm006`) checks nothing and keeps no record of the
+The old system's "Convert To a Live Customer" (`PCKm006`) checks nothing and keeps no record of the
 form or credit application. RL One records both and warns when one is missing
-([departures](../../../../docs/orderline-departures.md), "Prospects become customers at their
+([departures](../../../../docs/departures.md), "Prospects become customers at their
 first purchase order").
 
 ## Related

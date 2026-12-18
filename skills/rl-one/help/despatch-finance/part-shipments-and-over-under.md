@@ -38,9 +38,9 @@ Example: ZZ1001 ordered 1,000, 600 already shipped. The line owes 400 and can sh
 - Call-off lines ship one instalment per BOL.
 - A part shipment's invoice bills only what shipped.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX asks "Despatch Excess Stock to Customer" and then takes any quantity. RL One asks
+The old system asks "Despatch Excess Stock to Customer" and then takes any quantity. RL One asks
 nothing but holds the line to its order quantity plus the over/under %.
 
 ## Related

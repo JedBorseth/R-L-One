@@ -41,7 +41,7 @@ invoice. It is listed under **Credit notes against this invoice**.
   manual invoice, or [cancel the BOL](cancel-a-bol.md).
 - A credit note can't be credited or edited: void it (while To issue) and raise another.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Create Manual Credit (`PCKt013`). RL One checks the credit against the invoice.
 

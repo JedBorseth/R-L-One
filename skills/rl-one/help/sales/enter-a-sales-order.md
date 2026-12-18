@@ -78,11 +78,11 @@ acknowledgement** (send it next: [Send an order acknowledgement](order-acknowled
 - If one line is refused, nothing is saved and the line at fault says why.
 - Leaving the page before entering the order throws it away (it asks first).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Sales Order entry (`PCKt014`, its line screen `PCKt014a`) and Batch Order Entry
 (`PCKt030`). RL One enters the header, lines and charges on one screen
-([departures](../../../../docs/orderline-departures.md), "A whole order is entered at once, one
+([departures](../../../../docs/departures.md), "A whole order is entered at once, one
 line per job").
 
 ## Related

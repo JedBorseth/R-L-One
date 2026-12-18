@@ -1,7 +1,7 @@
 /**
  * Order lines billed ahead of despatch: a manual invoice line picked from an open order
  * (`invoice_lines.bills_ahead`) counts as invoiced on its order line, and the despatch that
- * later ships the goods bills only the rest (docs/orderline-departures.md, "Manual invoices
+ * later ships the goods bills only the rest (docs/departures.md, "Manual invoices
  * from an open order").
  *
  * Every change to the balance locks the order line row (`FOR UPDATE`) first, so two of them

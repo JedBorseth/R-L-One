@@ -46,7 +46,7 @@ any date, next to the parts below their minimum.
 - A job's finished stock goes in at its cost price, adjusted by what the board issued to it
   actually cost a sheet.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Finished Parts Valuation (`PCKp016`, which could value at selling price, board cost or
 spec cost) and Material Valuation (`PCKp017`).

@@ -105,7 +105,7 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
 /**
  * Stock by location: where stock is, summed from its pallets. One screen for OrderlineBOX's
  * Location Stock (`PCKp046`, the By part view) and Located Stock (`PCKp078`, the By warehouse
- * bin view), which staff could not tell apart (docs/orderline-departures.md, "One stock by
+ * bin view), which staff could not tell apart (docs/departures.md, "One stock by
  * location screen").
  */
 function StockByLocationPage() {

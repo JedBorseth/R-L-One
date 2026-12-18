@@ -26,9 +26,9 @@ times".) Admin and Manager can change them; anyone can see them.
 - It only proposes a date: you can change the due date on the order or PO line.
 - 0 leaves the due date empty for you to fill in, which is how RL Packaging works today.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's lead times (`PCKs014`), kept with the system parameters.
+The old system's lead times (`PCKs014`), kept with the system parameters.
 
 ## Related
 

@@ -56,10 +56,10 @@ code tables stay with Manager and Admin.
 - Charges typed on a sales order (plates, dies) are not charge items, so they go to the default
   account.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had no account on an invoice line, and its charge types were only a list
-([docs/orderline-departures.md](../../../../docs/orderline-departures.md)).
+The old system had no account on an invoice line, and its charge types were only a list
+([docs/departures.md](../../../../docs/departures.md)).
 
 ## Related
 

@@ -54,7 +54,7 @@ its own price list.
 - To change quantity, date or price, see [Amend an order line](amend-an-order-line.md).
 - **History** on the order shows every change with who made it.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces amending the header and line details on Sales Order (`PCKt014`, `PCKt014a`).
 

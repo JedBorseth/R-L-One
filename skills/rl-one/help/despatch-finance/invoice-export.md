@@ -38,7 +38,7 @@ the invoice's goods, tax and total.
   ([issue and post](issue-and-post-invoices.md)).
 - It is a plain file. The link to QuickBooks itself is on [Setup → QuickBooks](quickbooks.md); it does not send invoices yet.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Export Invoice Details (`PCKs013`).
 

@@ -55,12 +55,12 @@ despatch uses it up and is recorded with it. Order entry says when an override i
 - Payment terms and the credit limit are shown on the record and in order entry; RL One holds no
   account balance (that stays in the accounting system).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 The credit status is the one on Customer Details (`SLPm010`, and `PCKm008`). Override Credit
 Check (`PCKs017`) kept a standing, password-protected override per customer; RL One's override
 lets one order or one despatch through and keeps who gave it and why
-([departures](../../../../docs/orderline-departures.md), "A credit override lets one order or one
+([departures](../../../../docs/departures.md), "A credit override lets one order or one
 despatch through").
 
 ## Related

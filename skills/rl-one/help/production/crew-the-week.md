@@ -30,9 +30,9 @@ name. Changing it needs `production.edit`.
 - Operators come from Setup → Code tables → Operators.
 - The crew is who is on the machine; bookings still name the operator who ran each job.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX kept only a crew size per machine. The roster was in a separate planner app.
+The old system kept only a crew size per machine. The roster was in a separate planner app.
 
 ## Related
 

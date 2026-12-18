@@ -38,7 +38,7 @@ const decodeDrafts = Schema.decodeUnknownEffect(
 const ACCOUNT_PREFIX = `nullif(substring(code from '^([A-Z]{2,5})[0-9]*$'), '${NO_CUSTOMER_PREFIX}')`;
 
 /**
- * Hands out item numbers (docs/orderline-departures.md, "Item numbers"). Quotes and items
+ * Hands out item numbers (docs/departures.md, "Item numbers"). Quotes and items
  * share them: a customer's letters (`customers.item_prefix`) and its own count from 1000
  * (`customers.next_item_no`). Letters belong to one customer: no other has them as its own or
  * on its items or quotes. Picking and checking letters holds a transaction-wide advisory lock,

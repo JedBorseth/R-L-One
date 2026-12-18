@@ -4,7 +4,7 @@ import { itemNoPattern } from "./literals.ts";
 export { isItemNo, itemNumber } from "./literals.ts";
 
 /**
- * Item numbers (docs/orderline-departures.md, "Item numbers"): the customer's letters and that
+ * Item numbers (docs/departures.md, "Item numbers"): the customer's letters and that
  * customer's own count from 1000, so CPP1000, CPP1001, and AWP1000. A new version of an item
  * adds a decimal: CPP1000, then CPP1000.1, then CPP1000.2. A quote takes the number its item
  * will have, so quote CPP1001 becomes item CPP1001. A quote with no customer yet shows XXX and

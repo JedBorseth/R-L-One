@@ -32,7 +32,7 @@ only**.
   a BOL with no weight shows none.
 - Without `prices.view` it shows weight only.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Despatch History (`SOPe018`).
 

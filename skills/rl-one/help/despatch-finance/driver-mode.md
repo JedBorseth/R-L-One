@@ -50,9 +50,9 @@ Manager and Admin but not Purchasing / Stores.
 - The day's stops are kept on the phone, so the list opens without signal
   ([no signal](driver-mode-offline.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New: OrderlineBOX's office confirms drops after the trip.
+New: the old system's office confirms drops after the trip.
 
 ## Related
 

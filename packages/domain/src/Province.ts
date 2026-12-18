@@ -2,7 +2,7 @@
  * Provinces and states, and telling whether two addresses are in the same one. Used to warn
  * that goods going to another province are taxed at the customer's own tax code. Which code a
  * province should take is not here: the owner has not confirmed a tax table
- * (docs/orderline-departures.md).
+ * (docs/departures.md).
  */
 
 /** The Canadian provinces and territories by name, upper case. */

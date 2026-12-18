@@ -46,7 +46,7 @@ To withdraw an unused one, cancel it ("Cancel override"); it stays listed as can
 - Putting an account on or off stop is done on the customer
   ([put an account on stop](../sales/put-an-account-on-stop.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Override Credit Check (`PCKs017`), whose overrides stayed until deleted.
 

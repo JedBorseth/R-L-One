@@ -51,7 +51,7 @@ Press a row to open the job.
 
 - A sample's job says **Not for stock** and never shows under **To book to stock**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Job Status (`PCKt024`) as the place to find a job. Jobs are numbered 10001 on, not
 order number × 100 + line; jobs brought over keep their old numbers.

@@ -47,9 +47,9 @@ condition.
   the tool before the run.
 - The location can also be set from the item's Tooling panel (see the Quoting help).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces the Forme List (`PCKe021`) and Stereo List (`PCKe022`). OrderlineBOX kept one row per
+Replaces the Forme List (`PCKe021`) and Stereo List (`PCKe022`). The old system kept one row per
 item; RL One keeps one per physical tool, so a die used on three items is one entry.
 
 ## Related

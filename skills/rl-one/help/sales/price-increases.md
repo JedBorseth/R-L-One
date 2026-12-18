@@ -66,12 +66,12 @@ customer letters ([Print price increase letters](price-increase-letters.md)).
 - Record-only increases change no price and send no letter, but count when a reorder shows the
   increases since the last order.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Selling Prices - Global Change (`PCKm004`) and Material Prices - Global Change
-(`PCKs005`). OrderlineBOX changed prices the moment it ran and couldn't undo; RL One saves a
+(`PCKs005`). The old system changed prices the moment it ran and couldn't undo; RL One saves a
 draft, shows the impact, takes effect on a date and can undo
-([departures](../../../../docs/orderline-departures.md), "Price increases can be undone, and take
+([departures](../../../../docs/departures.md), "Price increases can be undone, and take
 effect on their date").
 
 ## Related

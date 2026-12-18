@@ -62,7 +62,7 @@ to**. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref*
 - A receipt on an invoice can't be cancelled until it is cleared from it.
 - What is still waiting: [Unallocated purchase receipts](purchasing-reports.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Allocate PO Invoice (`PCKt017`, with `PCKt017d` charges and `PCKt017s` splits). The
 supplier's invoice number is recorded only here, not typed on the order book.

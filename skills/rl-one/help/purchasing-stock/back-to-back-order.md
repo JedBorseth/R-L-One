@@ -34,7 +34,7 @@ Purchasing → Purchase orders → **Back-to-back order**. Needs both `purchasin
   A PO line with goods received, or on a printed PO, is not changed from the sales side.
 - Outwork and back-to-back lines have **Send out** on the PO page.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Back to Back Order (`PCKt018`).
 

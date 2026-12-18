@@ -35,7 +35,7 @@ Manager, Admin).
   [Request a sample](../estimating/request-a-sample.md).
 - Order jobs are raised from Sales orders (see the Sales help).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Stock jobs no longer carry the customer `STOCK`: they show as "Stock job".
 

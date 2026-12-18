@@ -42,9 +42,9 @@ Or press ⌘K (Ctrl+K on Windows), type `sign out` (or `log out`) and press Ente
 - Drivers and machine operators sign in the same way, on a phone or a machine tablet, with
   their own account.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had its own user name and password and no real log-out (the session carried on).
+The old system had its own user name and password and no real log-out (the session carried on).
 RL One uses Microsoft 365 sign-in and **Sign out** ends your session.
 
 ## Related

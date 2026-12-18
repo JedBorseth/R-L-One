@@ -100,7 +100,7 @@ the list and the button waits until you untick it. Up to 20 quotes go on one doc
 - The figures update by themselves when someone else changes the account; there's no need to
   reload.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Brings together Customer Details (`SLPm010`) and its tabs, Prospect Details (`PCKm006`),
 Delivery Addresses (`PCKm015`), Specifications By Customer (`PCKe006`) and Orders by Customer

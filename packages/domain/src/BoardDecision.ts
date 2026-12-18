@@ -21,7 +21,7 @@ import { gradeLabel } from "./quoting/board.ts";
 import { parseStockGrade, stockGradeKey, stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /**
- * Board sourcing decisions (docs/orderline-departures.md, "Board sourcing is decided, then
+ * Board sourcing decisions (docs/departures.md, "Board sourcing is decided, then
  * processed"). Once an order's job needs board, the office sends it to whoever decides where
  * board comes from (`purchasing.decide`). They choose stock sheets on hand or an order from a
  * supplier, or send it back to the office with a question. The office then processes the

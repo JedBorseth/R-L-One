@@ -80,7 +80,7 @@ date.
   date.
 - Changing the job's route does not change the item's route. Change the item for its repeats.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces move, add and delete operations on Job Status (`PCKt024`). There, a step in the wrong
 place was deleted and added again; here you move it.

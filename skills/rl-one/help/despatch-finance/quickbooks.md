@@ -42,9 +42,9 @@ an admin can connect again at any time.
 - If you cancel on Intuit's page, or take too long (15 minutes), you come back with a message
   saying so. Click **Connect to QuickBooks** again.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's link to Sage (`PCKm008` Sage Customer Details, and the Update Invoices
+The old system's link to Sage (`PCKm008` Sage Customer Details, and the Update Invoices
 routines) was never used at RL Packaging. Accounting keys invoices into QuickBooks Online
 by hand today.
 

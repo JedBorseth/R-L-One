@@ -53,7 +53,7 @@ Sales → **Customer requests** → the request. Accepting or declining a **quot
 - A decided request can't be changed. It shows when and by whom it was decided, and what it
   became.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces accepting and rejecting portal requests in Customer Quote Requests (`PCKt022`) and
 Customer Order Requests (`PCKt023`).

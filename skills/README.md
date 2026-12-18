@@ -18,7 +18,7 @@ that adds or changes a screen updates its page.
 ## Writing a help page
 
 Write for a member of staff at RL Packaging who is new to RL One, maybe coming from
-OrderlineBOX. Say what to click and what happens, in the words the screen uses.
+the old system. Say what to click and what happens, in the words the screen uses.
 
 ```markdown
 ---
@@ -47,10 +47,10 @@ Sales → Sales orders → **New order**. Needs `orders.edit` (Sales / CSR, Mana
   other screens it changes, common mistakes and how to fix them.
 - Who can see prices or costs on it.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-The OrderlineBOX program(s) this replaces (`PCKm012`) and anything that works differently
-([docs/orderline-departures.md](../../../../docs/orderline-departures.md)). Leave out if nothing to say.
+The old-system program(s) this replaces (`PCKm012`) and anything that works differently
+([docs/departures.md](../../../../docs/departures.md)). Leave out if nothing to say.
 
 ## Related
 
@@ -59,7 +59,7 @@ The OrderlineBOX program(s) this replaces (`PCKm012`) and anything that works di
 
 Rules:
 
-- **Accurate to the code, not to OrderlineBOX.** Check every screen name, menu path, button,
+- **Accurate to the code, not to the old system.** Check every screen name, menu path, button,
   field label, permission and rule against the route component (`apps/web/src/routes/_staff/`),
   the sidebar (`apps/web/src/components/app/nav.ts`), the contract (`packages/domain`) and
   `RPC_PERMISSIONS`. If the app doesn't do something yet, say so plainly or leave it out.

@@ -53,9 +53,9 @@ on the quote engine" or "Costed … by …".
 - An item whose board no price book prices can't be costed: type a $/MSF for the board, or the
   cost would leave the board out.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX costed a spec from board price bands, machine labour and overhead rates and a
+The old system costed a spec from board price bands, machine labour and overhead rates and a
 standard markup. RL One uses the quote engine instead; Setup › Machines rates and route cost
 centres don't cost items.
 

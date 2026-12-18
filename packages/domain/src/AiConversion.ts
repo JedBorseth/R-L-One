@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 /**
  * An item or quote an AI read from an old file (a quote letter, a spec sheet) instead of a
- * person keying it in (docs/orderline-departures.md, "AI-converted items and quotes"). Until
+ * person keying it in (docs/departures.md, "AI-converted items and quotes"). Until
  * someone checks it and marks it checked, an item cannot be approved and a quote cannot be
  * submitted, approved, sent, marked won or converted. Once checked it still says where it
  * came from.

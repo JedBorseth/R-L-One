@@ -56,10 +56,10 @@ Items list → **Delete items**. For items that should never have existed (a dup
 Every version goes. The **Deletion log** below keeps each deleted item, who deleted it, when and
 why.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Amend Specification Customer (`PCKs022`), Archive Specifications (`PCKs020`) and Delete
-Specifications (`PCKs004`). OrderlineBOX moved archived specs to a separate file with everyone out
+Specifications (`PCKs004`). The old system moved archived specs to a separate file with everyone out
 of the system and kept no record; RL One archives in place, one click undoes it, and each step is
 recorded.
 

@@ -547,7 +547,7 @@ export class SpecRepo extends Context.Service<
                    c.name AS "customerName", s.archived, v.status,
                    v.lost_reason_code AS "lostReasonCode",
                    s.potential_value::float8 AS "potentialValue",
-                   s.spec_no AS "orderlineSpecNo", ${sql.literal(aiSelect("s"))},
+                   s.spec_no AS "legacySpecNo", ${sql.literal(aiSelect("s"))},
                    ${designSelect}, v.pallet_price::float8 AS "palletPrice",
                    v.version_reason AS "versionReason", v.created_at AS "createdAt",
                    v.updated_at AS "updatedAt",
@@ -1274,7 +1274,7 @@ export class SpecRepo extends Context.Service<
 
       /**
        * Minimum order values in place, at any status: a commercial term like the break
-       * prices a customer increase changes (docs/orderline-departures.md, "Spec versions are
+       * prices a customer increase changes (docs/departures.md, "Spec versions are
        * frozen"). Refused only on an archived spec.
        */
       const setMinOrderValues = Effect.fn("SpecRepo.setMinOrderValues")(function* (

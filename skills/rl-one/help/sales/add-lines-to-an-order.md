@@ -37,7 +37,7 @@ Sales → Sales orders → the order → **Add lines**. Only on an **Open** orde
 - The acknowledgement then shows **Changed since sent**: send the customer the new one.
 - Leaving the page before **Add to order** throws the new lines away (it asks first).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces adding a line on Sales Order (`PCKt014a`).
 

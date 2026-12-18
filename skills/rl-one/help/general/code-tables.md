@@ -75,9 +75,9 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - A retired code stays on every record that already uses it; it just isn't offered for new ones.
 - Changes are kept in History like any record.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Each table was its own maintenance program in OrderlineBOX (Classification Types `PCKm018`,
+Each table was its own maintenance program in the old system (Classification Types `PCKm018`,
 Market Codes `SLPm003`, Delivery Codes `PCKm017`, Operation Codes `WIPm003`, Reasons `WIPm004`
 and others). Operation codes no longer need a password. Flutes, styles, board grades, machines,
 transport and freight have their own Setup screens.

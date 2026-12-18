@@ -85,10 +85,10 @@ Buttons, each shown only to those allowed:
   first order, as any item's does. Make more of it with a
   [stock job](../production/raise-a-stock-job.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces spec stock (`PCKt001s`) and the stock enquiries. OrderlineBOX has no Trim or Overrun
-types; RL One adds them at the stock team's request. OrderlineBOX's "stocked specs" of the
+Replaces spec stock (`PCKt001s`) and the stock enquiries. The old system has no Trim or Overrun
+types; RL One adds them at the stock team's request. The old system's "stocked specs" of the
 `STOCK` customer are **Finish stock**.
 
 ## Related

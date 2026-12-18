@@ -72,9 +72,9 @@ special requirements, and the internal notes, sheets to order and layout in the 
   type a $/MSF on the quote first.
 - A won partition shows its chipboard rolls with **Raise roll PO**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-In OrderlineBOX the quotation already was the spec, and Create Order raised the order. In RL One
+In the old system the quotation already was the spec, and Create Order raised the order. In RL One
 the quote stays as the record of how it was priced, and the item is made from it.
 
 ## Related

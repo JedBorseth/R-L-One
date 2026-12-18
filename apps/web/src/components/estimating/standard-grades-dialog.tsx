@@ -101,8 +101,8 @@ function StandardGradesBody({ onDone }: { readonly onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Add standard grades</DialogTitle>
         <DialogDescription>
-          The ECT and burst grades RL quotes from, in one flute. Each is named as OrderlineBOX names
-          grades and carries its test. Add what each supplier charges afterwards.
+          The ECT and burst grades RL quotes from, in one flute. Each is named the way RL has always
+          named grades and carries its test. Add what each supplier charges afterwards.
         </DialogDescription>
       </DialogHeader>
 

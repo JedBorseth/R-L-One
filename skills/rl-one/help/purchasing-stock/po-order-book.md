@@ -45,7 +45,7 @@ means the line's own value.
 - Supplier invoice numbers are recorded only when the invoice is matched on
   [Supplier invoices](match-a-supplier-invoice.md); **Inv comp** is worked out from that.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces PO Order Book (`PCKt008`). Ack is a tick with no prompt; RL One records who and when.
 

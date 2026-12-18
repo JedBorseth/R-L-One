@@ -49,9 +49,9 @@ needs `prices.edit` (Quoting, Manager, Admin).
 - To change only the PO, reference or description, see
   [Change an order's PO, delivery or line details](change-order-details.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces Amend line on Sales Order (`PCKt014a`). OrderlineBOX did not change the works order
+Replaces Amend line on Sales Order (`PCKt014a`). The old system did not change the works order
 quantity or the line's cost price when a quantity changed; RL One asks.
 
 ## Related

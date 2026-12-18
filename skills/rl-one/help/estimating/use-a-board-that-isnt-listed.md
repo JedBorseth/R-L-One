@@ -52,9 +52,9 @@ The factory has to buy the board, so it needs to be on the board list by then. I
 the quote (Managers and Admins). Anyone can pick another board there instead. See
 [Turn a won quote into an item and order](convert-a-quote.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-In OrderlineBOX you stopped the quote, created the material and its supplier price, and came
+In the old system you stopped the quote, created the material and its supplier price, and came
 back. Here you type it once on the quote.
 
 ## Related

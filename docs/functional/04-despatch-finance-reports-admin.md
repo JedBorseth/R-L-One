@@ -1,7 +1,7 @@
 # 04. Despatch, transport, invoicing/finance, reports, documents and system/admin
 
-Functional description of the OrderlineBOX screens in this domain, written so that RL Packaging
-can rebuild them in its own app. Sources: the OrderlineConnector (AGENTS.md, `coverage.py`,
+Functional description of the old-system screens in this domain, written so that RL Packaging
+can rebuild them in its own app. Sources: the old-system connector (AGENTS.md, `coverage.py`,
 `subscreens.py` on `origin/main`, the write modules' docstrings, the report definitions) and
 read-only opens of every screen named here on 2026-12-11 (no action sent beyond opening the
 screen). Field inventories from those opens are in [`../screens/`](../screens/) (one file per
@@ -14,7 +14,7 @@ Legend used throughout:
 - **Complexity** of rebuilding: **S** (a form or a query), **M** (a workflow with a few rules),
   **L** (multi-step workflow with stock/money side effects), **XL** (cross-cutting or
   external-integration heavy).
-- Program codes: `PCK*`/`SOP*`/`POP*`/`WIP*` are OrderlineBOX programs (`*e*` enquiry, `*t*`
+- Program codes: `PCK*`/`SOP*`/`POP*`/`WIP*` are the old system's programs (`*e*` enquiry, `*t*`
   transaction, `*m*` maintenance, `*p*` print/report, `*s*` special routine), `SER*` are search
   pop-ups, `SAGE*` the accounts interface, `UTL*` utilities.
 
@@ -61,7 +61,7 @@ Current live state (2026-12-11): invoices have been printed since go-live (Nov 2
 **none has been posted** (Update Invoices listed a full page of printed invoices, period
 "04/2627"). System parameter "Auto Update to Sage" is **N/A** for both sales and purchase
 invoices, so whatever Update does, it isn't configured to export to a specific accounting
-package. Sage holds balances and aged debt; OrderlineBOX holds credit limit and status only.
+package. Sage holds balances and aged debt; the old system holds credit limit and status only.
 
 ### 1.2 Transport planning
 
@@ -367,7 +367,7 @@ All read-only in the connector (`reference_data`). **Rebuild:** simple CRUD tabl
 ### 2.17 Create Manual Credit — `PCKt013` / `PCKt013a`
 
 - **What it does:** a credit note. Header: date, customer, address, customer PO, narrative,
-  **invoice no credited** (not validated by OrderlineBOX), credit reference, **"Return
+  **invoice no credited** (not validated by the old system), credit reference, **"Return
   Goods"** (puts stock back to a bin, `PCKt013a.bin`). Items: part/spec, qty (2 decimals),
   price (resets to the spec's on quantity), VAT code, cost. `Create Note`.
 - **Side effects (verified):** "COMPLETE" with **no number and no PDF**; the credit appears in
@@ -450,7 +450,7 @@ All read-only in the connector (`reference_data`). **Rebuild:** simple CRUD tabl
 
 ### 2.23 Employee KPI — `PCKe015`
 
-- Per OrderlineBOX user between two dates: specs created, specs amended, sales order items
+- Per old-system user between two dates: specs created, specs amended, sales order items
   created. Display and Print. **Connector:** built. **Rebuild:** a query over the audit log
   (`created_by`, `updated_by`). **S.**
 
@@ -615,7 +615,7 @@ with filters, rendered as a table with CSV/PDF export.
 | customer-activity | PCKp032 | Customers by last order or next contact date | filter, when, dates, by rep, exclude do-not-contact, Sage history | csv/pdf | view |
 | customer-status | PCKp055 | Accounts with credit status | not-clear only | pdf | view |
 | invoice-analysis | PCKp034 | Invoices and credits: goods, tax, totals | dates, customer, summary, date used | csv/pdf | view (posted) |
-| gross-profit | PCKp035 | Sales vs cost (total or material), margin and %, by month/rep/account/product | dates, rep, sequence, invoice range, date used, cost, % basis, summary | csv/pdf | view (posted); `sequence=month` crashes OrderlineBOX |
+| gross-profit | PCKp035 | Sales vs cost (total or material), margin and %, by month/rep/account/product | dates, rep, sequence, invoice range, date used, cost, % basis, summary | csv/pdf | view (posted); `sequence=month` crashes the old system |
 | customer-sales-volume | PCKp049 | Qty and value per customer and product | dates, customer | csv/pdf | view (posted) |
 | sales-comparison | PCKp068 | Period vs period by customer/rep/machine/style | two periods, analyse by, sales | csv/pdf | view (posted) |
 | valuation-by-rep | PCKp051 | Sales, cost, margin per rep, period and YTD | year, period, rep, cost, % basis | csv/pdf | view (posted, accounting periods) |
@@ -705,7 +705,7 @@ or not, with a status filter), not a separate posted-history file.
 
 ### 4.1 Sage (accounts) / Xero / QuickBooks
 
-- **What OrderlineBOX can post:** sales invoices (SAGESOPs001), sales credit notes
+- **What the old system can post:** sales invoices (SAGESOPs001), sales credit notes
   (SAGESOPs008), purchase invoices after matching (SAGEpops001). Each run posts everything
   pending (all customers/suppliers), optionally only the current period, and stamps the
   period. Customers can be pushed to Xero (`PCKm008` Convert). A "Sage 1000 ERP Interface"
@@ -718,7 +718,7 @@ or not, with a status filter), not a separate posted-history file.
 - **Tax codes:** customers carry a VAT code 1-5 (default on invoice lines, overridable);
   parameter "Sage Tax Codes (1 & 2)" maps codes to the accounting package (blank at RL).
   Observed rate 5% (Canadian GST) on manual invoices 700000/700001; PST handling unknown.
-- **Balances:** credit limit and status live in OrderlineBOX; balances and aged debt live in
+- **Balances:** credit limit and status live in the old system; balances and aged debt live in
   Sage only.
 - **What the new app needs:** pick the accounting system first (Sage 50 Canada, Sage
   Intacct, Xero or QuickBooks Online have very different integration options: Sage 50 is
@@ -814,7 +814,7 @@ report_definition    key, title, area, view_name, params_schema, columns, format
 
 ### 5.2 Number sequences
 
-| Sequence | Current OrderlineBOX behaviour | Note |
+| Sequence | Current old-system behaviour | Note |
 | --- | --- | --- |
 | Despatch note = invoice | 500000+ shared ("Separate Desp/Invoice Nos" off) | Keep shared or split; accounting must agree. |
 | Manual invoice | 700000+ | Own series. |
@@ -828,7 +828,7 @@ report_definition    key, title, area, view_name, params_schema, columns, format
 | Label id, barcode, forme ref | parameters, unused | |
 
 The new app needs gap-free, transaction-safe sequences for invoice/credit numbers (tax
-requirement), and a migration rule to continue from OrderlineBOX's last numbers.
+requirement), and a migration rule to continue from the old system's last numbers.
 
 ### 5.3 System parameters worth carrying over (PCKs001, state on 2026-12-11)
 
@@ -855,7 +855,7 @@ despatch, draft-only despatch printing.
 
 ### 5.4 Users, roles, permissions
 
-- Roles: start from the 12 OrderlineBOX groups (IT, Director, Personnel, Sales, Accounts,
+- Roles: start from the 12 old-system groups (IT, Director, Personnel, Sales, Accounts,
   Purchasing, Engineering, Planning, Stores, Shopfloor, Supervisor, Team Leader).
 - Permissions that matter in this domain: despatch, back-date a despatch, over-despatch,
   issue/print/email invoices, amend issued invoices, credit notes, post to accounting, period
@@ -867,7 +867,7 @@ despatch, draft-only despatch printing.
 
 ### 5.5 Audit
 
-- OrderlineBOX keeps a stock audit and a booking history but no general change log that the
+- The old system keeps a stock audit and a booking history but no general change log that the
   connector found; Employee KPI counts created/amended records per user.
 - New app: append-only audit (who, when, before/after) on every money and stock document,
   document send log, accounting batch log, login log (last login, IP are on the user today).
@@ -884,7 +884,7 @@ request, job sheet. Each needs RL branding, versioning and a test render.
 ## 6. Open questions for the owner / accounting
 
 1. **Which accounting system, exactly?** "Sage" at RL: Sage 50 Canada, Sage 300, Sage
-   Intacct, or other? OrderlineBOX's "Auto Update to Sage" is N/A, so how does accounting
+   Intacct, or other? The old system's "Auto Update to Sage" is N/A, so how does accounting
    get invoices into Sage today (rekeyed? import file from Update Invoices? not yet at all,
    since nothing has been posted since go-live)?
 2. **Where do credit notes go?** Two credits raised 2026-12-04 never got a number and are
@@ -903,7 +903,7 @@ request, job sheet. Each needs RL branding, versioning and a test render.
 7. **Accounting periods:** is the fiscal year September-August (period 04/2627 in December)?
    4-4-5 or calendar months? Who runs Period End and when?
 8. **Proformas and cash accounts:** are any customers "pay before despatch"? Should the new
-   app block despatch for On Stop / Proforma customers, or only warn (OrderlineBOX: Warn)?
+   app block despatch for On Stop / Proforma customers, or only warn (the old system: Warn)?
 9. **Transport:** does RL run its own trucks, carriers, or both? Needed: trips with
    capacity, drop order, driver app/proof of delivery, route optimisation? Collection trips
    for bought-in goods?
@@ -911,7 +911,7 @@ request, job sheet. Each needs RL branding, versioning and a test render.
     confirmed (draft -> confirm), or is shipping always done in one step?
 11. **Pallet labels:** which customers need which label format (Macfarlane, Lightning, KAB
     Seating, Decoma) and are labels printed on a thermal label printer? GS1/SSCC wanted?
-12. **Supplier invoices:** is PO invoice matching done in OrderlineBOX or in Sage? Should the
+12. **Supplier invoices:** is PO invoice matching done in the old system or in Sage? Should the
     new app do three-way matching?
 13. **Reports:** which of the 49 reports does anyone actually use? Which should be scheduled
     and emailed internally?

@@ -24,9 +24,9 @@ second or two.
 - Two people changing the same record: the second save is checked against the rules as usual.
   Look at the record's [History](record-history.md) to see who changed what.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX screens showed what was there when you opened them; you pressed Enter or reopened
+The old system's screens showed what was there when you opened them; you pressed Enter or reopened
 the screen to see changes.
 
 ## Related

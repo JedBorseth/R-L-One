@@ -52,7 +52,7 @@ band's **From qty**, **Old price**, **New price** and the **Reason**.
 - A customer price increase raises every live list of the customers it covers; see
   [Run a customer price increase](run-a-customer-price-increase.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the customer special prices ("XRef Price Bands", `PCKt001dx`) and their history
 (`SOPm005h`), and the deliver-to prices of `PCKt001dd`.

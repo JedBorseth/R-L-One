@@ -237,7 +237,7 @@ const resize = (need: typeof NeedRow.Type, before: number, after: number) => {
 };
 
 /**
- * The production side of ordering a kit (docs/orderline-departures.md, "Kits"). `raise`
+ * The production side of ordering a kit (docs/departures.md, "Kits"). `raise`
  * records what the kit job needs and, per component, holds free stock for it and raises a
  * component job for the rest (a bought-in component is left for a buyer to order); `plan` and
  * `follow` carry an amendment of the kit line to its components; `release` undoes it all for a

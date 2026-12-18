@@ -56,7 +56,7 @@ One card per role with its description and every permission it grants, in plain 
 - Some staff are admins by configuration on each copy of RL One: if they lose the role, they get
   it back the next time they sign in (the Activity tab shows "Configuration (ADMIN_EMAILS)").
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Users (`UTLm001`) and Programs (`UTLm002`) security: no passwords to set, and fixed roles
 in place of 12 security groups ticked per user and per program.

@@ -36,9 +36,9 @@ To print a batch (several job sheets, the day's invoices, POs), use the area's p
 - RL One sends no email. Save as PDF and attach it to your own email.
 - Prices print only for staff who can see them.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX spooled PDFs and CSVs through its own print server and output pop-up (print, email,
+The old system spooled PDFs and CSVs through its own print server and output pop-up (print, email,
 EDI). RL One uses the browser's print dialog.
 
 ## Related

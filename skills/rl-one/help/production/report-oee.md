@@ -41,9 +41,9 @@ Availability, Performance, Quality, OEE.
 - Days a machine stood unstaffed are left out.
 - Operations without a run speed, and hand work, are left out.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New. OrderlineBOX has no OEE.
+New. The old system has no OEE.
 
 ## Related
 

@@ -42,7 +42,7 @@ const listing = new Intl.ListFormat("en-CA", { type: "conjunction" });
  *
  * A sample's job is an ordinary job on the item's route, linked to its sample
  * (`works_orders.spec_sample_id`). It differs in two ways: the item need not be approved, and
- * what it makes never goes into stock (docs/orderline-departures.md, "Samples are made on a job
+ * what it makes never goes into stock (docs/departures.md, "Samples are made on a job
  * of their own").
  */
 export class SampleJobs extends Context.Service<

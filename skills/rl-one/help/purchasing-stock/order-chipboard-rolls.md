@@ -36,9 +36,9 @@ Choose the **Roll supplier**, **Price per ton** and **Due**, and click **Raise r
 - At goods in, each roll is weighed and becomes its own pallet. Rolls may come in over the
   shipping tolerance once you confirm; see [Receive goods](receive-goods.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-New in RL One: OrderlineBOX bought board only as sheets.
+New in RL One: the old system bought board only as sheets.
 
 ## Related
 

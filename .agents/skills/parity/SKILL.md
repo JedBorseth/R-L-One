@@ -1,12 +1,12 @@
 ---
 name: parity
-description: RL One's feature parity with OrderlineBOX, program by program. Use to report how far RL One is from replacing OrderlineBOX, to pick what to build next, to learn how OrderlineBOX does a feature before building it, and after any change that adds or changes RPCs, staff screens or browser tests (the tracker must be updated).
+description: RL One's feature parity with the old system, program by program. Use to report how far RL One is from replacing the old system, to pick what to build next, to learn how the old system does a feature before building it, and after any change that adds or changes RPCs, staff screens or browser tests (the tracker must be updated).
 ---
 
-# Parity with OrderlineBOX
+# Parity with the old system
 
-RL One is done when it does everything RL Packaging uses OrderlineBOX for. The unit of
-**parity** is an OrderlineBOX program (one of 192 in `data/function_inventory.json`).
+RL One is done when it does everything RL Packaging uses the old system for. The unit of
+**parity** is an old-system program (one of 192 in `data/function_inventory.json`).
 `data/parity.json` holds the plan for each one; `pnpm parity` reads the code to work out
 how far each has got. `docs/parity.md` is the generated report for people.
 
@@ -28,7 +28,7 @@ A plan changes only on the owner's word or a decision already written in `docs/`
 the source in `why`.
 
 `gaps` is the to-do list for parity: each entry is one sentence naming something
-OrderlineBOX does here that RL One does not yet. Missing screens and tests are not gaps;
+the old system does here that RL One does not yet. Missing screens and tests are not gaps;
 the level shows those.
 
 ## Status
@@ -42,12 +42,12 @@ the level shows those.
 ## Building a program
 
 1. `pnpm parity show <code or menu label>` prints the program's plan, level, RPCs (and the
-   server tests that name them), screens, tests and gaps, then **how OrderlineBOX does
+   server tests that name them), screens, tests and gaps, then **how the old system does
    it**: the connector's notes, the `docs/functional/` sections ranked by relevance (with
    line ranges), and the field dumps in `docs/screens/`. Read the top functional sections
    and the screen dump before designing anything.
-2. For live behaviour the docs leave open, use the OrderlineBOX connector's read tools
-   (`mcp__claude_ai_OrderlineBOX_RL_Packaging__*`). Writes there change live company data:
+2. For live behaviour the docs leave open, use the old system's claude.ai connector (its
+   read tools only). Writes there change live company data:
    only on the test account `ZZTEST`, and only when the task needs it.
 3. Build it (AGENTS.md covers where code goes).
 4. Update the program's entry in `data/parity.json`: add the RPCs, route files and e2e

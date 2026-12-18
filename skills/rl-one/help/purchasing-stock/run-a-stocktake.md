@@ -59,7 +59,7 @@ book of 0. A count entered by mistake can be deleted from the counts list.
 **Cancel stocktake** instead keeps the counts for reference, posts nothing, and frees its parts
 for a new stocktake. **Export CSV** downloads the count list.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces stocktake sheets (`PCKp020`, `PCKp021`), Enter Stock Take (`PCKs007`), Import Stock
 Take (`PCKs028`) and the sheet valuations. Counts come in by scan or import, not sheet by sheet;

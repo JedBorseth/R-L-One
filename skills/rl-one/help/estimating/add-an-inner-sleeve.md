@@ -35,9 +35,9 @@ pending or unapproved.
 - Board to order proposes only the outer's board for now, though the job's board figures count
   the sleeve's sheets: order the sleeve's board by hand.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had no laminated product; the floor kept laminated jobs on an Excel docket.
+The old system had no laminated product; the floor kept laminated jobs on an Excel docket.
 
 ## Related
 

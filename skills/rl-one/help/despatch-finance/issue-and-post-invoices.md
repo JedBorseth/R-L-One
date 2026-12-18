@@ -52,7 +52,7 @@ or a [credit note](raise-a-credit-note.md).
   and issue again: lines raised at 0% on it are then charged its rate.
 - Without an accounting calendar, posting with the period tick fails: untick it.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces printing and updating invoices to Sage (`PCKm012`, `SAGESOPs001`, `SAGESOPs008`).
 RL One feeds QuickBooks by file and marks; it has no live link.

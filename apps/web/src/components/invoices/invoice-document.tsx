@@ -15,7 +15,7 @@ import { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-meta"
  * lines with their prices, goods, each tax on its own line (GST and PST apart) and the
  * total, the due date (from the customer's terms) and where to pay, under RL Packaging's own
  * address and tax registrations (Setup > Company). Printing it changes nothing: an invoice is
- * issued, not printed (docs/orderline-departures.md). A reprint is marked "Copy". A line
+ * issued, not printed (docs/departures.md). A reprint is marked "Copy". A line
  * marked `spaceBefore` prints with a blank gap above it, set while the invoice is pending.
  * Each line's Tax column spells out its tax ("GST 5%", "GST 5% + PST 7%"), since a line's
  * tax code can differ from the customer's; OrderlineBOX printed only the code letter.

@@ -37,7 +37,7 @@ Needs `invoicing.view`.
   customer ref.
 - "Too many to print at once": narrow the range.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Print Invoices (`PCKm012`), Print Invoice Batch (`SOPp016`) and Reprint Invoices
 (`SOPp043`).

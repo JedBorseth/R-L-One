@@ -1,10 +1,10 @@
 # Transport
 
 RL One plans RL Packaging's deliveries: how each customer's goods go, the trucks and drivers,
-trips with ordered stops, and the driver's phone screen. OrderlineBOX has a transport module,
+trips with ordered stops, and the driver's phone screen. The old system has a transport module,
 but RL Packaging has it switched off. On 2026-12-15 the owner decided to build transport in
 RL One, following the reference app **rl-erp**, which was written with the owner
-([orderline-departures.md](orderline-departures.md), "Transport follows the reference app").
+([departures.md](departures.md), "Transport follows the reference app").
 RL One takes rl-erp's behaviour and decisions, not its data.
 
 It is built in four stages, each its own pull request:
@@ -53,7 +53,7 @@ Setup > Transport (`/setup/transport`, `setup.view` to see, `setup.edit` to chan
 - **Trucks**: a code, a name, **floor spots** (pallets on the floor; a 48×96 sheet pallet
   takes two), the **maximum weight** in lb, the **usual driver** and notes. New trips on a
   truck start with its usual driver (the owner asked for this after walking a delivery end
-  to end in rl-erp). Like OrderlineBOX's vehicles (PCKm026), a truck also keeps its
+  to end in rl-erp). Like the old system's vehicles (PCKm026), a truck also keeps its
   **registration**, **vehicle type**, **height** (ft), **maximum gross weight** (lb), whether
   it has a **tail lift**, **rear loading** and is a **short vehicle**, and its **pallet
   configuration**: the standard pallet's length, width and height (inches) and how many
@@ -109,12 +109,12 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   records no length and no pallet truck, and a booking is made with the site, not a detail
   of the truck.
 - **Planned order lines.** An open order line can be planned onto a planned trip before it
-  ships (from the delivery schedule, as OrderlineBOX's PCKm028s does), with the whole of what
+  ships (from the delivery schedule, as the old system's PCKm028s does), with the whole of what
   it still owes. It counts in the trip's load (its quantity over the spec's pallet quantity,
   at least one pallet), shows under the stops, and is on the pick list with the pallets to
   pick. It leaves the trip once it is despatched in full; its BOL then waits for a trip, marked
   "Planned for RT-…", to go on as a stop. Deleting the trip or marking it done puts lines that
-  didn't ship back to unplanned (OrderlineBOX's Complete). A line on a trip that has left
+  didn't ship back to unplanned (the old system's Complete). A line on a trip that has left
   stays there.
 - **Documents.** Each trip prints a **pick list**, its goods in loading order (the last drop
   first) with the pallets each BOL line was despatched from and where they are, then the
@@ -123,7 +123,7 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   call-ahead and restrictions, PO and BOL, pallets, weight and a column for who received it.
   Each fits one letter page (`/trips/<trip>/print?doc=pick|drop`, `getTripSheet`).
 
-**All trips** (`/trips/list`, `listTrips`) lists trips across days, as OrderlineBOX's trips
+**All trips** (`/trips/list`, `listTrips`) lists trips across days, as the old system's trips
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,
 with each trip's pallets against the truck's, drops and weight.
 
@@ -155,7 +155,7 @@ Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and plan
 ## Delivery schedule
 
 Despatch and invoicing > Delivery schedule (`/trips/schedule`, `deliverySchedule`) is
-OrderlineBOX's Delivery Schedule (PCKe014): open order lines due between two dates, a row per
+the old system's Delivery Schedule (PCKe014): open order lines due between two dates, a row per
 delivery still owed (a call-off line has one per instalment). Each row shows the customer,
 where it goes (name, town, post code and zone: the delivery address's, else the account's),
 the customer PO, the item, the quantity, the pallets it should take, the job's and the free
@@ -169,7 +169,7 @@ A line is **late** when its day has passed, or when stock doesn't cover it and i
 step is planned after the due date. The board flag is the board status's (to order, on
 order, late).
 
-**By day** (`/trips/by-day`, `deliveryScheduleByDay`) is OrderlineBOX's Delivery Schedule By
+**By day** (`/trips/by-day`, `deliveryScheduleByDay`) is the old system's Delivery Schedule By
 Day (PCKe016): ten of the plant's working days from a date (a day works when the plant
 calendar, else the company's week, gives it hours), a table a day with the order, customer,
 zone, quantity and the late and board flags; a line stock covers is shaded. A line due on a
@@ -216,7 +216,7 @@ Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport
 
 ## Freight
 
-OrderlineBOX can add a delivery charge (freight) to a despatch's invoice for accounts that
+The old system can add a delivery charge (freight) to a despatch's invoice for accounts that
 tick **Apply Delivery Charge**. RL One has the same mechanism, switched off until the owner
 decides how RL Packaging charges freight (go-live questionnaire A14, D3;
 [quote-to-invoice-gaps.md](quote-to-invoice-gaps.md) 6.5 and decision 2).
@@ -278,7 +278,7 @@ RL One adds no freight until someone picks a method. The owner needs to say:
 ## Collection trips
 
 Despatch and invoicing > Collection trips (`/trips/collections`, `listCollectionTrips`) is
-OrderlineBOX's Collection Trips (PCKm031): runs on our own trucks to fetch purchase order
+the old system's Collection Trips (PCKm031): runs on our own trucks to fetch purchase order
 lines from suppliers. A collection trip is a trip like a delivery trip, not a second
 transport system: the same trucks and drivers, numbered RT-… with the delivery trips, and
 planned, out or done. The delivery screens (day board, all trips) show only delivery trips;
@@ -300,13 +300,13 @@ collection trip that day.
   shows "collected part; N left" beside the earlier trip. Each trip keeps what it collected,
   and the trip's page says which other trips the line is on. The line becomes **Collected** on
   the schedule only once nothing is left to collect.
-- **The load.** A line takes its pallet types' total when it has any (OrderlineBOX's PCKm031p:
+- **The load.** A line takes its pallet types' total when it has any (the old system's PCKm031p:
   how many of each pallet type, from Setup > Codes), else the pallets set by hand on the trip,
   else the trip's quantity over the bought item's pallet quantity, at least one. The trip
   shows its pallets against the truck's (red when over), how many suppliers it calls at, and
   the area (ft²) of board or blanks it fetches. Weight is not counted: PO lines carry none.
 - **Planning.** A line goes on a planned trip from its row on the collection schedule
-  (OrderlineBOX's PCKm031s), at the end; the trip's page reorders its lines, sets the
+  (the old system's PCKm031s), at the end; the trip's page reorders its lines, sets the
   quantity to collect, pallets and pallet types, and takes lines off.
 - **Status.** Planned: it can change. Out: the truck has left and the trip is locked; back
   to planned to change it. Done: the truck is back, and every line on it is collected: each
@@ -336,10 +336,10 @@ collection trip that day.
 
 **The collection schedule** (Purchasing > Collection schedule, PCKe019) gives each PO line a
 **collection status**: On order (the default), Ready, Collected or Late. Staff change the
-statuses on the rows and save them with **Update statuses** (OrderlineBOX's "Update Amended
+statuses on the rows and save them with **Update statuses** (the old system's "Update Amended
 Statuses?", `setCollectionStatuses`, `purchasing.edit`); the schedule shows lines with the
 statuses ticked and the collection trip and trip date of each, sorts by trip, and downloads
-them in its CSV. Late is a status staff set, as in OrderlineBOX, not worked out from the due
+them in its CSV. Late is a status staff set, as in the old system, not worked out from the due
 date.
 
 Code: `packages/domain/src/CollectionTrip.ts` (contract),
@@ -355,7 +355,7 @@ These go to the owner. RL One uses the default shown until they answer.
 - **When trips are built.** RL One makes the despatch (stock off, invoice raised) when goods
   are loaded, so a trip's stops are despatches already made; order lines can be planned onto
   a trip beforehand, but the trip does not raise their despatches and invoices
-  (OrderlineBOX's despatch by trip, PCKt009). rl-erp plans packing slips before they ship.
+  (the old system's despatch by trip, PCKt009). rl-erp plans packing slips before they ship.
 - **Floor spots.** RL One has no pallet footprint, so each pallet counts as one pallet space
   (a truck has floor spots × stack of them), and a stop's count can be changed by hand (a
   48×96 sheet pallet takes two). A planned line's pallets come from the spec's pallet

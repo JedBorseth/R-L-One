@@ -7,7 +7,7 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 
 # Reports
 
-The **Reports** section of the sidebar holds the OrderlineBOX reports people still use, as
+The **Reports** section of the sidebar holds the old-system reports people still use, as
 screens. You see the ones your roles open.
 
 ## How every report works
@@ -42,9 +42,9 @@ Values and costs are left out for staff who can't see them.
 - The dashboard's panels are the quick view; the reports are the full lists behind them.
 - Invoice details for accounting are on Finance → **Invoice export**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had over 50 reports, spooled as PDFs. RL One has rebuilt the ones still in use as
+The old system had over 50 reports, spooled as PDFs. RL One has rebuilt the ones still in use as
 screens; the program code of each is a keyword in the command menu (type `pckp050`).
 
 ## Related

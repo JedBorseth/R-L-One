@@ -42,9 +42,9 @@ opening it ([A record's tabs](record-tabs.md)).
 - An item's link documents ("remind on job sheet") are on the same tab, above its files, and count
   on it too. They point at a copy kept elsewhere; a file here is the copy itself.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX attached documents to specs (`PCKt001g`). RL One keeps files on every main record, and keeps an item's documents as links as well.
+The old system attached documents to specs (`PCKt001g`). RL One keeps files on every main record, and keeps an item's documents as links as well.
 
 ## Related
 

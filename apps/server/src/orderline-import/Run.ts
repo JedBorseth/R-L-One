@@ -14,8 +14,8 @@ import type { Snapshot } from "./Snapshot.ts";
 /** The `auth_user` the import writes `created_by` as. It has no sign-in. */
 export const IMPORT_USER = {
   id: "orderline-import",
-  name: "OrderlineBOX import",
-  email: "orderline-import@rlpackaging.ca",
+  name: "Old system import",
+  email: "old-system-import@rlpackaging.ca",
 } as const;
 
 export const IdRow = Schema.Struct({ id: Schema.Int, inserted: Schema.Boolean });

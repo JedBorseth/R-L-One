@@ -85,7 +85,7 @@ export interface NewWorksOrder {
  * supplier (domain Outwork.ts) instead of being planned.
  *
  * Issuing material and booking to stock are not route steps: they are recorded as material
- * issues and job receipts (docs/orderline-departures.md, "Routing holds machine steps only").
+ * issues and job receipts (docs/departures.md, "Routing holds machine steps only").
  *
  * Joins the caller's transaction. Used by sales order entry, stock jobs and samples.
  */

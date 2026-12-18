@@ -56,7 +56,7 @@ finish. Press **Save buffer**.
 - You can't plan work on a closed day.
 - Catch-up days count in OEE only when the machine ran.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Maintain Prod Calendar (`WIPm016`) and the resource calendar (`PCKm023`). RL One keeps
 one working week and only the days that differ, not every day of the year.

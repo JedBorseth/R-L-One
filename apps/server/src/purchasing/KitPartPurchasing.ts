@@ -39,7 +39,7 @@ const decodeNeeds = Schema.decodeUnknownEffect(Schema.Array(NeedRow));
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Purchasing for a kit's bought-in components (docs/orderline-departures.md, "Kits"). As with
+ * Purchasing for a kit's bought-in components (docs/departures.md, "Kits"). As with
  * job board (`BoardPurchasing`), RL One proposes a PO line for what each open kit job is short
  * of, and a buyer confirms the lines to raise. The lines name the kit job, so what arrives is
  * held for the kit.

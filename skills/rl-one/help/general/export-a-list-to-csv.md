@@ -26,7 +26,7 @@ file that opens in Excel.
   are blank in the file too.
 - The button is greyed out when the list is empty.
 - "Couldn't export the list. Try again." means the download failed part way; try again.
-- For the item, contact and marketing exports that came from OrderlineBOX's Special Routines,
+- For the item, contact and marketing exports that came from the old system's Special Routines,
   use [Exports](exports.md).
 
 ## Related

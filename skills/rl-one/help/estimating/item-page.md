@@ -7,7 +7,7 @@ roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager,
 
 # Item page
 
-Everything about one item (what OrderlineBOX called a specification): the design the factory
+Everything about one item (what the old system called a specification): the design the factory
 makes, the prices it sells at, and the record of every order and change.
 
 ## Where
@@ -19,7 +19,7 @@ Sales → Items → click an item → **Open full item**, or any link to an item
 
 The item number with version (`ZZ1001.1`) and status, the description, **Customer ref** (what
 the customer calls it, BOX32) when it has one, the customer, the old
-OrderlineBOX number if it came from there, "From quote …" if it was converted from a quote, and
+old-system number if it came from there, "From quote …" if it was converted from a quote, and
 **Go to latest** when you are looking at an older version.
 
 | Button | When | Does |
@@ -103,9 +103,9 @@ type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md)
 - Only approved and live items, not archived, can be ordered. The first order makes it Live.
 - Shop floor staff see the item without prices, costs or customer contact details.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces Specifications (`PCKt001`). OrderlineBOX let staff save over an approved or ordered
+Replaces Specifications (`PCKt001`). The old system let staff save over an approved or ordered
 version; RL One freezes it and raises a new version instead.
 
 ## Related

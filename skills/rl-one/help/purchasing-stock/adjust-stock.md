@@ -56,7 +56,7 @@ at the top of it.
   [return them](return-goods-to-supplier.md)).
 - Production / Planning can't adjust stock; they can transfer and allocate.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Adjust Pallet Stock (`PCKt010`).
 

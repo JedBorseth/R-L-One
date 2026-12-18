@@ -27,7 +27,7 @@ Despatch and invoicing → **Despatch**. Needs `despatch.edit`.
 - The PO line is still received or completed on the PO as before.
 - A back-to-back PO delivered to us is received into stock and despatched like anything else.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the back-to-back despatch screens (`PCKt018b`, `PCKt018bc`, `PCKt018bd`).
 

@@ -228,7 +228,7 @@ export const ensureCustomer = (run: Run, value: string | null | undefined) =>
     yield* run.sql`
       INSERT INTO customers (code, name, inactive, notes, created_by)
       VALUES (${code}, ${code}, true,
-              'Placeholder: OrderlineBOX records name this customer but it was not in the import.',
+              'Placeholder: the old system''s records name this customer but it was not in the import.',
               ${IMPORT_USER.id})
       ON CONFLICT (code) DO NOTHING
     `;

@@ -76,10 +76,10 @@ whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock 
 - If step 2 is finished but step 1 was never booked or ticked, step 1 stays the current step.
   Book it or tick it complete on the job page.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the Works Order Plan (`PCKt020`) and Machine View (`PCKt020x`). Each drop saves one
-step, so two planners never overwrite each other. OrderlineBOX's board showed a job once, at its
+step, so two planners never overwrite each other. The old system's board showed a job once, at its
 next machine; here every step has a card.
 
 ## Related

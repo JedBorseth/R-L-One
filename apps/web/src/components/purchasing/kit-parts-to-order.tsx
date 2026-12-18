@@ -79,7 +79,7 @@ const draftOf = (p: KitPartProposal): Draft => ({
 });
 
 /**
- * Bought-in components open kit jobs are short of (docs/orderline-departures.md, "Kits"). The
+ * Bought-in components open kit jobs are short of (docs/departures.md, "Kits"). The
  * buyer checks each line and raises the POs; what arrives is held for the kit. Hidden while
  * there is nothing to order.
  */

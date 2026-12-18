@@ -44,7 +44,7 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 - Each item's page has the same list for that item in its **Samples** panel, with **New sample**.
 - A reply is recorded once: approved or rejected, by whom, when, and notes.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the Samples List (`PCKe023`).
 

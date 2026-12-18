@@ -191,7 +191,7 @@ const COMPONENT_PROGRESS = jsonRows(
 
 /**
  * Kits: the components entered on a spec, their costing, and the progress and assembly of
- * kit jobs. Raising a kit's jobs with its order is `KitJobs` (docs/orderline-departures.md,
+ * kit jobs. Raising a kit's jobs with its order is `KitJobs` (docs/departures.md,
  * "Kits").
  */
 export class KitRepo extends Context.Service<

@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 /**
  * Located stock is the By warehouse bin view of Stock by location now
- * (docs/orderline-departures.md, "One stock by location screen"); this keeps old links working.
+ * (docs/departures.md, "One stock by location screen"); this keeps old links working.
  */
 export const Route = createFileRoute("/_staff/stock/located")({
   beforeLoad: ({ search }) => {

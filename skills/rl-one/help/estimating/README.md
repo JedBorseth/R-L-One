@@ -18,7 +18,7 @@ send, chase and convert; Managers and Admins look after the setup (flutes, style
 quoting rates). Read-only, Production, Purchasing and Shop floor staff can look at items and see
 a read-only summary of a quote.
 
-OrderlineBOX called this area Estimating.
+The old system called this area Estimating.
 
 ## Screens
 
@@ -74,7 +74,7 @@ Background: [Box sizes, blanks and scores](box-geometry.md).
 ## Words
 
 - **Item** (also *spec*, *specification*): one product design for one customer: size, style,
-  board, print, route, packing and price breaks. OrderlineBOX called it a specification; RL One
+  board, print, route, packing and price breaks. The old system called it a specification; RL One
   screens say item. Its number is the customer's letters plus a count from 1000 (`ZZ1001`).
 - **Version**: an item's numbered revision. The first is the bare number, later ones add a
   decimal (`ZZ1001.1`). Only the latest pending or unapproved version can be changed; an

@@ -31,7 +31,7 @@ labour h, Labour value, Fixed overhead, Total value.
 
 - Hand work is valued with the crew booked and no setup, the same as the job's labour.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Production Valuation (`PCKp063`).
 

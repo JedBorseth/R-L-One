@@ -219,7 +219,7 @@ export const STOCK_BOARD_JOB = `(v.stock_board_part_id IS NOT NULL OR coalesce((
 
 /**
  * The standard overage, percent, for job `w`'s stock board (Setup > Company); null when its
- * board is not stock board or it needs none (docs/orderline-departures.md, "Stock board is
+ * board is not stock board or it needs none (docs/departures.md, "Stock board is
  * issued with an overage").
  */
 export const STOCK_BOARD_OVERAGE_PCT = `(CASE WHEN ${NEEDS_BOARD} AND ${STOCK_BOARD_JOB}

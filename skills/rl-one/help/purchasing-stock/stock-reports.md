@@ -54,7 +54,7 @@ stock to talk to the customer about.
   **Age (days)**, **Quantity**, and with costs **Unit cost** and **Value** (**Value held** in
   the summary).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Material Stock List (`PCKp015`), Minimum Stock List (`PCKp042`), Customer Stock Status
 (`PCKp052`) and Customer Stock Retention (`PCKp043`).

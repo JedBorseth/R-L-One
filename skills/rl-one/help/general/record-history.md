@@ -27,7 +27,7 @@ jobs, purchase orders, BOLs and invoices ([A record's tabs](record-tabs.md)).
 - The record's lines and other parts are in the same list: an order's lines, charges, notes and
   call-offs; a customer's contacts, delivery addresses and prices; an item's versions, quantity
   breaks and route.
-- Changes made by the OrderlineBOX data import show as made by the importer; they record that a
+- Changes made by the old-system data import show as made by the importer; they record that a
   row was added, without every field.
 - "System (no one signed in)" means the change came from outside a staff session, such as a
   customer using their order-status link.

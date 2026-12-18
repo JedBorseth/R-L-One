@@ -47,9 +47,9 @@ Progress shows as No PO yet, On order, With supplier, Part back, Back.
   start no earlier.
 - Outwork received shows on the job's **Cost so far** (for staff who see costs).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX used a pretend work centre (`OP1`) and an unlinked sundry PO, so someone booked
+The old system used a pretend work centre (`OP1`) and an unlinked sundry PO, so someone booked
 the step by hand. Now the PO and the step are linked.
 
 ## Related

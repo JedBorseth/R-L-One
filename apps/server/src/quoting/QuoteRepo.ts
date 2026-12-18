@@ -85,7 +85,7 @@ export const isApprover = (rules: ApprovalRules, email: string | null | undefine
 
 /**
  * Whether the signed-in user acts as an approver: named in the quoting settings and holding
- * `quotes.approve` (docs/orderline-departures.md, "Fixed roles, not security groups"). A named
+ * `quotes.approve` (docs/departures.md, "Fixed roles, not security groups"). A named
  * approver whose roles lack the permission is treated as anyone else.
  */
 export const actsAsApprover = (

@@ -41,7 +41,7 @@ Purchasing, Accounts, Manager, Admin); **Apply change** needs `setup.edit` (Mana
 - To raise the prices quotes use, update the supplier's [price book](update-board-prices.md) or
   record a supplier increase on Sales → Price increases.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Supplier Prices - Global Change (`PCKs010`), which kept no old values. Its "Recalc Sell
 Price", "Raise Spec Version" and "Set as Unapproved" options have no counterpart.

@@ -81,7 +81,7 @@ Shown to staff who may use each item:
 - A complete or cancelled order can't take new lines: enter a new order.
 - "Order … doesn't exist" means the number is wrong; find it in the order book.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the Sales Order screen (`PCKt014`): amend header and lines, add and cancel lines, and the
 acknowledgement.

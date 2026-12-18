@@ -1,11 +1,11 @@
 # 02. Production and planning
 
-Functional record of OrderlineBOX's factory side: works orders (jobs), their routing, job
+Functional record of the old system's factory side: works orders (jobs), their routing, job
 sheets, material issue, production bookings and waste, the shop-floor run screen, the
 planning boards, machines and their set-up, the calendars and the production reports. It
 says what a replacement has to build. Written 2026-12-11 for the RL Packaging rebuild.
 
-**Sources.** The OrderlineConnector repository on `origin/main` (`AGENTS.md` sections
+**Sources.** The old-system connector repository on `origin/main` (`AGENTS.md` sections
 "Machines", "Jobs", "Job routing", "Production bookings", "Quality reports", "Stock moves";
 module docstrings in `writes/{jobs,bookings,shopfloor,quality,stock,production_calendar,
 order_extras,spec_pricing,pallet_labels}.py`, `screens/{production,planning,machines}.py`,
@@ -75,7 +75,7 @@ Operations ticked complete (CompleteOpn) ; works order Complete (or closed with 
 - **Planning** is per machine and day. Each operation has one planned date; the planning
   boards show how many hours each day/resource carries; run order within a day is a
   per-machine sequence number set by drag and drop on the Works Order Plan board.
-- **There is no live machine state** in OrderlineBOX. The run screen's Start buttons do not
+- **There is no live machine state** in the old system. The run screen's Start buttons do not
   store anything; only Stop writes a time booking. The connector keeps running timers
   itself (Redis).
 
@@ -238,7 +238,7 @@ side effects; traps; connector coverage; **rebuild** (what to build, complexity 
 - **Rebuild.** Issue (and **return**) material against a job, by board from its stock as one
   (several boards in one issue; the pallets are taken for staff, the job's own first, then the
   oldest), with damaged/short, substitute board, audit. **M**. See "Board is issued from its
-  stock as one" in [the departures](../orderline-departures.md).
+  stock as one" in [the departures](../departures.md).
 
 ### 2.7 Production bookings
 
@@ -286,7 +286,7 @@ side effects; traps; connector coverage; **rebuild** (what to build, complexity 
   operation it also moves BTS booked/loaded and the works order's finished stock ("Stock
   Adjustment" / "Book Adjustment"), taken from the first pallet and spilling over; an
   increase with no pallet books stock on no pallet. BTS's own history rows don't follow.
-  Scrapped totals and time bookings are not changed. OrderlineBOX allows a reduction that
+  Scrapped totals and time bookings are not changed. The old system allows a reduction that
   takes the next operation's loaded below its booked (the connector refuses).
 - **Coverage.** `get_operation_bookings`, `correct_booking`.
 - **Rebuild.** Bookings as immutable ledger rows with reversal/correction entries and
@@ -702,12 +702,12 @@ The WIP key format can be kept as an external reference during migration.
 ## 5. Where our own app can do better
 
 1. **Live machine status.** Persistent runs (setup / running / down / idle) per machine with
-   operator and job, visible on a floor dashboard. OrderlineBOX has none; its Start button
+   operator and job, visible on a floor dashboard. The old system has none; its Start button
    stores nothing.
 2. **Timestamps with dates and time zones.** No midnight splitting, no 23-hour stray
    bookings, no server-clock (UTC) confusion.
 3. **Undo / corrections as ledger entries.** Negative or reversing bookings, material
-   returns, issue reversal; OrderlineBOX has none for issues and only an edit screen for
+   returns, issue reversal; the old system has none for issues and only an edit screen for
    bookings.
 4. **Per-job planning saves.** Drag one job; save only it. Per-machine sequence editing
    without re-saving the factory.
@@ -752,7 +752,7 @@ The WIP key format can be kept as an external reference during migration.
 13. What does "Load" (current machine) on the Production Plan mean to staff, and is the
     "Route" column read there?
 14. Labels: label format, labels per pallet, printer type (PDF vs thermal)?
-15. Should completing a job with stock on hand close the order line (OrderlineBOX's rule)?
+15. Should completing a job with stock on hand close the order line (the old system's rule)?
 
 ---
 

@@ -61,9 +61,9 @@ Then, if the Approval panel says it needs approval, **Submit for approval**
   the job from it.
 - **Duplicate** (⋯ menu) copies a quote as a new quote and number, for a similar box.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX priced a quotation from the spec's style formula and material price bands. RL One
+The old system priced a quotation from the spec's style formula and material price bands. RL One
 prices from the board suppliers' price books and the quoting rates, as the old rl-erp quote
 sheets did.
 

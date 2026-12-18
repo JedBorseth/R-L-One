@@ -29,9 +29,9 @@ Purchasing → **PO chase list**. Needs `purchasing.view`.
 ## Good to know
 
 - The PO list's **Overdue lines** tile and each supplier's **Overdue lines** count the same lines.
-- RL One keeps no chase notes per line: OrderlineBOX's PO progress tasks were not in use at RL.
+- RL One keeps no chase notes per line: the old system's PO progress tasks were not in use at RL.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces PO Progress Chase List (`PCKe011`).
 

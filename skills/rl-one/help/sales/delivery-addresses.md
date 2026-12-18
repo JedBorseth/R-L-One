@@ -101,7 +101,7 @@ province on both.
   [Set prices for a delivery address](deliver-to-prices.md).
 - Changing an order's delivery address later does not re-price its lines.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Delivery Addresses (`PCKm015`).
 

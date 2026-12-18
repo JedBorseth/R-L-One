@@ -27,7 +27,7 @@ qty, Despatched, Outstanding, and Value or Free stock) with its total.
 
 - Line by line with routing is the [Outstanding orders](outstanding-orders.md) report.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Outstanding Orders by Customer (`SOPp022`).
 

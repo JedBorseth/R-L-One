@@ -85,7 +85,7 @@ with no lines filled.
 - A tax code that reads "no rate set" has no rate yet, and the dialog warns about it. The invoice
   can be created but not issued until accounting sets the code's rate on Setup → Codes; pick
   another tax code to issue it now.
-- Customers that came from OrderlineBOX on its numeric tax codes were moved to the letter
+- Customers that came from the old system on its numeric tax codes were moved to the letter
   codes: 1 to G (GST 5%), 4 to Z (zero-rated export) and 5 to GE (GST exempt). Code 3 is left
   for accounting to decide.
 - Unticking **Invoice only** ships goods, so an account **on stop** needs a **One despatch**
@@ -94,7 +94,7 @@ with no lines filled.
 - Prices are kept to 4 decimals; goods are worked out from the price as printed.
 - Until issued it can be [edited](correct-a-pending-invoice.md) or [voided](void-an-invoice.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Create Manual Invoice (`PCKt007`), which needed a part or spec on every line.
 

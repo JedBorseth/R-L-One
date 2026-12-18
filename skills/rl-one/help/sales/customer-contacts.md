@@ -40,9 +40,9 @@ and on the tab. Needs `sales.edit` (Sales / CSR, Manager, Admin) to add, edit or
   carries the flag so a mailing list can leave them out.
 - Staff without `contacts.view` (Shop floor) never see contact people, phone numbers or emails.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces the contacts on Customer Details (`SLPm010`). OrderlineBOX keys contacts by name; RL One
+Replaces the contacts on Customer Details (`SLPm010`). The old system keys contacts by name; RL One
 gives each its own id, so renaming a contact keeps its history.
 
 ## Related

@@ -30,7 +30,7 @@ export const DIMS_MODES: ReadonlyArray<{ value: StyleDimsMode; label: string }> 
   { value: "manual", label: "Manual blank and scores" },
 ];
 
-/** The FEFCO families the quoting engine lays out (docs/orderline-departures.md). */
+/** The FEFCO families the quoting engine lays out (docs/departures.md). */
 export const BLANK_LAYOUTS: ReadonlyArray<{ value: StyleBlankLayout; label: string }> = [
   { value: "rsc", label: "0201 Regular slotted (RSC)" },
   { value: "hsc", label: "0200 Half slotted (HSC)" },

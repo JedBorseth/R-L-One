@@ -55,7 +55,7 @@ The PO records who unlocked it and when.
   sales side; a PO line with goods received, or on a locked PO, is never changed from there.
 - To clear out many old board lines at once, use [Delete board orders](delete-board-orders.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Unlock replaces Unlock Printed PO (`PCKs016`): anyone who can edit POs can unlock, and it is
 recorded.

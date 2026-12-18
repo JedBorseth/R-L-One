@@ -220,7 +220,11 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, EstimatingHandlers, SpecHandl
         const from = daysFrom(today, 7);
         const to = daysFrom(today, 30);
         yield* client.planOperation({ operationId: first!.id, plannedOn: daysFrom(today, 8) });
-        const secondOn = (yield* client.getWorksOrder({ woNo: job.woNo })).operations[1]!.plannedOn;
+        // The planner moves a step off a day the plant is shut (a weekend, a holiday), so the
+        // day it was given is not always the day it kept.
+        const before = (yield* client.getWorksOrder({ woNo: job.woNo })).operations;
+        const firstOn = before[0]!.plannedOn;
+        const secondOn = before[1]!.plannedOn;
         const target = daysFrom(today, 14);
 
         const whatIf = yield* client.planWhatIf({
@@ -232,9 +236,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, EstimatingHandlers, SpecHandl
           ],
         });
         const planned = whatIf.schedule.operations.filter((o) => o.woNo === job.woNo);
-        expect(planned.find((o) => o.operationId === first!.id)?.plannedOn).not.toBe(
-          daysFrom(today, 8),
-        );
+        expect(planned.find((o) => o.operationId === first!.id)?.plannedOn).not.toBe(firstOn);
         expect(planned.find((o) => o.operationId === first!.id)!.plannedOn >= target).toBe(true);
         expect(planned.some((o) => o.operationId === second!.id)).toBe(true);
         expect(whatIf.unplanned.some((u) => u.operationId === second!.id)).toBe(false);
@@ -248,7 +250,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, EstimatingHandlers, SpecHandl
 
         // Nothing was saved.
         const still = yield* client.getWorksOrder({ woNo: job.woNo });
-        expect(still.operations[0]!.plannedOn).toBe(daysFrom(today, 8));
+        expect(still.operations[0]!.plannedOn).toBe(firstOn);
         expect(still.operations[1]!.plannedOn).toBe(secondOn);
 
         // A move the board would refuse is refused here too.

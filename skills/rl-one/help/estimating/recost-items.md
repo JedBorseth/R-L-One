@@ -54,10 +54,10 @@ opens its items with the prices before and after.
 - An item whose board no price book prices any more is skipped, with the reason: its cost would
   leave the board out.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Spec Rate Change (`PCKs008`) and the recost actions on Stock Board Prices (`PCKm007`)
-and Machines (`WIPm002`). OrderlineBOX kept no record of the old values.
+and Machines (`WIPm002`). The old system kept no record of the old values.
 
 ## Related
 

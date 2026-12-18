@@ -39,9 +39,9 @@ column also shows Missing.
 - Viewing it needs `contacts.view`, since a signed scan shows the customer's address.
 - RL One doesn't email the signed BOL to the customer.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX keeps no proof of delivery; the signed BOL stays on paper.
+The old system keeps no proof of delivery; the signed BOL stays on paper.
 
 ## Related
 

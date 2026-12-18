@@ -39,7 +39,7 @@ The invoice → **Amend**. Shown on an **Issued** invoice or manual invoice. Nee
 - A line a credit note has credited keeps its quantity, price, per and tax code.
 - Once posted, correct it with a [credit note](raise-a-credit-note.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Maintain Printed/Updated Invoices (`PCKs025`), which could not change a quantity and kept no
 record of changes.

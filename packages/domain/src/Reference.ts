@@ -67,7 +67,7 @@ const TrimmedText = Schema.Trimmed.check(Schema.isNonEmpty());
 /**
  * A customer classification with its target margin range and the nominal (ledger) code its
  * sales post to. The nominal is free text: the ledger lives in QuickBooks, so RL One has no
- * chart of accounts to pick it from (docs/orderline-departures.md, "Supplier buyers, nominal
+ * chart of accounts to pick it from (docs/departures.md, "Supplier buyers, nominal
  * codes and order addresses").
  */
 export const ClassificationAttributes = Schema.Struct({
@@ -93,7 +93,7 @@ export const WarehouseAttributes = Schema.Struct({
  * A stock location. `customerCode` makes it a customer location: a site of that customer's
  * own where RL keeps the customer's finished stock (OrderlineBOX `PCKt019`, `PCKp048`). It
  * holds only that customer's finished parts; automatic despatch and invoice picking never take
- * stock from it, and it stays in RL's stock valuation (docs/orderline-departures.md, "Customer
+ * stock from it, and it stays in RL's stock valuation (docs/departures.md, "Customer
  * locations are RL's stock at the customer").
  */
 export const LocationAttributes = Schema.Struct({
@@ -120,7 +120,7 @@ export const CostCentreAttributes = Schema.Struct({
  * An operation code's flags: its time is entered by hand rather than timed (`manualTime`),
  * several can be booked at once (`multiOp`), it is done by a supplier (`outsideProcess`).
  * OrderlineBOX's "password required" flag is not kept: RL One has no screen passwords
- * (docs/orderline-departures.md, "Fixed roles, not security groups").
+ * (docs/departures.md, "Fixed roles, not security groups").
  */
 export const OperationCodeAttributes = Schema.Struct({
   manualTime: Schema.optionalKey(Schema.Boolean),

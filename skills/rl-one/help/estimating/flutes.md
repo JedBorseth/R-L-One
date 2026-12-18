@@ -43,7 +43,7 @@ Setup → **Flutes** (Setup starts folded in the sidebar). Needs `setup.view` to
   on Setup › Quoting rates (Flute allowances), not here.
 - Styles are kept per flute: a new flute needs its styles ([Copy a style](add-a-style.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Flutes (`PCKm014`).
 

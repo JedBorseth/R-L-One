@@ -47,10 +47,10 @@ Admin); picking the price book needs `costs.view`.
   [customer increase](run-a-customer-price-increase.md).
 - The book itself is kept under Setup → **Board prices** ([Board prices](../estimating/update-board-prices.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Material Prices - Global Change (`PCKs005`), including raising only some grades and
-rounding. OrderlineBOX couldn't undo it.
+rounding. The old system couldn't undo it.
 
 ## Related
 

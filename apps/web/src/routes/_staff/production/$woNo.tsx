@@ -787,7 +787,7 @@ const PLANNED_FROM: Record<NonNullable<JobBoardCosting["plannedFrom"]>, string> 
 
 /**
  * The board the job is costed with, planned against issued, and what that makes its finished
- * stock cost (docs/orderline-departures.md, "Board issued costs the job").
+ * stock cost (docs/departures.md, "Board issued costs the job").
  */
 function BoardCostingFacts({
   board,

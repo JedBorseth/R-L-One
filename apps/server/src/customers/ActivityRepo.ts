@@ -27,7 +27,7 @@ const decodeOwners = Schema.decodeUnknownEffect(
 
 /**
  * The contact log of an account: one row per call, visit, email or meeting
- * (docs/orderline-departures.md, "Contact log").
+ * (docs/departures.md, "Contact log").
  */
 export class ActivityRepo extends Context.Service<
   ActivityRepo,

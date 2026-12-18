@@ -33,7 +33,7 @@ Despatch and invoicing → **Delivery schedule**, the row's **Trip** column. Nee
 - Deleting the trip or marking it done puts lines that didn't ship back to unplanned.
 - Only Planned trips can take lines.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Like the schedule's trip column in `PCKm028s`.
 

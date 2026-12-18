@@ -41,9 +41,9 @@ opens on **Quote** and has tabs of its own, **Board and costing** and **Customer
   and BOLs have no Documents tab.
 - Printing a record prints the same document whichever tab is open.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's records had tabs for details, documents, notes and history, and a tab changed
+The old system's records had tabs for details, documents, notes and history, and a tab changed
 colour when it held something. RL One's work the same way, and say how many.
 
 ## Related

@@ -63,9 +63,9 @@ screen. Lists scroll sideways when they're wider than the screen.
 - Back and Forward in the browser work as you'd expect; a list keeps its search, filters and
   page when you come back to it ([Lists and tables](lists-and-tables.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's left menu had nine sections and over 200 entries, and showed entries by security
+The old system's left menu had nine sections and over 200 entries, and showed entries by security
 group. RL One's sidebar is built from your roles, and the same screen is never listed twice.
 
 ## Related

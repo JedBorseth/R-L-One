@@ -92,7 +92,7 @@ export const CustomerOnboarding = Schema.Struct({
 
 /**
  * Where the account stands with sales. The dates are worked out from the contact log,
- * specs and orders rather than stored on the account (docs/orderline-departures.md,
+ * specs and orders rather than stored on the account (docs/departures.md,
  * "Contact log"). Follow-ups are CRM tasks.
  */
 export const CustomerSalesStatus = Schema.Struct({
@@ -173,7 +173,7 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   poRequired: Schema.Boolean,
   /**
    * The letters this customer's item and quote numbers start with (CPP1001). Null until staff
-   * set them or its first quote or item picks some (docs/orderline-departures.md, "Item
+   * set them or its first quote or item picks some (docs/departures.md, "Item
    * numbers").
    */
   itemPrefix: Schema.NullOr(ItemPrefix),

@@ -77,11 +77,11 @@ Make an item a stock item by raising it for the house account, or by moving it t
   button, it is not offered in order entry or on a manual invoice, and an order for it is
   refused. Make its items for stock with a [stock job](../production/raise-a-stock-job.md).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces amending an account in Customer Details (`SLPm010`). OrderlineBOX's many flags (FSC,
+Replaces amending an account in Customer Details (`SLPm010`). The old system's many flags (FSC,
 consignment, OTIF, GS1 and others) are not kept: only home or export, cash account and apply
-delivery charge, the three RL Packaging uses. OrderlineBOX's `STOCK` customer, which owns its
+delivery charge, the three RL Packaging uses. The old system's `STOCK` customer, which owns its
 "stocked specs", is RL One's house account; the import marks it.
 
 ## Related

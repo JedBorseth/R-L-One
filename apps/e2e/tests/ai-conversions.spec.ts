@@ -4,7 +4,7 @@ import { newCustomer, rpc, sendButton } from "./quotes-helpers.ts";
 
 /**
  * Items and quotes an AI read from an old file wait for someone to check them: nothing
- * approves, sends or converts them before then (docs/orderline-departures.md, "AI-converted
+ * approves, sends or converts them before then (docs/departures.md, "AI-converted
  * items and quotes"). Made-up ZZ data only.
  */
 

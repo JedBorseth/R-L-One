@@ -38,7 +38,7 @@ export { SPEC_SIZE_TOLERANCE_16THS } from "./literals.ts";
  * A spec is named on the wire by `specNo`, its item number (ItemNumber.ts), plus an optional `versionNo` (default: the latest
  * version). Design, price, route and charge edits apply only to the latest version while it
  * is pending or unapproved and has never been ordered. An approved or ordered version is
- * frozen: raise a new version to change it (docs/orderline-departures.md, "Spec versions
+ * frozen: raise a new version to change it (docs/departures.md, "Spec versions
  * are frozen"). An
  * approved version with no orders can go back to unapproved to be reworked.
  */
@@ -333,8 +333,8 @@ const SpecVersionFields = {
   lostReasonCode: Schema.NullOr(Code),
   /** Estimated value of the spec's business a year, CAD (the spec's, not the version's). */
   potentialValue: Schema.NullOr(NonNegative),
-  /** What OrderlineBOX called it (200247); null for an item made in RL One. */
-  orderlineSpecNo: Schema.NullOr(PositiveInt),
+  /** What the old system called it (200247); null for an item made in RL One. */
+  legacySpecNo: Schema.NullOr(PositiveInt),
   /**
    * The item was read from an old file by AI (the item's, not the version's); null when a
    * person made it. Until it is marked checked, no version can be approved.

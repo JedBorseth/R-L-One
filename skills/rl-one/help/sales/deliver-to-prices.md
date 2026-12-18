@@ -48,10 +48,10 @@ from the item's costed quantity breaks, the cost it was **Approved at**, and the
 - Changing an order's delivery address after it is entered does not re-price its lines.
 - A customer price increase raises deliver-to lists too.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Deliver-to prices (`PCKt001dd`) and their price approval (`PCKt015a`), which RL
-Packaging did not use in OrderlineBOX.
+Packaging did not use in the old system.
 
 ## Related
 

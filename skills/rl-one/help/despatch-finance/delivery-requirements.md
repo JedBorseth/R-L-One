@@ -43,7 +43,7 @@ The **Despatch** button goes to the [Despatch screen](despatch-screen.md).
 1. Click the note icon on a row. **Notes on order …** lists the notes so far.
 2. Type in **Add a note** and click **Add note**.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Delivery Requirements (`SOPe017`), with its three report types.
 

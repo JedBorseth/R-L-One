@@ -1,9 +1,9 @@
 # 03. Purchasing and inventory
 
-Functional record of OrderlineBOX's buy side and stock: what each screen does, the rules behind
+Functional record of the old system's buy side and stock: what each screen does, the rules behind
 it, and what a replacement has to build. Written 2026-12-11 for the RL Packaging rebuild.
 
-**Sources.** The OrderlineConnector repository (`AGENTS.md`, `docs/COVERAGE.md`, module
+**Sources.** The old-system connector repository (`AGENTS.md`, `docs/COVERAGE.md`, module
 docstrings in `writes/{suppliers,purchase_orders,board_orders,stock_orders,stock}.py`,
 `screens/*.py`, `reports/definitions.py`, `reference/tables.py`, `subscreens.py` and the
 crawled `screen_snapshot.json` on `origin/main`). Also read-only opens of the screens on
@@ -176,7 +176,7 @@ shows how they are used.
 in sixteenths of an inch (section 3.1).
 
 **Spec link.** When a spec uses a stock board, that board becomes the spec's material with
-supplier `STOCK`. OrderlineBOX then lays the blank out on the sheet and may change the number
+supplier `STOCK`. The old system then lays the blank out on the sheet and may change the number
 out by itself.
 
 **Coverage today.** Read (`/stock-board`: part, grade, deckle, chop, sheet cost, stock).
@@ -353,13 +353,13 @@ closure, customer).
 **To rebuild.**
 
 - Board requirement from the spec: blanks per sheet, sheets = ceiling(order qty / number out)
-  plus waste allowance **[unknown how OrderlineBOX adds waste]**.
+  plus waste allowance **[unknown how the old system adds waste]**.
 - One-click PO from the order; link between PO line and job. **L** (with the costing domain).
 
 ### 2.8 Stocked-product purchase orders: `PCKt016` header, `PCKt016a` line
 
 **Prerequisites.** The part must be a **bought-in spec** ("Bought In?" ticked, type Receive To
-Stock) **with a product record**. OrderlineBOX only creates the product record with the spec's
+Stock) **with a product record**. The old system only creates the product record with the spec's
 first sales order. Without it the screens answer "INVALID PART NUMBER ENTERED" / "PRODUCT DOES
 NOT EXIST". If the spec isn't ticked: "NOT A PURCHASED PRODUCT".
 
@@ -1023,13 +1023,13 @@ ReasonCode(*code, description, applies_to)
 
 **Design notes.**
 
-- Make goods-in, adjustments and PO creation idempotent with client keys. OrderlineBOX is not
+- Make goods-in, adjustments and PO creation idempotent with client keys. The old system is not
   idempotent, and its POs are created at save time.
-- Allocation is explicit (`allocated_job_id`), separate from the source PO. OrderlineBOX
+- Allocation is explicit (`allocated_job_id`), separate from the source PO. The old system
   overloads one "order no" column for both.
 - Valuation: keep `unit_cost` per pallet and per movement, so "as at" valuation is a ledger
   query.
-- Recompute board line value on every save. OrderlineBOX needs a second save to get it.
+- Recompute board line value on every save. The old system needs a second save to get it.
 
 ---
 
@@ -1078,7 +1078,7 @@ ReasonCode(*code, description, applies_to)
 
 ### Biggest unknowns (summary)
 
-- How OrderlineBOX computes board requirements, waste and shortage netting.
+- How the old system computes board requirements, waste and shortage netting.
 - The allocated-versus-free status of received (PO-numbered) board pallets.
 - Valuation details: whether pallet cost changes after invoice matching, how WIP is relieved,
   how "as at" is rebuilt.

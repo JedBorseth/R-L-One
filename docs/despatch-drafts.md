@@ -1,9 +1,9 @@
 # Draft despatch notes, the balance list, trip despatch and drop-ship
 
-What RL One builds for OrderlineBOX's Draft Despatch (`PCKt027`), Confirm Draft Despatch
+What RL One builds for the old system's Draft Despatch (`PCKt027`), Confirm Draft Despatch
 (`PCKt028`), Balance List (`PCKt031`), the trip despatch of Despatch By Customer (`PCKt009`)
 and back-to-back despatches (`PCKt018b`/`bc`/`bd`). Where it works differently from
-OrderlineBOX, [orderline-departures.md](orderline-departures.md) says why.
+the old system, [departures.md](departures.md) says why.
 
 ## Draft despatch notes
 
@@ -24,7 +24,7 @@ An order line (or one call-off instalment) is on one open draft at a time.
 
 ## Delivery requirements report types
 
-Delivery requirements (`SOPe017`) has OrderlineBOX's report types: all requirements, "despatch
+Delivery requirements (`SOPe017`) has the old system's report types: all requirements, "despatch
 note not printed" (rows on no open draft) and "despatch not confirmed" (rows on an open
 draft, with the draft's number in the Draft note column).
 

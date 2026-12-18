@@ -533,7 +533,7 @@ export class StockRpcs extends RpcGroup.make(
   }),
   /**
    * Location Stock (`PCKp046`): each part's stock summed per location. The "By part" view of
-   * Stock by location (docs/orderline-departures.md, "One stock by location screen").
+   * Stock by location (docs/departures.md, "One stock by location screen").
    */
   Rpc.make("locationStock", {
     payload: {

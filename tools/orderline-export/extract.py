@@ -21,7 +21,7 @@ stage for a smoke test.
 The snapshot is the archive: every list, report and record the connector can read, whether
 or not RL One imports it yet. ``pnpm import:orderline`` loads what RL One has tables for, and
 ``archive.py`` (or ``--archive``) loads all of it into one SQLite file; see
-docs/orderline-migration.md.
+docs/old-system-import.md.
 """
 
 from __future__ import annotations

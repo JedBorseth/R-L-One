@@ -42,11 +42,11 @@ see prices but not change them.
 - For many customers at once, use a price increase instead
   ([Run a customer price increase](run-a-customer-price-increase.md)).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-Replaces editing the customer price bands (`PCKt001dx`). OrderlineBOX asked "Update Customer
+Replaces editing the customer price bands (`PCKt001dx`). The old system asked "Update Customer
 Special Price?" when a line's price changed; RL One never updates the list from an order
-([departures](../../../../docs/orderline-departures.md), "A line's price stays on the line").
+([departures](../../../../docs/departures.md), "A line's price stays on the line").
 
 ## Related
 

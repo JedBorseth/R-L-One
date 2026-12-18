@@ -3,7 +3,7 @@
 RL Packaging's won quotes live on the shared drive as Excel quote letters and production
 dockets, one folder per item: `04 Quotes/<A-Z>/<Customer>[ - CODE] - <year>/Actualized[ - note]/<item folder>/`.
 The quote import reads them and loads each item into RL One as an **AI-converted item**
-(docs/orderline-departures.md, "AI-converted items and quotes"): it waits for a person to
+(docs/departures.md, "AI-converted items and quotes"): it waits for a person to
 compare it with its files and mark it checked before it can be approved or ordered.
 
 Only `Actualized` folders count: they are the quotes the customer accepted. Old documents and

@@ -43,7 +43,7 @@ Columns: **When**, **Part**, **Type**, **Quantity**, **Unit cost** (costs only),
 | Allocation | Allocating or freeing a pallet |
 | Stocktake | [Posting a stocktake](run-a-stocktake.md), with the stocktake as reference |
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the stock audit (`STKw002`).
 

@@ -44,17 +44,17 @@ To raise a series:
 
 ## Good to know
 
-- You'd raise a series only to carry on from numbers already used elsewhere (such as OrderlineBOX
+- You'd raise a series only to carry on from numbers already used elsewhere (such as the old system
   at go-live). Day to day, nothing here needs touching.
 - A series with a last number refuses to go past it, months before it would collide with the
   next range. Tell the RL One team well ahead if one is getting close.
 - BOLs and invoices are numbered separately; each prints the other's number.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX told document types apart by number range and gave a despatch note and its invoice
+The old system told document types apart by number range and gave a despatch note and its invoice
 one number. RL One numbers all purchases from one series, and BOLs (600001 on) apart from
-invoices (500xxx). A despatch brought over from OrderlineBOX keeps its shared number.
+invoices (500xxx). A despatch brought over from the old system keeps its shared number.
 
 ## Related
 

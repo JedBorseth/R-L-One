@@ -45,7 +45,7 @@ To free a pallet again, choose an allocated pallet and click **Free pallet**.
   [Customer location stock](customer-location-stock.md).
 - Board bought for a job is allocated to it at goods in.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Transfer Spec Stock (`PCKt012`).
 

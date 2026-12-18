@@ -2,7 +2,7 @@
 
 The backend is one Effect RPC contract, `RlOneRpcs` in `packages/domain`, served at
 `POST /rpc`. Phase 1 covers the order-to-cash and buy-to-stock backbone: every record a user
-keys in OrderlineBOX today, and every state change between enquiry and invoice. It has no UI
+keys in the old system today, and every state change between enquiry and invoice. It has no UI
 of its own; screens call these RPCs through `apps/web/src/rpc-client.ts`.
 
 The [function inventory](function-inventory.md) and [functional specs](functional/) say what
@@ -21,7 +21,7 @@ each old program did. "Left for later" at the end lists what Phase 1 does not bu
   the document, so they are gap-free: job 10001-299999, spec 200000+, sales order 300000+,
   purchase 70000+, invoice 500000-599999, BOL 600001-699999, manual invoice 700000-899999,
   credit note 900000+. A series with a ceiling refuses to run into the next one. See
-  [orderline-departures.md](orderline-departures.md#number-ranges).
+  [departures.md](departures.md#number-ranges).
 - **Who.** Documents record the member of staff who created them (`created_by`, from
   `CurrentUser`).
 - **Wire types.** Dates are `IsoDate` strings, instants are `Date`, money and quantities are
@@ -71,8 +71,8 @@ codes).
 | `listReferenceCodes` | Codes of one kind (active only unless asked). |
 | `upsertReferenceCode` | Add or change a code and its attributes. |
 | `setReferenceCodeActive` | Retire or restore a code (codes are never deleted). |
-| `listOutsideProcessContracts`, `upsertOutsideProcessContract`, `deleteOutsideProcessContract` | Which suppliers do an outside process, at what cost per unit, which is preferred, and any blanket PO (OrderlineBOX `WIPm007l`). |
-| `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue OrderlineBOX's series at cut-over; never lowered). |
+| `listOutsideProcessContracts`, `upsertOutsideProcessContract`, `deleteOutsideProcessContract` | Which suppliers do an outside process, at what cost per unit, which is preferred, and any blanket PO (the old system `WIPm007l`). |
+| `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue the old system's series at cut-over; never lowered). |
 | `getLeadTimes`, `setLeadTimes` | Sales and purchase lead times in days (`PCKs014`), kept with the system parameters: they propose a new sales order line's due date and the due date of a PO line entered without one. 0, as at RL, proposes nothing. |
 
 ### Customers, prospects and CRM: `CustomerRpcs`
@@ -115,7 +115,7 @@ Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, 
 | `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags, dimensions mode, FEFCO blank layout, components, and the standard process route (cost centre and row conditions) new specs copy. |
 | `cloneStyle` | Copy a style with its components and route to a new style number or flute. |
 | `listMaterials`, `createMaterial`, `updateMaterial` | Board grades, each with its ECT and Mullen burst test (read from the name when left out on create). |
-| `addStandardMaterials` | Add rl-erp's price-book grades (ECT and # test, by wall) in one flute, named as OrderlineBOX names them ("ECT 32 C"), leaving grades already set up alone. |
+| `addStandardMaterials` | Add rl-erp's price-book grades (ECT and # test, by wall) in one flute, named as the old system's names them ("ECT 32 C"), leaving grades already set up alone. |
 | `listSupplierMaterials`, `upsertSupplierMaterial`, `deleteSupplierMaterial` | A grade from a supplier, with currency, a Contract Prices flag and up to 10 ft² price bands; deleted only while no spec uses it. |
 | `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew (and extra crew above a sheet size), rates, sheet, panel and chop limits, tooling and order limits, capabilities, planning resource. |
 | `applyMachineStandards` | Carry a machine's standards to spec routes that can still change and to open jobs' steps not yet started. |
@@ -144,7 +144,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
-| `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/orderline-departures.md, "AI-converted items and quotes"). |
+| `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/departures.md, "AI-converted items and quotes"). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
 | `archiveSpec` | Archive or restore; archiving is refused while the spec has open orders, jobs, purchases or stock. |
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
@@ -316,9 +316,9 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 
 ### Board sourcing decisions: `BoardDecisionRpcs`
 
-No OrderlineBOX program: the office sends a job for a board decision, whoever holds
+No old-system program: the office sends a job for a board decision, whoever holds
 `purchasing.decide` chooses stock sheets or an order and from which supplier, and the office
-processes it ([departures](orderline-departures.md#board-sourcing-is-decided-then-processed)).
+processes it ([departures](departures.md#board-sourcing-is-decided-then-processed)).
 
 | RPC | What |
 | --- | --- |
@@ -337,7 +337,7 @@ processes it ([departures](orderline-departures.md#board-sourcing-is-decided-the
 Old programs: `PCKt001err` (Return), `PCKp062`, `PCKt017` (with `PCKt017d`, `PCKt017s`),
 `PCKt008a`, `PCKp066`.
 
-Supplier invoices are matched in RL One as OrderlineBOX does; nothing is sent to an accounting
+Supplier invoices are matched in RL One as the old system does; nothing is sent to an accounting
 system. Whether matching finally happens here or in QuickBooks Online is open (go-live
 questionnaire A5); `markPurchaseInvoicesPosted` records the hand-off, as `markInvoicesPosted`
 does for sales invoices. Every invoice RPC needs `costs.view` too.
@@ -361,7 +361,7 @@ cannot be cancelled until it is cleared from the invoice.
 Work a supplier does for us: one step of a job's route, or an order line's whole item
 (go-live questionnaire P9). Goods come back through `receiveGoods` on the purchase order,
 which books and completes the step, or puts the bought item into stock for its line.
-docs/orderline-departures.md, "Outwork".
+docs/departures.md, "Outwork".
 
 | RPC | Purpose |
 | --- | --- |
@@ -416,7 +416,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 
 A customer location is a stock location (`location` code) whose attributes name a customer: a
 site of the customer's own where RL keeps that customer's finished stock. How it counts for
-despatch, invoicing and the valuation is in [orderline-departures.md](orderline-departures.md),
+despatch, invoicing and the valuation is in [departures.md](departures.md),
 "Customer locations are RL's stock at the customer".
 
 ### Stocktakes: `StocktakeRpcs`
@@ -481,7 +481,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `invoiceableOrders` | The customer's open orders with something a manual invoice can still bill: lines with quantity left to invoice (ordered, less shipped, less billed ahead) and one-off charges not invoiced. |
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. Lines can bill the order's lines ahead of despatch (up to what is left, `OverInvoiced`; invoice only) and its one-off charges, which then count as invoiced and are not billed again by a despatch. Not invoice-only, it also issues each part line's quantity from free pallets (oldest first or named); a void puts it back. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. Return goods puts each credited part quantity back on a new pallet. |
-| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated; given the accounting period it is issued in), posted (to accounting; optionally only those issued in the current period, OrderlineBOX's 'Only Update Where Period Matches'). |
+| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated; given the accounting period it is issued in), posted (to accounting; optionally only those issued in the current period, the old system's 'Only Update Where Period Matches'). |
 | `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 | `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
@@ -613,7 +613,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 
 Old programs: `PCKs010`, `PCKs008`, the Recost actions of `PCKm007` and `WIPm002`, the price
 history `PCKm001` lacks, and `PCKs004`. Each records who ran it, when, why and the values it
-replaced ([orderline-departures.md](orderline-departures.md), "Bulk price changes and recosts").
+replaced ([departures.md](departures.md), "Bulk price changes and recosts").
 
 | RPC | Notes |
 | --- | --- |
@@ -625,7 +625,7 @@ replaced ([orderline-departures.md](orderline-departures.md), "Bulk price change
 
 ### Tooling register: `ToolingRpcs`
 
-Every cutting die (OrderlineBOX forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
+Every cutting die (the old system's forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
 number, location and condition, as the owner asked (go-live questionnaire Q8). Ownership,
 charging for tooling and tooling purchase orders are not built. A tool lists the specs whose
 current version names it in `dieRef` or `printRef`.
@@ -645,7 +645,7 @@ specs and bought-in parts with a quantity per kit. Ordering it (`createOrderFrom
 free component stock for it (`useComponentStock`, default true; false makes every component
 new). What a bought-in component is short of is proposed to the buyer instead
 (`listKitPartProposals`). Amending the line (`amendOrderLine`) carries the new quantity and due
-date to the component jobs and the stock held. docs/orderline-departures.md, "Kits".
+date to the component jobs and the stock held. docs/departures.md, "Kits".
 
 | RPC | Purpose |
 | --- | --- |
@@ -673,7 +673,7 @@ the counts stay.
 
 ### Global search: `SearchRpcs`
 
-One box that finds any record, where OrderlineBOX has a lookup popup per screen. It reads
+One box that finds any record, where the old system has a lookup popup per screen. It reads
 `search_documents`, one row per record, which database triggers write in the same transaction
 as the record, whatever changed it (a screen, the importers, the seed). The view
 `search_<kind>_docs` in `20261228170000_search_documents.sql` says what each kind is found by:
@@ -794,7 +794,7 @@ Every row a report covers, unpaged (up to 5,000). The screens print and export C
 
 ### Special Routines exports: `SpecialExportRpcs`
 
-The CSV exports of OrderlineBOX's Special Routines menu, every matching row, as a file Excel
+The CSV exports of the old system's Special Routines menu, every matching row, as a file Excel
 opens (accents and leading zeros intact). Each needs its list's permission; the customer
 contact exports also need `contacts.view`. The staff lists (customers, suppliers, orders,
 quotes, PO lines, stock) download the rows they show as CSV in the browser.
@@ -874,7 +874,7 @@ the functional specs, or depends on something Phase 1 lays down.
   contact exports (`SpecialExportRpcs`) and the invoice export (`PCKs013`,
   `exportInvoiceLines`) are built. The production reports people use
   are built (`ProductionReportRpcs`); the other reports come later.
-- **Data migration from OrderlineBOX** (customers, specs with versions and prices, open orders,
+- **Data migration from the old system** (customers, specs with versions and prices, open orders,
   stock). `setNumberSequence` is there so numbering can continue.
 
 **Estimating**
@@ -887,7 +887,7 @@ the functional specs, or depends on something Phase 1 lays down.
   times (`PCKs014`) are kept with them already (`getLeadTimes`).
 - **Import costs** (`PCKm009`, `PCKm010`) and `PCKs021`'s costing prices are not built: RL
   One's costing has no separate costing price or import-cost adder to keep
-  ([orderline-departures.md](orderline-departures.md), "Bulk price changes and recosts"). The
+  ([departures.md](departures.md), "Bulk price changes and recosts"). The
   global price changes are built (price increases, `PriceChangeRpcs`).
 - **Origination** (`PCKt001o`: tooling cost and charge per spec), spec cost history and
   price audit (`PCKt001c`), board special prices, partition calculator, the outstanding
@@ -921,10 +921,10 @@ the functional specs, or depends on something Phase 1 lays down.
   (`PurchaseInvoiceRpcs`, `SupplierReturnRpcs`); GRN reversal is `cancelGoodsReceipt`.
 - **PO approval.** Printing locks a PO and `unlockPurchaseOrder` (`PCKs016`) clears it; the
   chase list of overdue PO lines (`PCKe011`) is built on `listPurchaseOrderLines`, without
-  OrderlineBOX's chase tasks.
+  the old system's chase tasks.
 - Barcode label ids. Customer location stock (`PCKt019`, `PCKp048`, `PCKp078`) is built on
   the stock locations (`StockRpcs`); invoicing stock held at a customer location waits on the
-  owner (see orderline-departures.md, "Customer locations are RL's stock at the customer").
+  owner (see departures.md, "Customer locations are RL's stock at the customer").
 
 **Despatch, transport and finance**
 

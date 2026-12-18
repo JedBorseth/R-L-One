@@ -23,7 +23,7 @@ import { customerReturnDispositions, customerReturnReasons } from "./literals.ts
  * despatched, or is scrapped (a loss at that cost, no stock). The return can reopen the order
  * lines so the quantity ships again, and is credited by a credit note raised from it or linked
  * to it. OrderlineBOX has only the credit note's "Return Goods" tick (PCKt013); see
- * docs/orderline-departures.md, "Customer returns are recorded against the despatch".
+ * docs/departures.md, "Customer returns are recorded against the despatch".
  */
 
 export const CustomerReturnReason = Schema.Literals(customerReturnReasons);

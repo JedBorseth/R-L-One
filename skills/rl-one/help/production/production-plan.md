@@ -35,7 +35,7 @@ Sheets, Board stock, Where, Route, Next (machine), Pallets.
 - Sheets count every component of a two-piece box.
 - For buying the board, use Board to order (see the Purchasing help).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces the Production Plan (`PCKe026`, Planning → Production Planning).
 

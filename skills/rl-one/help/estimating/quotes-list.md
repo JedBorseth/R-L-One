@@ -100,9 +100,9 @@ was converted by AI and not checked, or has no customer. **Clear** unticks them 
   editor.
 - The dashboard's **Quotes to approve** card opens the Needs my approval tab.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX had no quote record: a quotation was a spec with approved prices, printed from
+The old system had no quote record: a quotation was a spec with approved prices, printed from
 Quotations (`PCKp004`). In RL One a quote is its own record and only a won quote becomes an item.
 
 ## Related

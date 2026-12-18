@@ -1,18 +1,18 @@
-# Moving the data out of OrderlineBOX
+# Moving the data out of the old system
 
-How RL Packaging's records get out of OrderlineBOX: first into an archive that keeps
+How RL Packaging's records get out of the old system: first into an archive that keeps
 everything, then into RL One. Three steps, each only reading what the one before wrote:
 
 1. **Extract.** [`tools/orderline-export/extract.py`](../tools/orderline-export/extract.py)
-   reads OrderlineBOX through the OrderlineConnector and writes a *snapshot*: a directory
+   reads the old system through the old-system connector and writes a *snapshot*: a directory
    with `manifest.json` and one JSON file per record. It reads everything the connector can
    read, whether or not RL One has a place for it yet, and only reads.
 2. **Archive.** [`tools/orderline-export/archive.py`](../tools/orderline-export/archive.py)
    loads the snapshot into one SQLite file. With it, the business keeps all of its
-   OrderlineBOX data even if OrderlineBOX goes away tomorrow.
+   old-system data even if the old system goes away tomorrow.
 3. **Import.** `pnpm import:orderline` ([`apps/server/src/import-orderline.ts`](../apps/server/src/import-orderline.ts))
    loads what RL One has tables for into an RL One database and prints what it loaded,
-   what it skipped and why, and totals to check against OrderlineBOX.
+   what it skipped and why, and totals to check against the old system.
 
 The snapshot and the archive are live business data: customer names, prices, invoices.
 Keep them outside any repository (both tools refuse a path inside a git checkout), on
@@ -24,7 +24,7 @@ them after the migration too: they are the only copy of what RL One does not imp
 It calls only reads, each on an allowlist in the script, and checks every one against the
 connector's own registry before its first request: it stops if any is a write, unknown, or
 one of the reads that prints a document (`pallet_labels`, `job_sheet`, `despatch_note`,
-`quote_document`), since OrderlineBOX may record a print. It never prints, emails, saves or
+`quote_document`), since the old system may record a print. It never prints, emails, saves or
 books anything.
 
 Coretime is one shared server, so the extractor uses one session, one request at a time,
@@ -38,7 +38,7 @@ data:
 | --- | --- |
 | `reference` | The 28 code tables |
 | `lists` | Every list screen: accounts, specs, materials, styles, machines, formes, stereos, samples, stock, CRM tasks, invoices and credit notes, orders, PO book, despatch history, quality reports, job status, production and delivery plans, employee KPIs. Lists by date are read a year at a time from `--since` |
-| `reports`, `other_reports` | Every stock, price, valuation, customer and purchasing report and export (CSV, or the PDF when OrderlineBOX only prints it) |
+| `reports`, `other_reports` | Every stock, price, valuation, customer and purchasing report and export (CSV, or the PDF when the old system only prints it) |
 | `history_reports` | Every report over a period (invoices, order intake, gross profit, markup, sales valuations, production, downtime, efficiency, receipts, returns, weights …), once per year from `--since` |
 | `customers`, `prospects`, `suppliers` | Each account in full, with contacts and addresses |
 | `account_history` | Each customer's order lines and order history by spec, each supplier's PO lines, each machine's job lists, whatever their date |
@@ -61,7 +61,7 @@ cap is recorded as an error (`truncated`); none should, since long ones are read
 time.
 
 What no read reaches: printed documents (job sheets, despatch notes, invoice and
-acknowledgement PDFs, which OrderlineBOX makes from the data above), archived
+acknowledgement PDFs, which the old system makes from the data above), archived
 specifications (a separate file; none existed when the connector was built), and the two
 reports that need one customer each (Specification List, Customer Pick List), whose data
 the spec and order reads already hold.
@@ -70,11 +70,11 @@ the spec and order reads already hold.
 
 ### Where to run it
 
-Any Linux machine that can reach OrderlineBOX and stay on overnight; a server is better
+Any Linux machine that can reach the old system and stay on overnight; a server is better
 than a laptop. It needs:
 
 - Python and [uv](https://docs.astral.sh/uv/).
-- The OrderlineConnector checked out **on `main`**, with its `.env` holding the OrderlineBOX
+- The old-system connector checked out **on `main`**, with its `.env` holding the old system
   login (the script never sees or stores the password). An older checkout lacks reads this
   script uses, and the script refuses to start on it.
 - This repository (only `tools/orderline-export` is used).
@@ -120,7 +120,7 @@ than one stage behind. Then:
 `progress.py` shows each stage's records against the number it will hold (`?` until the lists
 it is worked out from are read, and later stages' totals grow as orders are read), errors,
 and for the stage running now the rate and time left. The service restarts two minutes after
-a failure, but not when OrderlineBOX refuses the login (a retry could lock the account) or a
+a failure, but not when the old system refuses the login (a retry could lock the account) or a
 check refuses the run; the log says which.
 
 Without systemd, the same run in a terminal (`tmux` keeps it alive when SSH drops):
@@ -143,7 +143,7 @@ skips what it already has and retries what failed. Useful flags:
 | `--archive FILE` | Load the snapshot into this SQLite file after every stage |
 
 When it finishes, `manifest.json` says `complete: true` and lists any records that failed
-for good (for example a works order OrderlineBOX no longer has).
+for good (for example a works order the old system no longer has).
 
 ## The archive
 
@@ -155,7 +155,7 @@ replaces records with their latest copy, so it is safe after every run. It holds
 | --- | --- |
 | `records` | Every record (`stage`, `key`, `fetched_at`, `complete`, `data` as JSON) |
 | `rows` | Each row of every list and report, and of each account's history |
-| `files` | The PDFs of reports OrderlineBOX only prints |
+| `files` | The PDFs of reports the old system only prints |
 | `errors` | What could not be read |
 | `meta` | The manifest, the snapshot's path, when it was loaded |
 
@@ -170,7 +170,7 @@ SELECT stage, count(*) FROM records GROUP BY stage;
 ```
 
 Copy the file to a second machine (and an off-site copy) after each run: it is the
-business's copy of OrderlineBOX. If the data should live in Postgres instead, `pgloader`
+business's copy of the old system. If the data should live in Postgres instead, `pgloader`
 or DuckDB moves the file across in one command.
 
 ## 2. Load it into a local database and check it
@@ -185,35 +185,35 @@ it also shows what the database would refuse. Read the report:
 
 - **Snapshot**: stages missing from it, records only partly read, and record files that
   could not be decoded (skipped; the report names each one).
-- **Records OrderlineBOX would not give the extractor**, per stage, from the manifest: orders
-  and POs deleted in OrderlineBOX but still named elsewhere, specs no longer live, calendars
-  and reports for years before RL went live on OrderlineBOX, and so on.
+- **Records the old system would not give the extractor**, per stage, from the manifest: orders
+  and POs deleted in the old system but still named elsewhere, specs no longer live, calendars
+  and reports for years before RL went live on the old system, and so on.
 - **Stages read but not imported**: those RL One has no table for (see below), with how many
   records each holds.
 - **Table** counts: new, updated and skipped rows per table.
 - **Number series**: each series moves past the highest number it now holds, so the next
-  order, PO, despatch or invoice RL One raises never repeats an OrderlineBOX number. Items are
+  order, PO, despatch or invoice RL One raises never repeats an old-system number. Items are
   numbered per customer instead ("Item numbers" below). A series
-  that is full is reported (its range ceiling is in [the departures](orderline-departures.md#number-ranges)).
-- **Totals** to compare with OrderlineBOX's own screens: open order lines and value, open jobs
+  that is full is reported (its range ceiling is in [the departures](departures.md#number-ranges)).
+- **Totals** to compare with the old system's own screens: open order lines and value, open jobs
   and POs, pallets and stock value, invoice counts and total. They count the whole database,
   so compare them on a database that held nothing else.
-- **Checked against OrderlineBOX's own reports**: the load compared, record by record, with
-  what OrderlineBOX itself reported when the snapshot was taken, counting only the
-  snapshot's own documents on the RL One side. Each line gives OrderlineBOX's figure, RL
+- **Checked against the old system's own reports**: the load compared, record by record, with
+  what the old system itself reported when the snapshot was taken, counting only the
+  snapshot's own documents on the RL One side. Each line gives the old system's figure, RL
   One's, and every difference by name:
   - records read against records held (accounts, suppliers, specs, orders and lines, jobs,
     POs, despatch notes and lines, invoices);
   - orders and POs named in the account histories, and POs named on order lines, that the
-    snapshot could not read (deleted in OrderlineBOX);
+    snapshot could not read (deleted in the old system);
   - open order lines and their value (`outstanding-orders-by-customer`), open POs and their
     value (`outstanding-purchase-orders`, whose prices are cut to the cent, so a cent a unit
     is allowed), stock per part (the `stock` list) and invoices awaiting print.
 
-  A difference here is either an import bug or something OrderlineBOX itself disagrees
+  A difference here is either an import bug or something the old system itself disagrees
   about; say which in the cut-over notes.
 - **Warnings**, grouped, with examples (specs whose scores do not add up to their blank are listed
-  in full, to be put right in OrderlineBOX or RL One before they run): codes created because records use them, placeholder
+  in full, to be put right in the old system or RL One before they run): codes created because records use them, placeholder
   accounts for records naming a customer or supplier the snapshot lacks, addresses whose
   province was not recognised, records the database refused (with Postgres's reason), and
   so on.
@@ -232,7 +232,7 @@ reported.
 
 ## 3. Load production
 
-1. Freeze OrderlineBOX for the cut-over (or accept that what staff enter after the extract
+1. Freeze the old system for the cut-over (or accept that what staff enter after the extract
    is re-keyed), and run the extractor one last time with `--refresh` for the stages that
    change daily (`--only lists --only account_history --only sales_orders --only jobs
    --only despatches --only purchase_orders --only stock --only invoices`).
@@ -248,7 +248,7 @@ reported.
    ```
 
 4. If the dry run's report matches what you saw locally, run it again without `--dry-run`.
-5. Check the totals against OrderlineBOX, spot-check a few customers, open orders and
+5. Check the totals against the old system, spot-check a few customers, open orders and
    invoices in the staff app, and keep the report with the cut-over notes.
 
 To undo, restore the Neon snapshot.
@@ -262,57 +262,57 @@ route), sales orders, jobs, purchase orders and goods-in, stock pallets, despatc
 invoices, CRM tasks, then the number series. Each record has its own savepoint: one the
 database refuses is rolled back, reported, and skipped.
 
-It keeps OrderlineBOX's numbers (orders, jobs, POs, GRNs, despatches, invoices), dates,
+It keeps the old system's numbers (orders, jobs, POs, GRNs, despatches, invoices), dates,
 statuses and prices. Rows it creates are `created_by` a user with no sign-in,
 `orderline-import`.
-An order line's job keeps its OrderlineBOX number, even where RL One would number it
-differently ([job numbers](orderline-departures.md#job-numbers)).
+An order line's job keeps its old-system number, even where RL One would number it
+differently ([job numbers](departures.md#job-numbers)).
 
-**Item numbers.** OrderlineBOX has no field for RL Packaging's own item number, so the import
+**Item numbers.** the old system has no field for RL Packaging's own item number, so the import
 reads it from each spec's customer reference, then its alternative reference: two to five
 letters, digits, and any decimal, letters or suffix ("12-3456 - ZZP238", "ZZL5.3A Wrap"). The
 letters must be the customer's: those its account code starts with, or ones on two or more of its
 specs (`oldItemNumbers` in `mapping.ts`). They become the customer's letters for new items. The
-report's warnings list, with their OrderlineBOX numbers:
+report's warnings list, with their old-system numbers:
 
 - specs with no clear old number, each given the customer's next new one (from 1000). A number at
-  the very end of a 25-character reference counts as unclear, because OrderlineBOX cuts references
+  the very end of a 25-character reference counts as unclear, because the old system cuts references
   there and the end may be missing;
 - specs that shared one number, usually the parts of a set, told apart as `-001`, `-002`;
 - specs whose old number RL One had already used.
 
-Loading again changes no item's number, except one that is still the bare OrderlineBOX number from
-an import before items had their own. `specs.spec_no` keeps the OrderlineBOX number, which the
+Loading again changes no item's number, except one that is still the bare old-system number from
+an import before items had their own. `specs.spec_no` keeps the old-system number, which the
 screens search by.
 
 Stock arrives as each pallet's current quantity, with one opening-balance movement per
-pallet; on a later load a changed pallet gets an adjustment and a pallet OrderlineBOX no
+pallet; on a later load a changed pallet gets an adjustment and a pallet the old system no
 longer has is emptied. Parts in `stock_history` (no stock when the list was read) are
 created as parts with no pallets.
 
-A few OrderlineBOX values mean something else in RL One:
+A few old-system values mean something else in RL One:
 
 - An order line whose order screen shows no due date while the order list (`orders-by-date`)
-  does is one OrderlineBOX has closed, including one closed short: it is imported complete,
+  does is one the old system has closed, including one closed short: it is imported complete,
   due when the list says.
-- A unit's "per" value: OrderlineBOX marks a lot price with 99999, RL One with 0
-  ([lot prices](orderline-departures.md#lot-prices)), and OrderlineBOX's 0 (pallet, case)
+- A unit's "per" value: the old system marks a lot price with 99999, RL One with 0
+  ([lot prices](departures.md#lot-prices)), and the old system's 0 (pallet, case)
   is per one unit in RL One.
 - An account code with a leading mark RL One's codes can't hold loses it (`#ZZ100` becomes
   `ZZ100`) and is reported; if that code is taken by another account, it is not imported.
-- A spec's blank. OrderlineBOX's is the whole piece of board bought for the spec, with every box
+- A spec's blank. The old system's is the whole piece of board bought for the spec, with every box
   cut from it and the trim; RL One's is one box, multiplied by the number out. So for a spec
-  several out (or with trim) OrderlineBOX's blank becomes the ordered sheet, and one box's blank is
+  several out (or with trim) the old system's blank becomes the ordered sheet, and one box's blank is
   its scores' total, or the blank less trim shared between the boxes when it has none. On stock
-  board the number out counts every box from a stock sheet (OrderlineBOX's blanks per sheet times
+  board the number out counts every box from a stock sheet (the old system's blanks per sheet times
   its number out). `blankLayout` in `mapping.ts` does this. Checked on the December 2026 snapshot:
-  of 64 board POs for a single order line, the 46 that bought OrderlineBOX's blank get the same
-  sheet from RL One; the other 18 bought a size that is not on the spec in OrderlineBOX either.
-- A one-off order charge at 0 has been invoiced (OrderlineBOX clears its value then); one with a
+  of 64 board POs for a single order line, the 46 that bought the old system's blank get the same
+  sheet from RL One; the other 18 bought a size that is not on the spec in the old system either.
+- A one-off order charge at 0 has been invoiced (the old system clears its value then); one with a
   value is still to bill, and RL One bills it with the order's next despatch.
-- A minimum stock set in OrderlineBOX (customer stock status report) becomes the part's
+- A minimum stock set in the old system (customer stock status report) becomes the part's
   minimum stock.
-- The `STOCK` account, which owns OrderlineBOX's "stocked specs" (RL's own generic boxes),
+- The `STOCK` account, which owns the old system's "stocked specs" (RL's own generic boxes),
   becomes RL One's house account (`customers.house_account`), so its items are stock items any
   customer can order and their stock shows as Finish stock. The code is
   `ORDERLINE_HOUSE_ACCOUNT` in `accounts.ts`. If another account is already the house account,
@@ -329,7 +329,7 @@ All of the following is in the snapshot and the archive. RL One has tables for m
 purpose:
 
 - Customer-specific prices (`prices.customer_prices` of each spec, to `customer_prices`). Most are
-  marked GBP in OrderlineBOX, which RL does not sell in, so their currency has to be settled first.
+  marked GBP in the old system, which RL does not sell in, so their currency has to be settled first.
 - Customers' currency: the snapshot has none, so every customer arrives as CAD.
 - Formes and stereos (to `tooling`). Many have no real number ("On File"), and RL One wants one
   number per die or plate.
@@ -344,13 +344,13 @@ purpose:
 - Stages RL One has no table for: `quality` (quality reports), `live` (open production runs and
   portal order and quote requests) and `history_reports` (reports over past years: RL One works its
   reports out from its own records). The report counts their records.
-- Credit notes: OrderlineBOX's reads do not say which invoice a credit note credits, and RL
+- Credit notes: the old system's reads do not say which invoice a credit note credits, and RL
   One requires that link.
 - Stock movement history (each part's last 100 movements, in `stock` and `stock_history`):
-  OrderlineBOX's movements name no pallet, so each pallet starts with an opening balance.
+  the old system's movements name no pallet, so each pallet starts with an opening balance.
 - The other archive reports in `other_reports` (valuations, price lists, the contacts
   export), beyond what the reconciliation and minimum stock use.
-- CRM task assignees: OrderlineBOX users are not RL One users, so the name is kept in the
+- CRM task assignees: the old system's users are not RL One users, so the name is kept in the
   task's notes.
 - Spec version history and the plans.
 

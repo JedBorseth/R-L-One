@@ -51,7 +51,7 @@ assignee, chance or notes, and press **Save task**. Its customer and item stay a
   ([Log a call, visit or email](log-customer-contact.md)).
 - Task types and lost reasons come from code tables (Setup → Code tables).
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces CRM tasks on Customer Details (`SLPm010`) and My CRM (`PCKe008d`), including its
 completion actions (set the spec live or dead, or enter an order).

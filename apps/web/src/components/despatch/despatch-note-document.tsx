@@ -26,7 +26,7 @@ import { formatDate, formatInteger, formatNumber } from "@/lib/format";
  * pallet label it leaves off RL Packaging's logo and name and its own references (invoice and
  * account numbers, our order, job and part numbers, pallet ids, the barcode) and the customer's
  * account address, and keeps the customer's PO and references, the ship-to address, the
- * quantities and the signatures (docs/orderline-departures.md, "Blind despatch notes").
+ * quantities and the signatures (docs/departures.md, "Blind despatch notes").
  */
 
 /** Where the goods went: the despatch's delivery address, else the customer's own. */

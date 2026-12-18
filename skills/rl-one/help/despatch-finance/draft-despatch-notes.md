@@ -41,7 +41,7 @@ To drop a draft: **Cancel draft**, give a reason.
 - [Delivery requirements](delivery-requirements.md) can list lines with no draft yet ("Despatch
   note not printed") or on an open draft ("Despatch not confirmed").
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
 Replaces Draft Despatch (`PCKt027`) and Confirm Draft Despatch (`PCKt028`). RL One numbers
 drafts apart, lets you cancel one, and stops a line going on two drafts.

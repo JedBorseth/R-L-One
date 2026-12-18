@@ -33,9 +33,9 @@ To lift the limit, untick it and save.
   they're outside them.
 - You can't restrict your own hours.
 
-## Coming from OrderlineBOX
+## Coming from the old system
 
-OrderlineBOX's restricted access hours on the Users screen (`UTLm001`).
+The old system's restricted access hours on the Users screen (`UTLm001`).
 
 ## Related
 
