@@ -1421,18 +1421,34 @@ export class WorksOrderRepo extends Context.Service<
                 Effect.orDie,
               );
         // Independent reads: run them side by side rather than one round trip after another.
-        const [operations, machines] = yield* Effect.all([operationsQuery, machinesQuery], {
-          concurrency: "unbounded",
-        });
+        // The machines' calendars need only the machines, not the operations.
+        const [operations, [machines, calendars]] = yield* Effect.all(
+          [
+            operationsQuery,
+            Effect.flatMap(machinesQuery, (machines) =>
+              Effect.map(
+                calendar.daysByMachine(machines, input.from, input.to),
+                (calendars) => [machines, calendars] as const,
+              ),
+            ),
+          ],
+          { concurrency: "unbounded" },
+        );
         const loads = yield* Schema.decodeUnknownEffect(Schema.Array(ScheduleOpRow))(
           operations,
         ).pipe(Effect.orDie);
 
-        const calendars = yield* calendar.daysByMachine(machines, input.from, input.to);
+        const loadsByDay = new Map<string, Array<(typeof loads)[number]>>();
+        for (const o of loads) {
+          const key = `${o.machineCode} ${o.plannedOn}`;
+          const list = loadsByDay.get(key);
+          if (list === undefined) loadsByDay.set(key, [o]);
+          else list.push(o);
+        }
         const days = [];
         for (const machineCode of machines) {
           for (const { day, hours, catchUp } of calendars.get(machineCode) ?? []) {
-            const onDay = loads.filter((o) => o.machineCode === machineCode && o.plannedOn === day);
+            const onDay = loadsByDay.get(`${machineCode} ${day}`) ?? [];
             days.push({
               machineCode,
               day,

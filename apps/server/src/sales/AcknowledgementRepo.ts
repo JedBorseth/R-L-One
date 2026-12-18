@@ -90,7 +90,7 @@ export class AcknowledgementRepo extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
 
       const get = Effect.fn("AcknowledgementRepo.get")(function* (orderNo: number) {
-        const [header] = yield* sql`
+        const headerQuery = sql`
           SELECT so.order_no AS "orderNo", so.order_date::text AS "orderDate", so.status,
                  c.code AS "customerCode", c.name AS "customerName",
                  ${sql.literal(addressJson("c", "code", "c.name"))} AS "invoiceAddress",
@@ -108,9 +108,8 @@ export class AcknowledgementRepo extends Context.Service<
           LEFT JOIN auth_user u ON u.id = so.ack_sent_by
           WHERE so.order_no = ${orderNo}
         `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
-        if (!header) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
 
-        const lines = yield* sql`
+        const linesQuery = sql`
           SELECT l.line_no AS "lineNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''),
                           v.description, '') AS description,
@@ -145,7 +144,7 @@ export class AcknowledgementRepo extends Context.Service<
 
         // Documents on the lines' specs marked to remind staff on the acknowledgement
         // (PCKt001g), once each with the lines they are for.
-        const documents = yield* sql`
+        const documentsQuery = sql`
           SELECT array_agg(DISTINCT l.line_no ORDER BY l.line_no) AS "lineNos",
                  d.reference, coalesce(d.url, '') AS url, coalesce(d.notes, '') AS notes
           FROM sales_order_lines l
@@ -158,13 +157,13 @@ export class AcknowledgementRepo extends Context.Service<
           ORDER BY min(l.line_no), d.id
         `.pipe(Effect.flatMap(decodeDocuments), Effect.orDie);
 
-        const charges = yield* sql`
+        const chargesQuery = sql`
           SELECT id, description, value::float8 AS value, recurring, invoiced
           FROM sales_order_charges WHERE order_no = ${orderNo} ORDER BY id
         `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
 
         // The quote that raised the order, and the one each item version was last quoted on.
-        const quotes = yield* sql`
+        const quotesQuery = sql`
           SELECT q.reference AS "quoteNo"
           FROM quotes q
           WHERE q.sales_order_no = ${orderNo}
@@ -178,9 +177,16 @@ export class AcknowledgementRepo extends Context.Service<
           ORDER BY q.quote_no
         `.pipe(Effect.flatMap(decodeQuoteNos), Effect.orDie);
 
-        const [settingsRow] = yield* sql`
+        const settingsQuery = sql`
           SELECT value FROM quoting_settings WHERE id = 1
         `.pipe(Effect.flatMap(decodeSettings), Effect.orDie);
+
+        // Independent reads: side by side rather than six round trips one after another.
+        const [[header], lines, documents, charges, quotes, [settingsRow]] = yield* Effect.all(
+          [headerQuery, linesQuery, documentsQuery, chargesQuery, quotesQuery, settingsQuery],
+          { concurrency: "unbounded" },
+        );
+        if (!header) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
         const overUnderPct = quotingSettings(settingsRow?.value ?? {}).overUnderPct;
 
         const shipBy = lines.map((l) => l.dueOn).sort()[0] ?? null;
@@ -254,7 +260,10 @@ export class AcknowledgementRepo extends Context.Service<
             message: `More than ${MAX_ACKNOWLEDGEMENT_BATCH} orders are in this range: narrow it down`,
           });
         }
-        return yield* Effect.forEach(rows, (row) => get(row.id).pipe(Effect.orDie));
+        // A few orders at a time: each read is already several queries side by side.
+        return yield* Effect.forEach(rows, (row) => get(row.id).pipe(Effect.orDie), {
+          concurrency: 4,
+        });
       });
 
       const markAllSent = Effect.fn("AcknowledgementRepo.markAllSent")(
