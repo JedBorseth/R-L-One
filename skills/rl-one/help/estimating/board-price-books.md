@@ -36,7 +36,7 @@ Tabs:
 | --- | --- |
 | Base prices | The grid: one row per grade (Code), one column per tier, in the book's currency per MSF. Blank = price on request. **Paste new prices**, **Add grade**, **Copy grid** (to paste into Excel). A row marked **Quoted price** was added from a quote: it is the whole price of that one board in its own liner, with no adders, surcharges or set-up on top, and can have a **good until** date, after which quotes warn. |
 | Sheet limits | Per grade, the smallest width and length and the score limits the supplier can run. Quotes warn when a sheet is under a minimum. Blank = no limit. |
-| Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. |
+| Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. Put a white top's weight in its name ("White top #35" or "56# white") so quotes offer it as **35# white top** or **56# white top** under **Common upgrades**. |
 | Tiers & rules | The supplier's order-size tiers, % surcharges, small-sheet adders and set-up charges. |
 | History | Every earlier version, each with **Restore**. |
 
