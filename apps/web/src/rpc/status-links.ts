@@ -1,7 +1,7 @@
 import type { StatusLinkScope } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 
-/** Creating or revoking a link passes this key so the link lists refetch. */
+/** Creating, replacing or revoking a link passes this key so the link lists refetch. */
 export const statusLinksKey = "statusLinks";
 
 /** An order's links, or a customer's links for all their open orders. */
@@ -11,6 +11,9 @@ export const statusLinksQuery = (scope: StatusLinkScope) =>
 export const createStatusLinkAtom = RlOneClient.mutation("createStatusLink");
 
 export const revokeStatusLinkAtom = RlOneClient.mutation("revokeStatusLink");
+
+/** Revokes a link and creates its successor in one step; returns the new token once. */
+export const replaceStatusLinkAtom = RlOneClient.mutation("replaceStatusLink");
 
 /**
  * The customer's order-status page. It never changes while open, and each fetch counts as a

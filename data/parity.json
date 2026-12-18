@@ -635,6 +635,7 @@
         "listStatusLinks",
         "createStatusLink",
         "revokeStatusLink",
+        "replaceStatusLink",
         "getOrderStatus"
       ],
       "screens": [
@@ -647,7 +648,7 @@
       "gaps": [
         "Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023)."
       ],
-      "notes": "Holds the customers' order-status links (go-live questionnaire X4), the closest program to customer access: staff create, copy and revoke a tokenized link from a sales order or a customer, and the customer opens a read-only page under /s/<token> (apps/web/src/routes/s/$token.tsx) with progress, shipments, call-offs and ETA, no prices. See docs/auth.md, Customer pages, and docs/departures.md."
+      "notes": "Holds the customers' order-status links (go-live questionnaire X4), the closest program to customer access: staff create, copy, replace (revoke and re-issue in one step, for a lost link) and revoke a tokenized link from a sales order or a customer, and the customer opens a read-only page under /s/<token> (apps/web/src/routes/s/$token.tsx) with progress, shipments, call-offs and ETA, no prices. See docs/auth.md, Customer pages, and docs/departures.md."
     },
     "PCKm041": {
       "area": "stock",

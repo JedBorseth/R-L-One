@@ -149,3 +149,71 @@ test("a customer link lists every open order of the customer", async ({ page, re
   await page.goto(url);
   await expect(page.getByRole("region", { name: `Order ${first.orderNo}` })).toBeVisible();
 });
+
+test("a lost link is replaced: the old one stops working and the new one can be copied", async ({
+  page,
+  request,
+  browser,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { code, orderNo } = await newOrder(request);
+  const { token: oldToken } = await rpc<{ token: string }>(request, "createStatusLink", {
+    orderNo,
+  });
+
+  // A just-made link says this is the one time to copy it.
+  await page.goto(`/customers/${code}`);
+  const customerPanel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  await customerPanel.getByRole("button", { name: "New link" }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Create link" }).click();
+  await expect(dialog.getByRole("note")).toContainText(
+    "This is the only time the full link is shown",
+  );
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const customerLinks = customerPanel.getByRole("list", { name: "Status links" });
+  await expect(customerLinks.getByRole("button", { name: "Replace link" })).toBeVisible();
+
+  // The order's link was made elsewhere and never copied: replace it.
+  await page.goto(`/orders/${orderNo}`);
+  const panel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  const links = panel.getByRole("list", { name: "Status links" });
+  await expect(links.getByRole("listitem")).toHaveCount(1);
+  await expect(links).toContainText(`/s/${oldToken.slice(0, 6)}`);
+  await links.getByRole("button", { name: "Replace link" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Replace this link?" })).toBeVisible();
+  await expect(dialog).toContainText("stops working straight away");
+  await dialog.getByRole("button", { name: "Replace link" }).click();
+  await expect(dialog.getByRole("heading", { name: "Copy the link now" })).toBeVisible();
+  await expect(dialog).toContainText("The old link has stopped working");
+  const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
+  expect(url).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/);
+  expect(url).not.toContain(oldToken);
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await expect(links.getByRole("listitem")).toHaveCount(2);
+  await expect(links.getByRole("listitem").nth(0)).toContainText("Active");
+  await expect(links.getByRole("listitem").nth(1)).toContainText("Revoked");
+  await expect(links.getByRole("button", { name: "Replace link" })).toHaveCount(1);
+
+  const baseURL = test.info().project.use.baseURL;
+  const customer = await browser.newContext(baseURL ? { baseURL } : {});
+  try {
+    const view = await customer.newPage();
+    await view.goto(`/s/${oldToken}`);
+    await expect(view.getByRole("heading", { name: "This link is no longer valid" })).toBeVisible();
+    await view.goto(url);
+    await expect(view.getByRole("region", { name: `Order ${orderNo}` })).toBeVisible();
+  } finally {
+    await customer.close();
+  }
+});

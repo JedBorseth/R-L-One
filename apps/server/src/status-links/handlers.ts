@@ -14,6 +14,7 @@ export const StatusLinkHandlers = StatusLinkRpcs.toLayer(
       listStatusLinks: (scope) => links.list(scope),
       createStatusLink: (input) => links.create(input),
       revokeStatusLink: ({ id }) => links.revoke(id),
+      replaceStatusLink: ({ id }) => links.replace(id),
     };
   }),
 ).pipe(Layer.provide(StatusLinkRepoLive));
