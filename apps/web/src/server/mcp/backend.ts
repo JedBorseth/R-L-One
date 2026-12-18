@@ -33,9 +33,7 @@ export const callBackend = (
 ): Effect.Effect<Exit.Exit<unknown, unknown>> =>
   Effect.gen(function* () {
     const client = (yield* RpcClient.make(RlOneRpcs)) as unknown as Record<string, AnyCall>;
-    return yield* client[name]!(payload).pipe(
-      RpcClient.withHeaders({ [STAFF_USER_HEADER]: userHeader, [CALLER_HEADER]: "claude" }),
-    );
+    return yield* client[name]!(payload);
   }).pipe(
     Effect.scoped,
     Effect.provide(
@@ -44,7 +42,12 @@ export const callBackend = (
         Layer.provide(RpcSerialization.layerJson),
       ),
     ),
-    Effect.provideService(FetchHttpClient.Fetch, ((input, init) =>
-      backend(new Request(input, init))) as typeof globalThis.fetch),
+    // Who is calling goes on the HTTP request, the one place the backend reads it from.
+    Effect.provideService(FetchHttpClient.Fetch, ((input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set(STAFF_USER_HEADER, userHeader);
+      headers.set(CALLER_HEADER, "claude");
+      return backend(new Request(input, { ...init, headers }));
+    }) as typeof globalThis.fetch),
     Effect.exit,
   );
