@@ -53,8 +53,8 @@ const requirementsSearch = searchParams({
 });
 
 const reportOptions = [
-  ["not_printed", "Despatch note not printed"],
-  ["not_confirmed", "Despatch not confirmed"],
+  ["not_printed", "BOL not printed"],
+  ["not_confirmed", "Shipment not confirmed"],
 ] as const;
 
 export const Route = createFileRoute("/_staff/despatch/requirements")({
@@ -233,14 +233,14 @@ function DeliveryRequirementsPage() {
   return (
     <Page
       title="Delivery requirements"
-      description="Open order lines due for despatch, whether or not their stock is ready."
+      description="Open order lines due to ship, whether or not their stock is ready."
       actions={
         <Button asChild variant="outline" size="sm">
-          <Link to="/despatch">Despatch</Link>
+          <Link to="/despatch">Shipping</Link>
         </Button>
       }
     >
-      <Section title="Due for despatch">
+      <Section title="Due to ship">
         <div className="space-y-4">
           <FilterBar>
             <div className="grid w-full gap-1.5 sm:w-64">

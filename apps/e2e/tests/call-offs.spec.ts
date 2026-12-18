@@ -7,10 +7,7 @@ test.use({ storageState: STAFF_STATE });
 // The order and despatch screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-test("schedules call-offs on an order line and despatches one instalment", async ({
-  page,
-  request,
-}) => {
+test("schedules call-offs on an order line and ships one instalment", async ({ page, request }) => {
   // A made-up ZZ customer's order line of 1,000 with its job, all made up front.
   const { code, orderNo, woNo } = await newJob(request);
   await rpc(request, "bookToStock", { woNo, quantity: 1000 });
@@ -51,15 +48,15 @@ test("schedules call-offs on an order line and despatches one instalment", async
   // Ship the later one first.
   const later = ready.filter({ hasText: "Call-off 2 · ZZREL-B" });
   await later.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   const confirm = page.getByRole("dialog", { name: "Create BOL" });
   await expect(confirm).toContainText("Call-off 2 · ZZREL-B");
-  await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
+  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
 
   // The order shows the instalment delivered and what the line has left.
   await page.goto(`/orders/${orderNo}`);
-  await expect(rows.nth(2)).toContainText("Despatched", { timeout: 30_000 });
+  await expect(rows.nth(2)).toContainText("Shipped", { timeout: 30_000 });
   await expect(rows.nth(1)).toContainText("To deliver");
   await expect(panel).toContainText("Remaining600");
 
@@ -68,9 +65,9 @@ test("schedules call-offs on an order line and despatches one instalment", async
   await page.getByPlaceholder("Search lines…").fill(code, { timeout: 30_000 });
   await expect(ready).toHaveCount(2);
   await ready.filter({ hasText: "Not scheduled" }).getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   await expect(confirm).toContainText("Not scheduled");
-  await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
+  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
   // The new despatch opens over the list, with a row of its own for the line.
   const note = page.getByRole("dialog", { name: /^BOL \d+$/ });
   await expect(note).toBeVisible();
@@ -101,7 +98,7 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Complete job" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("still has 1,000 to despatch, so it stays open and keeps 990");
+  await expect(dialog).toContainText("still has 1,000 to ship, so it stays open and keeps 990");
   await expect(dialog.getByRole("radio", { name: "Write off to waste" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Complete job" }).click();
   await expect(dialog).toBeHidden();

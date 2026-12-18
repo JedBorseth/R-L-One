@@ -70,4 +70,4 @@ supplier's invoice number is recorded only here, not typed on the order book.
 ## Related
 
 - [PO order book](po-order-book.md)
-- [Despatch and finance area](../despatch-finance/README.md)
+- [Delivery and finance area](../despatch-finance/README.md)

@@ -151,7 +151,7 @@ test("starring works on a phone and doesn't open the row", async ({ browser, req
   await context.close();
 });
 
-test("a rep narrows production and despatch to their own customers", async ({
+test("a rep narrows production and shipping to their own customers", async ({
   page: admin,
   browser,
   request,

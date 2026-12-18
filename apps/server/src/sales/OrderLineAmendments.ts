@@ -302,7 +302,7 @@ export class OrderLineAmendments extends Context.Service<
         const dueOn = options.dueOn ?? (line.dueOn as IsoDate);
         if (quantity < line.despatchedQty) {
           return yield* new ValidationFailed({
-            message: `quantity cannot go below the ${line.despatchedQty} despatched`,
+            message: `quantity cannot go below the ${line.despatchedQty} shipped`,
           });
         }
         if (quantity < line.quantity) {

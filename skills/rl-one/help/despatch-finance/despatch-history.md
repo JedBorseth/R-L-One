@@ -1,27 +1,27 @@
 ---
-title: Despatch history
+title: Shipping history
 summary: What shipped, line by line, and whether each line went early, on time or late.
 screens: ["/despatch/history"]
 roles: [purchasing, manager, admin, sales, accounts, production, readonly]
 ---
 
-# Despatch history
+# Shipping history
 
-Every despatched line with its due date and on-time result. Use it to answer "when did that
+Every shipped line with its due date and on-time result. Use it to answer "when did that
 go?" and to check on-time delivery (OTIF).
 
 ## Where
 
-Despatch and invoicing → **Despatch history**. Needs `despatch.view`.
+Delivery and invoicing → **Shipping history**. Needs `despatch.view`.
 
 ## What's on it
 
-**Despatched lines**: Despatched, BOL, Customer PO / order, Customer, Customer ref, Item, Due,
+**Shipped lines**: Shipped, BOL, Customer PO / order, Customer, Customer ref, Item, Due,
 Quantity, Value (or Weight (lb)) and **On time** (Early, On time or Late, with how many days).
 
 Above the table: "… lines: … early, … on time, … late · …% on or before the due date".
 
-Filters: **Customer**, **Despatched from** / **To**, **Sales order**, **BOL**, **Style** (e.g.
+Filters: **Customer**, **Shipped from** / **To**, **Sales order**, **BOL**, **Style** (e.g.
 0201), **Order by** (Date or Order), **Show** (Value or Weight), **Late only** and **Bought-in
 only**.
 

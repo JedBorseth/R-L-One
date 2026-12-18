@@ -40,12 +40,12 @@ export const POST_CODE_COLOURS: Record<PostCodeColour, string> = {
 };
 
 const METHOD_HINTS: Record<FreightMethod, string> = {
-  none: "Nothing is added to any despatch or invoice. Staff can still type a freight line on a despatch.",
+  none: "Nothing is added to any shipment or invoice. Staff can still type a freight line on a shipment.",
   delivery_code:
     "The price of the delivery code on the delivery address (else the account), per the unit it is priced in.",
   zone: "The price of the zone the delivery post code is in (below), else the address's own zone. A post code with its own price uses that.",
   default_cost:
-    "The pallets on the despatch times the default delivery cost below: double wall when any item is double or triple wall.",
+    "The pallets on the shipment times the default delivery cost below: double wall when any item is double or triple wall.",
 };
 
 function ErrorLine({ message }: { readonly message: string | null }) {
@@ -129,7 +129,7 @@ export function FreightSettingsForm({
         </form.AppField>
         <p className="text-muted-foreground text-sm">
           Freight is only added for accounts that tick Apply Delivery Charge. The shipper sees it on
-          the despatch and can change or remove it until the invoice is issued.
+          the shipment and can change or remove it until the invoice is issued.
         </p>
         <fieldset className="grid gap-4 rounded-lg border px-4 py-3">
           <legend className="text-muted-foreground px-1 text-xs">Default delivery costs</legend>

@@ -149,7 +149,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   {
     key: "despatchesMissingProof",
     label: "Proofs of delivery missing",
-    detail: "despatched, not signed for",
+    detail: "shipped, not signed for",
     icon: ClipboardCheckIcon,
     link: { to: "/despatches", search: { proof: "missing" } },
   },

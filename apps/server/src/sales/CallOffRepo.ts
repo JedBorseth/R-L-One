@@ -158,7 +158,7 @@ export class CallOffRepo extends Context.Service<
             }
             if (cents(callOff.quantity) < cents(current.despatchedQty)) {
               return yield* new ValidationFailed({
-                message: `Call-off ${current.seq} of order line ${ref} cannot go below the ${current.despatchedQty} despatched`,
+                message: `Call-off ${current.seq} of order line ${ref} cannot go below the ${current.despatchedQty} shipped`,
               });
             }
           }
@@ -169,7 +169,7 @@ export class CallOffRepo extends Context.Service<
             return yield* new InvalidState({
               entity: "CallOff",
               key: String(shipped.id),
-              message: `call-off ${shipped.seq} of order line ${ref} has been despatched against`,
+              message: `call-off ${shipped.seq} of order line ${ref} has been shipped against`,
             });
           }
           if (removed.length > 0) {

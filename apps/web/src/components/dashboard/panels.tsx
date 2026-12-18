@@ -563,7 +563,7 @@ export function OnStopPanel() {
   return (
     <Panel
       title="On stop"
-      description="Customers whose orders and despatches need a credit override"
+      description="Customers whose orders and shipments need a credit override"
       action={<ViewAll to="/customers" />}
     >
       {AsyncResult.isFailure(result) ? (

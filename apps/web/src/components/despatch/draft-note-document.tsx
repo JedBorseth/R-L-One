@@ -19,8 +19,8 @@ import { draftLabel } from "./model";
 export function DraftNoteDocument({ draft }: { readonly draft: DraftDespatch }) {
   const address = draft.deliveryAddress;
   return (
-    <PrintSheet label="Draft despatch note" onePage>
-      <Letterhead title="Draft despatch note" subtitle="For picking and loading. Not a BOL.">
+    <PrintSheet label="Draft BOL" onePage>
+      <Letterhead title="Draft BOL" subtitle="For picking and loading. Not a BOL.">
         <FactList
           className="sm:justify-end print:justify-end"
           facts={[

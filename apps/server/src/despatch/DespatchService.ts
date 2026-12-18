@@ -617,7 +617,7 @@ export class DespatchService extends Context.Service<
         line: OrderLineRow,
         request: CreateDespatchPayload["lines"][number],
       ) {
-        const reference = `Despatch ${despatchNo}`;
+        const reference = `BOL ${despatchNo}`;
         const record = (palletId: number, quantity: number) =>
           sql`
             INSERT INTO despatch_pallets (despatch_line_id, pallet_id, quantity)
@@ -895,12 +895,12 @@ export class DespatchService extends Context.Service<
           return yield* new InvalidState({
             entity: "Trip",
             key: String(tripNo),
-            message: "The trip has left: despatch without it and put the BOL on another trip",
+            message: "The trip has left: ship without it and put the BOL on another trip",
           });
         }
         if (deliveryMethod !== "own_truck") {
           return yield* new ValidationFailed({
-            message: "Only a despatch going on our own truck can go on a trip",
+            message: "Only a shipment going on our own truck can go on a trip",
           });
         }
         yield* sql`
@@ -966,7 +966,7 @@ export class DespatchService extends Context.Service<
                 return yield* new InvalidState({
                   entity: "Customer",
                   key: customer.code,
-                  message: "The account is on stop: nothing can be despatched to it",
+                  message: "The account is on stop: nothing can be shipped to it",
                 });
               }
               const ids = input.lines.map((line) => line.salesOrderLineId);
@@ -1016,7 +1016,7 @@ export class DespatchService extends Context.Service<
                   (address) => orderLines.find((l) => l.deliveryAddressId === address)!,
                 );
                 return yield* new ValidationFailed({
-                  message: `Order lines ${a!.orderNo}/${a!.lineNo} and ${b!.orderNo}/${b!.lineNo} go to different delivery addresses: despatch them separately`,
+                  message: `Order lines ${a!.orderNo}/${a!.lineNo} and ${b!.orderNo}/${b!.lineNo} go to different delivery addresses: ship them separately`,
                 });
               }
               if (
@@ -1190,7 +1190,7 @@ export class DespatchService extends Context.Service<
                 const grouped = groups.reduce((sum, g) => sum + g.pallets * cents(g.quantity), 0);
                 if (grouped !== totalCents) {
                   return yield* new ValidationFailed({
-                    message: `The pallet groups hold ${grouped / 100}, not the ${totalCents / 100} despatched`,
+                    message: `The pallet groups hold ${grouped / 100}, not the ${totalCents / 100} shipped`,
                   });
                 }
                 if (input.palletCount !== undefined && input.palletCount !== groupPallets) {
@@ -1388,7 +1388,7 @@ export class DespatchService extends Context.Service<
                 return yield* new InvalidState({
                   entity: "Despatch",
                   key: String(despatchNo),
-                  message: "The despatch is already cancelled",
+                  message: "The shipment is already cancelled",
                 });
               }
               const [returned] = yield* sql`
@@ -1414,7 +1414,7 @@ export class DespatchService extends Context.Service<
                 });
               }
 
-              const reference = `Cancel despatch ${despatchNo}`;
+              const reference = `Cancel BOL ${despatchNo}`;
               const lines = yield* sql`
                 SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId",
                        sol.order_no AS "orderNo", dl.quantity::float8 AS quantity
@@ -1554,7 +1554,7 @@ export class DespatchService extends Context.Service<
           return yield* new InvalidState({
             entity: "Despatch",
             key: String(despatchNo),
-            message: "The despatch is cancelled: it has no note to print",
+            message: "The shipment is cancelled: it has no note to print",
           });
         }
         return yield* get(despatchNo).pipe(Effect.orDie);
@@ -1573,7 +1573,7 @@ export class DespatchService extends Context.Service<
           return yield* new InvalidState({
             entity: "Despatch",
             key: String(despatchNo),
-            message: "The despatch is cancelled",
+            message: "The shipment is cancelled",
           });
         }
         const columns = {

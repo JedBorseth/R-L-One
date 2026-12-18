@@ -1,13 +1,13 @@
 ---
 title: A BOL's page
-summary: One despatch: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
+summary: One shipment: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
 screens: ["/despatches/$despatchNo"]
 roles: [purchasing, manager, admin, sales, accounts, readonly]
 ---
 
 # A BOL's page
 
-Everything about one despatch, and the buttons to print, correct or cancel it.
+Everything about one shipment, and the buttons to print, correct or cancel it.
 
 ## Where
 
@@ -20,7 +20,7 @@ Under the header are the BOL's tabs: **Details** (below), **Documents**
 with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md). On **Details**:
 
-- **BOL**: customer, despatch date, Delivery (method and carrier), Delivery window, Freight
+- **BOL**: customer, ship date, Delivery (method and carrier), Delivery window, Freight
   terms, Call ahead, Deliver to, **Trip** (the delivery trip it is a stop on, which opens that
   day's trip board on the trip, or "Not on a trip"), Invoice (with its status), Invoice total,
   Freight, Lines, Total quantity, Narrative, BOL (Standard or Blind) and Created.
@@ -40,7 +40,7 @@ On a confirmed BOL, depending on your permissions:
 | **Record return** | [Takes goods back](record-a-customer-return.md) | `despatch.edit` |
 | **Change freight** | [Changes the freight line](change-delivery-or-freight.md), while the invoice is pending | `despatch.edit`, `prices.view` |
 | **Change delivery** | [Changes method, window, terms, carrier](change-delivery-or-freight.md) | `despatch.edit` |
-| **Cancel BOL** | [Undoes the despatch](cancel-a-bol.md), while the invoice is pending | `despatch.edit` |
+| **Cancel BOL** | [Undoes the shipment](cancel-a-bol.md), while the invoice is pending | `despatch.edit` |
 
 ## Good to know
 

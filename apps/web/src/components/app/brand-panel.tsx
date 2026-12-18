@@ -46,7 +46,7 @@ export function BrandPanel() {
           <span>Quoting</span>
           <span>Sales</span>
           <span>Production</span>
-          <span>Despatch</span>
+          <span>Shipping</span>
           <span>Invoicing</span>
         </div>
       </div>

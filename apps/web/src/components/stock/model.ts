@@ -192,7 +192,7 @@ export function buildPartRows(
 export const movementLabels: Record<StockMovementType, string> = {
   goods_receipt: "Goods received",
   production_receipt: "Produced",
-  despatch_issue: "Despatched",
+  despatch_issue: "Shipped",
   material_issue: "Issued to job",
   material_return: "Returned from job",
   adjustment: "Adjustment",

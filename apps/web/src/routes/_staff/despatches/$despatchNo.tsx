@@ -203,7 +203,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                 <CustomerLink code={d.customerCode} /> {d.customerName}
                               </span>,
                             ],
-                            ["Despatch date", date(d.despatchDate)],
+                            ["Ship date", date(d.despatchDate)],
                             ["Delivery", deliveryMethodText(d.deliveryMethod, d.haulier)],
                             [
                               "Trip",

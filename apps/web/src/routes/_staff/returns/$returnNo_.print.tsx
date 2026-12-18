@@ -176,7 +176,7 @@ function ReturnsNote({ ret: r }: { readonly ret: CustomerReturn }) {
       </table>
       <p className="mt-4 text-sm">
         {r.reopenLines
-          ? "The order lines reopened: the goods will be despatched again."
+          ? "The order lines reopened: the goods will be shipped again."
           : "The order lines stay as they were."}
         {r.locationCode ? ` Restocked to ${r.locationCode}.` : ""}
       </p>

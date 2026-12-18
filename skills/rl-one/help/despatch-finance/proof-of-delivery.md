@@ -1,6 +1,6 @@
 ---
 title: Proof of delivery
-summary: Keep the signed BOL or the driver's signed receipt on the despatch, and find BOLs still missing one.
+summary: Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
 screens: ["/despatches", "/despatches/$despatchNo"]
 roles: [purchasing, manager, admin, driver]
 ---
@@ -28,7 +28,7 @@ Needs `despatch.edit`.
 
 ## Find BOLs without one
 
-Despatch and invoicing → **BOLs** → **Proof of delivery: Missing**. The Proof of delivery
+Delivery and invoicing → **BOLs** → **Proof of delivery: Missing**. The Proof of delivery
 column also shows Missing.
 
 ## Good to know

@@ -37,7 +37,7 @@ opening it ([A record's tabs](record-tabs.md)).
   they also need the right to see contact details: Shop floor users don't see them.
 - Who changes them: whoever can edit that kind of record (sales for customers, quoting for
   quotes and items, orders for orders, production for jobs, purchasing for POs and suppliers,
-  despatch for BOLs).
+  shipping for BOLs).
 - The signed proof of delivery has its own panel on the BOL.
 - An item's link documents ("remind on job sheet") are on the same tab, above its files, and count
   on it too. They point at a copy kept elsewhere; a file here is the copy itself.

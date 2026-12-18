@@ -43,7 +43,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
   return { code, orderNo };
 }
 
-test("fills a manual invoice from an open order and bills its lines ahead of despatch", async ({
+test("fills a manual invoice from an open order and bills its lines ahead of shipping", async ({
   page,
   request,
 }) => {

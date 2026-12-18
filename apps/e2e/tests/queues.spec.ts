@@ -312,7 +312,7 @@ test("bought-in order lines are ordered from the buyer's list", async ({ page, r
   await expect(row).toHaveCount(0);
 });
 
-test("the despatch list shows a customer on stop before anyone ships", async ({
+test("the shipping list shows a customer on stop before anyone ships", async ({
   page,
   request,
 }) => {

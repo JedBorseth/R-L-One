@@ -75,7 +75,7 @@ function OutstandingOrdersPage() {
   return (
     <OrderReportPage
       title="Outstanding orders"
-      description="Open order lines with quantity still to despatch, with free finished stock of each part."
+      description="Open order lines with quantity still to ship, with free finished stock of each part."
       filename="outstanding-orders"
       atom={atom}
       columns={columns}
@@ -89,7 +89,7 @@ function OutstandingOrdersPage() {
             : "All",
         ],
         ["Sorted by", search.sort === "ordered" ? "Order date" : "Due date"],
-        ...(search.partDespatched ? [["Lines", "Part despatched only"] as const] : []),
+        ...(search.partDespatched ? [["Lines", "Part shipped only"] as const] : []),
       ]}
       empty="No outstanding order lines match."
       filters={
@@ -122,7 +122,7 @@ function OutstandingOrdersPage() {
             onChange={(sort) => setSearch({ sort })}
           />
           <CheckboxFilter
-            label="Part despatched only"
+            label="Part shipped only"
             checked={search.partDespatched ?? false}
             onChange={(checked) => setSearch({ partDespatched: checked || undefined })}
           />

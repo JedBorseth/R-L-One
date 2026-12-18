@@ -41,7 +41,7 @@ code tables stay with Manager and Admin.
 - On a [manual invoice](raise-a-manual-invoice.md), the line's **Part or charge** picker lists
   the charge items first, then the customer's parts, then the stock items. Picking a charge item
   fills the description, price, per, tax and **Account**; you can still change any of them.
-- Which account a line gets: on a manual invoice, the one on the line; on a despatch invoice
+- Which account a line gets: on a manual invoice, the one on the line; on a shipment invoice
   (goods, order charges and freight), the default; on a credit note, the account of the line it
   credits. Invoices raised before you set up accounts have none.
 - The account shows on the [invoice page](invoice-page.md), the invoice sheet and in the

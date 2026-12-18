@@ -40,7 +40,7 @@ async function shipped(request: APIRequestContext, quantity: number) {
   return { ...job, line, despatchNo: despatch.despatchNo, invoiceNo: despatch.invoiceNo };
 }
 
-test("cancels a despatch: stock back, line reopened, its pending invoice void", async ({
+test("cancels a shipment: stock back, line reopened, its pending invoice void", async ({
   page,
   request,
 }) => {
@@ -69,7 +69,7 @@ test("cancels a despatch: stock back, line reopened, its pending invoice void", 
   expect(invoice.status).toBe("void");
 });
 
-test("explains that a despatch whose invoice is issued stands, and points to a credit note", async ({
+test("explains that a shipment whose invoice is issued stands, and points to a credit note", async ({
   page,
   request,
 }) => {
@@ -79,7 +79,7 @@ test("explains that a despatch whose invoice is issued stands, and points to a c
   await page.goto(`/despatches/${despatchNo}`);
   await page.getByRole("button", { name: "Cancel BOL" }).click();
   const dialog = page.getByRole("dialog", { name: `Cancel BOL ${despatchNo}?` });
-  await expect(dialog).toContainText("has been issued, so the despatch stands");
+  await expect(dialog).toContainText("has been issued, so the shipment stands");
   await expect(dialog).toContainText("Raise a credit note on the invoice");
   await expect(dialog.getByRole("link", { name: String(invoiceNo) })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel BOL" })).toHaveCount(0);
@@ -109,13 +109,13 @@ test("adds and corrects an order's charges without adding a line", async ({ page
   await dialog.getByRole("button", { name: "Add charge" }).click();
   await dialog.getByLabel("Charge 2 description").fill("ZZ pallets");
   await dialog.getByLabel("Charge 2 value").fill("15");
-  await dialog.getByLabel("Charge 2 every despatch").check();
+  await dialog.getByLabel("Charge 2 every shipment").check();
   await dialog.getByRole("button", { name: "Save charges" }).click();
   await expect(dialog).toBeHidden();
   await expect(panel).toContainText("ZZ print plates");
   await expect(panel).toContainText("$120.00");
   await expect(panel.getByRole("listitem").filter({ hasText: "ZZ pallets" })).toContainText(
-    "Every despatch",
+    "Every shipment",
   );
 
   // Correct the plates and drop the pallets.
@@ -219,7 +219,7 @@ test("sets the charges apart from the goods with a gap staff can take out or add
   expect(after.total).toBe(before.total);
 });
 
-test("prints each line's order and PO on a despatch of two orders, the due date and where to pay", async ({
+test("prints each line's order and PO on a shipment of two orders, the due date and where to pay", async ({
   page,
   request,
 }) => {
@@ -286,7 +286,7 @@ test("prints each line's order and PO on a despatch of two orders, the due date 
   await expect(note.getByTestId("shipped-from")).toContainText(company.name);
 });
 
-test("warns before despatching to an account put on stop after the list loaded", async ({
+test("warns before shipping to an account put on stop after the list loaded", async ({
   page,
   request,
 }) => {
@@ -302,9 +302,9 @@ test("warns before despatching to an account put on stop after the list loaded",
   // The list does not let an on-stop line be ticked (queues.spec.ts); the dialog reads the
   // account again when it opens, for one put on stop since the list loaded.
   await rpc(request, "updateCustomer", { code: job.code, creditStatus: "on_stop" });
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog.getByRole("alert").first()).toContainText("is on stop");
-  await expect(dialog.getByRole("button", { name: "Despatch and invoice" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Ship and invoice" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 });

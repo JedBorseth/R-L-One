@@ -38,8 +38,8 @@ pallet splits onto a new pallet.
 - A customer location holds only that customer's finished parts.
 - Stock there stays in the stock figures and valuations: a transfer changes neither quantity
   nor value.
-- Despatch does not count or pick stock at a customer's site (it is already there), but you can
-  choose such a pallet by hand on a despatch.
+- Shipping does not count or pick stock at a customer's site (it is already there), but you can
+  choose such a pallet by hand on a shipment.
 - Invoicing stock used at a customer's site is not built yet: the owner still has to decide
   whether it is invoiced on transfer or on use.
 - Customer locations are set up on Setup → Code tables → Locations, with "Customer site of" set.

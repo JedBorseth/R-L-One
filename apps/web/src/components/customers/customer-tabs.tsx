@@ -387,7 +387,7 @@ function InvoicesContent({ invoices }: { readonly invoices: ReadonlyArray<Invoic
         <EmptyMessage
           icon={ReceiptTextIcon}
           title="No invoices yet"
-          description="Invoices and credit notes appear once goods are despatched."
+          description="Invoices and credit notes appear once goods are shipped."
         />
       </Panel>
     );

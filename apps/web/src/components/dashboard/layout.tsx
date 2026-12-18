@@ -243,7 +243,7 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
   },
   onStop: {
     label: "On stop",
-    description: "Customers whose orders and despatches need a credit override",
+    description: "Customers whose orders and shipments need a credit override",
     size: "half",
     allowed: ({ canCall }) => canCall("listCustomers"),
     render: () => <OnStopPanel />,

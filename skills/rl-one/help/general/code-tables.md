@@ -49,7 +49,7 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - **Stock locations**: **Customer site of** a customer's account code, for stock held at a
   customer.
 - **Cost centres**: a default stock location, material/overhead/subcontract percentages, daily
-  order intake and despatch budgets, and which is the **Default cost centre**.
+  order intake and shipping budgets, and which is the **Default cost centre**.
 - **Operation codes**: Manual time, Multi-op, Outside process.
 - **Outside processes**: expense codes, and below the list, **Supplier contracts**: who does
   each process, at what cost, any blanket PO, and the preferred supplier that fills in a new

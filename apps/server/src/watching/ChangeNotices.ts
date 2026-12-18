@@ -32,7 +32,7 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
   },
   salesOrder: {
     acknowledged: "Confirmed: acknowledgement sent to the customer",
-    complete: "Complete: nothing left to despatch",
+    complete: "Complete: nothing left to ship",
     cancelled: "Cancelled",
     reopened: "Reopened",
   },

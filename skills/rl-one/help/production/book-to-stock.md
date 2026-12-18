@@ -63,7 +63,7 @@ Under **Stock received** on the job:
 - **Amend**: enter the **Quantity it should be** and a **Reason**, then **Amend receipt**. Less
   comes off the job's pallets; more goes onto its last pallet. Amend again to fix an amendment.
 - **Reverse**: takes the whole receipt back off its pallets, with a reason. Refused once any of
-  its pallets has been despatched, moved, split, allocated, adjusted or counted.
+  its pallets has been shipped, moved, split, allocated, adjusted or counted.
 
 ## Good to know
 

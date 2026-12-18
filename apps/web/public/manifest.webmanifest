@@ -1,7 +1,7 @@
 {
   "name": "RL One",
   "short_name": "RL One",
-  "description": "RL Packaging's ERP: quotes, orders, production, stock, despatch and invoicing.",
+  "description": "RL Packaging's ERP: quotes, orders, production, stock, shipping and invoicing.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

@@ -30,7 +30,7 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Get a sales order",
     description:
       "One sales order by its number (orderNo): customer, PO, special instructions, whether the " +
-      "acknowledgement was sent, its lines (quantity, despatched and outstanding quantity, price, " +
+      "acknowledgement was sent, its lines (quantity, shipped and outstanding quantity, price, " +
       "due dates, job number), extra charges, and every change made to a line's quantity, due " +
       "date or price, newest first. A line's id is the lineId the change tools take. Call-off " +
       "schedules and staff notes are separate: listCallOffs, listOrderNotes.",
@@ -82,8 +82,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     title: "List an order's call-offs",
     description:
       "The call-off schedules of one order (orderNo): for each line delivered in instalments, the " +
-      "quantity ordered, scheduled, not yet scheduled and despatched, and each instalment's id, " +
-      "date, quantity, customer reference, quantity despatched and still to deliver. Lines " +
+      "quantity ordered, scheduled, not yet scheduled and shipped, and each instalment's id, " +
+      "date, quantity, customer reference, quantity shipped and still to deliver. Lines " +
       "delivered in one go are left out, so an empty list means no schedules.",
   }),
   readTool("listOrderNotes", {
@@ -148,7 +148,7 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "the new quantity) or set (with price), which need the right to change prices. " +
       "BelowMinimumOrderValue means the line is too small for its price break: send " +
       "acceptBelowMinimum true only if the person accepts that. The quantity can't go below what " +
-      "is despatched or scheduled in call-offs, and one equal to the despatched quantity closes " +
+      "is shipped or scheduled in call-offs, and one equal to the shipped quantity closes " +
       "the line. A line with call-offs is delivered on their dates: use setCallOffs to move them. " +
       "note is the reason, kept in the line's history." +
       CONFIRM,
@@ -174,8 +174,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "delivered in. Read it first with listCallOffs and send every instalment to keep, with its " +
       "id, dueOn, quantity and reference: one left out is deleted, a reference left out is " +
       "cleared, and an empty list removes the schedule. Leave id out for a new instalment. " +
-      "Together they can't exceed the line's quantity; one already despatched against can't be " +
-      "removed or cut below what was despatched. The job and the line's own due date don't change." +
+      "Together they can't exceed the line's quantity; one already shipped against can't be " +
+      "removed or cut below what was shipped. The job and the line's own due date don't change." +
       CONFIRM,
     destructive: true,
     idempotent: true,

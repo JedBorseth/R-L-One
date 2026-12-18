@@ -23,7 +23,7 @@ function Back({ draftNo }: { readonly draftNo: number | null }) {
   return draftNo === null ? (
     <Link to="/despatch" className={className}>
       <ArrowLeftIcon className="size-3.5" />
-      Despatch
+      Shipping
     </Link>
   ) : (
     <Link

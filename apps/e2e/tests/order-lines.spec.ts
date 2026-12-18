@@ -57,7 +57,7 @@ interface OrderLine {
 
 async function openDespatch(page: Page, orderNo: number) {
   await page.goto("/despatch");
-  await expect(page.getByRole("heading", { name: "Despatch", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
   const search = page.getByPlaceholder("Search lines…");
   await expect(search).toBeVisible({ timeout: 30_000 });
   await search.fill(String(orderNo));
@@ -74,19 +74,19 @@ async function despatch(
   for (const line of lines) {
     await page.getByRole("checkbox", { name: `Select line ${orderNo}/${line.lineNo}` }).check();
   }
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   for (const line of lines) {
     await dialog
       .getByRole("spinbutton", { name: `Quantity to ship for line ${orderNo}/${line.lineNo}` })
       .fill(String(line.quantity));
   }
-  await dialog.getByLabel("Despatch date").fill(date);
+  await dialog.getByLabel("Ship date").fill(date);
   // A date other than today has to be confirmed: the invoice takes it too.
   if (date !== businessToday()) {
     await dialog.getByRole("checkbox", { name: `Use ${date} anyway` }).check();
   }
-  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
 }
 

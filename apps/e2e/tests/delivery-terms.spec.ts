@@ -12,7 +12,7 @@ async function choose(page: Page, scope: Locator, label: string, option: string)
 
 type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
 
-test("a customer's delivery terms go onto its despatch, which can go another way", async ({
+test("a customer's delivery terms go onto its shipment, which can go another way", async ({
   page,
 }) => {
   const { code, woNo } = await newJob(page.request);
@@ -47,7 +47,7 @@ test("a customer's delivery terms go onto its despatch, which can go another way
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("Our truck · 07:00–11:30 · Freight collect");
   await expect(dialog).toContainText("Call ahead: Ring the ZZ dock 30 min out");
@@ -55,7 +55,7 @@ test("a customer's delivery terms go onto its despatch, which can go another way
   await choose(page, dialog, "Delivery method", "Carrier");
   await dialog.getByLabel("Haulier").fill("ZZ Freightways");
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
-  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
 
   const [despatch] = await rpc<

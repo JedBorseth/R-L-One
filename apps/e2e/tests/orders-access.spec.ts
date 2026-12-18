@@ -108,7 +108,7 @@ test("read-only staff see an order without prices or edit controls", async ({
   }
 });
 
-test("the shop floor sees despatches but no invoices, prices or despatch controls", async ({
+test("the shop floor sees shipments but no invoices, prices or shipping controls", async ({
   browser,
   request,
 }) => {
@@ -117,12 +117,12 @@ test("the shop floor sees despatches but no invoices, prices or despatch control
   try {
     await page.goto(`/orders/${orderNo}`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
-    await expect(page.getByRole("heading", { name: "Despatches" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Shipments" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Invoices" })).toHaveCount(0);
     await expect(page.getByText("$1,500.00")).toHaveCount(0);
 
     await page.goto("/despatch");
-    await expect(page.getByRole("heading", { name: "Despatch", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
     await expect(page.getByText("Pieces ready")).toBeVisible();
     await expect(page.getByText("Value ready")).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: /^Select line/ })).toHaveCount(0);

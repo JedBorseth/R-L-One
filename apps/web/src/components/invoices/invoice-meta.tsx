@@ -98,7 +98,7 @@ export function SignedMoney({
  */
 export const shipmentFacts = (inv: InvoiceDetail): ReadonlyArray<readonly [string, string]> => {
   const facts: Array<readonly [string, string]> = [];
-  if (inv.despatchedOn) facts.push(["Despatched on", formatDate(inv.despatchedOn)]);
+  if (inv.despatchedOn) facts.push(["Shipped on", formatDate(inv.despatchedOn)]);
   if (inv.haulier) facts.push(["Haulier", inv.haulier]);
   if (inv.noteNo) facts.push(["Note no.", inv.noteNo]);
   if (inv.creditRef) facts.push(["Credit ref.", inv.creditRef]);

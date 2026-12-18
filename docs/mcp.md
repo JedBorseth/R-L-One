@@ -203,11 +203,11 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `minimumStockList`, `listStockBoard` | `stock.view` | parts and stock sheets due a re-order |
 | `reviewStockBoardOrder` | `stock.view` (money needs `costs.view`) | a stock sheet order worked out: MSF, price tier and next break, weeks of cover, the suggestion from usage, the supplier's minimum |
 | `customerStockStatus` | `stock.view` | one customer's stock against their orders |
-| **Despatch** (`despatch.ts`) | | |
+| **Shipping** (`despatch.ts`) | | |
 | `deliverySchedule` | `despatch.view` | deliveries due (seven days by default), with stock, job and trip |
 | `listDespatchableLines` | `despatch.view` | order lines with stock to ship |
 | `getTripBoard`, `listTrips` / `getTrip`, `listCollectionTrips` | `despatch.view` | a day's trips; trips across days; trips to fetch goods |
-| `listDespatches` / `getDespatch`, `listDespatchHistory` | `despatch.view` | despatch notes, including those with no proof of delivery; what shipped early, on time or late |
+| `listDespatches` / `getDespatch`, `listDespatchHistory` | `despatch.view` | BOLs, including those with no proof of delivery; what shipped early, on time or late |
 | `listCustomerReturns` | `despatch.view` | goods sent back, and whether credited |
 | `listTrucks`, `listDrivers` | signed in | trucks; drivers |
 | **Setup** (`setup.ts`) | | |
@@ -252,7 +252,7 @@ a write: it needs `rlone:write` too.
 
 **Left out on purpose**, to be done on screen: deletes; users and roles; entering or cancelling
 orders; raising, sending or cancelling POs; receiving goods; stock adjustments; production
-bookings, and completing or cancelling jobs; creating or cancelling despatch notes; issuing,
+bookings, and completing or cancelling jobs; creating or cancelling shipments; issuing,
 posting, voiding, crediting or amending invoices; closing periods; credit overrides; and anything
 that sends to a customer.
 

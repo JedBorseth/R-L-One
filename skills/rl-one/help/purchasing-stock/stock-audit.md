@@ -7,7 +7,7 @@ roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating,
 
 # Stock audit
 
-Every stock movement, newest first: goods in, production, despatch, issues, adjustments and
+Every stock movement, newest first: goods in, production, shipping, issues, adjustments and
 transfers. Use it to find out why a part's stock is what it is.
 
 ## Where
@@ -34,7 +34,7 @@ Columns: **When**, **Part**, **Type**, **Quantity**, **Unit cost** (costs only),
 | --- | --- |
 | Goods received | A receipt at goods in (negative when a receipt is cancelled) |
 | Produced | Booking a job to stock |
-| Despatched | A despatch |
+| Shipped | A shipment |
 | Issued to job / Returned from job | Issuing material to a job, and returning it |
 | Adjustment | [Adjust stock](adjust-stock.md) |
 | Transfer out / Transfer in | [Transfer stock](transfer-and-allocate-stock.md) or customer location transfers |

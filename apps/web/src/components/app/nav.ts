@@ -425,21 +425,21 @@ export const navSections: ReadonlyArray<NavSection> = [
     ],
   },
   {
-    label: "Despatch and invoicing",
+    label: "Delivery and invoicing",
     items: [
       {
-        title: "Despatch",
+        title: "Shipping",
         to: "/despatch",
         requires: "despatch.view",
         icon: TruckIcon,
-        keywords: ["delivery", "shipping"],
+        keywords: ["ship", "shipment", "delivery", "despatch"],
       },
       {
         title: "BOLs",
         to: "/despatches",
         requires: "despatch.view",
         icon: SendIcon,
-        keywords: ["bill of lading"],
+        keywords: ["bill of lading", "shipments", "despatch notes", "despatches"],
       },
       {
         title: "Customer returns",
@@ -463,11 +463,11 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["outstanding", "owed", "pick list", "balance note"],
       },
       {
-        title: "Despatch history",
+        title: "Shipping history",
         to: "/despatch/history",
         requires: "despatch.view",
         icon: FileClockIcon,
-        keywords: ["otif", "on time", "late deliveries", "shipped lines"],
+        keywords: ["otif", "on time", "late deliveries", "shipped lines", "despatch history"],
       },
       {
         title: "Trips",
@@ -556,7 +556,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/reports/outstanding-orders",
         requires: "orders.view",
         icon: ListTodoIcon,
-        keywords: ["open orders", "to despatch", "free stock", "routing", "pckp050"],
+        keywords: ["open orders", "to ship", "free stock", "routing", "pckp050"],
       },
       {
         title: "Outstanding by customer",

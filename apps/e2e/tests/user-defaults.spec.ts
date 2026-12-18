@@ -93,7 +93,7 @@ test("says what a BOL's empty pallets weigh beside its gross weight", async ({ p
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(job.code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
 
   // No pallet count, no hint; with one, the pallets' weight in pounds (4 x 20 kg).

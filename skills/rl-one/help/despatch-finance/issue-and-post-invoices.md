@@ -12,14 +12,14 @@ then waits for QuickBooks. **Mark posted** records that it is in QuickBooks.
 
 ## Where
 
-Despatch and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manager, Admin).
+Delivery and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manager, Admin).
 
 ## Issue
 
 1. Open the **To issue** view. Check each invoice (open it; fix it with **Edit** if needed).
 2. Print them ([print invoices](print-invoices.md)) and send them to the customers.
 3. Tick them and click **Issue** in the bar at the bottom.
-4. **Invoice date**: leave blank to keep each one's own date (a despatch invoice is dated the
+4. **Invoice date**: leave blank to keep each one's own date (a shipment invoice is dated the
    day it shipped), or set one date for all.
 5. If a **Tax warning** names invoices sent to another province but taxed at the customer's code,
    check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue

@@ -24,7 +24,7 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
    location; Warehouse by default).
 5. Add **Notes** ("Crushed on the truck, 2 pallets").
 6. Tick **Ship them again** if the customer still wants the goods: the order lines reopen for
-   what came back so it can be despatched again. Leave it unticked if the customer is just
+   what came back so it can be shipped again. Leave it unticked if the customer is just
    credited.
 7. Click **Record return**. RL One says "Return … recorded".
 8. Open the return and **Print returns note** for the warehouse; it prints labels for the
@@ -32,7 +32,7 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 
 ## What happens
 
-- Back to stock: a new pallet per line, free of any job, at what the despatched pallets cost.
+- Back to stock: a new pallet per line, free of any job, at what the shipped pallets cost.
 - Scrapped: no stock; recorded as a loss at that cost (Scrapped value).
 - The BOL can no longer be cancelled.
 - Nothing is credited yet: accounts [credit the return](credit-a-return.md).

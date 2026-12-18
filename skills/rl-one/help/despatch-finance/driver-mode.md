@@ -14,7 +14,7 @@ for the day.
 
 A driver signs in on their own phone with their own @rlpackaging.ca Microsoft account and
 lands on **Driver mode**. Needs `deliveries.drive` (the Driver role) or `despatch.edit`.
-Despatch staff open it with **Driver view** on a trip card; the sidebar entry (Despatch and
+Shipping staff open it with **Driver view** on a trip card; the sidebar entry (Delivery and
 invoicing → **Driver mode**) shows only to people holding `deliveries.drive`, which includes
 Manager and Admin but not Purchasing / Stores.
 

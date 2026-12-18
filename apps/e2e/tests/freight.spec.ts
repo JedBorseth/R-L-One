@@ -72,7 +72,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await page.goto("/despatch");
     await page.getByPlaceholder("Search lines…").fill(code);
     await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-    await page.getByRole("button", { name: "Create despatch…" }).click();
+    await page.getByRole("button", { name: "Create shipment…" }).click();
     const create = page.getByRole("dialog", { name: "Create BOL" });
     const freight = create.getByTestId("despatch-freight");
     await expect(freight).toContainText("Freight: ZZ freight run");
@@ -80,7 +80,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(freight).toContainText(`Delivery code ${deliveryCode}`);
     await freight.getByRole("button", { name: "Change freight" }).click();
     await create.getByLabel("Freight amount").fill("30");
-    await create.getByRole("button", { name: "Despatch and invoice" }).click();
+    await create.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(create).toBeHidden();
 
     const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(
@@ -88,7 +88,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
       "listDespatches",
       { customerCode: code },
     );
-    if (!despatch) throw new Error("the despatch was not made");
+    if (!despatch) throw new Error("the shipment was not made");
 
     // On the BOL: the typed freight, removed, then worked out again from the settings.
     await page.goto(`/despatches/${despatch.despatchNo}`);

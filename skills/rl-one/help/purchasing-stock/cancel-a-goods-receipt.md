@@ -31,7 +31,7 @@ The GRN's page, or the **Goods received** panel on the PO's page → **Cancel re
 
 ## When it is refused
 
-- Any of its stock has been issued, moved, allocated, adjusted or despatched since.
+- Any of its stock has been issued, moved, allocated, adjusted or shipped since.
 - The job it booked onto is no longer open (reopen the job first).
 - It is on a supplier invoice: clear it from the invoice first
   ([Match a supplier invoice](match-a-supplier-invoice.md)).

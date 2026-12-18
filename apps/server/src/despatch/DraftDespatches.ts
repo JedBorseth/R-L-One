@@ -265,7 +265,7 @@ export class DraftDespatches extends Context.Service<
                 return yield* new InvalidState({
                   entity: "Customer",
                   key: customer.code,
-                  message: "The account is on stop: nothing can be despatched to it",
+                  message: "The account is on stop: nothing can be shipped to it",
                 });
               }
               const ids = input.lines.map((l) => l.salesOrderLineId);

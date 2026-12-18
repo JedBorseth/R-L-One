@@ -1,28 +1,28 @@
 ---
-title: Despatch order lines (create a BOL)
+title: Ship order lines (create a BOL)
 summary: Ship one or more order lines of a customer on a BOL, which takes the stock and raises the invoice.
 screens: ["/despatch"]
 roles: [purchasing, manager, admin]
 ---
 
-# Despatch order lines (create a BOL)
+# Ship order lines (create a BOL)
 
 Do this when the goods are loaded (or about to be): it makes the BOL, takes the stock off its
 pallets and raises the invoice in one step.
 
 ## Where
 
-Despatch and invoicing → **Despatch** → Ready to despatch. Needs `despatch.edit` (Purchasing /
+Delivery and invoicing → **Shipping** → Ready to ship. Needs `despatch.edit` (Purchasing /
 Stores, Manager, Admin).
 
 ## Steps
 
 1. Tick the lines to ship: one customer, one delivery address (say ZZACME, order 300120 lines
    1 and 2).
-2. Click **Create despatch…** in the bar at the bottom. The **Create BOL** dialog opens.
+2. Click **Create shipment…** in the bar at the bottom. The **Create BOL** dialog opens.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
    outstanding) and, if you know them, its **Pallets**.
-4. **Despatch date** is today. Another date shows a warning, because the invoice takes the
+4. **Ship date** is today. Another date shows a warning, because the invoice takes the
    same date: tick **Use … anyway** to keep it.
 5. **Haulier**: the carrier's name, when a carrier takes it. **BOL number**: leave as
    *Automatic*.
@@ -31,13 +31,13 @@ Stores, Manager, Admin).
 7. **Delivery** shows the customer's usual terms. **Change** to set method, window, freight
    terms and call ahead for this BOL only.
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
-   **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything despatched.
+   **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped.
    When every item names the same pallet type, the dialog says what the empty pallets weigh.
 9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown
    above it and print on every BOL anyway.
 10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)).
 11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
-12. Click **Despatch and invoice**. RL One says "BOL 600123 created" and "Invoice 500456 is
+12. Click **Ship and invoice**. RL One says "BOL 600123 created" and "Invoice 500456 is
     waiting for accounting to issue", and opens the BOL in a side sheet.
 
 Or click **Save as draft** to print a note for picking first ([drafts](draft-despatch-notes.md)).
@@ -47,7 +47,7 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
 - When the button is greyed out, the reason is beside it ("Enter a quantity above 0 on every
   line", "Line … has only … in stock to ship", "These lines go to different delivery addresses").
 - Stock comes off the line's job pallets first, then free pallets of the part, oldest first.
-- A customer **on stop** can't be despatched to: the dialog says so and the button stays off
+- A customer **on stop** can't be shipped to: the dialog says so and the button stays off
   until accounts take it off stop or give a [credit override](credit-overrides.md). Refer,
   Over limit and Pro forma show as a warning only.
 - Make-only lines ship without an invoice line; a BOL with nothing to bill raises no invoice.

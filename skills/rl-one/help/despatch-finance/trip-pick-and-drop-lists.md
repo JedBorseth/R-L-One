@@ -17,7 +17,7 @@ trips**. Needs `despatch.view`.
 ## Pick list
 
 The goods in **loading order**, the last drop first, so the first drop comes off the truck
-first. For each BOL line, the pallets it was despatched from and where they are. Then the
+first. For each BOL line, the pallets it was shipped from and where they are. Then the
 order lines planned on the trip (not shipped yet) with the pallets to pick: the job's first,
 then free stock, oldest first.
 

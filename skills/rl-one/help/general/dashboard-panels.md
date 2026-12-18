@@ -29,7 +29,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Needs attention | Things to chase today: late orders, late jobs, parts below minimum, customers on stop, invoices to post to QuickBooks | Overview, Sales, Production, Purchasing |
 | Recent orders | The latest sales orders with customer, date and next due | Overview, Sales, Quoting |
 | Below minimum stock | Parts under their minimum | Production, Purchasing |
-| On stop | Customers whose orders and despatches need a credit override | Accounts |
+| On stop | Customers whose orders and shipments need a credit override | Accounts |
 | Accounting period | The open period invoices go into, days to period end, still to issue | Accounts |
 | My orders this week | Your customers' open orders due in the next 7 days or late, and where production has got to with each (below) | Sales |
 | Quote figures | Drafts in progress, Waiting on customer, Weighted pipeline, Win rate, Needs my approval | Sales, Quoting |
@@ -56,7 +56,7 @@ beside it. It counts **orders**, not lines, each once.
 - A kit has started once any of its component jobs has.
 - Jobs brought over from the old system count as having their board.
 - Click a stage for the list it is worked from: Board to order, the open or running jobs on
-  Production, or Despatch. Those list jobs and lines, so their counts differ from the orders here.
+  Production, or Shipping. Those list jobs and lines, so their counts differ from the orders here.
   Part shipped has no list of its own.
 
 ## Supplier on-time
@@ -142,8 +142,8 @@ The owner's daily figures, under the work queues:
 - **Revenue per labour hour**, month to date, against the target an admin sets on
   [Company details](company-details.md) ("No target set" until then).
 
-Everyone who sees production gets downtime and efficiency. On-time shipping needs despatch
-view. Quotes won and revenue per labour hour need the right to see selling prices, so Shop floor,
+Everyone who sees production gets downtime and efficiency. On-time shipping needs the right
+to view shipments. Quotes won and revenue per labour hour need the right to see selling prices, so Shop floor,
 Production, Purchasing and Read-only never get them.
 
 ## Good to know

@@ -1,13 +1,13 @@
 ---
 title: Override credit for an account on stop
-summary: Let one order or one despatch through for a customer on stop, with a reason, and see who let what through.
+summary: Let one order or one shipment through for a customer on stop, with a reason, and see who let what through.
 screens: ["/finance/credit-overrides"]
 roles: [accounts, manager, admin, sales, readonly]
 ---
 
 # Override credit for an account on stop
 
-An account **on stop** can't take an order or a despatch. When accounts agree to let one
+An account **on stop** can't take an order or a shipment. When accounts agree to let one
 through (the customer has paid, say), they add an override.
 
 ## Where
@@ -19,22 +19,22 @@ cancelling needs `credit.override` (Accounts, Manager, Admin).
 
 1. Click **Add override**.
 2. **Customer**: the account code (ZZACME).
-3. **Lets through**: **One order** or **One despatch**.
+3. **Lets through**: **One order** or **One shipment**.
 4. **Reason**: why ("Cheque received, clears next week").
 5. Click **Add override**. RL One says "Override added for ZZACME".
-6. Tell sales or despatch they can go ahead.
+6. Tell sales or shipping they can go ahead.
 
 ## What happens
 
-- The next order for the customer (and lines later added to it), or the next despatch, uses it
-  up. A manual invoice that ships goods (not **Invoice only**) counts as a despatch, and **Let
+- The next order for the customer (and lines later added to it), or the next shipment, uses it
+  up. A manual invoice that ships goods (not **Invoice only**) counts as a shipment, and **Let
   through** shows its invoice number. Order entry and the Create BOL dialog say "… is on stop: a credit override lets this
-  despatch through" with who gave it and why.
+  shipment through" with who gave it and why.
 - The list keeps who gave it, why, when, and the order or BOL it let through (**Let through**).
 
 ## The list
 
-Columns: Customer, Credit (its status), For (One order or One despatch), Reason, Given by,
+Columns: Customer, Credit (its status), For (One order or One shipment), Reason, Given by,
 Status (**Open**, **Used**, **Cancelled**) and Let through.
 
 To withdraw an unused one, cancel it ("Cancel override"); it stays listed as cancelled.
@@ -52,4 +52,4 @@ Replaces Override Credit Check (`PCKs017`), whose overrides stayed until deleted
 
 ## Related
 
-- [Despatch order lines](despatch-order-lines.md)
+- [Ship order lines](despatch-order-lines.md)

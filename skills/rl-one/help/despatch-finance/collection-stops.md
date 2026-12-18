@@ -12,7 +12,7 @@ sending a separate collection trip.
 
 ## Where
 
-Despatch and invoicing → **Trips** → the trip's card → **Add collection stop**. Needs
+Delivery and invoicing → **Trips** → the trip's card → **Add collection stop**. Needs
 `despatch.edit`; the list of PO lines to pick from also needs `purchasing.view`. The trip
 must be **Planned**.
 

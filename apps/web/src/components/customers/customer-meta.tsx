@@ -18,9 +18,9 @@ export const creditStatusMeta: Record<
     tone: "serious",
     hint: "Balance is over the credit limit",
   },
-  pro_forma: { label: "Pro forma", tone: "info", hint: "Pays before goods are despatched" },
+  pro_forma: { label: "Pro forma", tone: "info", hint: "Pays before goods are shipped" },
   new_or_closed: { label: "New / closed", tone: "neutral", hint: "No credit account open" },
-  on_stop: { label: "On stop", tone: "critical", hint: "Orders and despatch are refused" },
+  on_stop: { label: "On stop", tone: "critical", hint: "Orders and shipping are refused" },
 };
 
 export const creditStatuses = Object.keys(creditStatusMeta) as ReadonlyArray<CreditStatus>;

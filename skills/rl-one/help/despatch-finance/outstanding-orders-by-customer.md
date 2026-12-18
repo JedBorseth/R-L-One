@@ -21,7 +21,7 @@ Reports → **Outstanding by customer**. Needs `orders.view`. Values show only w
 3. **Download CSV** or **Print**.
 
 Each customer is a group of its lines (Due, Customer PO, Order, Item, Description, Ordered
-qty, Despatched, Outstanding, and Value or Free stock) with its total.
+qty, Shipped, Outstanding, and Value or Free stock) with its total.
 
 ## Good to know
 

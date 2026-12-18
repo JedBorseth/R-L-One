@@ -1,6 +1,6 @@
 ---
 title: A sales order
-summary: One order's lines and what has shipped, its line changes, call-offs, despatches, invoices, charges, details and status link, and what you can do to each line.
+summary: One order's lines and what has shipped, its line changes, call-offs, shipments, invoices, charges, details and status link, and what you can do to each line.
 screens: ["/orders/$orderNo"]
 roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
 ---
@@ -36,7 +36,7 @@ Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outs
 
 Then the panels:
 
-- **Lines**: #, Part, **Production**, Ordered, Despatched, **To ship**, Price, Value, Due and
+- **Lines**: #, Part, **Production**, Ordered, Shipped, **To ship**, Price, Value, Due and
   Status, with the description, **Customer ref** (what the customer calls the item, BOX32) when
   the item has one, and the line's flags (Exact quantity, Disposable pallets…). Price and value
   are hidden without `prices.view`. Click a line to open its menu. **Production** is shown when
@@ -45,9 +45,9 @@ Then the panels:
 - **Kit on line n**: each kit's components and their progress (kits only).
 - **Outwork**: items, or steps of their jobs, that suppliers do for this order.
 - **Call-off schedules**: lines delivered in instalments ([Schedule call-offs](call-offs.md)).
-- **Despatches**, **Returns** and **Invoices** raised for the order (for staff who may see them).
+- **Shipments**, **Returns** and **Invoices** raised for the order (for staff who may see them).
   Each BOL shows its number, the delivery trip it went on (**RT-105**, which opens that day's
-  trip board on the trip) and its invoice, all links. **All despatches** and **All invoices**
+  trip board on the trip) and its invoice, all links. **All shipments** and **All invoices**
   open those lists for this order only.
 - **Purchase orders**: PO lines raised for the order, such as board for its jobs or bought-in
   goods: the PO, supplier, the order line and job it is for, quantity, due date and status (for
@@ -124,4 +124,4 @@ acknowledgement.
 
 - [Sales orders](sales-orders.md)
 - [Order lines](order-lines.md)
-- [Despatch](../despatch-finance/despatch-screen.md)
+- [Shipping](../despatch-finance/despatch-screen.md)

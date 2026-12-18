@@ -1,31 +1,31 @@
 ---
-title: The Despatch screen
+title: The Shipping screen
 summary: Lines ready to ship from stock, draft notes waiting to be confirmed, and the BOLs already made.
 screens: ["/despatch"]
 roles: [purchasing, manager, admin, sales, accounts, production, shopfloor, readonly]
 ---
 
-# The Despatch screen
+# The Shipping screen
 
-Where despatch starts: every open order line that has finished stock on a pallet, ready to go
+Where shipping starts: every open order line that has finished stock on a pallet, ready to go
 on a BOL. Each BOL made here also raises its invoice.
 
 ## Where
 
-Despatch and invoicing → **Despatch**. Anyone with `despatch.view` can look; ticking lines and
-despatching needs `despatch.edit` (Purchasing / Stores, Manager, Admin).
+Delivery and invoicing → **Shipping**. Anyone with `despatch.view` can look; ticking lines and
+shipping needs `despatch.edit` (Purchasing / Stores, Manager, Admin).
 
 ## What's on it
 
 Four figures across the top: **Lines ready**, **Value ready** (at order prices, stock on hand;
 pieces instead of money without `prices.view`), **Pieces ready**, **Late lines ready** (past
-due date) and **Despatched this week**.
+due date) and **Shipped this week**.
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
 away.
 
 Three tabs:
 
-- **Ready to despatch**: one row per open order line (or call-off instalment) with stock.
+- **Ready to ship**: one row per open order line (or call-off instalment) with stock.
   Columns: Customer (with its credit status), Customer PO, Order / line, Item, Deliver to
   (the address and its city), Due,
   Outstanding, In stock and Value ready. Sorted by due date. Search and filter by customer or
@@ -39,10 +39,10 @@ Three tabs:
 ## Picking lines
 
 Tick lines to ship together; a bar at the bottom shows how many, the customer, the address and
-the value, with **Clear** and **Create despatch…**. A tick is greyed out, with the reason on
+the value, with **Clear** and **Create shipment…**. A tick is greyed out, with the reason on
 hover, when a line can't join the ones already ticked:
 
-- "The customer is on stop: despatch is refused".
+- "The customer is on stop: shipping is refused".
 - "One customer per BOL".
 - "One delivery address per BOL: these lines go to …".
 
@@ -54,8 +54,8 @@ Only one instalment of a call-off line goes on a BOL: ticking another replaces i
   [Delivery requirements](delivery-requirements.md).
 - A back-to-back line whose PO delivers to the customer shows even with no stock, marked
   "Back-to-back PO …" ([ship direct](ship-direct-from-supplier.md)).
-- Opened from a trip's **Despatch …** button, the screen lists only that trip's planned lines
-  for that customer ([despatch a trip's drops](despatch-a-trips-drops.md)); **Show all lines**
+- Opened from a trip's **Ship …** button, the screen lists only that trip's planned lines
+  for that customer ([ship a trip's drops](despatch-a-trips-drops.md)); **Show all lines**
   goes back to everything.
 
 ## Coming from the old system
@@ -65,5 +65,5 @@ line or several lines of one customer to one address.
 
 ## Related
 
-- [Despatch order lines](despatch-order-lines.md)
-- [Draft despatch notes](draft-despatch-notes.md)
+- [Ship order lines](despatch-order-lines.md)
+- [Draft BOLs](draft-despatch-notes.md)

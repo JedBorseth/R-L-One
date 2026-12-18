@@ -1,6 +1,6 @@
 ---
 title: Cancel a BOL
-summary: Undo a despatch that didn't go or went on the wrong note, while its invoice is still pending.
+summary: Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
 screens: ["/despatches/$despatchNo"]
 roles: [purchasing, manager, admin]
 ---
@@ -25,12 +25,12 @@ A BOL's page → **Cancel BOL**. Needs `despatch.edit`.
 - The stock goes back on the pallets it came from.
 - The order lines reopen for whatever is left to ship.
 - The pending invoice is voided, and any one-off order charges go back on the order for the
-  next despatch.
+  next shipment.
 - The BOL stays listed as **Cancelled**. It cannot be undone.
 
 ## When you can't
 
-- Once the invoice is **Issued** or **Posted**, the despatch stands. The dialog says so and
+- Once the invoice is **Issued** or **Posted**, the shipment stands. The dialog says so and
   points you to raise a [credit note](raise-a-credit-note.md) on the invoice.
 - A BOL with a customer return recorded against it can't be cancelled.
 

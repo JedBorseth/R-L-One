@@ -38,9 +38,9 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 | Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Purchasing |
 | Board in, not issued | jobs with board waiting for them | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor |
 | Jobs to book to stock | finished, nothing in stock yet | Production, to stock | Overview, Production, Shop floor | Production, Shop floor |
-| Lines ready to ship | open order lines with stock | Despatch | Overview, Production, Purchasing | Purchasing |
+| Lines ready to ship | open order lines with stock | Shipping | Overview, Production, Purchasing | Purchasing |
 | Trips today | planned or on the road | Trips, today | Purchasing | Purchasing |
-| Proofs of delivery missing | despatched, not signed for | BOLs, proof missing | Overview, Purchasing | Purchasing |
+| Proofs of delivery missing | shipped, not signed for | BOLs, proof missing | Overview, Purchasing | Purchasing |
 | Invoices to issue | pending, not sent to the customer | Invoices, to issue | Accounts | Accounts |
 | Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Accounts |
 | Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Accounts |

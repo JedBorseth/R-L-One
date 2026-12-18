@@ -155,7 +155,7 @@ function CompleteJobForm({
         )}
         {owed > 0 && (
           <p>
-            The line on {line} still has {formatInteger(owed)} to despatch, so it stays open
+            The line on {line} still has {formatInteger(owed)} to ship, so it stays open
             {job.onHandQty > 0 &&
               ` and keeps ${formatInteger(job.onHandQty - job.leftoverQty)} on the job's pallets`}
             .

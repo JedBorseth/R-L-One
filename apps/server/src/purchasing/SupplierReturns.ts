@@ -224,7 +224,7 @@ export class SupplierReturns extends Context.Service<
               const onHand = qty(pallets.reduce((total, p) => total + p.quantity, 0));
               if (onHand < quantity) {
                 return yield* refuse(
-                  `Only ${onHand} of ${grn}'s stock is still on its pallets: the rest has been used, moved or despatched`,
+                  `Only ${onHand} of ${grn}'s stock is still on its pallets: the rest has been used, moved or shipped`,
                 );
               }
               let toTake = quantity;

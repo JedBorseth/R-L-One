@@ -56,7 +56,7 @@ export function EditChargesDialog({
         <DialogHeader>
           <DialogTitle>Charges on order {order.orderNo}</DialogTitle>
           <DialogDescription>
-            Billed on the order's invoices: once, with the next despatch, or with every despatch.
+            Billed on the order's invoices: once, with the next shipment, or with every shipment.
           </DialogDescription>
         </DialogHeader>
         {open && <ChargesForm order={order} onDone={() => onOpenChange(false)} />}
@@ -155,8 +155,8 @@ function ChargesForm({
       <div className="grid gap-2">
         {!billable && (
           <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-            No line on this order is left to despatch, so a charge added here would never be
-            invoiced. Put a new charge on a manual invoice instead.
+            No line on this order is left to ship, so a charge added here would never be invoiced.
+            Put a new charge on a manual invoice instead.
           </p>
         )}
         {rows.length === 0 && (
@@ -185,12 +185,12 @@ function ChargesForm({
             />
             <Label className="text-sm font-normal whitespace-nowrap">
               <Checkbox
-                aria-label={`Charge ${i + 1} every despatch`}
+                aria-label={`Charge ${i + 1} every shipment`}
                 checked={row.recurring}
                 disabled={!billable}
                 onCheckedChange={(v) => update(row.key, { recurring: v === true })}
               />
-              Every despatch
+              Every shipment
             </Label>
             <Button
               type="button"

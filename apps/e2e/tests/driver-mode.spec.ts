@@ -174,7 +174,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   }
 });
 
-test("someone who is neither a driver nor despatch staff can't open driver mode", async ({
+test("someone who is neither a driver nor shipping staff can't open driver mode", async ({
   browser,
 }) => {
   const page = await pageAs(browser, ["sales"]);

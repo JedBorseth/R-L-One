@@ -1,18 +1,18 @@
 ---
 title: Create a manual invoice
-summary: Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
+summary: Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 screens: ["/invoices"]
 roles: [accounts, manager, admin]
 ---
 
 # Create a manual invoice
 
-For anything not invoiced by a despatch: a cutting die, a one-off charge, or goods sent another
+For anything not invoiced by a shipment: a cutting die, a one-off charge, or goods sent another
 way.
 
 ## Where
 
-Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoicing.edit`
+Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoicing.edit`
 (Accounts, Manager, Admin).
 
 ## Steps
@@ -52,7 +52,7 @@ To bill an order before it ships (a deposit, tooling, goods invoiced ahead of de
 
 What this invoice bills **counts as invoiced on the order**:
 
-- The order page shows "*n* invoiced ahead" under the line's despatched quantity.
+- The order page shows "*n* invoiced ahead" under the line's shipped quantity.
 - When the goods ship, the BOL's invoice bills only what was not invoiced ahead. If everything
   on the BOL was invoiced ahead, the BOL has no invoice. Shipping more than was invoiced ahead
   bills the extra.
@@ -88,7 +88,7 @@ with no lines filled.
 - Customers that came from the old system on its numeric tax codes were moved to the letter
   codes: 1 to G (GST 5%), 4 to Z (zero-rated export) and 5 to GE (GST exempt). Code 3 is left
   for accounting to decide.
-- Unticking **Invoice only** ships goods, so an account **on stop** needs a **One despatch**
+- Unticking **Invoice only** ships goods, so an account **on stop** needs a **One shipment**
   [credit override](credit-overrides.md), used up by the invoice, as a BOL does. Invoice only
   needs none.
 - Prices are kept to 4 decimals; goods are worked out from the price as printed.

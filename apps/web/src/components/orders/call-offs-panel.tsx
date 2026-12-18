@@ -54,8 +54,8 @@ const statusTone: Record<CallOffStatus, Tone> = {
 };
 const statusLabel: Record<CallOffStatus, string> = {
   open: "To deliver",
-  part_despatched: "Part despatched",
-  despatched: "Despatched",
+  part_despatched: "Part shipped",
+  despatched: "Shipped",
 };
 
 /**
@@ -160,7 +160,7 @@ function ScheduleView({
         <Balance label="Ordered" value={s.quantity} />
         <Balance label="Scheduled" value={s.scheduledQty} />
         <Balance label="Unscheduled" value={s.unscheduledQty} />
-        <Balance label="Despatched" value={s.despatchedQty} />
+        <Balance label="Shipped" value={s.despatchedQty} />
         <Balance label="Remaining" value={s.remainingQty} strong />
       </dl>
       <Table>
@@ -170,7 +170,7 @@ function ScheduleView({
             <TableHead>Due</TableHead>
             <TableHead>Reference</TableHead>
             <TableHead className="text-right">Quantity</TableHead>
-            <TableHead className="text-right">Despatched</TableHead>
+            <TableHead className="text-right">Shipped</TableHead>
             <TableHead className="text-right">To deliver</TableHead>
             <TableHead>Status</TableHead>
           </TableRow>
@@ -287,7 +287,7 @@ function ScheduleEditor({
           {line && lines.length === 1 ? `Call-offs for line ${line.lineNo}` : "Schedule call-offs"}
         </DialogTitle>
         <DialogDescription>
-          Each instalment shows in the despatch list on its date and is despatched and invoiced on
+          Each instalment shows on the Shipping screen on its date and is shipped and invoiced on
           its own. The job still makes the line's whole quantity.
         </DialogDescription>
       </DialogHeader>

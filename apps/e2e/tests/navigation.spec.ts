@@ -54,7 +54,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/reports/minimum-stock", "Minimum stock list"],
   ["/reports/customer-stock-status", "Customer stock status"],
   ["/reports/customer-stock-retention", "Customer stock retention"],
-  ["/despatch", "Despatch"],
+  ["/despatch", "Shipping"],
   ["/despatches", "BOLs"],
   ["/invoices", "Invoices"],
   ["/finance/calendar", "Accounting periods"],

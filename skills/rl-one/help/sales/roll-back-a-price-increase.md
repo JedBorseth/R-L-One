@@ -38,7 +38,7 @@ type **Why … is rolled back**, and enter the order. **Keep the increase** canc
 
 - Who rolled it back, when, why and the price it replaced are kept on the line.
 - Changing the line's price later (an amendment) clears the "rolled back" mark.
-- The line must still be open: a despatched or cancelled line can't be rolled back.
+- The line must still be open: a shipped or cancelled line can't be rolled back.
 - To change a customer's price for good, edit the price list instead
   ([Change a customer's prices](change-customer-prices.md)).
 

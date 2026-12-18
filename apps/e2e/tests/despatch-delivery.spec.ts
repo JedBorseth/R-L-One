@@ -36,21 +36,21 @@ test("ships over the order quantity up to the over/under allowance, no further",
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   if (allowed > 1000) {
     await expect(dialog.getByText(`up to ${allowed.toLocaleString("en-CA")}`)).toBeVisible();
   }
   const quantity = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` });
   await quantity.fill(String(allowed + 1));
-  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog.getByRole("alert")).toContainText(
     `can ship at most ${allowed.toLocaleString("en-CA")}`,
   );
   await expect(dialog.getByRole("alert")).toContainText("over/under allowance");
 
   await quantity.fill(String(allowed));
-  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
   const [despatch] = await rpc<ReadonlyArray<{ totalQuantity: number }>>(
     page.request,
@@ -60,7 +60,7 @@ test("ships over the order quantity up to the over/under allowance, no further",
   expect(despatch?.totalQuantity).toBe(allowed);
 });
 
-test("stores a signed proof of delivery and lists despatches still without one", async ({
+test("stores a signed proof of delivery and lists shipments still without one", async ({
   page,
 }) => {
   const { code, line } = await readyLine(page, 250);
@@ -109,14 +109,14 @@ test("stores a signed proof of delivery and lists despatches still without one",
   await expect(page.getByRole("alert")).toContainText("Choose a PDF or a photo");
 
   await page.goto(`/despatches?customer=${code}&proof=missing`);
-  await expect(page.getByText("No despatches match.")).toBeVisible();
+  await expect(page.getByText("No BOLs match.")).toBeVisible();
   await page.goto(`/despatches?customer=${code}`);
   await expect(page.getByRole("row").filter({ hasText: String(despatchNo) })).not.toContainText(
     "Missing",
   );
 });
 
-test("picks lines for one delivery address per despatch, and blind only to a named one", async ({
+test("picks lines for one delivery address per shipment, and blind only to a named one", async ({
   page,
 }) => {
   // One made-up customer with an order to its account address and one to a named site.
@@ -164,7 +164,7 @@ test("picks lines for one delivery address per despatch, and blind only to a nam
   // Picking the account-address line leaves the site's line out of reach.
   await page.getByRole("checkbox", { name: `Select line ${homeRef}` }).check();
   await expect(page.getByRole("checkbox", { name: `Select line ${awayRef}` })).toBeDisabled();
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   let dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("Account address");
   // A blind note never names the customer, so it needs a named delivery address.
@@ -174,11 +174,11 @@ test("picks lines for one delivery address per despatch, and blind only to a nam
 
   await page.getByRole("checkbox", { name: `Select line ${awayRef}` }).check();
   await expect(page.getByRole("checkbox", { name: `Select line ${homeRef}` })).toBeDisabled();
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("ZZ Site · Othertown");
   await dialog.getByRole("checkbox", { name: /Blind BOL/ }).check();
-  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden();
   const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number; blind: boolean }>>(
     page.request,

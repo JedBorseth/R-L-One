@@ -12,7 +12,7 @@ count them.
 
 ## Where
 
-Despatch and invoicing → **Delivery schedule**, the row's **Trip** column. Needs
+Delivery and invoicing → **Delivery schedule**, the row's **Trip** column. Needs
 `despatch.edit`.
 
 ## Steps
@@ -20,8 +20,8 @@ Despatch and invoicing → **Delivery schedule**, the row's **Trip** column. Nee
 1. Set the dates and filter **Trips: Unplanned**.
 2. In the row's Trip box, pick a planned trip. RL One says "Order … on RT-…".
 3. To take it off, pick **Not planned**.
-4. When the goods are loaded, despatch them from the trip card
-   ([despatch a trip's drops](despatch-a-trips-drops.md)).
+4. When the goods are loaded, ship them from the trip card
+   ([ship a trip's drops](despatch-a-trips-drops.md)).
 
 ## Good to know
 
@@ -29,7 +29,7 @@ Despatch and invoicing → **Delivery schedule**, the row's **Trip** column. Nee
 - It counts in the trip's load as its quantity over the item's pallet quantity, at least one
   pallet, and shows under the stops as "Planned, not shipped yet".
 - It is on the trip's pick list with the pallets to pick.
-- Once despatched in full it leaves the trip; its BOL then waits marked "Planned for RT-…".
+- Once shipped in full it leaves the trip; its BOL then waits marked "Planned for RT-…".
 - Deleting the trip or marking it done puts lines that didn't ship back to unplanned.
 - Only Planned trips can take lines.
 

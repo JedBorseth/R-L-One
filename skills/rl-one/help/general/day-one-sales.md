@@ -47,7 +47,7 @@ for."
 8. **Add or edit a customer** and its contacts and delivery addresses
    ([Add a customer](../sales/add-a-customer.md)).
 9. **Answer a board decision sent back** to you (Board decisions sent back queue).
-10. **Check where an order is**: the order's page shows its jobs, despatches and invoices
+10. **Check where an order is**: the order's page shows its jobs, shipments and invoices
    ([Sales order record](../sales/sales-order-record.md)).
 11. **Attach the customer's PO** to the order ([Files on a record](files-on-records.md)).
 
@@ -55,7 +55,7 @@ for."
 
 - You don't approve quotes or items: the Quoting role and managers do.
 - Customer prices and price increases are edited by the Quoting role; you can see them.
-- An account on stop needs a credit override from Accounts before its order or despatch goes
+- An account on stop needs a credit override from Accounts before its order or shipment goes
   through.
 
 ## Related

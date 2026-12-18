@@ -314,7 +314,7 @@ export class FreightService extends Context.Service<
             return measured(
               load.pallets,
               count(load.pallets ?? 0, "pallet"),
-              "Enter how many pallets the despatch goes on: the freight is priced per pallet",
+              "Enter how many pallets the shipment goes on: the freight is priced per pallet",
             );
           case "weight":
             return measured(
@@ -450,7 +450,7 @@ export class FreightService extends Context.Service<
             if (load.pallets === null || load.pallets === 0) {
               return result(
                 null,
-                "Enter how many pallets the despatch goes on: the default delivery cost is per pallet.",
+                "Enter how many pallets the shipment goes on: the default delivery cost is per pallet.",
               );
             }
             const ids = input.lines.map((l) => l.salesOrderLineId);
@@ -514,9 +514,9 @@ export class FreightService extends Context.Service<
             : Effect.fail(
                 new InvalidState({ entity: "Despatch", key: String(despatchNo), message }),
               );
-        if (stored.status !== "confirmed") return yield* refuse("The despatch is cancelled");
+        if (stored.status !== "confirmed") return yield* refuse("The shipment is cancelled");
         if (stored.invoiceId === null) {
-          return yield* refuse("The despatch raised no invoice, so it has no freight to bill");
+          return yield* refuse("The shipment raised no invoice, so it has no freight to bill");
         }
         // Lock the invoice and read its status again: an issue committing meanwhile must not
         // have freight added to (or taken off) an invoice already sent.

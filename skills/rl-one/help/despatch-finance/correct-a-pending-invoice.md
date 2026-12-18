@@ -39,7 +39,7 @@ used](../sales/delivery-addresses.md#which-tax-code-is-used).
   at the order line's price per pallet. A pallet two lines share is billed once. A drop-ship BOL
   with no pallet count has no Pallets line.
 - Goods quantities come from the BOL: to change what shipped, [cancel the BOL](cancel-a-bol.md) and
-  despatch again.
+  ship again.
 - The invoice date is set when it is issued.
 - A new price works the line's goods and tax out again, and a new tax code its tax; a PO or
   gap alone leaves the values as they were.

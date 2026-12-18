@@ -259,7 +259,7 @@ function OrderStats() {
           label="Outstanding value"
           icon={CircleDollarSignIcon}
           value={open ? formatMoneyCompact(open.outstandingValue) : <ValueSkeleton />}
-          footer={open && <span>still to despatch on open lines</span>}
+          footer={open && <span>still to ship on open lines</span>}
         />
       )}
       <StatCard

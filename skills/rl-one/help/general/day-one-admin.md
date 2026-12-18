@@ -41,7 +41,7 @@ The **Overview** dashboard: "Here's how the plant and the order book look today.
    ([Quoting and items](../estimating/README.md)).
 4. **Production setup**: machines and the production calendar
    ([Machines](../production/machines.md), [Production calendar](../production/production-calendar.md)).
-5. **Transport and freight** ([Despatch and finance](../despatch-finance/README.md)).
+5. **Transport and freight** ([Delivery and finance](../despatch-finance/README.md)).
 6. **Approve quotes, override credit, decide board**: managers hold every action permission.
 
 ## Good to know

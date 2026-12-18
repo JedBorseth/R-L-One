@@ -25,7 +25,7 @@ const AREAS: ReadonlyArray<readonly [folder: string, heading: string]> = [
   ["estimating", "Quoting and items"],
   ["production", "Production and the shop floor"],
   ["purchasing-stock", "Purchasing and stock"],
-  ["despatch-finance", "Despatch, invoicing and finance"],
+  ["despatch-finance", "Delivery, invoicing and finance"],
 ];
 
 export const ROLES = [

@@ -63,7 +63,7 @@ function Timing({ line }: { line: DespatchHistoryLine }) {
 }
 
 const baseColumns = (show: "value" | "weight"): ReadonlyArray<Column<DespatchHistoryLine>> => [
-  { header: "Despatched", cell: (l) => date(l.despatchDate) },
+  { header: "Shipped", cell: (l) => date(l.despatchDate) },
   { header: "Due", cell: (l) => date(l.dueOn) },
   { header: "BOL", cell: (l) => <DespatchLink despatchNo={l.despatchNo} /> },
   {
@@ -144,10 +144,10 @@ function DespatchHistoryPage() {
 
   return (
     <Page
-      title="Despatch history"
+      title="Shipping history"
       description="What shipped, line by line, and whether it went early, on time or late."
     >
-      <Section title="Despatched lines">
+      <Section title="Shipped lines">
         <div className="space-y-4">
           <FilterBar>
             <div className="grid w-full gap-1.5 sm:w-64">
@@ -161,7 +161,7 @@ function DespatchHistoryPage() {
               />
             </div>
             <DateFilter
-              label="Despatched from"
+              label="Shipped from"
               value={search.from}
               onChange={(from) => setSearch({ from })}
             />
@@ -226,7 +226,7 @@ function DespatchHistoryPage() {
                   columns={baseColumns(show)}
                   rowKey={(l) => l.despatchLineId}
                   limit={LIMIT}
-                  empty="No despatched lines match."
+                  empty="No shipped lines match."
                 />
               </div>
             )}

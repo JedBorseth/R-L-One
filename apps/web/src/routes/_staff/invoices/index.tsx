@@ -425,7 +425,7 @@ function MonthBreakdown({
   const items = [
     {
       key: "invoice",
-      label: "Despatch invoices",
+      label: "Shipment invoices",
       ...parts.invoice,
       sign: 1,
       color: "var(--chart-1)",
@@ -651,7 +651,7 @@ function RegisterTable({
             }
             description={
               rows.length === 0
-                ? "Invoices appear here when goods are despatched or a manual invoice is raised."
+                ? "Invoices appear here when goods are shipped or a manual invoice is raised."
                 : filtering
                   ? "Try a different search or clear the filters."
                   : view === "issue" || view === "post"

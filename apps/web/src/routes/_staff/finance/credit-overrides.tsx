@@ -79,7 +79,7 @@ function CreditOverridesPage() {
       ),
     },
     { header: "Credit", cell: (o) => <StatusBadge kind="customer" status={o.creditStatus} /> },
-    { header: "For", cell: (o) => (o.kind === "order" ? "One order" : "One despatch") },
+    { header: "For", cell: (o) => (o.kind === "order" ? "One order" : "One shipment") },
     { header: "Reason", cell: (o) => o.reason, className: "max-w-sm whitespace-normal" },
     { header: "Given by", cell: (o) => `${o.createdBy || "—"}, ${dateTime(o.createdAt)}` },
     {
@@ -124,7 +124,7 @@ function CreditOverridesPage() {
   return (
     <Page
       title="Credit overrides"
-      description="An account on stop can't order or take a despatch. An override lets one order (and the lines later added to it) or one despatch through, and keeps who gave it and why."
+      description="An account on stop can't order or take a shipment. An override lets one order (and the lines later added to it) or one shipment through, and keeps who gave it and why."
       actions={
         canAdd && (
           <Button onClick={() => setAdding(true)}>
@@ -188,7 +188,7 @@ function AddOverrideDialog({
         <DialogHeader>
           <DialogTitle>Add credit override</DialogTitle>
           <DialogDescription>
-            Lets one order or one despatch through for an account on stop. It is used by the next
+            Lets one order or one shipment through for an account on stop. It is used by the next
             one and kept with it.
           </DialogDescription>
         </DialogHeader>
@@ -267,7 +267,7 @@ function AddOverrideForm({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="order">One order</SelectItem>
-              <SelectItem value="despatch">One despatch</SelectItem>
+              <SelectItem value="despatch">One shipment</SelectItem>
             </SelectContent>
           </Select>
         </div>

@@ -61,7 +61,7 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
                       }
                     />
                     <Label htmlFor={`${id}-${charge.key}`} className="font-normal">
-                      Every despatch
+                      Every shipment
                     </Label>
                   </span>
                   <Button

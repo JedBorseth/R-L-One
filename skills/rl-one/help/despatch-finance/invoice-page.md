@@ -24,7 +24,7 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
 - **Details**: Customer, Date, BOL, Customer PO, Sales order ("Several: see the lines" for a
   BOL of more than one order), Due, Credits invoice (on a credit note), Issued, Posted,
   **Accounting period**, Posting reference, Narrative, Goods returned (credit notes), Invoice
-  only (manual invoices) and Created, and the BOL's shipping details (Despatched on, Haulier,
+  only (manual invoices) and Created, and the BOL's shipping details (Shipped on, Haulier,
   weights, volume, stillages).
 - **Lines**: Line, Part, Description (charges marked), Customer PO, Order, Quantity, Price,
   Goods, Tax code, Tax and **Income account** (the account accounting keys the line to; never

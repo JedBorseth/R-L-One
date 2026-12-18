@@ -39,7 +39,7 @@ async function openDialog(page: Page, code: string, ref: string) {
   // The first load in a cold dev server compiles the page, so allow it some time.
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   return page.getByRole("dialog", { name: "Create BOL" });
 }
 
@@ -64,9 +64,9 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await dialog.getByLabel("Quantity per pallet in group 2").fill("120");
 
   // A date other than today has to be confirmed first.
-  await dialog.getByLabel("Despatch date").fill(yesterday);
-  await expect(dialog.getByText("The despatch date is not today.")).toBeVisible();
-  const submit = dialog.getByRole("button", { name: "Despatch and invoice" });
+  await dialog.getByLabel("Ship date").fill(yesterday);
+  await expect(dialog.getByText("The ship date is not today.")).toBeVisible();
+  const submit = dialog.getByRole("button", { name: "Ship and invoice" });
   await expect(submit).toBeDisabled();
   // The dialog says why, beside the button.
   await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText("Use this date anyway");
@@ -107,7 +107,7 @@ test("ships to another delivery address and moves the order there", async ({ pag
   await dialog.getByRole("spinbutton", { name: /Quantity to ship/ }).fill("100");
   await dialog.getByRole("combobox", { name: "Deliver to" }).click();
   await page.getByRole("option", { name: /ZZ New Site/ }).click();
-  const submit = dialog.getByRole("button", { name: "Despatch and invoice" });
+  const submit = dialog.getByRole("button", { name: "Ship and invoice" });
   await submit.click();
   await expect(dialog.getByRole("alert")).toContainText("Move the orders to this address");
   await dialog.getByRole("checkbox", { name: /Move the order to this address/ }).check();
@@ -165,7 +165,7 @@ test("reschedules delivery requirements and notes an order from the list", async
   expect(moved?.dueOn).toBe(later);
 });
 
-test("lists despatch history line by line, late ones flagged, by value or weight", async ({
+test("lists shipping history line by line, late ones flagged, by value or weight", async ({
   page,
 }) => {
   const { code, line } = await readyLine(page, 1000);
@@ -182,7 +182,7 @@ test("lists despatch history line by line, late ones flagged, by value or weight
   });
 
   await page.goto(`/despatch/history?customer=${code}`);
-  await expect(page.getByRole("heading", { name: "Despatch history", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shipping history", level: 1 })).toBeVisible();
   const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
   await expect(rows).toHaveCount(2, { timeout: 30_000 });
   await expect(page.getByTestId("timing-summary")).toContainText("1 early, 0 on time, 1 late");
@@ -201,5 +201,5 @@ test("lists despatch history line by line, late ones flagged, by value or weight
   await expect(rows.first()).toContainText("400");
 
   await page.getByRole("checkbox", { name: "Bought-in only" }).check();
-  await expect(page.getByText("No despatched lines match.")).toBeVisible();
+  await expect(page.getByText("No shipped lines match.")).toBeVisible();
 });
