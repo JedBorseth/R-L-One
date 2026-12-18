@@ -2,6 +2,7 @@ import { CurrentUser, type StaffUser, type Trip, TripRpcs, type TripStop } from 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
 
@@ -33,6 +34,12 @@ export const tripFor = (user: StaffUser, trip: Trip): Trip =>
         ...trip,
         stops: trip.stops.map((s) => stopFor(user, s)),
         lines: trip.lines.map((l) => ({ ...l, deliverTo: nameOnly(l.deliverTo) })),
+        pickups: trip.pickups.map((p) => ({
+          ...p,
+          collectFrom: nameOnly(p.collectFrom),
+          location: null,
+          collections: p.collections.map((c) => ({ ...c, collectFrom: nameOnly(c.collectFrom) })),
+        })),
       };
 
 export const visible = <E, R>(effect: Effect.Effect<Trip, E, R>) =>
@@ -44,6 +51,7 @@ export const visible = <E, R>(effect: Effect.Effect<Trip, E, R>) =>
 export const TripHandlers = TripRpcs.toLayer(
   Effect.gen(function* () {
     const trips = yield* TripService;
+    const collections = yield* CollectionTripService;
     return {
       getTripBoard: ({ date }) =>
         Effect.gen(function* () {
@@ -70,6 +78,10 @@ export const TripHandlers = TripRpcs.toLayer(
           return (yield* trips.list(input)).map((t) => tripFor(user, t));
         }),
       planOrderLines: (input) => trips.planLines(input),
+      saveTripPickup: (input) =>
+        visible(collections.savePickup(input).pipe(Effect.andThen(trips.get(input.tripNo)))),
+      removeTripPickup: ({ tripNo, pickupId }) =>
+        visible(collections.removePickup(tripNo, pickupId).pipe(Effect.andThen(trips.get(tripNo)))),
       getTripSheet: ({ tripNo }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
@@ -78,4 +90,11 @@ export const TripHandlers = TripRpcs.toLayer(
         }),
     };
   }),
-).pipe(Layer.provide(TripService.layer.pipe(Layer.provide(TransportSetupRepo.layer))));
+).pipe(
+  Layer.provide(
+    TripService.layer.pipe(
+      Layer.provideMerge(CollectionTripService.layer),
+      Layer.provide(TransportSetupRepo.layer),
+    ),
+  ),
+);

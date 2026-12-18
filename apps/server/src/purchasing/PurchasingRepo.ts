@@ -890,7 +890,7 @@ export class PurchasingRepo extends Context.Service<
                                       * pv.blank_length_16ths / 256.0 / 144, 2) END)::float8
                      AS "areaFt2",
                    l.collection_status AS "collectionStatus",
-                   ctr.trip_no AS "collectionTripNo",
+                   ctr.trip_no AS "collectionTripNo", ctr.kind AS "collectionTripKind",
                    ctr.trip_date::text AS "collectionTripDate",
                    coalesce(ctr.collected, false) AS "collectionTripCollected",
                    ${sql.literal(toCollectSql(null))}::float8 AS "toCollectQty",
@@ -905,7 +905,7 @@ export class PurchasingRepo extends Context.Service<
             LEFT JOIN auth_user au ON au.id = l.acknowledged_by
             -- The line's collection trip: the one still to collect it, else the last that did.
             LEFT JOIN LATERAL (
-              SELECT ct.trip_no, ct.trip_date, tc.collected_qty IS NOT NULL AS collected
+              SELECT ct.trip_no, ct.kind, ct.trip_date, tc.collected_qty IS NOT NULL AS collected
               FROM trip_collections tc
               JOIN trips ct ON ct.trip_no = tc.trip_no
               WHERE tc.purchase_order_line_id = l.id

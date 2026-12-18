@@ -30,7 +30,7 @@ can't see the files, and its buttons from staff who can't change them.
 | Quote | `estimating.view` + `contacts.view` | `estimating.edit` |
 | Item (spec) | `estimating.view` | `estimating.edit` |
 | Sales order | `orders.view` + `contacts.view` | `orders.edit` |
-| Job | `production.view` | `production.edit` |
+| Job | `production.view` | `production.edit`; `production.book` may also upload |
 | Purchase order | `purchasing.view` | `purchasing.edit` |
 | Supplier | `purchasing.view` | `purchasing.edit` |
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
@@ -38,7 +38,9 @@ can't see the files, and its buttons from staff who can't change them.
 A file from a customer can carry addresses, contacts and prices, and a file can't be blanked
 the way a screen hides a field. So files on customers, quotes, orders and despatches also need
 `contacts.view`, which the shop floor does not hold. Artwork and drawings on items and jobs
-need only the area's `view`, because operators read them at the machine.
+need only the area's `view`, because operators read them at the machine. The shop floor
+(`production.book`) may add a file to a job, but not rename, note or delete one, so the photo of
+a job's last-off can be taken at the machine when its stock is booked ([departures.md](departures.md#close-out-checks)).
 
 ## Storage
 

@@ -262,7 +262,9 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. |
-| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. |
+| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. With `final`, it is checked first (close-out checks): any warning needs a reason, kept on the receipt. |
+| `jobCheckFacts` | What a job's close-out checks read: its board issued and what each sheet gives, the order and its over/under allowance, the item's packing, good and scrap booked, the last-off, and the yield tolerance. |
+| `closeOutJob`, `listJobCloseOuts` | Reconcile a job, planned against actual, in one transaction: board issued, returned or switched (as a substitute), scrap and good booked on its steps, the finished goods' count corrected on its receipts; and the job's reconciliations. |
 | `reverseJobReceipt` | Take a stock receipt back off its pallets while they are untouched. |
 | `amendJobReceipt` | Amend a stock receipt to the quantity it should have been, with a reason: the receipt and its job's stock move together (a decrease comes off the job's undespatched pallets). |
 | `bookProductionBatch` | Batch production bookings (`PCKt033`): up to 100 bookings in one call, each through `bookProduction`'s rules; each line is booked or refused with the reason. |
@@ -538,13 +540,15 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `getTrip` | One trip with its stops in order. |
 | `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
 | `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
-| `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. |
+| `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. Its collection stops keep their place, or go where `pickups` puts them. |
 | `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
 | `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
 | `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
 | `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |
+| `saveTripPickup` | Add or change a collection stop on a planned delivery trip: a supplier, the address to collect from, its place among the drops and the PO lines to pick up there. |
+| `removeTripPickup` | Take a collection stop off a planned delivery trip; its PO lines can go on another trip. |
 | `getTripSheet` | A trip with its goods and the pallets to pick, for its pick list and drop list. |
 
 **Collection trips** (`CollectionTripRpcs`, [transport.md](transport.md), "Collection trips").

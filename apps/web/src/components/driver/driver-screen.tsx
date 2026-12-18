@@ -12,6 +12,7 @@ import {
   mapsStopUrl,
   type Trip,
   type TripCollection,
+  type TripPickup,
   type TripStopOnTrip,
   tripLabel,
 } from "@rl-one/domain";
@@ -27,11 +28,13 @@ import {
   CloudOffIcon,
   MapPinIcon,
   NavigationIcon,
+  PackageOpenIcon,
   PhoneIcon,
   RefreshCwIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -148,6 +151,20 @@ export function DriverScreen({
   const next =
     stops.find((x) => x.trip.tripNo === doneTrip && !isDone(x.stop)) ??
     stops.find((x) => !isDone(x.stop));
+  // A collection stop that comes before that next drop on the trip just delivered.
+  const nextPickup = (() => {
+    if (screen.kind !== "done") return undefined;
+    const rows = tripRows(screen.trip);
+    const from = rows.findIndex(
+      (r) => r.kind === "stop" && r.stop.despatchNo === screen.stop.despatchNo,
+    );
+    for (const r of rows.slice(from + 1)) {
+      if (r.kind === "stop" && !isDone(r.stop)) return undefined;
+      if (r.kind === "pickup" && r.pickup.collections.some((c) => c.collectedQty === null))
+        return r.pickup;
+    }
+    return undefined;
+  })();
 
   return (
     <div className="bg-muted/40 min-h-dvh">
@@ -216,7 +233,11 @@ export function DriverScreen({
                 : "Saved on this phone. It goes to the office by itself when there is signal."}
             </p>
             <div className="grid w-full gap-2">
-              {next ? (
+              {nextPickup ? (
+                <Button size="lg" className="h-12" onClick={() => setScreen({ kind: "list" })}>
+                  Next: collect from {nextPickup.supplierName}
+                </Button>
+              ) : next ? (
                 <Button
                   size="lg"
                   className="h-12"
@@ -257,6 +278,7 @@ export function DriverScreen({
                 <TripStops
                   key={trip.tripNo}
                   trip={trip}
+                  offline={offline}
                   plant={settings?.plantLocation ?? null}
                   isDone={isDone}
                   queued={(no) => queue.items.find((q) => q.despatchNo === no)}
@@ -304,12 +326,14 @@ function DriverPicker({
 
 function TripStops({
   trip,
+  offline,
   plant,
   isDone,
   queued,
   onDeliver,
 }: {
   readonly trip: Trip;
+  readonly offline: boolean;
   readonly plant: GeoPoint | null;
   readonly isDone: (stop: TripStopOnTrip) => boolean;
   readonly queued: (despatchNo: number) => QueuedDelivery | undefined;
@@ -318,17 +342,29 @@ function TripStops({
   const markCalled = useAtomSet(markStopCalledMutation, { mode: "promiseExit" });
   // The tick shows at once; the server catches up.
   const [ticked, setTicked] = useState<Readonly<Record<number, boolean>>>({});
+  // Collection stops come in their place among the drops (docs/transport.md, "Collection stops").
+  const rows = tripRows(trip);
+  const collected = (p: TripPickup) => p.collections.every((c) => c.collectedQty !== null);
   const route = plant
     ? mapsRouteUrls([
         plant,
-        ...trip.stops
-          .filter((s) => !isDone(s))
-          .map(mapStop)
+        ...rows
+          .map((r) =>
+            r.kind === "stop"
+              ? isDone(r.stop)
+                ? null
+                : mapStop(r.stop)
+              : collected(r.pickup)
+                ? null
+                : mapPickup(r.pickup),
+          )
           .filter((s): s is MapStop => s !== null),
         plant,
       ])
     : [];
-  const left = trip.stops.filter((s) => !isDone(s)).length;
+  const left =
+    trip.stops.filter((s) => !isDone(s)).length + trip.pickups.filter((p) => !collected(p)).length;
+  const total = trip.stops.length + trip.pickups.length;
   return (
     <section aria-label={tripLabel(trip.tripNo)} className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -336,7 +372,11 @@ function TripStops({
           <span className="font-mono">{tripLabel(trip.tripNo)}</span> · {trip.truckName}
         </h2>
         <span className="text-muted-foreground text-sm">
-          {left === 0 ? "All delivered" : `${left} of ${trip.stops.length} to go`}
+          {left === 0
+            ? trip.pickups.length > 0
+              ? "All done"
+              : "All delivered"
+            : `${left} of ${total} to go`}
           {trip.estimate && ` · leaves ${trip.estimate.leavesAt}`}
         </span>
       </div>
@@ -350,7 +390,17 @@ function TripStops({
           </Button>
         ))}
       <ol className="grid gap-3">
-        {trip.stops.map((stop) => {
+        {rows.map((row) => {
+          if (row.kind === "pickup")
+            return (
+              <PickupStop
+                key={`pickup-${row.pickup.pickupId}`}
+                tripNo={trip.tripNo}
+                pickup={row.pickup}
+                offline={offline}
+              />
+            );
+          const stop = row.stop;
           const done = isDone(stop);
           const waiting = queued(stop.despatchNo);
           const place = mapStop(stop);
@@ -482,27 +532,7 @@ function CollectionStops({
   readonly trip: CollectionTrip;
   readonly offline: boolean;
 }) {
-  const confirm = useAtomSet(confirmCollectionMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState<number | null>(null);
-  // The line whose "only part" quantity is being typed, and what has been typed.
-  const [part, setPart] = useState<{ poLineId: number; value: string } | null>(null);
   const left = trip.collections.filter((c) => c.collectedQty === null).length;
-  const toggle = async (c: TripCollection, collected: boolean, quantity?: number) => {
-    setBusy(c.poLineId);
-    const exit = await confirm({
-      payload: {
-        tripNo: trip.tripNo,
-        poLineId: c.poLineId,
-        collected,
-        ...(quantity === undefined ? {} : { quantity }),
-      },
-      reactivityKeys: [driverKey, tripsKey, ...collectionKeys],
-    });
-    setBusy(null);
-    if (Exit.isFailure(exit))
-      toast.error(describeExit(exit) ?? "Couldn't record it: try again when there is signal");
-    else setPart(null);
-  };
   return (
     <section aria-label={`Collections ${tripLabel(trip.tripNo)}`} className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -516,146 +546,267 @@ function CollectionStops({
         </span>
       </div>
       {trip.notes && <p className="bg-muted rounded-md p-2 text-sm">{trip.notes}</p>}
-      <ol className="grid gap-3">
-        {trip.collections.map((c) => {
-          const done = c.collectedQty !== null;
-          const partQty = part?.poLineId === c.poLineId ? Number(part.value) : Number.NaN;
-          const address = [...c.collectFrom.lines, ...formatPlace(c.collectFrom)];
-          const place = address.join(", ").trim();
-          return (
-            <li
-              key={c.poLineId}
-              aria-label={`Collection ${c.seq}: ${c.supplierName}`}
-              className={cn("bg-card shadow-card grid gap-3 rounded-xl p-4", done && "opacity-70")}
-            >
-              <div className="flex items-start gap-3">
+      <CollectionLines tripNo={trip.tripNo} collections={trip.collections} offline={offline} />
+    </section>
+  );
+}
+
+/**
+ * A collection stop among a delivery trip's drops (docs/transport.md, "Collection stops"): the
+ * supplier once, with navigate and call, then each line with the same Collected button as a
+ * collection trip's.
+ */
+function PickupStop({
+  tripNo,
+  pickup,
+  offline,
+}: {
+  readonly tripNo: number;
+  readonly pickup: TripPickup;
+  readonly offline: boolean;
+}) {
+  const done = pickup.collections.every((c) => c.collectedQty !== null);
+  const address = [...pickup.collectFrom.lines, ...formatPlace(pickup.collectFrom)];
+  const place = mapPickup(pickup);
+  return (
+    <li
+      aria-label={`Collection stop: ${pickup.supplierName}`}
+      className={cn(
+        "bg-card shadow-card border-primary grid gap-3 rounded-xl border-l-4 p-4",
+        done && "opacity-70",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span className="border-primary text-primary flex size-8 shrink-0 items-center justify-center rounded-full border-2">
+          <PackageOpenIcon className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <PickupBadge />
+          <p className="mt-1 font-semibold">{pickup.supplierName}</p>
+          {pickup.collectFrom.name !== pickup.supplierName && (
+            <p className="text-sm">{pickup.collectFrom.name}</p>
+          )}
+          {address.length > 0 && (
+            <p className="text-muted-foreground text-sm">{address.join(", ")}</p>
+          )}
+          <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
+            <span>
+              Pick up {pickup.pallets} pallet{pickup.pallets === 1 ? "" : "s"}
+            </span>
+            {pickup.arriveAt ? <span>ETA {pickup.arriveAt}</span> : <span>Time not estimated</span>}
+          </p>
+        </div>
+      </div>
+      {pickup.notes && <p className="bg-muted rounded-md p-2 text-sm">{pickup.notes}</p>}
+      {!done && (
+        <div className="grid grid-cols-2 gap-2">
+          {place && (
+            <Button variant="outline" size="lg" className="h-12" asChild>
+              <a href={mapsStopUrl(place)} target="_blank" rel="noreferrer">
+                <MapPinIcon />
+                Navigate
+              </a>
+            </Button>
+          )}
+          {pickup.collectFrom.phone && (
+            <Button variant="outline" size="lg" className="h-12" asChild>
+              <a href={telHref(pickup.collectFrom.phone)}>
+                <PhoneIcon />
+                Call
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
+      <CollectionLines tripNo={tripNo} collections={pickup.collections} offline={offline} atStop />
+    </li>
+  );
+}
+
+/**
+ * The lines to pick up, each with Collected (all the trip was to collect), Collected only
+ * part, and Not collected after all: `confirmCollection`, on a collection trip or at a
+ * delivery trip's collection stop alike. `atStop` leaves out the supplier, shown once above.
+ */
+function CollectionLines({
+  tripNo,
+  collections,
+  offline,
+  atStop = false,
+}: {
+  readonly tripNo: number;
+  readonly collections: ReadonlyArray<TripCollection>;
+  readonly offline: boolean;
+  readonly atStop?: boolean;
+}) {
+  const confirm = useAtomSet(confirmCollectionMutation, { mode: "promiseExit" });
+  const [busy, setBusy] = useState<number | null>(null);
+  // The line whose "only part" quantity is being typed, and what has been typed.
+  const [part, setPart] = useState<{ poLineId: number; value: string } | null>(null);
+  const toggle = async (c: TripCollection, collected: boolean, quantity?: number) => {
+    setBusy(c.poLineId);
+    const exit = await confirm({
+      payload: {
+        tripNo,
+        poLineId: c.poLineId,
+        collected,
+        ...(quantity === undefined ? {} : { quantity }),
+      },
+      reactivityKeys: [driverKey, tripsKey, ...collectionKeys],
+    });
+    setBusy(null);
+    if (Exit.isFailure(exit))
+      toast.error(describeExit(exit) ?? "Couldn't record it: try again when there is signal");
+    else setPart(null);
+  };
+  return (
+    <ol className="grid gap-3">
+      {collections.map((c) => {
+        const done = c.collectedQty !== null;
+        const partQty = part?.poLineId === c.poLineId ? Number(part.value) : Number.NaN;
+        const address = [...c.collectFrom.lines, ...formatPlace(c.collectFrom)];
+        const place = address.join(", ").trim();
+        return (
+          <li
+            key={c.poLineId}
+            aria-label={
+              atStop ? `Collect PO ${c.poNo}/${c.lineNo}` : `Collection ${c.seq}: ${c.supplierName}`
+            }
+            className={cn(
+              "grid gap-3",
+              atStop ? "border-t pt-3" : "bg-card shadow-card rounded-xl p-4",
+              done && "opacity-70",
+            )}
+          >
+            <div className="flex items-start gap-3">
+              {!atStop && (
                 <span className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-full font-semibold">
                   {c.seq}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{c.supplierName}</p>
-                  {c.collectFrom.name !== c.supplierName && (
-                    <p className="text-sm">{c.collectFrom.name}</p>
-                  )}
-                  {address.length > 0 && (
-                    <p className="text-muted-foreground text-sm">{address.join(", ")}</p>
-                  )}
-                  <p className="mt-1 text-sm">
-                    {c.partNo && <span className="font-mono">{c.partNo} </span>}
-                    {c.description}
-                  </p>
-                  <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
-                    <span>
-                      PO {c.poNo}/{c.lineNo}
-                    </span>
-                    <span>
-                      {formatNumber(c.tripQty)} {c.unitCode}
-                    </span>
-                    <span>
-                      {c.pallets} pallet{c.pallets === 1 ? "" : "s"}
-                      {c.palletTypes.length > 0 &&
-                        ` (${c.palletTypes.map((t) => `${t.pallets} ${t.palletTypeCode}`).join(", ")})`}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              {done ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2Icon className="text-success size-4" />
-                    Collected {formatNumber(c.collectedQty ?? 0)} {c.unitCode}
+              )}
+              <div className="min-w-0 flex-1">
+                {!atStop && <p className="font-semibold">{c.supplierName}</p>}
+                {!atStop && c.collectFrom.name !== c.supplierName && (
+                  <p className="text-sm">{c.collectFrom.name}</p>
+                )}
+                {!atStop && address.length > 0 && (
+                  <p className="text-muted-foreground text-sm">{address.join(", ")}</p>
+                )}
+                <p className="mt-1 text-sm">
+                  {c.partNo && <span className="font-mono">{c.partNo} </span>}
+                  {c.description}
+                </p>
+                <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
+                  <span>
+                    PO {c.poNo}/{c.lineNo}
                   </span>
+                  <span>
+                    {formatNumber(c.tripQty)} {c.unitCode}
+                  </span>
+                  <span>
+                    {c.pallets} pallet{c.pallets === 1 ? "" : "s"}
+                    {c.palletTypes.length > 0 &&
+                      ` (${c.palletTypes.map((t) => `${t.pallets} ${t.palletTypeCode}`).join(", ")})`}
+                  </span>
+                </p>
+              </div>
+            </div>
+            {done ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2Icon className="text-success size-4" />
+                  Collected {formatNumber(c.collectedQty ?? 0)} {c.unitCode}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy !== null || offline}
+                  onClick={() => void toggle(c, false)}
+                >
+                  Not collected after all
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {!atStop && place && (
+                  <Button variant="outline" size="lg" className="h-12" asChild>
+                    <a href={mapsStopUrl(place)} target="_blank" rel="noreferrer">
+                      <MapPinIcon />
+                      Navigate
+                    </a>
+                  </Button>
+                )}
+                {!atStop && c.collectFrom.phone && (
+                  <Button variant="outline" size="lg" className="h-12" asChild>
+                    <a href={telHref(c.collectFrom.phone)}>
+                      <PhoneIcon />
+                      Call
+                    </a>
+                  </Button>
+                )}
+                <Button
+                  size="lg"
+                  className="col-span-2 h-12"
+                  aria-label={`Collected from ${c.supplierName}, PO ${c.poNo}/${c.lineNo}`}
+                  disabled={busy !== null || offline}
+                  onClick={() => void toggle(c, true)}
+                >
+                  {busy === c.poLineId ? "Saving…" : "Collected"}
+                </Button>
+                {part?.poLineId === c.poLineId ? (
+                  <form
+                    className="col-span-2 flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (partQty > 0) void toggle(c, true, partQty);
+                    }}
+                  >
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      autoFocus
+                      className="h-12"
+                      aria-label={`Quantity collected, PO ${c.poNo}/${c.lineNo}`}
+                      value={part.value}
+                      onChange={(e) => setPart({ poLineId: c.poLineId, value: e.target.value })}
+                    />
+                    <Button
+                      type="submit"
+                      size="lg"
+                      className="h-12"
+                      disabled={!(partQty > 0) || busy !== null || offline}
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="lg"
+                      className="h-12"
+                      onClick={() => setPart(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </form>
+                ) : (
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="col-span-2"
                     disabled={busy !== null || offline}
-                    onClick={() => void toggle(c, false)}
+                    onClick={() => setPart({ poLineId: c.poLineId, value: "" })}
                   >
-                    Not collected after all
+                    Collected only part
                   </Button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  {place && (
-                    <Button variant="outline" size="lg" className="h-12" asChild>
-                      <a href={mapsStopUrl(place)} target="_blank" rel="noreferrer">
-                        <MapPinIcon />
-                        Navigate
-                      </a>
-                    </Button>
-                  )}
-                  {c.collectFrom.phone && (
-                    <Button variant="outline" size="lg" className="h-12" asChild>
-                      <a href={telHref(c.collectFrom.phone)}>
-                        <PhoneIcon />
-                        Call
-                      </a>
-                    </Button>
-                  )}
-                  <Button
-                    size="lg"
-                    className="col-span-2 h-12"
-                    aria-label={`Collected from ${c.supplierName}, PO ${c.poNo}/${c.lineNo}`}
-                    disabled={busy !== null || offline}
-                    onClick={() => void toggle(c, true)}
-                  >
-                    {busy === c.poLineId ? "Saving…" : "Collected"}
-                  </Button>
-                  {part?.poLineId === c.poLineId ? (
-                    <form
-                      className="col-span-2 flex gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (partQty > 0) void toggle(c, true, partQty);
-                      }}
-                    >
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="any"
-                        autoFocus
-                        className="h-12"
-                        aria-label={`Quantity collected, PO ${c.poNo}/${c.lineNo}`}
-                        value={part.value}
-                        onChange={(e) => setPart({ poLineId: c.poLineId, value: e.target.value })}
-                      />
-                      <Button
-                        type="submit"
-                        size="lg"
-                        className="h-12"
-                        disabled={!(partQty > 0) || busy !== null || offline}
-                      >
-                        Save
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="lg"
-                        className="h-12"
-                        onClick={() => setPart(null)}
-                      >
-                        Cancel
-                      </Button>
-                    </form>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="col-span-2"
-                      disabled={busy !== null || offline}
-                      onClick={() => setPart({ poLineId: c.poLineId, value: "" })}
-                    >
-                      Collected only part
-                    </Button>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+                )}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

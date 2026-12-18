@@ -92,7 +92,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 29 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 20 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 3 |  |
-| `PCKt003` | Production Bookings | `phase-1` | `e2e` | 7 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
+| `PCKt003` | Production Bookings | `phase-1` | `e2e` | 10 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
@@ -171,7 +171,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 4 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 15 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
-| `PCKm031` | Collection Trips | `phase-1` | `done` | 9 |  |
+| `PCKm031` | Collection Trips | `phase-1` | `done` | 11 |  |
 
 ## finance
 

@@ -72,7 +72,8 @@ Trips and drivers:
 - [Ship a trip's drops](despatch-a-trips-drops.md).
 - [Delivery schedule](delivery-schedule.md), [by day](delivery-schedule-by-day.md),
   [plan a line onto a trip](plan-an-order-line-onto-a-trip.md).
-- [Collection trips](collection-trips.md) and [a collection trip](collection-trip-page.md).
+- [Collection trips](collection-trips.md), [a collection trip](collection-trip-page.md) and
+  [collection stops on a delivery trip](collection-stops.md).
 - [Driver mode](driver-mode.md), [record a delivery](record-a-delivery.md),
   [no signal](driver-mode-offline.md), [collections](driver-collections.md),
   [cover for a driver](cover-for-a-driver.md).

@@ -2,7 +2,9 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
+import { TripCollection } from "./CollectionTrip.ts";
 import {
+  AccountCode,
   InvalidState,
   IsoDate,
   NotFound,
@@ -142,6 +144,34 @@ export const TripStopOnTrip = Schema.Struct({
 });
 export type TripStopOnTrip = typeof TripStopOnTrip.Type;
 
+/**
+ * A collection stop (docs/transport.md, "Collection stops"): a call at a supplier among the
+ * trip's drops, to pick up purchase order lines on the way, as a collection trip would. Its
+ * lines are collected and booked in the same way.
+ */
+export const TripPickup = Schema.Struct({
+  pickupId: RowId,
+  /** Delivery stops before it: 0 is before the first drop, `stops.length` after the last. */
+  afterStops: Schema.Int,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  /** The supplier address it collects from; null for the supplier's own. */
+  supplierAddressId: Schema.NullOr(RowId),
+  collectFrom: PrintedAddress,
+  /** Null when the address is not on the map: then its time is not estimated. */
+  location: Schema.NullOr(GeoPoint),
+  notes: Schema.String,
+  /** What to collect there, in order. */
+  collections: Schema.Array(TripCollection),
+  /** Pallets it picks up. */
+  pallets: Schema.Int,
+  /** Estimated arrival, HH:MM; null without a location or the plant's. */
+  arriveAt: Schema.NullOr(Schema.String),
+  /** Estimated road km from the previous stop. */
+  legKm: Schema.NullOr(Schema.Number),
+});
+export type TripPickup = typeof TripPickup.Type;
+
 export const Trip = Schema.Struct({
   tripNo: TripNo,
   tripDate: IsoDate,
@@ -160,7 +190,12 @@ export const Trip = Schema.Struct({
   stops: Schema.Array(TripStopOnTrip),
   /** Order lines planned onto it that have not shipped yet. */
   lines: Schema.Array(TripLine),
-  /** Pallet spaces the stops and planned lines take. */
+  /** Collection stops among the drops, in order. */
+  pickups: Schema.Array(TripPickup),
+  /**
+   * Pallet spaces taken where the truck is fullest: the stops and planned lines when it
+   * leaves, less each drop and plus each pick-up along the way.
+   */
   spotsUsed: Schema.Int,
   weightLb: Schema.Number,
   /** Stops with no weight recorded, so `weightLb` may be short. */
@@ -227,8 +262,49 @@ export const TripStopInput = Schema.Struct({
 export const SetTripStopsPayload = Schema.Struct({
   tripNo: TripNo,
   stops: Schema.Array(TripStopInput),
+  /**
+   * Where each collection stop goes: after this many of `stops` (0 first). Given, it lists
+   * every collection stop of the trip, in order. Left out, each stays after the delivery stop
+   * it followed.
+   */
+  pickups: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        pickupId: RowId,
+        afterStops: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      }),
+    ),
+  ),
 });
 export type SetTripStopsPayload = typeof SetTripStopsPayload.Type;
+
+const PickupPallets = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }));
+
+/**
+ * Add a collection stop to a planned delivery trip (no `pickupId`) or change one: the supplier,
+ * the address to collect from, and the PO lines to collect there, each the supplier's with
+ * something left to collect and on no trip that has left without collecting it (one on another
+ * planned trip moves here). A quantity or pallets set by hand stay unless given; null goes back
+ * to the estimate.
+ */
+export const SaveTripPickupPayload = Schema.Struct({
+  tripNo: TripNo,
+  pickupId: Schema.optionalKey(RowId),
+  supplierCode: AccountCode,
+  /** Null or left out: the supplier's own address. */
+  supplierAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** A new stop: after this many delivery stops; default after the last. */
+  afterStops: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  collections: Schema.Array(
+    Schema.Struct({
+      poLineId: RowId,
+      quantity: Schema.optionalKey(Schema.NullOr(Schema.Number.check(Schema.isGreaterThan(0)))),
+      pallets: Schema.optionalKey(Schema.NullOr(PickupPallets)),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+});
+export type SaveTripPickupPayload = typeof SaveTripPickupPayload.Type;
 
 export const PlanTripsPayload = Schema.Struct({
   date: IsoDate,
@@ -269,6 +345,11 @@ export const TripPlanResult = Schema.Struct({
     }),
   ),
   notPlanned: Schema.Array(Schema.Struct({ despatchNo: RowId, reason: NotPlannedReason })),
+  /**
+   * Planned trips with a collection stop: the plan leaves them as they are, and their truck
+   * starts its next trip when it is back.
+   */
+  kept: Schema.Array(TripNo),
   /**
    * Trucks out on a collection trip that day (PCKm031) not yet back: left out of the plan
    * unless named in `truckCodes`.
@@ -397,6 +478,18 @@ export class TripRpcs extends RpcGroup.make(
    */
   Rpc.make("planOrderLines", {
     payload: PlanOrderLinesPayload,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Add or change a collection stop on a planned delivery trip. */
+  Rpc.make("saveTripPickup", {
+    payload: SaveTripPickupPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Take a collection stop off a planned trip; its lines can go on another. */
+  Rpc.make("removeTripPickup", {
+    payload: { tripNo: TripNo, pickupId: RowId },
+    success: Trip,
     error: Schema.Union([NotFound, InvalidState]),
   }),
   /** The trip with its goods and pallets, for the pick list and drop list. */

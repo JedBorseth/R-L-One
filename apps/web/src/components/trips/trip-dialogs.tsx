@@ -349,6 +349,15 @@ export function PlanDialog({
                 </ol>
               </section>
             ))}
+            {result.kept.length > 0 && (
+              <p className="text-muted-foreground text-sm">
+                {result.kept.map(tripLabel).join(", ")}{" "}
+                {result.kept.length === 1
+                  ? "has a collection stop, so it stays"
+                  : "have collection stops, so they stay"}{" "}
+                as planned; its truck takes the next trip when it is back.
+              </p>
+            )}
             {result.notPlanned.length > 0 && (
               <section aria-label="Not planned" className="text-sm">
                 <p className="font-medium">Not planned</p>

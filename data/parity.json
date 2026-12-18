@@ -1472,7 +1472,8 @@
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/production-plan.spec.ts",
-        "apps/e2e/tests/job-steps.spec.ts"
+        "apps/e2e/tests/job-steps.spec.ts",
+        "apps/e2e/tests/job-close-out.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where the old system requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. Setup and run timers pause (paused time is not booked) and can be stopped for now without a booking, their time kept for the operation's next timer (production feedback, 2026-12). The office sees, corrects, stops and discards running timers on the planning and job screens. Each job says which of its steps the machine has and whether it is the current one (\"Current and later steps\"). A planning line is one tablet (the Jumbo's JSP with JMP and JLP, the AOPACK's AOL with AOS and SLI): its jobs are listed together, tagged with their machine, and one is timed at a time across the line, on the step's own machine (owner, 2026-12-18). The list shows sheet, board, die, plate and colours and the notes' first line; with no job open the tablet shows what the line booked today and the next days' work. The open job shows its item's and job's files (the CAD) full screen. Search on the tablet (its button or Ctrl+K) finds jobs, dies and plates only, and replaces typing a job number. The header's date opens the line's calendar, closed days greyed. Planning sends notices to every tablet or chosen ones: each pops up until closed there, and planning sees which tablets have (owner, 2026-12-18). See docs/departures.md (\"Shop-floor timers\")."
     },
@@ -1510,7 +1511,10 @@
         "bookToStock",
         "reverseJobReceipt",
         "amendJobReceipt",
-        "bookProductionBatch"
+        "bookProductionBatch",
+        "jobCheckFacts",
+        "closeOutJob",
+        "listJobCloseOuts"
       ],
       "screens": [
         "apps/web/src/routes/_staff/bookings.tsx",
@@ -1529,9 +1533,10 @@
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts",
-        "apps/e2e/tests/production-batch.spec.ts"
+        "apps/e2e/tests/production-batch.spec.ts",
+        "apps/e2e/tests/job-close-out.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/departures.md, \"Hand work is booked by crew\"). A stock receipt is amended to the quantity it should have been, with a reason (amendJobReceipt): the amendment is kept beside the receipt and the job's stock moves with it, a decrease coming off the job's undespatched pallets first on and an increase going onto its last pallet in stock or a new one; it is refused when the stock is no longer there. An amended receipt is put right by amending it again (to 0 for all of it), not reversed."
+      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/departures.md, \"Hand work is booked by crew\"). A stock receipt is amended to the quantity it should have been, with a reason (amendJobReceipt): the amendment is kept beside the receipt and the job's stock moves with it, a decrease coming off the job's undespatched pallets first on and an increase going onto its last pallet in stock or a new one; it is refused when the stock is no longer there. An amended receipt is put right by amending it again (to 0 for all of it), not reversed. Close-out checks (Trello card, 2026-12-18): the booking to stock that finishes a job, on the tablet or in the office, warns against the board issued (sheets × number up, a tolerance in Setup > Company, 5% by default), the order's over/under allowance, the item's packing and a last-off check with a photo for samples and new items; a reason lets it through and is kept on the receipt and the job's History. Reconcile job (office) puts planned against actual and makes the board issue/return, board switch, scrap and finished-goods corrections in one transaction (docs/departures.md, \"Close-out checks\")."
     },
     "PCKt036": {
       "area": "production",
@@ -3177,7 +3182,7 @@
     "PCKm031": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the trip or one supplier's part on one page. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total.",
+      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the trip or one supplier's part on one page. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total. A delivery trip can also call at a supplier on the way: a collection stop placed among its drops on the day board (saveTripPickup, removeTripPickup), or chosen from the collection schedule, using the same collection lines, driver mode Collected and booking in; it is on the pick and drop lists and in the ETAs and route when the supplier address is on the map (docs/transport.md, \"Collection stops\"; docs/departures.md, \"Delivery trips call at suppliers\").",
       "rpcs": [
         "listCollectionTrips",
         "getCollectionTrip",
@@ -3187,16 +3192,20 @@
         "setCollectionTripStatus",
         "deleteCollectionTrip",
         "planCollections",
-        "confirmCollection"
+        "confirmCollection",
+        "saveTripPickup",
+        "removeTripPickup"
       ],
       "screens": [
         "apps/web/src/routes/_staff/trips/collections/index.tsx",
         "apps/web/src/routes/_staff/trips/collections/$tripNo.tsx",
         "apps/web/src/routes/_staff/trips/collections/$tripNo_.print.tsx",
-        "apps/web/src/routes/_staff/driver.tsx"
+        "apps/web/src/routes/_staff/driver.tsx",
+        "apps/web/src/routes/_staff/trips/index.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/collection-trips.spec.ts"
+        "apps/e2e/tests/collection-trips.spec.ts",
+        "apps/e2e/tests/collection-stops.spec.ts"
       ],
       "gaps": []
     },

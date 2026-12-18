@@ -18,6 +18,7 @@ import {
   RowId,
   UnknownReference,
 } from "./Common.ts";
+import { GeoPoint } from "./Geo.ts";
 
 /** Supplier account code: upper-case letters and digits, 1-10 chars. */
 export const SupplierCode = AccountCode;
@@ -36,6 +37,8 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
   addressLines: AddressLines(6),
   ...AddressPlace,
   postcode: Schema.String,
+  /** Where it is, for collection stops on delivery trips; null when not on the map. */
+  location: Schema.NullOr(GeoPoint),
   phone: Schema.String,
   fax: Schema.String,
   email: Schema.String,
@@ -77,6 +80,7 @@ const SupplierFields = {
   addressLines: Schema.optionalKey(AddressLines(6)),
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
+  location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
   phone: Schema.optionalKey(Schema.String),
   fax: Schema.optionalKey(Schema.String),
   email: Schema.optionalKey(Schema.String),
@@ -204,6 +208,8 @@ export class SupplierAddress extends Schema.Class<SupplierAddress>("SupplierAddr
   addressLines: AddressLines(4),
   ...AddressPlace,
   postcode: Schema.String,
+  /** Where it is, for collection stops on delivery trips; null when not on the map. */
+  location: Schema.NullOr(GeoPoint),
   phone: Schema.String,
   active: Schema.Boolean,
 }) {}
@@ -213,6 +219,7 @@ const SupplierAddressFields = {
   addressLines: Schema.optionalKey(AddressLines(4)),
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
+  location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
   phone: Schema.optionalKey(Schema.String),
 };
 

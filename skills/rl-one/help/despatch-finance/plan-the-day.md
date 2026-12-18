@@ -19,7 +19,8 @@ Delivery and invoicing → **Trips** → **Plan the day**. Needs `despatch.edit`
 1. Go to the day and click **Plan the day**.
 2. Under **Trucks running**, untick any truck that isn't going out. A truck out on a
    collection trip that day starts unticked ("out collecting, RT-…"); tick it to plan
-   deliveries on it anyway.
+   deliveries on it anyway. A delivery trip with a collection stop doesn't count as out
+   collecting.
 3. Read the plan: each trip's truck and its stops in order. **Not planned** lists stops left
    out and why.
 4. Click **Use this plan**. RL One says "Planned … trips".
@@ -34,7 +35,9 @@ Delivery and invoicing → **Trips** → **Plan the day**. Needs `despatch.edit`
 
 ## Good to know
 
-- Using it **replaces the day's planned trips**. Trips already Out or Done stay.
+- Using it **replaces the day's planned trips**. Trips already Out or Done stay, and so do
+  planned trips with a collection stop (the dialog lists them); their truck is planned again
+  after it is back.
 - Stops not on the map, or bigger than every truck, are left out.
 - "Nothing to plan for this day" means no BOLs are waiting.
 - Check and adjust the result by hand ([build a trip](build-a-trip.md)) before sending trips

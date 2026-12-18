@@ -3,11 +3,14 @@ import {
   type CollectionTrip,
   type CreateCollectionTripPayload,
   type CurrentUser,
+  GeoPoint,
   InvalidState,
   IsoDate,
   type ListCollectionTripsPayload,
   NotFound,
   type PlanCollectionsPayload,
+  PrintedAddress,
+  type SaveTripPickupPayload,
   type SetCollectionStatusesPayload,
   type SetTripCollectionsPayload,
   TripCollection,
@@ -26,6 +29,7 @@ import { actorId } from "../shared/Actor.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
+import { arrange, readOrder, writeOrder } from "./tripOrder.ts";
 
 /**
  * Collection trips (docs/transport.md, "Collection trips"; OrderlineBOX PCKm031): trips of
@@ -35,6 +39,7 @@ import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 
 const TripRow = Schema.Struct({
   tripNo: Schema.Int,
+  kind: Schema.Literals(["delivery", "collection"]),
   tripDate: IsoDate,
   status: TripStatus,
   truckCode: Schema.String,
@@ -51,7 +56,11 @@ const TripRow = Schema.Struct({
 type TripRow = typeof TripRow.Type;
 const decodeTrips = Schema.decodeUnknownEffect(Schema.Array(TripRow));
 
-const CollectionRow = Schema.Struct({ ...TripCollection.fields, tripNo: Schema.Int });
+const CollectionRow = Schema.Struct({
+  ...TripCollection.fields,
+  tripNo: Schema.Int,
+  pickupId: Schema.NullOr(Schema.Int),
+});
 const decodeCollections = Schema.decodeUnknownEffect(Schema.Array(CollectionRow));
 
 const LineRow = Schema.Struct({
@@ -78,15 +87,30 @@ const decodeLineTrips = Schema.decodeUnknownEffect(Schema.Array(LineTripRow));
 type LockedLine = typeof LineRow.Type & { readonly trips: ReadonlyArray<LineTripRow> };
 
 const TRIP_SELECT = `
-  SELECT r.trip_no AS "tripNo", r.trip_date::text AS "tripDate", r.status,
+  SELECT r.trip_no AS "tripNo", r.kind, r.trip_date::text AS "tripDate", r.status,
          r.truck_code AS "truckCode", t.name AS "truckName", t.floor_spots AS "floorSpots",
          t.stack_high AS "stackHigh", r.driver_code AS "driverCode", dr.name AS "driverName",
          r.depart_at AS "departAt", r.notes,
          r.dispatched_at AS "dispatchedAt", r.done_at AS "doneAt"
   FROM trips r
   JOIN trucks t ON t.code = r.truck_code
-  LEFT JOIN drivers dr ON dr.code = r.driver_code
-  WHERE r.kind = 'collection'`;
+  LEFT JOIN drivers dr ON dr.code = r.driver_code`;
+
+/**
+ * Supplier `s`'s address `sa` as a `PrintedAddress`, else the supplier's own (`sa.id` null),
+ * with the supplier's name and phone where the address has none.
+ */
+const SUPPLIER_ADDRESS = `
+  CASE WHEN sa.id IS NULL
+       THEN json_build_object('name', s.name, 'lines', s.address_lines, 'city', s.city,
+                              'region', s.region, 'postcode', s.postcode,
+                              'country', s.country, 'phone', s.phone)
+       ELSE json_build_object('name', coalesce(nullif(sa.name, ''), s.name),
+                              'lines', sa.address_lines, 'city', sa.city,
+                              'region', sa.region, 'postcode', sa.postcode,
+                              'country', sa.country,
+                              'phone', coalesce(nullif(sa.phone, ''), s.phone))
+  END`;
 
 /** What is still to come on a PO line. */
 const OUTSTANDING = `(CASE WHEN l.status IN ('open', 'part_received')
@@ -103,18 +127,9 @@ const TRIP_QTY = `coalesce(tc.collected_qty, tc.quantity,
  * sheet area (board) or the item's blank area.
  */
 const COLLECTION_SELECT = `
-  SELECT tc.trip_no AS "tripNo", tc.seq, l.id AS "poLineId", l.po_no AS "poNo",
-         l.line_no AS "lineNo", po.supplier_code AS "supplierCode", s.name AS "supplierName",
-         CASE WHEN sa.id IS NULL
-              THEN json_build_object('name', s.name, 'lines', s.address_lines, 'city', s.city,
-                                     'region', s.region, 'postcode', s.postcode,
-                                     'country', s.country, 'phone', s.phone)
-              ELSE json_build_object('name', coalesce(nullif(sa.name, ''), s.name),
-                                     'lines', sa.address_lines, 'city', sa.city,
-                                     'region', sa.region, 'postcode', sa.postcode,
-                                     'country', sa.country,
-                                     'phone', coalesce(nullif(sa.phone, ''), s.phone))
-         END AS "collectFrom",
+  SELECT tc.trip_no AS "tripNo", tc.pickup_id AS "pickupId", tc.seq, l.id AS "poLineId",
+         l.po_no AS "poNo", l.line_no AS "lineNo", po.supplier_code AS "supplierCode",
+         s.name AS "supplierName", ${SUPPLIER_ADDRESS} AS "collectFrom",
          pt.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
          ${OUTSTANDING}::float8 AS "outstandingQty", l.received_qty::float8 AS "receivedQty",
          q.qty::float8 AS "tripQty", tc.quantity IS NOT NULL AS "tripQtySet",
@@ -161,7 +176,46 @@ const COLLECTION_SELECT = `
     HAVING count(*) > 0
   ) ptp ON true`;
 
-const buildTrip = (row: TripRow, collections: ReadonlyArray<TripCollection>): CollectionTrip => ({
+/**
+ * A collection stop on a delivery trip. An address not on the map has no location: the
+ * supplier's own would send the truck to the wrong place.
+ */
+const PickupRow = Schema.Struct({
+  pickupId: Schema.Int,
+  tripNo: Schema.Int,
+  seq: Schema.Int,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  supplierAddressId: Schema.NullOr(Schema.Int),
+  collectFrom: PrintedAddress,
+  location: Schema.NullOr(GeoPoint),
+  notes: Schema.String,
+});
+const decodePickups = Schema.decodeUnknownEffect(Schema.Array(PickupRow));
+
+const PICKUP_SELECT = `
+  SELECT p.id AS "pickupId", p.trip_no AS "tripNo", p.seq, p.supplier_code AS "supplierCode",
+         s.name AS "supplierName", p.supplier_address_id AS "supplierAddressId",
+         ${SUPPLIER_ADDRESS} AS "collectFrom",
+         CASE WHEN sa.id IS NOT NULL AND sa.latitude IS NOT NULL
+                THEN json_build_object('lat', sa.latitude::float8, 'lng', sa.longitude::float8)
+              WHEN sa.id IS NULL AND s.latitude IS NOT NULL
+                THEN json_build_object('lat', s.latitude::float8, 'lng', s.longitude::float8)
+         END AS location,
+         p.notes
+  FROM trip_pickups p
+  JOIN suppliers s ON s.code = p.supplier_code
+  LEFT JOIN supplier_addresses sa ON sa.id = p.supplier_address_id`;
+
+/** A collection stop with what it collects, in the trip's order (`seq`). */
+export type TripPickupRow = Omit<typeof PickupRow.Type, "tripNo"> & {
+  readonly collections: ReadonlyArray<TripCollection>;
+};
+
+const buildTrip = (
+  { kind: _kind, ...row }: TripRow,
+  collections: ReadonlyArray<TripCollection>,
+): CollectionTrip => ({
   ...row,
   collections,
   suppliers: new Set(collections.map((c) => c.supplierCode)).size,
@@ -211,6 +265,24 @@ export class CollectionTripService extends Context.Service<
       collected: boolean,
       quantity?: number,
     ) => Effect.Effect<CollectionTrip, NotFound, CurrentUser>;
+    /** The collection stops of delivery trips, by trip, in order. */
+    readonly pickupsOf: (
+      tripNos: ReadonlyArray<number>,
+    ) => Effect.Effect<ReadonlyMap<number, ReadonlyArray<TripPickupRow>>>;
+    /** Add or change a collection stop on a planned delivery trip. */
+    readonly savePickup: (
+      input: SaveTripPickupPayload,
+    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed>;
+    /** Take a collection stop off a planned delivery trip. */
+    readonly removePickup: (
+      tripNo: number,
+      pickupId: number,
+    ) => Effect.Effect<void, NotFound | InvalidState>;
+    /**
+     * The trip is back at the plant: what it was to collect and has not recorded is collected
+     * (as a collection trip's Done). Inside the caller's transaction.
+     */
+    readonly finishCollections: (tripNo: number, by: string) => Effect.Effect<void>;
   }
 >()("rl-one/transport/CollectionTripService") {
   static readonly layer = Layer.effect(
@@ -220,17 +292,20 @@ export class CollectionTripService extends Context.Service<
       const sequences = yield* Sequences;
       const setup = yield* TransportSetupRepo;
 
-      const tripRows = (where: Statement.Fragment, lock = false) =>
+      /** Collection trips only, unless `anyKind`: a delivery trip's collection stops too. */
+      const tripRows = (where: Statement.Fragment, lock = false, anyKind = false) =>
         sql`
-          ${sql.literal(TRIP_SELECT)} AND ${where}
+          ${sql.literal(TRIP_SELECT)}
+          WHERE ${anyKind ? sql`true` : sql`r.kind = 'collection'`} AND ${where}
           ORDER BY r.trip_date, r.depart_at NULLS FIRST, r.trip_no
           ${lock ? sql`FOR UPDATE OF r` : sql``}
         `.pipe(Effect.flatMap(decodeTrips), Effect.orDie);
 
       const tripsWhere = Effect.fn("CollectionTripService.trips")(function* (
         where: Statement.Fragment,
+        anyKind = false,
       ) {
-        const rows = yield* tripRows(where);
+        const rows = yield* tripRows(where, false, anyKind);
         if (rows.length === 0) return [];
         const collections = yield* sql`
           ${sql.literal(COLLECTION_SELECT)}
@@ -238,7 +313,7 @@ export class CollectionTripService extends Context.Service<
           ORDER BY tc.trip_no, tc.seq
         `.pipe(Effect.flatMap(decodeCollections), Effect.orDie);
         const byTrip = new Map<number, Array<TripCollection>>();
-        for (const { tripNo, ...c } of collections) {
+        for (const { tripNo, pickupId: _pickupId, ...c } of collections) {
           const list = byTrip.get(tripNo) ?? [];
           list.push(c);
           byTrip.set(tripNo, list);
@@ -246,15 +321,21 @@ export class CollectionTripService extends Context.Service<
         return rows.map((r) => buildTrip(r, byTrip.get(r.tripNo) ?? []));
       });
 
-      const get = Effect.fn("CollectionTripService.get")(function* (tripNo: number) {
-        const [trip] = yield* tripsWhere(sql`r.trip_no = ${tripNo}`);
+      const get = Effect.fn("CollectionTripService.get")(function* (
+        tripNo: number,
+        anyKind = false,
+      ) {
+        const [trip] = yield* tripsWhere(sql`r.trip_no = ${tripNo}`, anyKind);
         if (!trip)
           return yield* new NotFound({ entity: "Collection trip", key: tripLabel(tripNo) });
         return trip;
       });
 
-      const lockTrip = Effect.fn("CollectionTripService.lockTrip")(function* (tripNo: number) {
-        const [row] = yield* tripRows(sql`r.trip_no = ${tripNo}`, true);
+      const lockTrip = Effect.fn("CollectionTripService.lockTrip")(function* (
+        tripNo: number,
+        anyKind = false,
+      ) {
+        const [row] = yield* tripRows(sql`r.trip_no = ${tripNo}`, true, anyKind);
         if (!row) return yield* new NotFound({ entity: "Collection trip", key: tripLabel(tripNo) });
         return row;
       });
@@ -262,8 +343,9 @@ export class CollectionTripService extends Context.Service<
       const lockPlanned = Effect.fn("CollectionTripService.lockPlanned")(function* (
         tripNo: number,
         doing: string,
+        anyKind = false,
       ) {
-        const row = yield* lockTrip(tripNo);
+        const row = yield* lockTrip(tripNo, anyKind);
         if (row.status !== "planned")
           return yield* tripState(tripNo, `The trip has left: put it back to planned to ${doing}`);
         return row;
@@ -349,7 +431,22 @@ export class CollectionTripService extends Context.Service<
         return byId;
       });
 
-      /** Take lines off the planned trips (other than `tripNo`) that have not collected them. */
+      /** Collection stops `ids` left with nothing to collect go too. */
+      const dropEmptyPickups = (ids: ReadonlyArray<number | null>) => {
+        const stops = ids.filter((id): id is number => id !== null);
+        return stops.length === 0
+          ? Effect.void
+          : sql`
+              DELETE FROM trip_pickups p
+              WHERE p.id IN ${sql.in(stops)}
+                AND NOT EXISTS (SELECT 1 FROM trip_collections tc WHERE tc.pickup_id = p.id)
+            `.pipe(Effect.asVoid, Effect.orDie);
+      };
+
+      /**
+       * Take lines off the planned trips (other than `tripNo`) that have not collected them, and
+       * a collection stop that leaves empty.
+       */
       const offPlannedTrips = (ids: ReadonlyArray<number>, tripNo: number | null) =>
         ids.length === 0
           ? Effect.void
@@ -360,7 +457,13 @@ export class CollectionTripService extends Context.Service<
                 AND tc.collected_qty IS NULL
                 AND tc.purchase_order_line_id IN ${sql.in(ids)}
                 ${tripNo === null ? sql`` : sql`AND tc.trip_no <> ${tripNo}`}
-            `.pipe(Effect.asVoid, Effect.orDie);
+              RETURNING tc.pickup_id AS "pickupId"
+            `.pipe(
+              Effect.orDie,
+              Effect.flatMap((rows) =>
+                dropEmptyPickups(rows.map((r) => (r.pickupId == null ? null : Number(r.pickupId)))),
+              ),
+            );
 
       const touch = (tripNo: number) =>
         sql`UPDATE trips SET updated_at = now() WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
@@ -402,9 +505,14 @@ export class CollectionTripService extends Context.Service<
           return yield* new ValidationFailed({ message: `${unknown} is not a pallet type` });
       });
 
+      /**
+       * Replace the lines of collection trip `tripNo`, or of its collection stop `pickupId`.
+       * Inside the caller's transaction.
+       */
       const writeCollections = Effect.fn("CollectionTripService.writeCollections")(function* (
         tripNo: number,
         collections: SetTripCollectionsPayload["collections"],
+        pickupId: number | null = null,
       ) {
         const ids = collections.map((c) => c.poLineId);
         const twice = ids.find((id, i) => ids.indexOf(id) !== i);
@@ -412,9 +520,15 @@ export class CollectionTripService extends Context.Service<
           return yield* new ValidationFailed({ message: `PO line ${twice} is on the trip twice` });
         yield* checkPalletTypes(collections);
         const byId = yield* checkLines(tripNo, ids);
+        // A line on another stop of the trip moves here, which may leave that one empty.
+        const before = yield* sql<{ pickupId: number | null }>`
+          SELECT DISTINCT pickup_id AS "pickupId" FROM trip_collections
+          WHERE trip_no = ${tripNo} AND pickup_id IS NOT NULL
+        `.pipe(Effect.orDie);
         yield* sql`
           DELETE FROM trip_collections
           WHERE trip_no = ${tripNo}
+            ${pickupId === null ? sql`` : sql`AND pickup_id = ${pickupId}`}
             ${ids.length === 0 ? sql`` : sql`AND purchase_order_line_id NOT IN ${sql.in(ids)}`}
         `.pipe(Effect.orDie);
         yield* offPlannedTrips(ids, tripNo);
@@ -430,11 +544,12 @@ export class CollectionTripService extends Context.Service<
                 ? (here?.pallets ?? null)
                 : c.pallets;
           yield* sql`
-            INSERT INTO trip_collections (trip_no, purchase_order_line_id, seq, quantity, pallets)
-            VALUES (${tripNo}, ${c.poLineId}, ${++seq}, ${quantity}, ${pallets})
+            INSERT INTO trip_collections (trip_no, purchase_order_line_id, seq, quantity, pallets,
+                                          pickup_id)
+            VALUES (${tripNo}, ${c.poLineId}, ${++seq}, ${quantity}, ${pallets}, ${pickupId})
             ON CONFLICT (trip_no, purchase_order_line_id)
             DO UPDATE SET seq = EXCLUDED.seq, quantity = EXCLUDED.quantity,
-                          pallets = EXCLUDED.pallets
+                          pallets = EXCLUDED.pallets, pickup_id = EXCLUDED.pickup_id
           `.pipe(Effect.orDie);
           // Pallets set by hand without types (or cleared) drop the types they had.
           if (types !== undefined || c.pallets !== undefined)
@@ -449,6 +564,9 @@ export class CollectionTripService extends Context.Service<
               VALUES (${tripNo}, ${c.poLineId}, ${t.palletTypeCode}, ${t.pallets})
             `.pipe(Effect.orDie);
         }
+        yield* dropEmptyPickups(
+          before.map((r) => Number(r.pickupId)).filter((id) => id !== pickupId),
+        );
       });
 
       const list = Effect.fn("CollectionTripService.list")(function* (
@@ -593,16 +711,7 @@ export class CollectionTripService extends Context.Service<
               `.pipe(Effect.orDie);
               // Back at the plant: what it fetched is collected (OrderlineBOX's Collections
               // Made). Booking it in is goods-in on each PO, as before.
-              if (status === "done") {
-                yield* sql`
-                  UPDATE trip_collections tc
-                  SET collected_qty = ${sql.literal(TRIP_QTY)}
-                  FROM purchase_order_lines l
-                  WHERE l.id = tc.purchase_order_line_id AND tc.trip_no = ${tripNo}
-                    AND tc.collected_qty IS NULL
-                `.pipe(Effect.orDie);
-                yield* markCollected(tripNo, null, by);
-              }
+              if (status === "done") yield* finishCollections(tripNo, by);
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
@@ -646,7 +755,7 @@ export class CollectionTripService extends Context.Service<
                 return;
               }
               const tripNo = input.tripNo;
-              yield* lockPlanned(tripNo, "add to it");
+              const trip = yield* lockPlanned(tripNo, "add to it", true);
               const byId = yield* checkLines(tripNo, ids);
               const moving = ids.filter(
                 (id) => !byId.get(id)!.trips.some((t) => t.tripNo === tripNo),
@@ -658,11 +767,17 @@ export class CollectionTripService extends Context.Service<
                 WHERE trip_no = ${tripNo}
               `.pipe(Effect.orDie);
               let seq = last?.seq ?? 0;
-              for (const id of moving)
+              // On a delivery trip each line goes to the collection stop at its PO's supplier
+              // address, a new one after the last drop when the trip has none there.
+              const stopOf =
+                trip.kind === "delivery" ? pickupFinder(tripNo) : () => Effect.succeed(null);
+              for (const id of moving) {
+                const pickupId = yield* stopOf(id);
                 yield* sql`
-                  INSERT INTO trip_collections (trip_no, purchase_order_line_id, seq)
-                  VALUES (${tripNo}, ${id}, ${++seq})
+                  INSERT INTO trip_collections (trip_no, purchase_order_line_id, seq, pickup_id)
+                  VALUES (${tripNo}, ${id}, ${++seq}, ${pickupId})
                 `.pipe(Effect.orDie);
+              }
               yield* touch(tripNo);
             }),
           )
@@ -714,6 +829,229 @@ export class CollectionTripService extends Context.Service<
             AND ${sql.literal(toCollectSql(null))} <= 0
         `.pipe(Effect.orDie);
 
+      /**
+       * The collection stop of delivery trip `tripNo` a PO line goes to: the one at the
+       * supplier address its PO is collected from, made after the last stop when there is none.
+       */
+      const pickupFinder = (tripNo: number) => {
+        const made = new Map<string, number>();
+        return Effect.fn("CollectionTripService.pickupFor")(function* (poLineId: number) {
+          const [line] = yield* sql<{ supplierCode: string; addressId: number | null }>`
+            SELECT po.supplier_code AS "supplierCode", po.supplier_address_id AS "addressId"
+            FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
+            WHERE l.id = ${poLineId}
+          `.pipe(Effect.orDie);
+          const key = `${line!.supplierCode}|${line!.addressId ?? ""}`;
+          const known = made.get(key);
+          if (known !== undefined) return known;
+          const [found] = yield* sql<{ id: number }>`
+            SELECT id FROM trip_pickups
+            WHERE trip_no = ${tripNo} AND supplier_code = ${line!.supplierCode}
+              AND supplier_address_id IS NOT DISTINCT FROM ${line!.addressId}
+            ORDER BY seq LIMIT 1
+          `.pipe(Effect.orDie);
+          const id = found
+            ? Number(found.id)
+            : yield* insertPickup(tripNo, line!.supplierCode, line!.addressId, "", null);
+          made.set(key, id);
+          return id;
+        });
+      };
+
+      /**
+       * A new collection stop on `tripNo`, after `afterStops` delivery stops (null: after the
+       * last stop of either kind). Inside the caller's transaction.
+       */
+      const insertPickup = Effect.fn("CollectionTripService.insertPickup")(function* (
+        tripNo: number,
+        supplierCode: string,
+        supplierAddressId: number | null,
+        notes: string,
+        afterStops: number | null,
+      ) {
+        const order = yield* readOrder(sql, tripNo);
+        const [row] = yield* sql<{ id: number }>`
+          INSERT INTO trip_pickups (trip_no, seq, supplier_code, supplier_address_id, notes)
+          SELECT ${tripNo}, coalesce(max(seq), 0) + 1, ${supplierCode}, ${supplierAddressId},
+                 ${notes}
+          FROM (SELECT seq FROM trip_stops WHERE trip_no = ${tripNo}
+                UNION ALL SELECT seq FROM trip_pickups WHERE trip_no = ${tripNo}) o
+          RETURNING id
+        `.pipe(Effect.orDie);
+        const id = Number(row!.id);
+        if (afterStops !== null) {
+          const stops = order.flatMap((o) => (o.kind === "stop" ? [o.despatchNo] : []));
+          const placed: Array<{ pickupId: number; afterStops: number }> = [];
+          let after = 0;
+          for (const o of order) {
+            if (o.kind === "stop") after++;
+            else placed.push({ pickupId: o.pickupId, afterStops: after });
+          }
+          // After the stops already there, before the next drop.
+          const at = placed.findIndex((p) => p.afterStops > afterStops);
+          placed.splice(at < 0 ? placed.length : at, 0, { pickupId: id, afterStops });
+          yield* writeOrder(sql, tripNo, arrange(order, stops, placed));
+        }
+        return id;
+      });
+
+      const pickupsOf = Effect.fn("CollectionTripService.pickupsOf")(function* (
+        tripNos: ReadonlyArray<number>,
+      ) {
+        const byTrip = new Map<number, Array<TripPickupRow>>();
+        if (tripNos.length === 0) return byTrip;
+        const pickups = yield* sql`
+          ${sql.literal(PICKUP_SELECT)}
+          WHERE p.trip_no IN ${sql.in(tripNos)}
+          ORDER BY p.trip_no, p.seq, p.id
+        `.pipe(Effect.flatMap(decodePickups), Effect.orDie);
+        if (pickups.length === 0) return byTrip;
+        const lines = yield* sql`
+          ${sql.literal(COLLECTION_SELECT)}
+          WHERE tc.pickup_id IN ${sql.in(pickups.map((p) => p.pickupId))}
+          ORDER BY tc.seq, tc.purchase_order_line_id
+        `.pipe(Effect.flatMap(decodeCollections), Effect.orDie);
+        for (const { tripNo, ...p } of pickups) {
+          const list = byTrip.get(tripNo) ?? [];
+          list.push({
+            ...p,
+            collections: lines
+              .filter((l) => l.pickupId === p.pickupId)
+              .map(({ tripNo: _t, pickupId: _p, ...c }) => c),
+          });
+          byTrip.set(tripNo, list);
+        }
+        return byTrip;
+      });
+
+      const savePickup = Effect.fn("CollectionTripService.savePickup")(function* (
+        input: SaveTripPickupPayload,
+      ) {
+        const supplierCode = input.supplierCode;
+        const addressId = input.supplierAddressId ?? null;
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const trip = yield* lockPlanned(input.tripNo, "change its collection stops", true);
+              if (trip.kind !== "delivery")
+                return yield* tripState(
+                  input.tripNo,
+                  "A collection trip collects without stops: add the lines to it instead",
+                );
+              const [supplier] = yield* sql<{ code: string }>`
+                SELECT code FROM suppliers WHERE code = ${supplierCode}
+              `.pipe(Effect.orDie);
+              if (!supplier) return yield* new NotFound({ entity: "Supplier", key: supplierCode });
+              if (addressId !== null) {
+                const [address] = yield* sql<{ id: number }>`
+                  SELECT id FROM supplier_addresses
+                  WHERE id = ${addressId} AND supplier_code = ${supplierCode}
+                `.pipe(Effect.orDie);
+                if (!address)
+                  return yield* new NotFound({
+                    entity: "Supplier address",
+                    key: `${supplierCode} ${addressId}`,
+                  });
+              }
+              const ids = input.collections.map((c) => c.poLineId);
+              const owners = yield* sql<{
+                id: number;
+                poNo: number;
+                lineNo: number;
+                supplierCode: string;
+              }>`
+                SELECT l.id, l.po_no AS "poNo", l.line_no AS "lineNo",
+                       po.supplier_code AS "supplierCode"
+                FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
+                WHERE l.id IN ${sql.in(ids)}
+              `.pipe(Effect.orDie);
+              for (const id of ids) {
+                const owner = owners.find((o) => Number(o.id) === id);
+                if (!owner)
+                  return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
+                if (owner.supplierCode !== supplierCode)
+                  return yield* new ValidationFailed({
+                    message: `${lineName(owner)} is bought from ${owner.supplierCode}, not ${supplierCode}`,
+                  });
+              }
+              let pickupId: number;
+              if (input.pickupId === undefined) {
+                pickupId = yield* insertPickup(
+                  input.tripNo,
+                  supplierCode,
+                  addressId,
+                  input.notes?.trim() ?? "",
+                  input.afterStops ?? null,
+                );
+              } else {
+                pickupId = input.pickupId;
+                const updated = yield* sql`
+                  UPDATE trip_pickups
+                  SET supplier_code = ${supplierCode}, supplier_address_id = ${addressId}
+                      ${input.notes === undefined ? sql`` : sql`, notes = ${input.notes.trim()}`}
+                  WHERE id = ${pickupId} AND trip_no = ${input.tripNo}
+                  RETURNING id
+                `.pipe(Effect.orDie);
+                if (updated.length === 0)
+                  return yield* new NotFound({
+                    entity: "Collection stop",
+                    key: `${tripLabel(input.tripNo)} ${pickupId}`,
+                  });
+                const [collected] = yield* sql<{ n: number }>`
+                  SELECT count(*)::int AS n FROM trip_collections
+                  WHERE pickup_id = ${pickupId} AND collected_qty IS NOT NULL
+                    AND purchase_order_line_id NOT IN ${sql.in(ids)}
+                `.pipe(Effect.orDie);
+                if (Number(collected?.n ?? 0) > 0)
+                  return yield* tripState(
+                    input.tripNo,
+                    "A line collected at this stop can't come off it",
+                  );
+              }
+              yield* writeCollections(input.tripNo, input.collections, pickupId);
+              yield* touch(input.tripNo);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
+      const removePickup = Effect.fn("CollectionTripService.removePickup")(function* (
+        tripNo: number,
+        pickupId: number,
+      ) {
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* lockPlanned(tripNo, "change its collection stops", true);
+              const [pickup] = yield* sql<{ collected: number }>`
+                SELECT (SELECT count(*) FROM trip_collections tc
+                        WHERE tc.pickup_id = p.id AND tc.collected_qty IS NOT NULL)::int
+                         AS collected
+                FROM trip_pickups p WHERE p.id = ${pickupId} AND p.trip_no = ${tripNo}
+              `.pipe(Effect.orDie);
+              if (!pickup)
+                return yield* new NotFound({
+                  entity: "Collection stop",
+                  key: `${tripLabel(tripNo)} ${pickupId}`,
+                });
+              if (Number(pickup.collected) > 0)
+                return yield* tripState(tripNo, "Lines were collected at this stop, so it stays");
+              yield* sql`DELETE FROM trip_pickups WHERE id = ${pickupId}`.pipe(Effect.orDie);
+              yield* touch(tripNo);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
+      const finishCollections = (tripNo: number, by: string) =>
+        sql`
+          UPDATE trip_collections tc
+          SET collected_qty = ${sql.literal(TRIP_QTY)}
+          FROM purchase_order_lines l
+          WHERE l.id = tc.purchase_order_line_id AND tc.trip_no = ${tripNo}
+            AND tc.collected_qty IS NULL
+        `.pipe(Effect.orDie, Effect.andThen(markCollected(tripNo, null, by)));
+
       const confirm = Effect.fn("CollectionTripService.confirm")(function* (
         tripNo: number,
         poLineId: number,
@@ -724,7 +1062,7 @@ export class CollectionTripService extends Context.Service<
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
-              yield* lockTrip(tripNo);
+              yield* lockTrip(tripNo, true);
               yield* lockLines(tripNo, [poLineId]);
               const rows = collected
                 ? yield* sql`
@@ -754,9 +1092,13 @@ export class CollectionTripService extends Context.Service<
                       collection_status_by = ${by}
                   WHERE id = ${poLineId} AND collection_status = 'collected'
                 `.pipe(Effect.orDie);
+              // On a delivery trip its drops must be delivered too.
               const [left] = yield* sql<{ n: number }>`
-                SELECT count(*)::int AS n FROM trip_collections
-                WHERE trip_no = ${tripNo} AND collected_qty IS NULL
+                SELECT ((SELECT count(*) FROM trip_collections
+                         WHERE trip_no = ${tripNo} AND collected_qty IS NULL)
+                        + (SELECT count(*) FROM trip_stops ts
+                           LEFT JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
+                           WHERE ts.trip_no = ${tripNo} AND sd.despatch_no IS NULL))::int AS n
               `.pipe(Effect.orDie);
               const allCollected = Number(left?.n ?? 0) === 0;
               yield* sql`
@@ -770,10 +1112,14 @@ export class CollectionTripService extends Context.Service<
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
-        return yield* get(tripNo).pipe(Effect.orDie);
+        return yield* get(tripNo, true).pipe(Effect.orDie);
       });
 
       return CollectionTripService.of({
+        pickupsOf,
+        savePickup,
+        removePickup,
+        finishCollections,
         confirm,
         list,
         get,

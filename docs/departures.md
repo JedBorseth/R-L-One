@@ -2530,7 +2530,8 @@ goods are received on goods-in as before, and the trip's page links to Receive b
 for each of its suppliers. A PO line is on at most one trip that has yet to collect it; the
 rest of a line collected in part goes on another trip, and each done trip keeps what it
 collected. A collection trip has no estimated times
-or Google Maps route: suppliers are not on the map. The collection statuses are the old system's
+or Google Maps route; a supplier's map position is used only by a collection stop on a
+delivery trip. The collection statuses are the old system's
 four, set by staff; Late is not worked out from the due date.
 
 Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
@@ -3066,6 +3067,19 @@ have taken effect since the last price they were given. The quote-letter importe
 table; there is no screen or RPC to edit it. Migration
 `20270109100000_spec_price_history.sql`; `apps/server/src/specs/priceHistory.ts`.
 
+## Delivery trips call at suppliers
+
+**The old system** keeps collections and deliveries apart: Collection Trips (`PCKm031`) are runs of
+their own, and a delivery trip only drops goods.
+
+**RL One** lets a delivery trip stop at a supplier on the way and bring PO lines back: a collection
+stop, placed among the drops, on the printouts and in driver mode, using the same collection
+records as a collection trip ([transport.md](transport.md#collection-stops)). Collection trips work
+as before.
+
+Why: despatch asked for it ("Can we add a collection stop to a delivery route"). A truck passing a supplier on a delivery run made a second trip, or
+the collection was arranged outside the system.
+
 ## Supplier on-time is a dashboard panel
 
 **The old system** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and
@@ -3088,6 +3102,46 @@ Why: office feedback. Staff want to see who has been late lately without asking 
 the report itself was not used (go-live questionnaire R1). On-time shipping, our own figure,
 counts deliveries the same way (latest despatch, no tolerance). `supplierOnTime`,
 `SupplierOnTimeRepo`, `components/dashboard/supplier-on-time.tsx`.
+
+## Close-out checks
+
+**The old system** books a finished job's stock as it is counted, and a job is closed by marking
+it complete. Nothing compares what went to stock with the board issued, the order or the item's
+packing, so a miscount shows up later as wrong stock, a short shipment or a wrong invoice; paper
+bookings and a board switched at the machine were put right by hand, move by move.
+
+**RL One** checks the booking to stock that finishes a job, and gives the office one screen to
+reconcile it (the user guide's `production/book-to-stock.md` and `production/reconcile-job.md`):
+
+- **Soft checks, on the floor tablet and in the office alike** (`stockBookingWarnings`). The
+  booking says whether it is the last of the job (ticked when it takes all that was made and the
+  run is over). Only the last one is checked against what the board issued should give (sheets ×
+  number up, within the tolerance in Setup › Company, 5% unless changed), the order's
+  under-allowance, the pallet count the item's packing makes, and the last-off check
+  (initials; a photo for a sample or a new item). Every booking is checked against the order's
+  over-allowance and pallets fuller than the item's. Each check only warns: a reason lets the
+  booking through, and the reason and the warnings stay with the receipt and on the job's History.
+- **The shop floor may add a photo to a job** (`production.book`), but not rename or delete one
+  ([attachments.md](attachments.md)).
+- **Reconcile job is the office's** (`production.edit`), the last step before Complete job.
+  Planned against actual (board, number up, sheets, good, scrap, pallets), and saving makes the
+  moves in one transaction: board issued or returned, a board switch returned and issued as a
+  substitute (yield then uses its number up), scrap booked, the finished goods' count corrected
+  on the job's receipts. A variance over the tolerance, a board switch or any other warning
+  needs a reason. Each reconciliation is kept (`job_close_outs`) and shown on the job's History.
+- **Good on the last step is only raised to match the count**, never lowered: what the machine
+  was booked with stays as it was booked. Stock booked beyond it (as when the floor booked on
+  paper) is booked on the last step, and names who ran it when nothing was booked there.
+- **Stock already shipped is not taken back.** The count can come down only by what is still in
+  stock from the job; beyond that the reconciliation is refused and nothing changes. Goods that
+  have left come back through a customer return, which keeps the despatch and invoice right.
+- **Not done: saving the actual figures to the item.** Raising a new item version needs the
+  number out across and along the new sheet, not only a total up, and a new version goes back
+  through approval; the item's production sheet is edited in Edit item.
+
+Why: a Trello card from the office asked for a final check before booking to stock, and for
+planned against actual with paper bookings and board switches put right in one step.
+`CloseOut.ts`, `JobCloseOutService`, `components/production/reconcile-job.tsx`.
 
 ## Samples are made on a job of their own
 

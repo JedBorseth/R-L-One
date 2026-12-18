@@ -19,6 +19,7 @@ import {
   ClipboardListIcon,
   ListOrderedIcon,
   MapIcon,
+  PackagePlusIcon,
   PencilIcon,
   PhoneIcon,
   SmartphoneIcon,
@@ -26,12 +27,20 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
+import {
+  mapPickup,
+  PickupDialog,
+  PickupRow,
+  type PickupTarget,
+  pickupPlaces,
+  tripRows,
+} from "@/components/trips/collection-stop";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -185,17 +194,31 @@ export function TripCard({
     );
 
   const keep = (s: TripStop) => ({ despatchNo: s.despatchNo });
-  const move = (from: number, to: number) => {
-    const next = trip.stops.slice();
+  // Delivery and collection stops move among each other (docs/transport.md, "Collection stops").
+  const rows = tripRows(trip);
+  const [pickupTarget, setPickupTarget] = useState<PickupTarget | null>(null);
+  const move = async (from: number, to: number) => {
+    const next = rows.slice();
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved!);
-    void saveStops(next.map(keep));
+    report(
+      await setStops({
+        payload: {
+          tripNo: trip.tripNo,
+          stops: next.flatMap((r) => (r.kind === "stop" ? [keep(r.stop)] : [])),
+          pickups: pickupPlaces(next),
+        },
+        reactivityKeys: [tripsKey],
+      }),
+    );
   };
 
   const route = plant
     ? mapsRouteUrls([
         plant,
-        ...trip.stops.map(mapStop).filter((s): s is MapStop => s !== null),
+        ...rows
+          .map((r) => (r.kind === "stop" ? mapStop(r.stop) : mapPickup(r.pickup)))
+          .filter((s): s is MapStop => s !== null),
         plant,
       ])
     : [];
@@ -287,116 +310,148 @@ export function TripCard({
         </p>
       )}
 
-      {trip.stops.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">No stops yet.</p>
       ) : (
         <ol className="divide-y">
-          {trip.stops.map((stop, i) => (
-            <li key={stop.despatchNo} className="flex flex-wrap items-start gap-3 py-2">
-              <span className="bg-muted flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium">
-                {stop.seq}
-              </span>
-              <StopSummary
-                stop={stop}
-                extra={
-                  <>
-                    {stop.arriveAt && <span className="tabular">ETA {stop.arriveAt}</span>}
-                    {stop.lateMinutes > 0 && (
-                      <Badge variant="destructive">{stop.lateMinutes} min late</Badge>
-                    )}
-                  </>
-                }
-              />
-              <div className="flex flex-wrap items-center gap-1">
-                {stop.callAhead && (
-                  // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside
-                  <label
-                    className="flex items-center gap-1.5 text-xs"
-                    title={stop.callAheadNote || "Phone before arriving"}
-                  >
-                    <Checkbox
-                      checked={stop.calledAt !== null}
-                      disabled={!canEdit}
-                      aria-label={`Called ahead for BOL ${stop.despatchNo}`}
-                      onCheckedChange={async (checked) =>
-                        report(
-                          await setCalled({
-                            payload: {
-                              tripNo: trip.tripNo,
-                              despatchNo: stop.despatchNo,
-                              called: checked === true,
-                            },
-                            reactivityKeys: [tripsKey],
-                          }),
-                        )
-                      }
-                    />
-                    <PhoneIcon className="size-3" />
-                    Call ahead
-                  </label>
-                )}
-                {editable && (
-                  <>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={60}
-                      className="h-8 w-16"
-                      aria-label={`Spots for BOL ${stop.despatchNo}`}
-                      defaultValue={stop.spots}
-                      key={`${stop.despatchNo}-${stop.spots}`}
-                      onBlur={(e) => {
-                        const spots = Number(e.currentTarget.value);
-                        if (!Number.isInteger(spots) || spots < 1 || spots > 60) return;
-                        if (spots === stop.spots) return;
-                        void saveStops(
-                          trip.stops.map((s) =>
-                            s.despatchNo === stop.despatchNo
-                              ? {
-                                  despatchNo: s.despatchNo,
-                                  spots: spots === stop.pallets ? null : spots,
-                                }
-                              : keep(s),
-                          ),
-                        );
-                      }}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      aria-label={`Move BOL ${stop.despatchNo} up`}
-                      disabled={i === 0}
-                      onClick={() => move(i, i - 1)}
+          {rows.map((row, i) => {
+            if (row.kind === "pickup")
+              return (
+                <PickupRow
+                  key={`pickup-${row.pickup.pickupId}`}
+                  trip={trip}
+                  pickup={row.pickup}
+                  editable={editable}
+                  first={i === 0}
+                  last={i === rows.length - 1}
+                  onMove={(by) => void move(i, i + by)}
+                  onEdit={() => setPickupTarget({ trip, pickup: row.pickup })}
+                />
+              );
+            const stop = row.stop;
+            return (
+              <li key={stop.despatchNo} className="flex flex-wrap items-start gap-3 py-2">
+                <span className="bg-muted flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium">
+                  {stop.seq}
+                </span>
+                <StopSummary
+                  stop={stop}
+                  extra={
+                    <>
+                      {stop.arriveAt && <span className="tabular">ETA {stop.arriveAt}</span>}
+                      {stop.lateMinutes > 0 && (
+                        <Badge variant="destructive">{stop.lateMinutes} min late</Badge>
+                      )}
+                    </>
+                  }
+                />
+                <div className="flex flex-wrap items-center gap-1">
+                  {stop.callAhead && (
+                    // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside
+                    <label
+                      className="flex items-center gap-1.5 text-xs"
+                      title={stop.callAheadNote || "Phone before arriving"}
                     >
-                      <ArrowUpIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      aria-label={`Move BOL ${stop.despatchNo} down`}
-                      disabled={i === trip.stops.length - 1}
-                      onClick={() => move(i, i + 1)}
-                    >
-                      <ArrowDownIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      aria-label={`Take BOL ${stop.despatchNo} off ${label}`}
-                      onClick={() => void saveStops(trip.stops.filter((_, j) => j !== i).map(keep))}
-                    >
-                      <XIcon />
-                    </Button>
-                  </>
-                )}
-              </div>
-            </li>
-          ))}
+                      <Checkbox
+                        checked={stop.calledAt !== null}
+                        disabled={!canEdit}
+                        aria-label={`Called ahead for BOL ${stop.despatchNo}`}
+                        onCheckedChange={async (checked) =>
+                          report(
+                            await setCalled({
+                              payload: {
+                                tripNo: trip.tripNo,
+                                despatchNo: stop.despatchNo,
+                                called: checked === true,
+                              },
+                              reactivityKeys: [tripsKey],
+                            }),
+                          )
+                        }
+                      />
+                      <PhoneIcon className="size-3" />
+                      Call ahead
+                    </label>
+                  )}
+                  {editable && (
+                    <>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={60}
+                        className="h-8 w-16"
+                        aria-label={`Spots for BOL ${stop.despatchNo}`}
+                        defaultValue={stop.spots}
+                        key={`${stop.despatchNo}-${stop.spots}`}
+                        onBlur={(e) => {
+                          const spots = Number(e.currentTarget.value);
+                          if (!Number.isInteger(spots) || spots < 1 || spots > 60) return;
+                          if (spots === stop.spots) return;
+                          void saveStops(
+                            trip.stops.map((s) =>
+                              s.despatchNo === stop.despatchNo
+                                ? {
+                                    despatchNo: s.despatchNo,
+                                    spots: spots === stop.pallets ? null : spots,
+                                  }
+                                : keep(s),
+                            ),
+                          );
+                        }}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        aria-label={`Move BOL ${stop.despatchNo} up`}
+                        disabled={i === 0}
+                        onClick={() => void move(i, i - 1)}
+                      >
+                        <ArrowUpIcon />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        aria-label={`Move BOL ${stop.despatchNo} down`}
+                        disabled={i === rows.length - 1}
+                        onClick={() => void move(i, i + 1)}
+                      >
+                        <ArrowDownIcon />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        aria-label={`Take BOL ${stop.despatchNo} off ${label}`}
+                        onClick={() =>
+                          void saveStops(
+                            trip.stops.filter((s) => s.despatchNo !== stop.despatchNo).map(keep),
+                          )
+                        }
+                      >
+                        <XIcon />
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ol>
       )}
+      {editable && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={() => setPickupTarget({ trip, pickup: null })}
+        >
+          <PackagePlusIcon />
+          Add collection stop
+        </Button>
+      )}
+      <PickupDialog target={pickupTarget} onOpenChange={(open) => !open && setPickupTarget(null)} />
 
       {trip.lines.length > 0 && (
         <section aria-label={`Order lines planned on ${label}`} className="grid gap-1">

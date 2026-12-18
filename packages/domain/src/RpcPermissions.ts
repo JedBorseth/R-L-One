@@ -359,6 +359,11 @@ export const RPC_PERMISSIONS = {
   completeWorksOrder: "production.edit",
   reopenWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
+  // Close-out checks: what booking to stock is checked against, and reconciling a job in the
+  // office (it issues, returns and books, so it is office production work).
+  jobCheckFacts: "production.view",
+  listJobCloseOuts: "production.view",
+  closeOutJob: "production.edit",
   // Shop-floor timers: a stopped timer is a booking. Putting one right is the office's.
   floorOperator: "production.view",
   linkMyOperator: "production.book",
@@ -566,6 +571,8 @@ export const RPC_PERMISSIONS = {
   planTrips: "despatch.edit",
   listTrips: "despatch.view",
   planOrderLines: "despatch.edit",
+  saveTripPickup: "despatch.edit",
+  removeTripPickup: "despatch.edit",
   getTripSheet: "despatch.view",
   // Collection trips share the trip engine: the same staff plan them. The collection status
   // of a PO line is purchasing's (the collection schedule's UpdateStatus).

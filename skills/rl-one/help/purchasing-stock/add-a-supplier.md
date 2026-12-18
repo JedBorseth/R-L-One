@@ -35,6 +35,8 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
      flags. A sheet size can have its own.
 6. **Address** (one line per row, up to 6), **City**, **Province** (two letters, like ON),
    **Postal code**.
+   Optional: **Location on the map (for collection stops)**: paste a Google Maps link or
+   "lat, lng", so a delivery trip that collects here can estimate its times.
 7. Click **Create supplier**. Its page opens.
 
 When editing you also get **Purchase tax code**, **Status** (Active / Inactive), **Buyer**
