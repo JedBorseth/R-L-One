@@ -3,6 +3,7 @@ import {
   type BoxesInputs,
   boxTypeOf as boxType,
   inchesText,
+  type QuotingContext,
 } from "@rl-one/domain/quoting";
 import {
   CheckChip,
@@ -28,6 +29,8 @@ import {
   BoxPricing,
   BoxShipping,
   BoxStockSheets,
+  ConvertedSize,
+  convertedSizes,
   IdOdSelect,
   LiveLine,
   MachinesSection,
@@ -37,7 +40,7 @@ import {
   SCORES_HELP,
   ScoreNote,
   type SetInputs,
-  SizesHint,
+  SheetAndScores,
   summary,
   useSet,
 } from "./boxes/shared.tsx";
@@ -45,28 +48,69 @@ import {
 /**
  * Input forms for the box quote types (engine: @rl-one/domain quoting/types/boxes.ts, a port
  * of rl-erp's boxpad.js). The editor draws the quantities and prices; these draw everything
- * else, with live hints (inside and outside sizes, number up, trim) from `result`. Freight and
+ * else, with live hints (the sizes the other way round, the sheet and its mill scores, number up,
+ * trim) from the inputs and `result`. Freight and
  * pallets (`BoxShipping`), the margin (`BoxPricing`) and the stock sheets (`BoxStockSheets`)
  * are separate pieces the editor places.
  */
 
 export { BoxesRates, BoxPricing, BoxShipping, BoxStockSheets };
 
-function SizeFields({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
+/** Length, width and depth, each with its size the other way round (ID or OD) under it. */
+function SizeFields({
+  inputs,
+  set,
+  ctx,
+}: {
+  readonly inputs: BoxesInputs;
+  readonly set: SetInputs;
+  readonly ctx: QuotingContext;
+}) {
+  const other = convertedSizes(inputs, ctx);
+  const under = (dimension: "length" | "width" | "depth", inches: number | undefined) =>
+    other && inches !== undefined ? (
+      <ConvertedSize word={other.word} dimension={dimension} inches={inches} />
+    ) : undefined;
   return (
     <>
-      <InchInput label="Length" className={span(2)} value={inputs.L} onChange={(L) => set({ L })} />
-      <InchInput label="Width" className={span(2)} value={inputs.W} onChange={(W) => set({ W })} />
-      <InchInput label="Depth" className={span(2)} value={inputs.D} onChange={(D) => set({ D })} />
+      <InchInput
+        label="Length"
+        className={span(2)}
+        value={inputs.L}
+        onChange={(L) => set({ L })}
+        hint={under("length", other?.L)}
+      />
+      <InchInput
+        label="Width"
+        className={span(2)}
+        value={inputs.W}
+        onChange={(W) => set({ W })}
+        hint={under("width", other?.W)}
+      />
+      <InchInput
+        label="Depth"
+        className={span(2)}
+        value={inputs.D}
+        onChange={(D) => set({ D })}
+        hint={under("depth", other?.D)}
+      />
     </>
   );
 }
 
-function GlueTab({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
+function GlueTab({
+  inputs,
+  set,
+  className = span(2),
+}: {
+  readonly inputs: BoxesInputs;
+  readonly set: SetInputs;
+  readonly className?: string | undefined;
+}) {
   return (
     <InchInput
       label="Glue tab"
-      className={span(2)}
+      className={className}
       value={inputs.glueTab}
       onChange={(v) => set({ glueTab: v })}
     />
@@ -75,7 +119,7 @@ function GlueTab({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: 
 
 /** Slotted boxes: RSC, HSC, FOL and sleeves. */
 export function SlottedForm(props: BoxFormProps) {
-  const { inputs, onChange, ctx, result, readOnly } = props;
+  const { inputs, onChange, ctx, readOnly } = props;
   const set = useSet(inputs, onChange);
   return (
     <QuoteForm readOnly={readOnly}>
@@ -101,9 +145,9 @@ export function SlottedForm(props: BoxFormProps) {
             ]}
             onChange={(flaps) => set({ flaps })}
           />
-          <SizeFields inputs={inputs} set={set} />
+          <SizeFields inputs={inputs} set={set} ctx={ctx} />
+          <GlueTab inputs={inputs} set={set} className={span(3)} />
           <IdOdSelect inputs={inputs} set={set} ctx={ctx} className={span(3)} />
-          <GlueTab inputs={inputs} set={set} />
           <ScoreNote
             inputs={inputs}
             set={set}
@@ -111,7 +155,7 @@ export function SlottedForm(props: BoxFormProps) {
             placeholder="e.g. depth scores at 10 and 12"
             className={span(4)}
           />
-          <SizesHint result={result} className={span(6)} />
+          <SheetAndScores inputs={inputs} ctx={ctx} className={span(5)} />
         </FieldRow>
       </QuoteSection>
       <BoardSection {...props} set={set} />
@@ -133,7 +177,7 @@ export function WrapForm(props: BoxFormProps) {
 }
 
 function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }) {
-  const { inputs, onChange, ctx, result, readOnly } = props;
+  const { inputs, onChange, ctx, readOnly } = props;
   const set = useSet(inputs, onChange);
   return (
     <QuoteForm readOnly={readOnly}>
@@ -147,9 +191,8 @@ function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }
         }
       >
         <FieldRow>
-          <SizeFields inputs={inputs} set={set} />
+          <SizeFields inputs={inputs} set={set} ctx={ctx} />
           <IdOdSelect inputs={inputs} set={set} ctx={ctx} className={span(3)} />
-          <SizesHint result={result} className={span(6)} />
           <ScoreNote
             inputs={inputs}
             set={set}
@@ -157,6 +200,7 @@ function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }
             placeholder="e.g. score at 5.5 in"
             className={span(6)}
           />
+          <SheetAndScores inputs={inputs} ctx={ctx} className={span(6)} />
         </FieldRow>
       </QuoteSection>
       <BoardSection {...props} set={set} />
@@ -207,7 +251,7 @@ export function SpecialtyForm(props: BoxFormProps) {
             </>
           ) : (
             <>
-              <SizeFields inputs={inputs} set={set} />
+              <SizeFields inputs={inputs} set={set} ctx={ctx} />
               {bt.uses === "LWDT" && <GlueTab inputs={inputs} set={set} />}
             </>
           )}
@@ -432,9 +476,8 @@ export function DiecutForm(props: BoxFormProps) {
           />
           {shaped ? (
             <>
-              <SizeFields inputs={inputs} set={set} />
+              <SizeFields inputs={inputs} set={set} ctx={ctx} />
               <IdOdSelect inputs={inputs} set={set} ctx={ctx} className={span(3)} />
-              <SizesHint result={result} className={span(6)} />
             </>
           ) : (
             <>

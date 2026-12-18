@@ -2352,7 +2352,8 @@
         "apps/e2e/tests/ai-conversions.spec.ts",
         "apps/e2e/tests/quote-print-together.spec.ts",
         "apps/e2e/tests/quote-ink-colours.spec.ts",
-        "apps/e2e/tests/quote-exchange-rates.spec.ts"
+        "apps/e2e/tests/quote-exchange-rates.spec.ts",
+        "apps/e2e/tests/quote-box-sizes.spec.ts"
       ],
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002)."

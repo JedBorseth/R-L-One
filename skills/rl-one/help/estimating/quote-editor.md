@@ -60,8 +60,10 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   customer calls the item, their part number or name (BOX32). It prints as "Your ref" on their
   copy, shows as "Customer ref" in the quotes list, finds the quote in search, and becomes the
   item's customer ref when the quote is converted.
-- **The quote type's rows**: for a slotted box, **Box** (Style, inside Length, Width and Depth in
-  inches, typed `12.375` or `12 3/8`; Glue tab; Extra scores), **Board**, **Printing**, **Making
+- **The quote type's rows**: for a slotted box, **Box** (Style, Length, Width and Depth in
+  inches, typed `12.375` or `12 3/8`, with each size the other way round in light italic under
+  it; Glue tab; **Sizes are** Inside (ID) or Outside (OD); Extra scores; and the sheet to order
+  with its mill scores), **Board**, **Printing**, **Making
   it** (machines, extras, gluing difficulty; point at one to see its cost) and **Sheets** (what is
   ordered, Overs, and the stock sheet small runs are cut from). Other types have their own. See
   [Box sizes, blanks and scores](box-geometry.md).
