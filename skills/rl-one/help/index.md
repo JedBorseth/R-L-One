@@ -69,6 +69,7 @@ README: what the area is for, its screens and its words.
 - [Amend an order line](sales/amend-an-order-line.md): Change an open line's quantity, due date or price, and choose whether its job and price follow.
 - [Cancel an order line](sales/cancel-an-order-line.md): Stop making and shipping one line of an order, with its job, and decide what happens to board or a PO bought for it.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
+- [Change an order line's item or version](sales/change-a-line-item.md): Put an order line, and its job, on the corrected version of the item or on another of the customer's items, so the job sheet prints the right size and drawing.
 - [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
 - [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every shipment, and see what its pallets will cost.
 - [Convert a prospect to a customer](sales/convert-a-prospect.md): Record the new customer form and credit application, then turn a prospect into a trading customer when its first purchase order arrives.

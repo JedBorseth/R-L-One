@@ -133,6 +133,19 @@ change it, raise a new version (`raiseSpecVersion`).
 Why: a version is what the customer signed off and what the factory made; editing it rewrites
 history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
 
+An open order stays on the version it was ordered on, and so do its job and job sheet. In the
+old system a save over that version changed the open job's sheet without anyone choosing it;
+in RL One staff move the line to the corrected version, or to another of the customer's approved
+items, with **Change item or version** (`changeOrderLineItem`). The line keeps its quantity,
+price and dates. Its job moves with it only while nothing has been booked, issued or received on
+it: its sheet then prints the new design and is marked unprinted, its steps stay as planned when
+the new route has the same machines (otherwise they are replaced and planned again), and board
+on order for a different sheet is pointed out. A started or complete job, a part-shipped,
+bought-in or kit line is refused with what to do instead: cancel the line and add the new item.
+Cancelling a line whose job has started completes the job as it stands rather than refusing, and
+staff say whether the stock it made goes to waste or to stock (`cancelOrderLine`'s `madeStock`).
+`SalesOrderRepo.changeItem`, `JobFactory.moveToPart`, `settleMadeStock`.
+
 Two exceptions, both commercial terms rather than design: a customer price increase (below)
 changes the quantity-break prices of approved and live versions in place, as the old system's
 Selling Prices - Global Change does when "Raise Spec Version" is off; and a break's minimum

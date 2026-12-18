@@ -150,6 +150,14 @@ export const CancelLineBoughtInPo = Schema.Literal("cancel");
 export type CancelLineBoughtInPo = typeof CancelLineBoughtInPo.Type;
 
 /**
+ * Cancelling an order line whose job has already put finished stock on pallets
+ * (`OrderLineAmendmentPreview.jobMadeQty`): `waste` writes it off, `stock` keeps it as free
+ * stock of the item. Asked for whenever there is any; the job is completed with the line.
+ */
+export const CancelLineMadeStock = Schema.Literals(["waste", "stock"]);
+export type CancelLineMadeStock = typeof CancelLineMadeStock.Type;
+
+/**
  * A PO line bought for an order line: its item bought in whole (`bought_in`, a back-to-back
  * PO), or its job's board (`board`, a board PO raised for the job). Amending the order line can
  * change it, and cancelling the line can cancel it, in the same action
@@ -420,10 +428,31 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   jobDueCanFollow: Schema.Boolean,
   /** Why the job cannot follow, or what to check if it does (a board PO raised for it). */
   jobNotes: Schema.Array(Schema.String),
+  /**
+   * Something has been booked, issued or received on the job: cancelling the line completes
+   * it as it stands rather than cancelling it.
+   */
+  jobStarted: Schema.Boolean,
+  /**
+   * Finished stock the job has made that is still on its pallets: cancelling the line asks
+   * whether it goes to waste or to stock (`CancelLineMadeStock`).
+   */
+  jobMadeQty: Schema.Number,
   /** A kit line: what its components would do if the job's quantity and due date followed. */
   kitChanges: Schema.Array(KitComponentChange),
   /** PO lines bought for the line or its job's board, still to come. */
   purchaseLines: Schema.Array(LinkedPurchaseLine),
+}) {}
+
+/** An order line put on another item (`changeOrderLineItem`), and what staff should check. */
+export class OrderLineItemChanged extends Schema.Class<OrderLineItemChanged>(
+  "OrderLineItemChanged",
+)({
+  line: SalesOrderLine,
+  /** The job moved with the line (false when the line has no job). */
+  jobFollowed: Schema.Boolean,
+  /** What to check: a job sheet to reprint, steps replaced, board chosen for the old item. */
+  notes: Schema.Array(Schema.String),
 }) {}
 
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
@@ -725,6 +754,19 @@ export const UpdateOrderLineInput = Schema.Struct({
 export type UpdateOrderLineInput = typeof UpdateOrderLineInput.Type;
 
 /**
+ * Put an open order line on another item: a newer version of its item (an ordered version is
+ * frozen, so a correction is a new version) or another item of the order's customer. Without
+ * `versionNo`, the item's latest version. The item must be approved or live. The line keeps
+ * its quantity, price and dates. Its job moves with it while nothing has been done on it.
+ */
+export const ChangeOrderLineItemInput = Schema.Struct({
+  lineId: RowId,
+  specNo: ItemNo,
+  versionNo: Schema.optionalKey(PositiveInt),
+});
+export type ChangeOrderLineItemInput = typeof ChangeOrderLineItemInput.Type;
+
+/**
  * Put open lines (of one order or several) back to their price before the customer price
  * increase they carry, as an exception after the increase took effect. The reason, who and
  * when are kept on each line.
@@ -902,19 +944,35 @@ export class SalesOrderRpcs extends RpcGroup.make(
     ]),
   }),
   /**
-   * Cancels an open line and its unstarted job. Board still to come for the job is refused
-   * with `BoardOnOrder` unless `boardPo` says what to do with it; an item bought in on a
-   * back-to-back PO is refused (`InvalidState`) unless `boughtInPo` cancels its PO lines too.
-   * Either `cancel` needs `purchasing.edit` (`Forbidden`).
+   * Cancels an open line that has shipped nothing. An unstarted job is cancelled with it; a job
+   * something was booked, issued or received on is completed as it stands, and finished stock it
+   * made is written off or kept as free stock as `madeStock` says (`ValidationFailed` without
+   * it). Board still to come for the job is refused with `BoardOnOrder` unless `boardPo` says
+   * what to do with it; an item bought in on a back-to-back PO is refused (`InvalidState`)
+   * unless `boughtInPo` cancels its PO lines too. Either `cancel` needs `purchasing.edit`
+   * (`Forbidden`). A running timer or outside work on the job is refused (`InvalidState`).
    */
   Rpc.make("cancelOrderLine", {
     payload: {
       lineId: RowId,
       boardPo: Schema.optionalKey(CancelLineBoardPo),
       boughtInPo: Schema.optionalKey(CancelLineBoughtInPo),
+      madeStock: Schema.optionalKey(CancelLineMadeStock),
     },
     success: SalesOrderLine,
-    error: Schema.Union([Forbidden, NotFound, InvalidState, BoardOnOrder]),
+    error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed, BoardOnOrder]),
+  }),
+  /**
+   * Puts an open line that has shipped nothing on another item (`ChangeOrderLineItemInput`).
+   * Its job follows when nothing has been booked, issued or received on it: the job sheet then
+   * prints the new item, and the job's steps are replaced when the new item's route differs.
+   * A started or complete job, a bought-in or kit line, or outside work on the job is refused
+   * (`InvalidState`) with what to do instead. `notes` says what to check after.
+   */
+  Rpc.make("changeOrderLineItem", {
+    payload: ChangeOrderLineItemInput,
+    success: OrderLineItemChanged,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("rollBackOrderLinePrices", {
     payload: RollBackOrderLinePricesInput,

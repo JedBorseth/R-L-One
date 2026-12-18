@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
 import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
+import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
@@ -250,6 +251,18 @@ export class OrderLineAmendments extends Context.Service<
           woNo: job?.woNo ?? null,
           lock: false,
         });
+        const made =
+          job === undefined || job.status === "cancelled"
+            ? 0
+            : Option.getOrElse(
+                firstValue(
+                  yield* sql`
+                    SELECT sum(pl.quantity)::float8 AS value FROM pallets pl
+                    WHERE ${sql.literal(MADE_STOCK_WHERE("pl"))} AND pl.works_order_no = ${job.woNo}
+                  `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie),
+                ),
+                () => 0,
+              );
         return new OrderLineAmendmentPreview({
           lineId: line.id,
           quantity,
@@ -282,6 +295,11 @@ export class OrderLineAmendments extends Context.Service<
             ...(kit?.blocked ? [kit.blocked] : []),
             ...(kit?.notes ?? []),
           ],
+          jobStarted:
+            job !== undefined &&
+            job.status !== "cancelled" &&
+            job.bookings + job.receipts + job.issues > 0,
+          jobMadeQty: made,
           kitChanges: kit?.changes ?? [],
           purchaseLines: previewLines(purchases, {
             from: line.quantity,

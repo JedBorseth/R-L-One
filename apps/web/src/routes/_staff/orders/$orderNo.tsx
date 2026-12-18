@@ -24,6 +24,7 @@ import {
   PlusIcon,
   PrinterIcon,
   ReceiptTextIcon,
+  ReplaceIcon,
   SearchXIcon,
   TruckIcon,
   Undo2Icon,
@@ -60,6 +61,7 @@ import {
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
+import { ChangeItemDialog } from "@/components/orders/change-item-dialog";
 import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
 import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
@@ -801,6 +803,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const canAmend = line.status === "open" && canCall("amendOrderLine");
   const [describing, setDescribing] = useState(false);
   const mayDescribe = canCall("updateOrderLine");
+  const [changingItem, setChangingItem] = useState(false);
+  const mayChangeItem = canCall("changeOrderLineItem") && line.specNo !== null;
+  const canChangeItem = mayChangeItem && line.status === "open" && line.despatchedQty === 0;
   const [buying, setBuying] = useState(false);
   const canBuy = canCall("raiseLineOrder") && line.status === "open" && line.outstandingQty > 0;
   const jobs = useLineJobs(line.id);
@@ -813,6 +818,7 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
     jobs.length === 0 &&
     !canCall("amendOrderLine") &&
     !mayDescribe &&
+    !mayChangeItem &&
     !canBuy &&
     !canRollBack &&
     !mayCancel;
@@ -867,9 +873,12 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
             </DropdownMenuGroupForJob>
           ))}
           {jobs.length > 0 &&
-            (canCall("amendOrderLine") || mayDescribe || canBuy || canRollBack || mayCancel) && (
-              <DropdownMenuSeparator />
-            )}
+            (canCall("amendOrderLine") ||
+              mayDescribe ||
+              mayChangeItem ||
+              canBuy ||
+              canRollBack ||
+              mayCancel) && <DropdownMenuSeparator />}
           {canCall("amendOrderLine") && (
             <DropdownMenuItem disabled={!canAmend} onSelect={() => setAmending(true)}>
               <PencilIcon />
@@ -883,6 +892,14 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
             >
               <FileTextIcon />
               Edit PO, reference or description…
+            </DropdownMenuItem>
+          )}
+          {mayChangeItem && (
+            <DropdownMenuItem disabled={!canChangeItem} onSelect={() => setChangingItem(true)}>
+              <ReplaceIcon />
+              {canChangeItem || line.status !== "open"
+                ? "Change item or version…"
+                : "Part shipped: can't change item"}
             </DropdownMenuItem>
           )}
           {canBuy && (
@@ -935,6 +952,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
         />
       )}
       {canAmend && <AmendLineDialog line={line} open={amending} onOpenChange={setAmending} />}
+      {canChangeItem && (
+        <ChangeItemDialog line={line} open={changingItem} onOpenChange={setChangingItem} />
+      )}
       {mayDescribe && line.status === "open" && (
         <LineDetailsDialog line={line} open={describing} onOpenChange={setDescribing} />
       )}

@@ -4,6 +4,7 @@ import {
   Forbidden,
   type NewOrderLineInput,
   OrderEntryRpcs,
+  OrderLineItemChanged,
   OrderLineRefused,
   SalesOrderRpcs,
   type StaffUser,
@@ -134,8 +135,17 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
           const orderNo = yield* amendments.amend(input);
           return yield* Effect.orDie(orders.get(orderNo));
         }).pipe(visible(redactOrder)),
-      cancelOrderLine: ({ lineId, boardPo, boughtInPo }) =>
-        orders.cancelLine(lineId, boardPo, boughtInPo).pipe(visible(redactOrderLine)),
+      cancelOrderLine: ({ lineId, boardPo, boughtInPo, madeStock }) =>
+        orders.cancelLine(lineId, boardPo, boughtInPo, madeStock).pipe(visible(redactOrderLine)),
+      changeOrderLineItem: (input) =>
+        orders
+          .changeItem(input)
+          .pipe(
+            visible(
+              (user, changed) =>
+                new OrderLineItemChanged({ ...changed, line: redactOrderLine(user, changed.line) }),
+            ),
+          ),
       rollBackOrderLinePrices: (input) =>
         orders.rollBackPrices(input).pipe(visible(each(redactOrderLine))),
       setOrderCharges: (input) => orders.setCharges(input).pipe(visible(each(redactCharge))),

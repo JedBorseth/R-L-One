@@ -106,6 +106,17 @@ export class JobFactory extends Context.Service<
       readonly quantity?: number | undefined;
       readonly dueOn?: IsoDate | undefined;
     }) => Effect.Effect<void>;
+    /**
+     * Puts a job nothing has been done on onto another part, with its sales order line: its
+     * job sheet prints the new item and is to be printed again, and notes copied from the old
+     * item are replaced by the new one's. Steps stay as planned when the new item's route has
+     * the same machines and operations in the same order; otherwise they are replaced by its
+     * route and planned on their suggested days. The caller checks `JobProgress` first.
+     */
+    readonly moveToPart: (input: {
+      readonly woNo: number;
+      readonly partId: number;
+    }) => Effect.Effect<{ readonly stepsReplaced: boolean; readonly sheetWasPrinted: boolean }>;
   }
 >()("rl-one/production/JobFactory") {
   static readonly layer = Layer.effect(
@@ -114,8 +125,9 @@ export class JobFactory extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const suggestions = yield* PlanSuggestions;
 
-      const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
-        const route = yield* sql`
+      /** The machine steps of a part's spec route, in order. */
+      const routeOf = (partId: number) =>
+        sql`
             SELECT r.seq, r.machine_code AS "machineCode",
                    coalesce(r.operation_code, m.operation_code) AS "operationCode",
                    r.setup_minutes AS "setupMinutes", r.run_speed::float8 AS "runSpeed",
@@ -128,9 +140,31 @@ export class JobFactory extends Context.Service<
             FROM parts p
             JOIN spec_route_ops r ON r.spec_version_id = p.spec_version_id
             JOIN machines m ON m.code = r.machine_code
-            WHERE p.id = ${input.partId}
+            WHERE p.id = ${partId}
             ORDER BY r.seq
           `.pipe(Effect.flatMap(decodeRoute));
+
+      /** Job steps for `route`, each planned for the whole job. */
+      const stepRows = (
+        woNo: number,
+        quantity: number,
+        route: ReadonlyArray<typeof RouteOp.Type>,
+      ) =>
+        route.map((op) => ({
+          wo_no: woNo,
+          seq: op.seq,
+          machine_code: op.machineCode,
+          operation_code: op.operationCode,
+          setup_minutes: op.setupMinutes,
+          run_speed: op.runSpeed,
+          operators: op.operators,
+          outside_process_code: op.outsideProcessCode,
+          piece: op.piece,
+          planned_qty: quantity,
+        }));
+
+      const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
+        const route = yield* routeOf(input.partId);
         const notes = yield* sql`
             SELECT v.job_notes AS "jobNotes", v.special_requirements AS "specialRequirements"
             FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
@@ -152,18 +186,7 @@ export class JobFactory extends Context.Service<
             })}
           `;
 
-        const rows = route.map((op) => ({
-          wo_no: input.woNo,
-          seq: op.seq,
-          machine_code: op.machineCode,
-          operation_code: op.operationCode,
-          setup_minutes: op.setupMinutes,
-          run_speed: op.runSpeed,
-          operators: op.operators,
-          outside_process_code: op.outsideProcessCode,
-          piece: op.piece,
-          planned_qty: input.quantity,
-        }));
+        const rows = stepRows(input.woNo, input.quantity, route);
         if (rows.length > 0) {
           yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
           // Planned on its suggested days straight away (owner decision 2026-12-16).
@@ -248,7 +271,53 @@ export class JobFactory extends Context.Service<
         }
       }, Effect.orDie);
 
-      return JobFactory.of({ create, progressOfLine, progressOfSample, follow });
+      const moveToPart = Effect.fn("JobFactory.moveToPart")(function* (input: {
+        readonly woNo: number;
+        readonly partId: number;
+      }) {
+        const [job] = yield* sql<{
+          quantity: number;
+          printed: boolean;
+          steps: ReadonlyArray<string>;
+        }>`
+            SELECT w.quantity::float8 AS quantity, w.job_sheet_printed_at IS NOT NULL AS printed,
+                   ARRAY(SELECT o.machine_code || '/' || coalesce(o.operation_code, '')
+                         FROM job_operations o WHERE o.wo_no = w.wo_no ORDER BY o.seq) AS steps
+            FROM works_orders w WHERE w.wo_no = ${input.woNo}
+          `;
+        const route = yield* routeOf(input.partId);
+        const steps = route.map((op) => `${op.machineCode}/${op.operationCode ?? ""}`);
+        const sameRoute =
+          job !== undefined &&
+          job.steps.length === steps.length &&
+          job.steps.every((step, i) => step === steps[i]);
+        // Notes copied from the old item follow the item; notes typed on the job stay.
+        yield* sql`
+            UPDATE works_orders w
+            SET part_id = ${input.partId}, job_sheet_printed_at = NULL,
+                job_notes = CASE WHEN w.job_notes = coalesce(ov.job_notes, '')
+                                 THEN coalesce(nv.job_notes, '') ELSE w.job_notes END,
+                special_requirements =
+                  CASE WHEN w.special_requirements = coalesce(ov.special_requirements, '')
+                       THEN coalesce(nv.special_requirements, '') ELSE w.special_requirements END
+            FROM parts op
+            LEFT JOIN spec_versions ov ON ov.id = op.spec_version_id
+            CROSS JOIN parts np
+            LEFT JOIN spec_versions nv ON nv.id = np.spec_version_id
+            WHERE w.wo_no = ${input.woNo} AND op.id = w.part_id AND np.id = ${input.partId}
+          `;
+        if (!sameRoute) {
+          yield* sql`DELETE FROM job_operations WHERE wo_no = ${input.woNo}`;
+          const rows = stepRows(input.woNo, job?.quantity ?? 0, route);
+          if (rows.length > 0) {
+            yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
+            yield* suggestions.plan(input.woNo);
+          }
+        }
+        return { stepsReplaced: !sameRoute, sheetWasPrinted: job?.printed ?? false };
+      }, Effect.orDie);
+
+      return JobFactory.of({ create, progressOfLine, progressOfSample, follow, moveToPart });
     }),
   ).pipe(Layer.provide(PlanSuggestions.layer), Layer.provide(ProductionCalendar.layer));
 }
