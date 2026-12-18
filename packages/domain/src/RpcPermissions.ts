@@ -259,6 +259,7 @@ export const RPC_PERMISSIONS = {
   listStatusLinks: "orders.view",
   createStatusLink: "orders.edit",
   revokeStatusLink: "orders.edit",
+  replaceStatusLink: "orders.edit",
   // Customer quote and order requests sent through status links. Accepting one raises a
   // quote or an order, so it needs what that does; declining needs the same, by kind,
   // checked in the handler.

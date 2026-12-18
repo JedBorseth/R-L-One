@@ -63,6 +63,18 @@ const decodeOrderRef = Schema.decodeUnknownEffect(
 const decodeCodes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String })),
 );
+const decodeReplaceable = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      customerCode: Schema.String,
+      orderNo: Schema.NullOr(Schema.Int),
+      expiresOn: Schema.NullOr(Schema.String),
+      allowRequests: Schema.Boolean,
+      state: Schema.String,
+      orderStatus: Schema.NullOr(SalesOrderStatus),
+    }),
+  ),
+);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeGrant = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -172,6 +184,10 @@ export class StatusLinkRepo extends Context.Service<
       input: CreateStatusLinkInput,
     ) => Effect.Effect<StatusLinkCreated, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly revoke: (id: number) => Effect.Effect<StatusLink, NotFound, CurrentUser>;
+    /** Revokes an active link and creates its successor (same scope and expiry) together. */
+    readonly replace: (
+      id: number,
+    ) => Effect.Effect<StatusLinkCreated, NotFound | InvalidState, CurrentUser>;
     /** The customer's page for `token`; one neutral error for any token that doesn't open it. */
     readonly view: (token: string) => Effect.Effect<OrderStatusView, StatusLinkInvalid>;
   }
@@ -195,6 +211,27 @@ export class StatusLinkRepo extends Context.Service<
               new ValidationFailed({ message: "Give either an order number or a customer code" }),
             )
           : Effect.void;
+
+      /** A new link with a fresh token; the token is returned here and never stored. */
+      const insert = Effect.fn("StatusLinkRepo.insert")(function* (link: {
+        readonly customerCode: string;
+        readonly orderNo: number | null;
+        readonly expiresOn: string | null;
+        readonly allowRequests: boolean;
+      }) {
+        const by = yield* actorId;
+        const token = newToken();
+        const tokenHash = yield* hashToken(token);
+        const [row] = yield* sql`
+          INSERT INTO status_links (token_hash, token_hint, customer_code, order_no, expires_on,
+                                    created_by, allow_requests)
+          VALUES (${tokenHash}, ${token.slice(0, TOKEN_HINT_LENGTH)}, ${link.customerCode},
+                  ${link.orderNo}, ${link.expiresOn}, ${by}, ${link.allowRequests})
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const created = yield* one(row!.id);
+        return new StatusLinkCreated({ link: created!, token });
+      });
 
       const list = Effect.fn("StatusLinkRepo.list")(function* (scope: StatusLinkScope) {
         yield* checkScope(scope);
@@ -244,19 +281,50 @@ export class StatusLinkRepo extends Context.Service<
           customerCode = customer.code;
         }
 
+        return yield* insert({
+          customerCode,
+          orderNo: input.orderNo ?? null,
+          expiresOn: input.expiresOn ?? null,
+          allowRequests: input.allowRequests ?? false,
+        });
+      });
+
+      const replace = Effect.fn("StatusLinkRepo.replace")(function* (id: number) {
         const by = yield* actorId;
-        const token = newToken();
-        const tokenHash = yield* hashToken(token);
-        const [row] = yield* sql`
-          INSERT INTO status_links (token_hash, token_hint, customer_code, order_no, expires_on,
-                                    created_by, allow_requests)
-          VALUES (${tokenHash}, ${token.slice(0, TOKEN_HINT_LENGTH)}, ${customerCode},
-                  ${input.orderNo ?? null}, ${input.expiresOn ?? null}, ${by},
-                  ${input.allowRequests ?? false})
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        const link = yield* one(row!.id);
-        return new StatusLinkCreated({ link: link!, token });
+        return yield* Effect.gen(function* () {
+          // The old link is locked, so two people replacing it at once make one new link.
+          const [old] = yield* sql`
+            SELECT sl.customer_code AS "customerCode", sl.order_no AS "orderNo",
+                   sl.expires_on::text AS "expiresOn", sl.allow_requests AS "allowRequests",
+                   CASE WHEN sl.revoked_at IS NOT NULL THEN 'revoked'
+                        WHEN sl.expires_on < current_date THEN 'expired'
+                        ELSE 'active' END AS state,
+                   so.status AS "orderStatus"
+            FROM status_links sl
+            LEFT JOIN sales_orders so ON so.order_no = sl.order_no
+            WHERE sl.id = ${id}
+            FOR UPDATE OF sl
+          `.pipe(Effect.flatMap(decodeReplaceable), Effect.orDie);
+          if (!old) return yield* new NotFound({ entity: "StatusLink", key: String(id) });
+          if (old.state !== "active") {
+            return yield* new InvalidState({
+              entity: "StatusLink",
+              key: String(id),
+              message: `link is already ${old.state}`,
+            });
+          }
+          if (old.orderStatus === "cancelled") {
+            return yield* new InvalidState({
+              entity: "SalesOrder",
+              key: String(old.orderNo),
+              message: "order is cancelled",
+            });
+          }
+          yield* sql`
+            UPDATE status_links SET revoked_at = now(), revoked_by = ${by} WHERE id = ${id}
+          `.pipe(Effect.orDie);
+          return yield* insert(old);
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
       const revoke = Effect.fn("StatusLinkRepo.revoke")(function* (id: number) {
@@ -362,7 +430,7 @@ export class StatusLinkRepo extends Context.Service<
         });
       });
 
-      return StatusLinkRepo.of({ list, create, revoke, view });
+      return StatusLinkRepo.of({ list, create, revoke, replace, view });
     }),
   );
 }

@@ -1618,6 +1618,8 @@ off (`portalinuse=N`).
 an order-status link from a sales order, or one per customer for all their open orders, and
 email it themselves. The link opens a read-only page under `/s/<token>` with each line's
 progress, shipments, call-offs and ETA, and no prices; staff can revoke it or give it a last day.
+The full link is shown only when it is made, because only a hash of its token is kept; a lost
+link is replaced (the old one revoked and a new one shown, in one step), never shown again.
 [auth.md](auth.md), "Customer pages", has the token and ETA rules.
 
 Why: the owner wants only RL Packaging staff to sign in, and customers to see order status and

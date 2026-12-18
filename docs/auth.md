@@ -62,13 +62,14 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
 - **Who makes them.** Staff create a link from a sales order (one order) or from a customer
   (every open order of that customer), copy it and send it themselves; RL One sends no email.
   Staff see who created each link, when it expires, when it was last opened and how often,
-  and who revoked it. Making, listing and revoking links are staff RPCs (`StatusLinkRpcs`,
+  and who revoked it. Making, listing, replacing and revoking links are staff RPCs (`StatusLinkRpcs`,
   behind the middleware).
 - **The token.** 32 bytes from the Web Crypto random generator, written as 43 base64url
   characters: 256 bits, so guessing or enumerating links is pointless and needs no rate
   limit. The database keeps only its SHA-256 (`status_links.token_hash`) and its first six
   characters, to tell links apart. The full link is shown once, when it is made; a lost link
-  is revoked and replaced.
+  is replaced (`replaceStatusLink`): one transaction revokes the old link and makes a new one
+  with the same scope, last day and requests setting, whose token is shown once in turn.
 - **When it stops working.** When revoked (for good), or after its last day if it has one
   (on the business calendar). A link to an order cancelled later still opens and says the
   order was cancelled; a cancelled order can't get a new link.

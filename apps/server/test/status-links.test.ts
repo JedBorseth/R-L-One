@@ -195,6 +195,60 @@ layer(
     }),
   );
 
+  it.effect("replacing a link revokes it and makes a new one in one step", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const links = yield* RpcTest.makeClient(StatusLinkRpcs);
+      const status = yield* RpcTest.makeClient(OrderStatusRpcs);
+      const customerCode = yield* fixtures.customer();
+      const lastDay = addDays(businessDate(), 30);
+      const { link, token } = yield* links.createStatusLink({
+        customerCode,
+        expiresOn: lastDay,
+        allowRequests: true,
+      });
+
+      const replaced = yield* links.replaceStatusLink({ id: link.id });
+      expect(replaced.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(replaced.token).not.toBe(token);
+      expect(replaced.link.id).not.toBe(link.id);
+      expect(replaced.link.state).toBe("active");
+      expect(replaced.link.customerCode).toBe(customerCode);
+      expect(replaced.link.orderNo).toBeNull();
+      expect(replaced.link.expiresOn).toBe(lastDay);
+      expect(replaced.link.allowRequests).toBe(true);
+      expect(replaced.link.createdBy).toBe(testUser.name);
+
+      // The old link no longer opens the page; the new one does.
+      const error = yield* status.getOrderStatus({ token }).pipe(Effect.flip);
+      expect(error._tag).toBe("StatusLinkInvalid");
+      const view = yield* status.getOrderStatus({ token: replaced.token });
+      expect(view.scope).toBe("customer");
+      const listed = yield* links.listStatusLinks({ customerCode });
+      expect(listed.map((l) => [l.id, l.state])).toEqual([
+        [replaced.link.id, "active"],
+        [link.id, "revoked"],
+      ]);
+      expect(listed[1]!.revokedBy).toBe(testUser.name);
+
+      // A link that is no longer active can't be replaced, and nothing new is made.
+      const again = yield* links.replaceStatusLink({ id: link.id }).pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+      expect(yield* links.listStatusLinks({ customerCode })).toHaveLength(2);
+      const missing = yield* links.replaceStatusLink({ id: 2_000_000_000 }).pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+
+      // An order's link is not replaced once the order is cancelled; the old one stays.
+      const { orderNo } = yield* orderFor(customerCode);
+      const orderLink = yield* links.createStatusLink({ orderNo });
+      yield* sql`UPDATE sales_orders SET status = 'cancelled' WHERE order_no = ${orderNo}`;
+      const cancelled = yield* links.replaceStatusLink({ id: orderLink.link.id }).pipe(Effect.flip);
+      expect(cancelled._tag).toBe("InvalidState");
+      const kept = yield* links.listStatusLinks({ orderNo });
+      expect(kept.map((l) => l.state)).toEqual(["active"]);
+    }),
+  );
+
   it.effect("an expired link stops working after its last day", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
