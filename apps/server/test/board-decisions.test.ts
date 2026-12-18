@@ -367,6 +367,9 @@ layer(TestLive)("board sourcing decisions", (it) => {
       // Costs are hidden without `costs.view`.
       const seenBySales = yield* c.decisions.listStockBoardSheets({}).pipe(asRoles(["sales"]));
       expect(seenBySales.find((x) => x.partId === otherPartId)?.unitCost).toBe(0);
+      // The shop floor picks a sample's stock sheet from the same list when issuing its board.
+      const seenByFloor = yield* c.decisions.listStockBoardSheets({}).pipe(asRoles(["shopfloor"]));
+      expect(seenByFloor.find((x) => x.partId === otherPartId)?.unitCost).toBe(0);
 
       // Choosing stock is the decider's, wherever it is done.
       const salesUses = yield* c.decisions
