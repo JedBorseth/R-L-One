@@ -43,3 +43,9 @@ export const discardTimerAtom = RlOneClient.mutation("discardTimer");
 export const pauseTimerAtom = RlOneClient.mutation("pauseTimer");
 export const resumeTimerAtom = RlOneClient.mutation("resumeTimer");
 export const holdTimerAtom = RlOneClient.mutation("holdTimer");
+
+/** Planning's notices still on the floor, with the tablets that closed each. */
+export const floorNoticesAtom = RlOneClient.query("floorNotices", undefined, live);
+export const sendFloorNoticeAtom = RlOneClient.mutation("sendFloorNotice");
+export const withdrawFloorNoticeAtom = RlOneClient.mutation("withdrawFloorNotice");
+export const closeFloorNoticeAtom = RlOneClient.mutation("closeFloorNotice");

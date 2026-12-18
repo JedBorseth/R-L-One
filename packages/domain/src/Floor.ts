@@ -153,6 +153,45 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
 }) {}
 
+/** How many days a notice shows on the tablets that have not closed it. */
+export const FLOOR_NOTICE_DAYS = 7;
+
+/** A notice's words: what the floor must know, trimmed, up to 1,000 characters. */
+export const FloorNoticeMessage = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(1000),
+);
+
+/**
+ * A notice from planning to the shop floor. Every machine's tablet shows it until it is
+ * closed there by hand.
+ */
+export class FloorNotice extends Schema.Class<FloorNotice>("FloorNotice")({
+  id: RowId,
+  message: Schema.String,
+  /** The tablets it is for, by their line's own machine; null for every tablet. */
+  machineCodes: Schema.NullOr(Schema.Array(Schema.String)),
+  /** The name of who sent it. */
+  sentBy: Schema.String,
+  sentAt: Schema.Date,
+}) {}
+
+/** A tablet that closed a notice: its line, and who was at it. */
+export class FloorNoticeRead extends Schema.Class<FloorNoticeRead>("FloorNoticeRead")({
+  machineCode: Schema.String,
+  /** The name of the account signed in on the tablet. */
+  readBy: Schema.String,
+  /** The operator picked on the tablet, if any. */
+  operatorName: Schema.NullOr(Schema.String),
+  readAt: Schema.Date,
+}) {}
+
+/** A notice as planning sees it: which tablets have closed it. */
+export class FloorNoticeStatus extends Schema.Class<FloorNoticeStatus>("FloorNoticeStatus")({
+  ...FloorNotice.fields,
+  reads: Schema.Array(FloorNoticeRead),
+}) {}
+
 /** One of the machines a tablet looks after. */
 export const FloorLineMachine = Schema.Struct({
   code: Schema.String,
@@ -203,6 +242,8 @@ export class FloorMachine extends Schema.Class<FloorMachine>("FloorMachine")({
   upcoming: Schema.Array(FloorJob),
   /** What was booked on the line today. */
   output: FloorOutput,
+  /** Notices from planning this tablet has still to close, oldest first. */
+  notices: Schema.Array(FloorNotice),
 }) {}
 
 /** The operator the signed-in account is linked to; nulls when it is linked to none. */
@@ -366,6 +407,36 @@ export class FloorRpcs extends RpcGroup.make(
     payload: HoldTimerInput,
     success: ProductionTimer,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Notices from planning still showing on the floor, newest first. */
+  Rpc.make("floorNotices", { success: Schema.Array(FloorNoticeStatus) }),
+  /** Send a notice to every machine's tablet, or to the tablets of the machines given. */
+  Rpc.make("sendFloorNotice", {
+    payload: {
+      message: FloorNoticeMessage,
+      /** Any machine of each line it is for; omit for every tablet. */
+      machineCodes: Schema.optionalKey(
+        Schema.Array(FloorMachineCode).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+      ),
+    },
+    success: FloorNoticeStatus,
+    error: NotFound,
+  }),
+  /** Take a notice off every tablet that has not closed it. */
+  Rpc.make("withdrawFloorNotice", {
+    payload: { noticeId: RowId },
+    success: Schema.Void,
+    error: NotFound,
+  }),
+  /** A tablet closes a notice for its line, saying who is running it if anyone said. */
+  Rpc.make("closeFloorNotice", {
+    payload: {
+      noticeId: RowId,
+      machineCode: FloorMachineCode,
+      operatorCode: Schema.optionalKey(Code),
+    },
+    success: Schema.Void,
+    error: Schema.Union([NotFound, UnknownReference]),
   }),
   /** Stop a timer and throw its time away: nothing is booked. */
   Rpc.make("discardTimer", {

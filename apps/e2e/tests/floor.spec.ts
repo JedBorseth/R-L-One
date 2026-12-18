@@ -219,15 +219,24 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   );
   await expect(page.getByRole("region", { name: "Booked today" })).toContainText("Made");
 
-  // The office's search, by its button and by Ctrl+K.
+  // Search, by its button and by Ctrl+K, finds the floor's jobs and nothing from the office.
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("dialog");
-  await expect(search.getByRole("combobox")).toBeFocused();
+  await expect(search.getByRole("searchbox")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(search).toBeHidden();
   await page.keyboard.press("Control+k");
   await expect(search).toBeVisible();
-  await page.keyboard.press("Escape");
+  await search.getByRole("searchbox").fill(size.code);
+  const jobs = search.getByRole("region", { name: "Jobs" });
+  await expect(jobs).toContainText(String(size.woNo));
+  await expect(search.getByRole("region")).toHaveCount(1);
+  await jobs.getByRole("button").first().click();
+  await expect(search).toBeHidden();
+  await expect(page.getByRole("article", { name: `Job ${size.woNo}` })).toContainText(
+    `On ${size.machineCode}`,
+  );
+  await page.getByRole("button", { name: "All jobs" }).click();
 
   // One job is timed at a time on the line, on its own machine.
   const timer = await rpc<Timer>(request, "startTimer", {
@@ -296,12 +305,10 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   // The jobs can be looked through without touching the clock.
   await page.getByRole("button", { name: "All jobs" }).click();
   await expect(toRun(page)).toContainText("Nothing else is planned");
-  await page.getByRole("button", { name: "Job number" }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   const find = page.getByRole("dialog");
-  for (const key of String(woNo)) {
-    await find.getByRole("button", { name: key, exact: true }).click();
-  }
-  await find.getByRole("button", { name: "Open job" }).click();
+  await find.getByRole("searchbox").fill(String(woNo));
+  await page.keyboard.press("Enter");
   await expect(find).toBeHidden();
   await expect(page.getByRole("article", { name: `Job ${woNo}` })).toContainText("750 to run");
   await expect(page.getByRole("timer")).toBeVisible();
@@ -619,4 +626,93 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByText("20 min stopped for now earlier")).toBeVisible();
   expect((await bookingsOf(request, woNo)).bookings).toHaveLength(1);
+});
+
+test("planning's notice pops up on the tablet until it is closed there", async ({
+  page,
+  request,
+}) => {
+  const { machineCode } = await floorJob(request);
+  const message = `ZZ forklift down ${machineCode}`;
+
+  // Planning sends it, to this machine only, so other tablets under test carry on.
+  await page.goto("/planning");
+  const send = page.getByRole("dialog");
+  // The header is drawn before the page is live; press again until the dialog opens.
+  await expect(async () => {
+    await page.getByRole("button", { name: /Notice to the floor/ }).click();
+    await expect(send).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await send.getByRole("textbox", { name: "Message" }).fill(message);
+  await send.getByRole("button", { name: machineCode, exact: true }).click();
+  await send.getByRole("button", { name: `Send to ${machineCode}` }).click();
+  await expect(send.getByRole("region", { name: "Showing on the floor" })).toContainText(
+    `Closed on 0 of 1 tablets · still showing on ${machineCode}`,
+  );
+
+  // On the tablet it stays over everything until somebody presses Got it.
+  await page.goto(`/floor?machine=${machineCode}`);
+  const notice = page.getByRole("alertdialog");
+  await expect(notice).toContainText(message);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Got it" }).click();
+  await expect(notice).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  const notices = await rpc<
+    ReadonlyArray<{ id: number; message: string; reads: ReadonlyArray<{ machineCode: string }> }>
+  >(request, "floorNotices", null);
+  const sent = notices.find((n) => n.message === message)!;
+  expect(sent.reads.map((r) => r.machineCode)).toEqual([machineCode]);
+  await rpc(request, "withdrawFloorNotice", { noticeId: sent.id });
+});
+
+test("the tablet opens the CAD, finds dies, and shows the closed days", async ({
+  page,
+  request,
+}) => {
+  const { woNo, specNo, machineCode, code } = await floorJob(request);
+  // The item's CAD, and a die to look up.
+  const upload = await request.post(
+    `/files/attachments?kind=spec&key=${specNo}&fileName=${code}-cad.pdf`,
+    {
+      data: Buffer.from("%PDF-1.4\n% ZZ test CAD\n"),
+      headers: { "content-type": "application/pdf" },
+    },
+  );
+  expect(upload.status(), await upload.text()).toBeLessThan(300);
+  const die = `ZZD${code.slice(-5)}`;
+  await rpc(request, "createTooling", { kind: "die", number: die, location: "ZZ shelf 4" });
+
+  await page.goto(`/floor?machine=${machineCode}`);
+  await toRun(page)
+    .getByRole("button")
+    .filter({ hasText: String(woNo) })
+    .click();
+  const files = page.getByRole("region", { name: "CAD and drawings" });
+  await files.getByRole("button", { name: new RegExp(`${code}-cad.pdf`) }).click();
+  const viewer = page.getByRole("dialog");
+  await expect(viewer.locator("iframe")).toHaveAttribute("src", /\/files\/attachments\/\d+$/);
+  await viewer.getByRole("button", { name: "Close" }).click();
+  await expect(viewer).toBeHidden();
+
+  // A die: where it is kept.
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog");
+  await search.getByRole("searchbox").fill(die);
+  await search.getByRole("region", { name: "Dies" }).getByRole("button").first().click();
+  await expect(search.getByRole("article", { name: `Die ${die}` })).toContainText("ZZ shelf 4");
+  await search.getByRole("button", { name: "Close" }).click();
+
+  // The day opens the month, closed days greyed.
+  await page.getByRole("button", { name: /open the calendar/ }).click();
+  const calendar = page.getByRole("dialog");
+  await expect(calendar.getByRole("list")).toBeVisible();
+  await expect(calendar.locator("li[data-closed]").first()).toContainText("Closed");
+  await calendar.getByRole("button", { name: "Next month" }).click();
+  await expect(calendar.locator("li[data-closed]").first()).toBeVisible();
 });

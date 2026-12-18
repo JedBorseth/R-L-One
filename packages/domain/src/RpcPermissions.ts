@@ -363,6 +363,11 @@ export const RPC_PERMISSIONS = {
   setOperatorAccount: "setup.edit",
   floorMachine: "production.view",
   floorJob: "production.view",
+  // Planning tells the floor; any tablet closes a notice it has shown.
+  floorNotices: "production.view",
+  sendFloorNotice: "production.edit",
+  withdrawFloorNotice: "production.edit",
+  closeFloorNotice: "production.view",
   runningTimers: "production.view",
   startTimer: "production.book",
   stopTimer: "production.book",

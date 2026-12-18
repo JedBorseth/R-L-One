@@ -1,30 +1,25 @@
 import type { FloorJob, FloorLineMachine, FloorMachine } from "@rl-one/domain";
-import { ChevronRightIcon, KeyboardIcon, ScanBarcodeIcon, StickyNoteIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ChevronRightIcon, ScanBarcodeIcon, StickyNoteIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { sheetText } from "@/components/planning/model";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
 import { shownStep } from "@/components/production/job-step-text";
 import { dueTone } from "@/components/production/status";
-import { Button } from "@/components/ui/button";
 import { daysBetween, formatDue, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { JobFlags } from "./job-flags";
 import { kindSolid, timerLabel } from "./kinds";
 import { minutesText } from "./pace";
-import { Alert, bigButton, card, FloorDialog, Keypad, NumberField, pressCard } from "./touch";
+import { card, pressCard } from "./touch";
 
 /** The machine's work: what is running, what to run now, and the next two weeks. */
 export function JobQueue({
   machine,
   onOpen,
-  onFind,
 }: {
   readonly machine: FloorMachine;
   readonly onOpen: (job: FloorJob) => void;
-  /** Opens a job by its number; says why when it can't. */
-  readonly onFind: (woNo: number) => Promise<string | null>;
 }) {
-  const [finding, setFinding] = useState(false);
   const { timer, timedJob, today } = machine;
   const now = machine.jobs.filter((j) => j.operationId !== timer?.operationId);
   const later = machine.upcoming.filter((j) => j.operationId !== timer?.operationId);
@@ -48,18 +43,10 @@ export function JobQueue({
             )}
             <span className="flex items-center gap-1.5">
               <ScanBarcodeIcon className="size-5 shrink-0" />
-              Press a job, or scan its job sheet
+              Press a job, scan its job sheet, or search
             </span>
           </p>
         </div>
-        <Button
-          variant="outline"
-          className={cn(bigButton, "bg-card h-14 shrink-0 px-5")}
-          onClick={() => setFinding(true)}
-        >
-          <KeyboardIcon />
-          Job number
-        </Button>
       </div>
 
       {timer && timedJob && (
@@ -127,8 +114,6 @@ export function JobQueue({
           </ol>
         </section>
       ))}
-
-      {finding && <FindJobDialog onFind={onFind} onClose={() => setFinding(false)} />}
     </div>
   );
 }
@@ -317,52 +302,5 @@ function JobCard({
       </span>
       <ChevronRightIcon className="text-muted-foreground size-7 shrink-0 self-center" />
     </button>
-  );
-}
-
-/** For a job sheet whose bar code will not scan. */
-function FindJobDialog({
-  onFind,
-  onClose,
-}: {
-  readonly onFind: (woNo: number) => Promise<string | null>;
-  readonly onClose: () => void;
-}) {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const find = async () => {
-    if (text.length < 4 || busy) return;
-    setBusy(true);
-    setError(null);
-    const refused = await onFind(Number(text));
-    setBusy(false);
-    if (refused === null) onClose();
-    else setError(refused);
-  };
-  return (
-    <FloorDialog title="Find a job" onClose={onClose} className="sm:max-w-md">
-      <form
-        className="grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void find();
-        }}
-      >
-        <NumberField
-          id="floor-job-number"
-          label="Job number"
-          value={text}
-          active
-          autoFocus
-          onChange={setText}
-        />
-        {error && <Alert>{error}</Alert>}
-        <Keypad value={text} onChange={setText} />
-        <Button type="submit" className={bigButton} disabled={text.length < 4 || busy}>
-          Open job
-        </Button>
-      </form>
-    </FloorDialog>
   );
 }

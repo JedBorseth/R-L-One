@@ -388,6 +388,9 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 | `updateTimer`, `discardTimer` | The office puts a running timer right (start, operator, what it times, reason) or throws it away without booking. |
 | `floorOperator`, `linkMyOperator` | The operator code the signed-in account is linked to, and linking it the first time. |
 | `listOperatorAccounts`, `setOperatorAccount` | The office's list of operators and the Microsoft 365 account each signs in with. |
+| `floorNotices` | Planning's notices still showing on the floor (sent in the last 7 days, not withdrawn), newest first, with which tablets closed each, who and when. |
+| `sendFloorNotice`, `withdrawFloorNotice` | Send a notice to every tablet or to chosen machines (a machine with sizes is one tablet), and take it off every tablet. |
+| `closeFloorNotice` | A tablet closes a notice; `floorMachine` returns the notices that tablet has still to close. |
 
 ### Stock: `StockRpcs`
 

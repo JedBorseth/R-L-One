@@ -1325,8 +1325,17 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   cost at that machine's rates. A tablet set to a carried machine opens its line.
 - The job list shows what an operator sets up from (sheet, board and where it is, die, plate
   and colours, the first line of the notes, time left at the route's speed), and with no job
-  open the controls show what the line booked today and the next days' work. ⌘K search
-  works on the tablet as in the office.
+  open the controls show what the line booked today and the next days' work.
+- The tablet's search (its button, or Ctrl+K) finds jobs, dies and printing plates only, never
+  the office's records or actions, whatever the account may open. A job opens on the tablet, a
+  die or plate shows where it is kept. It replaces typing a job number on a keypad. The day in
+  the header opens the line's calendar with closed days greyed.
+- An open job shows the files on its item and on itself (the CAD) first; a PDF or picture opens
+  over the whole screen.
+- Planning can send a notice to every tablet, or to chosen ones (migration
+  `20270118000000_floor_notices.sql`). It pops up over the tablet until somebody there presses
+  Got it; a line closes it once, and planning sees which tablets have, who and when. A notice
+  stops showing when withdrawn or a week old. The old system has no way to message the floor.
 - An open job shows what its job sheet does: sizes and the drawing, board (sheets needed,
   issued, held and where, still to come on which PO), inks and tooling, packing, notes, the
   route with the machine's step marked, and what was booked here. The clock and its buttons stay

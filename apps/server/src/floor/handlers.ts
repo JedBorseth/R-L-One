@@ -2,12 +2,14 @@ import { FloorRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ProductionLive } from "../production/handlers.ts";
+import { FloorNotices } from "./FloorNotices.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 import { OperatorAccounts } from "./OperatorAccounts.ts";
 import { TimerService } from "./TimerService.ts";
 
 /** Shop-floor services; require a `SqlClient` and the shared services. */
 export const FloorLive = TimerService.layer.pipe(
+  Layer.provideMerge(FloorNotices.layer),
   Layer.provideMerge(Layer.mergeAll(FloorRepo.layer, OperatorAccounts.layer)),
   Layer.provide(ProductionLive),
 );
@@ -17,6 +19,7 @@ export const FloorHandlers = FloorRpcs.toLayer(
     const floor = yield* FloorRepo;
     const timers = yield* TimerService;
     const accounts = yield* OperatorAccounts;
+    const notices = yield* FloorNotices;
     return {
       floorOperator: () => accounts.mine,
       linkMyOperator: ({ operatorCode }) => accounts.linkMine(operatorCode),
@@ -25,6 +28,10 @@ export const FloorHandlers = FloorRpcs.toLayer(
       floorMachine: ({ machineCode }) => floor.machine(machineCode),
       floorJob: ({ machineCode, woNo }) => floor.job(machineCode, woNo),
       runningTimers: () => floor.running,
+      floorNotices: () => notices.list,
+      sendFloorNotice: ({ message, machineCodes }) => notices.send(message, machineCodes),
+      withdrawFloorNotice: ({ noticeId }) => notices.withdraw(noticeId),
+      closeFloorNotice: (input) => notices.close(input),
       startTimer: (input) => timers.start(input),
       stopTimer: (input) => timers.stop(input),
       updateTimer: (input) => timers.update(input),
