@@ -46,6 +46,8 @@ Planning, Manager, Admin) record the print.
   sleeve board's MSF.
 - The machine route with write-ins for good quantity and initials; packing with pallet tallies;
   notes only when there are any, in a black border (the item's internal notes never print).
+- In the footer, bottom right, a small chart of sixteenths as decimals (1/16 = .0625 to
+  15/16 = .9375), for reading a tape measure against the docket's decimal inches.
 - On a sample's job, **Sample 1** (its number on the item) beside the title and under **Our
   order**, and the request's notes first in the notes.
 
