@@ -41,7 +41,7 @@ const truckColumns: ReadonlyArray<Column<Truck>> = [
   { header: "Code", cell: (t) => <span className="font-mono">{t.code}</span> },
   { header: "Name", cell: (t) => t.name },
   { header: "Registration", priority: 2, cell: (t) => text(t.registration || null) },
-  { header: "Type", priority: 3, cell: (t) => text(t.vehicleType || null) },
+  { header: "Type", cell: (t) => text(t.vehicleType || null) },
   {
     header: "Pallets",
     cell: (t) => (t.stackHigh > 1 ? `${t.floorSpots} × ${t.stackHigh}` : qty(t.floorSpots)),
@@ -50,7 +50,6 @@ const truckColumns: ReadonlyArray<Column<Truck>> = [
   { header: "Max weight (lb)", cell: (t) => qty(t.maxWeightLb), numeric: true },
   {
     header: "Restrictions met",
-    priority: 2,
     cell: (t) =>
       text(
         [

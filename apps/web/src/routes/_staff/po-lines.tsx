@@ -152,7 +152,6 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
 const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
   {
     header: "Supplier invoice",
-    priority: 2,
     cell: (l) =>
       l.invoices.length === 0 ? (
         "—"

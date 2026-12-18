@@ -189,7 +189,7 @@ export const scheduleColumns = (
   },
   {
     header: "Customer",
-    className: "min-w-40 whitespace-normal",
+    className: "whitespace-normal",
     value: (r) => r.customerName,
     cell: (r) => (
       <CustomerLink code={r.customerCode}>
@@ -200,14 +200,13 @@ export const scheduleColumns = (
   {
     header: "Deliver to",
     value: (r) => [r.deliverToName, r.city].filter(Boolean).join(", "),
-    className: "min-w-40 whitespace-normal",
+    className: "whitespace-normal",
   },
   { header: "Post code", priority: 3, value: (r) => r.postcode },
   { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },
   { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
   {
     header: "Item",
-    priority: 1,
     value: (r) => r.partNo,
     cell: (r) => (
       <ItemLink specNo={r.specNo} versionNo={r.versionNo} partId={r.partId}>
@@ -228,7 +227,7 @@ export const scheduleColumns = (
       </span>
     ),
   },
-  { header: "Where", priority: 1, value: whereText, cell: (r) => <WhereCell row={r} /> },
+  { header: "Where", value: whereText, cell: (r) => <WhereCell row={r} /> },
   {
     header: "Flags",
     priority: 2,

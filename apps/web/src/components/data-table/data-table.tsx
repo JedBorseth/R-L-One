@@ -47,7 +47,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
-import { actedOn, useFitColumns, useFitMenu, useFitToWidth, useFitWrapped } from "./fit";
+import { actedOn, useFitColumns, useFitMenu, useFitToWidth } from "./fit";
 import { ListHead, scrollToListStart, TableFrame } from "./frozen";
 import { clickableRowClass, clickableRowProps, followLinkIn } from "./row-click";
 import {
@@ -325,7 +325,7 @@ export interface SubRow {
 }
 
 /** A column of long text (`meta.wrap`): it wraps onto more lines rather than widen the table. */
-const wrapClass = "min-w-40 whitespace-normal";
+const wrapClass = "min-w-32 whitespace-normal";
 
 /** A heading row's headings, less the columns left out to fit the screen. */
 const visibleHeaders = <H extends { readonly column: { readonly id: string } }>(
@@ -396,7 +396,6 @@ export function DataTable<TData extends RowData>({
   // Another search, filter or sort lists other rows: show the first of them.
   const frame = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const wrapped = useFitWrapped(table);
   useFitToWidth(
     table,
     scroller,
@@ -465,8 +464,7 @@ export function DataTable<TData extends RowData>({
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     alignClass(header.column.columnDef.meta?.align),
-                    (header.column.columnDef.meta?.wrap || wrapped.has(header.column.id)) &&
-                      "whitespace-normal",
+                    header.column.columnDef.meta?.wrap && "whitespace-normal",
                   )}
                 >
                   {header.isPlaceholder ? null : <table.FlexRender header={header} />}
@@ -519,8 +517,7 @@ export function DataTable<TData extends RowData>({
                         dense ? "h-(--row-h-dense)" : "h-(--row-h)",
                         alignClass(cell.column.columnDef.meta?.align),
                         cell.column.columnDef.meta?.align === "right" && "tabular",
-                        (cell.column.columnDef.meta?.wrap || wrapped.has(cell.column.id)) &&
-                          wrapClass,
+                        cell.column.columnDef.meta?.wrap && wrapClass,
                         cell.column.columnDef.meta?.cellClassName,
                       )}
                     >

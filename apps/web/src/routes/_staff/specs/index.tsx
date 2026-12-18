@@ -194,7 +194,7 @@ const columns = columnHelper.columns([
       );
     },
     enableGlobalFilter: false,
-    meta: { priority: 3, label: "Blank size" },
+    meta: { label: "Blank size" },
   }),
   columnHelper.accessor("stock", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Stock" />,
@@ -230,7 +230,7 @@ const columns = columnHelper.columns([
       );
     },
     enableGlobalFilter: false,
-    meta: { priority: 3, label: "Potential value", align: "right" },
+    meta: { priority: 1, label: "Potential value", align: "right" },
   }),
   columnHelper.accessor((row) => row.createdAt.getTime(), {
     id: "created",

@@ -165,6 +165,9 @@ function DeliveryRequirementsPage() {
       cell: (l) => (
         <span className="flex flex-col">
           <OrderRef link orderNo={l.orderNo} lineNo={l.lineNo} customerPo={l.customerPo} />
+          {l.customerRef && (
+            <span className="text-muted-foreground text-xs">Ref {l.customerRef}</span>
+          )}
           {l.callOffSeq !== null && (
             <span className="text-muted-foreground text-xs">
               Call-off {l.callOffSeq}
@@ -186,10 +189,13 @@ function DeliveryRequirementsPage() {
     {
       header: "Deliver to",
       priority: 2,
-      cell: (l) => <span className="block max-w-48 truncate">{deliverToLabel(l)}</span>,
+      cell: (l) => (
+        <span className="flex flex-col">
+          <span className="block max-w-48 truncate">{deliverToLabel(l)}</span>
+          {l.postcode && <span className="text-muted-foreground text-xs">{l.postcode}</span>}
+        </span>
+      ),
     },
-    { header: "Post code", priority: 3, cell: (l) => l.postcode || "—" },
-    { header: "Customer ref", priority: 3, cell: (l) => l.customerRef || "—" },
     {
       header: "Item",
       cell: (l) => (
@@ -201,7 +207,6 @@ function DeliveryRequirementsPage() {
     },
     {
       header: "Draft note",
-      priority: 2,
       cell: (l) =>
         l.draftNo === null ? (
           <span className="text-muted-foreground/60">—</span>
@@ -218,7 +223,6 @@ function DeliveryRequirementsPage() {
     { header: "Quantity", cell: (l) => qty(l.outstanding), numeric: true },
     {
       header: "Pallets",
-      priority: 1,
       cell: (l) => (l.palletsRequired === null ? "—" : l.palletsRequired),
       numeric: true,
     },
@@ -226,7 +230,6 @@ function DeliveryRequirementsPage() {
       ? [
           {
             header: "Value",
-            priority: 2 as const,
             cell: (l: DespatchableLine) => money(l.outstandingValue),
             numeric: true,
           },

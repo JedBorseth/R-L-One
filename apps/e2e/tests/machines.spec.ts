@@ -6,6 +6,8 @@ test.use({ storageState: STAFF_STATE });
 
 test("adds a machine, changes it and retires it", async ({ page }) => {
   const code = testCode(6);
+  // Wide enough for every column: a narrower screen leaves out the rates and sheet sizes.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/setup/machines");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

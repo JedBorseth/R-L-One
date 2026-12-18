@@ -643,7 +643,7 @@ const lineColumns = lineHelper.columns([
         <LinePriceNotes line={info.row.original} />
       </span>
     ),
-    meta: { priority: 2, label: "Price", align: "right" },
+    meta: { label: "Price", align: "right" },
   }),
   lineHelper.accessor("lineValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,

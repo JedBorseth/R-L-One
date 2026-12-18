@@ -4,7 +4,6 @@ import {
   actedOn,
   useFitColumns,
   useFitToWidth,
-  useFitWrapped,
 } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
@@ -163,9 +162,9 @@ export function ReportTable<T>({
       numeric: column.numeric,
       keep: actedOn(column.header),
     })),
+    rows.length > 0,
   );
   const hidden = fit.hidden;
-  const wrapped = useFitWrapped(instance.current);
   const leftOut = columns.filter((column) => hidden.has(column.header));
   const groups = useMemo(() => {
     if (!groupBy) return [{ key: "", rows }];
@@ -218,7 +217,6 @@ export function ReportTable<T>({
                 className={cn(
                   column.numeric && "text-right",
                   column.className,
-                  wrapped.has(column.header) && "whitespace-normal",
                   hidden.has(column.header) && leftOutClass,
                 )}
               >
@@ -252,7 +250,6 @@ export function ReportTable<T>({
                         className={cn(
                           column.numeric && "text-right tabular-nums",
                           column.className,
-                          wrapped.has(column.header) && "min-w-40 whitespace-normal",
                           hidden.has(column.header) && leftOutClass,
                         )}
                       >

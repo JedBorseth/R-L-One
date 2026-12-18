@@ -7,6 +7,8 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
 
 test("keeps a truck's registration, tail lift and stacking", async ({ page, request }) => {
+  // Wide enough for every column: a narrower screen leaves out the registration.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const truckCode = testCode().slice(0, 8);
   await rpc(request, "saveTruck", {
     code: truckCode,

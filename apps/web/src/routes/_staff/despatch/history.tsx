@@ -94,11 +94,10 @@ const baseColumns = (show: "value" | "weight"): ReadonlyArray<Column<DespatchHis
   show === "weight"
     ? {
         header: "Weight (lb)",
-        priority: 2,
         cell: (l) => (l.weight === null ? "—" : formatNumber(l.weight)),
         numeric: true,
       }
-    : { header: "Value", priority: 2, cell: (l) => money(l.value), numeric: true },
+    : { header: "Value", cell: (l) => money(l.value), numeric: true },
   { header: "On time", cell: (l) => <Timing line={l} /> },
 ];
 

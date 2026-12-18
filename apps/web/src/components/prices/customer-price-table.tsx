@@ -19,11 +19,19 @@ const customerColumn: Column<CustomerPrice> = {
 };
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
-  { header: "Part", cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink> },
-  { header: "Customer part", priority: 2, cell: (p) => text(p.customerPartNo) },
+  {
+    header: "Part / customer part",
+    cell: (p) => (
+      <span className="flex flex-col">
+        <PartLink partId={p.partId}>{p.partNo}</PartLink>
+        {p.customerPartNo && (
+          <span className="text-muted-foreground text-xs">{p.customerPartNo}</span>
+        )}
+      </span>
+    ),
+  },
   {
     header: "Deliver to",
-    priority: 2,
     cell: (p) =>
       p.deliveryAddressId === null ? (
         <span className="text-muted-foreground">Default</span>
@@ -104,8 +112,17 @@ export function CustomerPriceTable({
 const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   { header: "Changed", cell: (c) => dateTime(c.changedAt) },
   { header: "Customer", cell: (c) => <CustomerLink code={c.customerCode} /> },
-  { header: "Part", cell: (c) => c.partNo },
-  { header: "Customer part", priority: 2, cell: (c) => text(c.customerPartNo) },
+  {
+    header: "Part / customer part",
+    cell: (c) => (
+      <span className="flex flex-col">
+        <span>{c.partNo}</span>
+        {c.customerPartNo && (
+          <span className="text-muted-foreground text-xs">{c.customerPartNo}</span>
+        )}
+      </span>
+    ),
+  },
   {
     header: "Deliver to",
     priority: 2,

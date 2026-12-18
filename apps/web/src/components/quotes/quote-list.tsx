@@ -283,7 +283,7 @@ const columns = columnHelper.columns([
     id: "minQty",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
     cell: (info) => priceCells.quantity(minBreak(info.row.original)),
-    meta: { priority: 2, label: "Min qty", align: "right" },
+    meta: { label: "Min qty", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
@@ -295,7 +295,7 @@ const columns = columnHelper.columns([
     id: "margin",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
     cell: (info) => <MinMarginCell quote={info.row.original} />,
-    meta: { priority: 2, label: "Margin", align: "right" },
+    meta: { label: "Margin", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
     id: "total",

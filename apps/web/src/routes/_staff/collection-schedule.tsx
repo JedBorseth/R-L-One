@@ -89,40 +89,45 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     ),
   },
   { header: "Supplier", cell: (l) => <SupplierLink code={l.supplierCode} /> },
-  { header: "Zone", priority: 1, cell: (l) => text(l.zoneCode) },
+  { header: "Zone", cell: (l) => text(l.zoneCode) },
   {
-    header: "Sales order",
-    priority: 2,
+    // The sales order the line is bought for, its customer, due date and PO in one cell, so
+    // the schedule fits the screen without leaving any of them out.
+    header: "Customer / sales order",
+    wrap: true,
     cell: (l) =>
-      l.linkedOrderNo === null ? (
+      l.customerCode === null && l.linkedOrderNo === null ? (
         "—"
       ) : (
-        <OrderLink orderNo={l.linkedOrderNo}>
-          {l.linkedOrderNo}
-          {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
-        </OrderLink>
-      ),
-  },
-  {
-    header: "Customer",
-    priority: 2,
-    cell: (l) =>
-      l.customerCode ? (
-        <span>
-          <CustomerLink code={l.customerCode} />{" "}
-          <span className="text-muted-foreground">{l.customerName}</span>
+        <span className="flex flex-col">
+          {l.customerCode && (
+            <span>
+              <CustomerLink code={l.customerCode} />{" "}
+              <span className="text-muted-foreground">{l.customerName}</span>
+            </span>
+          )}
+          <span className="text-muted-foreground text-xs">
+            {[
+              l.linkedOrderNo !== null && (
+                <OrderLink key="so" orderNo={l.linkedOrderNo}>
+                  {l.linkedOrderNo}
+                  {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
+                </OrderLink>
+              ),
+              l.linkedDueOn && <span key="due">due {date(l.linkedDueOn)}</span>,
+              l.customerPo && <span key="po">PO {l.customerPo}</span>,
+            ]
+              .filter(Boolean)
+              .flatMap((part, i) => (i === 0 ? [part] : [" · ", part]))}
+          </span>
         </span>
-      ) : (
-        "—"
       ),
   },
-  { header: "SO due", priority: 3, cell: (l) => date(l.linkedDueOn) },
   {
     header: "PO status",
     priority: 1,
     cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
   },
-  { header: "Customer PO", priority: 3, cell: (l) => text(l.customerPo) },
   {
     header: "Product",
     cell: (l) => (
@@ -137,11 +142,10 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   { header: "To come", cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`, numeric: true },
   {
     header: "Pallets",
-    priority: 1,
     cell: (l) => (l.pallets === null ? "—" : l.pallets),
     numeric: true,
   },
-  { header: "Area", priority: 2, cell: (l) => area(l.areaFt2), numeric: true },
+  { header: "Area", cell: (l) => area(l.areaFt2), numeric: true },
 ];
 
 const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
