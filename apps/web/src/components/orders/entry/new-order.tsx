@@ -121,7 +121,7 @@ function OrderForm({
           onEntered={onEntered}
         />
       ) : (
-        <Panel className="max-w-4xl">{customerField}</Panel>
+        <Panel className="max-w-[60rem]">{customerField}</Panel>
       )}
     </Page>
   );
@@ -300,7 +300,7 @@ function OrderDetails({
   return (
     <form
       noValidate
-      className="grid max-w-4xl gap-2"
+      className="grid max-w-[60rem] gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (!pending) void save();
@@ -345,8 +345,8 @@ function OrderDetails({
               onChange={(e) => onOrderDate(e.target.value)}
             />
           </Labelled>
-          <Labelled label="Deliver to" id={`${id}-address`} className="w-64">
-            <div className="flex gap-1.5">
+          <Labelled label="Deliver to" id={`${id}-address`} className="min-w-64 flex-1">
+            <div className="flex min-w-0 gap-1.5">
               <div className="min-w-0 flex-1">
                 <DeliveryAddressSelect
                   id={`${id}-address`}

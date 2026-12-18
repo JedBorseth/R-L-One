@@ -121,6 +121,10 @@ test("enters a two-line order with different due dates from the order book", asy
   await expect(line(page, 2)).toContainText("Not a quoted quantity");
   await page.getByRole("button", { name: "Enter order" }).click();
   await expect(line(page, 2).getByRole("alert")).toContainText("Enter a price");
+  // The price choices are under the line's options.
+  await line(page, 2)
+    .getByRole("button", { name: /price choices/ })
+    .click();
   await line(page, 2)
     .getByRole("button", { name: /Use quoted break of 500/ })
     .click();
@@ -177,6 +181,9 @@ test("prices a repeat order from the customer's bands", async ({ page, request }
   // A typed price is the line's own, and can be put back.
   await price.fill("1.3");
   await expect(line(page, 1)).toContainText("Typed price");
+  await line(page, 1)
+    .getByRole("button", { name: /price choices/ })
+    .click();
   await line(page, 1)
     .getByRole("button", { name: /Back to \$1\.35/ })
     .click();

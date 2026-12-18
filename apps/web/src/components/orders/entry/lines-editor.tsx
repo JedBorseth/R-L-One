@@ -6,9 +6,10 @@ import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoneyIn } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { ChargesEditor } from "./charges-editor";
 import { ItemPicker } from "./item-picker";
-import { LINE_COLUMNS, LineCard } from "./line-card";
+import { CELL, LINE_COLUMNS, LineCard } from "./line-card";
 import type { EntryLines } from "./use-entry-lines";
 
 /** The lines, charges, totals and save button both order entry screens share. */
@@ -67,15 +68,15 @@ export function LinesEditor({
         </div>
         <div
           aria-hidden
-          className={`text-muted-foreground hidden gap-x-3 border-y px-(--panel-p) py-1 text-xs font-medium lg:grid ${LINE_COLUMNS}`}
+          className={`text-muted-foreground bg-muted/60 hidden border-y text-xs font-medium lg:grid ${LINE_COLUMNS}`}
         >
-          <span>#</span>
-          <span>Item</span>
-          <span>Quantity</span>
-          <span>Due date</span>
-          <span>Price</span>
-          <span className="text-right">Value</span>
-          <span />
+          {["#", "Item", "Quantity", "Due date", "Price", "Value", "Last ordered", ""].map(
+            (title, i) => (
+              <span key={title || i} className={cn(CELL, i === 5 && "justify-end")}>
+                {title}
+              </span>
+            ),
+          )}
         </div>
         {count === 0 ? (
           <p className="text-muted-foreground flex items-center gap-2 border-t px-(--panel-p) py-2 text-sm lg:border-t-0">
@@ -83,7 +84,7 @@ export function LinesEditor({
             No lines yet: add the customer's approved or live items.
           </p>
         ) : (
-          <div className="divide-y border-t lg:border-t-0">
+          <div className="divide-foreground/10 divide-y border-t lg:border-t-0">
             {entry.lines.map((line, i) => (
               <LineCard
                 key={line.key}
