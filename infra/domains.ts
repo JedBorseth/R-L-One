@@ -11,10 +11,10 @@ import * as Effect from "effect/Effect";
  * (`apps/web/src/start.ts`), so sign-in, QuickBooks and the Claude connector see one origin.
  *
  * Other stages (local dev, pull-request previews) keep their `workers.dev` address.
- * `sheetplant.com` is also in the account, not yet used.
+ * `rlp.sheetplant.com` only redirects to production.
  */
 const DOMAINS: Record<string, { name: string; redirects?: string[] }> = {
-  prod: { name: "rl-one.com", redirects: ["www.rl-one.com"] },
+  prod: { name: "rl-one.com", redirects: ["www.rl-one.com", "rlp.sheetplant.com"] },
   staging: { name: "staging.rl-one.com" },
 };
 
