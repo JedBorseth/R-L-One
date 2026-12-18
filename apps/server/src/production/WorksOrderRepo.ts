@@ -197,6 +197,7 @@ const DETAIL_LISTS = `
   coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",
   ${BOARD_ISSUED}
     AS "boardIssuedQty",
+  w.board_issue_completed_at AS "boardIssueCompletedAt",
   ${BOARD_REQUIRED} AS "boardRequiredQty",
   ${STOCK_BOARD_OVERAGE_PCT}::float8 AS "stockBoardOveragePct",
   ${BOARD_OVERAGE_PCT}::float8 AS "boardOveragePct",

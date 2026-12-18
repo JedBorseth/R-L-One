@@ -353,14 +353,17 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
       await choose(page, book, "Operation", new RegExp(`· ${machine} `));
       await choose(page, book, "Operator", setup.operatorName);
       await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
+      if (machine === setup.gluer) {
+        // The last booking finishes the job and asks for its stock in the same dialog; 0
+        // leaves it for later.
+        const toStock = book.getByRole("spinbutton", { name: "Quantity to stock" });
+        await expect(toStock).toHaveValue("1000");
+        await toStock.fill("0");
+      }
       await book.getByRole("button", { name: "Book", exact: true }).click();
       await expect(book).toBeHidden();
     }
-
-    // The last booking finishes the job and asks for its stock: four pallets of 250.
     const stock = page.getByRole("dialog", { name: "Book to stock" });
-    await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
-    await stock.getByRole("button", { name: "Cancel" }).click();
 
     // Not booked yet: the job waits on the list of jobs to book to stock.
     await page.goto(`/production?list=to-stock&q=${code}`);
@@ -370,8 +373,11 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     const waiting = page.getByRole("status").filter({ hasText: "made and not booked to stock" });
     await waiting.getByRole("button", { name: "Book to stock" }).click();
     await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
-    await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("250");
-    await expect(stock.getByRole("spinbutton", { name: "Pallet 4" })).toHaveValue("250");
+    // Four pallets of 250, as one line of the pallet breakdown.
+    await expect(stock.getByRole("spinbutton", { name: "No. pallets, line 1" })).toHaveValue("4");
+    await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" })).toHaveValue(
+      "250",
+    );
     // A new item's last booking asks for the last-off check; a reason stands in for it here.
     await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ checked by the supervisor");
     await stock.getByRole("button", { name: "Book to stock" }).click();

@@ -160,6 +160,8 @@ export const planArrearsQuery = (before: IsoDate) =>
   RlOneClient.query("planArrears", { before }, { reactivityKeys: [productionKey] });
 export const rescheduleArrearsAtom = RlOneClient.mutation("rescheduleArrears");
 export const bookToStockAtom = RlOneClient.mutation("bookToStock");
+/** A last-step booking and its goods to stock, in one transaction. */
+export const bookProductionToStockAtom = RlOneClient.mutation("bookProductionToStock");
 export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted");
 export const addJobOperationAtom = RlOneClient.mutation("addJobOperation");
 export const updateJobOperationAtom = RlOneClient.mutation("updateJobOperation");

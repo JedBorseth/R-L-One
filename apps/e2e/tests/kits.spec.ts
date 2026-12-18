@@ -182,15 +182,24 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await page.getByRole("option", { name: crewLead }).click();
   // Full pallets of the kit's 30 and a part pallet for the rest, not four of 25; each can be
   // changed, and they must add up to the kits.
-  for (const [n, value] of ["30", "30", "30", "10"].entries()) {
-    await expect(
-      assemble.getByRole("spinbutton", { name: `Pallet ${n + 1}`, exact: true }),
-    ).toHaveValue(value);
-  }
-  await assemble.getByRole("button", { name: "Remove pallet 4" }).click();
-  await expect(assemble.getByText("3 pallets · 90 of 100")).toBeVisible();
-  await assemble.getByRole("spinbutton", { name: "Pallet 3", exact: true }).fill("40");
-  await expect(assemble.getByText("3 pallets · 100 of 100")).toBeVisible();
+  const pallets = (line: number) =>
+    assemble.getByRole("spinbutton", { name: `No. pallets, line ${line}`, exact: true });
+  const each = (line: number) =>
+    assemble.getByRole("spinbutton", { name: `Qty per pallet, line ${line}`, exact: true });
+  await expect(pallets(1)).toHaveValue("3");
+  await expect(each(1)).toHaveValue("30");
+  await expect(pallets(2)).toHaveValue("1");
+  await expect(each(2)).toHaveValue("10");
+  const total = assemble.getByTestId("pallet-total");
+  await assemble.getByRole("button", { name: "Remove line 2" }).click();
+  await expect(total).toContainText("3 pallets");
+  await expect(total).toContainText("90 of 100");
+  // Two of 30 and one of 40.
+  await pallets(1).fill("2");
+  await assemble.getByRole("button", { name: "Add line" }).click();
+  await expect(each(2)).toHaveValue("40");
+  await expect(total).toContainText("3 pallets");
+  await expect(total).toContainText("100 of 100");
   await assemble.getByRole("button", { name: "Assemble" }).click();
   await expect(page.getByText("Assembled 100 kits")).toBeVisible();
   await expect(page.getByText(/3 pallets into stock/)).toBeVisible();

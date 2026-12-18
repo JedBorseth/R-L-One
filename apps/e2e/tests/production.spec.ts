@@ -143,10 +143,16 @@ test("books production, then to stock, and marks the job sheet printed", async (
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("250");
-  await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("250");
-  await stock.getByRole("spinbutton", { name: "Pallet 1" }).fill("150");
-  await stock.getByRole("button", { name: "Add pallet" }).click();
-  await expect(stock.getByRole("spinbutton", { name: "Pallet 2" })).toHaveValue("100");
+  await expect(stock.getByRole("spinbutton", { name: "No. pallets, line 1" })).toHaveValue("1");
+  await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" })).toHaveValue(
+    "250",
+  );
+  await stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" }).fill("150");
+  await stock.getByRole("button", { name: "Add line" }).click();
+  await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 2" })).toHaveValue(
+    "100",
+  );
+  await expect(stock.getByTestId("pallet-total")).toContainText("250 of 250");
   await stock.getByRole("button", { name: "Book to stock" }).click();
 
   await expect(stock).toBeHidden();
@@ -190,12 +196,15 @@ test("a booking completes the operation by default, but not one for time only", 
   await expect(
     dialog.getByText("400 short of the 1,000 planned. Untick if you are running the rest later."),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: "Book" }).click();
-  // The last operation is done, so the job is, and its stock is asked for.
-  const stock = page.getByRole("dialog", { name: "Book to stock" });
-  await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("600");
-  await stock.getByRole("button", { name: "Cancel" }).click();
+  // The last operation is done, so the job is, and its stock is asked for in the same dialog;
+  // 0 leaves it to Book to stock later.
+  const toStock = dialog.getByRole("spinbutton", { name: "Quantity to stock" });
+  await expect(toStock).toHaveValue("600");
+  await toStock.fill("0");
+  await dialog.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect(heading).toContainText("Complete");
+  await expect(page.getByText("600 made and not booked to stock yet.")).toBeVisible();
 });
 
 test("routes a job to another machine: add, change and remove a step", async ({

@@ -305,11 +305,7 @@ function AssembleFields({
       setServerError(null);
       const quantity = value.quantity ?? 0;
       if (!split.valid) {
-        setServerError(
-          split.balanced
-            ? "Enter what is on each pallet."
-            : `The pallets add up to ${formatInteger(split.total)}, not ${formatInteger(quantity)}.`,
-        );
+        setServerError(split.problem ?? "Enter what is on each pallet.");
         return;
       }
       const pallets = split.quantities.map((q) => ({
