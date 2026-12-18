@@ -273,13 +273,21 @@ export function useFitToWidth(
       if (next !== level) apply(next);
     };
     /**
-     * What the rows say: a row drawn again is no change, but a row whose status moved on may
-     * now hold a button in a column that was left out, so that starts again too.
+     * What the rows say, in the columns that always show: a row drawn again is no change, nor
+     * is a column left out or brought back. A row whose status moved on may now hold a button
+     * in a column that was left out, so that starts again too.
      */
+    const spare = new Set(columns.filter((c) => c.priority !== undefined).map((c) => c.id));
     const listed = () => {
       let out = "";
       for (const body of box.querySelectorAll("tbody")) {
-        for (const row of [...body.rows].slice(0, 300)) out += `${row.textContent ?? ""}\n`;
+        for (const row of [...body.rows].slice(0, 300)) {
+          for (const cell of row.cells) {
+            const col = cell.getAttribute("data-col");
+            if (col === null || !spare.has(col)) out += `${cell.textContent ?? ""}|`;
+          }
+          out += "\n";
+        }
       }
       return out;
     };
