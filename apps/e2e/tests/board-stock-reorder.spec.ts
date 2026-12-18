@@ -148,7 +148,13 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
     )
     .toBe(0);
 
+  // Back to the re-order level (under the break whatever the usage suggested), then up to it.
+  await page
+    .getByRole("button", { name: new RegExp(`^Use re-order level for ${escapeRegExp(label)}`) })
+    .click();
+  await expect(summary).toContainText("1 of 2 · $100.00 / MSF");
   await page.getByRole("button", { name: /^Order to next break for/ }).click();
+  await expect(summary).toContainText("2 of 2 · $90.00 / MSF");
   await page.getByRole("button", { name: "Raise board PO" }).click();
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await expect(raised).toContainText(mill.name);
