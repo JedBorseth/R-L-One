@@ -5,7 +5,7 @@ import { stepSentence, stepWaits } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
-import { blockedBy } from "./job-flags";
+import { BookingWarningNote, blockedBy } from "./job-flags";
 import { kindSolid } from "./kinds";
 import { minutesText } from "./pace";
 import { BookedHours, Rail, RailButtons } from "./rail";
@@ -89,6 +89,7 @@ export function IdleRail({
             Job <span className="font-mono">{job.woNo}</span>
             {!blocked && waits && `. ${stepWaits(waits)} You can still start it.`}
           </p>
+          {!blocked && <BookingWarningNote job={job} what="start" className="mt-2" />}
           {job.heldSetupSeconds + job.heldRunSeconds > 0 && (
             <p className="mt-2 text-lg font-medium">
               {minutesText((job.heldSetupSeconds + job.heldRunSeconds) / 60)} stopped for now

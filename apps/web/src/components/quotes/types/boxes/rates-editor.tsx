@@ -246,13 +246,16 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             suffix: "in",
             hint: "pieces only, not the pallet",
           })}
+          {rule("bundleQtyFolded", "Bundle qty, boxes", { hint: "knocked down; 0 = none" })}
+          {rule("bundleQtyFlat", "Bundle qty, flat", { hint: "pads, trays, die cut; 0 = none" })}
         </FieldGrid>
         <QuoteHint>
           Quantity per pallet, unless a quote types one: the most pieces a layer (a glued box
           knocked down, else the flat blank) within the pallet plus the overhang, times the layers
-          that fit under the max stack. Pallets per truck lay the loaded pallets on the trailer
-          floor whichever way fits more, times pallets stacked high. The pallet sizes and heights
-          are placeholders to confirm.
+          that fit under the max stack, rounded down to whole bundles when the quote's bundle
+          quantity (blank: the bundle qty here for how it ships) is set. Pallets per truck lay the
+          loaded pallets on the trailer floor whichever way fits more, times pallets stacked high.
+          The pallet sizes and heights are placeholders to confirm.
         </QuoteHint>
       </QuoteSection>
 
@@ -270,7 +273,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             hint: "new box quotes and spec costing",
           })}
           {rule("bandPerPc", "Pads: count & band", { prefix: "$", hint: "per piece" })}
-          {rule("padCustomSetup", "No-trim sheet, one-time", {
+          {rule("padCustomSetup", "Custom sheet, one-time", {
             prefix: "$",
             hint: "pads and die cut",
           })}

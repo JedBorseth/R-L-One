@@ -314,7 +314,7 @@ export const boxesToSpec = (
     sheets: [os],
     jobNotes: notes,
     ...(sl ? { scores: { mill: sl.corrugator, cross: sl.panels.filter((p) => p > 0) } } : {}),
-    ...boxPacking(inp, perPallet),
+    ...boxPacking(inp, perPallet, pallet.bundleQty),
     ...(printed ? { printMethod: "flexo" as const } : {}),
     ...(st.padSheet && inp.padSheet.mode === "stock" && g.layout
       ? { stockSheet: { w: inp.padSheet.stockW, l: inp.padSheet.stockL } }
@@ -323,10 +323,10 @@ export const boxesToSpec = (
 };
 
 /**
- * The joint, closure, pallet quantity and die the box quote holds. Pads and flat die-cut
+ * The joint, closure, pallet and bundle quantities and die the box quote holds. Pads and flat die-cut
  * blanks have no joint; a box glued or stapled on the quote is closed that way.
  */
-const boxPacking = (inp: BoxesInputs, perPallet: number): Partial<SpecDraft> => {
+const boxPacking = (inp: BoxesInputs, perPallet: number, bundleQty: number): Partial<SpecDraft> => {
   const st = BOX_STYLES[inp.style];
   const flat = st.padSheet || (st.dieCut && inp.dcShape === "flat");
   const glued = !!inp.machines.gluing;
@@ -336,6 +336,7 @@ const boxPacking = (inp: BoxesInputs, perPallet: number): Partial<SpecDraft> => 
     ...(!flat && glued ? { closure: "glue" as const } : {}),
     ...(!flat && !glued && stitched ? { closure: "stitch" as const } : {}),
     ...(perPallet > 0 ? { palletQty: perPallet } : {}),
+    ...(bundleQty > 0 ? { bundleQty } : {}),
     ...(st.dieCut && inp.die.existingId ? { dieRef: inp.die.existingId } : {}),
   };
 };

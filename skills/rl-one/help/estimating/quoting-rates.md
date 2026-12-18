@@ -90,7 +90,9 @@ The box table holds:
   **RL One machine** it is. Naming the machine is what lets a won quote's route, and an item's
   costing, land on real machines.
 - **Small runs, waste and freight**: handling, waste, and the pallet and truck sizes used to work
-  out quantity per pallet and per truck.
+  out quantity per pallet and per truck. **Bundle qty, boxes** and **Bundle qty, flat** are the
+  bundle quantity a box quote uses when its own is blank (0 = not bundled): boxes start at none,
+  flat work at 25. The worked-out quantity per pallet rounds down to whole bundles.
 - **Margin, printing, extras and pads**: including **Starting gross profit**, the margin new box
   quotes and item costing start from, and **Custom ink set-up, each**: $ for each custom ink colour
   on a quote, spread over the run like other set-up. 0 charges nothing.

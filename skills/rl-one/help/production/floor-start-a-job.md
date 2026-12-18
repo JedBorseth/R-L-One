@@ -51,7 +51,9 @@ The job shows, most needed first:
 ## Start
 
 On the right (or at the bottom) it says **Ready to start**, or **Not its turn yet** when another
-step runs first (you can still start it). Press one:
+step runs first (you can still start it). If the job sheet has not been printed, or nothing has
+reached your step yet, an amber note above the buttons says so, for example "Job sheet not
+printed: start anyway?". The buttons still work. Press one:
 
 - **Start setup**
 - **Start run**
@@ -62,6 +64,10 @@ The clock starts. Its colour tells you what it is timing.
 ## Flags on a job
 
 - **No board issued**: you can't start. Issue it, or ask the office.
+- **Job sheet not printed** (amber): the office has not printed or marked the job sheet. You can
+  still start it; tell the office.
+- **Nothing here yet from ZZM1** (amber): the step before yours has booked no good yet. You can
+  still start it.
 - **Board due …**, **Board late**, **Board in, not issued**: where the board is.
 - **Behind, from 12 Dec**: it should have run already.
 - **Kit**, **Hand work**, **Time by hand**: not timed here. The office books it.

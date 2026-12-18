@@ -129,6 +129,28 @@ const overhangText = (p: PalletFacts) => {
   return parts.length ? parts.join(", ") : "no overhang";
 };
 
+/** "24 bundles of 25", or null when not bundled or not whole bundles. */
+const bundlesText = (bundles: number | null, bundleQty: number) =>
+  bundles !== null && bundleQty > 0
+    ? `${intText(bundles)} ${plural(bundles, "bundle")} of ${intText(bundleQty)}`
+    : null;
+
+/**
+ * The end of the worked-out line: "612 per pallet", "612, rounded down to 600 per pallet (24
+ * bundles of 25)", or "10 per pallet (under one bundle of 25)".
+ */
+const workedText = (p: PalletFacts) => {
+  const full = p.load.perPallet;
+  if (!(p.bundleQty > 0) || full <= 0) return `${intText(full)} per pallet`;
+  const bundles = bundlesText(Math.round(p.worked / p.bundleQty), p.bundleQty);
+  if (p.worked < p.bundleQty) {
+    return `${intText(full)} per pallet (under one bundle of ${intText(p.bundleQty)})`;
+  }
+  return p.worked === full
+    ? `${intText(full)} per pallet (${bundles})`
+    : `${intText(full)}, rounded down to ${intText(p.worked)} per pallet (${bundles})`;
+};
+
 export function PalletCard({
   pallet,
   columns,
@@ -143,7 +165,8 @@ export function PalletCard({
 }) {
   const L = pallet.load;
   const t = pallet.truck;
-  const worked = `${intText(L.perLayer)} per layer (${L.text}) × ${intText(L.layers)} ${plural(L.layers, "layer")} = ${intText(L.perPallet)} per pallet`;
+  const worked = `${intText(L.perLayer)} per layer (${L.text}) × ${intText(L.layers)} ${plural(L.layers, "layer")} = ${workedText(pallet)}`;
+  const typedBundles = bundlesText(pallet.bundles, pallet.bundleQty);
   return (
     <section
       aria-label="Pallet and truck"
@@ -153,7 +176,8 @@ export function PalletCard({
       <div className="min-w-0 space-y-1.5">
         {pallet.typed ? (
           <p>
-            <b>{intText(pallet.perPallet)} per pallet</b> (typed)
+            <b>{intText(pallet.perPallet)} per pallet</b> (typed
+            {typedBundles ? `, ${typedBundles}` : ""})
             <span className="text-muted-foreground block">Worked out: {worked}</span>
           </p>
         ) : (

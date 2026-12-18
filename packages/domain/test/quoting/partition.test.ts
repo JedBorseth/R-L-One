@@ -272,11 +272,11 @@ describe("partition engine", () => {
     expect(manual.columns[0]?.values.msfPrice).toBe(150);
   });
 
-  it("offers custom no-trim sheets for corrugated where they are cheaper", () => {
+  it("offers custom sheets for corrugated where they are cheaper", () => {
     const res = partitionEngine.calc(corrugated(), ctx);
     expect(res.alternatives).toHaveLength(1);
     const alt = res.alternatives[0];
-    expect(alt?.label).toBe("Custom no-trim sheets (39.375 × 72.75, 44.375 × 78.75)");
+    expect(alt?.label).toBe("Custom sheets (39.375 × 72.75, 44.375 × 78.75)");
     expect(alt?.patch).toEqual({ sheet: { ...base.sheet, mode: "custom" } });
     const custom = partitionEngine.calc(
       corrugated({ sheet: { ...base.sheet, mode: "custom" } }),

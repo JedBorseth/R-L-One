@@ -21,8 +21,9 @@ A box is sized by its **inside** dimensions, **L × W × D**: what has to fit in
 
 The board has thickness, so the panels are cut a little bigger than the inside size. Each flute
 has its **allowances** (inches added to each inside dimension, per panel) and a **caliper** (its
-thickness), set on Setup › Quoting rates → Flute allowances. The quote form shows the inside and
-outside sizes as you type.
+thickness), set on Setup › Quoting rates → Flute allowances. On the quote form, each size shows
+the other way round in light italic under its box as you type: the outside size when **Sizes
+are** is **Inside (ID)**, the inside size when it is **Outside (OD)**.
 
 ## The blank
 
@@ -46,7 +47,8 @@ from the CAD drawing. The style's **Blank layout (FEFCO)** tells RL One which to
 Scores are the fold lines pressed into the blank.
 
 - **Mill scores** run across the blank width: on an RSC, flap, depth, flap
-  (`2.125, 14.0625, 2.125`). They add up to the blank width.
+  (`2.125, 14.0625, 2.125`). They add up to the blank width. The quote form shows the sheet
+  and its mill scores beside **Extra scores**.
 - **Cross scores** run along the blank length, glue flap first: the glue tab, then each panel.
   They add up to the blank length.
 - **Reverse scores** are cross score lines scored from the other side of the board. You tick

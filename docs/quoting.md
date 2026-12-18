@@ -227,6 +227,19 @@ between scores, in inches, edited on the book's **Sheet limits** tab. The pricer
 quote's sheet is under the grade's minimum deckle (sheet width) or chop (sheet length); it never
 refuses. The score limits are kept for reference: the board spec carries no scores to check.
 
+**Flutes (departs from rl-erp).** A book prices a grade by wall: the supplier's single-wall
+price holds for B, C, E or any single-wall flute, and the double-wall price for any double-wall
+flute. A row's `flutes` only choose between rows: when some row lists the picked flute, that
+flute prices from it; otherwise rows that name no flutes, then every row of the wall. rl-erp
+refused a flute the grade didn't list ("lists 32 ECT in B/C flute only") and warned "confirm E
+flute is available"; staff found both wrong, so neither is said. A supplier that charges more
+for a flute has it as data: an adder with `on: "flute"` and `flutes` is added to every board in
+those flutes (not on a quoted row), any adder with `flutes` applies only to them, and a %
+surcharge can name flutes too. The picker has no "Any" flute: a board starts in
+`DEFAULT_BOARD_FLUTE` (C single wall, BC double wall), or the first flute the books name for the
+wall; a spec stored with `flute: null` still prices, and the picker shows the default until the
+board is next changed.
+
 **Unpriced board (departs from rl-erp).** rl-erp costed a board no book could price at $0 with a
 warning, so the quote went out with the board left out of its cost and a normal-looking
 margin. In RL One a price of $0 is no price: the pricer never takes a $0 grade cell, white top
@@ -236,6 +249,16 @@ blank. A column whose board still has no price (no book, no typed $/MSF or $/she
 line with no sheet size) carries `CalcColumn.unpriced`; the editor heads it **No board price**,
 and the server refuses to send it, mark it won, convert it, cost an item at it, or recost an item
 to it (`unpricedBoardMessage`). A typed price must be more than $0.
+
+**Common upgrades** (Trello card 43: "the most common upgrades are WRA, 33# medium, 35# white
+and 56# white"). The picker's "Add an upgrade" list starts with them, in bold, under **Common
+upgrades**, each only when a book offers it for the board; the other groups no longer list them.
+The list is `COMMON_BOARD_UPGRADES` in `quoting/board.ts`: upgrade keys, and white tops by weight.
+A white top of a weight sets the liner to white and `BoardSpec.whiteTo` to `"35W"`; the pricer
+then takes the book's white adder for that weight, one whose `to` reads it or whose label gives
+it ("#35", "56#"), and falls back to any white adder for the grade as before. A chip shows the
+weight, with a warning when the shown book has none for the grade. The list is a shadcn Select
+rather than a native one, because a native option can't be bold in every browser.
 
 ### A board that isn't listed
 
@@ -695,8 +718,8 @@ rounds 11 and 22):
   then keeps the blank as it sits (its width is the side across the deckle). A blank with
   corrugator scores never turns.
 - **The ordered sheet** (`toSpec().orderedSheet`) is stored on the spec: its size
-  (`sheetDeckle16ths` × `sheetChop16ths`) and whether it is a custom size (no-trim, or set by
-  hand) or a stock size. The job sheet, the works order and board to order take the sheet size
+  (`sheetDeckle16ths` × `sheetChop16ths`) and whether it is a custom size (a custom sheet cut to fit,
+  or set by hand) or a stock size. The job sheet, the works order and board to order take the sheet size
   from it before the stock board's size or the blank times the number out.
 - **No overs.** The job sheet's sheets needed, and board to order, stay ⌈quantity ÷ number
   out⌉: RL does not normally order extra board, so the quote's overs % (rl-erp adds it to the
@@ -799,6 +822,16 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   (`padSheet` = stock, that size). Other box styles order that sheet at its number up
   (`orderSheets[0]` = not auto, that size, that number up). Partitions lay the pieces out on
   it (`sheet` = stock, that size).
+- **Board used** is 100% − trim, shown beside the trim on each sheet.
+- **Picking Stock sheet opens the list** (Trello, staff, December 2026: "if stock sheet is
+  picked make a pop up showing our stock list with the %board used … the default for this
+  section should be custom sheet"). On pads, die cut and corrugated partitions, clicking
+  **Stock sheet** under **Cut from** opens the same list as the card, every sheet, in a popup
+  (`StockSheetDialog`); **Use** there does what the card's Use does and closes it, and **Type a
+  size instead** closes it leaving the typed stock size. **Choose from stock…** beside the stock
+  size opens it again. New pad and die cut quotes start on **Custom sheet** (`boxDefaults`), and
+  a partition switched to corrugated does too (chipboard's stock mode is the roll); saved quotes
+  keep the sheet they were saved with.
 
 ### Pallets and trucks
 
@@ -824,6 +857,17 @@ quote types work out the quantity per pallet and per truck
   side of the 40.
 - **The pallet** (`palletLoad`). Layers = ⌊max stack ÷ thickness per piece⌋, at least one;
   quantity per pallet = per layer × layers.
+- **Bundles** (`wholeBundles`; Trello card 44). Sales: boxes are generally bundled in 15s or
+  25s and the pallet quantity is based on the bundle; flat work rounds down to 25s. The pallet
+  area has **Bundle qty** with quick picks 15, 25 and None (0, not bundled). Blank takes the
+  rates' default for how the piece ships (`bundleQtyFolded`, none to start, so the estimator
+  picks 15 or 25 per box; `bundleQtyFlat`, 25). The worked-out quantity per pallet rounds down to
+  whole bundles: 487 in 25s is 475 (19 bundles). When not even one bundle fits, it stays as
+  worked out. The pallet card shows the full count, the rounded one and the bundles ("612,
+  rounded down to 600 per pallet (24 bundles of 25)"). Pallets per quantity, per truck and the
+  freight follow from the rounded figure. A quote saved before bundles reads as blank, so a flat
+  quote's worked-out quantity rounds to 25s on its next calculation (docs/departures.md, "A
+  quote's pallet quantity is whole bundles").
 - **The truck** (`truckLoad`). Pallets per truck = the loaded pallets (pallet plus the overhang
   used) on the trailer floor, whichever way round fits more, × pallets stacked high. Pieces per
   truck = pallets per truck × quantity per pallet.
@@ -833,8 +877,9 @@ quote types work out the quantity per pallet and per truck
   These defaults are placeholders for the plant to confirm. A quote can set its own pallet size
   and max stack for one job (Pallet W, Pallet L, Max stack; blank = the rates).
 - **A typed quantity wins.** "Qty per pallet" blank (0) means work it out; a number typed there
-  is used instead, so a quote that typed one keeps it. The form shows the worked-out number while
-  it is blank and offers to go back to it after typing.
+  is used instead, so a quote that typed one keeps it, bundles or not. The form shows the
+  worked-out number while it is blank and offers to go back to it after typing, and warns when a
+  typed quantity is not whole bundles.
 - **Where it shows.** The result carries the pallet facts (`CalcResult.pallet`: the pattern's
   count and text, not each piece's position, which the card works out again to draw). Each column
   gets its pallets (⌈quantity ÷ per pallet⌉) and truck loads (a fraction under one) in the
@@ -845,7 +890,8 @@ quote types work out the quantity per pallet and per truck
 - **Freight.** rl-erp's freight per piece is unchanged (truck ÷ order qty when set, else
   ⌈quantity ÷ pieces per truck⌉ × truck ÷ quantity), with the pieces per truck above.
 - **Convert.** The spec's pallet quantity and the internal notes' pallet and freight lines take the
-  quantity in use, typed or worked out. A laminated box's pieces work out none: only a typed
+  quantity in use, typed or worked out. A bundle quantity makes the spec bundled in that many
+  (`SpecDraft.bundleQty`). A laminated box's pieces work out none: only a typed
   quantity reaches its spec.
 
 Pallets per truck depart from rl-erp on purpose: rl-erp's is ⌊636 ÷ blank width⌋ × 2 (its

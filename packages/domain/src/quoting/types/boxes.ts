@@ -44,7 +44,7 @@ import { boxesToSpec, describeBoxes } from "./boxes/spec.ts";
  */
 
 export type { BoxGeometry } from "./boxes/calc.ts";
-export { boxGeometry } from "./boxes/calc.ts";
+export { boxGeometry, scoreText as boxScoreText } from "./boxes/calc.ts";
 export {
   BOX_STYLES,
   BOX_TYPES,
@@ -63,7 +63,7 @@ export {
   machineCalc as boxMachineCost,
 } from "./boxes/rates.ts";
 export type { ShippedPiece } from "./boxes/shipping.ts";
-export { boxPallet, shippedPiece } from "./boxes/shipping.ts";
+export { boxPallet, bundleQtyOf, bundlesText, shippedPiece } from "./boxes/shipping.ts";
 
 const RATES_KEY = BOXES_RATES_KEY;
 

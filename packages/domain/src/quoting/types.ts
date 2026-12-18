@@ -257,6 +257,8 @@ export interface SpecDraft {
   readonly closure?: "none" | "stitch" | "glue";
   /** Pieces per pallet, when the quote holds it (box freight). */
   readonly palletQty?: number;
+  /** Pieces in a bundle, when the quote bundles them (box freight): the spec is bundled. */
+  readonly bundleQty?: number;
   /** The existing cutting die the quote uses. */
   readonly dieRef?: string;
   readonly printMethod?: "flexo";

@@ -1,10 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { BoardOnOrder, CancelLineBoardPo, SalesOrderLine } from "@rl-one/domain";
+import type {
+  BoardOnOrder,
+  CancelLineBoardPo,
+  CancelLineMadeStock,
+  SalesOrderLine,
+} from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
@@ -17,6 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatInteger } from "@/lib/format";
 import { kitsKey } from "@/rpc/kits";
 import { cancelOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
@@ -26,7 +33,9 @@ import { specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
 
 /**
- * Confirm, then cancel one order line (and its unstarted works order). What is on order for it
+ * Confirm, then cancel one order line. Its job is cancelled with it, or completed as it stands
+ * when production has already booked, issued board or made stock on it; finished stock it made
+ * goes to waste or to stock as staff choose (`madeStock`). What is on order for it
  * goes in the same call: a back-to-back PO line its item is bought on is cancelled with it
  * (`boughtInPo`), and board on order for its job is cancelled or kept (`boardPo`), as staff
  * who may change POs tick. A PO line received on or locked stays, and is explained.
@@ -61,6 +70,10 @@ function CancelLine({
   const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
   const preview = useAtomValue(orderLineAmendmentPreviewQuery(line.id, line.quantity, line.dueOn));
   const lines = AsyncResult.isSuccess(preview) ? preview.value.purchaseLines : undefined;
+  const started = AsyncResult.isSuccess(preview) && preview.value.jobStarted;
+  const madeQty = AsyncResult.isSuccess(preview) ? preview.value.jobMadeQty : 0;
+  const [madeStock, setMadeStock] = useState<CancelLineMadeStock | null>(null);
+  const madeId = useId();
   const purchases = useCancelPurchases(lines);
 
   const confirm = async (choice?: CancelLineBoardPo) => {
@@ -72,6 +85,7 @@ function CancelLine({
         lineId: line.id,
         ...(boardPo === undefined ? {} : { boardPo }),
         ...(boughtInPo === undefined ? {} : { boughtInPo }),
+        ...(madeStock === null ? {} : { madeStock }),
       },
       reactivityKeys: [salesOrdersKey, specsKey, kitsKey, purchasingKey, productionKey, stockKey],
     });
@@ -90,7 +104,7 @@ function CancelLine({
     const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
     if (error?._tag === "BoardOnOrder") {
       setOnOrder(error);
-    } else if (error?._tag === "InvalidState") {
+    } else if (error?._tag === "InvalidState" || error?._tag === "ValidationFailed") {
       toast.error(`Line ${line.lineNo} can't be cancelled`, {
         description: `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.`,
       });
@@ -117,12 +131,40 @@ function CancelLine({
           {formatInteger(line.quantity)} × <Code>{line.partNo}</Code>{" "}
           {line.description && <>({line.description}) </>}
           will no longer be made or shipped.
-          {line.worksOrderNo !== null && (
-            <> Job {line.worksOrderNo} is cancelled with it and its board freed.</>
-          )}{" "}
+          {line.worksOrderNo !== null &&
+            (started ? (
+              <>
+                {" "}
+                Job {line.worksOrderNo} has started, so it is completed as it stands: what was
+                booked and issued stays on it, and board not yet used is freed.
+              </>
+            ) : (
+              <> Job {line.worksOrderNo} is cancelled with it and its board freed.</>
+            ))}{" "}
           This can't be undone.
         </DialogDescription>
       </DialogHeader>
+      {madeQty > 0 && (
+        <fieldset className="grid gap-3 rounded-lg border px-4 py-3 text-sm">
+          <legend className="px-1 font-medium">
+            The {formatInteger(madeQty)} job {line.worksOrderNo} made
+          </legend>
+          <RadioGroup
+            aria-label={`Where the ${formatInteger(madeQty)} made go`}
+            value={madeStock ?? ""}
+            onValueChange={(value) => setMadeStock(value as CancelLineMadeStock)}
+          >
+            <div className="flex items-center gap-2">
+              <RadioGroupItem id={`${madeId}-waste`} value="waste" />
+              <Label htmlFor={`${madeId}-waste`}>Write them off to waste</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <RadioGroupItem id={`${madeId}-stock`} value="stock" />
+              <Label htmlFor={`${madeId}-stock`}>Keep them as free stock</Label>
+            </div>
+          </RadioGroup>
+        </fieldset>
+      )}
       {purchases.element}
       {purchases.blocked && (
         <p role="alert" className="bg-critical-soft text-critical-ink rounded-lg px-4 py-3 text-sm">
@@ -141,14 +183,20 @@ function CancelLine({
           Keep line
         </Button>
         {onOrder ? (
-          <Button variant="destructive" onClick={() => confirm("keep")} disabled={pending}>
+          <Button
+            variant="destructive"
+            onClick={() => confirm("keep")}
+            disabled={pending || (madeQty > 0 && !madeStock)}
+          >
             {pending ? "Cancelling…" : "Cancel line, keep board"}
           </Button>
         ) : (
           <Button
             variant="destructive"
             onClick={() => confirm()}
-            disabled={pending || loading || purchases.blocked !== null}
+            disabled={
+              pending || loading || purchases.blocked !== null || (madeQty > 0 && !madeStock)
+            }
           >
             {pending
               ? "Cancelling…"

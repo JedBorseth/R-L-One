@@ -145,7 +145,7 @@ export interface BoardPricer {
   label(spec: BoardSpec): string;
   /** Grades any active book sells for a wall. */
   grades(wall: Wall): ReadonlyArray<BoardGradeOption>;
-  /** Flutes any active book sells for a wall. */
+  /** Flutes any active book names for a wall (the wall's default flute when none does). */
   flutes(wall: Wall): ReadonlyArray<string>;
   /** Every upgrade and extra the active books offer. */
   upgrades(): ReadonlyArray<BoardUpgradeOption>;
@@ -190,6 +190,29 @@ export const BOARD_UPGRADES: ReadonlyArray<{
 ];
 const UPGRADE_BY_KEY = new Map(BOARD_UPGRADES.map((u) => [u.key as string, u]));
 
+/** One of the common upgrades: an upgrade key, or a white top of one weight (lb/MSF). */
+export type CommonBoardUpgrade = { readonly upgrade: UpgradeKey } | { readonly whiteTop: number };
+
+/**
+ * The upgrades the office picks most (Trello card 43: "WRA, 33# medium, 35# white and 56#
+ * white"). The picker's "Add an upgrade" list shows them first, in this order and in bold,
+ * under "Common upgrades", when the books offer them for the board. A white top of a weight
+ * sets the liner to white and `BoardSpec.whiteTo` to that weight ("35W"), which picks the
+ * book's white adder for it: one whose `to` reads that weight, or whose label says it ("#35").
+ */
+export const COMMON_BOARD_UPGRADES: ReadonlyArray<CommonBoardUpgrade> = [
+  { upgrade: "wra" },
+  { upgrade: "medium33" },
+  { whiteTop: 35 },
+  { whiteTop: 56 },
+];
+
+/** The heading of the common upgrades in the picker's "Add an upgrade" list. */
+export const COMMON_UPGRADES_LABEL = "Common upgrades";
+
+/** "35# white top". */
+export const whiteTopLabel = (weight: number) => `${weight}# white top`;
+
 export type NonskidVariant = "flaps" | "body" | "full";
 export const NONSKID_VARIANTS: ReadonlyArray<{
   readonly value: NonskidVariant;
@@ -221,10 +244,19 @@ export const ADDER_ON_OPTIONS: ReadonlyArray<{ readonly value: string; readonly 
   { value: "nonskid", label: "Non-skid" },
   { value: "oilResist", label: "Oil/water coating" },
   { value: "extra", label: "Optional (More options)" },
+  { value: "flute", label: "Flute upcharge" },
 ];
 
 export const FLUTE_ORDER: ReadonlyArray<string> = ["A", "B", "C", "E", "F", "BC", "EB", "BE", "CC"];
 export const DEFAULT_BOARD_GRADE: Readonly<Record<Wall, string>> = { SW: "ECT32", DW: "ECT48" };
+/** The flute a new board, or a board changed to this wall, starts in. */
+export const DEFAULT_BOARD_FLUTE: Readonly<Record<Wall, string>> = { SW: "C", DW: "BC" };
+
+/** The flute to pick for `wall` from the flutes offered: the default when offered, else the first. */
+export const defaultBoardFlute = (wall: Wall, offered: ReadonlyArray<string>): string =>
+  !offered.length || offered.includes(DEFAULT_BOARD_FLUTE[wall])
+    ? DEFAULT_BOARD_FLUTE[wall]
+    : offered[0]!;
 /** A list older than this many days gets a warning. */
 export const BOARD_STALE_DAYS = 90;
 
@@ -466,14 +498,54 @@ const offers = (book: Book, k: string) => {
   return book.adders.some((a) => a.on === k);
 };
 
+/**
+ * The weight of the white liner a white adder makes: its `to` ('35W' → 35), else a weight in
+ * its label ('White top #35', '56# white'); null when it says none.
+ */
+const whiteWeight = (a: PriceAdder): number | null => {
+  if (a.to) return tnum(a.to);
+  const m = a.label.match(/#\s*(\d+)|(\d+)\s*#/);
+  return m ? Number(m[1] ?? m[2]) : null;
+};
+
+/** The white top weight a spec asks for (`whiteTo` '35W' → 35), or null. */
+const whiteToWeight = (s: BoardSpec): number | null => (s.whiteTo ? tnum(s.whiteTo) : null);
+
+/** A book's white adders for one white top weight (none where white is in the grades). */
+const whiteAdders = (book: Book, weight: number) =>
+  book.linerInGrades
+    ? []
+    : book.adders.filter((a) => a.on === "white" && whiteWeight(a) === weight);
+
 /** Optional extras a book lists (the "More options" in the dropdown). */
 const extrasOf = (book: Book) => book.adders.filter((a) => a.on === "extra" || a.on === "vinamyl");
+
+/**
+ * The rows that price `flute`. A book prices a grade by wall, so a row's price holds for every
+ * flute of its wall: a flute no row lists is never refused. Only a book that lists the flute
+ * on a row of its own (priced apart from the others) prices it from that row; otherwise rows
+ * that name no flutes come before rows named for other flutes.
+ */
+const rowsForFlute = (rows: ReadonlyArray<PriceGrade>, flute: string | null | undefined) => {
+  if (!flute) return rows;
+  const named = rows.filter((g) => Array.isArray(g.flutes) && g.flutes.length);
+  const listed = named.filter((g) => g.flutes!.includes(flute));
+  if (listed.length) return listed;
+  const unnamed = rows.filter((g) => !named.includes(g));
+  return unnamed.length ? unnamed : rows;
+};
+
+/** Does adder `a` apply to `flute`? An adder with flutes applies only to those. */
+const adderForFlute = (a: PriceAdder, flute: string | null | undefined) =>
+  !Array.isArray(a.flutes) || !a.flutes.length || (!!flute && a.flutes.includes(flute));
 
 /** Grade rows a book would price this spec from (resolve's filters, before tiers and adders). */
 const rowsFor = (book: Book, s: BoardSpec) => {
   if (!s.grade) return [];
-  let c = book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade));
-  if (s.flute) c = c.filter((g) => !Array.isArray(g.flutes) || g.flutes.includes(s.flute!));
+  const c = rowsForFlute(
+    book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade)),
+    s.flute,
+  );
   // A quoted row is sold in its own liner only, whatever way the book lists liners.
   const quoted = c.filter((g) => g.quoted && (g.liner || "kraft") === s.liner);
   const listed = c.filter((g) => !g.quoted);
@@ -576,9 +648,12 @@ const evalGrade = (
   let setup = 0;
   // outside liner as an adder
   if (s.liner !== "kraft" && !book.linerInGrades && !g.quoted) {
-    let opts = book.adders.filter((a) => a.on === s.liner && pricedPerMSF(a) && adderMatches(a, g));
+    let opts = book.adders.filter(
+      (a) => a.on === s.liner && pricedPerMSF(a) && adderMatches(a, g) && adderForFlute(a, s.flute),
+    );
     if (s.whiteTo) {
-      const o2 = opts.filter((a) => a.to === s.whiteTo);
+      const w = whiteToWeight(s);
+      const o2 = opts.filter((a) => a.to === s.whiteTo || (w != null && whiteWeight(a) === w));
       if (o2.length) opts = o2;
     }
     if (!opts.length)
@@ -591,7 +666,12 @@ const evalGrade = (
     adders.push({
       id: a.id,
       label: a.label,
-      short: s.liner === "white" ? "white" : "coated white",
+      short:
+        s.liner === "white"
+          ? whiteWeight(a) != null && s.whiteTo
+            ? `${whiteWeight(a)}# white`
+            : "white"
+          : "coated white",
       perMSF: Number(a.perMSF),
     });
     if (a.setup) setup += Number(a.setup) || 0;
@@ -602,7 +682,9 @@ const evalGrade = (
   for (const u of BOARD_UPGRADES) {
     const v = s.upgrades[u.key];
     if (!v) continue;
-    let opts = book.adders.filter((a) => a.on === u.key && adderMatches(a, g));
+    let opts = book.adders.filter(
+      (a) => a.on === u.key && adderMatches(a, g) && adderForFlute(a, s.flute),
+    );
     if (u.key === "nonskid") {
       const want = nonskidVariant(v);
       opts = opts.filter((a) => !a.variant || a.variant === want);
@@ -643,11 +725,16 @@ const evalGrade = (
       chosen.splice(i, 1);
     }
   }
+  // flute upcharges: on the book's own price for the flutes they name, never picked
+  if (!g.quoted)
+    for (const a of book.adders)
+      if (a.on === "flute" && a.flutes?.length && adderForFlute(a, s.flute) && adderMatches(a, g))
+        chosen.push(a);
   // extras picked by adder id
   for (const id of s.extras) {
     const a = book.adders.find((x) => x.id === id);
     if (!a || chosen.includes(a)) continue;
-    if (!adderMatches(a, g)) {
+    if (!adderMatches(a, g) || !adderForFlute(a, s.flute)) {
       warnings.push(`${a.label} doesn’t apply to ${g.label} — skipped.`);
       continue;
     }
@@ -858,14 +945,7 @@ export const makeBoardPricer = (
         ...r,
         reason: `${book.name} doesn’t list ${gl}${s.wall === "DW" ? " double wall" : " single wall"}.`,
       };
-    if (s.flute) {
-      const f = cands.filter((g) => !Array.isArray(g.flutes) || g.flutes.includes(s.flute!));
-      if (!f.length) {
-        const fl = [...new Set(cands.flatMap((g) => g.flutes ?? []))];
-        return { ...r, reason: `${book.name} lists ${gl} in ${fl.join("/")} flute only.` };
-      }
-      cands = f;
-    }
+    cands = rowsForFlute(cands, s.flute).slice();
     const quoted = cands.filter((g) => g.quoted && (g.liner || "kraft") === s.liner);
     cands = cands.filter((g) => !g.quoted);
     if (quoted.length) {
@@ -918,8 +998,6 @@ export const makeBoardPricer = (
         `Order is ${n2(tp.msf)} MSF — below ${book.name}’s lowest tier (${book.tiers[0]!.label}); priced at that tier${best.setup ? ` plus ${boardMoney(best.setup, book.currency)} setup` : ""}.`,
       );
     if (tq?.note && tp.idx === best.used) warnings.push(`${tq.label}: ${tq.note}`);
-    if (!Array.isArray(best.g.flutes) && s.flute && /^(E|F|EB|A)$/.test(s.flute))
-      warnings.push(`${book.name} doesn’t state flutes — confirm ${s.flute} flute is available.`);
     warnings.push(...best.warnings);
     const age = ageByCode.get(book.code) ?? null;
     if (age != null && age > BOARD_STALE_DAYS)
@@ -1121,6 +1199,8 @@ export const makeBoardPricer = (
       for (const g of b.grades)
         if ((!wall || g.wall === wall) && Array.isArray(g.flutes))
           for (const f of g.flutes) set.add(f);
+    // A board always has a flute: with no book naming one, the wall's default.
+    if (wall && !set.size) set.add(DEFAULT_BOARD_FLUTE[wall]);
     const out = [...set].sort((a, b) => fluteRank(a) - fluteRank(b) || a.localeCompare(b));
     flutesCache.set(wall ?? "", out);
     return out;
@@ -1224,7 +1304,8 @@ const priceOf = (
 
 /** An entry of the "Add an upgrade" dropdown. */
 export interface UpgradeMenuOption {
-  readonly kind: "up" | "ex";
+  /** An upgrade, a book's extra, or a white top of one weight (`whiteTo`). */
+  readonly kind: "up" | "ex" | "white";
   /** Upgrade key (kind 'up'). */
   readonly k?: UpgradeKey;
   /** Non-skid coverage. */
@@ -1233,6 +1314,8 @@ export interface UpgradeMenuOption {
   readonly book?: string;
   /** Adder id (kind 'ex'). */
   readonly id?: string;
+  /** The `whiteTo` it sets, e.g. '35W' (kind 'white'). */
+  readonly to?: string;
   readonly text: string;
 }
 export interface UpgradeMenuGroup {
@@ -1240,11 +1323,13 @@ export interface UpgradeMenuGroup {
   readonly options: ReadonlyArray<UpgradeMenuOption>;
   /** Picking one sets the supplier to that book. */
   readonly supplierOnly?: boolean;
+  /** The common upgrades (`COMMON_BOARD_UPGRADES`), shown first and in bold. */
+  readonly common?: boolean;
 }
 
 /** A chosen upgrade or extra, as a chip. */
 export interface UpgradeChip {
-  /** 'up:<key>' or 'ex:<adder id>'. */
+  /** 'up:<key>', 'ex:<adder id>', or 'white' (a white top of one weight, `whiteTo`). */
   readonly key: string;
   readonly label: string;
   /** "+$5.00/MSF", or "" when unknown. */
@@ -1274,6 +1359,39 @@ export const boardUpgradeMenu = (
   const groups: Array<UpgradeMenuGroup> = [];
   const nsOpt = (b: Book, v: NonskidVariant) => priceOf(b, upAdders(b, "nonskid", v), rowsOf(b));
   const nsText = (v: NonskidVariant) => NONSKID_VARIANTS.find((n) => n.value === v)?.text ?? v;
+  /** A white top of `w` priced at `b` for the board, or null when `b` has none for it. */
+  const whiteAt = (b: Book, w: number) => {
+    const p = priceOf(b, whiteAdders(b, w), rowsOf(b));
+    return p && !p.na ? p : null;
+  };
+  const hasWhite = (w: number) => s.liner === "white" && whiteToWeight(s) === w;
+  /**
+   * The common upgrades first (`COMMON_BOARD_UPGRADES`, in its order): the common upgrade keys
+   * taken out of `upgrades`, and each white top weight `white` prices; the rest of `upgrades`
+   * stays for its usual group.
+   */
+  const splitCommon = (
+    upgrades: ReadonlyArray<UpgradeMenuOption>,
+    white: (w: number) => string | null,
+  ) => {
+    const common: Array<UpgradeMenuOption> = [];
+    for (const c of COMMON_BOARD_UPGRADES) {
+      if ("upgrade" in c) {
+        common.push(...upgrades.filter((o) => o.kind === "up" && o.k === c.upgrade));
+        continue;
+      }
+      if (hasWhite(c.whiteTop)) continue;
+      const price = white(c.whiteTop);
+      if (price)
+        common.push({
+          kind: "white",
+          to: `${c.whiteTop}W`,
+          text: `${whiteTopLabel(c.whiteTop)} — ${price}`,
+        });
+    }
+    if (common.length) groups.push({ label: COMMON_UPGRADES_LABEL, options: common, common: true });
+    return upgrades.filter((o) => !common.includes(o));
+  };
   if (sel) {
     const rows = rowsOf(sel);
     const std: Array<UpgradeMenuOption> = [];
@@ -1303,7 +1421,8 @@ export const boardUpgradeMenu = (
       if (!p || p.na) continue;
       more.push({ kind: "ex", book: sel.code, id: a.id, text: `${a.label} — ${p.text}` });
     }
-    if (std.length) groups.push({ label: `${sel.name} upgrades`, options: std });
+    const rest = splitCommon(std, (w) => whiteAt(sel, w)?.text ?? null);
+    if (rest.length) groups.push({ label: `${sel.name} upgrades`, options: rest });
     if (more.length) groups.push({ label: `More ${sel.name} options`, options: more });
     return groups;
   }
@@ -1329,7 +1448,18 @@ export const boardUpgradeMenu = (
         });
     else any.push({ kind: "up", k: u.key, text: `${u.label} — ${priced(u.key)}` });
   }
-  if (any.length) groups.push({ label: "Any supplier", options: any });
+  const rest = splitCommon(
+    any,
+    (w) =>
+      active
+        .map((b) => {
+          const p = whiteAt(b, w);
+          return p ? `${b.name} ${p.text}` : null;
+        })
+        .filter(Boolean)
+        .join(" · ") || null,
+  );
+  if (rest.length) groups.push({ label: "Any supplier", options: rest });
   for (const b of active) {
     const rows = rowsOf(b);
     const opts: Array<UpgradeMenuOption> = [];
@@ -1376,6 +1506,21 @@ export const boardUpgradeChips = (
       : "";
   };
   const out: Array<UpgradeChip> = [];
+  const w = s.liner === "white" ? whiteToWeight(s) : null;
+  if (w != null) {
+    // A white top of one weight: the Liner choice says white, the chip says which.
+    let price = "";
+    let warn = "";
+    // A book with white in its grades prices the white grade row and lists no weights here.
+    if (eff && !eff.linerInGrades) {
+      const list = whiteAdders(eff, w);
+      const p = priceOf(eff, list, rowsFor(eff, s));
+      if (!p) warn = `not at ${eff.name}`;
+      else if (p.na) warn = `not for this grade at ${eff.name}`;
+      else price = exact(list) || p.text;
+    }
+    out.push({ key: "white", label: whiteTopLabel(w), price, warn, nonskid: null });
+  }
   for (const u of BOARD_UPGRADES) {
     const v = s.upgrades[u.key];
     if (!v) continue;
@@ -1440,7 +1585,7 @@ export const boardBookGradeKeys = (book: PriceBook, wall: Wall): ReadonlySet<str
 /** The default spec for new quotes. */
 export const defaultBoardSpec = (wall: Wall = "SW"): BoardSpec => ({
   wall,
-  flute: wall === "SW" ? "C" : "BC",
+  flute: DEFAULT_BOARD_FLUTE[wall],
   grade: wall === "SW" ? "ECT32" : "ECT48",
   liner: "kraft",
   upgrades: {},

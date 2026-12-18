@@ -133,6 +133,19 @@ change it, raise a new version (`raiseSpecVersion`).
 Why: a version is what the customer signed off and what the factory made; editing it rewrites
 history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
 
+An open order stays on the version it was ordered on, and so do its job and job sheet. In the
+old system a save over that version changed the open job's sheet without anyone choosing it;
+in RL One staff move the line to the corrected version, or to another of the customer's approved
+items, with **Change item or version** (`changeOrderLineItem`). The line keeps its quantity,
+price and dates. Its job moves with it only while nothing has been booked, issued or received on
+it: its sheet then prints the new design and is marked unprinted, its steps stay as planned when
+the new route has the same machines (otherwise they are replaced and planned again), and board
+on order for a different sheet is pointed out. A started or complete job, a part-shipped,
+bought-in or kit line is refused with what to do instead: cancel the line and add the new item.
+Cancelling a line whose job has started completes the job as it stands rather than refusing, and
+staff say whether the stock it made goes to waste or to stock (`cancelOrderLine`'s `madeStock`).
+`SalesOrderRepo.changeItem`, `JobFactory.moveToPart`, `settleMadeStock`.
+
 Two exceptions, both commercial terms rather than design: a customer price increase (below)
 changes the quantity-break prices of approved and live versions in place, as the old system's
 Selling Prices - Global Change does when "Raise Spec Version" is off; and a break's minimum
@@ -312,6 +325,12 @@ purchasing (`PCKm001`) are unchanged.
 
 Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
 history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
+
+A book prices a grade by wall, not by flute: its single-wall price holds for B, C, E or any
+single-wall flute, and its double-wall price for any double-wall flute, as the mills price
+them (staff, Trello cards 42 and 46). A mill that charges more for a flute carries it as a
+**Flute upcharge** adder (or a % surcharge) limited to that flute. The quote's board picker has
+no "Any" flute: every board names one, C single wall and BC double wall unless picked.
 
 ## A quote can use a board that isn't on file
 
@@ -1190,9 +1209,17 @@ a separate, unused screen.
 - Steps are loaded as in the old system: printing the job sheet loads the first step of each piece
   with its planned quantity, and each booking loads the next step with its good quantity. Every
   step shows what is loaded and whether the old system would take a booking on it (`loadedQty`,
-  `bookable`, on the job, the booking dialog and each machine's outstanding jobs), but a booking
-  is not refused when the sheet is not printed or the step is not loaded. Whether to refuse is
-  waiting on the owner (see "Waiting on a decision").
+  `bookable`, on the job, the booking dialog, each machine's outstanding jobs and the tablet).
+- **A step whose job sheet is not printed, or that is not loaded, is warned, not refused.** The
+  old system refuses the booking ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED", "OPERATION IS NOT
+  LOADED"). RL One warns before anything is booked and books anyway, with one press as usual:
+  the office's booking dialog says "Job sheet not printed: book anyway?" (or that nothing has
+  reached the step yet) above Book, batch bookings say it on each such line (a machine's jobs are
+  all added, not only the bookable ones), and the tablet flags the job in its list ("Job sheet
+  not printed", "Nothing here yet from …") and says it beside Start and Stop. The owner decided
+  this on 2026-12-18: the floor can book a step out of order, before the step ahead of it is
+  booked, and a sheet that went to the floor without being marked printed must not stall the
+  job. The server takes these bookings as it takes any other.
 - A booking can give a downtime reason (with down hours) and a waste reason (with scrap), each
   from its own code table seeded with the owner's lists. Both are optional.
 - No booking (good, scrap, time or finished stock) until board is issued to a job whose spec names a board: a
@@ -2935,6 +2962,27 @@ Why: the old system's stack-factor formula is not known (docs/functional/01-sale
 section 4, "stack factor" [?]), and a calculated quantity nobody can check would be worse than
 the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_breaks.sql`.
 
+## A quote's pallet quantity is whole bundles
+
+**The old system** keeps a bundle quantity on the spec (bundled?, bundle qty) with defaults from
+its parameters by wall (single wall 25 a bundle, double wall 10), and works the pallet quantity out
+from the style's stack factor; nothing says the pallet quantity is whole bundles
+(docs/functional/01-sales-estimating.md, "Pallet/packing").
+
+**RL One** sets the bundle quantity on the box quote, in the pallet area (Trello card 44, sales,
+December 2026): boxes are bundled in 15s or 25s, so the estimator picks; flat work (pads, sheets,
+trays, wraps, die-cut blanks) is bundled in 25s. Blank takes the boxes rate table's default for how
+the piece ships: **Bundle qty, boxes** (knocked down) starts at none and **Bundle qty, flat** at
+25. The worked-out quantity per pallet rounds down to whole bundles (487 in 25s is 475, 19
+bundles), and the pallets per quantity and per truck follow from it; a typed quantity per pallet
+stays as typed. Converting the quote makes the item bundled in that many.
+
+Why: a pallet is built from bundles, so a quantity per pallet that is not whole bundles cannot be
+packed. Boxes default to none rather than to the old wall defaults because sales say the choice
+between 15 and 25 depends on the box; a wrong default would quietly change every box quote's
+pallets and freight. The plant can set one on Quoting rates. Code in
+`packages/domain/src/quoting/pallet.ts` (`wholeBundles`) and `types/boxes/shipping.ts`.
+
 ## No sales coordinators
 
 **The old system** gives a customer or prospect a sales coordinator beside its rep, from a code
@@ -3219,11 +3267,6 @@ twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
 
 ## Waiting on a decision
 
-- **Booking a step that is not loaded.** the old system refuses a booking when the job sheet is
-  not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the step is not loaded ("OPERATION
-  IS NOT LOADED"). RL One works out both and shows them, and books anyway: refusing would stop
-  the floor booking a step before the step ahead of it is booked, and stop jobs whose sheet went
-  to the floor without being marked printed. The owner decides whether RL One should refuse them.
 - **Credit status codes.** RL One keeps the old system's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).

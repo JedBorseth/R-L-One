@@ -283,9 +283,6 @@ describe("resolve", () => {
       ok: false,
       reason: "ZZ Board B doesn’t list 44 ECT single wall.",
     });
-    expect(pricer.resolve(spec({ supplier: "ZZA", flute: "E" }), 10).reason).toBe(
-      "ZZ Board A lists 32 ECT in B/C flute only.",
-    );
     expect(pricer.resolve(spec({ supplier: "ZZA", upgrades: { nonskid: true } }), 10).reason).toBe(
       "ZZ Board A doesn’t list non-skid (full).",
     );
@@ -293,6 +290,65 @@ describe("resolve", () => {
     expect(none).toMatchObject({ ok: false, bookCode: null, auto: true });
     expect(none.reason).toMatch(/^No supplier lists this board\. /);
     expect(makeBoardPricer([], settings).resolve(spec(), 10).reason).toBe("No board price books.");
+  });
+
+  it("prices every flute of a wall from the book's wall price, with no flute warning", () => {
+    // ZZA lists 32 ECT "in B/C flute"; ZZB names no flutes. Both price by wall.
+    for (const flute of ["B", "C", "E", "F"]) {
+      const a = pricer.resolve(spec({ supplier: "ZZA", flute }), 10);
+      expect(a).toMatchObject({ ok: true, perMSF: 90 });
+      expect(a.warnings.filter((w) => /flute/i.test(w))).toEqual([]);
+      const b = pricer.resolve(spec({ supplier: "ZZB", flute }), 10);
+      expect(b).toMatchObject({ ok: true, perMSF: 55 });
+      expect(b.warnings.filter((w) => /flute/i.test(w))).toEqual([]);
+    }
+    expect(pricer.resolve(spec({ wall: "DW", flute: "EB", grade: "ECT48" }), 10)).toMatchObject({
+      ok: true,
+      bookCode: "ZZA",
+      perMSF: 170,
+    });
+    // An old board saved with no flute still prices.
+    expect(pricer.resolve(spec({ supplier: "ZZA", flute: null }), 10).perMSF).toBe(90);
+  });
+
+  it("prices a flute from its own row when the book lists one", () => {
+    const zz = book("ZZF", "ZZ Flutes", "CAD", "2026-12-01", {
+      ...ZZA.body,
+      grades: [
+        { ...ZZA.body.grades[0]!, id: "bc", flutes: ["B", "C"], prices: [100, 90, 80] },
+        { ...ZZA.body.grades[0]!, id: "e", flutes: ["E"], prices: [110, 99, 88] },
+      ],
+      surcharges: [],
+    });
+    const p = makeBoardPricer([zz], settings, "2026-12-12");
+    expect(p.resolve(spec({ flute: "E" }), 10).perMSF).toBe(99);
+    expect(p.resolve(spec({ flute: "C" }), 10).perMSF).toBe(90);
+    // A flute no row names takes the cheapest wall price.
+    expect(p.resolve(spec({ flute: "F" }), 10).perMSF).toBe(90);
+  });
+
+  it("adds a flute upcharge only to boards in its flutes", () => {
+    const zz = book("ZZU", "ZZ Upcharge", "CAD", "2026-12-01", {
+      ...ZZA.body,
+      adders: [
+        ...ZZA.body.adders,
+        { id: "eup", label: "ZZ E flute", on: "flute", perMSF: 6, flutes: ["E"] },
+        { id: "fwra", label: "ZZ F WRA", on: "wra", perMSF: 9, flutes: ["F"] },
+      ],
+      surcharges: [],
+    });
+    const p = makeBoardPricer([zz], settings, "2026-12-12");
+    const e = p.resolve(spec({ flute: "E" }), 10);
+    expect(e).toMatchObject({ ok: true, basePerMSF: 90, perMSF: 96 });
+    expect(e.adders).toEqual([expect.objectContaining({ id: "eup", perMSF: 6 })]);
+    for (const flute of ["B", "C", null]) {
+      const r = p.resolve(spec({ flute }), 10);
+      expect(r).toMatchObject({ ok: true, perMSF: 90, adders: [] });
+    }
+    // An upgrade adder named for a flute is offered only on that flute.
+    expect(p.resolve(spec({ flute: "C", upgrades: { wra: true } }), 10).perMSF).toBe(93);
+    expect(p.resolve(spec({ flute: "F", upgrades: { wra: true } }), 10).perMSF).toBe(93);
+    expect(p.upgrades().some((u) => u.key === "eup" || u.key === "flute")).toBe(false);
   });
 
   it("never takes a $0 price from a book as the board's price", () => {
@@ -390,6 +446,7 @@ describe("catalogue", () => {
   it("builds the upgrade dropdown and chips", () => {
     const menu = boardUpgradeMenu(pricer, spec());
     expect(menu.map((g) => g.label)).toEqual([
+      "Common upgrades",
       "Any supplier",
       "ZZ Board A only",
       "ZZ Board B only",
@@ -399,7 +456,7 @@ describe("catalogue", () => {
     );
     const atA = boardUpgradeMenu(pricer, spec({ supplier: "ZZA", upgrades: { wra: true } }));
     expect(atA.map((g) => [g.label, g.options.map((o) => o.text)])).toEqual([
-      ["ZZ Board A upgrades", ["ZZ 33# medium — +$5.00/MSF"]],
+      ["Common upgrades", ["ZZ 33# medium — +$5.00/MSF"]],
       ["More ZZ Board A options", ["ZZ print — +$2.00/MSF"]],
     ]);
     const s = spec({ supplier: "ZZA", upgrades: { wra: true, nonskid: "flaps" } });
@@ -413,6 +470,71 @@ describe("catalogue", () => {
         nonskid: "flaps",
       },
     ]);
+  });
+
+  it("puts the common upgrades first, in bold, and not again below", () => {
+    // White tops by weight: one book names it in the label, the other in `to`.
+    const ZZW = book("ZZW", "ZZ White", "CAD", "2026-11-01", {
+      ...ZZA.body,
+      adders: [
+        { id: "w35", label: "ZZ white top #35", on: "white", perMSF: 9, topMax: 35 },
+        { id: "w56", label: "ZZ white top #56", on: "white", perMSF: 15, topMin: 43 },
+        { id: "m33", label: "ZZ 33# medium", on: "medium33", perMSF: 5, per: "medium" },
+        { id: "wra", label: "ZZ WRA", on: "wra", perMSF: 3 },
+        { id: "wax", label: "ZZ wax medium", on: "waxMedium", perMSF: 4 },
+      ],
+    });
+    const ZZT = book("ZZT", "ZZ To", "CAD", "2026-11-01", {
+      ...ZZA.body,
+      adders: [
+        { id: "t35", label: "ZZ white 35K to 35W", on: "white", perMSF: 11, from: "35", to: "35W" },
+      ],
+    });
+    const p = makeBoardPricer([ZZW, ZZT], settings, "2026-12-12");
+    const menu = boardUpgradeMenu(p, spec());
+    expect(menu.map((g) => [g.label, g.common ?? false])).toEqual([
+      ["Common upgrades", true],
+      ["Any supplier", false],
+    ]);
+    expect(menu[0]?.options.map((o) => o.text)).toEqual([
+      "Water-resistant adhesive (WRA) — ZZ White +$3.00/MSF",
+      "33# medium — ZZ White +$5.00/MSF",
+      "35# white top — ZZ White +$9.00/MSF · ZZ To +$11.00/MSF",
+    ]);
+    // 56# white is for heavier outside liners: not on this 35 top grade.
+    expect(menu[1]?.options.map((o) => o.k)).toEqual(["waxMedium"]);
+    expect(menu[0]?.options[2]).toMatchObject({ kind: "white", to: "35W" });
+
+    // One supplier: the same order, its own prices.
+    const atT = boardUpgradeMenu(p, spec({ supplier: "ZZT" }));
+    expect(atT.map((g) => [g.label, g.options.map((o) => o.text)])).toEqual([
+      ["Common upgrades", ["35# white top — +$11.00/MSF"]],
+    ]);
+
+    // Picked: the white top is a chip and leaves the list; the price uses the weight's adder.
+    const picked = spec({
+      supplier: "ZZW",
+      liner: "white",
+      whiteTo: "35W",
+      upgrades: { wra: true },
+    });
+    expect(boardUpgradeMenu(p, picked)[0]?.options.map((o) => o.text)).toEqual([
+      "ZZ 33# medium — +$5.00/MSF",
+    ]);
+    const r = p.resolve(picked, 10);
+    expect(r.adders[0]).toMatchObject({ id: "w35", short: "35# white", perMSF: 9 });
+    expect(boardUpgradeChips(p, picked, r)[0]).toEqual({
+      key: "white",
+      label: "35# white top",
+      price: "+$9.00/MSF",
+      warn: "",
+      nonskid: null,
+    });
+    // A heavier grade has no 35# white there: the chip says so.
+    const heavy = { ...picked, grade: "ECT44" };
+    expect(boardUpgradeChips(p, heavy, p.resolve(heavy, 10))[0]?.warn).toBe(
+      "not for this grade at ZZ White",
+    );
   });
 
   it("reads a stored item tolerantly", () => {

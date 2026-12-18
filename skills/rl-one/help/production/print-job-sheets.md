@@ -46,6 +46,8 @@ Planning, Manager, Admin) record the print.
   sleeve board's MSF.
 - The machine route with write-ins for good quantity and initials; packing with pallet tallies;
   notes only when there are any, in a black border (the item's internal notes never print).
+- In the footer, bottom right, a small chart of sixteenths as decimals (1/16 = .0625 to
+  15/16 = .9375), for reading a tape measure against the docket's decimal inches.
 - On a sample's job, **Sample 1** (its number on the item) beside the title and under **Our
   order**, and the request's notes first in the notes.
 
@@ -59,10 +61,15 @@ Planning, Manager, Admin) record the print.
 - A reprint keeps the first print date and says "Reprint".
 - **Mark sheet printed** on the job records the print without printing (for a sheet printed
   another way).
+- Until a job's sheet is marked printed, booking it (in the office, in batch bookings or on the
+  tablet) shows the warning "Job sheet not printed: book anyway?". It still books.
 - Cancelled jobs are left out of a batch.
 - The tablet can open a job by scanning the barcode on its sheet.
 - If a band says "Die ref not on the item" or "Location not recorded", fix it on the item or in
   [Dies and plates](dies-and-plates.md).
+- The sheet prints the version of the item the order line is for. A new version of the item
+  does not change it: [change the line's item](../sales/change-a-line-item.md) to the new
+  version, then print the sheet again (it is marked not printed).
 
 ## Coming from the old system
 

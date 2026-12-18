@@ -399,13 +399,51 @@ function Notes({ sheet }: { readonly sheet: JobSheet }) {
 
 function DocketFooter({ sheet }: { readonly sheet: JobSheet }) {
   return (
-    <footer className="text-muted-foreground flex justify-between border-t pt-1 text-[10px]">
+    <footer className="text-muted-foreground flex items-end justify-between gap-4 border-t pt-1 text-[10px]">
       <span>
         Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
         {sheet.jobSheetPrintedAt && ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}`}
       </span>
-      <span>Inches, with millimetres beside them (1″ = 25.4 mm)</span>
+      <SixteenthsChart />
     </footer>
+  );
+}
+
+/** 1/16 to 15/16, each in lowest terms with its decimal: 1/8 is .125. */
+const SIXTEENTHS = Array.from({ length: 15 }, (_, i) => {
+  let num = i + 1;
+  let den = 16;
+  while (num % 2 === 0) {
+    num /= 2;
+    den /= 2;
+  }
+  return { fraction: `${num}/${den}`, decimal: String((i + 1) / 16).replace(/^0/, "") };
+});
+
+/**
+ * A tiny chart of sixteenths as decimals in the footer, for reading a tape measure against the
+ * docket's decimal inches. Kept small so it never competes with the job.
+ */
+function SixteenthsChart() {
+  return (
+    <table
+      aria-label="Sixteenths of an inch as decimals"
+      className="shrink-0 border-collapse text-center text-[6.5px] leading-[1.15]"
+    >
+      <tbody>
+        <tr>
+          <th scope="row" className="pr-1 align-middle font-semibold">
+            16ths
+          </th>
+          {SIXTEENTHS.map((s) => (
+            <td key={s.fraction} className="border-l-[0.5px] px-[2px]">
+              <span className="block font-semibold">{s.fraction}</span>
+              <span className="block">{s.decimal}</span>
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
   );
 }
 

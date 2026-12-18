@@ -242,8 +242,15 @@ describe("corrugator scores and slotter panels (order only)", () => {
 });
 
 describe("number up on a sheet", () => {
-  it("pads: 11 × 11 on 48 × 80 is 28 up (4 × 7), 11.8% trim; the no-trim sheet is 44 × 77", () => {
-    const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
+  it("pads: 11 × 11 on 48 × 80 is 28 up (4 × 7), 11.8% trim; the custom sheet is 44 × 77", () => {
+    const inp = padEngine.normalize(
+      {
+        ...padEngine.defaults(ctx),
+        board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      },
+      ctx,
+    );
     const g = geometry(inp);
     expect(g.layout).toMatchObject({
       up: 28,
@@ -279,8 +286,15 @@ describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
     if (!col) throw new Error("no column");
     return engine.toSpec(inp, col, ctx);
   };
-  it("pads: columns × rows on the stock sheet, or the custom no-trim sheet", () => {
-    const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
+  it("pads: columns × rows on the stock sheet, or the custom sheet", () => {
+    const inp = padEngine.normalize(
+      {
+        ...padEngine.defaults(ctx),
+        board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      },
+      ctx,
+    );
     expect(specOf(padEngine, inp)).toMatchObject({
       numberUp: 28,
       layout: { across: 4, along: 7, turned: false },
@@ -303,7 +317,14 @@ describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
     expect(specOf(padEngine, inp).glueFlapIn).toBeUndefined();
   });
   it("die cut: the common-line layout", () => {
-    const inp = diecutEngine.normalize({ ...diecutEngine.defaults(ctx), board: C_SW }, ctx);
+    const inp = diecutEngine.normalize(
+      {
+        ...diecutEngine.defaults(ctx),
+        board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      },
+      ctx,
+    );
     expect(specOf(diecutEngine, inp)).toMatchObject({
       numberUp: 16,
       layout: { across: 4, along: 4, turned: false },
@@ -669,12 +690,13 @@ describe("specialty small runs (round 24)", () => {
 });
 
 describe("pads and die cut", () => {
-  it("prices the custom no-trim sheet as an alternative when it is cheaper", () => {
+  it("prices the custom sheet as an alternative when it is cheaper", () => {
     // 10 × 10 on 48 × 80: 32 up with 16.7% trim; a 40 × 80 sheet has none.
     const inp = padEngine.normalize(
       {
         ...padEngine.defaults(ctx),
         board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
         L: 10,
         W: 10,
         columns: { mode: "qty", values: [1000, 50000] },
@@ -685,6 +707,10 @@ describe("pads and die cut", () => {
     const alt = res.alternatives[0];
     expect(alt?.patch).toEqual({ padSheet: { mode: "custom", stockW: 48, stockL: 80 } });
     expect(alt?.pricePerPc.q50000).toBeLessThan(res.columns[1]?.pricePerPc ?? 0);
+  });
+  it("starts on a custom sheet", () => {
+    expect(padEngine.defaults(ctx).padSheet.mode).toBe("custom");
+    expect(diecutEngine.defaults(ctx).padSheet.mode).toBe("custom");
   });
   it("count & band adds a flat amount to the price", () => {
     const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
@@ -863,6 +889,83 @@ describe("pallets and trucks", () => {
     expect(specOf(luke(freight({ perPallet: 300 }))).palletQty).toBe(300);
   });
 
+  it("a knocked-down box is not bundled unless the quote says, then rounds to whole bundles", () => {
+    // 384 a pallet worked out (above). The rates' box default is none.
+    const none = slottedEngine.calc(luke(), pctx).pallet;
+    expect([none?.bundleQty, none?.worked, none?.bundles, none?.perPallet]).toEqual([
+      0,
+      384,
+      null,
+      384,
+    ]);
+    // Bundles of 25: 15 bundles, 375. Of 15: 25 bundles, 375.
+    const b25 = slottedEngine.calc(luke(freight({ bundleQty: 25 })), pctx);
+    expect([b25.pallet?.bundleQty, b25.pallet?.perPallet, b25.pallet?.bundles]).toEqual([
+      25, 375, 15,
+    ]);
+    expect(b25.pallet?.load.perPallet).toBe(384);
+    // Pallets and trucks follow the rounded figure: 30 pallets × 375 = 11,250 a truck.
+    expect(b25.pallet?.perTruck).toBe(11250);
+    // ⌈1,000 ÷ 375⌉ = 3, ⌈5,000 ÷ 375⌉ = 14, ⌈20,000 ÷ 375⌉ = 54.
+    expect(b25.columns.map((c) => c.values.pallets)).toEqual([3, 14, 54]);
+    expect(b25.summary.find((s) => s.label === "Per pallet")?.value).toContain(
+      "375 in 15 bundles of 25 (4 a layer, 2 × 2 turned, × 96 layers = 384)",
+    );
+    const b15 = slottedEngine.calc(luke(freight({ bundleQty: 15 })), pctx).pallet;
+    expect([b15?.perPallet, b15?.bundles]).toEqual([375, 25]);
+    // The rates can bundle boxes by default.
+    const bundledRates = makeCtx({
+      rates: { ...RATES, palletLoadHeightIn: 30, bundleQtyFolded: 25 },
+    });
+    expect(
+      slottedEngine.calc(slottedEngine.normalize(luke(), bundledRates), bundledRates).pallet
+        ?.perPallet,
+    ).toBe(375);
+  });
+
+  it("flat work bundles in 25s unless the quote says otherwise", () => {
+    const pad = (fr: Partial<BoxesInputs["freight"]> = {}) =>
+      padEngine.calc(
+        padEngine.normalize(
+          {
+            ...padEngine.defaults(pctx),
+            board: C_SW,
+            freight: { ...padEngine.defaults(pctx).freight, ...fr },
+          },
+          pctx,
+        ),
+        pctx,
+      ).pallet;
+    // 3,072 worked out (below): 3,050 in 25s, 3,060 in 15s, 3,072 with no bundles.
+    expect(pad()?.perPallet).toBe(3050);
+    expect(pad({ bundleQty: 15 })?.perPallet).toBe(3060);
+    expect(pad({ bundleQty: 0 })?.perPallet).toBe(3072);
+  });
+
+  it("a typed quantity per pallet stays as typed, bundled or not", () => {
+    const r = slottedEngine.calc(luke(freight({ perPallet: 310, bundleQty: 25 })), pctx).pallet;
+    // 310 is not whole bundles of 25: kept, and says no bundle count.
+    expect([r?.typed, r?.perPallet, r?.worked, r?.bundles]).toEqual([true, 310, 375, null]);
+    const whole = slottedEngine.calc(luke(freight({ perPallet: 300, bundleQty: 25 })), pctx);
+    expect(whole.pallet?.bundles).toBe(12);
+    expect(whole.summary.find((s) => s.label === "Per pallet")?.value).toContain(
+      "300 (typed; worked out 375 in 15 bundles of 25",
+    );
+  });
+
+  it("the spec takes the bundle quantity", () => {
+    const specOf = (inp: BoxesInputs) => {
+      const col = slottedEngine.calc(inp, pctx).columns[0];
+      if (!col) throw new Error("no column");
+      return slottedEngine.toSpec(inp, col, pctx);
+    };
+    expect(specOf(luke(freight({ bundleQty: 25 })))).toMatchObject({
+      palletQty: 375,
+      bundleQty: 25,
+    });
+    expect(specOf(luke()).bundleQty).toBeUndefined();
+  });
+
   it("this job's pallet and stack height override the rates", () => {
     // 48 × 40: room 52 × 44, 2 × 2 straight (44 × 42, no overhang); 15 in: 48 layers.
     const r = slottedEngine.calc(luke(freight({ palletW: 48, palletL: 40, loadHeight: 15 })), pctx);
@@ -878,8 +981,17 @@ describe("pallets and trucks", () => {
       padEngine.normalize({ ...padEngine.defaults(pctx), board: C_SW }, pctx),
       pctx,
     );
-    // 11 × 11: 4 × 4 in 44 × 52; ⌊30 ÷ 5/32⌋ = 192 layers.
-    expect(pad.pallet).toMatchObject({ piece: { w: 11, l: 11 }, folded: false, perPallet: 3072 });
+    // 11 × 11: 4 × 4 in 44 × 52; ⌊30 ÷ 5/32⌋ = 192 layers = 3,072, in the flat default
+    // bundles of 25: 122 bundles, 3,050.
+    expect(pad.pallet).toMatchObject({
+      piece: { w: 11, l: 11 },
+      folded: false,
+      load: { perPallet: 3072 },
+      bundleQty: 25,
+      worked: 3050,
+      bundles: 122,
+      perPallet: 3050,
+    });
     const tray = trayEngine.calc(
       trayEngine.normalize({ ...trayEngine.defaults(pctx), board: C_SW }, pctx),
       pctx,
