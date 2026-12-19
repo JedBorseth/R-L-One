@@ -5,7 +5,7 @@ import {
   layerPattern,
   type PalletFacts,
 } from "@rl-one/domain/quoting";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -131,7 +131,7 @@ const overhangText = (p: PalletFacts) => {
 };
 
 /** "24 bundles of 25", or null when not bundled or not whole bundles. */
-const bundlesText = (bundles: number | null, bundleQty: number) =>
+export const bundlesText = (bundles: number | null, bundleQty: number) =>
   bundles !== null && bundleQty > 0
     ? `${intText(bundles)} ${plural(bundles, "bundle")} of ${intText(bundleQty)}`
     : null;
@@ -151,6 +151,37 @@ const workedText = (p: PalletFacts) => {
     ? `${intText(full)} per pallet (${bundles})`
     : `${intText(full)}, rounded down to ${intText(p.worked)} per pallet (${bundles})`;
 };
+
+/**
+ * A pallet card's answer, "450 per pallet (30 bundles of 15)", with the working behind a "How"
+ * toggle beside it, closed (Trello card 59). Box and partition quotes both use it.
+ */
+export function PalletAnswer({
+  perPallet,
+  notes,
+  children,
+}: {
+  readonly perPallet: number;
+  /** "typed", "30 bundles of 15": in brackets after the answer. */
+  readonly notes: ReadonlyArray<string>;
+  /** The working, shown when "How" is open. */
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <p>
+        <b>{intText(perPallet)} per pallet</b>
+        {notes.length > 0 ? ` (${notes.join(", ")})` : ""}
+      </p>
+      <details className="open:basis-full">
+        <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
+          How
+        </summary>
+        {children}
+      </details>
+    </div>
+  );
+}
 
 export function PalletCard({
   pallet,
@@ -176,18 +207,9 @@ export function PalletCard({
     >
       {L.perLayer > 0 && <PalletLayerView pallet={pallet} unit={unit} className="self-center" />}
       <div className="min-w-0 space-y-1.5">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <p>
-            <b>{intText(pallet.perPallet)} per pallet</b>
-            {notes.length > 0 ? ` (${notes.join(", ")})` : ""}
-          </p>
-          <details className="open:basis-full">
-            <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
-              How
-            </summary>
-            <p className="text-muted-foreground">Worked out: {worked}</p>
-          </details>
-        </div>
+        <PalletAnswer perPallet={pallet.perPallet} notes={notes}>
+          <p className="text-muted-foreground">Worked out: {worked}</p>
+        </PalletAnswer>
         {L.oversize && (
           <p className="text-warning-ink">
             The {one} is bigger than the pallet with {inchesText(L.allowed)} in overhang: one a

@@ -968,9 +968,10 @@ that will also determine the collapsed thickness of an assembled partition."
   per pallet = bundles a layer × layers × bundle qty. The pallet, overhang, stack height and truck
   are the box quotes' rates; a quote can set its own pallet and max stack. A typed quantity per
   pallet wins.
-- **Where it shows.** Briefly: "40 × 48 pallet · 13 bundles of 25 a layer · 6 layers · 1,950
-  per pallet", with the top view of a layer, the collapsed size, and the pallets each quantity
-  takes. The cost breakdown has a Pallets row, the result carries the pallet facts, so the
+- **Where it shows.** The conclusion only, as on a box quote (Trello card 59): "1,950 per
+  pallet (78 bundles of 25)". **How** beside it, closed, gives the working ("13 bundles of 25 a
+  layer × 6 layers on a 40 × 48 pallet = 1,950 per pallet") and the collapsed size. The top view
+  of a layer and the pallets each quantity takes show as well. The cost breakdown has a Pallets row, the result carries the pallet facts, so the
   pallet charge and the quote's facts work as on a box quote, and Convert gives the item its
   pallet and bundle quantities.
 

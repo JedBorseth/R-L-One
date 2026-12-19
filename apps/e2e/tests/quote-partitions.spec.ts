@@ -134,10 +134,15 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   // 19.53 in, 2 layers in 48 in; 13 bundles a layer on the pallet with 2 in overhang.
   await openMore(page, "Pallets and freight");
   const card = page.getByRole("region", { name: "Partition pallet" });
-  await expect(card).toContainText(
-    "40 × 48 pallet · 13 bundles of 25 a layer · 2 layers · 650 per pallet",
+  // The conclusion only, as on a box quote (Trello card 59); the working waits behind "How".
+  await expect(card).toContainText("650 per pallet (26 bundles of 25)");
+  const sums = card.getByText(/^Worked out:/);
+  await expect(sums).toBeHidden();
+  await card.getByText("How", { exact: true }).click();
+  await expect(sums).toHaveText(
+    "Worked out: 13 bundles of 25 a layer × 2 layers on a 40 × 48 pallet = 650 per pallet",
   );
-  await expect(card).toContainText("Collapsed 10 × 16 in");
+  await expect(card.getByText(/^Collapsed 10 × 16 in/)).toBeVisible();
   const perColumn = card.getByRole("list", { name: "Pallets per quantity" }).getByRole("listitem");
   await expect(perColumn).toHaveText(["1,000 partitions: 2 pallets"]);
 
@@ -147,8 +152,9 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
     .getByRole("button", { name: "10", exact: true })
     .click();
   await expect(page.getByRole("textbox", { name: "Bundle qty" })).toHaveValue("10");
-  await expect(card).toContainText(
-    "40 × 48 pallet · 13 bundles of 10 a layer · 6 layers · 780 per pallet",
+  await expect(card).toContainText("780 per pallet (78 bundles of 10)");
+  await expect(sums).toHaveText(
+    "Worked out: 13 bundles of 10 a layer × 6 layers on a 40 × 48 pallet = 780 per pallet",
   );
   await expect(page.getByRole("textbox", { name: "Qty per pallet" })).toHaveAttribute(
     "placeholder",
