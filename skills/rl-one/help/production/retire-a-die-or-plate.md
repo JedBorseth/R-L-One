@@ -11,7 +11,7 @@ Retire a die or plate when it is broken, scrapped or no longer kept.
 
 ## Where
 
-Production → **Dies** or **Printing plates** → **Retire** on the row. Needs `production.edit`.
+Production → Dies and plates → **Dies** or **Printing plates** → **Retire** on the row. Needs `production.edit`.
 
 ## Steps
 

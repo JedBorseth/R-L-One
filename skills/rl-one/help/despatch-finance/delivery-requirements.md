@@ -12,7 +12,7 @@ dates the customer has changed and leave notes on orders.
 
 ## Where
 
-Delivery and invoicing → **Delivery requirements**. Needs `despatch.view`; rescheduling and
+Delivery and invoicing → Shipping lists → **Delivery requirements**. Needs `despatch.view`; rescheduling and
 adding notes need `despatch.edit`.
 
 ## What's on it

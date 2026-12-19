@@ -12,7 +12,7 @@ does.
 
 ## Where
 
-Delivery and invoicing → **Trips** → **Plan the day**. Needs `despatch.edit`.
+Delivery and invoicing → Trucks and drivers → **Trips** → **Plan the day**. Needs `despatch.edit`.
 
 ## Steps
 

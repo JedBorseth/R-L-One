@@ -11,7 +11,7 @@ RL Packaging's own details, printed on the documents RL One makes.
 
 ## Where
 
-Setup → **Company**. Anyone who can view setup can look; **only an Admin can change it**
+Setup → Company and access → **Company**. Anyone who can view setup can look; **only an Admin can change it**
 (managers can't, because these are the company's legal and tax details).
 
 ## What's on it

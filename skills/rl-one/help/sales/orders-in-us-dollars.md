@@ -14,7 +14,7 @@ quantity breaks and costs are in Canadian dollars; each order turns them into US
 ## Where
 
 Set the account's currency on [Add a customer](add-a-customer.md) or
-[Edit a customer](edit-a-customer.md). The divisor is on Estimating → Setup → **Quoting rates**,
+[Edit a customer](edit-a-customer.md). The divisor is on Estimating → Setup → Machines and rates → **Quoting rates**,
 **US$ selling divisor** (C$ per US$). It is always typed in; it never follows the Bank of Canada
 rate, which is only for buying US$ board.
 

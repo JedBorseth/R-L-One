@@ -54,7 +54,7 @@ and status (To deliver, Part shipped, Shipped).
 
 - If the customer wants a separate production run per delivery, enter each run as its own line
   instead.
-- Reports → **Customer stock status** shows stock held for customers
+- Reports → Stock reports → **Customer stock status** shows stock held for customers
   ([Stock reports](../purchasing-stock/stock-reports.md)).
 
 ## Coming from the old system

@@ -11,7 +11,7 @@ Limit when someone may use RL One, for example a temporary worker only during th
 
 ## Where
 
-Setup → **Users and roles** → **Preferences** on the person's row → **Restricted access hours**.
+Setup → Company and access → **Users and roles** → **Preferences** on the person's row → **Restricted access hours**.
 Admins only.
 
 ## Steps

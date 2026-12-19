@@ -13,7 +13,7 @@ them over this link comes next.
 
 ## Where
 
-Setup → **QuickBooks**. Anyone who can view setup can see whether it's connected and press
+Setup → Company and access → **QuickBooks**. Anyone who can view setup can see whether it's connected and press
 **Check connection**. **Only an Admin can connect or disconnect it.**
 
 ## Steps

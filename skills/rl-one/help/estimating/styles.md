@@ -13,7 +13,7 @@ it starts with.
 
 ## Where
 
-Setup → **Styles**. Needs `setup.view` to look; **New style**, **Edit style**, **Copy style**
+Setup → Board and styles → **Styles**. Needs `setup.view` to look; **New style**, **Edit style**, **Copy style**
 and **Edit route** need `setup.edit` (Manager, Admin).
 
 ## The list

@@ -13,7 +13,7 @@ from it before the customer's default list.
 
 ## Where
 
-- Sales → **Customer prices** (or the customer's **Prices** tab) → **Deliver-to price** on the
+- Sales → Pricing → **Customer prices** (or the customer's **Prices** tab) → **Deliver-to price** on the
   part's default list; or
 - the customer's **Delivery addresses** tab → **Prices** on the address card.
 

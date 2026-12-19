@@ -14,7 +14,7 @@ typed.
 
 ## Where
 
-Setup → **Code tables** → **Code table**: **Income accounts** or **Charge items**. Accounts
+Setup → Company and access → **Code tables** → **Code table**: **Income accounts** or **Charge items**. Accounts
 (`invoicing.edit`), Manager and Admin can add, change and retire these two tables; the other
 code tables stay with Manager and Admin.
 

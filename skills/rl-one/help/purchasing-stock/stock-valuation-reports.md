@@ -13,7 +13,7 @@ past day can be run. All need `costs.view`.
 
 ## Material stock valuation
 
-Reports → **Material stock valuation**. Board, rolls and bought-in material on hand at the end
+Reports → Stock reports → **Material stock valuation**. Board, rolls and bought-in material on hand at the end
 of a day.
 
 1. Pick **As at**.
@@ -25,7 +25,7 @@ of a day.
 
 ## Finished stock valuation
 
-Reports → **Finished stock valuation** (the page is titled "Finished parts stock valuation").
+Reports → Stock reports → **Finished stock valuation** (the page is titled "Finished parts stock valuation").
 Customers' finished stock on hand at the end of a day.
 
 1. Pick **As at**, and optionally a customer and location.

@@ -12,7 +12,7 @@ flute.
 
 ## Where
 
-Setup → **Styles**. Needs `setup.edit` (Manager, Admin).
+Setup → Board and styles → **Styles**. Needs `setup.edit` (Manager, Admin).
 
 ## Copy an existing style (quickest)
 

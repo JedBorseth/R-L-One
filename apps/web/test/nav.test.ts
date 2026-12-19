@@ -1,5 +1,6 @@
+import { PERMISSIONS } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { visibleNavSections } from "../src/components/app/nav.ts";
+import { navRows, navSections, visibleNavSections } from "../src/components/app/nav.ts";
 
 describe("visibleNavSections", () => {
   it("leaves Connect Claude out on staging only", () => {
@@ -9,5 +10,49 @@ describe("visibleNavSections", () => {
       );
     expect(on(false)).toContain("/connect-claude");
     expect(on(true)).not.toContain("/connect-claude");
+  });
+});
+
+describe("navRows", () => {
+  const section = (label: string) => navSections.find((s) => s.label === label)?.items ?? [];
+  const shape = (items: Parameters<typeof navRows>[0]) =>
+    navRows(items).map((row) =>
+      row._tag === "Item" ? row.item.title : [row.group.label, row.items.map((i) => i.title)],
+    );
+
+  it("lists a section's own screens first, then its sub-groups", () => {
+    const rows = shape(section("Reports"));
+    expect(rows[0]).toBe("Exports");
+    expect(rows.slice(1).map((row) => row[0])).toEqual([
+      "Order reports",
+      "Purchase reports",
+      "Production reports",
+      "Stock reports",
+    ]);
+  });
+
+  it("lists a sub-group of one screen as that screen", () => {
+    const trips = section("Delivery and invoicing").filter((item) => item.to === "/driver");
+    expect(shape(trips)).toEqual(["Driver mode"]);
+  });
+
+  it("keeps every screen, once", () => {
+    for (const { items } of visibleNavSections({ permissions: PERMISSIONS })) {
+      const listed = navRows(items).flatMap((row) =>
+        row._tag === "Item" ? [row.item.to] : row.items.map((i) => i.to),
+      );
+      expect([...listed].sort()).toEqual(items.map((i) => i.to).sort());
+    }
+  });
+
+  it("names sub-groups apart from every section and screen, so each has its own button", () => {
+    const names = new Set([
+      ...navSections.map((s) => s.label),
+      ...navSections.flatMap((s) => s.items.map((i) => i.title)),
+    ]);
+    const groups = new Set(
+      navSections.flatMap((s) => s.items.flatMap((i) => (i.group ? [i.group.label] : []))),
+    );
+    expect([...groups].filter((label) => names.has(label))).toEqual([]);
   });
 });

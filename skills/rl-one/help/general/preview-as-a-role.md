@@ -14,7 +14,7 @@ Check what someone in a role sees before you give it, or reproduce what a user d
 Any of:
 
 - Your name at the bottom of the sidebar → **Preview as role** → pick a role.
-- Setup → **Users and roles** → **Roles** tab → **Preview** on a role's card.
+- Setup → Company and access → **Users and roles** → **Roles** tab → **Preview** on a role's card.
 - ⌘K → type "preview as" and the role.
 
 Admins only.

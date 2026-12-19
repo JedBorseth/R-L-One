@@ -12,7 +12,7 @@ or an **order** from a supplier, or send it back with a question. The office the
 
 ## Where
 
-Purchasing → **Board decisions**. Anyone with `purchasing.view` sees it.
+Purchasing → Board orders → **Board decisions**. Anyone with `purchasing.view` sees it.
 
 - **Send** a job and **cancel** a decision: the office (`orders.edit` or `purchasing.edit`).
 - **Decide** and **Send back**: `purchasing.decide` (Purchasing / Stores, Manager, Admin).

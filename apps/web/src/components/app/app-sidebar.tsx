@@ -41,6 +41,9 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
@@ -52,7 +55,14 @@ import { type ThemePreference, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/server/session";
 import { BrandMark } from "./brand";
-import { type NavSection, navItemFor, visibleNavSections } from "./nav";
+import {
+  type NavGroup,
+  type NavItem,
+  type NavSection,
+  navItemFor,
+  navRows,
+  visibleNavSections,
+} from "./nav";
 import { readNavFolds, rememberNavFold } from "./nav-folds";
 import {
   type NavPins,
@@ -134,7 +144,7 @@ export const AppSidebar = memo(function AppSidebar({
       <SidebarContent className="gap-0">
         <nav aria-label="Main">
           {withPins(visibleNavSections(user), pins).map((section) => (
-            <NavGroup
+            <NavSectionGroup
               key={section.label}
               section={section}
               activeTo={active?.to}
@@ -245,7 +255,7 @@ export const AppSidebar = memo(function AppSidebar({
   );
 });
 
-function NavGroup({
+function NavSectionGroup({
   section,
   activeTo,
   pins,
@@ -284,40 +294,197 @@ function NavGroup({
       )}
       {items.length > 0 && (
         <SidebarMenu className="gap-0.5">
-          {items.map((item) => {
-            const isActive = activeTo === item.to;
-            const isPinned = pins.includes(item.to);
-            return (
-              <SidebarMenuItem key={item.to}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={isActive}
-                  tooltip={item.title}
-                  className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:h-7 h-8 font-[450] data-[active=true]:font-medium"
-                >
-                  <Link to={item.to} {...prefetchOn(item.to)}>
-                    <item.icon className={isActive ? "text-brand" : "text-muted-foreground"} />
-                    <span>{item.title}</span>
-                  </Link>
-                </SidebarMenuButton>
-                {(isPinned || pinnable(item)) && (
-                  <SidebarMenuAction
-                    showOnHover
-                    // Just "Pin": the screen's name in it would match page buttons and fields
-                    // ("Print", "Location") wherever the sidebar is shown. The item says which.
-                    aria-label={isPinned ? "Unpin" : "Pin"}
-                    title={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to the top`}
-                    onClick={() => onTogglePin(item.to)}
-                    className="text-muted-foreground compact:top-1"
-                  >
-                    {isPinned ? <PinOffIcon /> : <PinIcon />}
-                  </SidebarMenuAction>
-                )}
-              </SidebarMenuItem>
-            );
-          })}
+          {navRows(items).map((row) =>
+            row._tag === "Item" ? (
+              <NavScreen
+                key={row.item.to}
+                item={row.item}
+                activeTo={activeTo}
+                pins={pins}
+                onTogglePin={onTogglePin}
+              />
+            ) : (
+              <NavSubGroup
+                key={row.group.label}
+                section={section.label}
+                group={row.group}
+                items={row.items}
+                activeTo={activeTo}
+                pins={pins}
+                onTogglePin={onTogglePin}
+              />
+            ),
+          )}
         </SidebarMenu>
       )}
     </SidebarGroup>
+  );
+}
+
+/** A screen listed on its own in a section. */
+function NavScreen({
+  item,
+  activeTo,
+  pins,
+  onTogglePin,
+}: {
+  readonly item: NavItem;
+  readonly activeTo: string | undefined;
+  readonly pins: NavPins;
+  readonly onTogglePin: (to: string) => void;
+}) {
+  const isActive = activeTo === item.to;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        asChild
+        isActive={isActive}
+        tooltip={item.title}
+        className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:h-7 h-8 font-[450] data-[active=true]:font-medium"
+      >
+        <Link to={item.to} {...prefetchOn(item.to)}>
+          <item.icon className={isActive ? "text-brand" : "text-muted-foreground"} />
+          <span>{item.title}</span>
+        </Link>
+      </SidebarMenuButton>
+      <PinButton
+        item={item}
+        pins={pins}
+        onTogglePin={onTogglePin}
+        className="group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 compact:top-1"
+      />
+    </SidebarMenuItem>
+  );
+}
+
+/**
+ * A sub-group of a section's screens. It starts folded and is remembered like the sections;
+ * folded, it still shows the screen you are on. On the icon rail, where nothing can unfold,
+ * its icon opens a menu of its screens.
+ */
+function NavSubGroup({
+  section,
+  group,
+  items,
+  activeTo,
+  pins,
+  onTogglePin,
+}: {
+  readonly section: string;
+  readonly group: NavGroup;
+  readonly items: ReadonlyArray<NavItem>;
+  readonly activeTo: string | undefined;
+  readonly pins: NavPins;
+  readonly onTogglePin: (to: string) => void;
+}) {
+  const { state, isMobile } = useSidebar();
+  const foldKey = `${section} › ${group.label}`;
+  const [open, setOpen] = useState(() => readNavFolds()[foldKey] ?? false);
+  const holdsActive = items.some((item) => item.to === activeTo);
+  const toggle = () => {
+    setOpen(!open);
+    rememberNavFold(foldKey, !open);
+  };
+
+  if (state === "collapsed" && !isMobile) {
+    return (
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              isActive={holdsActive}
+              tooltip={group.label}
+              className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:h-7 h-8"
+            >
+              <group.icon className={holdsActive ? "text-brand" : "text-muted-foreground"} />
+              <span>{group.label}</span>
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" className="min-w-52">
+            <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+              {group.label}
+            </DropdownMenuLabel>
+            {items.map((item) => (
+              <DropdownMenuItem key={item.to} asChild>
+                <Link to={item.to} {...prefetchOn(item.to)}>
+                  <item.icon /> {item.title}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    );
+  }
+
+  const shown = open ? items : items.filter((item) => item.to === activeTo);
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        aria-expanded={open}
+        onClick={toggle}
+        className="text-muted-foreground hover:text-foreground compact:h-7 h-8 font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-2"
+      >
+        <group.icon />
+        <span>{group.label}</span>
+        <ChevronRightIcon
+          className={cn("ml-auto size-3.5! transition-transform", open && "rotate-90")}
+        />
+      </SidebarMenuButton>
+      {shown.length > 0 && (
+        <SidebarMenuSub className="mr-0 gap-0.5 pr-0">
+          {shown.map((item) => {
+            const isActive = activeTo === item.to;
+            return (
+              <SidebarMenuSubItem key={item.to}>
+                <SidebarMenuSubButton
+                  asChild
+                  isActive={isActive}
+                  className="data-[active=true]:bg-background data-[active=true]:shadow-card group-has-data-[sidebar=menu-action]/menu-sub-item:pr-7 font-[450] data-[active=true]:font-medium"
+                >
+                  <Link to={item.to} {...prefetchOn(item.to)}>
+                    <span>{item.title}</span>
+                  </Link>
+                </SidebarMenuSubButton>
+                <PinButton
+                  item={item}
+                  pins={pins}
+                  onTogglePin={onTogglePin}
+                  className="group-focus-within/menu-sub-item:opacity-100 group-hover/menu-sub-item:opacity-100 top-1"
+                />
+              </SidebarMenuSubItem>
+            );
+          })}
+        </SidebarMenuSub>
+      )}
+    </SidebarMenuItem>
+  );
+}
+
+/** Pins a screen next to the dashboard, or unpins it; shown on hover (`className` says of what). */
+function PinButton({
+  item,
+  pins,
+  onTogglePin,
+  className,
+}: {
+  readonly item: NavItem;
+  readonly pins: NavPins;
+  readonly onTogglePin: (to: string) => void;
+  readonly className: string;
+}) {
+  const isPinned = pins.includes(item.to);
+  if (!isPinned && !pinnable(item)) return null;
+  return (
+    <SidebarMenuAction
+      // Just "Pin": the screen's name in it would match page buttons and fields
+      // ("Print", "Location") wherever the sidebar is shown. The item says which.
+      aria-label={isPinned ? "Unpin" : "Pin"}
+      title={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to the top`}
+      onClick={() => onTogglePin(item.to)}
+      className={cn("text-muted-foreground data-[state=open]:opacity-100 md:opacity-0", className)}
+    >
+      {isPinned ? <PinOffIcon /> : <PinIcon />}
+    </SidebarMenuAction>
   );
 }

@@ -12,7 +12,7 @@ good work at its standard speed.
 
 ## Where
 
-Reports → **OEE by machine**. Needs `production.view`.
+Reports → Production reports → **OEE by machine**. Needs `production.view`.
 
 ## Steps
 

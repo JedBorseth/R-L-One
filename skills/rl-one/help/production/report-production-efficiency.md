@@ -12,7 +12,7 @@ how much of each machine's working hours were used.
 
 ## Where
 
-Reports → **Production efficiency**. Needs `production.view`.
+Reports → Production reports → **Production efficiency**. Needs `production.view`.
 
 ## Steps
 

@@ -12,7 +12,7 @@ to their operator code means every timer they start is booked to them without as
 
 ## Where
 
-Setup → **Code tables** → pick **Operators** in Code table. **Operator accounts** is below the
+Setup → Company and access → **Code tables** → pick **Operators** in Code table. **Operator accounts** is below the
 list: "An operator signed in with a linked account is put on every timer they start. An account
 with no link picks an operator on the tablet."
 

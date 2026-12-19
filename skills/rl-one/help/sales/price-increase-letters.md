@@ -12,7 +12,7 @@ each of their prices before and after.
 
 ## Where
 
-Sales → **Price increases** → the customer increase → **Letters**. Needs `prices.view`.
+Sales → Pricing → **Price increases** → the customer increase → **Letters**. Needs `prices.view`.
 
 ## Steps
 

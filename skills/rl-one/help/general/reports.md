@@ -8,7 +8,9 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 # Reports
 
 The **Reports** section of the sidebar holds the old-system reports people still use, as
-screens. You see the ones your roles open.
+screens. You see the ones your roles open. **Exports** is listed first; the rest are in folding
+sub-groups by area: **Order reports**, **Purchase reports**, **Production reports** and **Stock
+reports** (click one to open it).
 
 ## How every report works
 

@@ -11,7 +11,7 @@ The order book grouped by customer, with a total for each.
 
 ## Where
 
-Reports → **Outstanding by customer**. Needs `orders.view`. Values show only with
+Reports → Order reports → **Outstanding by customer**. Needs `orders.view`. Values show only with
 `prices.view`.
 
 ## Steps

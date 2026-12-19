@@ -12,7 +12,7 @@ they have a role; their roles' permissions add up."
 
 ## Where
 
-Setup → **Users and roles**. Admins only.
+Setup → Company and access → **Users and roles**. Admins only.
 
 ## The Users tab
 

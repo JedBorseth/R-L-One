@@ -9,7 +9,7 @@ roles: [admin]
 
 ## Where
 
-Setup → **Users and roles** → Users tab. Admins only.
+Setup → Company and access → **Users and roles** → Users tab. Admins only.
 
 ## Steps
 

@@ -13,7 +13,7 @@ from the supplier prices.
 
 ## Where
 
-Setup → **Board grades**. Needs `setup.view` to look; the price figures need `costs.view`.
+Setup → Board and styles → **Board grades**. Needs `setup.view` to look; the price figures need `costs.view`.
 Adding and editing need `setup.edit` (Manager, Admin).
 
 ## Grades

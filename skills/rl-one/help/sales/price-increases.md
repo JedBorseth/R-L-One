@@ -12,7 +12,7 @@ answer, customer by customer, from a date.
 
 ## Where
 
-Sales → **Price increases**. Needs `prices.view` (Sales / CSR, Quoting, Accounts, Manager,
+Sales → Pricing → **Price increases**. Needs `prices.view` (Sales / CSR, Quoting, Accounts, Manager,
 Admin). Starting, changing, approving and undoing increases needs `prices.edit` (Quoting,
 Manager, Admin).
 

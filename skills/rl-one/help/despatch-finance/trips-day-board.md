@@ -12,7 +12,7 @@ order, and whether it fits.
 
 ## Where
 
-Delivery and invoicing → **Trips**. Needs `despatch.view`; building trips needs
+Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.view`; building trips needs
 `despatch.edit` (Purchasing / Stores, Manager, Admin). The tabs at the top switch between
 **Day board**, **All trips**, **Delivery schedule**, **By day** and **Collection trips**.
 

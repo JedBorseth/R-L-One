@@ -12,7 +12,7 @@ and purchase orders can buy it.
 
 ## Where
 
-Setup → **Board grades**. Needs `setup.edit` (Manager, Admin).
+Setup → Board and styles → **Board grades**. Needs `setup.edit` (Manager, Admin).
 
 ## The standard grades for a flute
 

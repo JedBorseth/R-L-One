@@ -12,7 +12,7 @@ per quote type. Item costing and recosts use the same rates.
 
 ## Where
 
-Setup → **Quoting rates**. Needs `setup.view` to open and `costs.view` to see anything
+Setup → Machines and rates → **Quoting rates**. Needs `setup.view` to open and `costs.view` to see anything
 ("Quoting rates are costs" otherwise). Changing settings or rates needs `setup.edit` (Manager,
 Admin).
 

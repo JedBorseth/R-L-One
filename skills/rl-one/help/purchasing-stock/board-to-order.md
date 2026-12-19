@@ -12,7 +12,7 @@ proposes for it. Nothing is ordered until you raise the POs.
 
 ## Where
 
-Purchasing → **Board to order**. Needs `costs.view` to open (proposals carry prices);
+Purchasing → Board orders → **Board to order**. Needs `costs.view` to open (proposals carry prices);
 raising POs needs `purchasing.edit` (Purchasing / Stores, Manager, Admin); **Use stock
 board** needs `purchasing.decide`.
 

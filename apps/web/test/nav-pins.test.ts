@@ -19,6 +19,14 @@ describe("sidebar pins", () => {
     expect(titles("Stock", ["/stock", "/customers"])).not.toContain("Stock");
   });
 
+  it("lists a pinned screen on its own, out of its sub-group", () => {
+    const pins = ["/prices", "/price-increases"];
+    const withPrices = visibleNavSections({ permissions: ["prices.view"] });
+    const overview = withPins(withPrices, pins).find((s) => s.label === "Overview");
+    expect(overview?.items.filter((item) => pins.includes(item.to))).toHaveLength(2);
+    expect(overview?.items.every((item) => item.group === undefined)).toBe(true);
+  });
+
   it("leaves out pins for screens the user can't open or that no longer exist", () => {
     expect(withPins(sections, ["/setup/users", "/gone"])).toEqual(sections);
   });

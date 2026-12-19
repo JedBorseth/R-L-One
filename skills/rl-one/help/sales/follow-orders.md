@@ -68,7 +68,7 @@ their own.
 
 ## Be linked to a rep
 
-An admin sets this on Setup → **Users and roles** → **Preferences** → **Sales rep**
+An admin sets this on Setup → Company and access → **Users and roles** → **Preferences** → **Sales rep**
 ([User preferences](../general/user-preferences.md)). Nobody is linked until then.
 
 Once you are, **Notification settings** also offers **Watch records automatically when I… Get a new

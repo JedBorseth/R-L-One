@@ -12,7 +12,7 @@ When a driver's phone is dead or they phone in the deliveries, the office can re
 ## Where
 
 A trip card on **Trips** → **Driver view**. Needs `despatch.edit`. Manager and Admin also have
-Delivery and invoicing → **Driver mode** in the sidebar; Purchasing / Stores use Driver view.
+Delivery and invoicing → Trucks and drivers → **Driver mode** in the sidebar; Purchasing / Stores use Driver view.
 
 ## Steps
 

@@ -11,7 +11,7 @@ Everything customers have ordered that hasn't shipped yet, line by line.
 
 ## Where
 
-Reports → **Outstanding orders**. Needs `orders.view`. Values show only with `prices.view`.
+Reports → Order reports → **Outstanding orders**. Needs `orders.view`. Values show only with `prices.view`.
 
 ## Steps
 

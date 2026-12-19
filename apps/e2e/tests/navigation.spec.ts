@@ -152,8 +152,51 @@ test("the Setup group opens to show its screens", async ({ page }) => {
     if ((await setup.getAttribute("aria-expanded")) !== "true") await setup.click();
     await expect(setup).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
   }).toPass();
+  // Setup's screens are in sub-groups, folded too.
+  await expect(nav.getByRole("link", { name: "Code tables" })).toBeHidden();
+  await nav.getByRole("button", { name: "Company and access" }).click();
   await nav.getByRole("link", { name: "Code tables" }).click();
   await expect(page).toHaveURL(/\/setup\/codes$/);
+});
+
+test("a sidebar sub-group starts folded, shows the open screen and stays open", async ({
+  page,
+}) => {
+  await page.goto("/reports/waste");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const group = nav.getByRole("button", { name: "Production reports" });
+  const downtime = nav.getByRole("link", { name: "Downtime" });
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  // Folded, it still shows the screen you are on.
+  await expect(nav.getByRole("link", { name: "Waste" })).toBeVisible();
+  await expect(downtime).toBeHidden();
+  // The sidebar is server-rendered: retry until the click lands after hydration.
+  await expect(async () => {
+    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+  }).toPass();
+  await downtime.click();
+  await expect(page).toHaveURL(/\/reports\/downtime$/);
+
+  await page.reload();
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(nav.getByRole("link", { name: "OEE by machine" })).toBeVisible();
+});
+
+test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const sidebar = page.locator('[data-slot="sidebar"][data-state]').first();
+  // The sidebar is server-rendered: retry until the shortcut lands after hydration.
+  await expect(async () => {
+    if ((await sidebar.getAttribute("data-state")) !== "collapsed") {
+      await page.keyboard.press("ControlOrMeta+b");
+    }
+    await expect(sidebar).toHaveAttribute("data-state", "collapsed", { timeout: 1000 });
+  }).toPass();
+  await nav.getByRole("button", { name: "Stock reports" }).click();
+  await page.getByRole("menuitem", { name: "Minimum stock list" }).click();
+  await expect(page).toHaveURL(/\/reports\/minimum-stock$/);
 });
 
 test("a sidebar group folds, keeps the open screen in view and stays folded", async ({ page }) => {

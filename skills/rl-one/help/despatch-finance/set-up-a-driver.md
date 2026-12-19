@@ -12,11 +12,11 @@ account.
 
 ## Steps
 
-1. Setup → **Transport** → **New driver** (needs `setup.edit`: Manager, Admin).
+1. Setup → Delivery → **Transport** → **New driver** (needs `setup.edit`: Manager, Admin).
 2. Enter **Code** (up to 20 letters or digits), **Name**, **Mobile** and **Work email**: their
    own @rlpackaging.ca address. Signing in with it opens driver mode on their own trips.
 3. **Save**.
-4. An Admin gives their account the **Driver** role in Setup → **Users and roles** (needs
+4. An Admin gives their account the **Driver** role in Setup → Company and access → **Users and roles** (needs
    `users.manage`).
 5. Optionally make them a truck's **Usual driver**, so new trips on it start with them.
 6. The driver signs in on their own phone with that Microsoft account. They land on Driver
