@@ -153,9 +153,10 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** on a partition: assembled partitions fold flat and go on the pallet
     in bundles. **Bundle qty** is a multiple of 5 (click **5**, **10**, **15**, **20** or **25**;
-    blank takes Quoting rates'). The card says it briefly ("40 × 48 pallet · 13 bundles of 25 a
-    layer · 6 layers · 1,950 per pallet"), with a top view of a layer, how big a collapsed
-    partition and a bundle are, and the pallets each quantity takes. **Qty per pallet**, **Max
+    blank takes Quoting rates'). The card gives the answer, as on a box quote: "1,950 per pallet
+    (78 bundles of 25)". Click **How** beside it for the working (bundles a layer × layers on
+    the pallet) and how big a collapsed partition and a bundle are. A top view of a layer and
+    the pallets each quantity takes show under it. **Qty per pallet**, **Max
     stack**, **Pallet W** and **Pallet L** work as on a box quote. Shipped knocked down (Assembly
     unticked), nothing is worked out: type the quantity per pallet. The pallet charge and the
     converted item use the quantity per pallet.

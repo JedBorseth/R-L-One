@@ -3,23 +3,36 @@ import {
   inchesText,
   intText,
   type PartitionInputs,
+  type PartitionPallet,
   partitionBundleQty,
   partitionHints,
-  partitionPalletText,
 } from "@rl-one/domain/quoting";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldGrid, NumberInput, QuoteForm, QuoteSection } from "../fields.tsx";
-import { PalletLayerView } from "./boxes/pallet-card.tsx";
+import { bundlesText, PalletAnswer, PalletLayerView } from "./boxes/pallet-card.tsx";
 import type { QuoteFormProps } from "./form-types.ts";
 
 /**
  * A partition quote's pallet (Trello card 56; docs/quoting.md, "Partitions on a pallet"):
  * assembled partitions collapse flat and go on the pallet in bundles of 5, 10, 15, 20, 25 …,
- * so many bundles a layer and so many layers high. The card says the conclusion only.
+ * so many bundles a layer and so many layers high. The card says the conclusion only, "650 per
+ * pallet (26 bundles of 25)"; the pallet, bundles a layer, layers and collapsed size wait
+ * behind "How", as on a box quote (Trello card 59).
  */
 
 const BUNDLES = [5, 10, 15, 20, 25] as const;
+
+/**
+ * The sums behind the answer: "13 bundles of 25 a layer × 2 layers on a 40 × 48 pallet = 650
+ * per pallet".
+ */
+const workedText = (p: PartitionPallet) => {
+  const f = p.facts;
+  const L = f.load;
+  const n = p.bundlesPerLayer;
+  return `${intText(n)} ${n === 1 ? "bundle" : "bundles"} of ${intText(f.bundleQty)} a layer × ${intText(L.layers)} ${L.layers === 1 ? "layer" : "layers"} on a ${inchesText(L.pallet.w)} × ${inchesText(L.pallet.l)} pallet = ${intText(f.worked)} per pallet`;
+};
 
 export function PartitionShipping({
   inputs: I,
@@ -146,15 +159,27 @@ export function PartitionShipping({
               <PalletLayerView pallet={pallet.facts} unit={unit} className="self-center" />
             )}
             <div className="min-w-0 space-y-1.5">
-              <p>
-                <b>{partitionPalletText(pallet)}</b>
-              </p>
-              {pallet.shipped.thickness > 0 && (
-                <p className="text-muted-foreground">
-                  {pad ? "Flat" : "Collapsed"} {inchesText(pallet.shipped.w)} ×{" "}
-                  {inchesText(pallet.shipped.l)} in, {inchesText(pallet.shipped.thickness)} in thick
-                  · a bundle of {intText(pallet.facts.bundleQty)} is{" "}
-                  {inchesText(pallet.bundleThickness)} in
+              {pallet.facts.perPallet > 0 ? (
+                <PalletAnswer
+                  perPallet={pallet.facts.perPallet}
+                  notes={[
+                    pallet.facts.typed ? "typed" : null,
+                    bundlesText(pallet.facts.bundles, pallet.facts.bundleQty),
+                  ].filter((x): x is string => x !== null)}
+                >
+                  <p className="text-muted-foreground">Worked out: {workedText(pallet)}</p>
+                  {pallet.shipped.thickness > 0 && (
+                    <p className="text-muted-foreground">
+                      {pad ? "Flat" : "Collapsed"} {inchesText(pallet.shipped.w)} ×{" "}
+                      {inchesText(pallet.shipped.l)} in, {inchesText(pallet.shipped.thickness)} in
+                      thick · a bundle of {intText(pallet.facts.bundleQty)} is{" "}
+                      {inchesText(pallet.bundleThickness)} in
+                    </p>
+                  )}
+                </PalletAnswer>
+              ) : (
+                <p>
+                  <b>—</b>
                 </p>
               )}
               {pallet.facts.perPallet > 0 && result.columns.length > 0 && (
