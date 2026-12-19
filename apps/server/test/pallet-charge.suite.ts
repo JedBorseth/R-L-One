@@ -7,7 +7,9 @@ import {
   type QuoteTypeId,
   SalesOrderRpcs,
   SpecRpcs,
+  STANDARD_PALLET,
 } from "@rl-one/domain";
+import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -54,7 +56,12 @@ const clients = Effect.gen(function* () {
 
 /** No approval, and the pallet prices given, inside the caller's rolled-back transaction. */
 const settings = (
-  palletPrices: ReadonlyArray<{ name: string; price: number | null; isDefault: boolean }>,
+  palletPrices: ReadonlyArray<{
+    name: string;
+    size?: string;
+    price: number | null;
+    isDefault: boolean;
+  }>,
 ) =>
   Effect.gen(function* () {
     const quotes = yield* RpcTest.makeClient(QuoteRpcs);
@@ -118,16 +125,28 @@ export const palletChargeSuite = () =>
         const before = yield* quotes.createQuote({ quoteType: slotted, customerCode });
         expect(before.copy.palletPrice).toBeNull();
 
-        yield* settings([STANDARD, OVERSIZE]);
+        // The shipped default is the standard pallet: 40 × 48 at $12 (Trello card 57).
+        expect(DEFAULT_SETTINGS.palletPrices.find((p) => p.isDefault)).toMatchObject({
+          size: STANDARD_PALLET.size,
+          price: STANDARD_PALLET.price,
+        });
+
+        yield* settings([{ ...STANDARD, size: "40 × 48" }, OVERSIZE]);
         const quote = yield* quotes.createQuote({ quoteType: slotted, customerCode });
         expect(quote.copy.palletPrice).toBe(11);
+        expect(quote.copy.palletSize).toBe("40 × 48");
+        // Every quote type takes it: it sits on the quote, not in the engine.
+        const partition = yield* quotes.createQuote({ quoteType: "partition", customerCode });
+        expect([partition.copy.palletPrice, partition.copy.palletSize]).toEqual([11, "40 × 48"]);
         const free = yield* quotes.saveQuote({ quoteNo: quote.quoteNo, copy: { palletPrice: 0 } });
         expect(free.copy.palletPrice).toBe(0);
+        // A custom pallet: its own size and price.
         const typed = yield* quotes.saveQuote({
           quoteNo: quote.quoteNo,
-          copy: { palletPrice: 17.5 },
+          copy: { palletPrice: 17.5, palletSize: " 48 × 48 " },
         });
         expect(typed.copy.palletPrice).toBe(17.5);
+        expect(typed.copy.palletSize).toBe("48 × 48");
         // Never in the price: the breaks are what they were.
         expect(typed.breaks).toEqual(quote.breaks);
         expect(typed.results).toEqual(quote.results);
@@ -135,6 +154,7 @@ export const palletChargeSuite = () =>
         // A quote from before the charge: reopened, saved, sent and requoted, it gains none.
         const old = yield* quotes.saveQuote({ quoteNo: before.quoteNo, title: "ZZ old" });
         expect(old.copy.palletPrice).toBeNull();
+        expect(old.copy.palletSize).toBe("");
         expect(old.breaks).toEqual(before.breaks);
         yield* sql`UPDATE quotes SET status = 'sent', sent_at = now() WHERE quote_no = ${old.quoteNo}`;
         const requoted = yield* quotes.requoteQuote({
@@ -148,6 +168,7 @@ export const palletChargeSuite = () =>
         // A copy and a requote of one that has it start at its own price.
         const copy = yield* quotes.duplicateQuote({ quoteNo: typed.quoteNo });
         expect(copy.copy.palletPrice).toBe(17.5);
+        expect(copy.copy.palletSize).toBe("48 × 48");
 
         // It is a price: staff without prices.view get neither it nor the list.
         const hidden = yield* quotes

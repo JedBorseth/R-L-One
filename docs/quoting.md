@@ -907,8 +907,9 @@ quote types work out the quantity per pallet and per truck
   rates' default for how the piece ships (`bundleQtyFolded`, none to start, so the estimator
   picks 15 or 25 per box; `bundleQtyFlat`, 25). The worked-out quantity per pallet rounds down to
   whole bundles: 487 in 25s is 475 (19 bundles). When not even one bundle fits, it stays as
-  worked out. The pallet card shows the full count, the rounded one and the bundles ("612,
-  rounded down to 600 per pallet (24 bundles of 25)"). Pallets per quantity, per truck and the
+  worked out. The pallet card shows only the conclusion, "600 per pallet (24 bundles of 25)"
+  (Trello card 59: staff want the answer, not the sums); **How** beside it opens the sums
+  ("4 per layer (2 × 2 turned) × 153 layers = 612, rounded down to 600 per pallet"). Pallets per quantity, per truck and the
   freight follow from the rounded figure. A quote saved before bundles reads as blank, so a flat
   quote's worked-out quantity rounds to 25s on its next calculation (docs/departures.md, "A
   quote's pallet quantity is whole bundles").
@@ -984,19 +985,31 @@ A price per pallet is CAD, **null for no pallet charge** and 0 for free. Every q
 order line from before it is null, so it says and bills nothing. It is a selling price: seeing it
 needs `prices.view`.
 
-- **The list.** `settings.palletPrices` names the prices RL uses (Standard and Oversize to start)
-  with one marked as the default. It ships with no amounts; until the default has one, new quotes
-  have no pallet charge. No price is kept on the customer.
-- **The quote.** `copy.palletPrice` (`quotes.pallet_price`), picked beside the margin under the
-  prices: one of the list, Free, another price, or no pallet charge. A new quote starts at the
-  default, a copy at the quote's own, and a requote at its item's price now when it became one
-  (else its own). One read from an old file by AI starts with none, as the file never offered it.
+- **The standard** (Trello card 57, December 2026). Staff: "the standard pallet charge would be a
+  40 x 48 pallet for $12. this should be the standard and always show up on the quote. if there
+  is no pallet charge or a bigger pallet charge for a custom pallet we will add this". It is a
+  setting, not code: the default of the list.
+- **The list.** `settings.palletPrices` names the prices RL uses, each with the pallet it is for
+  (`size`, free text such as "40 × 48"), with one marked as the default. It ships as Standard,
+  40 × 48 at $12 (the default; `STANDARD_PALLET`), and Oversize with no amount. Migration
+  `20270203000000_standard_pallet` gave a stored default with no amount the standard's $12 and
+  size; an amount someone typed stays. While the default has no amount, new quotes have no pallet
+  charge. No price is kept on the customer.
+- **The quote.** `copy.palletPrice` (`quotes.pallet_price`) and `copy.palletSize`
+  (`quotes.pallet_size`, blank says nothing), picked beside the margin under the prices: one of
+  the list, Free, a custom pallet (its own size and price), or no pallet charge (which clears the
+  size). It is per pallet, as before. A new quote of any type starts at the default and its size,
+  a copy at the quote's own, and a requote at its item's price now when it became one (else its
+  own), with the quote's size. A quote from before the standard keeps the charge it had (most
+  have none) until staff change it: nothing reprices it. One read from an old file by AI starts
+  with none, as the file never offered it.
   It sits on the quote, not in the engine's inputs: it is never in the unit price, cost, margin or
   total, and changing it sends no approved quote back for approval. **Pallet charge** in the facts
   is whole pallets × price for each quantity, where the type works out pieces per pallet (box
   types); other types show the price alone.
-- **The customer's copy** prints "Pallets (extra)", the price per pallet, and the pallets and
-  amount for each quantity sent when pieces per pallet is known. Free prints "Pallets included".
+- **The customer's copy** prints "Pallets (extra)" ("40 × 48 pallets (extra)" with a size), the
+  price per pallet, and the pallets and amount for each quantity sent when pieces per pallet is
+  known. Free prints "Pallets included".
   No pallet charge prints nothing.
 - **The item.** Convert saves it on the version (`spec_versions.pallet_price`) beside the packing.
   `setSpecPalletPrice` (`prices.edit`) changes it in place at any status, as the minimum order

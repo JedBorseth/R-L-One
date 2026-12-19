@@ -161,13 +161,18 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     converted item use the quantity per pallet.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
     bundle quantity, this job's pallet and stack height, and a picture of one layer.
+    - The pallet card gives the quantity per pallet as an answer: "450 per pallet (30 bundles of
+      15)". Click **How** beside it for the sums behind it (per layer × layers, and the rounding
+      to whole bundles). Under it: how the piece ships and sits on the pallet, the truck, and
+      how many pallets and trucks each quantity takes.
     - **Bundle qty**: how many go in a bundle. Click **15** or **25**, type another number, or
       **None** for not bundled. Blank takes the default on Quoting rates: boxes (shipped knocked
       down) are not bundled until you pick, and flat work (pads, sheets, trays, wraps, die-cut
       blanks) is bundled in 25s.
     - With a bundle quantity, the worked-out quantity per pallet rounds **down** to whole
-      bundles: 612 in bundles of 25 is 600, 24 bundles. The pallet card shows both numbers and
-      the bundles, and the pallets per quantity and per truck use the rounded number.
+      bundles: 612 in bundles of 25 is 600, 24 bundles. The pallet card shows the rounded number
+      and the bundles (the full count is under **How**), and the pallets per quantity and per
+      truck use the rounded number.
     - A quantity per pallet you type is kept as typed. If it isn't whole bundles, the form says
       so.
     - When the quote becomes an item, the item is marked bundled with the same bundle quantity.
@@ -197,11 +202,18 @@ On the right, always in view. One row per quantity:
   - Enter goes to the next row down.
 - The margin **for all breaks** is under the rows (a markup on sheeter quotes). Changing it clears
   each quantity's own margin, not typed prices. Margins under the minimum are red.
-- **Each pallet** is what a pallet costs the customer: one of the prices on Quoting rates
-  (Standard, Oversize…), **Free**, **Another price** or **No pallet charge**. A new quote starts at
-  the default. It is charged on its own: never in the price each, the margin or the total.
-  **Pallet charge** below says how many pallets each quantity takes and what they come to. The
-  price goes to the item when the quote is converted. Needs `prices.view`.
+- **Each pallet** is what a pallet costs the customer, charged per pallet: one of the prices on
+  Quoting rates (**Standard 40 × 48 $12.00**, Oversize…), **Free**, **Custom pallet** or **No
+  pallet charge**. Every new quote, of every type, starts at the default: the standard 40 × 48
+  pallet at $12, which prints on the quote.
+  - No charge for this customer: pick **No pallet charge** (nothing about pallets prints) or
+    **Free** ("Pallets included" prints).
+  - A bigger pallet: pick **Custom pallet** and type its size (e.g. 48 × 48) and price.
+  - It is charged on its own: never in the price each, the margin or the total. **Pallet charge**
+    below names the pallet and says how many pallets each quantity takes and what they come to
+    (box types; other types show the price). The price goes to the item when the quote is
+    converted. A quote made before the standard keeps the pallet charge it had. Needs
+    `prices.view`.
 - **US$ buying rate** and **US$ selling divisor**: the quote's own exchange rates (see
   [Exchange rates](#exchange-rates)). Need `prices.view`.
 - **No board price** under a quantity: no price book prices the board there, so its cost leaves the

@@ -213,6 +213,10 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     const price = priceOf(page, "1,000");
     await price.fill("2.5");
     await expect(priceRow(page, "1,000")).toContainText("$2,500.00");
+    // A new quote charges the standard pallet; this customer's pallets are not charged.
+    const pallet = page.getByRole("combobox", { name: "Price per pallet" });
+    await expect(pallet.locator("option:checked")).toContainText("40 × 48");
+    await pallet.selectOption({ label: "No pallet charge" });
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(`Quote ${reference} saved`)).toBeVisible();
 

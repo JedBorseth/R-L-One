@@ -44,6 +44,7 @@ export function QuoteFacts({
   quoteDate,
   validDays,
   palletPrice = null,
+  palletSize = "",
   onCompareBoard,
   onEditShipping,
   onEditTerms,
@@ -55,6 +56,8 @@ export function QuoteFacts({
   readonly validDays: number;
   /** What each pallet costs the customer; null for no pallet charge, which says nothing. */
   readonly palletPrice?: number | null | undefined;
+  /** The pallet the price is for ("40 × 48"); blank says nothing. */
+  readonly palletSize?: string | undefined;
   /** Opens every supplier's prices, where there are any to see. */
   readonly onCompareBoard?: (() => void) | undefined;
   readonly onEditShipping?: (() => void) | undefined;
@@ -101,6 +104,9 @@ export function QuoteFacts({
       )}
       {showPrices && palletPrice !== null && (
         <Fact label="Pallet charge">
+          {palletSize.trim() !== "" && palletPrice > 0 && (
+            <span className="text-muted-foreground">{palletSize.trim()} pallet · </span>
+          )}
           <PalletChargeText result={result} price={palletPrice} />
         </Fact>
       )}

@@ -604,6 +604,7 @@ function QuoteItemRows({
   const delivered = showDelivered && q.copy.showDelivered;
   // What a pallet costs is a price: null for staff without prices.view, who don't print copies.
   const palletPrice = breaks.length === 0 ? null : q.copy.palletPrice;
+  const palletSize = q.copy.palletSize.trim();
   // One column past Quantity for each price shown, the unit and the total.
   const priceColumns = 3 + (showDelivered ? 1 : 0) + (showUsd ? 1 : 0);
   const pallets = breaks.flatMap((b) => {
@@ -694,7 +695,8 @@ function QuoteItemRows({
       {palletPrice !== null && palletPrice > 0 && (
         <tr>
           <td className="py-1.5 pr-2 text-right">
-            Pallets <span className="text-muted-foreground">(extra)</span>
+            {palletSize !== "" ? `${palletSize} pallets` : "Pallets"}{" "}
+            <span className="text-muted-foreground">(extra)</span>
           </td>
           <td className="py-1.5 pr-2 text-right">{cadTotal(palletPrice)}</td>
           {showDelivered && <td />}

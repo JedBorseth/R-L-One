@@ -639,8 +639,8 @@ export function QuoteEditor({
             {seePrices && (
               <PalletPriceField
                 options={ctx.settings.palletPrices}
-                value={draft.copy.palletPrice}
-                onChange={(palletPrice) => setCopy({ palletPrice })}
+                value={draft.copy}
+                onChange={setCopy}
               />
             )}
             {seePrices && (
@@ -663,6 +663,7 @@ export function QuoteEditor({
             quoteDate={draft.header.quoteDate}
             validDays={draft.header.validDays}
             palletPrice={draft.copy.palletPrice}
+            palletSize={draft.copy.palletSize}
             onCompareBoard={boardPrices ? () => openTab("costing") : undefined}
             onEditShipping={Shipping ? () => showMore("shipping") : undefined}
             onEditTerms={() => showMore("copy")}

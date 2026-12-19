@@ -532,11 +532,14 @@ const validUntilExample = (days: number) => {
   );
 };
 
-/** Pallet prices with their names trimmed, and rows with neither a name nor a price dropped. */
+/**
+ * Pallet prices with their names and sizes trimmed, and rows with neither a name nor a price
+ * dropped.
+ */
 const withCleanNames = (settings: QuotingSettingsValue): QuotingSettingsValue => ({
   ...settings,
   palletPrices: settings.palletPrices
-    .map((o) => ({ ...o, name: o.name.trim() }))
+    .map((o) => ({ ...o, name: o.name.trim(), size: (o.size ?? "").trim() }))
     .filter((o) => o.name !== "" || o.price !== null),
 });
 
@@ -600,6 +603,15 @@ function PalletPricesSection({
                 value={o.name}
                 onChange={(e) => change(i, { name: e.target.value })}
               />
+              <Input
+                aria-label={`Size of ${what}`}
+                autoComplete="off"
+                maxLength={40}
+                placeholder="Size, e.g. 40 × 48"
+                className="h-9 w-32"
+                value={o.size ?? ""}
+                onChange={(e) => change(i, { size: e.target.value })}
+              />
               <NumberInput
                 aria-label={`Price of ${what}`}
                 prefix="$"
@@ -638,7 +650,7 @@ function PalletPricesSection({
           variant="outline"
           size="sm"
           onClick={() =>
-            onChange([...value, { name: "", price: null, isDefault: value.length === 0 }])
+            onChange([...value, { name: "", size: "", price: null, isDefault: value.length === 0 }])
           }
         >
           <PlusIcon />
@@ -646,9 +658,11 @@ function PalletPricesSection({
         </Button>
       )}
       <QuoteHint>
-        What each pallet costs the customer, charged beside the goods. A new quote starts at the
-        default; while that has no price, new quotes have no pallet charge. The price then stays
-        with the item: changing it here changes no quote, item or order already made.
+        What each pallet costs the customer, charged per pallet beside the goods, and the pallet it
+        is for. Every new quote starts at the default (the standard 40 × 48 at $12) and prints it;
+        staff take it off or pick a custom pallet on the quote. While the default has no price, new
+        quotes have no pallet charge. The price then stays with the item: changing it here changes
+        no quote, item or order already made.
       </QuoteHint>
     </QuoteSection>
   );
