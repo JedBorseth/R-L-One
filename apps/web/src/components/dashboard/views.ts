@@ -174,6 +174,8 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "boardDecisionsReturned",
       "jobsNeedingBoard",
       "stockBoardToReorder",
+      "stockBoardOrdersToPrint",
+      "jobBoardOrdersToPrint",
       "boughtInToOrder",
       "goodsDueToday",
       "latePurchaseOrderLines",
