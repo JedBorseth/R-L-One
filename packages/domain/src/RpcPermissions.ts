@@ -518,6 +518,17 @@ export const RPC_PERMISSIONS = {
   reviewStockBoardOrder: "stock.view",
   // A size's minimum, re-order level and cover settings, as editing the part sets the first two.
   setStockBoardSettings: "stock.edit",
+  // Roll stock (Trello card 72): grades and truck rules are setup; the stock, demand and the
+  // truck proposed are quantities; raising the roll PO is purchasing.
+  listRollGrades: "signedIn",
+  upsertRollGrade: "setup.edit",
+  deleteRollGrade: "setup.edit",
+  listRollSupplierRules: "signedIn",
+  setRollSupplierRule: "setup.edit",
+  rollStock: "stock.view",
+  rollJobDemand: "stock.view",
+  rollStockToOrder: "stock.view",
+  raiseRollStockOrder: "purchasing.edit",
   locationStock: "stock.view",
   customerLocationStock: "stock.view",
   locatedStock: "stock.view",

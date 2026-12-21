@@ -13,7 +13,9 @@ import { blankOrder } from "../purchasing/redact.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { RollStockRepo } from "../stock/RollStockRepo.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
+import { RollStockLive } from "../stock/rollStockHandlers.ts";
 import { BoughtInPurchasing } from "./BoughtInPurchasing.ts";
 import { QueueRepo } from "./QueueRepo.ts";
 import { StockOnOrderRepo } from "./StockOnOrderRepo.ts";
@@ -31,6 +33,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
     const boughtIn = yield* BoughtInPurchasing;
     const requests = yield* PortalRequestRepo;
     const onOrder = yield* StockOnOrderRepo;
+    const rolls = yield* RollStockRepo;
     return {
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
@@ -43,7 +46,15 @@ export const QueueHandlers = QueueRpcs.toLayer(
           const customerRequests = user.can(QUEUE_PERMISSIONS.customerRequests)
             ? yield* requests.countNew()
             : null;
-          const all: WorkQueues = { quotesToApprove, customerRequests, ...counts };
+          const rollStockToOrder = user.can(QUEUE_PERMISSIONS.rollStockToOrder)
+            ? yield* rolls.countToOrder()
+            : null;
+          const all: WorkQueues = {
+            quotesToApprove,
+            customerRequests,
+            rollStockToOrder,
+            ...counts,
+          };
           const visible = { ...all };
           for (const key of Object.keys(QUEUE_PERMISSIONS) as Array<keyof WorkQueues>) {
             if (!user.can(QUEUE_PERMISSIONS[key])) visible[key] = null;
@@ -69,4 +80,5 @@ export const QueueHandlers = QueueRpcs.toLayer(
   Layer.provide(QuoteEngines.layer),
   Layer.provide(PortalRequestRepo.layer),
   Layer.provide(StockOnOrderRepo.layer),
+  Layer.provide(RollStockLive),
 );

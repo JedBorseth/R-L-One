@@ -98,13 +98,24 @@
         "listStockBoard",
         "raiseStockBoardPurchaseOrders",
         "reviewStockBoardOrder",
-        "setStockBoardSettings"
+        "setStockBoardSettings",
+        "listRollGrades",
+        "upsertRollGrade",
+        "deleteRollGrade",
+        "listRollSupplierRules",
+        "setRollSupplierRule",
+        "rollStock",
+        "rollJobDemand",
+        "rollStockToOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
         "apps/web/src/routes/_staff/stock/$partId.tsx",
         "apps/web/src/routes/_staff/specs/recost.tsx",
-        "apps/web/src/routes/_staff/stock/board.tsx"
+        "apps/web/src/routes/_staff/stock/board.tsx",
+        "apps/web/src/routes/_staff/stock/rolls.tsx",
+        "apps/web/src/routes/_staff/stock/rolls-to-order.tsx",
+        "apps/web/src/routes/_staff/setup/roll-grades.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
@@ -114,9 +125,10 @@
         "apps/e2e/tests/board-stock.spec.ts",
         "apps/e2e/tests/stock-categories.spec.ts",
         "apps/e2e/tests/house-account.spec.ts",
-        "apps/e2e/tests/board-stock-reorder.spec.ts"
+        "apps/e2e/tests/board-stock-reorder.spec.ts",
+        "apps/e2e/tests/roll-stock.spec.ts"
       ],
-      "notes": "Stock (/stock) is split into the stock team's types as tabs: Stock sheets, Finish stock (the house account's items, RL's own generic boxes), Rolls, Trim (board offcuts, a board part flagged is_trim, added in New part as Trim (offcut)), Overrun (a closed-out job's leftovers sent to stock), Custom sheets (board bought for one job), Finish customer's product (boxes made to one customer's spec) and Other; Trim and Overrun are RL One's own (docs/departures.md, \"Stock is split by the stock team's types, with Trim and Overrun\"). Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/departures.md, \"Bulk price changes and recosts\"). Board stock (/stock/board) is the Maintain Stock Board list: stock sheet sizes apart from finished goods and other items, by grade with ECT, width × length in inches, on hand, allocated, on order, required and available against the minimum and re-order level, filtered to sizes on hand or due a re-order, or with custom sheets added; trim is never listed. Sizes below their minimum (free plus on order for stock) or at their re-order level are ticked and re-ordered as board POs from the supplier last ordered from, else the cheapest that sells the grade. Re-ordering also shows each size's usage (sheets issued a week over 4, 13 and 52 weeks), weeks of cover, a quantity suggested from usage (supplier lead time plus target weeks, rounded to a bundle), minimum and re-order levels suggested from usage, and the price tier, next break and supplier minimum per PO, worked out on the server (reviewStockBoardOrder) so a board PO's line form and the connector agree; RL One's own (docs/departures.md, \"Stock sheets are re-ordered from usage\")."
+      "notes": "Stock (/stock) is split into the stock team's types as tabs: Stock sheets, Finish stock (the house account's items, RL's own generic boxes), Rolls, Trim (board offcuts, a board part flagged is_trim, added in New part as Trim (offcut)), Overrun (a closed-out job's leftovers sent to stock), Custom sheets (board bought for one job), Finish customer's product (boxes made to one customer's spec) and Other; Trim and Overrun are RL One's own (docs/departures.md, \"Stock is split by the stock team's types, with Trim and Overrun\"). Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/departures.md, \"Bulk price changes and recosts\"). Board stock (/stock/board) is the Maintain Stock Board list: stock sheet sizes apart from finished goods and other items, by grade with ECT, width × length in inches, on hand, allocated, on order, required and available against the minimum and re-order level, filtered to sizes on hand or due a re-order, or with custom sheets added; trim is never listed. Sizes below their minimum (free plus on order for stock) or at their re-order level are ticked and re-ordered as board POs from the supplier last ordered from, else the cheapest that sells the grade. Re-ordering also shows each size's usage (sheets issued a week over 4, 13 and 52 weeks), weeks of cover, a quantity suggested from usage (supplier lead time plus target weeks, rounded to a bundle), minimum and re-order levels suggested from usage, and the price tier, next break and supplier minimum per PO, worked out on the server (reviewStockBoardOrder) so a board PO's line form and the connector agree; RL One's own (docs/departures.md, \"Stock sheets are re-ordered from usage\"). Roll stock (Trello card 72, /stock/rolls) holds Masonite and chipboard rolls by weight, one roll per pallet: per grade and width it shows rolls, tons, linear and square feet against a minimum on hand and open job demand (each job's best stocked width, both ways round unless the grade is directional, with its waste), and a roll is used on a job in linear feet as a material issue. Setup, Roll grades keeps each grade's basis weight, caliper, supplier and widths, and each roll supplier's full truck (22 rolls by default, with a maximum count or weight); Roll stock to order (/stock/rolls-to-order) proposes a full truck per supplier, shortages first then the most-used widths, raised as one roll PO."
     },
     "PCKm013": {
       "area": "purchasing",
@@ -1985,7 +1997,8 @@
         "cancelPurchaseOrder",
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders",
-        "reviewStockBoardOrder"
+        "reviewStockBoardOrder",
+        "raiseRollStockOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1993,7 +2006,8 @@
         "apps/web/src/routes/_staff/quotes/$quoteNo.tsx",
         "apps/web/src/routes/_staff/specs/$specNo.tsx",
         "apps/web/src/routes/_staff/board-to-order.tsx",
-        "apps/web/src/routes/_staff/stock/board.tsx"
+        "apps/web/src/routes/_staff/stock/board.tsx",
+        "apps/web/src/routes/_staff/stock/rolls-to-order.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
@@ -2006,7 +2020,8 @@
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/board-stock.spec.ts",
         "apps/e2e/tests/record-links.spec.ts",
-        "apps/e2e/tests/board-stock-reorder.spec.ts"
+        "apps/e2e/tests/board-stock-reorder.spec.ts",
+        "apps/e2e/tests/roll-stock.spec.ts"
       ]
     },
     "PCKt016": {

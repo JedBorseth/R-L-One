@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import {
   AlertTriangleIcon,
   CircleAlertIcon,
+  CylinderIcon,
   LayersIcon,
   Loader2Icon,
   PackageCheckIcon,
@@ -147,6 +148,12 @@ function BoardStockPage() {
               <Link to="/board-to-order">
                 <TruckIcon />
                 Board to order for jobs
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/stock/rolls">
+                <CylinderIcon />
+                Roll stock
               </Link>
             </Button>
             <AdjustStockAction />

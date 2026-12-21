@@ -42,5 +42,7 @@ New in RL One: the old system bought board only as sheets.
 
 ## Related
 
+- [Roll stock to order](roll-stock-to-order.md): a full truck of rolls for stock, proposed for you
+- [Roll stock](roll-stock.md) and [Roll grades](roll-grades.md)
 - [Add or edit a stock part](add-or-edit-a-stock-part.md)
 - [Quoting area](../estimating/README.md): partition quotes

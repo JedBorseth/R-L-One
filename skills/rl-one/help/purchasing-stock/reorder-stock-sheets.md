@@ -107,6 +107,8 @@ and suggests the quantity, minimum and re-order level from usage.
 
 ## Related
 
+- [Roll stock](roll-stock.md): Masonite and chipboard rolls (**Roll stock** at the top of Board
+  stock), and [Roll stock to order](roll-stock-to-order.md) for a full truck of rolls
 - [Set minimum stock](set-minimum-stock.md)
 - [Stock](stock.md)
 - [Minimum stock list](stock-reports.md)
