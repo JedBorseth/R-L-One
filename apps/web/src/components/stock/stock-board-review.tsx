@@ -1,9 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  StockBoardLine,
-  StockBoardOrderReview,
-  StockBoardOrderReviewLine,
-  StockBoardOrderReviewPo,
+import {
+  type BoardSupplierOption,
+  bandPrice,
+  boardLineValue,
+  boardMsf,
+  type StockBoardLine,
+  type StockBoardOrderReview,
+  type StockBoardOrderReviewLine,
+  type StockBoardOrderReviewPo,
+  stockBoardSheetsForMsf,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -21,6 +26,13 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
@@ -69,6 +81,122 @@ export function useStockBoardReview(payload: StockBoardReviewPayload): {
   return {
     review: last.current,
     stale: key !== settledKey || !AsyncResult.isSuccess(result) || result.waiting,
+  };
+}
+
+/** MSF as typed in an MSF box: to 3 places, blank for no sheets. */
+const msfInputText = (sheets: number | undefined, sheetFt2: number) =>
+  sheets !== undefined && sheets > 0
+    ? String(Math.round(boardMsf(sheets, sheetFt2) * 1000) / 1000)
+    : "";
+
+/**
+ * A stock sheet quantity typed as MSF (thousand square feet) beside its sheets box: the sheets
+ * follow as it is typed, rounded up to whole sheets (or bundles, with `orderMultiple`), and
+ * once it is left it shows the MSF of those sheets.
+ */
+export function MsfInput({
+  id,
+  sheets,
+  sheetFt2,
+  orderMultiple,
+  onSheets,
+  label,
+  className,
+}: {
+  readonly id?: string;
+  readonly sheets: number | undefined;
+  readonly sheetFt2: number;
+  readonly orderMultiple: number | null;
+  readonly onSheets: (sheets: number | undefined) => void;
+  /** Its accessible name, "MSF of …". */
+  readonly label: string;
+  readonly className?: string;
+}) {
+  const [typing, setTyping] = useState<string | null>(null);
+  return (
+    <Input
+      id={id}
+      type="number"
+      inputMode="decimal"
+      min={0}
+      step="any"
+      className={cn("tabular", className)}
+      aria-label={label}
+      value={typing ?? msfInputText(sheets, sheetFt2)}
+      onChange={(e) => {
+        const text = e.target.value;
+        setTyping(text);
+        const msf = Number(text);
+        onSheets(
+          text.trim() === "" || !(msf > 0)
+            ? undefined
+            : stockBoardSheetsForMsf(msf, sheetFt2, orderMultiple),
+        );
+      }}
+      onBlur={() => setTyping(null)}
+    />
+  );
+}
+
+/**
+ * What a quantity of a stock sheet costs: the price per MSF and per sheet, and the line total;
+ * "No price on file" when there is no price to go by.
+ */
+export function StockSheetPrice({
+  sheets,
+  sheetFt2,
+  pricePerMsf,
+  priceBook,
+}: {
+  readonly sheets: number;
+  readonly sheetFt2: number;
+  readonly pricePerMsf: number | null;
+  /** The price book the price came from, when not the supplier's own prices. */
+  readonly priceBook?: string | undefined;
+}) {
+  if (pricePerMsf === null) {
+    return (
+      <span className="text-critical-ink text-sm font-medium" data-testid="sheet-price">
+        No price on file
+      </span>
+    );
+  }
+  return (
+    <span className="grid gap-0.5 text-sm tabular" data-testid="sheet-price">
+      <span className="text-muted-foreground text-xs">
+        {formatMoney(pricePerMsf)} / MSF · {formatMoney((pricePerMsf * sheetFt2) / 1000)} / sheet
+      </span>
+      <span className="font-semibold">
+        {sheets > 0 ? formatMoney(boardLineValue(sheets, sheetFt2, pricePerMsf)) : "—"}
+      </span>
+      {priceBook && (
+        <span className="text-muted-foreground text-xs">From price book {priceBook}</span>
+      )}
+    </span>
+  );
+}
+
+/** A size's standard order, its MSF and price at its supplier; null when none is set. */
+export function standardOrderOf(line: StockBoardLine): {
+  readonly sheets: number;
+  readonly msf: number;
+  readonly supplierCode: string | null;
+  readonly supplierName: string | null;
+  readonly option: BoardSupplierOption | undefined;
+  readonly pricePerMsf: number | null;
+} | null {
+  if (line.standardOrderSheets === null) return null;
+  const sheets = line.standardOrderSheets;
+  const supplierCode = line.standardOrderSupplierCode ?? line.supplierCode;
+  const option = line.suppliers.find((s) => s.supplierCode === supplierCode);
+  return {
+    sheets,
+    msf: boardMsf(sheets, line.sheetFt2),
+    supplierCode,
+    supplierName: option?.supplierName ?? supplierCode,
+    option,
+    pricePerMsf: option ? bandPrice(option.bands, sheets * line.sheetFt2) : null,
   };
 }
 
@@ -251,6 +379,8 @@ export function StockBoardPoReview({
 }
 
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
+/** The standard order's supplier select: the size's usual supplier. */
+const USUAL = "usual";
 const blankOr = (v: string) => (v.trim() === "" ? null : Number(v));
 
 /**
@@ -266,7 +396,7 @@ export function StockBoardSettingsDialog({
 }) {
   return (
     <Dialog open={line !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         {line && <SettingsForm line={line} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -291,9 +421,17 @@ function SettingsForm({
   const [multiple, setMultiple] = useState(
     line.orderMultiple === null ? "" : String(line.orderMultiple),
   );
+  const [standardSheets, setStandardSheets] = useState<number | undefined>(
+    line.standardOrderSheets ?? undefined,
+  );
+  const [standardSupplier, setStandardSupplier] = useState(line.standardOrderSupplierCode ?? USUAL);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const suggested = line.suggestedMinStock !== null && line.suggestedReorderLevel !== null;
+  const showMoney = useAccess().can("costs.view");
+  const standardCode = standardSupplier === USUAL ? line.supplierCode : standardSupplier;
+  const standardOption = line.suppliers.find((s) => s.supplierCode === standardCode);
+  const usual = line.suppliers.find((s) => s.supplierCode === line.supplierCode);
 
   const submit = async () => {
     setError(null);
@@ -312,6 +450,14 @@ function SettingsForm({
     if (bundle !== null && (!Number.isInteger(bundle) || bundle < 1)) {
       return setError("Enter the sheets per bundle as a whole number.");
     }
+    if (
+      standardSheets !== undefined &&
+      (!Number.isInteger(standardSheets) || !(standardSheets > 0))
+    ) {
+      return setError(
+        "Enter the standard order as a whole number of sheets, or leave it blank for none.",
+      );
+    }
     setBusy(true);
     const exit = await save({
       payload: {
@@ -321,6 +467,8 @@ function SettingsForm({
         coverWeeks: blankOr(cover),
         maxCoverWeeks: blankOr(max),
         orderMultiple: bundle,
+        standardOrderSheets: standardSheets ?? null,
+        standardOrderSupplierCode: standardSupplier === USUAL ? null : standardSupplier,
       },
       reactivityKeys: [stockKey, purchasingKey],
     });
@@ -422,6 +570,77 @@ function SettingsForm({
             <FieldDescription>Suggestions round up to it.</FieldDescription>
           </Field>
         </div>
+        <fieldset className="grid gap-3 border-t pt-4" aria-label="Standard order">
+          <legend className="text-sm font-medium">Standard order</legend>
+          <p className="text-muted-foreground -mt-1 text-sm">
+            What is usually ordered of this size. Re-ordering it starts from this; blank for none.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field>
+              <FieldLabel htmlFor={`${id}-std-sheets`}>Sheets</FieldLabel>
+              <Input
+                id={`${id}-std-sheets`}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                className="tabular"
+                placeholder="None"
+                value={standardSheets ?? ""}
+                onChange={(e) =>
+                  setStandardSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
+                }
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-std-msf`}>MSF</FieldLabel>
+              <MsfInput
+                id={`${id}-std-msf`}
+                sheets={standardSheets}
+                sheetFt2={line.sheetFt2}
+                orderMultiple={line.orderMultiple}
+                onSheets={setStandardSheets}
+                label="Standard order MSF"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-std-supplier`}>Supplier</FieldLabel>
+              <Select value={standardSupplier} onValueChange={setStandardSupplier}>
+                <SelectTrigger id={`${id}-std-supplier`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={USUAL}>
+                    Usual{usual ? ` (${usual.supplierName})` : ""}
+                  </SelectItem>
+                  {line.suppliers.map((s) => (
+                    <SelectItem key={s.supplierCode} value={s.supplierCode}>
+                      {s.supplierName}
+                    </SelectItem>
+                  ))}
+                  {standardSupplier !== USUAL &&
+                    !line.suppliers.some((s) => s.supplierCode === standardSupplier) && (
+                      <SelectItem value={standardSupplier}>{standardSupplier}</SelectItem>
+                    )}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          {showMoney && standardSheets !== undefined && standardSheets > 0 && (
+            <div className="bg-muted/50 rounded-lg px-3 py-2" data-testid="standard-order-price">
+              <StockSheetPrice
+                sheets={standardSheets}
+                sheetFt2={line.sheetFt2}
+                pricePerMsf={
+                  standardOption
+                    ? bandPrice(standardOption.bands, standardSheets * line.sheetFt2)
+                    : null
+                }
+                priceBook={standardOption?.priceBook}
+              />
+            </div>
+          )}
+        </fieldset>
         {error && (
           <p role="alert" className="text-critical-ink text-sm">
             {error}
@@ -474,7 +693,9 @@ export function StockSheetLineReview({
   const size = sizes.find((l) => l.partId === partId);
   const line = review?.lines.find((l) => l.partId === partId);
   const po = review?.orders.find((o) => o.supplierCode === supplierCode);
-  const orderPrice = po?.breaksPerOrder && line ? line.pricePerMsf : null;
+  // The review's price, which the line takes unless one is typed: the order's break when the
+  // supplier's breaks count the whole order, and the price book's when it has no bands.
+  const orderPrice = line ? line.pricePerMsf : null;
   useEffect(() => {
     onOrderPrice(orderPrice);
     return () => onOrderPrice(null);

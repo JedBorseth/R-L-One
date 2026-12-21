@@ -95,16 +95,18 @@ test("re-orders a stock sheet with its usage, price breaks and the supplier's mi
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   const row = page.getByTestId(`board-${partId}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
-  // Usage and weeks of cover sit beside the minimum.
-  await expect(row.getByRole("cell").nth(11)).not.toHaveText("—"); // use / week
-  await expect(row.getByRole("cell").nth(12)).not.toHaveText("—"); // weeks cover
+  // Usage and weeks of cover sit beside the minimum (Allocated and Required are left out at
+  // this width).
+  await expect(row.getByRole("cell").nth(9)).not.toHaveText("—"); // use / week
+  await expect(row.getByRole("cell").nth(10)).not.toHaveText("—"); // weeks cover
 
   await row.getByRole("checkbox", { name: `Order ${label}` }).check();
   const size = page.getByTestId(`reorder-${partId}`);
   const sheets = size.getByLabel(`Sheets of ${label}`);
   await expect(sheets).toHaveValue("70");
-  // 70 sheets of 26.833 ft² = 1.878 MSF (shown 1.88), in the first of the mill's two price tiers.
-  await expect(size).toContainText("1.88 MSF at $100.00");
+  // 70 sheets of 26.833 ft² = 1.878 MSF, in the first of the mill's two price tiers.
+  await expect(size.getByLabel(`MSF of ${label}`)).toHaveValue("1.878");
+  await expect(size.getByTestId("sheet-price")).toContainText("$100.00 / MSF");
   const summary = size.getByLabel(`Summary of ${grade}`);
   await expect(summary).toContainText("Held for jobs");
   await expect(summary).toContainText("Weeks of cover");
@@ -174,6 +176,12 @@ test("reviews a stock sheet line added to a board PO by hand", async ({ page, re
   const dialog = page.getByRole("dialog", { name: "Add line" });
   await dialog.getByPlaceholder("Search size, part number or grade").fill(grade);
   await dialog.getByRole("button", { name: new RegExp(escapeRegExp(partNo)) }).click();
+  await dialog.getByLabel("Sheets", { exact: true }).fill("70");
+  // The MSF follows the sheets, and typing MSF sets the sheets (rounded up).
+  const msf = dialog.getByLabel("MSF", { exact: true });
+  await expect(msf).toHaveValue("1.878");
+  await msf.fill("1.9");
+  await expect(dialog.getByLabel("Sheets", { exact: true })).toHaveValue("71");
   await dialog.getByLabel("Sheets", { exact: true }).fill("70");
 
   const review = dialog.getByTestId("stock-sheet-review");
