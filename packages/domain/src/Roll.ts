@@ -100,7 +100,7 @@ export const bestRollFit = (input: {
     for (const way of ways) {
       const across = Math.floor(widthIn / way.across + EPS);
       if (across < 1) continue;
-      const rows = Math.ceil(sheets / across - EPS);
+      const rows = Math.max(0, Math.ceil(sheets / across - EPS));
       const linFt = (rows * way.down) / 12;
       const sqFt = (linFt * widthIn) / 12;
       const fit: RollFit = {
@@ -182,7 +182,7 @@ export interface TruckProposal {
 export const proposeTruck = (widths: ReadonlyArray<TruckWidth>, rule: TruckRule): TruckProposal => {
   const lines = widths.map((w) => {
     const shortLbs = Math.max(0, w.demandLbs + w.minRolls * w.rollLbs - w.onHandLbs - w.onOrderLbs);
-    const shortRolls = w.rollLbs > 0 ? Math.ceil(shortLbs / w.rollLbs - EPS) : 0;
+    const shortRolls = w.rollLbs > 0 ? Math.max(0, Math.ceil(shortLbs / w.rollLbs - EPS)) : 0;
     return { key: w.key, shortLbs, shortRolls, topUpRolls: 0, width: w };
   });
   const count = () => lines.reduce((s, l) => s + l.shortRolls + l.topUpRolls, 0);
