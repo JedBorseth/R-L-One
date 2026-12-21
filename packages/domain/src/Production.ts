@@ -7,6 +7,7 @@ import {
   AccountCode,
   AlreadyExists,
   Code,
+  FlagIds,
   FollowFilters,
   InsufficientStock,
   InvalidState,
@@ -269,6 +270,8 @@ const WorksOrderSummaryFields = {
   partNo: Schema.String,
   specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
   description: Schema.String,
   quantity: Schema.Number,
   dueOn: IsoDate,
@@ -811,6 +814,8 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
   /** The job's machines in route order, e.g. "JLP GL1" (OrderlineBOX's route text). */
   route: Schema.optionalKey(Schema.String),
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
 }) {}
 
 /**
@@ -841,6 +846,8 @@ export class UnplannedOperation extends Schema.Class<UnplannedOperation>("Unplan
   description: Schema.String,
   ...PreviousOperationFields,
   ...SheetFields,
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
 }) {}
 
 /** One operator on one machine's crew for a week. */

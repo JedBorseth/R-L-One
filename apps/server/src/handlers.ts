@@ -14,6 +14,7 @@ import { FloorHandlers } from "./floor/handlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
 import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
+import { ItemFlagHandlers } from "./item-flags/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { NotificationHandlers } from "./notifications/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
@@ -116,4 +117,5 @@ export const RpcHandlers = Layer.mergeAll(
   AttachmentHandlers,
   BoardDecisionHandlers,
   QuickBooksHandlers,
+  ItemFlagHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

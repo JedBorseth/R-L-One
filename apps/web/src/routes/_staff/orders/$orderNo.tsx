@@ -49,6 +49,7 @@ import {
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
+import { ItemFlags } from "@/components/item-flags";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
 import {
   CustomerReturnLink,
@@ -587,6 +588,7 @@ const lineColumns = lineHelper.columns([
             ) : (
               <Code>{line.partNo}</Code>
             )}
+            <ItemFlags ids={line.flagIds} />
             <span className="text-muted-foreground text-xs">{orderTypeLabel[line.orderType]}</span>
             {line.worksOrderNo !== null && (
               <Link

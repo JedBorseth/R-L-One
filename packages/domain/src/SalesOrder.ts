@@ -5,6 +5,7 @@ import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
+  FlagIds,
   FollowFilters,
   InvalidState,
   IsoDate,
@@ -205,6 +206,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   /** The spec and version the part was made from; null for non-finished parts. */
   specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
   description: Schema.String,
   /**
    * What the customer calls the item (BOX32): the spec version's customer ref, printed as

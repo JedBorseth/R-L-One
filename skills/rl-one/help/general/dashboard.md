@@ -82,6 +82,7 @@ leads the breadcrumbs at the top of the page.
 
 ## Good to know
 
+- The coloured dots beside the most overdue jobs and order lines are the items' [item flags](../estimating/item-flags.md).
 - The dashboard [updates itself](live-updates.md); leave it open all day.
 - A dashboard only chooses what to put first. Your permissions still decide what each panel
   shows: money needs the right to see selling prices.

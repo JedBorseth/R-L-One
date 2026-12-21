@@ -22,6 +22,7 @@ import {
   FileCheckIcon,
   FileClockIcon,
   FileSpreadsheetIcon,
+  FlagIcon,
   FlaskConicalIcon,
   GaugeIcon,
   HashIcon,
@@ -830,6 +831,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/setup/styles",
         requires: "setup.view",
         icon: ShapesIcon,
+      },
+      {
+        title: "Item flags",
+        group: boardSetup,
+        to: "/setup/item-flags",
+        requires: "setup.view",
+        icon: FlagIcon,
+        keywords: ["colours", "colors", "labels", "item type", "tags"],
       },
       {
         title: "Board grades",

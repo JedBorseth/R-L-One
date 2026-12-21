@@ -62,6 +62,8 @@ export interface PlanItem {
   readonly customerRef?: string;
   /** The job's machines in route order, e.g. "JLP GL1"; empty when unknown. */
   readonly route?: string;
+  /** Item flags (Setup > Item flags). */
+  readonly flagIds?: ReadonlyArray<number> | undefined;
 }
 
 const sheetOf = (op: {
@@ -153,6 +155,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   board: op.board ?? null,
   customerRef: op.customerRef ?? "",
   route: op.route ?? "",
+  flagIds: op.flagIds,
 });
 
 export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
@@ -184,6 +187,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   sheet: sheetOf(op),
   misfits: [],
   fitsOn: [],
+  flagIds: op.flagIds,
 });
 
 /** A move the server has not confirmed yet, shown on the board straight away. */
