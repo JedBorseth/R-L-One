@@ -75,6 +75,7 @@ import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
 import { ToolingHandlers } from "./tooling/handlers.ts";
 import { CollectionTripHandlers } from "./transport/collectionTripHandlers.ts";
+import { DeliveryBoardHandlers } from "./transport/deliveryBoardHandlers.ts";
 import { DriverHandlers } from "./transport/driverHandlers.ts";
 import { ScheduleHandlers } from "./transport/scheduleHandlers.ts";
 import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
@@ -122,6 +123,7 @@ const SeedHandlers = Layer.mergeAll(
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
+  DeliveryBoardHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,
