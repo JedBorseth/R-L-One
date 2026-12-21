@@ -6,6 +6,7 @@ import {
   type PurchaseOrderLine,
   type ReferenceCode,
   type StockPart,
+  sheetFt2Of,
   sizeSpellings,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
@@ -26,7 +27,7 @@ import {
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { boardSize, PartNo } from "@/components/stock/part-no";
-import { StockSheetLineReview } from "@/components/stock/stock-board-review";
+import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -294,6 +295,7 @@ function LineForm({
   const ids = {
     description: useId(),
     quantity: useId(),
+    msf: useId(),
     unit: useId(),
     price: useId(),
     discount: useId(),
@@ -509,6 +511,30 @@ function LineForm({
             onChange={(e) => set({ quantity: e.target.value })}
           />
         </Field>
+        {!line &&
+          kind === "board" &&
+          board &&
+          board.deckle16ths !== null &&
+          board.chop16ths !== null &&
+          board.deckle16ths > 0 &&
+          board.chop16ths > 0 && (
+            <Field className="sm:col-span-2">
+              <FieldLabel htmlFor={ids.msf}>MSF</FieldLabel>
+              <MsfInput
+                id={ids.msf}
+                sheets={
+                  NUMBER.test(draft.quantity) && Number(draft.quantity) > 0
+                    ? Number(draft.quantity)
+                    : undefined
+                }
+                sheetFt2={sheetFt2Of(board.deckle16ths, board.chop16ths)}
+                orderMultiple={null}
+                onSheets={(sheets) => set({ quantity: sheets === undefined ? "" : String(sheets) })}
+                label="MSF"
+              />
+              <FieldDescription>Rounds up to whole sheets.</FieldDescription>
+            </Field>
+          )}
         {!fixedUnit && (
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={ids.unit}>Unit</FieldLabel>

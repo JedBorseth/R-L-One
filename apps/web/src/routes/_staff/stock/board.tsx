@@ -23,6 +23,7 @@ import {
   Loader2Icon,
   PackageCheckIcon,
   PlusIcon,
+  SettingsIcon,
   SlidersHorizontalIcon,
   TruckIcon,
 } from "lucide-react";
@@ -44,10 +45,13 @@ import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import {
+  MsfInput,
   StockBoardLineReview,
   StockBoardPoReview,
   StockBoardSettingsDialog,
   StockBoardSizeSummary,
+  StockSheetPrice,
+  standardOrderOf,
   useStockBoardReview,
 } from "@/components/stock/stock-board-review";
 import { Button } from "@/components/ui/button";
@@ -118,14 +122,20 @@ interface Draft {
 }
 
 const draftOf = (l: StockBoardLine): Draft => ({
-  supplierCode: l.supplierCode ?? "",
-  // Back to the minimum or re-order level when due, else what usage suggests.
+  // The standard order's supplier while it still sells the grade, else the proposed one.
+  supplierCode:
+    l.suppliers.find((s) => s.supplierCode === l.standardOrderSupplierCode)?.supplierCode ??
+    l.supplierCode ??
+    "",
+  // The standard order; else back to the minimum or re-order level when due, else what usage
+  // suggests.
   sheets:
-    l.reorderSheets > 0
+    l.standardOrderSheets ??
+    (l.reorderSheets > 0
       ? l.reorderSheets
       : l.suggestedSheets !== null && l.suggestedSheets > 0
         ? l.suggestedSheets
-        : undefined,
+        : undefined),
   price: undefined,
   dueOn: "",
 });
@@ -263,6 +273,7 @@ function BoardStockLoaded({
   const { can, canCall } = useAccess();
   const canRaise = canCall("raiseStockBoardPurchaseOrders") && can("costs.view");
   const canSet = canCall("setStockBoardSettings");
+  const showMoney = can("costs.view");
   const [settingsFor, setSettingsFor] = useState<StockBoardLine | null>(null);
   const raise = useAtomSet(raiseStockBoardPurchaseOrdersAtom, { mode: "promiseExit" });
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
@@ -493,20 +504,26 @@ function BoardStockLoaded({
                   <th className="px-3 py-2 font-medium">Test</th>
                   <th className="px-3 py-2 font-medium">Width × Length (in)</th>
                   <th className="px-3 py-2 text-right font-medium">On hand</th>
-                  <th className="px-3 py-2 text-right font-medium">Allocated</th>
+                  <th className="hidden px-3 py-2 text-right font-medium 2xl:table-cell">
+                    Allocated
+                  </th>
                   <th className="px-3 py-2 text-right font-medium">On order</th>
-                  <th className="px-3 py-2 text-right font-medium">Required</th>
+                  <th className="hidden px-3 py-2 text-right font-medium 2xl:table-cell">
+                    Required
+                  </th>
                   <th className="px-3 py-2 text-right font-medium">Available</th>
                   <th className="px-3 py-2 text-right font-medium">Min</th>
                   <th className="px-3 py-2 text-right font-medium">Re-order</th>
                   <th className="px-3 py-2 text-right font-medium">Use / week</th>
                   <th className="px-3 py-2 text-right font-medium">Weeks cover</th>
-                  <th className="px-5 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="py-2 pr-5 pl-3 font-medium">Standard order</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((l) => {
                   const label = `${l.grade} ${sizeText(l)}`;
+                  const standard = standardOrderOf(l);
                   return (
                     <tr
                       key={l.partId}
@@ -544,13 +561,13 @@ function BoardStockLoaded({
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap tabular">{sizeText(l)}</td>
                       <td className="px-3 py-2 text-right tabular">{formatNumber(l.onHand)}</td>
-                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                      <td className="text-muted-foreground hidden px-3 py-2 text-right tabular 2xl:table-cell">
                         {formatNumber(l.allocated)}
                       </td>
                       <td className="text-muted-foreground px-3 py-2 text-right tabular">
                         {formatNumber(l.onOrder)}
                       </td>
-                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                      <td className="text-muted-foreground hidden px-3 py-2 text-right tabular 2xl:table-cell">
                         {formatNumber(l.required)}
                       </td>
                       <td
@@ -580,8 +597,50 @@ function BoardStockLoaded({
                       >
                         {l.usage.weeksOfCover === null ? "—" : formatNumber(l.usage.weeksOfCover)}
                       </td>
-                      <td className="px-5 py-2 whitespace-nowrap">
+                      <td className="px-3 py-2 whitespace-nowrap">
                         <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
+                      </td>
+                      <td className="py-1.5 pr-5 pl-3" data-testid={`standard-${l.partId}`}>
+                        <div className="flex items-center justify-between gap-1">
+                          {standard ? (
+                            <div className="grid min-w-0 text-xs leading-snug tabular">
+                              <span className="text-foreground text-sm whitespace-nowrap">
+                                {formatInteger(standard.sheets)} sh · {formatNumber(standard.msf)}{" "}
+                                MSF
+                              </span>
+                              <span className="text-muted-foreground">
+                                {showMoney &&
+                                  (standard.pricePerMsf === null ? (
+                                    <span className="text-critical-ink">No price on file</span>
+                                  ) : (
+                                    formatMoney(
+                                      boardLineValue(
+                                        standard.sheets,
+                                        l.sheetFt2,
+                                        standard.pricePerMsf,
+                                      ),
+                                    )
+                                  ))}
+                                {showMoney && " · "}
+                                {standard.supplierName ?? "Usual supplier"}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                          {canSet && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 shrink-0"
+                              title="Re-order settings and standard order"
+                              aria-label={`Settings for ${label}`}
+                              onClick={() => setSettingsFor(l)}
+                            >
+                              <SettingsIcon />
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -595,7 +654,7 @@ function BoardStockLoaded({
       {canRaise && ticked.length > 0 && (
         <Panel
           title="Re-order"
-          description="One board PO per supplier, to general stock. The sheets proposed bring each size back up to its re-order level or minimum, whichever is higher (else what its usage suggests); the supplier is the one it was last ordered from, else the cheapest. Each size shows its usage and cover, the quantity its usage suggests and the next price break."
+          description="One board PO per supplier, to general stock. Each size starts from its standard order when it has one; else the sheets bring it back up to its re-order level or minimum, whichever is higher (else what its usage suggests), from the supplier it was last ordered from, else the cheapest. Type the quantity in sheets or in MSF. Each size shows its price, usage and cover, the quantity its usage suggests and the next price break."
           contentClassName="grid gap-3"
         >
           <ul className="grid gap-3" aria-label="Sizes to order">
@@ -605,8 +664,7 @@ function BoardStockLoaded({
                 line={t.line}
                 draft={t.draft}
                 price={t.price}
-                value={t.value}
-                msf={t.msf}
+                priceBook={t.draft.price === undefined ? t.option?.priceBook : undefined}
                 review={reviewOf(t.line.partId)}
                 onChange={(patch) => setDraft(t.line.partId, patch)}
                 onRemove={() => toggle(t.line, false)}
@@ -656,8 +714,7 @@ function ReorderRow({
   line: l,
   draft: d,
   price,
-  value,
-  msf,
+  priceBook,
   review,
   onChange,
   onRemove,
@@ -666,8 +723,7 @@ function ReorderRow({
   readonly line: StockBoardLine;
   readonly draft: Draft;
   readonly price: number | null;
-  readonly value: number | null;
-  readonly msf: number;
+  readonly priceBook: string | undefined;
   readonly review: StockBoardOrderReviewLine | undefined;
   readonly onChange: (patch: Partial<Draft>) => void;
   readonly onRemove: () => void;
@@ -677,7 +733,7 @@ function ReorderRow({
   const label = `${l.grade} ${sizeText(l)}`;
   return (
     <li className="grid gap-3 rounded-lg border p-3" data-testid={`reorder-${l.partId}`}>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_6.5rem_7.5rem_9.5rem_minmax(0,1fr)] sm:items-end">
+      <div className="grid gap-3 sm:grid-cols-3 sm:items-end xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)_6rem_6rem_7rem_9.5rem_minmax(0,1fr)]">
         <div className="grid gap-0.5 text-sm">
           <span className="font-medium">{l.grade}</span>
           <span className="text-muted-foreground tabular">
@@ -730,6 +786,17 @@ function ReorderRow({
             }
           />
         </label>
+        <label className="grid gap-1.5" htmlFor={`${id}-msf`}>
+          <span className="text-muted-foreground text-xs">MSF</span>
+          <MsfInput
+            id={`${id}-msf`}
+            sheets={d.sheets}
+            sheetFt2={l.sheetFt2}
+            orderMultiple={l.orderMultiple}
+            onSheets={(sheets) => onChange({ sheets })}
+            label={`MSF of ${label}`}
+          />
+        </label>
         <label className="grid gap-1.5" htmlFor={`${id}-price`}>
           <span className="text-muted-foreground text-xs">$ / MSF</span>
           <Input
@@ -758,13 +825,13 @@ function ReorderRow({
           />
         </label>
         <div className="flex items-end justify-between gap-2 sm:justify-end">
-          <div className="grid gap-0.5 text-sm tabular sm:text-right">
-            <span className="text-muted-foreground text-xs">
-              {formatNumber(msf)} MSF{price === null ? "" : ` at ${formatMoney(price)}`}
-            </span>
-            <span className="font-semibold">
-              {value === null ? "No price" : formatMoney(value)}
-            </span>
+          <div className="sm:text-right">
+            <StockSheetPrice
+              sheets={d.sheets ?? 0}
+              sheetFt2={l.sheetFt2}
+              pricePerMsf={price}
+              priceBook={priceBook}
+            />
           </div>
           <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove ${label}`}>
             Remove
