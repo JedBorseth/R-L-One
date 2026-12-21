@@ -161,7 +161,7 @@ export const cancelGoodsReceiptAtom = RlOneClient.mutation("cancelGoodsReceipt")
 /** Printing board orders in a run (PCKp005, PCKp045) and the lock it puts on them (PCKs016). */
 export const purchaseOrdersToPrintAtom = (filter: {
   readonly poNos?: ReadonlyArray<number>;
-  readonly type?: "board" | "sundry" | "stocked_product" | "back_to_back";
+  readonly type?: "board" | "sundry" | "stocked_product" | "back_to_back" | "tooling";
   readonly supplierCode?: string;
   readonly orderedFrom?: IsoDate;
   readonly orderedTo?: IsoDate;

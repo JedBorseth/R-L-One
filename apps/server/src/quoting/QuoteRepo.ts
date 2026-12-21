@@ -24,6 +24,7 @@ import {
   type QuoteSort,
   type QuoteStatus,
   QuoteSummary,
+  type QuoteTooling,
   type QuoteTypeId,
   type QuotingSettingsValue,
   type RequotePrices,
@@ -207,6 +208,27 @@ const PageRow = Schema.Struct({
 type PageRow = typeof PageRow.Type;
 const decodeJsonPageRows = decodeJsonRows(PageRow);
 
+/** The new die or plates a quote needs, from its row. */
+const toolingOf = (row: {
+  readonly newDieNeeded: boolean;
+  readonly newPlateNeeded: boolean;
+  readonly newPlateColours: ReadonlyArray<string>;
+}): QuoteTooling => ({
+  newDie: row.newDieNeeded,
+  newPlates: row.newPlateNeeded,
+  plateColours: row.newPlateColours,
+});
+
+/** The columns that keep `tooling`. Colours are kept only with new plates. */
+const toolingColumns = (tooling: QuoteTooling) => {
+  const colours = tooling.plateColours.map((c) => c.trim()).filter((c) => c !== "");
+  return {
+    new_die_needed: tooling.newDie,
+    new_plate_needed: tooling.newPlates,
+    new_plate_colours: tooling.newPlates ? colours : [],
+  };
+};
+
 const QuoteRowSchema = Schema.Struct({
   ...QuoteSummaryRowFields,
   contactId: Schema.NullOr(Schema.Int),
@@ -222,6 +244,9 @@ const QuoteRowSchema = Schema.Struct({
   internalNotes: Schema.String,
   notesDoc: Schema.Unknown,
   specId: Schema.NullOr(Schema.Int),
+  newDieNeeded: Schema.Boolean,
+  newPlateNeeded: Schema.Boolean,
+  newPlateColours: Schema.Array(Schema.String),
   updatedBy: Schema.NullOr(Schema.String),
   familyId: Schema.NullOr(Schema.Int),
   requoteOf: Schema.NullOr(Schema.String),
@@ -357,6 +382,8 @@ const QUOTE_SELECT = `
   q.price_overrides AS "priceOverrides", q.fx_usdcad::float8 AS "fxUSDCAD",
   q.usd_sell::float8 AS "usdSell", q.customer_notes AS "customerNotes",
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
+  q.new_die_needed AS "newDieNeeded", q.new_plate_needed AS "newPlateNeeded",
+  q.new_plate_colours AS "newPlateColours",
   q.updated_by AS "updatedBy", q.family_id AS "familyId",
   (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf",
   q.our_ref AS "ourRef", q.join_type AS join, q.printed,
@@ -916,6 +943,7 @@ export class QuoteRepo extends Context.Service<
           customerNotes: row!.customerNotes,
           internalNotes: row!.internalNotes,
           notesDoc: Array.isArray(row!.notesDoc) ? row!.notesDoc : [],
+          tooling: toolingOf(row!),
           copy: copyOf(row!),
           events,
           requoteOf: row!.requoteOf,
@@ -1497,6 +1525,8 @@ export class QuoteRepo extends Context.Service<
         readonly customerNotes?: string;
         readonly internalNotes?: string;
         readonly notesDoc?: ReadonlyArray<QuoteNoteBlock>;
+        /** New die or plates to make. */
+        readonly tooling?: QuoteTooling;
         /** The customer's copy fields to start with. */
         readonly copy?: QuoteCopyPatch;
         /** The quote this one replaces: its next version, for the same customer. */
@@ -1527,6 +1557,7 @@ export class QuoteRepo extends Context.Service<
             customer_notes: fields.customerNotes ?? "",
             internal_notes: fields.internalNotes ?? "",
             notes_doc: JSON.stringify(fields.notesDoc ?? []),
+            ...(fields.tooling === undefined ? {} : toolingColumns(fields.tooling)),
             ...(fields.copy === undefined ? {} : copyColumns(fields.copy)),
             ...aiInsertColumns(fields.aiConversion),
             ...(fields.copyOf === undefined ? {} : uncheckedAiOf(fields.copyOf)),
@@ -1684,6 +1715,7 @@ export class QuoteRepo extends Context.Service<
               }
               const notes: Record<string, unknown> = {};
               if (input.internalNotes !== undefined) notes.internal_notes = input.internalNotes;
+              if (input.tooling !== undefined) Object.assign(notes, toolingColumns(input.tooling));
               if (input.notesDoc !== undefined) notes.notes_doc = JSON.stringify(input.notesDoc);
               yield* touch(row.id, notes);
               return;
@@ -1746,6 +1778,7 @@ export class QuoteRepo extends Context.Service<
             if (input.customerNotes !== undefined) patch.customer_notes = input.customerNotes;
             if (input.internalNotes !== undefined) patch.internal_notes = input.internalNotes;
             if (input.notesDoc !== undefined) patch.notes_doc = JSON.stringify(input.notesDoc);
+            if (input.tooling !== undefined) Object.assign(patch, toolingColumns(input.tooling));
             if (input.copy !== undefined) Object.assign(patch, copyColumns(input.copy));
             // Ship to is one of the customer's delivery addresses; a new customer drops the
             // old customer's.
@@ -1816,6 +1849,7 @@ export class QuoteRepo extends Context.Service<
               validDays: source.validDays,
               customerNotes: source.customerNotes,
               internalNotes: source.internalNotes,
+              tooling: toolingOf(source),
               notesDoc: Array.isArray(source.notesDoc)
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],
@@ -1970,6 +2004,7 @@ export class QuoteRepo extends Context.Service<
               validDays: source.validDays,
               customerNotes: source.customerNotes,
               internalNotes: source.internalNotes,
+              tooling: toolingOf(source),
               notesDoc: Array.isArray(source.notesDoc)
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],

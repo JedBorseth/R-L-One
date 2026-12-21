@@ -162,6 +162,20 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
           <Panel title="Notes" contentClassName="grid gap-4 md:grid-cols-2">
             <Fact label="Notes for the customer">{quote.customerNotes || "—"}</Fact>
             <Fact label="Internal notes">{quote.internalNotes || "—"}</Fact>
+            <Fact label="New tooling">
+              {[
+                quote.tooling.newDie ? "New die needed" : "",
+                quote.tooling.newPlates
+                  ? `New print plate needed${
+                      quote.tooling.plateColours.length > 0
+                        ? ` (${quote.tooling.plateColours.join(", ")})`
+                        : ""
+                    }`
+                  : "",
+              ]
+                .filter((s) => s !== "")
+                .join("; ") || "—"}
+            </Fact>
           </Panel>
         </div>
 

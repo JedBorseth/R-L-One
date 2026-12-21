@@ -14,6 +14,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
+import {
+  jobTooling,
+  NEEDS_TO_ORDER_WHERE,
+  TOOLING_POS_NOT_SENT_WHERE,
+} from "../tooling/toolingSql.ts";
 import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
 /**
@@ -49,6 +54,8 @@ const decodeCounts = Schema.decodeUnknownEffect(
       invoicesToIssue: Schema.Int,
       invoicesToPost: Schema.Int,
       supplierInvoicesToPost: Schema.Int,
+      toolingToOrder: Schema.Int,
+      toolingPosNotSent: Schema.Int,
     }),
   ),
 );
@@ -222,7 +229,13 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM invoices i WHERE i.status = 'issued')
               AS "invoicesToPost",
             (SELECT count(*)::int FROM purchase_invoices pi WHERE pi.status = 'entered')
-              AS "supplierInvoicesToPost"
+              AS "supplierInvoicesToPost",
+            (SELECT count(*)::int FROM tooling_needs n
+             WHERE ${sql.literal(NEEDS_TO_ORDER_WHERE)})
+              AS "toolingToOrder",
+            (SELECT count(*)::int FROM purchase_orders po
+             WHERE ${sql.literal(TOOLING_POS_NOT_SENT_WHERE)})
+              AS "toolingPosNotSent"
         `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
         return row!;
       });
@@ -235,7 +248,8 @@ export class QueueRepo extends Context.Service<
                  ${sql.literal(boardState("today.d"))} AS state,
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "dueOn",
                  b.on_order AS "onOrderQty", b.held AS "heldQty", b.issued AS "issuedQty",
-                 ${sql.literal(BOARD_PO_NOS)} AS "poNos"
+                 ${sql.literal(BOARD_PO_NOS)} AS "poNos",
+                 ${sql.literal(jobTooling("today.d"))} AS tooling
           FROM (SELECT ${input.asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
           WHERE ${
             input.woNo === undefined

@@ -303,6 +303,16 @@ export const quoteConversionSuite = () =>
 
               // What the customer calls it, given on the quote before any item exists.
               yield* quotes.saveQuote({ quoteNo: quote.quoteNo, copy: { yourRef: " ZZBOX32 " } });
+              // It needs a new die and new plates (Trello card 69): proposed on conversion.
+              const ticked = yield* quotes.saveQuote({
+                quoteNo: quote.quoteNo,
+                tooling: { newDie: true, newPlates: true, plateColours: ["Black", "ZZ red 186"] },
+              });
+              expect(ticked.tooling).toEqual({
+                newDie: true,
+                newPlates: true,
+                plateColours: ["Black", "ZZ red 186"],
+              });
 
               const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
               expect(preview.boardRequired).toBe(true);
@@ -377,6 +387,18 @@ export const quoteConversionSuite = () =>
               const proposal = proposals.find((p) => p.worksOrderNo === woNo);
               expect(proposal?.materialId).toBe(board.materialId);
               expect(proposal?.problem).toBeNull();
+
+              // The die and plates the quote needs wait on Tooling to order for the item.
+              const needs = yield* sql<{ kind: string; colours: ReadonlyArray<string> }>`
+                SELECT n.kind, n.colours FROM tooling_needs n JOIN specs s ON s.id = n.spec_id
+                WHERE s.item_no = ${result.specNo} AND n.sales_order_no = ${result.salesOrderNo}
+                  AND n.quote_id IS NOT NULL AND n.po_line_id IS NULL
+                ORDER BY n.kind
+              `;
+              expect(needs).toEqual([
+                { kind: "die", colours: [] },
+                { kind: "plate", colours: ["Black", "ZZ red 186"] },
+              ]);
 
               // The spec leads back to its quote (1.6).
               const source = yield* quotes.listQuotes({ specNo: result.specNo });

@@ -33,6 +33,8 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 | Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Purchasing |
 | Stock board below min | sheet sizes to re-order | Board stock, to re-order | Purchasing | Purchasing |
 | Bought-in lines to order | order lines bought from suppliers | Board to order, bought-in | Overview, Purchasing | Purchasing |
+| Tooling to order | new dies and plates won quotes need | Tooling to order | Overview, Purchasing | Purchasing |
+| Tooling POs not sent | dies and plates not sent to the maker | Purchase orders, open tooling POs | Purchasing | Purchasing |
 | Goods due in today | PO lines due today | PO order book, today | Purchasing | Purchasing |
 | PO lines overdue | due date passed, not received | PO order book, overdue | Overview, Purchasing | Purchasing |
 | Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Purchasing |

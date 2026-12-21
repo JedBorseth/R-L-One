@@ -3,6 +3,8 @@ import { TriangleAlertIcon } from "lucide-react";
 import {
   boardStateTone,
   boardStatusText,
+  toolingStateTone,
+  toolingStatusText,
   useBoardStatus,
 } from "@/components/production/board-status";
 import {
@@ -52,9 +54,14 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
       {warning && (
         <Flag tone="warning">{bookingWarningShort(warning, job.previousMachineCode)}</Flag>
       )}
-      {board && board.state !== "issued" && (
+      {board && board.state !== "issued" && board.state !== "not_needed" && (
         <Flag tone={boardStateTone[board.state]}>{boardStatusText(board)}</Flag>
       )}
+      {board?.tooling.map((t, i) => (
+        <Flag key={`${t.kind}-${t.poNo ?? "new"}-${i}`} tone={toolingStateTone[t.state]}>
+          {toolingStatusText(t)}
+        </Flag>
+      ))}
       {job.plannedOn !== null && job.plannedOn < today && (
         <Flag tone="warning">Behind, from {formatDate(job.plannedOn)}</Flag>
       )}

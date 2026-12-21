@@ -33,7 +33,8 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
   many jobs and hours are planned, how many are **behind** (planned before today) and waiting in
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day
   planned to the due date (red when it's behind or after due), quantity, hours, board grade and
-  **Sheet** size.
+  **Sheet** size. A job waiting on a new die or plates shows it on the card ("Die on order",
+  "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)).
 - **Calendar**: a row per machine (**Machine and crew**), a column per day. **Behind** on the left
   holds steps from earlier weeks still not done. Days show **Today**, **Catch-up** (Mondays) or
   **Closed**, and a bar of hours planned against hours available. Hours are crew-hours.

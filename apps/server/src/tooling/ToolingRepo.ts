@@ -1,10 +1,14 @@
 import {
   AlreadyExists,
   type CreateToolingInput,
+  CurrentUser,
+  InvalidState,
+  type ListToolingNeedsQuery,
   type ListToolingQuery,
   NotFound,
   Tooling,
   type ToolingKind,
+  ToolingNeed,
   type UpdateToolingInput,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -14,6 +18,16 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
+import { NEED_LIVE, NEED_STATE } from "./toolingSql.ts";
+
+/**
+ * A tooling PO line `tl` (on PO `tpo`): its home-currency value, and what customers are charged
+ * for what it buys (the proposals it fills).
+ */
+export const TOOLING_LINE_COST = `round(priced_value(tl.quantity, tl.price, tl.unit_code)
+  * (1 - tl.discount_pct / 100) * coalesce(tpo.exchange_rate, 1), 2)`;
+export const TOOLING_LINE_CHARGE = `(SELECT sum(cn.charge) FROM tooling_needs cn
+  WHERE cn.po_line_id = tl.id)`;
 
 const toolingColumns = {
   number: "number",
@@ -50,6 +64,12 @@ export class ToolingRepo extends Context.Service<
       readonly id: number;
       readonly note?: string;
     }) => Effect.Effect<Tooling, NotFound>;
+    readonly listNeeds: (query: ListToolingNeedsQuery) => Effect.Effect<ReadonlyArray<ToolingNeed>>;
+    readonly dismissNeed: (input: {
+      readonly id: number;
+      readonly note?: string;
+    }) => Effect.Effect<ToolingNeed, NotFound | InvalidState, CurrentUser>;
+    readonly restoreNeed: (id: number) => Effect.Effect<ToolingNeed, NotFound>;
   }
 >()("rl-one/tooling/ToolingRepo") {
   static readonly layer = Layer.effect(
@@ -79,7 +99,9 @@ export class ToolingRepo extends Context.Service<
                t.condition_note AS "conditionNote", to_char(t.retired_on, 'YYYY-MM-DD') AS "retiredOn",
                COALESCE(u.spec_nos, '{}') AS "specNos",
                COALESCE(u.specs, '[]'::json) AS specs,
-               to_char(j.last_used, 'YYYY-MM-DD') AS "lastUsedOn"
+               to_char(j.last_used, 'YYYY-MM-DD') AS "lastUsedOn",
+               COALESCE(pu.purchases, '[]'::json) AS purchases,
+               pu.cost::float8 AS cost, pu.charge::float8 AS charge
         FROM tooling t
         LEFT JOIN LATERAL (
           SELECT array_agg(s.item_no ORDER BY s.id DESC) AS spec_nos,
@@ -110,6 +132,25 @@ export class ToolingRepo extends Context.Service<
           JOIN spec_versions v ON v.id = p.spec_version_id
           WHERE w.status <> 'cancelled' AND ${names}
         ) j ON true
+        LEFT JOIN LATERAL (
+          SELECT json_agg(json_build_object(
+                   'poNo', x.po_no, 'lineNo', x.line_no, 'supplierCode', x.supplier_code,
+                   'supplierName', x.supplier_name, 'orderDate', x.order_date,
+                   'status', x.status, 'cost', x.cost, 'charge', x.charge
+                 ) ORDER BY x.po_no DESC, x.line_no) AS purchases,
+                 sum(x.cost) FILTER (WHERE x.status <> 'cancelled') AS cost,
+                 sum(x.charge) FILTER (WHERE x.status <> 'cancelled') AS charge
+          FROM (
+            SELECT tl.po_no, tl.line_no, tpo.supplier_code, ts.name AS supplier_name,
+                   tpo.order_date::text AS order_date, tl.status,
+                   ${sql.literal(TOOLING_LINE_COST)}::float8 AS cost,
+                   ${sql.literal(TOOLING_LINE_CHARGE)}::float8 AS charge
+            FROM purchase_order_lines tl
+            JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
+            JOIN suppliers ts ON ts.code = tpo.supplier_code
+            WHERE tl.tooling_id = t.id
+          ) x
+        ) pu ON true
       `;
 
       const list = Effect.fn("ToolingRepo.list")(function* (query: ListToolingQuery) {
@@ -239,7 +280,94 @@ export class ToolingRepo extends Context.Service<
         return yield* get(input.id);
       });
 
-      return ToolingRepo.of({ list, get, create, update, retire });
+      const decodeNeeds = decodeRows(ToolingNeed);
+      const needSelect = sql`
+        SELECT n.id, n.kind, ${sql.literal(NEED_STATE)} AS state, s.item_no AS "specNo",
+               v.description AS "itemDescription", s.customer_code AS "customerCode",
+               c.name AS "customerName", n.sales_order_no AS "salesOrderNo",
+               q.quote_no AS "quoteNo", q.reference AS "quoteReference", n.colours,
+               n.charge::float8 AS charge, nl.po_no AS "poNo", nl.id AS "poLineId",
+               nl.due_on::text AS "poDueOn",
+               coalesce(npo.printed_at,
+                        (SELECT min(ps.sent_at) FROM purchase_order_sends ps
+                         WHERE ps.po_no = npo.po_no)) AS "poSentAt",
+               n.created_at AS "createdAt", n.dismissed_at AS "dismissedAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = n.dismissed_by) AS "dismissedBy",
+               n.dismiss_note AS "dismissNote"
+        FROM tooling_needs n
+        JOIN specs s ON s.id = n.spec_id
+        JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+        JOIN customers c ON c.code = s.customer_code
+        LEFT JOIN quotes q ON q.id = n.quote_id
+        LEFT JOIN purchase_order_lines nl ON nl.id = n.po_line_id AND nl.status <> 'cancelled'
+        LEFT JOIN purchase_orders npo ON npo.po_no = nl.po_no
+      `;
+
+      const getNeed = Effect.fn("ToolingRepo.getNeed")(function* (id: number) {
+        const [need] = yield* decodeNeeds(sql`${needSelect} WHERE n.id = ${id}`);
+        if (!need) return yield* new NotFound({ entity: "ToolingNeed", key: String(id) });
+        return need;
+      });
+
+      const listNeeds = Effect.fn("ToolingRepo.listNeeds")(function* (
+        query: ListToolingNeedsQuery,
+      ) {
+        const where = sql.and([
+          sql`${sql.literal(NEED_STATE)} = ${query.state ?? "to_order"}`,
+          sql.literal(NEED_LIVE),
+          query.specNo === undefined ? sql`true` : sql`s.item_no = ${query.specNo}`,
+          query.salesOrderNo === undefined
+            ? sql`true`
+            : sql`n.sales_order_no = ${query.salesOrderNo}`,
+        ]);
+        return yield* decodeNeeds(
+          sql`${needSelect} WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT 500`,
+        );
+      });
+
+      const dismissNeed = Effect.fn("ToolingRepo.dismissNeed")(function* (input: {
+        readonly id: number;
+        readonly note?: string;
+      }) {
+        const user = yield* CurrentUser;
+        const need = yield* getNeed(input.id);
+        if (need.state === "ordered") {
+          return yield* new InvalidState({
+            entity: "ToolingNeed",
+            key: String(input.id),
+            message: `It is on PO ${need.poNo}: cancel that line to stop buying it`,
+          });
+        }
+        yield* sql`
+          UPDATE tooling_needs
+          SET dismissed_at = coalesce(dismissed_at, now()),
+              dismissed_by = coalesce(dismissed_by, ${user.id}),
+              dismiss_note = ${(input.note ?? "").trim().slice(0, 500)}
+          WHERE id = ${input.id}
+        `.pipe(Effect.orDie);
+        return yield* getNeed(input.id).pipe(Effect.orDie);
+      });
+
+      const restoreNeed = Effect.fn("ToolingRepo.restoreNeed")(function* (id: number) {
+        yield* getNeed(id);
+        yield* sql`
+          UPDATE tooling_needs
+          SET dismissed_at = NULL, dismissed_by = NULL, dismiss_note = ''
+          WHERE id = ${id}
+        `.pipe(Effect.orDie);
+        return yield* getNeed(id).pipe(Effect.orDie);
+      });
+
+      return ToolingRepo.of({
+        list,
+        get,
+        create,
+        update,
+        retire,
+        listNeeds,
+        dismissNeed,
+        restoreNeed,
+      });
     }),
   );
 }

@@ -4,6 +4,7 @@ import { Code } from "@/components/app/page";
 import {
   BoardStatusLine,
   boardStatusText,
+  toolingStatusText,
   useBoardStatus,
 } from "@/components/production/board-status";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
@@ -241,10 +242,17 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       </div>,
     );
   }
-  if (board) {
+  if (board && board.state !== "not_needed") {
     rows.push(
       <div key="board" className="opacity-90">
         {boardStatusText(board)}
+      </div>,
+    );
+  }
+  for (const [i, t] of (board?.tooling ?? []).entries()) {
+    rows.push(
+      <div key={`tooling-${i}`} className="opacity-90">
+        {toolingStatusText(t)}
       </div>,
     );
   }

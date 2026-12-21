@@ -138,6 +138,7 @@ import { Route as StaffSuppliersIndexRouteImport } from './routes/_staff/supplie
 import { Route as StaffSuppliersCodeRouteImport } from './routes/_staff/suppliers/$code'
 import { Route as StaffToolingDiesRouteImport } from './routes/_staff/tooling/dies'
 import { Route as StaffToolingPlatesRouteImport } from './routes/_staff/tooling/plates'
+import { Route as StaffToolingToOrderRouteImport } from './routes/_staff/tooling/to-order'
 import { Route as StaffTripsIndexRouteImport } from './routes/_staff/trips/index'
 import { Route as StaffTripsByDayRouteImport } from './routes/_staff/trips/by-day'
 import { Route as StaffTripsListRouteImport } from './routes/_staff/trips/list'
@@ -840,6 +841,11 @@ const StaffToolingPlatesRoute = StaffToolingPlatesRouteImport.update({
   path: '/tooling/plates',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffToolingToOrderRoute = StaffToolingToOrderRouteImport.update({
+  id: '/tooling/to-order',
+  path: '/tooling/to-order',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffTripsIndexRoute = StaffTripsIndexRouteImport.update({
   id: '/trips/',
   path: '/trips/',
@@ -1122,6 +1128,7 @@ export interface FileRoutesByFullPath {
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
+  '/tooling/to-order': typeof StaffToolingToOrderRoute
   '/trips/by-day': typeof StaffTripsByDayRoute
   '/trips/list': typeof StaffTripsListRoute
   '/trips/schedule': typeof StaffTripsScheduleRoute
@@ -1282,6 +1289,7 @@ export interface FileRoutesByTo {
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
+  '/tooling/to-order': typeof StaffToolingToOrderRoute
   '/trips/by-day': typeof StaffTripsByDayRoute
   '/trips/list': typeof StaffTripsListRoute
   '/trips/schedule': typeof StaffTripsScheduleRoute
@@ -1444,6 +1452,7 @@ export interface FileRoutesById {
   '/_staff/suppliers/$code': typeof StaffSuppliersCodeRoute
   '/_staff/tooling/dies': typeof StaffToolingDiesRoute
   '/_staff/tooling/plates': typeof StaffToolingPlatesRoute
+  '/_staff/tooling/to-order': typeof StaffToolingToOrderRoute
   '/_staff/trips/by-day': typeof StaffTripsByDayRoute
   '/_staff/trips/list': typeof StaffTripsListRoute
   '/_staff/trips/schedule': typeof StaffTripsScheduleRoute
@@ -1606,6 +1615,7 @@ export interface FileRouteTypes {
     | '/suppliers/$code'
     | '/tooling/dies'
     | '/tooling/plates'
+    | '/tooling/to-order'
     | '/trips/by-day'
     | '/trips/list'
     | '/trips/schedule'
@@ -1766,6 +1776,7 @@ export interface FileRouteTypes {
     | '/suppliers/$code'
     | '/tooling/dies'
     | '/tooling/plates'
+    | '/tooling/to-order'
     | '/trips/by-day'
     | '/trips/list'
     | '/trips/schedule'
@@ -1927,6 +1938,7 @@ export interface FileRouteTypes {
     | '/_staff/suppliers/$code'
     | '/_staff/tooling/dies'
     | '/_staff/tooling/plates'
+    | '/_staff/tooling/to-order'
     | '/_staff/trips/by-day'
     | '/_staff/trips/list'
     | '/_staff/trips/schedule'
@@ -2899,6 +2911,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffToolingPlatesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/tooling/to-order': {
+      id: '/_staff/tooling/to-order'
+      path: '/tooling/to-order'
+      fullPath: '/tooling/to-order'
+      preLoaderRoute: typeof StaffToolingToOrderRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/trips/': {
       id: '/_staff/trips/'
       path: '/trips'
@@ -3212,6 +3231,7 @@ interface StaffRouteChildren {
   StaffSuppliersCodeRoute: typeof StaffSuppliersCodeRoute
   StaffToolingDiesRoute: typeof StaffToolingDiesRoute
   StaffToolingPlatesRoute: typeof StaffToolingPlatesRoute
+  StaffToolingToOrderRoute: typeof StaffToolingToOrderRoute
   StaffTripsByDayRoute: typeof StaffTripsByDayRoute
   StaffTripsListRoute: typeof StaffTripsListRoute
   StaffTripsScheduleRoute: typeof StaffTripsScheduleRoute
@@ -3367,6 +3387,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSuppliersCodeRoute: StaffSuppliersCodeRoute,
   StaffToolingDiesRoute: StaffToolingDiesRoute,
   StaffToolingPlatesRoute: StaffToolingPlatesRoute,
+  StaffToolingToOrderRoute: StaffToolingToOrderRoute,
   StaffTripsByDayRoute: StaffTripsByDayRoute,
   StaffTripsListRoute: StaffTripsListRoute,
   StaffTripsScheduleRoute: StaffTripsScheduleRoute,

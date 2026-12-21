@@ -307,6 +307,10 @@ export const RPC_PERMISSIONS = {
   createTooling: "production.edit",
   updateTooling: "production.edit",
   retireTooling: "production.edit",
+  // Tooling to order: the buyer's list. Its charges are null without `costs.view`.
+  listToolingNeeds: "purchasing.view",
+  dismissToolingNeed: "purchasing.edit",
+  restoreToolingNeed: "purchasing.edit",
   getWorksOrder: "production.view",
   createStockWorksOrder: "production.edit",
   updateWorksOrder: "production.edit",

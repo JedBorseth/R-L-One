@@ -96,6 +96,13 @@ export const WorkQueues = Schema.Struct({
   invoicesToPost: Schema.NullOr(Schema.Int),
   /** Supplier invoices entered and not yet posted (`invoices.issue`). */
   supplierInvoicesToPost: Schema.NullOr(Schema.Int),
+  /**
+   * New dies and plates won quotes need, with no tooling PO yet (Tooling to order,
+   * `purchasing.edit`).
+   */
+  toolingToOrder: Schema.NullOr(Schema.Int),
+  /** Open tooling POs not yet printed or sent to the supplier (`purchasing.edit`). */
+  toolingPosNotSent: Schema.NullOr(Schema.Int),
 });
 export type WorkQueues = typeof WorkQueues.Type;
 
@@ -134,10 +141,24 @@ export const QUEUE_PERMISSIONS = {
   invoicesToIssue: "invoices.issue",
   invoicesToPost: "invoices.issue",
   supplierInvoicesToPost: "invoices.issue",
+  toolingToOrder: "purchasing.edit",
+  toolingPosNotSent: "purchasing.edit",
 } as const satisfies { readonly [K in keyof WorkQueues]: Permission };
 
 // ---------------------------------------------------------------------------
 // A job's board
+
+/**
+ * A die or plate set a job waits for (Trello card 69): proposed and not ordered yet, or on a
+ * tooling PO line not yet received (late once its due date has passed).
+ */
+export const JobToolingStatus = Schema.Struct({
+  kind: Schema.Literals(["die", "plate"]),
+  state: Schema.Literals(["to_order", "on_order", "late"]),
+  poNo: Schema.NullOr(Schema.Int),
+  dueOn: Schema.NullOr(IsoDate),
+});
+export type JobToolingStatus = typeof JobToolingStatus.Type;
 
 export const JobBoardStatus = Schema.Struct({
   woNo: Schema.Int,
@@ -152,6 +173,11 @@ export const JobBoardStatus = Schema.Struct({
   issuedQty: Schema.Number,
   /** Purchase orders with board for the job (or its order line), not cancelled, oldest first. */
   poNos: Schema.Array(Schema.Int),
+  /**
+   * New dies and plates for the job's item still to order or not yet in: proposals for its
+   * sales order (or item) with no PO, and open tooling PO lines for its item.
+   */
+  tooling: Schema.Array(JobToolingStatus),
 });
 export type JobBoardStatus = typeof JobBoardStatus.Type;
 

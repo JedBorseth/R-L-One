@@ -31,9 +31,16 @@ On **Details**:
   customer and item the goods are for, all links), discounts, supplier ref, pack
   size, expense coding, **Due**, **Received** against ordered with a bar, the price (per MSF
   for board, per ton for rolls, per unit otherwise) and value, and the line status.
+  A tooling line also says what it buys: the die or plates (a link to the register), a new
+  one's number ("number to come" until the maker gives it), die type or colours, and its items.
+- **Files** (tooling POs): the CADs and artwork that go to the die maker or plate supplier with
+  the PO; the printed PO lists them. See
+  [Tooling to order and tooling POs](tooling-to-order.md).
 - **Goods received**: every GRN booked against the PO, with **Cancel receipt** on each.
 - **Summary**: value, **Received**, **Outstanding**, currency (costs only; others see lines
   received and to come).
+- **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to
+  the customer for it, and the difference.
 - **Details**: Supplier, Type, Category, **Deliver to**, Exchange rate (foreign POs), Sales
   order (back-to-back), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
 

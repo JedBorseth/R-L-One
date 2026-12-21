@@ -59,6 +59,7 @@ import {
   saleCurrencyFor,
 } from "../sales/currency.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
+import { actorId } from "../shared/Actor.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
@@ -1208,6 +1209,42 @@ export class ConvertQuote extends Context.Service<
             Effect.flatMap(decodeIds),
             Effect.orDie,
           );
+          // New die or plates the quote said it needs go on Tooling to order, with what the
+          // customer is charged for them (Trello card 69). Nothing is bought until someone
+          // raises the PO.
+          const chargeOf = (kind: "die" | "plates") =>
+            r2(
+              results.oneTime
+                .filter((c) => c.kind === kind)
+                .reduce(
+                  (total, c) =>
+                    total + Math.max(0, c.toConfirm ? (confirmed[c.key] ?? 0) : c.amount),
+                  0,
+                ),
+            );
+          const needs = [
+            ...(row.newDieNeeded ? [{ kind: "die", colours: [], charge: chargeOf("die") }] : []),
+            ...(row.newPlateNeeded
+              ? [{ kind: "plate", colours: [...row.newPlateColours], charge: chargeOf("plates") }]
+              : []),
+          ];
+          if (needs.length > 0) {
+            const createdBy = yield* actorId;
+            yield* sql`
+              INSERT INTO tooling_needs ${sql.insert(
+                needs.map((n) => ({
+                  kind: n.kind,
+                  spec_id: specRow!.id,
+                  sales_order_no: orderNo,
+                  quote_id: row.id,
+                  colours: n.colours,
+                  charge: Number.isFinite(n.charge) ? n.charge : 0,
+                  created_by: createdBy,
+                })),
+              )}
+            `.pipe(Effect.orDie);
+          }
+
           yield* quotes.recordConverted(row, {
             specId: specRow!.id,
             item: itemNumber(spec.specNo, spec.versionNo),

@@ -177,9 +177,13 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     - A quantity per pallet you type is kept as typed. If it isn't whole bundles, the form says
       so.
     - When the quote becomes an item, the item is marked bundled with the same bundle quantity.
-  - **Tooling** (not on a custom quote, which has its own tooling list): charges
-    billed once that the quote has no field for. Add **Cutting die**, **Printing plates** or
-    **Tooling**, type its amount, or tick **To be confirmed**.
+  - **Tooling**: tick **New die needed** and **New print plate needed** (with the plate
+    **Colours**, separated by commas) when the job needs tooling bought. They are saved at once,
+    even on a sent quote. When the quote is converted, each tick goes on
+    [Tooling to order](../purchasing-stock/tooling-to-order.md) for purchasing, with the die or
+    plate charge the quote bills. Below them (not on a custom quote, which has its own tooling
+    list): charges billed once that the quote has no field for. Add **Cutting die**,
+    **Printing plates** or **Tooling**, type its amount, or tick **To be confirmed**.
   - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
     ref, Join, Printed, Attention and notes
     ([Customer's copy](quote-customers-copy.md)).

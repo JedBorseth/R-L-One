@@ -22,7 +22,8 @@ Production → Dies and plates → **Dies**, or Production → Dies and plates �
 3. Read **Location** to find it. **Items** lists the items that name it.
 
 Columns: Number, Description, Type (dies) or Colours (plates), Size, Location, Condition,
-Last used, Items.
+Last used, Items, **Bought** (the tooling PO it was last bought on, "on order" until it
+arrives, and, if you see costs, what it cost against what customers were charged).
 
 ## Add a die or plate
 
@@ -38,6 +39,15 @@ Last used, Items.
 
 Press **Edit** on the row, change it, press **Save**. Use this to record a move or a change in
 condition.
+
+## Bought on a tooling PO
+
+A die or plate set bought on a [tooling PO](../purchasing-stock/tooling-to-order.md) goes in the
+register by itself when the PO line is received: a new one under the number on the line, a
+replacement or spare renews the one it names (back to Good, its maker the supplier). Its items
+are set to name it. Open it with **Edit** to see **Purchases**: each PO with its supplier,
+date, status, **cost** and the **charge** billed to the customer, the difference, and the files
+(CADs, artwork) that went to the maker with it. Cost and charge need `costs.view`.
 
 ## Good to know
 
@@ -56,3 +66,4 @@ item; RL One keeps one per physical tool, so a die used on three items is one en
 
 - [Retire a die or plate](retire-a-die-or-plate.md)
 - [Print job sheets](print-job-sheets.md)
+- [Tooling to order and tooling POs](../purchasing-stock/tooling-to-order.md)

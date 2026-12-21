@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
+import { ToolingPurchases } from "./tooling-purchases";
 
 /** What staff call a kind of tool. */
 export const kindName = (kind: ToolingKind) => (kind === "die" ? "die" : "printing plate");
@@ -275,6 +276,8 @@ function ToolingFormBody({
           )}
         </form.AppField>
       </div>
+
+      {tool && <ToolingPurchases tool={tool} />}
 
       <ServerError message={serverError} />
 

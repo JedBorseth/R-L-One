@@ -1,0 +1,106 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { canSeedSql, sql } from "./db.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
+
+/**
+ * Tooling POs (Trello card 69): a new die a won quote needs waits on Tooling to order, is
+ * raised on a tooling PO, and arrives into the Dies register on its item, with what it cost
+ * next to what the customer is charged. Made-up ZZ data only.
+ */
+
+test.use({ storageState: STAFF_STATE });
+
+/** A made-up customer's item and a proposal to buy it a new die charged at 300. */
+async function dieToOrder() {
+  const customerCode = testCode(8);
+  await sql("INSERT INTO customers (code, name) VALUES ($1, $2)", [
+    customerCode,
+    `ZZ Tooling ${customerCode}`,
+  ]);
+  const [spec] = await sql<{ id: number; itemNo: string }>(
+    `INSERT INTO specs (item_no, customer_code)
+     VALUES ('ZZT' || (1000 + nextval(pg_get_serial_sequence('specs', 'id'))), $1)
+     RETURNING id, item_no AS "itemNo"`,
+    [customerCode],
+  );
+  await sql(
+    `INSERT INTO spec_versions (spec_id, version_no, status, description)
+     VALUES ($1, 1, 'approved', 'ZZ die-cut tray')`,
+    [spec!.id],
+  );
+  await sql("INSERT INTO tooling_needs (kind, spec_id, charge) VALUES ('die', $1, 300)", [
+    spec!.id,
+  ]);
+  return spec!.itemNo;
+}
+
+test("raises a tooling PO for a die to order and receives it into the register", async ({
+  page,
+  request,
+}) => {
+  test.skip(!canSeedSql, "seeds with SQL: local stack only");
+  const specNo = await dieToOrder();
+  const supplierCode = testCode(8);
+  const supplierName = `ZZ Die Maker ${supplierCode}`;
+  await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
+  const dieNumber = testCode(9);
+
+  await page.goto("/tooling/to-order");
+  await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: specNo });
+  await expect(row).toContainText("New cutting die", { timeout: 30_000 });
+  await row.getByRole("checkbox", { name: `Pick New cutting die for ${specNo}` }).click();
+  await page.getByRole("button", { name: "Raise tooling PO (1)" }).click();
+  const raise = page.getByRole("dialog", { name: "Raise tooling PO" });
+  await raise.getByRole("combobox", { name: "Supplier" }).click();
+  await page.getByRole("option", { name: `${supplierName} (${supplierCode})` }).click();
+  await raise.getByRole("button", { name: "Raise PO" }).click();
+
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  const poNo = Number(new URL(page.url()).pathname.split("/").pop());
+  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
+  const line = page.getByTestId("po-line-tooling").first();
+  await expect(line).toContainText(specNo);
+
+  // The die maker's number and price go on the line before it is received.
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit line 1" });
+  await edit.getByLabel("Number", { exact: true }).fill(dieNumber);
+  await edit.getByLabel(/^Price \(/).fill("250");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(line).toContainText(dieNumber);
+  const costs = page.getByRole("table", { name: "Cost vs charge" });
+  await expect(costs).toContainText("$250.00");
+  await expect(costs).toContainText("$300.00");
+
+  await page.getByRole("button", { name: "Receive goods" }).click();
+  const receive = page.getByRole("dialog", { name: "Receive goods" });
+  await receive.getByRole("button", { name: "Book receipt" }).click();
+  await expect(receive).toBeHidden();
+  await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
+
+  // The die is in the register, on its item, bought on the PO.
+  await page.goto("/tooling/dies");
+  await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
+  await page.getByLabel("Search").fill(dieNumber);
+  const die = page.getByRole("row").filter({ hasText: dieNumber });
+  await expect(die).toContainText(specNo, { timeout: 30_000 });
+  await expect(die).toContainText(`PO ${poNo}`);
+  await expect(die).toContainText("$250.00 vs $300.00 charged");
+
+  // It has left Tooling to order and shows under On order with its PO.
+  await page.goto("/tooling/to-order?state=ordered");
+  await expect(page.getByRole("row").filter({ hasText: specNo })).toContainText(String(poNo), {
+    timeout: 30_000,
+  });
+  await page.goto("/tooling/to-order");
+  await expect(page.getByRole("row").filter({ hasText: specNo })).toHaveCount(0);
+
+  const tools = await rpc<Array<{ id: number; number: string }>>(request, "listTooling", {
+    search: dieNumber,
+  });
+  for (const tool of tools) await rpc(request, "retireTooling", { id: tool.id });
+});

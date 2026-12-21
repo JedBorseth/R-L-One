@@ -813,6 +813,19 @@ export const breaksByQuantity = <B extends Pick<QuoteBreak, "quantity" | "seq">>
   breaks: ReadonlyArray<B>,
 ): ReadonlyArray<B> => [...breaks].sort((a, b) => a.quantity - b.quantity || a.seq - b.seq);
 
+/**
+ * New tooling a quote needs made (Trello card 69): a new steel die, a new set of print plates
+ * and the plates' colours. When the quote is converted each proposes a tooling PO on Tooling to
+ * order; nothing is bought until someone raises it.
+ */
+export const QuoteTooling = Schema.Struct({
+  newDie: Schema.Boolean,
+  newPlates: Schema.Boolean,
+  /** The plates' ink colours, at most six. */
+  plateColours: Schema.Array(Schema.NonEmptyString).pipe(Schema.check(Schema.isMaxLength(6))),
+});
+export type QuoteTooling = typeof QuoteTooling.Type;
+
 export class Quote extends Schema.Class<Quote>("Quote")({
   ...QuoteSummaryFields,
   contactId: Schema.NullOr(RowId),
@@ -845,6 +858,8 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   customerNotes: Schema.String,
   internalNotes: Schema.String,
   notesDoc: Schema.Array(QuoteNoteBlock),
+  /** New die or plates to make for it. */
+  tooling: QuoteTooling,
   /** What the customer's copy carries besides the prices. */
   copy: QuoteCopy,
   events: Schema.Array(QuoteEvent),
@@ -1055,6 +1070,11 @@ export const SaveQuoteInput = Schema.Struct({
   customerNotes: Schema.optionalKey(Schema.String),
   internalNotes: Schema.optionalKey(Schema.String),
   notesDoc: Schema.optionalKey(Schema.Array(QuoteNoteBlock)),
+  /**
+   * New die or plates to make. Like the internal notes it can change on a sent or won quote:
+   * it says what to buy, not what the customer was quoted.
+   */
+  tooling: Schema.optionalKey(QuoteTooling),
   /** The customer's copy fields to change (kept as sent once the quote is sent). */
   copy: Schema.optionalKey(QuoteCopyPatch),
 });

@@ -864,15 +864,20 @@
         "getTooling",
         "createTooling",
         "updateTooling",
-        "retireTooling"
+        "retireTooling",
+        "listToolingNeeds",
+        "dismissToolingNeed",
+        "restoreToolingNeed"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/tooling/dies.tsx"
+        "apps/web/src/routes/_staff/tooling/dies.tsx",
+        "apps/web/src/routes/_staff/tooling/to-order.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/tooling.spec.ts"
+        "apps/e2e/tests/tooling.spec.ts",
+        "apps/e2e/tests/tooling-po.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/departures.md, \"Dies and plates are a register of their own\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\")."
     },
     "PCKe022": {
       "area": "estimating",
@@ -882,15 +887,20 @@
         "getTooling",
         "createTooling",
         "updateTooling",
-        "retireTooling"
+        "retireTooling",
+        "listToolingNeeds",
+        "dismissToolingNeed",
+        "restoreToolingNeed"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/tooling/plates.tsx"
+        "apps/web/src/routes/_staff/tooling/plates.tsx",
+        "apps/web/src/routes/_staff/tooling/to-order.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/tooling.spec.ts"
+        "apps/e2e/tests/tooling.spec.ts",
+        "apps/e2e/tests/tooling-po.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/departures.md, \"Dies and plates are a register of their own\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\")."
     },
     "PCKe023": {
       "area": "estimating",
