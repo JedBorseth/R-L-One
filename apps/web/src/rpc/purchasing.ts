@@ -1,4 +1,4 @@
-import type { IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
+import type { BoardOrderKind, IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
 import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 
@@ -166,7 +166,13 @@ export const purchaseOrdersToPrintAtom = (filter: {
   readonly orderedFrom?: IsoDate;
   readonly orderedTo?: IsoDate;
   readonly unprintedOnly?: boolean;
+  readonly boardKind?: BoardOrderKind;
 }) => RlOneClient.query("listPurchaseOrdersToPrint", filter, { reactivityKeys: [purchasingKey] });
+/** "Print board orders": one tab's board POs to print, or its recently printed ones. */
+export const boardOrdersToPrintAtom = (filter: {
+  readonly kind: BoardOrderKind;
+  readonly printed: boolean;
+}) => RlOneClient.query("listBoardOrdersToPrint", filter, { reactivityKeys: [purchasingKey] });
 export const markPurchaseOrdersPrintedAtom = RlOneClient.mutation("markPurchaseOrdersPrinted");
 export const unlockPurchaseOrderAtom = RlOneClient.mutation("unlockPurchaseOrder");
 

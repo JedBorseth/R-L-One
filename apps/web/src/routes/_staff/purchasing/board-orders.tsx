@@ -1,0 +1,288 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { BoardOrderKind, BoardOrderToPrint } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CircleAlertIcon, LockIcon, PrinterIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import { JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { date, dateTime, formatInteger, formatNumber } from "@/lib/format";
+import { boolean, literal, searchParams } from "@/lib/search-params";
+import {
+  boardOrdersToPrintAtom,
+  markPurchaseOrdersPrintedAtom,
+  purchasingKey,
+} from "@/rpc/purchasing";
+
+/**
+ * Print board orders (Trello card 67; OrderlineBOX Board Orders, Batch `PCKp005` and Select
+ * `PCKp045`): the board POs raised and not yet printed or sent to the supplier, on two tabs,
+ * stock board (stock sheets and re-orders) and job orders (board bought for jobs). Each PO
+ * prints on its own, or the whole tab in one run; printing it ("Mark printed", or recording
+ * it sent) takes it off the tab. "Recently printed" shows the ones that went.
+ */
+const TABS = ["stock", "job"] as const satisfies ReadonlyArray<BoardOrderKind>;
+
+export const Route = createFileRoute("/_staff/purchasing/board-orders")({
+  validateSearch: searchParams({ tab: literal(TABS), printed: boolean }),
+  component: PrintBoardOrdersPage,
+});
+
+const tabs: Record<BoardOrderKind, { readonly label: string; readonly empty: string }> = {
+  stock: {
+    label: "Stock board",
+    empty: "Every stock board order has been printed.",
+  },
+  job: {
+    label: "Job orders",
+    empty: "Every board order for a job has been printed.",
+  },
+};
+
+function PrintBoardOrdersPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const tab = search.tab ?? "stock";
+  const printed = search.printed === true;
+  return (
+    <Page>
+      <PageHeader
+        title="Print board orders"
+        description="Board purchase orders raised and not yet printed or sent to the supplier. Print one, or the whole tab in one run; once marked printed (or sent) an order leaves the list and is locked."
+      />
+      <ClientOnly fallback={<Skeleton className="h-64 rounded-xl" />}>
+        <Tabs
+          value={tab}
+          onValueChange={(v) =>
+            void navigate({
+              search: (prev) => ({ ...prev, tab: v as BoardOrderKind }),
+              replace: true,
+            })
+          }
+          className="gap-4"
+        >
+          <TabsList>
+            {TABS.map((t) => (
+              <TabsTrigger key={t} value={t}>
+                {tabs[t].label}
+                <WaitingCount kind={t} />
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {TABS.map((t) => (
+            <TabsContent key={t} value={t}>
+              {tab === t && <BoardOrderList kind={t} printed={printed} />}
+            </TabsContent>
+          ))}
+        </Tabs>
+      </ClientOnly>
+    </Page>
+  );
+}
+
+/** How many orders wait to be printed on a tab. */
+function WaitingCount({ kind }: { readonly kind: BoardOrderKind }) {
+  const result = useAtomValue(boardOrdersToPrintAtom({ kind, printed: false }));
+  if (!AsyncResult.isSuccess(result)) return null;
+  return (
+    <span
+      className="bg-muted-foreground/15 ml-1.5 rounded px-1.5 text-xs tabular"
+      data-testid={`board-orders-count-${kind}`}
+    >
+      {formatInteger(result.value.length)}
+    </span>
+  );
+}
+
+function BoardOrderList({
+  kind,
+  printed,
+}: {
+  readonly kind: BoardOrderKind;
+  readonly printed: boolean;
+}) {
+  const result = useAtomValue(boardOrdersToPrintAtom({ kind, printed }));
+  const navigate = Route.useNavigate();
+  const { canCall } = useAccess();
+  const canMark = canCall("markPurchaseOrdersPrinted");
+  const rows = AsyncResult.isSuccess(result) ? result.value : [];
+  const toggle = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        variant={printed ? "outline" : "secondary"}
+        size="sm"
+        aria-pressed={!printed}
+        onClick={() => void navigate({ search: ({ printed: _p, ...rest }) => rest, replace: true })}
+      >
+        To print
+      </Button>
+      <Button
+        variant={printed ? "secondary" : "outline"}
+        size="sm"
+        aria-pressed={printed}
+        onClick={() =>
+          void navigate({ search: (prev) => ({ ...prev, printed: true }), replace: true })
+        }
+      >
+        Recently printed
+      </Button>
+      {!printed && rows.length > 0 && (
+        <Button size="sm" asChild>
+          <Link to="/purchasing/print" search={{ kind }}>
+            <PrinterIcon />
+            Print all ({formatInteger(rows.length)})
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+  return (
+    <Panel
+      title={printed ? `${tabs[kind].label}: recently printed` : `${tabs[kind].label} to print`}
+      action={toggle}
+    >
+      {AsyncResult.builder(result)
+        .onInitial(() => <Skeleton className="h-40 rounded-lg" />)
+        .onFailure(() => (
+          <EmptyMessage
+            icon={CircleAlertIcon}
+            title="Couldn't load the board orders"
+            description="Check your connection and reload the page."
+          />
+        ))
+        .onSuccess((orders) => (
+          <DataTable
+            rows={orders}
+            columns={columnsFor(kind, printed, canMark)}
+            rowKey={(o) => o.poNo}
+            linkRows
+            empty={printed ? "No board order on this tab has been printed yet." : tabs[kind].empty}
+          />
+        ))
+        .render()}
+    </Panel>
+  );
+}
+
+const columnsFor = (
+  kind: BoardOrderKind,
+  printed: boolean,
+  canMark: boolean,
+): ReadonlyArray<Column<BoardOrderToPrint>> => [
+  { header: "PO", cell: (o) => <PurchaseOrderLink poNo={o.poNo} /> },
+  {
+    header: "Supplier",
+    cell: (o) => <SupplierLink code={o.supplierCode}>{o.supplierName}</SupplierLink>,
+    wrap: true,
+  },
+  {
+    header: "Raised",
+    cell: (o) => (
+      <span>
+        {date(o.orderDate)}
+        {o.createdByName && (
+          <span className="text-muted-foreground block text-xs">{o.createdByName}</span>
+        )}
+      </span>
+    ),
+  },
+  ...(kind === "job"
+    ? [
+        {
+          header: "Jobs",
+          cell: (o: BoardOrderToPrint) =>
+            o.jobNos.length === 0 ? (
+              <span className="text-muted-foreground">—</span>
+            ) : (
+              <span className="flex flex-wrap gap-x-2">
+                {o.jobNos.map((no) => (
+                  <JobLink key={no} woNo={no} />
+                ))}
+              </span>
+            ),
+          priority: 2 as const,
+        },
+      ]
+    : []),
+  { header: "Lines", cell: (o) => formatInteger(o.lineCount), numeric: true, priority: 3 },
+  { header: "Sheets", cell: (o) => formatInteger(o.sheets), numeric: true, priority: 2 },
+  { header: "MSF", cell: (o) => formatNumber(o.msf), numeric: true },
+  { header: "Due", cell: (o) => date(o.dueOn) },
+  ...(printed
+    ? [
+        {
+          header: "Printed",
+          cell: (o: BoardOrderToPrint) => (
+            <span>
+              {dateTime(o.printedAt)}
+              {o.printedByName && (
+                <span className="text-muted-foreground block text-xs">{o.printedByName}</span>
+              )}
+            </span>
+          ),
+        },
+      ]
+    : []),
+  {
+    header: "",
+    cell: (o) => <OrderActions order={o} canMark={canMark && !printed} />,
+    className: "text-right",
+  },
+];
+
+function OrderActions({
+  order,
+  canMark,
+}: {
+  readonly order: BoardOrderToPrint;
+  readonly canMark: boolean;
+}) {
+  const mark = useAtomSet(markPurchaseOrdersPrintedAtom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  return (
+    <span className="flex justify-end gap-2">
+      <Button variant="outline" size="sm" asChild>
+        <Link
+          to="/purchasing/print"
+          search={{ nos: String(order.poNo) }}
+          aria-label={`Print PO ${order.poNo}`}
+        >
+          <PrinterIcon />
+          Print
+        </Link>
+      </Button>
+      {canMark && (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={pending}
+          aria-label={`Mark PO ${order.poNo} printed`}
+          onClick={async () => {
+            setPending(true);
+            const exit = await mark({
+              payload: { poNos: [order.poNo] },
+              reactivityKeys: [purchasingKey],
+            });
+            setPending(false);
+            if (Exit.isSuccess(exit)) {
+              toast.success(`PO ${order.poNo} marked printed and locked`);
+              return;
+            }
+            toast.error("Couldn't mark it printed", { description: describeExit(exit) });
+          }}
+        >
+          <LockIcon />
+          Mark printed
+        </Button>
+      )}
+    </span>
+  );
+}

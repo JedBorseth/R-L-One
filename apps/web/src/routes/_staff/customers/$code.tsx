@@ -61,6 +61,7 @@ import {
   monthKey,
   todayIso,
 } from "@/lib/format";
+import { DashboardBackLink } from "@/lib/from-dashboard";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -330,6 +331,7 @@ function RecordHeader({
           {initials(customer.name)}
         </div>
         <div className="min-w-0 space-y-1.5">
+          <DashboardBackLink />
           <h1 className="text-foreground truncate text-2xl leading-tight font-semibold tracking-[-0.02em]">
             {customer.name}
           </h1>
