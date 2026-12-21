@@ -29,6 +29,9 @@ Insufficient), **Sort by** (Due date, Customer, Zone, Trip), **Rep** (one rep's 
 **Starred only**. The star beside an order number follows it
 ([Follow orders to delivery](../sales/follow-orders.md)).
 
+**Board** (top right) shows the same deliveries as a drag-and-drop board with a lane per day
+and trip ([Delivery board](delivery-board.md)); **Table** comes back here.
+
 **Download CSV** and **Print** (landscape, with the filters printed under the title) give the rows shown.
 
 ## Good to know
@@ -45,5 +48,6 @@ Replaces Delivery Schedule (`PCKe014`).
 
 ## Related
 
+- [Delivery board](delivery-board.md)
 - [Plan an order line onto a trip](plan-an-order-line-onto-a-trip.md)
 - [Delivery schedule by day](delivery-schedule-by-day.md)

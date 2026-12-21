@@ -1,4 +1,9 @@
-import type { DeliverySchedulePayload, IsoDate, ListTripsPayload } from "@rl-one/domain";
+import type {
+  DeliveryBoardPayload,
+  DeliverySchedulePayload,
+  IsoDate,
+  ListTripsPayload,
+} from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 
 /** Trips and the day's board (docs/transport.md, "Trips"). */
@@ -33,3 +38,12 @@ export const deliveryScheduleByDayAtom = (
   RlOneClient.query("deliveryScheduleByDay", input, {
     reactivityKeys: [tripsKey],
   });
+
+/** The delivery board: the schedule as lanes (docs/transport.md, "Delivery board"). */
+export const deliveryBoardAtom = (input: DeliveryBoardPayload) =>
+  RlOneClient.query("deliveryBoard", input, { reactivityKeys: [tripsKey] });
+
+export const moveDeliveryCardMutation = RlOneClient.mutation("moveDeliveryCard");
+export const setDeliveryCardLabelsMutation = RlOneClient.mutation("setDeliveryCardLabels");
+export const saveDeliveryNoteMutation = RlOneClient.mutation("saveDeliveryNote");
+export const deleteDeliveryNoteMutation = RlOneClient.mutation("deleteDeliveryNote");

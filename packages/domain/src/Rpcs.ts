@@ -10,6 +10,7 @@ import { CommentRpcs } from "./Comment.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { CustomerReturnRpcs } from "./CustomerReturn.ts";
+import { DeliveryBoardRpcs } from "./DeliveryBoard.ts";
 import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { DriverRpcs } from "./DriverMode.ts";
@@ -111,6 +112,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   TripRpcs,
   CollectionTripRpcs,
   DeliveryScheduleRpcs,
+  DeliveryBoardRpcs,
   DriverRpcs,
   SpecCostingRpcs,
   SpecialExportRpcs,

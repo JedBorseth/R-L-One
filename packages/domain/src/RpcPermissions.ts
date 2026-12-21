@@ -604,6 +604,12 @@ export const RPC_PERMISSIONS = {
   // The delivery schedule: open order lines due, for whoever plans despatches.
   deliverySchedule: "despatch.view",
   deliveryScheduleByDay: "despatch.view",
+  // The delivery board: the schedule as lanes; moving cards and notes plans deliveries.
+  deliveryBoard: "despatch.view",
+  moveDeliveryCard: "despatch.edit",
+  setDeliveryCardLabels: "despatch.edit",
+  saveDeliveryNote: "despatch.edit",
+  deleteDeliveryNote: "despatch.edit",
   // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
   // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
   getDriverDay: "signedIn",

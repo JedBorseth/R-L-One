@@ -178,6 +178,32 @@ day the plant is shut shows on the working day before.
 Code: `packages/domain/src/DeliverySchedule.ts`, `apps/server/src/transport/ScheduleRepo.ts`,
 `apps/web/src/components/trips/schedule.tsx`.
 
+## Delivery board
+
+**Board** on the Delivery schedule (`/trips/schedule?view=board`, `deliveryBoard`; Trello card 62)
+plans deliveries Trello style, as the shop did on its Delivery Trello board. Lanes, left to right:
+**Unscheduled** (deliveries due by the last day shown, and up to three months overdue, that
+nobody has placed), **Hold**, **Customer pick-up / courier**, then one per weekday, Monday to
+Friday of the week shown and the next. A day lists its notes, its delivery trips (truck, pallet
+spaces used of the truck's, driver, BOLs) with the order lines planned on each, then the
+deliveries planned for the day with no trip yet.
+
+A card is a delivery schedule row (an order line, or one call-off instalment) with its place:
+`delivery_board_places` keeps the lane, the day and the Rush and Appointment labels per line and
+instalment (a row that says nothing is deleted). A line on a trip shows on the trip's day
+whatever its place says. `moveDeliveryCard` moves one: onto a trip it plans the line onto it
+(`TripService.planLines`, so the whole line goes, every instalment); anywhere else it takes the
+line off its trip. A line on a trip that has left can't move. The browser asks which trip when a
+card is dropped on a day that has planned trips (or makes a new one with `createTrip`); a drop
+on a trip or on "No trip yet" says which already. Each card also has **Move to…**.
+
+Notes (`delivery_board_notes`, `saveDeliveryNote`, `deleteDeliveryNote`) are short free text in
+Hold, Customer pick-up / courier or on a day; they drag like cards. Moving needs
+`despatch.edit`; the board, `despatch.view`.
+
+Code: `packages/domain/src/DeliveryBoard.ts`, `apps/server/src/transport/DeliveryBoardService.ts`,
+`apps/web/src/components/trips/delivery-board.tsx`.
+
 ## Driver mode
 
 A driver's phone opens RL One at Driver mode (`/driver`), on the whole screen, sized for a
