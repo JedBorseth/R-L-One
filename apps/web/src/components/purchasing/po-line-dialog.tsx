@@ -8,6 +8,8 @@ import {
   type StockPart,
   sheetFt2Of,
   sizeSpellings,
+  type Tooling,
+  type ToolingLineInput,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as Cause from "effect/Cause";
@@ -65,29 +67,54 @@ import {
   updatePurchaseOrderLineAtom,
 } from "@/rpc/purchasing";
 import { partsOfKindAtom, unitCodesAtom } from "@/rpc/stock";
+import { toolingListAtom } from "@/rpc/tooling";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
 /**
- * The PO types lines are added to by hand here: sundries, stocked products and board (stock
- * sheets). Job board comes from Board to order and back-to-back lines from the sales order,
- * but every line, of any PO, can be edited, completed or cancelled.
+ * The PO types lines are added to by hand here: sundries, stocked products, board (stock
+ * sheets) and tooling (dies and plates). Job board comes from Board to order and back-to-back
+ * lines from the sales order, but every line, of any PO, can be edited, completed or cancelled.
  */
 export const entersLines = (order: PurchaseOrder) =>
-  order.type === "sundry" || order.type === "stocked_product" || order.type === "board";
+  order.type === "sundry" ||
+  order.type === "stocked_product" ||
+  order.type === "board" ||
+  order.type === "tooling";
 
 /** What a line is, which decides the fields its form shows. */
-type LineKind = "sundry" | "product" | "board" | "roll";
+type LineKind = "sundry" | "product" | "board" | "roll" | "tooling";
 
 const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine): LineKind =>
   line?.priceBasis === "per_ton"
     ? "roll"
     : line?.priceBasis === "per_msf" || (!line && order.type === "board")
       ? "board"
-      : order.type === "sundry"
-        ? "sundry"
-        : "product";
+      : order.type === "tooling" || (line?.tooling ?? null) !== null
+        ? "tooling"
+        : order.type === "sundry"
+          ? "sundry"
+          : "product";
+
+/** What a tooling line buys: a new die, new plates, or a replacement or spare for one. */
+type ToolChoice = "new_die" | "new_plate" | "replace_die" | "replace_plate";
+
+const toolChoiceLabels: Record<ToolChoice, string> = {
+  new_die: "New cutting die",
+  new_plate: "New print plates",
+  replace_die: "Replacement or spare die",
+  replace_plate: "Replacement or spare plates",
+};
+
+const DIE_TYPES = { flatbed: "Flatbed", rotary: "Rotary", jumbo: "Jumbo" } as const;
+
+/** Comma- or space-separated words, trimmed, blanks dropped. */
+const listOf = (text: string, split: RegExp) =>
+  text
+    .split(split)
+    .map((s) => s.trim())
+    .filter((s) => s !== "");
 
 /** What the line form edits; strings throughout so every input stays controlled. */
 interface Draft {
@@ -102,6 +129,13 @@ interface Draft {
   expenseNominal: string;
   packSize: string;
   supplierRef: string;
+  toolChoice: ToolChoice;
+  /** The register record a replacement or spare is for; "" for none picked. */
+  toolingId: string;
+  toolNumber: string;
+  dieType: string;
+  colours: string;
+  specNos: string;
 }
 
 const draftOf = (line?: PurchaseOrderLine): Draft => ({
@@ -116,6 +150,15 @@ const draftOf = (line?: PurchaseOrderLine): Draft => ({
   expenseNominal: line?.expenseNominal ?? "",
   packSize: line?.packSize === null || line === undefined ? "" : String(line.packSize),
   supplierRef: line?.supplierRef ?? "",
+  toolChoice: !line?.tooling
+    ? "new_die"
+    : `${line.tooling.toolingId !== null ? "replace" : "new"}_${line.tooling.kind}`,
+  toolingId:
+    line?.tooling?.toolingId === null || !line?.tooling ? "" : String(line.tooling.toolingId),
+  toolNumber: line?.tooling?.number ?? "",
+  dieType: line?.tooling?.dieType ?? "",
+  colours: line?.tooling?.colours.join(", ") ?? "",
+  specNos: line?.tooling?.specNos.join(", ") ?? "",
 });
 
 /** A tagged error's fields from a failed exit. */
@@ -144,9 +187,11 @@ export function AddPoLineDialog({
           <DialogDescription>
             {order.type === "sundry"
               ? "A non-stocked item, coded to the expense it is charged to."
-              : order.type === "board"
-                ? "Board sheets, priced per MSF. Leave the price blank for the supplier's price for the grade and area."
-                : "A bought-in product for stock. Its price comes from the supplier's price on file."}
+              : order.type === "tooling"
+                ? "A steel die or a set of print plates: new, or a replacement or spare for one in the register. When it comes in it goes in the register and onto its items."
+                : order.type === "board"
+                  ? "Board sheets, priced per MSF. Leave the price blank for the supplier's price for the grade and area."
+                  : "A bought-in product for stock. Its price comes from the supplier's price on file."}
           </DialogDescription>
         </DialogHeader>
         {open && <LineForm order={order} onDone={() => onOpenChange(false)} />}
@@ -306,6 +351,12 @@ function LineForm({
     pack: useId(),
     ref: useId(),
     older: useId(),
+    tool: useId(),
+    toolRecord: useId(),
+    toolNumber: useId(),
+    dieType: useId(),
+    colours: useId(),
+    items: useId(),
   };
   const showCosts = useAccess().can("costs.view");
   const add = useAtomSet(addPurchaseOrderLineAtom, { mode: "promiseExit" });
@@ -317,6 +368,11 @@ function LineForm({
   const kind = kindOf(order, line);
   const sundry = kind === "sundry";
   const product = kind === "product";
+  const tooling = kind === "tooling";
+  /** Sundry and tooling lines carry a description, a discount and expense coding. */
+  const coded = sundry || tooling;
+  /** A die or plates that came in already stay as they are: their record is in the register. */
+  const toolFixed = line !== undefined && line.receivedQty > 0;
   /** Board and roll lines keep their own unit (sheets, pounds). */
   const fixedUnit = kind === "board" || kind === "roll";
   const [draft, setDraft] = useState<Draft>(() => draftOf(line));
@@ -347,6 +403,28 @@ function LineForm({
     if (!line && product && !part) return setError("Choose the product.");
     if (!line && kind === "board" && !board) return setError("Choose the board.");
     if (sundry && draft.description.trim() === "") return setError("Describe the item.");
+    const toolKind = draft.toolChoice.endsWith("die") ? "die" : "plate";
+    const replacing = draft.toolChoice.startsWith("replace");
+    const colours = listOf(draft.colours, /[,;]/);
+    if (tooling && !toolFixed) {
+      if (replacing && draft.toolingId === "") {
+        return setError(`Choose the ${toolKind === "die" ? "die" : "plates"} it replaces.`);
+      }
+      if (colours.length > 6) return setError("A plate set has at most six colours.");
+    }
+    const toolingInput: ToolingLineInput | undefined =
+      tooling && !toolFixed
+        ? {
+            kind: toolKind,
+            toolingId: replacing ? Number(draft.toolingId) : null,
+            ...(replacing ? {} : { number: draft.toolNumber.trim() }),
+            ...(toolKind === "die"
+              ? { dieType: draft.dieType === "" ? null : (draft.dieType as keyof typeof DIE_TYPES) }
+              : { colours }),
+            specNos: listOf(draft.specNos, /[\s,;]+/).map((s) => s.toUpperCase()),
+            needIds: line?.tooling?.needIds ?? [],
+          }
+        : undefined;
     if (!NUMBER.test(draft.quantity) || !(Number(draft.quantity) > 0)) {
       return setError("Enter the quantity to order.");
     }
@@ -373,9 +451,13 @@ function LineForm({
           : {}),
       ...(draft.dueOn ? { dueOn: toIsoDate(draft.dueOn) } : {}),
     };
-    const coding = sundry
+    const coding = coded
       ? {
-          description: draft.description.trim(),
+          // A tooling line left blank takes a description from what it buys.
+          ...(sundry || draft.description.trim() !== ""
+            ? { description: draft.description.trim() }
+            : {}),
+          ...(toolingInput ? { tooling: toolingInput } : {}),
           ...(draft.discountPct.trim()
             ? { discountPct: Number(draft.discountPct) }
             : line && line.discountPct > 0
@@ -447,7 +529,8 @@ function LineForm({
 
   return (
     <div className="grid min-w-0 gap-5">
-      {!sundry &&
+      {tooling && <ToolingFields ids={ids} draft={draft} set={set} fixed={toolFixed} line={line} />}
+      {!coded &&
         (line ? (
           <div className="text-sm">
             <span className="text-muted-foreground">
@@ -489,13 +572,14 @@ function LineForm({
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-6">
-        {sundry && (
+        {coded && (
           <Field className="sm:col-span-6">
             <FieldLabel htmlFor={ids.description}>Description</FieldLabel>
             <Input
               id={ids.description}
               autoComplete="off"
-              autoFocus
+              autoFocus={sundry}
+              placeholder={tooling ? "Blank: from what it buys" : undefined}
               value={draft.description}
               onChange={(e) => set({ description: e.target.value })}
             />
@@ -567,7 +651,7 @@ function LineForm({
             />
           </Field>
         )}
-        {sundry && (
+        {coded && (
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={ids.discount}>Discount %</FieldLabel>
             <Input
@@ -611,7 +695,7 @@ function LineForm({
             </Field>
           </>
         )}
-        {sundry && (
+        {coded && (
           <>
             <Field className="sm:col-span-2">
               <FieldLabel htmlFor={ids.dept}>Department</FieldLabel>
@@ -676,6 +760,145 @@ function LineForm({
           {line ? "Save" : "Add line"}
         </Button>
       </DialogFooter>
+    </div>
+  );
+}
+
+/**
+ * What a tooling line buys: a new die or plates (its number when known, die type or colours),
+ * or a replacement or spare for one in the register; and the items it is for.
+ */
+function ToolingFields({
+  ids,
+  draft,
+  set,
+  fixed,
+  line,
+}: {
+  readonly ids: Record<
+    "tool" | "toolRecord" | "toolNumber" | "dieType" | "colours" | "items",
+    string
+  >;
+  readonly draft: Draft;
+  readonly set: (patch: Partial<Draft>) => void;
+  readonly fixed: boolean;
+  readonly line: PurchaseOrderLine | undefined;
+}) {
+  const kind = draft.toolChoice.endsWith("die") ? "die" : "plate";
+  const replacing = draft.toolChoice.startsWith("replace");
+  const tools = AsyncResult.getOrElse(
+    useAtomValue(toolingListAtom({ kind })),
+    () => [] as ReadonlyArray<Tooling>,
+  );
+  if (fixed && line?.tooling) {
+    const t = line.tooling;
+    return (
+      <div className="bg-muted/50 grid gap-1 rounded-lg px-3 py-2.5 text-sm">
+        <span>
+          {t.kind === "die" ? "Die" : "Plates"} <span className="font-mono">{t.number}</span>
+          {t.colours.length > 0 && ` · ${t.colours.join(", ")}`}
+        </span>
+        <span className="text-muted-foreground">
+          Came in already: change it on the {t.kind === "die" ? "Dies" : "Printing plates"} screen.
+          {t.specNos.length > 0 && ` For ${t.specNos.join(", ")}.`}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-4 sm:grid-cols-6">
+      <Field className="sm:col-span-3">
+        <FieldLabel htmlFor={ids.tool}>What it buys</FieldLabel>
+        <Select
+          value={draft.toolChoice}
+          onValueChange={(v) => set({ toolChoice: v as ToolChoice, toolingId: "" })}
+        >
+          <SelectTrigger id={ids.tool} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(toolChoiceLabels) as Array<ToolChoice>).map((c) => (
+              <SelectItem key={c} value={c}>
+                {toolChoiceLabels[c]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {replacing ? (
+        <Field className="sm:col-span-3">
+          <FieldLabel htmlFor={ids.toolRecord}>{kind === "die" ? "Die" : "Plates"}</FieldLabel>
+          <Select value={draft.toolingId} onValueChange={(v) => set({ toolingId: v })}>
+            <SelectTrigger id={ids.toolRecord} className="w-full">
+              <SelectValue placeholder="Choose from the register" />
+            </SelectTrigger>
+            <SelectContent>
+              {tools.map((t) => (
+                <SelectItem key={t.id} value={String(t.id)}>
+                  {t.number}
+                  {t.description ? ` · ${t.description}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      ) : (
+        <Field className="sm:col-span-3">
+          <FieldLabel htmlFor={ids.toolNumber}>Number</FieldLabel>
+          <Input
+            id={ids.toolNumber}
+            autoComplete="off"
+            maxLength={30}
+            value={draft.toolNumber}
+            onChange={(e) => set({ toolNumber: e.target.value })}
+          />
+          <FieldDescription>As it will be marked. Needed before it is received.</FieldDescription>
+        </Field>
+      )}
+      {kind === "die" ? (
+        <Field className="sm:col-span-3">
+          <FieldLabel htmlFor={ids.dieType}>Die type</FieldLabel>
+          <Select
+            value={draft.dieType === "" ? "none" : draft.dieType}
+            onValueChange={(v) => set({ dieType: v === "none" ? "" : v })}
+          >
+            <SelectTrigger id={ids.dieType} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not set</SelectItem>
+              {(Object.keys(DIE_TYPES) as Array<keyof typeof DIE_TYPES>).map((t) => (
+                <SelectItem key={t} value={t}>
+                  {DIE_TYPES[t]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      ) : (
+        <Field className="sm:col-span-3">
+          <FieldLabel htmlFor={ids.colours}>Colours</FieldLabel>
+          <Input
+            id={ids.colours}
+            autoComplete="off"
+            placeholder="e.g. Black, PMS 186"
+            value={draft.colours}
+            onChange={(e) => set({ colours: e.target.value })}
+          />
+          <FieldDescription>Up to six, separated by commas.</FieldDescription>
+        </Field>
+      )}
+      <Field className="sm:col-span-3">
+        <FieldLabel htmlFor={ids.items}>For items</FieldLabel>
+        <Input
+          id={ids.items}
+          autoComplete="off"
+          placeholder="e.g. ZZ0001"
+          value={draft.specNos}
+          onChange={(e) => set({ specNos: e.target.value })}
+        />
+        <FieldDescription>Item numbers. Receiving names the tool on each.</FieldDescription>
+      </Field>
     </div>
   );
 }

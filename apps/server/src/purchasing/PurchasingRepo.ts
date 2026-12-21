@@ -40,6 +40,7 @@ import {
   type purchaseOrderSorts,
   RECENTLY_PRINTED_BOARD_ORDERS,
   refusesBeyondOverReceiptTolerance,
+  type ToolingLineInput,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -64,6 +65,12 @@ import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import {
+  attachNeeds,
+  type ResolvedToolingLine,
+  receiveToolingLine,
+  resolveToolingLine,
+} from "../tooling/toolingLines.ts";
 import { toCollectSql } from "../transport/collectionSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 
@@ -175,6 +182,7 @@ export interface UpdatePurchaseOrderLineInput {
   readonly packSize?: number | null;
   readonly supplierRef?: string;
   readonly reopen?: boolean;
+  readonly tooling?: ToolingLineInput;
 }
 
 export interface ReceiveGoodsInput {
@@ -226,7 +234,7 @@ type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
 type LineErrors = Errors | NotLatestSpecVersion;
 
 /** Which PO types carry which optional line fields. */
-const takesExpenseCoding = (type: string) => type === "sundry";
+const takesExpenseCoding = (type: string) => type === "sundry" || type === "tooling";
 const takesPackDetails = (type: string) => type === "stocked_product" || type === "back_to_back";
 
 /** Raised inside the receipt transaction when another request already used the key. */
@@ -258,6 +266,8 @@ const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
   sundry: "sundries",
   stocked_product: "bought_in",
   back_to_back: "bought_in",
+  // Dies and plates are charged to sundries, as they were on OrderlineBOX's sundries POs.
+  tooling: "sundries",
 };
 
 const SupplierRow = Schema.Struct({
@@ -554,6 +564,19 @@ export class PurchasingRepo extends Context.Service<
              (SELECT sbp.material_id FROM parts sbp WHERE sbp.id = v.stock_board_part_id))),
         (SELECT bm.board_combination FROM materials bm WHERE bm.id = pt.material_id)) END)`;
 
+      /** A tooling line's die or plates (`PurchaseOrderLineTooling`); null on other lines. */
+      const toolingOfLine = sql`(CASE WHEN l.tooling_kind IS NOT NULL THEN json_build_object(
+        'kind', l.tooling_kind, 'toolingId', l.tooling_id,
+        'number', coalesce((SELECT tt.number FROM tooling tt WHERE tt.id = l.tooling_id),
+                           l.tooling_number),
+        'dieType', l.tooling_die_type, 'colours', to_json(l.tooling_colours),
+        'specNos', coalesce((SELECT json_agg(ts.item_no ORDER BY ts.item_no) FROM specs ts
+                             WHERE ts.id = ANY (l.tooling_spec_ids)), '[]'::json),
+        'needIds', coalesce((SELECT json_agg(tn.id ORDER BY tn.id) FROM tooling_needs tn
+                             WHERE tn.po_line_id = l.id), '[]'::json),
+        'charge', (SELECT sum(tn.charge)::float8 FROM tooling_needs tn
+                   WHERE tn.po_line_id = l.id)) END)`;
+
       const lineColumns = sql`
         l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.part_id AS "partId",
         pt.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
@@ -574,7 +597,8 @@ export class PurchasingRepo extends Context.Service<
         round(${lineValue} * xr.exchange_rate, 2)::float8 AS "localValue",
         l.expense_department AS "expenseDepartment", l.expense_cost_centre AS "expenseCostCentre",
         l.expense_nominal AS "expenseNominal", l.pack_size::float8 AS "packSize",
-        l.supplier_ref AS "supplierRef", ${boardCombinationOfLine} AS "boardCombination"
+        l.supplier_ref AS "supplierRef", ${boardCombinationOfLine} AS "boardCombination",
+        ${toolingOfLine} AS tooling
       `;
       // `xr` is the line's PO, for its exchange rate.
       const lineFrom = sql`
@@ -1124,6 +1148,11 @@ export class PurchasingRepo extends Context.Service<
         }
         const refuse = (message: string) => Effect.fail(new ValidationFailed({ message }));
 
+        if (type !== "tooling" && line.tooling !== undefined) {
+          return yield* refuse("Only tooling PO lines buy a die or print plates");
+        }
+        let tooling: ResolvedToolingLine | null = null;
+
         if (
           !takesExpenseCoding(type) &&
           [line.expenseDepartment, line.expenseCostCentre, line.expenseNominal].some(
@@ -1285,6 +1314,23 @@ export class PurchasingRepo extends Context.Service<
             }
             break;
           }
+          case "tooling": {
+            if (line.tooling === undefined) {
+              return yield* refuse("A tooling PO line needs its die or print plates");
+            }
+            if (part || line.salesOrderLineId !== undefined) {
+              return yield* refuse("A tooling PO line takes no part or order line");
+            }
+            tooling = yield* resolveToolingLine(sql, line.tooling);
+            if (expenseNominal === undefined) {
+              const [supplier] = yield* sql`
+                SELECT default_nominal AS "defaultNominal" FROM suppliers
+                WHERE code = ${supplierCode}
+              `.pipe(Effect.flatMap(decodeNominals), Effect.orDie);
+              expenseNominal = supplier?.defaultNominal ?? "";
+            }
+            break;
+          }
           case "sundry": {
             if (part && part.kind !== "other") {
               return yield* refuse("A sundry PO line takes no part or an 'other' part");
@@ -1316,9 +1362,16 @@ export class PurchasingRepo extends Context.Service<
         yield* checkWorksOrder(line.worksOrderNo);
         return {
           salesOrderNo: soLine?.orderNo ?? null,
+          needIds: tooling?.needIds ?? [],
           row: {
+            ...(tooling === null ? {} : tooling.columns),
             part_id: part?.id ?? null,
-            description: line.description ?? part?.description ?? soLine?.description ?? "",
+            description:
+              line.description ??
+              part?.description ??
+              soLine?.description ??
+              tooling?.description ??
+              "",
             quantity: line.quantity,
             unit_code: unitCode,
             price: line.price ?? defaultPrice,
@@ -1456,10 +1509,18 @@ export class PurchasingRepo extends Context.Service<
 
           let salesOrderNo = input.salesOrderNo ?? null;
           const rows: Array<Record<string, unknown>> = [];
+          const needsOf: Array<ReadonlyArray<number>> = [];
           for (const line of input.lines ?? []) {
             const resolved = yield* resolveLine(input.type, supplier.code, salesOrderNo, line);
             if (input.type === "back_to_back") salesOrderNo ??= resolved.salesOrderNo;
             rows.push(resolved.row);
+            needsOf.push(resolved.needIds);
+          }
+          const needIds = needsOf.flat();
+          if (new Set(needIds).size !== needIds.length) {
+            return yield* new ValidationFailed({
+              message: "The same tooling to order is on two lines",
+            });
           }
 
           const poNo = yield* sequences.next("purchase");
@@ -1481,7 +1542,8 @@ export class PurchasingRepo extends Context.Service<
             })}
           `.pipe(Effect.orDie);
           for (const [index, row] of rows.entries()) {
-            yield* insertLine(poNo, index + 1, row);
+            const lineId = yield* insertLine(poNo, index + 1, row);
+            if (needsOf[index]!.length > 0) yield* attachNeeds(sql, lineId, needsOf[index]!);
           }
           return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
         },
@@ -1551,6 +1613,7 @@ export class PurchasingRepo extends Context.Service<
             FROM purchase_order_lines WHERE po_no = ${poNo}
           `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
           const id = yield* insertLine(poNo, next!.value, resolved.row);
+          if (resolved.needIds.length > 0) yield* attachNeeds(sql, id, resolved.needIds);
           yield* refreshStatus(poNo);
           return yield* findLine(id).pipe(Effect.orDie);
         },
@@ -1682,6 +1745,23 @@ export class PurchasingRepo extends Context.Service<
           if (input.price !== undefined) patch.price = input.price;
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (input.worksOrderNo !== undefined) patch.works_order_no = input.worksOrderNo;
+          if (input.tooling !== undefined) {
+            if (line.poType !== "tooling") {
+              return yield* new ValidationFailed({
+                message: "Only tooling PO lines buy a die or print plates",
+              });
+            }
+            if (line.receivedQty > 0) {
+              return yield* new InvalidState({
+                entity: "PurchaseOrderLine",
+                key,
+                message: "The die or plates came in already: change the tooling record instead",
+              });
+            }
+            const tooling = yield* resolveToolingLine(sql, input.tooling, line.id);
+            Object.assign(patch, tooling.columns);
+            yield* attachNeeds(sql, line.id, tooling.needIds);
+          }
           if (Object.keys(patch).length > 0) {
             yield* sql`
               UPDATE purchase_order_lines SET ${sql.update(patch)} WHERE id = ${line.id}
@@ -2028,6 +2108,10 @@ export class PurchasingRepo extends Context.Service<
           }
           const damaged = request.damagedQty ?? 0;
           yield* passOnReturn(line, { good: request.quantity - damaged, damaged, complete });
+          // A die or plates that arrived go in the tooling register and onto their items.
+          if (line.poType === "tooling" && request.quantity > damaged) {
+            yield* receiveToolingLine(sql, line.id);
+          }
         }
         yield* refreshStatus(input.poNo);
         return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);

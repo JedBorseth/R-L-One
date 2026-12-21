@@ -15,6 +15,7 @@ import {
   useStarred,
 } from "@/components/watching/stars";
 import { formatDate, formatInteger } from "@/lib/format";
+import { JobToolingLines } from "./board-status";
 import { SampleBadge } from "./job-sample";
 import { DueLabel, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
 
@@ -111,7 +112,12 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("status", {
     header: "Status",
-    cell: (info) => <WorksOrderStatusBadge status={info.getValue()} />,
+    cell: (info) => (
+      <>
+        <WorksOrderStatusBadge status={info.getValue()} />
+        <JobToolingLines woNo={info.row.original.woNo} />
+      </>
+    ),
     meta: { label: "Status" },
   }),
   columnHelper.accessor((row) => row.nextMachineCode ?? "", {

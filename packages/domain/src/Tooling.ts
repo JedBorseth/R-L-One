@@ -2,16 +2,26 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AlreadyExists, IsoDate, NotFound, RowId, Sixteenths, ValidationFailed } from "./Common.ts";
+import {
+  AlreadyExists,
+  InvalidState,
+  IsoDate,
+  NotFound,
+  RowId,
+  Sixteenths,
+  ValidationFailed,
+} from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { toolingConditions } from "./literals.ts";
 
 /**
  * The tooling register: every cutting die (OrderlineBOX "forme", PCKe021) and printing plate
  * (OrderlineBOX "stereo", PCKe022) RL Packaging keeps, with where it is and what state it is
- * in. The owner's go-live answer (Q8) asked for number, location and condition only: who owns
- * a tool, charging for it and tooling purchase orders are left out. A spec names its die and
- * plate by number (`dieRef`, `printRef`), so the register shows which specs use each tool.
+ * in. A spec names its die and plate by number (`dieRef`, `printRef`), so the register shows
+ * which specs use each tool. Dies and plates are bought on tooling purchase orders (Trello card
+ * 69): receiving one creates or updates its record, and the record shows what it cost next to
+ * what the customer was charged for it. A won quote that needs a new die or plate proposes it
+ * on Tooling to order (`ToolingNeed`).
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
@@ -34,7 +44,11 @@ export type InUseCondition = typeof InUseCondition.Type;
 /** A die or plate number as marked on the tool, e.g. "RL-0310-0". 1-30 characters, trimmed. */
 export const ToolingNumber = Schema.String.pipe(Schema.check(Schema.isPattern(/^\S(.{0,28}\S)?$/)));
 
-const Colours = Schema.Array(Schema.NonEmptyString).pipe(Schema.check(Schema.isMaxLength(6)));
+/** A plate set's ink colours: at most six. */
+export const ToolingColours = Schema.Array(Schema.NonEmptyString).pipe(
+  Schema.check(Schema.isMaxLength(6)),
+);
+const Colours = ToolingColours;
 
 /** A spec whose current version names a tool, with what OrderlineBOX's lists show of it. */
 export class ToolingSpecUse extends Schema.Class<ToolingSpecUse>("ToolingSpecUse")({
@@ -44,6 +58,21 @@ export class ToolingSpecUse extends Schema.Class<ToolingSpecUse>("ToolingSpecUse
   styleNo: Schema.NullOr(Schema.String),
   /** Board grade, from the supplier material or the stock board. */
   grade: Schema.NullOr(Schema.String),
+}) {}
+
+/** A tooling PO line that bought (or is buying) a tool: a new one, a replacement or a spare. */
+export class ToolingPurchase extends Schema.Class<ToolingPurchase>("ToolingPurchase")({
+  poNo: Schema.Int,
+  lineNo: Schema.Int,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  orderDate: IsoDate,
+  /** The PO line's status: open, part_received, complete or cancelled. */
+  status: Schema.String,
+  /** Its value in the home currency; `null` without `costs.view`. */
+  cost: Schema.NullOr(Schema.Number),
+  /** What customers were charged for it (`PurchaseOrderLineTooling.charge`). */
+  charge: Schema.NullOr(Schema.Number),
 }) {}
 
 export class Tooling extends Schema.Class<Tooling>("Tooling")({
@@ -77,7 +106,64 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
    * Null when no job has used it.
    */
   lastUsedOn: Schema.NullOr(IsoDate),
+  /** The tooling PO lines for it, newest first. */
+  purchases: Schema.Array(ToolingPurchase),
+  /**
+   * What it cost: the home-currency value of its tooling PO lines that are not cancelled.
+   * `null` when none, and without `costs.view`.
+   */
+  cost: Schema.NullOr(Schema.Number),
+  /** What customers were charged for it on those lines; `null` as `cost`. */
+  charge: Schema.NullOr(Schema.Number),
 }) {}
+
+/**
+ * Where a proposed die or plate is: still to order, on a tooling PO line (not cancelled), or
+ * dismissed (not to be bought after all).
+ */
+export const ToolingNeedState = Schema.Literals(["to_order", "ordered", "dismissed"]);
+export type ToolingNeedState = typeof ToolingNeedState.Type;
+
+/**
+ * Tooling to order: a new die or plate set a won quote said it needs ("New die needed", "New
+ * print plate needed"), proposed when the quote was converted, the way Board to order proposes
+ * board. Nothing is bought until someone raises the tooling PO.
+ */
+export class ToolingNeed extends Schema.Class<ToolingNeed>("ToolingNeed")({
+  id: RowId,
+  kind: ToolingKind,
+  state: ToolingNeedState,
+  specNo: ItemNo,
+  itemDescription: Schema.String,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  /** The quote it came from; null once that quote is gone. */
+  quoteNo: Schema.NullOr(Schema.Int),
+  quoteReference: Schema.NullOr(Schema.String),
+  /** Plates only. */
+  colours: Schema.Array(Schema.String),
+  /** The quote's die or plate charge, home currency; `null` without `costs.view`. */
+  charge: Schema.NullOr(Schema.Number),
+  /** The tooling PO line it is on, with that line's due date and status. */
+  poNo: Schema.NullOr(Schema.Int),
+  poLineId: Schema.NullOr(RowId),
+  poDueOn: Schema.NullOr(IsoDate),
+  /** When that PO went to the supplier (printed or marked sent); null while it has not. */
+  poSentAt: Schema.NullOr(Schema.Date),
+  createdAt: Schema.Date,
+  dismissedAt: Schema.NullOr(Schema.Date),
+  dismissedBy: Schema.NullOr(Schema.String),
+  dismissNote: Schema.String,
+}) {}
+
+export const ListToolingNeedsQuery = Schema.Struct({
+  /** Omit for those to order. */
+  state: Schema.optionalKey(ToolingNeedState),
+  specNo: Schema.optionalKey(ItemNo),
+  salesOrderNo: Schema.optionalKey(Schema.Int),
+});
+export type ListToolingNeedsQuery = typeof ListToolingNeedsQuery.Type;
 
 const ToolingPatchFields = {
   description: Schema.optionalKey(Schema.String),
@@ -146,6 +232,22 @@ export class ToolingRpcs extends RpcGroup.make(
       note: Schema.optionalKey(Schema.String),
     },
     success: Tooling,
+    error: NotFound,
+  }),
+  Rpc.make("listToolingNeeds", {
+    payload: ListToolingNeedsQuery,
+    success: Schema.Array(ToolingNeed),
+  }),
+  /** Not to be bought after all; refused once it is on a PO line. */
+  Rpc.make("dismissToolingNeed", {
+    payload: { id: RowId, note: Schema.optionalKey(Schema.String) },
+    success: ToolingNeed,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Puts a dismissed proposal back to order. */
+  Rpc.make("restoreToolingNeed", {
+    payload: { id: RowId },
+    success: ToolingNeed,
     error: NotFound,
   }),
 ).middleware(Authentication) {}

@@ -23,6 +23,8 @@ import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   "planning-board":
     "The planning board's days, or its lane per machine, run on past the screen; the machine column stays put.",
+  "delivery-board":
+    "The delivery board's lanes (holding lanes, then a lane per weekday) run on past the screen, like the planning board's.",
   "quoting-rates-machines":
     "Fifteen rates a machine, each its own box, on a setup screen; the machine column stays put.",
 };

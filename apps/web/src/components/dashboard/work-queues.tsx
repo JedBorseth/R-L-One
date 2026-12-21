@@ -24,6 +24,7 @@ import {
   PrinterIcon,
   ReceiptTextIcon,
   RouteOffIcon,
+  ScissorsIcon,
   SendIcon,
   ShoppingBagIcon,
   SplitIcon,
@@ -140,6 +141,20 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     detail: "order lines bought from suppliers",
     icon: ShoppingBagIcon,
     link: { to: "/board-to-order", hash: "bought-in" },
+  },
+  {
+    key: "toolingToOrder",
+    label: "Tooling to order",
+    detail: "new dies and plates won quotes need",
+    icon: ScissorsIcon,
+    link: { to: "/tooling/to-order" },
+  },
+  {
+    key: "toolingPosNotSent",
+    label: "Tooling POs not sent",
+    detail: "dies and plates not sent to the maker",
+    icon: SendIcon,
+    link: { to: "/purchasing", search: { f: "type:tooling;status:open" } },
   },
   {
     key: "latePurchaseOrderLines",

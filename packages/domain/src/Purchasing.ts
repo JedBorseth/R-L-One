@@ -24,9 +24,11 @@ import {
 import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
+import { DieType, ToolingColours, ToolingKind } from "./Tooling.ts";
 
 /**
- * Purchasing: purchase orders of four types (sundry, board, stocked product, back-to-back),
+ * Purchasing: purchase orders of five types (sundry, board, stocked product, back-to-back,
+ * tooling),
  * their lines with the open / part received / complete states, and goods receipts (GRNs).
  */
 
@@ -184,6 +186,51 @@ export class OverReceiptRefused extends Schema.TaggedError<OverReceiptRefused>()
   },
 ) {}
 
+/**
+ * What a tooling PO line buys (Trello card 69): a steel die or a set of print plates, new or a
+ * replacement or spare for one in the register. Receiving it creates or updates the register
+ * record and names it on the line's items (docs/departures.md, "Dies and plates have their
+ * own PO").
+ */
+export class PurchaseOrderLineTooling extends Schema.Class<PurchaseOrderLineTooling>(
+  "PurchaseOrderLineTooling",
+)({
+  kind: ToolingKind,
+  /** The register record: picked for a replacement or spare, else the one receipt made. */
+  toolingId: Schema.NullOr(RowId),
+  /** The record's number, else the new tool's number as typed ("" until it is known). */
+  number: Schema.String,
+  /** Dies only. */
+  dieType: Schema.NullOr(DieType),
+  /** Plates only: the ink colours. */
+  colours: Schema.Array(Schema.String),
+  /** The items the tool is for. */
+  specNos: Schema.Array(ItemNo),
+  /** The tooling-to-order proposals the line fills. */
+  needIds: Schema.Array(RowId),
+  /**
+   * What the customers are charged for the tooling the line buys: the die or plate charges on
+   * the quotes behind those proposals, in the home currency. `null` when the line fills none,
+   * and for staff without `costs.view`.
+   */
+  charge: Schema.NullOr(Schema.Number),
+}) {}
+
+/** A tooling PO line's die or plate. Item numbers are given without a version. */
+export const ToolingLineInput = Schema.Struct({
+  kind: ToolingKind,
+  /** A replacement or spare: the register record it replaces or doubles. */
+  toolingId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** A new tool's number; blank while the maker has not given one. Ignored with `toolingId`. */
+  number: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(30)))),
+  dieType: Schema.optionalKey(Schema.NullOr(DieType)),
+  colours: Schema.optionalKey(ToolingColours),
+  specNos: Schema.optionalKey(Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(50)))),
+  /** Tooling-to-order proposals the line fills (`listToolingNeeds`). */
+  needIds: Schema.optionalKey(Schema.Array(RowId).pipe(Schema.check(Schema.isMaxLength(50)))),
+});
+export type ToolingLineInput = typeof ToolingLineInput.Type;
+
 const purchaseOrderLineFields = {
   id: RowId,
   poNo: PositiveInt,
@@ -236,6 +283,8 @@ const purchaseOrderLineFields = {
    * board grade's; null when neither has one, and on every other line.
    */
   boardCombination: Schema.NullOr(BoardCombination),
+  /** Tooling lines: the die or plates bought; null on every other line. */
+  tooling: Schema.NullOr(PurchaseOrderLineTooling),
 };
 
 export class PurchaseOrderLine extends Schema.Class<PurchaseOrderLine>("PurchaseOrderLine")(
@@ -536,6 +585,8 @@ export const NewPurchaseOrderLine = Schema.Struct({
   supplierRef: Schema.optionalKey(Schema.String),
   /** Stocked-product lines: order a spec version that is not the latest anyway. */
   acceptOlderVersion: Schema.optionalKey(Schema.Boolean),
+  /** Tooling lines only, and required on them: the die or plates. */
+  tooling: Schema.optionalKey(ToolingLineInput),
 });
 export type NewPurchaseOrderLine = typeof NewPurchaseOrderLine.Type;
 
@@ -1194,6 +1245,8 @@ export class PurchasingRpcs extends RpcGroup.make(
       supplierRef: Schema.optionalKey(Schema.String),
       /** Reopen a complete line by raising its quantity above what was received. */
       reopen: Schema.optionalKey(Schema.Boolean),
+      /** Tooling lines only: replaces the die or plate details while nothing is received. */
+      tooling: Schema.optionalKey(ToolingLineInput),
     },
     success: PurchaseOrderLine,
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),

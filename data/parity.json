@@ -885,15 +885,20 @@
         "getTooling",
         "createTooling",
         "updateTooling",
-        "retireTooling"
+        "retireTooling",
+        "listToolingNeeds",
+        "dismissToolingNeed",
+        "restoreToolingNeed"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/tooling/dies.tsx"
+        "apps/web/src/routes/_staff/tooling/dies.tsx",
+        "apps/web/src/routes/_staff/tooling/to-order.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/tooling.spec.ts"
+        "apps/e2e/tests/tooling.spec.ts",
+        "apps/e2e/tests/tooling-po.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/departures.md, \"Dies and plates are a register of their own\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\")."
     },
     "PCKe022": {
       "area": "estimating",
@@ -903,15 +908,20 @@
         "getTooling",
         "createTooling",
         "updateTooling",
-        "retireTooling"
+        "retireTooling",
+        "listToolingNeeds",
+        "dismissToolingNeed",
+        "restoreToolingNeed"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/tooling/plates.tsx"
+        "apps/web/src/routes/_staff/tooling/plates.tsx",
+        "apps/web/src/routes/_staff/tooling/to-order.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/tooling.spec.ts"
+        "apps/e2e/tests/tooling.spec.ts",
+        "apps/e2e/tests/tooling-po.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/departures.md, \"Dies and plates are a register of their own\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\")."
     },
     "PCKe023": {
       "area": "estimating",
@@ -3136,12 +3146,17 @@
     "PCKe014": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight. The delivery schedule (`/trips/schedule`) lists open order lines due between two dates, a row per delivery still owed, with planned/unplanned and stock filters, zone, post code, pallets, the job's and free stock, where the job is (its last machine) and its trip; sorted by due date, customer, zone or trip; a line is planned onto a trip from its row; Print and Download CSV.",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight. The delivery schedule (`/trips/schedule`) lists open order lines due between two dates, a row per delivery still owed, with planned/unplanned and stock filters, zone, post code, pallets, the job's and free stock, where the job is (its last machine) and its trip; sorted by due date, customer, zone or trip; a line is planned onto a trip from its row; Print and Download CSV. The delivery schedule's Board view (Trello card 62) plans deliveries Trello style: Unscheduled, Hold and Customer pick-up / courier lanes and a lane per weekday of this week and next with its trips; cards drag between lanes to plan a line onto a trip, onto a day, or off its trip (a drop on a day with trips asks which, or makes one), with Move to…, Rush and Appointment labels, and free-text notes on a day.",
       "rpcs": [
         "getTripBoard",
         "deliverySchedule",
         "planOrderLines",
-        "listTrips"
+        "listTrips",
+        "deliveryBoard",
+        "moveDeliveryCard",
+        "setDeliveryCardLabels",
+        "saveDeliveryNote",
+        "deleteDeliveryNote"
       ],
       "screens": [
         "apps/web/src/routes/_staff/trips/index.tsx",
@@ -3150,7 +3165,8 @@
       "e2e": [
         "apps/e2e/tests/trips.spec.ts",
         "apps/e2e/tests/transport-planning.spec.ts",
-        "apps/e2e/tests/record-links.spec.ts"
+        "apps/e2e/tests/record-links.spec.ts",
+        "apps/e2e/tests/delivery-board.spec.ts"
       ],
       "gaps": []
     },

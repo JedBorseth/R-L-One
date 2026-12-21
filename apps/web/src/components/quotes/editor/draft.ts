@@ -4,6 +4,7 @@ import type {
   QuoteCopy,
   QuoteCopyPatch,
   QuoteNoteBlock,
+  QuoteTooling,
   SaveQuoteInput,
 } from "@rl-one/domain";
 import {
@@ -34,6 +35,8 @@ export interface QuoteDraft {
   readonly notesDoc: ReadonlyArray<QuoteNoteBlock>;
   readonly customerNotes: string;
   readonly internalNotes: string;
+  /** New die or plates to make; saved like the internal notes, on any status. */
+  readonly tooling: QuoteTooling;
   /** What the customer's copy carries besides the prices. */
   readonly copy: QuoteCopyValue;
   /**
@@ -88,6 +91,7 @@ export const draftOf = (q: Quote, ctx: QuotingContext): QuoteDraft => {
     notesDoc: q.notesDoc,
     customerNotes: q.customerNotes,
     internalNotes: q.internalNotes,
+    tooling: q.tooling,
     copy: { ...q.copy },
   };
 };
@@ -130,6 +134,9 @@ export const changesOf = (d: QuoteDraft, saved: QuoteDraft): Changes => {
   }
   if (d.customerNotes !== saved.customerNotes) out.customerNotes = d.customerNotes;
   if (d.internalNotes !== saved.internalNotes) out.internalNotes = d.internalNotes;
+  if (d.tooling !== saved.tooling && stableJson(d.tooling) !== stableJson(saved.tooling)) {
+    out.tooling = d.tooling;
+  }
   if (d.copy !== saved.copy) {
     const patch: Record<string, unknown> = {};
     for (const key of Object.keys(d.copy) as Array<keyof QuoteCopyValue>) {

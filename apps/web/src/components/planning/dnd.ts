@@ -56,7 +56,7 @@ const rank = (drop: DropData["kind"] | undefined) =>
  * is still measured at full size, under the drawer or past the board's edge: it must not catch
  * a card the person is holding over something else, nor start the strip scrolling.
  */
-const shownRects = (
+export const shownRects = (
   rects: ReadonlyMap<UniqueIdentifier, ClientRect>,
   containers: ReadonlyArray<DroppableContainer>,
 ) => {

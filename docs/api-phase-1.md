@@ -603,6 +603,17 @@ schedule"). Needs `despatch.view`; without `contacts.view` a row has no town or 
 | `deliverySchedule` | Open order lines due between two dates with stock, job, zone and trip; planned/unplanned and stock filters. |
 | `deliveryScheduleByDay` | The same over ten of the plant's working days, a list a day. |
 
+**Delivery board** (`DeliveryBoardRpcs`, [transport.md](transport.md), "Delivery board"). The
+Delivery schedule's drag-and-drop Board view (Trello card 62). Viewing needs `despatch.view`;
+moving cards, labels and notes needs `despatch.edit`.
+
+| RPC | What it does |
+| --- | --- |
+| `deliveryBoard` | Lanes for a span of days: unscheduled, hold and customer pick-up, then each weekday with its notes, its trips and their order lines, and the lines planned with no trip yet. |
+| `moveDeliveryCard` | Move an order line (or a call-off instalment) to a lane: onto a trip, onto a day with no trip, or off its trip into hold, pick-up or unscheduled. |
+| `setDeliveryCardLabels` | Set a card's Rush and Appointment labels. |
+| `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
+
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
 the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`
 reaches any driver's.
@@ -665,14 +676,18 @@ replaced ([departures.md](departures.md), "Bulk price changes and recosts").
 
 Every cutting die (the old system's forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
 number, location and condition, as the owner asked (go-live questionnaire Q8). Ownership,
-charging for tooling and tooling purchase orders are not built. A tool lists the specs whose
-current version names it in `dieRef` or `printRef`.
+charging for tooling is not built. A tool lists the specs whose current version names it in
+`dieRef` or `printRef`. Dies and plates are bought on tooling purchase orders (Trello card 69):
+a quote's "New die needed" / "New print plate needed" becomes a tooling need when it converts,
+listed on Tooling to order until a tooling PO is raised for it.
 
 | RPC | Purpose |
 | --- | --- |
 | `listTooling`, `getTooling` | Dies and plates by kind, search, condition; retired ones on request. |
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
+| `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
+| `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 
 ### Kits: `KitRpcs`
 

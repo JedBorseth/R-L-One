@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { JobBoardState, JobBoardStatus } from "@rl-one/domain";
+import type { JobBoardState, JobBoardStatus, JobToolingStatus } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
@@ -45,6 +45,42 @@ export const boardStatusText = (status: Pick<JobBoardStatus, "state" | "dueOn">)
   }
 };
 
+/**
+ * A die or plate set the job waits for (Trello card 69): "Die to order", "Plates on order, due
+ * 03/14/27", "Die late, due 03/01/27". Planning should not run the job before it is in.
+ */
+export const toolingStatusText = (t: JobToolingStatus): string => {
+  const what = t.kind === "die" ? "Die" : "Plates";
+  const due = t.dueOn ? `, due ${formatDate(t.dueOn)}` : "";
+  switch (t.state) {
+    case "to_order":
+      return `${what} to order`;
+    case "on_order":
+      return `${what} on order${due}`;
+    case "late":
+      return `${what} late${due}`;
+  }
+};
+
+export const toolingStateTone: Record<JobToolingStatus["state"], Tone> = {
+  to_order: "critical",
+  on_order: "info",
+  late: "critical",
+};
+
+/** One badge for each die or plate set the job waits for. */
+export function ToolingStatusBadges({ status }: { readonly status: JobBoardStatus }) {
+  return (
+    <>
+      {status.tooling.map((t, i) => (
+        <StatusBadge key={`${t.kind}-${t.poNo ?? "new"}-${i}`} tone={toolingStateTone[t.state]}>
+          {toolingStatusText(t)}
+        </StatusBadge>
+      ))}
+    </>
+  );
+}
+
 export function BoardStatusBadge({
   status,
   className,
@@ -77,8 +113,48 @@ export function BoardStatusLine({
     brand: "text-foreground",
   };
   return (
-    <span className={cn("block truncate", ink[boardStateTone[status.state]], className)}>
-      {boardStatusText(status)}
+    <>
+      {status.state !== "not_needed" && (
+        <span className={cn("block truncate", ink[boardStateTone[status.state]], className)}>
+          {boardStatusText(status)}
+        </span>
+      )}
+      {status.tooling.map((t, i) => (
+        <span
+          key={`${t.kind}-${t.poNo ?? "new"}-${i}`}
+          className={cn("block truncate", ink[toolingStateTone[t.state]], className)}
+        >
+          {toolingStatusText(t)}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** The dies and plates a job waits for, as small lines (the jobs list); nothing when none. */
+export function JobToolingLines({
+  woNo,
+  className,
+}: {
+  readonly woNo: number;
+  readonly className?: string;
+}) {
+  const status = useBoardStatus(woNo);
+  if (!status || status.tooling.length === 0) return null;
+  return (
+    <span className="mt-0.5 block text-xs" data-testid="job-tooling">
+      {status.tooling.map((t, i) => (
+        <span
+          key={`${t.kind}-${t.poNo ?? "new"}-${i}`}
+          className={cn(
+            "block truncate",
+            toolingStateTone[t.state] === "critical" ? "text-critical-ink" : "text-info-ink",
+            className,
+          )}
+        >
+          {toolingStatusText(t)}
+        </span>
+      ))}
     </span>
   );
 }
@@ -99,15 +175,27 @@ function LoadedJobBoardBadge({ woNo }: { readonly woNo: number }) {
   const status = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
   const seesPos = useAccess().canCall("getPurchaseOrder");
   if (!status) return null;
+  const toolingPos = [...new Set(status.tooling.flatMap((t) => (t.poNo === null ? [] : [t.poNo])))];
   return (
     <>
       <BoardStatusBadge status={status} />
+      <ToolingStatusBadges status={status} />
       {seesPos && status.poNos.length > 0 && (
         <span className="text-sm font-normal tracking-normal" data-testid="job-board-pos">
           {status.poNos.map((poNo, i) => (
             <span key={poNo}>
               {i > 0 && ", "}
               <PurchaseOrderLink poNo={poNo}>Board PO {poNo}</PurchaseOrderLink>
+            </span>
+          ))}
+        </span>
+      )}
+      {seesPos && toolingPos.length > 0 && (
+        <span className="text-sm font-normal tracking-normal" data-testid="job-tooling-pos">
+          {toolingPos.map((poNo, i) => (
+            <span key={poNo}>
+              {i > 0 && ", "}
+              <PurchaseOrderLink poNo={poNo}>Tooling PO {poNo}</PurchaseOrderLink>
             </span>
           ))}
         </span>
@@ -138,9 +226,10 @@ function LoadedBoardStatusProvider({ children }: { readonly children: ReactNode 
 
 /**
  * Where the board is for an outstanding job, from the nearest `BoardStatusProvider`; undefined
- * while loading, or for a job whose board needs no watching (none needed).
+ * while loading, or for a job with nothing to watch (no board needed and no die or plates
+ * awaited). A job with no board but a die on order still comes back, state `not_needed`.
  */
 export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
   const status = useContext(BoardStatusContext).get(woNo);
-  return status?.state === "not_needed" ? undefined : status;
+  return status?.state === "not_needed" && status.tooling.length === 0 ? undefined : status;
 };

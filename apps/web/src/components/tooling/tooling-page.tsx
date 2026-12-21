@@ -4,12 +4,13 @@ import { useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { SpecLink } from "@/components/links";
+import { PurchaseOrderLink, SpecLink } from "@/components/links";
+import { Difference } from "@/components/purchasing/tooling-po";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, label, text } from "@/lib/format";
+import { date, formatMoney, label, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom } from "@/rpc/tooling";
 import { kindName, RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
@@ -48,6 +49,40 @@ function SpecList({ specs }: { readonly specs: ReadonlyArray<ToolingSpecUse> }) 
       ))}
       {specs.length > shown.length && (
         <div className="text-muted-foreground text-xs">+{specs.length - shown.length} more</div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The tooling POs a tool was bought on, latest first, and what it cost against what customers
+ * were charged for it (cost and charge only for staff who see costs).
+ */
+function Bought({ tool }: { readonly tool: Tooling }) {
+  const seesPos = useAccess().canCall("getPurchaseOrder");
+  const live = tool.purchases.filter((p) => p.status !== "cancelled");
+  if (live.length === 0) return <span className="text-muted-foreground">—</span>;
+  const latest = live[0]!;
+  return (
+    <div className="space-y-0.5 leading-tight">
+      <div>
+        {seesPos ? (
+          <PurchaseOrderLink poNo={latest.poNo}>PO {latest.poNo}</PurchaseOrderLink>
+        ) : (
+          `PO ${latest.poNo}`
+        )}
+        {latest.status !== "complete" && (
+          <span className="text-muted-foreground text-xs"> on order</span>
+        )}
+        {live.length > 1 && (
+          <span className="text-muted-foreground text-xs"> +{live.length - 1} more</span>
+        )}
+      </div>
+      {tool.cost !== null && (
+        <div className="text-muted-foreground text-xs">
+          {formatMoney(tool.cost)} vs {formatMoney(tool.charge ?? 0)} charged ·{" "}
+          <Difference cost={tool.cost} charge={tool.charge} />
+        </div>
       )}
     </div>
   );
@@ -126,6 +161,11 @@ export function ToolingPage({
       className: "whitespace-nowrap",
     },
     { header: "Items", cell: (t) => <SpecList specs={t.specs} /> },
+    {
+      header: "Bought",
+      cell: (t) => <Bought tool={t} />,
+      className: "whitespace-nowrap",
+    },
   ];
   const actionColumn: Column<Tooling> = {
     header: "",

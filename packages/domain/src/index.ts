@@ -20,6 +20,7 @@ export * from "./Customer.ts";
 export * from "./CustomerReturn.ts";
 export * from "./DeliverToPricing.ts";
 export * from "./Delivery.ts";
+export * from "./DeliveryBoard.ts";
 export * from "./DeliverySchedule.ts";
 export * from "./Despatch.ts";
 export * from "./DriverMode.ts";

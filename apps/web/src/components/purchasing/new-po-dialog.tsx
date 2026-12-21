@@ -41,18 +41,20 @@ import { poCategoryLabels } from "./po-meta";
  * The PO types raised from this dialog. Job board comes from Board to order and back-to-back
  * POs from the sales order; a board PO raised here is for stock sheets.
  */
-export type EnteredPoType = "sundry" | "stocked_product" | "board";
+export type EnteredPoType = "sundry" | "stocked_product" | "board" | "tooling";
 
 const typeLabels: Record<EnteredPoType, string> = {
   sundry: "Sundries (non-stocked items)",
   stocked_product: "Stocked products (bought-in items)",
   board: "Board (stock sheets)",
+  tooling: "Tooling (steel dies and print plates)",
 };
 
 const defaultCategory: Record<EnteredPoType, PurchaseOrderCategory> = {
   sundry: "sundries",
   stocked_product: "bought_in",
   board: "raw_material",
+  tooling: "sundries",
 };
 
 const OWN_ADDRESS = "__own__";
@@ -151,8 +153,9 @@ function NewPurchaseOrderBody({ onDone }: { readonly onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>New purchase order</DialogTitle>
         <DialogDescription>
-          Sundries, stocked products or stock board sheets. Board for a job is ordered from Board to
-          order, and back-to-back orders from the sales order.
+          Sundries, stocked products, stock board sheets, or steel dies and print plates. Board for
+          a job is ordered from Board to order, back-to-back orders from the sales order, and the
+          dies and plates won quotes need from Tooling to order.
         </DialogDescription>
       </DialogHeader>
 

@@ -56,8 +56,8 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 47 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
-| `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
-| `PCKe022` | Stereo List | `phase-1` | `done` | 5 |  |
+| `PCKe021` | Forme List | `phase-1` | `done` | 8 |  |
+| `PCKe022` | Stereo List | `phase-1` | `done` | 8 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 5 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 26 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
@@ -168,7 +168,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
 | `PCKm026` | Maintain Vehicles | `phase-1` | `done` | 5 |  |
 | `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
-| `PCKe014` | Delivery Schedule | `phase-1` | `done` | 4 |  |
+| `PCKe014` | Delivery Schedule | `phase-1` | `done` | 9 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 15 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 11 |  |

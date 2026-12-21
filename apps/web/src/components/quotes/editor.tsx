@@ -95,6 +95,7 @@ import { QuoteFacts } from "./editor/facts";
 import { IncreaseBanner } from "./editor/increase-banner";
 import { LeaveGuard } from "./editor/leave-guard";
 import { type MoreSection, MoreSections } from "./editor/more-sections";
+import { NewToolingFields } from "./editor/new-tooling-fields";
 import { OneTimeFields } from "./editor/one-time-fields";
 import { PalletPriceField } from "./editor/pallet-price";
 import { PricePanel, type RememberedColumns } from "./editor/price-panel";
@@ -498,25 +499,41 @@ export function QuoteEditor({
           },
         ]
       : []),
-    // A custom quote has its tooling in its own form.
-    ...(quoteType === "custom"
-      ? []
-      : [
-          {
-            key: "tooling",
-            title: "Tooling",
-            says: extraCharges > 0 ? String(extraCharges) : undefined,
-            filled: extraCharges > 0,
-            content: (
-              <OneTimeFields
-                quoteType={quoteType}
-                inputs={draft.inputs}
-                onChange={setInputs}
-                readOnly={readOnly}
-              />
-            ),
-          },
-        ]),
+    // A custom quote has its tooling charges in its own form; every quote has the ticks.
+    {
+      key: "tooling",
+      title: "Tooling",
+      says:
+        [
+          draft.tooling.newDie ? "new die" : "",
+          draft.tooling.newPlates ? "new plates" : "",
+          quoteType !== "custom" && extraCharges > 0 ? String(extraCharges) : "",
+        ]
+          .filter((s) => s !== "")
+          .join(", ") || undefined,
+      filled:
+        (quoteType !== "custom" && extraCharges > 0) ||
+        draft.tooling.newDie ||
+        draft.tooling.newPlates,
+      content: (
+        <>
+          <NewToolingFields
+            value={draft.tooling}
+            onChange={(tooling) => editNotes((d) => ({ ...d, tooling }))}
+            charges={run.result.oneTime}
+            readOnly={notesReadOnly || !canEdit}
+          />
+          {quoteType !== "custom" && (
+            <OneTimeFields
+              quoteType={quoteType}
+              inputs={draft.inputs}
+              onChange={setInputs}
+              readOnly={readOnly}
+            />
+          )}
+        </>
+      ),
+    },
     {
       key: "copy",
       title: "Customer's copy",

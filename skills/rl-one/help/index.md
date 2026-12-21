@@ -209,6 +209,7 @@ README: what the area is for, its screens and its words.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 - [Order bought-in order lines and kit parts](purchasing-stock/order-bought-in-and-kit-parts.md): Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
 - [Order chipboard rolls](purchasing-stock/order-chipboard-rolls.md): Raise a PO for chipboard rolls for stock, bought by weight and priced per ton.
+- [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Raise a tooling PO for the new dies and print plates won quotes need, send the CADs and artwork with it, receive it into the register, and compare its cost with the customer's charge.
 - [Pallets](purchasing-stock/pallets.md): Every pallet by part, job and location, including board held for jobs and waiting to be issued.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
@@ -260,6 +261,7 @@ README: what the area is for, its screens and its words.
 - [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
+- [Delivery board](despatch-finance/delivery-board.md): Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; keep notes on a day.
 - [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them and note the order.
 - [Delivery schedule](despatch-finance/delivery-schedule.md): Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
 - [Delivery schedule by day](despatch-finance/delivery-schedule-by-day.md): Ten working days of deliveries due, a table per day, with lines covered by stock shaded.

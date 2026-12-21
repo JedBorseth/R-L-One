@@ -1029,6 +1029,33 @@ not ask for ownership, linking tooling to specs, charging for it or tooling purc
 (go-live questionnaire Q8). The questions a register answers (where is this die, is it fit to
 run) are about the tool, not the spec. Migration `20261218000000_tooling.sql`.
 
+## Dies and plates have their own PO
+
+**The old system** buys a forme (cutting die) or stereo (print plates) on a sundries PO, by
+description, with nothing tying the line to the origination record; the die or plate's cost and
+sell price are typed on the spec's origination record (`PCKt001o`) by hand, and the Forme and
+Stereo Lists are kept up by hand.
+
+**RL One** has a **Tooling** PO type. A line buys one die or plate set: a new one (its number,
+die type or colours) or a replacement or spare of one in the register, for the items it lists.
+Receiving the line adds the tool to the register (or renews the one it names) and sets the items'
+die or print reference to it. A quote's **New die needed** and **New print plate needed** ticks
+propose the tooling on **Tooling to order** when the quote is converted, the way Board to order
+proposes board; nothing is ordered until someone raises the PO, and a proposal can be dismissed.
+The files sent to the maker (CADs, artwork) are the PO's files; the register shows them on the
+tool. The PO and the register show the line's cost next to the charge billed to the customer for
+it (the quote's die or plate one-time charge), with the difference. A job whose item waits on
+tooling shows it on the job page, the jobs list and planning cards, and Waiting on you counts
+tooling to order and tooling POs not sent.
+
+Why: the owner asked for it (Trello card 69, "Tooling POs: steel dies and print plates"),
+extending the register in "Dies and plates are a register of their own". Choices made where the
+card left it open: the files stay on the PO and are shown on the tool, rather than copied, so a
+re-ordered die shows every set of drawings it was made from; cancelling a receipt does not undo
+the register update (the tool is there, or the receipt would not have been booked); and the
+charge is what the converted quote billed, so a tool bought without a quote shows no charge.
+Migration `20270204160000_tooling_purchase_orders.sql`; `apps/server/src/tooling/toolingLines.ts`.
+
 ## Chipboard rolls are bought by weight
 
 **The old system** buys board as sheets: a board PO line is a board size priced per 1000 ft²
@@ -3236,6 +3263,28 @@ as before.
 
 Why: despatch asked for it ("Can we add a collection stop to a delivery route"). A truck passing a supplier on a delivery run made a second trip, or
 the collection was arranged outside the system.
+
+## Deliveries are planned on a board
+
+**The old system** plans deliveries from the Delivery Schedule (`PCKe014`): a line is put on a
+load from its row. The shop did the day-to-day planning outside it, on a Delivery Trello board:
+holding lists (To be scheduled, Hold, Customer pick-up/courier and others), a list per weekday
+with a date card and a card per delivery or a free-text note ("pickup 10am ish"), and labels
+such as RUSH and Appointment.
+
+**RL One** puts that board in the Delivery schedule (**Board**, beside **Table**): Unscheduled,
+Hold and Customer pick-up / courier, then a lane per weekday of this week and next, each with its
+trips and a "No trip yet" part. A card is a delivery still owed (an order line, or a call-off
+instalment); dragging it to a trip plans the line onto the trip (`planOrderLines`), to a day
+plans it for that day without one, and to a holding lane takes it off its trip. A drop on a day
+with trips asks which one, or makes a new trip. Notes and the Rush and Appointment labels are
+kept by RL One (`delivery_board_notes`, `delivery_board_places`); the Trello board's other lists
+(Next week, Cross border, Daily courier, carriers) and product-type labels are not copied: the
+next week is on the board, and a customer's usual delivery method shows on its cards.
+
+Why: the owner asked for it (Trello card 62), "like the production planning" lanes, so the plan
+lives with the orders and trips rather than in a separate Trello board that nobody keeps in step.
+[transport.md](transport.md#delivery-board).
 
 ## Supplier on-time is a dashboard panel
 

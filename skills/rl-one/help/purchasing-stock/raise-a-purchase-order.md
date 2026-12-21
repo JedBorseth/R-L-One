@@ -8,7 +8,8 @@ roles: [purchasing, manager, admin]
 # Raise a purchase order
 
 Use **New PO** for things bought by hand: sundries (non-stocked items), stocked products
-(bought-in items received to stock) and board stock sheets. Board for a job comes from
+(bought-in items received to stock), board stock sheets and tooling (steel dies and print
+plates). Board for a job comes from
 [Board to order](board-to-order.md), back-to-back orders from the
 [back-to-back dialog](back-to-back-order.md), and rolls from [New roll PO](order-chipboard-rolls.md).
 
@@ -20,9 +21,9 @@ Manager, Admin).
 ## Steps
 
 1. Click **New PO**.
-2. **Type**: **Sundries (non-stocked items)**, **Stocked products (bought-in items)** or
-   **Board (stock sheets)**. The **Category** follows (Sundries, Bought-in, Raw material); change
-   it if needed.
+2. **Type**: **Sundries (non-stocked items)**, **Stocked products (bought-in items)**,
+   **Board (stock sheets)** or **Tooling (steel dies and print plates)**. The **Category**
+   follows (Sundries, Bought-in, Raw material; Sundries for tooling); change it if needed.
 3. **Supplier**, then **Order address** (the supplier's own address, or one of its order
    addresses).
 4. For a supplier in another currency: optionally an **Exchange rate** (CAD per the supplier's
@@ -49,6 +50,13 @@ Manager, Admin).
      board lines count to its total. A blank price takes the price the review shows: the
      supplier's band price, or its linked price book's when it has none, and the price for the
      PO's total when the supplier's breaks count the whole order.
+   - **Tooling**: **What it buys** (**New cutting die**, **New print plates**, **Replacement or spare
+     die**, **Replacement or spare plates**). A new one takes its **Number** (it can wait
+     until the maker gives it, but must be in before the line is received); a replacement
+     picks the die or plates from the register. Dies take a **Die type**, plates their
+     **Colours**. **For items**: the item numbers it is for. Then quantity, price, discount,
+     due and the expense coding, as a sundry. See
+     [Tooling to order and tooling POs](tooling-to-order.md).
 7. Click **Add line**. Repeat for each line.
 
 ## Good to know
