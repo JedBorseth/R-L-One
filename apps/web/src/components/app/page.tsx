@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { DashboardBackLink } from "@/lib/from-dashboard";
 import { cn } from "@/lib/utils";
 
 /**
@@ -55,6 +56,7 @@ export function PageHeader({
   return (
     <header className="flex flex-col gap-4 compact:items-center compact:gap-x-4 compact:gap-y-2 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
       <div className="min-w-0 space-y-1 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-3 compact:space-y-0 sm:flex-1 sm:basis-64">
+        <DashboardBackLink className="compact:basis-full" />
         {eyebrow && <div className="text-muted-foreground text-xs font-medium">{eyebrow}</div>}
         <h1 className="text-foreground truncate text-2xl font-semibold tracking-[-0.02em] compact:max-w-full compact:text-lg">
           {title}

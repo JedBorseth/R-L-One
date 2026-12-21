@@ -997,7 +997,8 @@
         "apps/e2e/tests/morning-numbers.spec.ts",
         "apps/e2e/tests/menu-usage.spec.ts",
         "apps/e2e/tests/dashboard-customize.spec.ts",
-        "apps/e2e/tests/rep-orders.spec.ts"
+        "apps/e2e/tests/rep-orders.spec.ts",
+        "apps/e2e/tests/dashboard-back.spec.ts"
       ]
     },
     "PCKe005": {
