@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { OrderItem } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { PlusIcon } from "lucide-react";
+import { ExternalLinkIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -15,9 +17,12 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSettled } from "@/hooks/use-settled";
+import { useAccess } from "@/lib/access";
+import { useCountEmptySearch } from "@/lib/analytics";
 import { formatDate, formatInteger } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
-import { orderItemsQuery } from "@/rpc/order-entry";
+import { queryIf } from "@/rpc/allowed";
+import { orderItemsQuery, unapprovedItemsQuery } from "@/rpc/order-entry";
 
 const PAGE = 50;
 
@@ -33,7 +38,8 @@ export function StockItemBadge() {
  * "Add line": searches the customer's approved and live specs and the stock items (the house
  * account's, which any customer orders), last ordered first, the customer's own before stock
  * items. A part already on the order says so but can be picked again: the same item on
- * another date is another line, with a job of its own.
+ * another date is another line, with a job of its own. Matches with no approved version are
+ * listed below, to open and approve.
  */
 export function ItemPicker({
   customerCode,
@@ -85,6 +91,25 @@ function ItemSearch({
     orderItemsQuery({ customerCode, limit: PAGE, ...(settled ? { search: settled } : {}) }),
   );
   const items = AsyncResult.isSuccess(result) ? result.value : [];
+  const canSeeItems = useAccess().canCall("pageSpecs");
+  const waitingResult = useAtomValue(
+    queryIf(canSeeItems && settled !== "", () => unapprovedItemsQuery(customerCode, settled)),
+  );
+  // One listed above has an older version that can be ordered. A full page may be hiding one
+  // of those, so say nothing until the search is narrower.
+  const waiting =
+    AsyncResult.isSuccess(result) && AsyncResult.isSuccess(waitingResult) && items.length < PAGE
+      ? (waitingResult.value?.rows ?? []).filter(
+          (spec) => !items.some((item) => item.specNo === spec.specNo),
+        )
+      : [];
+  useCountEmptySearch(
+    "order items",
+    settled !== "" &&
+      AsyncResult.isSuccess(result) &&
+      AsyncResult.isSuccess(waitingResult) &&
+      items.length + waiting.length === 0,
+  );
   return (
     <Command shouldFilter={false}>
       <CommandInput
@@ -143,6 +168,36 @@ function ItemSearch({
             );
           })}
         </CommandGroup>
+        {waiting.length > 0 && (
+          <CommandGroup heading="Not approved yet, so can't be ordered">
+            {waiting.map((spec) => (
+              <CommandItem
+                key={spec.specNo}
+                value={`unapproved ${spec.specNo}`}
+                // In a tab of its own: the order being typed here isn't saved yet.
+                onSelect={() => window.open(`/specs/${encodeURIComponent(spec.specNo)}`, "_blank")}
+                className="items-start gap-3 py-2"
+              >
+                <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
+                  <span className="flex items-center gap-2">
+                    <Code>{itemNumber(spec.specNo, spec.versionNo)}</Code>
+                    <SpecStatusBadge status={spec.status} />
+                    {spec.customerRef && (
+                      <span className="text-muted-foreground truncate text-xs">
+                        {spec.customerRef}
+                      </span>
+                    )}
+                  </span>
+                  <span className="truncate">{spec.description || "No description"}</span>
+                </span>
+                <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
+                  Open to approve
+                  <ExternalLinkIcon className="size-3.5" aria-hidden />
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
         {items.length === PAGE && (
           <p className="text-muted-foreground border-t px-3 py-2 text-xs">
             The first {PAGE}, last ordered first. Type to find the others.

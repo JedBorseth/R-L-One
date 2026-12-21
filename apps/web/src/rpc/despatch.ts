@@ -19,7 +19,7 @@ export const despatchKey = "despatch";
 const keys = { reactivityKeys: [despatchKey] };
 
 /** A despatchable line's key: an order line, or one call-off instalment of it. */
-const despatchableKey = (line: {
+export const despatchableKey = (line: {
   readonly salesOrderLineId: number;
   readonly callOffId: number | null;
 }) => `${line.salesOrderLineId}:${line.callOffId ?? ""}`;

@@ -95,6 +95,10 @@ test("receives goods against a purchase order", async ({ page, request }) => {
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
   await expect(page.getByText("Advice ZZ-ADV-E2E")).toBeVisible();
+  // What came in waits for the supplier's invoice.
+  await expect(page.getByRole("status", { name: "Next step" })).toContainText(
+    "aren't matched to the supplier's invoice yet",
+  );
   await expect(page.getByText("Part received").first()).toBeVisible();
   const line1 = page.getByRole("row").filter({ hasText: "ZZ stretch wrap" });
   await expect(line1).toContainText("Complete");

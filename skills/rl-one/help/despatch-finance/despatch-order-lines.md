@@ -15,6 +15,9 @@ pallets and raises the invoice in one step.
 Delivery and invoicing → **Shipping** → Ready to ship. Needs `despatch.edit` (Purchasing /
 Stores, Manager, Admin).
 
+Or start from the order or its job: when stock is ready, **Ship this order** opens Shipping on
+that order alone with its lines ticked, so go straight to step 2.
+
 ## Steps
 
 1. Tick the lines to ship: one customer, one delivery address (say ZZACME, order 300120 lines
@@ -38,7 +41,8 @@ Stores, Manager, Admin).
 10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)).
 11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
 12. Click **Ship and invoice**. RL One says "BOL 600123 created" and "Invoice 500456 is
-    waiting for accounting to issue", and opens the BOL in a side sheet.
+    waiting for accounting to issue", and opens the BOL in a side sheet with links to its
+    invoice and orders. **Ship another** goes back to everything ready to ship.
 
 Or click **Save as draft** to print a note for picking first ([drafts](draft-despatch-notes.md)).
 

@@ -58,6 +58,9 @@ Only one instalment of a call-off line goes on a BOL: ticking another replaces i
   for that customer ([ship a trip's drops](despatch-a-trips-drops.md)); **Show all lines**
   goes back to everything.
 
+- Opened with **Ship this order** on an order or a job, it lists only that order's lines, ticked;
+  **Show all lines** goes back to everything.
+
 ## Coming from the old system
 
 Replaces Despatch Order (`PCKt004`) and Despatch By Customer (`PCKt009`): one screen ships one

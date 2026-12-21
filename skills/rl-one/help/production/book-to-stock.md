@@ -36,6 +36,9 @@ tablet: **Book to stock**. Production → Show **To book to stock** lists every 
    computer.
 8. **Notes** (optional), then **Book to stock**.
 
+When the order can ship what you booked, the job's page says "… ready to ship" with **Ship this
+order** ([Ship order lines](../despatch-finance/despatch-order-lines.md)), if you create BOLs.
+
 ## The checks
 
 They only warn: give a reason and the booking goes through. Or put the figures right. Every

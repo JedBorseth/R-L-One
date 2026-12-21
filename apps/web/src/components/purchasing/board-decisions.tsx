@@ -966,7 +966,7 @@ export function SendForBoardDecisionButton({ woNo }: { readonly woNo: number }) 
   if (waiting) return null;
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
         <SplitIcon />
         Send for board decision
       </Button>

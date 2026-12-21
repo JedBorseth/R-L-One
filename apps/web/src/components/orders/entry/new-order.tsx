@@ -9,6 +9,7 @@ import {
   MapPinPlusIcon,
   OctagonXIcon,
   PlusIcon,
+  PrinterIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -23,6 +24,7 @@ import { DeliveryAddressDialog } from "@/components/customers/delivery-address-d
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsNote } from "@/components/customers/standing-instructions";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
+import { JobLink, SpecLink } from "@/components/links";
 import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
@@ -441,7 +443,8 @@ function FirstSpec({
   if (!AsyncResult.isSuccess(result) || item || done.current) return null;
   return (
     <p role="note" className="text-warning-ink text-sm">
-      Item {specNo} has no approved or live version for this customer, so it can't be ordered yet.
+      Item <SpecLink specNo={specNo} /> has no approved or live version for this customer, so it
+      can't be ordered yet. Open it to approve it.
     </p>
   );
 }
@@ -455,7 +458,11 @@ function OrderEntered({
   readonly onAgain: (customerCode: string | null) => void;
 }) {
   const { unitPrice } = usePriceUnits();
+  const { canCall } = useAccess();
   const params = { orderNo: String(order.orderNo) };
+  const jobs = order.lines.flatMap((line) =>
+    line.worksOrderNo === null ? [] : [line.worksOrderNo],
+  );
   return (
     <Page>
       <PageHeader
@@ -474,6 +481,14 @@ function OrderEntered({
                 Open order
               </Link>
             </Button>
+            {jobs.length > 0 && canCall("markJobSheetPrinted") && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/production/print" search={{ wos: jobs.join(",") }}>
+                  <PrinterIcon />
+                  {jobs.length === 1 ? "Print job sheet" : `Print ${jobs.length} job sheets`}
+                </Link>
+              </Button>
+            )}
             <Button size="sm" asChild>
               <Link to="/orders/$orderNo/acknowledgement" params={params}>
                 <FileCheckIcon />
@@ -487,14 +502,33 @@ function OrderEntered({
         <ul className="divide-border/70 -my-2 divide-y text-sm">
           {order.lines.map((line) => (
             <li key={line.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
-              <Code>{line.partNo}</Code>
+              {line.specNo !== null && canCall("getSpec") ? (
+                <SpecLink specNo={line.specNo} versionNo={line.versionNo}>
+                  {line.partNo}
+                </SpecLink>
+              ) : (
+                <Code>{line.partNo}</Code>
+              )}
               <span className="min-w-40 flex-1 truncate">{line.description}</span>
               <span className="tabular">
                 {formatInteger(line.quantity)} at{" "}
                 {line.price === null ? "no price" : unitPrice(line.price, line.priceUnitCode)}
               </span>
               <span className="tabular">due {formatDate(line.dueOn)}</span>
-              <JobLink woNo={line.worksOrderNo} />
+              <span className="text-muted-foreground">
+                {line.worksOrderNo === null ? (
+                  "No job"
+                ) : (
+                  <>
+                    Job{" "}
+                    {canCall("getWorksOrder") ? (
+                      <JobLink woNo={line.worksOrderNo} />
+                    ) : (
+                      <Code>{line.worksOrderNo}</Code>
+                    )}
+                  </>
+                )}
+              </span>
             </li>
           ))}
         </ul>
@@ -510,15 +544,5 @@ function OrderEntered({
         </Button>
       </div>
     </Page>
-  );
-}
-
-function JobLink({ woNo }: { readonly woNo: number | null }): ReactNode {
-  return woNo === null ? (
-    <span className="text-muted-foreground">No job</span>
-  ) : (
-    <span className="text-muted-foreground">
-      Job <Code>{woNo}</Code>
-    </span>
   );
 }

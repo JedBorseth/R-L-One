@@ -79,6 +79,11 @@ under `apps/web/src/routes/_staff/`.
   them; `inches` and `size` (`lib/format.ts`) and `inchText` (`lib/units.ts`) take sixteenths.
   A size field still reads a typed fraction (`parseInches`: 18 5/16, 18-5/16, 5/8), and a search
   over saved text looks for a size both ways (`sizeSpellings`).
+- **Next step**: a record with an obvious thing to do next says so in one line under its header,
+  with a button that goes there (`NextStep`, `components/app/next-step.tsx`): an order ready to
+  ship, goods whose invoice isn't matched. At most one, only for staff who can do it, and it never
+  takes anyone there by itself. A header with many buttons shows what the record needs now, the
+  next step as its one primary button (`nextJobStep` on a job), and keeps the rest under "More".
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
   (`text-brand`, `bg-brand`, `bg-brand-soft` with `text-brand-ink`), used sparingly: active nav
   icon, the logo, focus, a record tab with something in it.

@@ -29,7 +29,8 @@ booking needs `purchasing.edit`.
 
 ## Good to know
 
-- RL One makes one GRN per PO, each carrying the delivery note number. The message lists them.
+- RL One makes one GRN per PO, each carrying the delivery note number. The message lists them,
+  with **Match invoice** if you match supplier invoices.
 - The same tolerance rules as [Receive goods](receive-goods.md) apply: over the order is flagged
   for credit, beyond the supplier's tolerance it is refused.
 - Damage and roll weights are entered on the PO's own **Receive goods** dialog.

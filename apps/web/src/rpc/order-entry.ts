@@ -14,6 +14,17 @@ export const orderItemsQuery = (payload: ListOrderItemsInput) =>
     reactivityKeys: [specsKey, salesOrdersKey, customerPricesKey, stockKey],
   });
 
+/**
+ * The customer's items that can't be ordered yet, because no version is approved, found by the
+ * same text: "Add line" shows them so nobody hunts for one that is only waiting for approval.
+ */
+export const unapprovedItemsQuery = (customerCode: string, search: string) =>
+  RlOneClient.query(
+    "pageSpecs",
+    { customerCode, search, statuses: ["pending", "unapproved"], limit: 10 },
+    { reactivityKeys: [specsKey] },
+  );
+
 export const orderLinePreviewQuery = (payload: PreviewOrderLineInput) =>
   RlOneClient.query("previewOrderLine", payload, {
     reactivityKeys: [specsKey, salesOrdersKey, customerPricesKey],

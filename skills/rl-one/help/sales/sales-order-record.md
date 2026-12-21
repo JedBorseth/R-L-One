@@ -27,6 +27,18 @@ Buttons:
 - **Order acknowledgement** (or **Acknowledgement** once sent): see
   [Send an order acknowledgement](order-acknowledgement.md).
 
+A blue line under the header offers the **next step** you can take, the first of these that
+applies:
+
+- **1,000 ready to ship**: finished stock is on a pallet. **Ship this order** opens
+  [Shipping](../despatch-finance/despatch-order-lines.md) on this order with its lines picked. It
+  says so if the customer is on stop, or opens the draft BOL the lines are already on.
+- **The customer hasn't been sent an acknowledgement yet** (orders under two weeks old):
+  **Send acknowledgement**.
+- **Job … can't start until its sheet is printed** (orders under two weeks old): **Print job
+  sheet**, for every line's job at once.
+- **Invoice … is waiting to be issued**: **Open invoice**.
+
 Under the header are the order's tabs, **Details**, **Documents**, **Comments**, **History** and
 **Notes**. A tab with something in it is tinted and shows how many; see
 [A record's tabs](../general/record-tabs.md).

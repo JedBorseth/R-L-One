@@ -126,6 +126,8 @@ export type DespatchableLine = typeof DespatchableLine.Type;
 
 export const ListDespatchableLinesPayload = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
+  /** Only this order's lines. */
+  orderNo: Schema.optionalKey(RowId),
   /** Lines due on or after this date. */
   dueFrom: Schema.optionalKey(IsoDate),
   /** Lines due on or before this date. */

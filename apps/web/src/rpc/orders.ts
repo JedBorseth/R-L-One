@@ -1,6 +1,7 @@
 import type { IsoDate, ListOrderAcknowledgementsInput, SalesOrderSummary } from "@rl-one/domain";
-import { firstPageAtom, type PagedPayload } from "@/lib/paged-list";
-import { despatchKey } from "@/rpc/despatch";
+import { firstPageAtom, type PagedPayload, wholeListAtom } from "@/lib/paged-list";
+import { despatchableKey, despatchKey } from "@/rpc/despatch";
+import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 /** Mutations that change sales orders pass this key so every order query refetches. */
@@ -39,6 +40,14 @@ export const orderDespatchesQuery = (orderNo: number) =>
     "listDespatches",
     { orderNo, limit: 100 },
     { reactivityKeys: [salesOrdersKey] },
+  );
+
+/** The order's open lines with stock that can ship, as Shipping lists them. */
+export const orderDespatchableLinesAtom = (orderNo: number) =>
+  wholeListAtom(
+    "pageDespatchableLines",
+    { orderNo },
+    { reactivityKeys: [salesOrdersKey, despatchKey, stockKey], rowKey: despatchableKey },
   );
 
 /** Invoices and credit notes raised against the order, or with a line of it. */

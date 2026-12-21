@@ -1687,6 +1687,7 @@
         "The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open)."
       ],
       "e2e": [
+        "apps/e2e/tests/next-steps.spec.ts",
         "apps/e2e/tests/orders.spec.ts",
         "apps/e2e/tests/customer-po.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
@@ -1777,6 +1778,7 @@
         "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14)."
       ],
       "e2e": [
+        "apps/e2e/tests/next-steps.spec.ts",
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
         "apps/e2e/tests/call-offs.spec.ts",

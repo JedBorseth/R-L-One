@@ -33,6 +33,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { CustomerLink, OrderLink, SpecLink } from "@/components/links";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
+import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import {
   CancelPoDialog,
   CancelReceiptDialog,
@@ -278,6 +279,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           </>
         }
       />
+
+      {anyReceived && <MatchInvoiceStep supplierCode={order.supplierCode} poNo={order.poNo} />}
 
       {locked && notCancelled && (
         <div

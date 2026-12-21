@@ -7,6 +7,7 @@ import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
+import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
 import {
   ReturnToSupplierDialog,
@@ -112,6 +113,9 @@ function GoodsReceiptPage() {
           }
           actions={<CancelReceiptAction grn={grn} />}
         >
+          {grn.cancelledAt === null && (
+            <MatchInvoiceStep supplierCode={grn.supplierCode} poNo={grn.poNo} grnNo={grn.grnNo} />
+          )}
           <Section title="Receipt">
             <DetailList
               items={[
