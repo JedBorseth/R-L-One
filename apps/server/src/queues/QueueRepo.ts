@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
+import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
@@ -33,6 +34,8 @@ const decodeCounts = Schema.decodeUnknownEffect(
       boardDecisionsReturned: Schema.Int,
       boughtInToOrder: Schema.Int,
       stockBoardToReorder: Schema.Int,
+      stockBoardOrdersToPrint: Schema.Int,
+      jobBoardOrdersToPrint: Schema.Int,
       latePurchaseOrderLines: Schema.Int,
       boardToIssue: Schema.Int,
       jobsToBookToStock: Schema.Int,
@@ -157,6 +160,12 @@ export class QueueRepo extends Context.Service<
               AS "boughtInToOrder",
             (SELECT count(*)::int FROM ${sql.literal(STOCK_BOARD_TO_REORDER)})
               AS "stockBoardToReorder",
+            (SELECT count(*)::int FROM purchase_orders po
+             WHERE ${sql.literal(BOARD_ORDER_TO_PRINT)} AND NOT ${sql.literal(BOARD_ORDER_IS_JOB)})
+              AS "stockBoardOrdersToPrint",
+            (SELECT count(*)::int FROM purchase_orders po
+             WHERE ${sql.literal(BOARD_ORDER_TO_PRINT)} AND ${sql.literal(BOARD_ORDER_IS_JOB)})
+              AS "jobBoardOrdersToPrint",
             (SELECT count(*)::int FROM purchase_order_lines pol
              JOIN purchase_orders po ON po.po_no = pol.po_no
              WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'

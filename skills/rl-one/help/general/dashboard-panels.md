@@ -18,6 +18,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Morning numbers | The plant's daily figures (below) | Overview, Production, Shop floor |
 | Orders I'm following | The orders you starred, each line from the customer's PO to delivery; or your customers' if you are linked to a rep ([Follow orders](../sales/follow-orders.md)) | Sales |
 | Orders by stage | How many open sales orders are waiting for materials, waiting for production, in production, ready to ship or part shipped (below) | Overview, Production |
+| Print board orders | How many board POs wait to be printed or sent on each tab of [Print board orders](../purchasing-stock/print-board-orders.md), Stock board and Job orders; click one to open that tab. Needs `purchasing.edit` | Overview, Purchasing |
 | Supplier on-time | Which suppliers deliver by the due date, worst first, and how long each takes (below) | Overview, Purchasing |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |
 | Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book | Overview, Sales, Quoting |

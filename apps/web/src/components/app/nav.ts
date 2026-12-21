@@ -402,10 +402,17 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Print board orders",
         group: boardOrders,
-        to: "/purchasing/print",
+        to: "/purchasing/board-orders",
         requires: "purchasing.view",
         icon: PrinterIcon,
-        keywords: ["board orders batch", "board orders select", "print purchase orders"],
+        keywords: [
+          "board orders batch",
+          "board orders select",
+          "print purchase orders",
+          "stock board orders",
+          "job board orders",
+          "board pos not printed",
+        ],
       },
       {
         title: "Supplier quote requests",

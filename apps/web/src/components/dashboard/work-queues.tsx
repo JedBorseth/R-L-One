@@ -20,6 +20,7 @@ import {
   MessageSquareWarningIcon,
   PackageCheckIcon,
   PackageOpenIcon,
+  PrinterIcon,
   ReceiptTextIcon,
   RouteOffIcon,
   SendIcon,
@@ -89,6 +90,20 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     detail: "sheet sizes to re-order",
     icon: LayersIcon,
     link: { to: "/stock/board", search: { reorder: true } },
+  },
+  {
+    key: "stockBoardOrdersToPrint",
+    label: "Stock board orders to print",
+    detail: "raised, not printed or sent",
+    icon: PrinterIcon,
+    link: { to: "/purchasing/board-orders", search: { tab: "stock" } },
+  },
+  {
+    key: "jobBoardOrdersToPrint",
+    label: "Job board orders to print",
+    detail: "raised, not printed or sent",
+    icon: PrinterIcon,
+    link: { to: "/purchasing/board-orders", search: { tab: "job" } },
   },
   {
     key: "boardDecisionsAwaiting",
