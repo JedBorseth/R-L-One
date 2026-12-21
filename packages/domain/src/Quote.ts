@@ -8,6 +8,7 @@ import {
   AccountCode,
   AlreadyExists,
   Code,
+  FlagIds,
   InvalidState,
   IsoDate,
   ListPage,
@@ -801,6 +802,8 @@ const QuoteSummaryFields = {
    * printed for the customer or converted until someone marks it checked.
    */
   aiUnreviewed: Schema.Boolean,
+  /** Item flags (Setup > Item flags): its quote sheet type's, and its item's own. */
+  flagIds: Schema.optionalKey(FlagIds),
 };
 
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}

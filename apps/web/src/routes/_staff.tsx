@@ -12,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAnalytics } from "@/lib/analytics";
 import { AppRegistryProvider } from "@/lib/atom-registry";
 import { CompactView } from "@/lib/compact-view";
+import { useTrackDashboardVisits } from "@/lib/from-dashboard";
 import { useLiveUpdates } from "@/lib/live-updates";
 import { getCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
 import { useSignOut } from "@/lib/use-sign-out";
@@ -73,6 +74,7 @@ function StaffShell() {
   const openSearch = useCallback(() => searchMenu.current?.open(), []);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useCountScreens(user.id);
+  useTrackDashboardVisits();
   useLiveUpdates(user.status === "active");
   usePwa(user.status === "active");
   const navItem = navItemFor(pathname);

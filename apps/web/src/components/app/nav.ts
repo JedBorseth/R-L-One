@@ -22,6 +22,7 @@ import {
   FileCheckIcon,
   FileClockIcon,
   FileSpreadsheetIcon,
+  FlagIcon,
   FlaskConicalIcon,
   GaugeIcon,
   HashIcon,
@@ -402,10 +403,17 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Print board orders",
         group: boardOrders,
-        to: "/purchasing/print",
+        to: "/purchasing/board-orders",
         requires: "purchasing.view",
         icon: PrinterIcon,
-        keywords: ["board orders batch", "board orders select", "print purchase orders"],
+        keywords: [
+          "board orders batch",
+          "board orders select",
+          "print purchase orders",
+          "stock board orders",
+          "job board orders",
+          "board pos not printed",
+        ],
       },
       {
         title: "Supplier quote requests",
@@ -823,6 +831,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/setup/styles",
         requires: "setup.view",
         icon: ShapesIcon,
+      },
+      {
+        title: "Item flags",
+        group: boardSetup,
+        to: "/setup/item-flags",
+        requires: "setup.view",
+        icon: FlagIcon,
+        keywords: ["colours", "colors", "labels", "item type", "tags"],
       },
       {
         title: "Board grades",

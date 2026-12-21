@@ -29,6 +29,9 @@ The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing
 - Marking a PO sent (or marking it printed on [Print board orders](print-board-orders.md))
   **locks** it, because the supplier now has a copy. See
   [Change or cancel a PO](change-or-cancel-a-po.md) to unlock it.
+- Board lines print the grade and sheet size in inches, width × length, and the **MSF**
+  ordered, with the order's total MSF at the foot. No millimetres, part numbers or square feet
+  a sheet go on the PO.
 - Printing alone records nothing.
 - A PO can be sent again after a change (**Mark as sent again**); each send is kept.
 - A cancelled PO can't be printed.

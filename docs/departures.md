@@ -765,8 +765,11 @@ drops them. **Arrears** lists the steps still to do planned before today and mov
 ticked to one working day, at the end of its run order, pushing each job's later steps after,
 rather than re-planning the whole factory. **Daily tasks** (the planning board's
 morning sheet, owner request 2026-12-18) is the paper sheet handed out for a day: who does
-what (each employee, their machines and each machine's jobs in run order, with a note), then
-jobs to keep on track, temp labour, and "Don't forget to do" lines left empty for a pen. It is
+what (each employee or temp, their machines and each machine's jobs in run order, a job a line
+as job number, item, due date, route and quantity, with a note), then jobs to keep on track and
+"Don't forget to do" lines left empty for a pen. Beside it on screen, the jobs due soon (overdue
+too, `upcomingJobs`) can be dragged onto anyone's line; temps are rows of their own ("Temp 1",
+"Temp 2", renamed once their names are known; owner request 2026-12-21, Trello card 64). It is
 filled in from the last sheet kept (whoever was taken off stays off), the week's crew, each
 operator's usual machine (`usualMachines`: most days booked in 13 weeks, else most weeks
 crewed in 26) and the day's plan; every line can be typed over or have its machine dragged to
@@ -3473,3 +3476,23 @@ approved (see "Only approved and live specs are ordered").
 
 Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
 order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
+
+## Item flags
+
+**The old system** has no way to mark what kind of product an item is beyond its style. The
+shop has kept that on its Trello boards instead, as coloured card labels: Box yellow, Pad pink,
+Die Cut green, Partition blue, Laminated purple, Printed sky.
+
+**RL One** has item flags (Setup › Item flags): a name and a colour from a fixed palette (flags
+may share a colour). Each quote sheet type gives its items flags, and an item can carry extra
+flags of its own (its page's **Flags** button). An item's type is the quote sheet its latest
+costed version was costed on, else its latest quote's, else its style's FEFCO layout. The
+flags show as small dots next to items, quotes, order lines and jobs: the items and quotes
+lists, the item, order and job pages, the Order lines and Production lists, the planning board
+and the dashboard's overdue lists. The migration starts with the Trello labels on their types
+(Printed on none).
+
+Why: the owner asked for a flag of the item's type throughout the app, set up per type, with
+several flags allowed and colours shared (Trello card 70). Migration
+`20270204120000_item_flags.sql` (SQL functions `spec_item_type` and `item_flag_ids`);
+`ItemFlagService`, `apps/web/src/components/item-flags.tsx`.

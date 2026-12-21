@@ -4,6 +4,7 @@ import { CheckIcon, FactoryIcon } from "lucide-react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
 import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { ItemFlags } from "@/components/item-flags";
 import { OrderRef } from "@/components/links";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -77,7 +78,10 @@ const columns = columnHelper.columns([
     header: "Item",
     cell: ({ row }) => (
       <div className="flex max-w-64 flex-col leading-tight">
-        <Code>{row.original.partNo}</Code>
+        <span className="inline-flex items-center gap-1.5">
+          <Code>{row.original.partNo}</Code>
+          <ItemFlags ids={row.original.flagIds} />
+        </span>
         <span className="text-muted-foreground truncate text-xs">
           {row.original.description || "—"}
         </span>

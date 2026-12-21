@@ -123,6 +123,7 @@ Production / Planning, Manager and Admin; anyone who can see the order can view 
 
 ## Good to know
 
+- The coloured dots after a line's part number are the item's [item flags](../estimating/item-flags.md); hover over one for its name.
 - An order can't be deleted. Cancel its lines instead; when every line is cancelled the order
   is Cancelled.
 - A complete or cancelled order can't take new lines: enter a new order.

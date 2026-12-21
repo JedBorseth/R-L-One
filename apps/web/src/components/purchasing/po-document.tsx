@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  boardMsf,
   type CompanySettings,
   combinationText,
   LB_PER_TON,
@@ -19,8 +20,8 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { boardSize } from "@/components/stock/part-no";
 import { formatDate, formatNumber } from "@/lib/format";
+import { describePartNo, parseBoardPartNo } from "@/lib/units";
 import { supplierAddressesAtom, supplierAtom } from "@/rpc/suppliers";
 import { formatAmount } from "./po-meta";
 
@@ -30,6 +31,11 @@ import { formatAmount } from "./po-meta";
  * Prices print only for staff who can see costs (the server blanks them otherwise). A board
  * line prints its linerboard combination under the grade and sheet size. A board order prints
  * on one page (`onePage`, with `DOCKET_PAGE`), as OrderlineBOX's does.
+ *
+ * Board sheets print in inches only, width × length after the grade (Trello card 68): never
+ * the part number, whose zero-padded sixteenths ("ECT 32 B-0768x1280") read as millimetres,
+ * nor the square feet of a sheet. Each board line prints the MSF it orders, and the order
+ * its total MSF.
  */
 
 /** Where the order goes: the PO's order address, else the supplier's own. */
@@ -78,6 +84,36 @@ const priceBasisText = (line: PurchaseOrderLine) =>
       ? "/ ton"
       : `/ ${line.unitCode || "unit"}`;
 
+/** A board sheet line's MSF ordered, else null. */
+const lineMsf = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_msf" && line.sheetFt2 !== null
+    ? boardMsf(line.quantity, line.sheetFt2)
+    : null;
+
+/**
+ * What a line buys, and the detail under it. A board line leads with its grade and size in
+ * inches; its description follows only when it says more than the size (imported board
+ * descriptions are the old part number).
+ */
+const itemText = (line: PurchaseOrderLine) => {
+  const board = parseBoardPartNo(line.partNo);
+  if (board) {
+    const description = line.description.trim();
+    const extra =
+      description && parseBoardPartNo(description) === null && description !== line.partNo
+        ? description
+        : null;
+    return {
+      title: [describePartNo(line.partNo ?? ""), extra].filter(Boolean).join(" · "),
+      partNo: null,
+    };
+  }
+  return {
+    title: line.description || line.partNo || "—",
+    partNo: line.partNo && line.description ? line.partNo : null,
+  };
+};
+
 /** A line's quantity as ordered: sheets, pounds (and tons) for rolls, else units. */
 const quantityText = (line: PurchaseOrderLine) =>
   line.priceBasis === "per_ton"
@@ -99,6 +135,9 @@ export function PurchaseOrderDocument({
 }) {
   const lines = order.lines.filter((l) => l.status !== "cancelled");
   const showPrices = order.totalValue !== null;
+  const msfs = lines.map(lineMsf);
+  const showMsf = msfs.some((m) => m !== null);
+  const totalMsf = msfs.reduce<number>((sum, m) => sum + (m ?? 0), 0);
   const from = companyAddress(company);
   return (
     <PrintSheet
@@ -155,66 +194,86 @@ export function PurchaseOrderDocument({
             <th className="py-1 pr-2 font-semibold">Item</th>
             <th className="py-1 pr-2 font-semibold">Due</th>
             <th className="py-1 pr-2 text-right font-semibold">Quantity</th>
+            {showMsf && <th className="py-1 pr-2 text-right font-semibold">MSF</th>}
             {showPrices && <th className="py-1 pr-2 text-right font-semibold">Price</th>}
             {showPrices && <th className="py-1 text-right font-semibold">Value</th>}
           </tr>
         </thead>
         <tbody>
-          {lines.map((l) => (
-            <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
-              <td className="py-1.5 pr-2 font-mono">{l.lineNo}</td>
-              <td className="py-1.5 pr-2">
-                <div className="font-medium">
-                  {[boardSize(l.partNo), l.description || l.partNo].filter(Boolean).join(" · ") ||
-                    "—"}
-                </div>
-                <div className="text-muted-foreground text-[11px]">
-                  {[
-                    l.partNo && l.description ? l.partNo : null,
-                    l.supplierRef && `Your ref. ${l.supplierRef}`,
-                    l.sheetFt2 !== null && `${formatNumber(l.sheetFt2)} ft² a sheet`,
-                    l.worksOrderNo !== null && `For job ${l.worksOrderNo}`,
-                    l.packSize !== null && `Packs of ${formatNumber(l.packSize)}`,
-                    l.discountPct > 0 && `${formatNumber(l.discountPct)}% discount`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </div>
-                {l.boardCombination && (
-                  <div className="text-[11px]" data-testid="po-line-combination">
-                    <span className="font-semibold">Linerboard combination:</span>{" "}
-                    {combinationText(l.boardCombination)}
+          {lines.map((l, i) => {
+            const item = itemText(l);
+            const msf = msfs[i] ?? null;
+            return (
+              <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
+                <td className="py-1.5 pr-2 font-mono">{l.lineNo}</td>
+                <td className="py-1.5 pr-2">
+                  <div className="font-medium">{item.title}</div>
+                  <div className="text-muted-foreground text-[11px]">
+                    {[
+                      item.partNo,
+                      l.supplierRef && `Your ref. ${l.supplierRef}`,
+                      l.worksOrderNo !== null && `For job ${l.worksOrderNo}`,
+                      l.packSize !== null && `Packs of ${formatNumber(l.packSize)}`,
+                      l.discountPct > 0 && `${formatNumber(l.discountPct)}% discount`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
-                )}
-              </td>
-              <td className="py-1.5 pr-2 whitespace-nowrap">
-                {l.dueOn ? formatDate(l.dueOn) : "—"}
-              </td>
-              <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                {quantityText(l)}
-              </td>
-              {showPrices && (
+                  {l.boardCombination && (
+                    <div className="text-[11px]" data-testid="po-line-combination">
+                      <span className="font-semibold">Linerboard combination:</span>{" "}
+                      {combinationText(l.boardCombination)}
+                    </div>
+                  )}
+                </td>
+                <td className="py-1.5 pr-2 whitespace-nowrap">
+                  {l.dueOn ? formatDate(l.dueOn) : "—"}
+                </td>
                 <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                  {formatAmount(l.price, order.currencyCode)} {priceBasisText(l)}
+                  {quantityText(l)}
                 </td>
-              )}
-              {showPrices && (
-                <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
-                  {formatAmount(l.value, order.currencyCode)}
-                </td>
-              )}
-            </tr>
-          ))}
+                {showMsf && (
+                  <td
+                    className="py-1.5 pr-2 text-right whitespace-nowrap tabular"
+                    data-testid="po-line-msf"
+                  >
+                    {msf === null ? "—" : formatNumber(msf)}
+                  </td>
+                )}
+                {showPrices && (
+                  <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
+                    {formatAmount(l.price, order.currencyCode)} {priceBasisText(l)}
+                  </td>
+                )}
+                {showPrices && (
+                  <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
+                    {formatAmount(l.value, order.currencyCode)}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
-        {showPrices && (
+        {(showMsf || showPrices) && (
           <tfoot>
             <tr className="border-foreground border-t-2 font-semibold">
-              <td colSpan={5} className="py-1.5 pr-2 text-right">
-                Total ({order.currencyCode})
+              <td colSpan={4} className="py-1.5 pr-2 text-right">
+                {showPrices ? `Total (${order.currencyCode})` : "Total"}
               </td>
-              <td className="py-1.5 text-right tabular">
-                {formatAmount(order.totalValue, order.currencyCode)}
-              </td>
+              {showMsf && (
+                <td
+                  className="py-1.5 pr-2 text-right whitespace-nowrap tabular"
+                  data-testid="po-total-msf"
+                >
+                  {formatNumber(totalMsf)} MSF
+                </td>
+              )}
+              {showPrices && <td />}
+              {showPrices && (
+                <td className="py-1.5 text-right tabular">
+                  {formatAmount(order.totalValue, order.currencyCode)}
+                </td>
+              )}
             </tr>
           </tfoot>
         )}

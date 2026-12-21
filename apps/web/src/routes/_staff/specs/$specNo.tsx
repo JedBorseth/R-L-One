@@ -44,6 +44,7 @@ import {
 } from "@/components/specs/spec-detail";
 import { SpecDocuments } from "@/components/specs/spec-documents";
 import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
+import { SpecFlags } from "@/components/specs/spec-flags";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
 import { SpecJobs } from "@/components/specs/spec-jobs";
@@ -209,6 +210,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               {itemNumber(spec.specNo, spec.versionNo)}
             </span>
             <SpecStatusBadge status={spec.status} />
+            <SpecFlags specNo={spec.specNo} />
           </span>
         }
         description={

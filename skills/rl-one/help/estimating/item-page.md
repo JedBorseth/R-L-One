@@ -20,7 +20,9 @@ Sales → Items → click an item → **Open full item**, or any link to an item
 The item number with version (`ZZ1001.1`) and status, the description, **Customer ref** (what
 the customer calls it, BOX32) when it has one, the customer, the old
 old-system number if it came from there, "From quote …" if it was converted from a quote, and
-**Go to latest** when you are looking at an older version.
+**Go to latest** when you are looking at an older version. Beside the status are the item's
+[item flags](item-flags.md) by name; **Flags** (needs `estimating.edit`) adds or takes off flags
+of the item's own.
 
 | Button | When | Does |
 | --- | --- | --- |

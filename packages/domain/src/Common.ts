@@ -56,6 +56,14 @@ export const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0))
 /** Surrogate key of a database row. */
 export const RowId = PositiveInt;
 
+/**
+ * Item flags on a list row (an item, quote, order line or job; Setup > Item flags), in the
+ * order the setup lists them. Rows carry only ids; screens look names and colours up with
+ * `listItemFlags`. Read in SQL with `item_flag_ids(spec_id, item_type)`.
+ */
+export const FlagIds = Schema.Array(RowId);
+export type FlagIds = typeof FlagIds.Type;
+
 /** Account code for customers and suppliers: upper-case letters and digits, 1-10 chars. */
 export const AccountCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/)));
 

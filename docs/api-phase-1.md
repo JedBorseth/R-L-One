@@ -264,6 +264,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
 | `usualMachines` | Each active operator's usual machine as of a day: most days booked in 13 weeks, else most weeks crewed in 26. |
 | `dailyTasks`, `saveDailyTasks`, `clearDailyTasks` | The daily tasks sheet, kept per day, and the latest before it that a new day's starts from. |
+| `upcomingJobs` | Outstanding jobs due on or before a day (overdue too), soonest first, with route and quantity: the daily tasks sheet's jobs due soon. |
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. A new job is planned on them as it is made. |
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
@@ -306,7 +307,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
 | `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. The first send locks the PO. |
-| `listPurchaseOrdersToPrint`, `markPurchaseOrdersPrinted` | Board orders in one print run (`PCKp005` batch, `PCKp045` selection): the POs picked, or those of a type, supplier and order dates (not printed yet only, if asked). Marking them printed locks them: the header and lines cannot change, while receiving, completing and cancelling stay open. |
+| `listPurchaseOrdersToPrint`, `listBoardOrdersToPrint`, `markPurchaseOrdersPrinted` | Board orders in one print run (`PCKp005` batch, `PCKp045` selection): the POs picked, or those of a type, supplier, order dates and Print board orders tab (stock board or job orders; not printed yet only, if asked). `listBoardOrdersToPrint` lists one tab's open board POs not yet printed or sent (or its recently printed ones) with their lines, sheets, MSF and due date. Marking them printed locks them: the header and lines cannot change, while receiving, completing and cancelling stay open. |
 | `unlockPurchaseOrder` | Unlock Printed PO (`PCKs016`): clears the lock so the PO can be changed and printed again; the last unlock is kept. |
 | `listStaleBoardOrderLines`, `cancelPurchaseOrderLines` | Delete Board Orders (`PCKs003`): open board lines with nothing received, ordered before a date, for no live job or sales order, narrowed by a customer code range; then cancelled together, all or none, by the rules of `cancelPurchaseOrderLine`. |
 | `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. |
@@ -537,6 +538,18 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `getFreightSettings`, `updateFreightSettings` | How freight is worked out (none, the default; delivery code; zone of the delivery post code; default delivery cost per pallet) and the default delivery costs (PCKm019: pallet cost and stack quantity for single and double wall, standard pallet size). |
 | `listDeliveryPostCodes`, `saveDeliveryPostCode`, `deleteDeliveryPostCode` | Post codes mapped to zones (PCKm020), one code or every code starting with it, with an optional price of their own and a schedule colour. |
 | `proposeDespatchFreight` | The freight the settings give for a despatch about to be made (needs `despatch.edit`), with how it was reached, or why there is none. |
+
+**Item flags** (`ItemFlagRpcs`; Setup > Item flags, Trello card 70). Coloured markers for the
+kind of product an item is. Anyone signed in reads them (every list shows them); the flags and
+what each quote sheet type gets need `setup.edit`; an item's own flags need `estimating.edit`.
+List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, item_type)`.
+
+| RPC | What it does |
+| --- | --- |
+| `listItemFlags` | Every flag (name and colour from a fixed palette) and the flags each quote sheet type gives its items. |
+| `saveItemFlag`, `deleteItemFlag` | Add, rename or recolour a flag (names unique, ignoring case; colours may repeat), or remove it from every type and item. |
+| `setItemTypeFlags` | Replace the flags a quote sheet type (slotted, pad, tray, ...) gives its items. |
+| `getSpecFlags`, `setSpecFlags` | The type an item is taken as (its costing, else its latest quote, else its style's layout), the flags that gives it, and the extra flags on the item itself (`estimating.view` to read). |
 
 **Trips** (`TripRpcs`, [transport.md](transport.md)). Reading needs `despatch.view`, changing
 `despatch.edit`; without `contacts.view` a stop shows its address by name only and no location.

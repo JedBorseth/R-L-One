@@ -43,6 +43,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { ItemFlags } from "@/components/item-flags";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
 import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
@@ -326,6 +327,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             <WorksOrderStatusBadge status={job.status} />
             <SampleBadge sample={job.sample} />
             <JobBoardBadge woNo={job.woNo} />
+            <ItemFlags ids={job.flagIds} labelled />
           </span>
         }
         description={

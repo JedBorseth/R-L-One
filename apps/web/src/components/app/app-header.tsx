@@ -15,6 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCompactView } from "@/lib/compact-view";
+import { BackToDashboard } from "@/lib/from-dashboard";
 import { preloadable } from "@/lib/preloadable";
 import { useTheme } from "@/lib/theme";
 import type { SessionUser } from "@/server/session";
@@ -42,6 +43,10 @@ export const AppHeader = memo(function AppHeader({ onSearch }: { readonly onSear
               <BreadcrumbItem>
                 {index === crumbs.length - 1 ? (
                   <BreadcrumbPage className="font-medium">{crumb.label}</BreadcrumbPage>
+                ) : crumb.dashboard ? (
+                  <BreadcrumbLink asChild>
+                    <BackToDashboard visit={crumb.dashboard} icon={false} />
+                  </BreadcrumbLink>
                 ) : crumb.to ? (
                   <BreadcrumbLink asChild>
                     <Link to={crumb.to}>{crumb.label}</Link>

@@ -93,6 +93,7 @@ job, Re-plan dates, Reconcile job and Cancel job.
 
 ## Good to know
 
+- The heading shows the item's [item flags](../estimating/item-flags.md) by name beside the job's status.
 - A yellow note says when board has not been issued: production and stock can't be booked yet.
 - A note says how many made are waiting to go to stock, with a **Book to stock** button.
 - A sample's job has no **Book to stock**: its boxes go to the customer, never into stock, and it

@@ -19,6 +19,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { CheckboxFilter } from "@/components/filters";
+import { ItemFlags } from "@/components/item-flags";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
   QtyBreaks,
@@ -116,7 +117,12 @@ const columnHelper = createDataTableColumns<SpecSummary>();
 const columns = columnHelper.columns([
   columnHelper.accessor("specNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
-    cell: (info) => <Code>{itemNumber(info.getValue(), info.row.original.versionNo)}</Code>,
+    cell: (info) => (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <Code>{itemNumber(info.getValue(), info.row.original.versionNo)}</Code>
+        <ItemFlags ids={info.row.original.flagIds} />
+      </span>
+    ),
     meta: { label: "Item" },
   }),
   columnHelper.accessor("customerName", {

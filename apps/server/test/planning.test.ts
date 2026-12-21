@@ -482,6 +482,49 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
     }),
   );
 
+  it.effect("lists jobs due soon for the daily tasks sheet, soonest first, with their route", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const m1 = yield* fixtures.machine();
+      const m2 = yield* fixtures.machine();
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const due = randomMonday();
+      const later = yield* client.createStockWorksOrder({
+        partId,
+        quantity: 500,
+        dueOn: addDays(due, 1),
+      });
+      const soon = yield* client.createStockWorksOrder({ partId, quantity: 1200, dueOn: due });
+      const gone = yield* client.createStockWorksOrder({ partId, quantity: 10, dueOn: due });
+      yield* client.cancelWorksOrder({ woNo: gone.woNo });
+      const ours = (jobs: ReadonlyArray<{ woNo: number }>) =>
+        jobs.filter((j) => [later.woNo, soon.woNo, gone.woNo].includes(j.woNo));
+
+      const firstDay = yield* client.upcomingJobs({ from: due, through: due });
+      expect(ours(firstDay)).toEqual([
+        expect.objectContaining({
+          woNo: soon.woNo,
+          partNo: soon.partNo,
+          dueOn: due,
+          route: `${m1} ${m2}`,
+          quantity: 1200,
+          nextMachineCode: m1,
+        }),
+      ]);
+      const twoDays = yield* client.upcomingJobs({ from: due, through: addDays(due, 1) });
+      expect(ours(twoDays).map((j) => j.woNo)).toEqual([soon.woNo, later.woNo]);
+      // Without a start, overdue jobs of any age count too.
+      const all = yield* client.upcomingJobs({ through: addDays(due, 1) });
+      expect(all.length).toBeGreaterThan(0);
+      expect(all.every((j) => j.dueOn <= addDays(due, 1))).toBe(true);
+
+      // Looking needs production.view.
+      yield* client.upcomingJobs({ from: due, through: due }).pipe(asRoles(["shopfloor"]));
+    }),
+  );
+
   it.effect("keeps a weekly crew per machine and copies it to another week", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
