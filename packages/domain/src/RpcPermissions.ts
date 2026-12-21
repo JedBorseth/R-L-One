@@ -834,3 +834,33 @@ export const isWrite = (name: RpcName): boolean => {
     !(permission === "signedIn" || permission.endsWith(".view"))
   );
 };
+
+/**
+ * Lookups that need more than their area's `view`, because only the forms of those who may
+ * change it use them, but that save nothing themselves.
+ */
+const READS_ON_WRITE_PERMISSION: ReadonlyArray<RpcName> = [
+  "getBoardDecisionOptions",
+  "getStaffPreferences",
+  "invoiceableOrders",
+  "listAccessAudit",
+  "listExpectedStaff",
+  "listOrderItems",
+  "listStaffMembers",
+  "manualInvoiceLineDefaults",
+  "previewOrderLine",
+  "previewOrderLineAmendment",
+  "previewOrderLineItemChange",
+  "previewQuoteConversion",
+  "previewSpecArchive",
+  "previewSpecDeletion",
+  "proposeDespatchFreight",
+  "suggestItemPrefix",
+];
+
+/**
+ * Whether a call saves something, for usage analytics (docs/analytics.md). `isWrite` is about
+ * what a call may do, so it counts these lookups as well.
+ */
+export const isSave = (name: RpcName): boolean =>
+  isWrite(name) && !READS_ON_WRITE_PERMISSION.includes(name);

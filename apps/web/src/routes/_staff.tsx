@@ -64,6 +64,9 @@ function StaffLayout() {
   );
 }
 
+/** The sidebar entry an address is under, for usage analytics. */
+const sectionOf = (pathname: string) => navItemFor(pathname)?.title;
+
 function StaffShell() {
   const { user } = Route.useRouteContext();
   // Seed the browser cache during hydration so the very first click navigates synchronously.
@@ -78,7 +81,7 @@ function StaffShell() {
   useLiveUpdates(user.status === "active");
   usePwa(user.status === "active");
   const navItem = navItemFor(pathname);
-  useAnalytics(user, navItem?.title);
+  useAnalytics(user, sectionOf);
   const required = navItem?.requires;
   // Driver mode is for drivers, and for despatch staff covering for one.
   const allowed =

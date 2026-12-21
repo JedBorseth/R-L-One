@@ -1,5 +1,12 @@
 import { expect, layer } from "@effect/vitest";
-import { CALLER_HEADER, type CustomerCode, RlOneRpcs } from "@rl-one/domain";
+import {
+  CALLER_HEADER,
+  type CustomerCode,
+  isSave,
+  RlOneRpcs,
+  RPC_PERMISSIONS,
+  type RpcName,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcClient, RpcTest } from "effect/rpc";
 import { RpcHandlers } from "../src/handlers.ts";
@@ -41,6 +48,23 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("usage analytics", (it) => {
         },
       ]);
     }).pipe(Effect.provideService(Analytics, analytics));
+  });
+
+  it.effect("records nothing for a lookup only those who may save can make", () => {
+    const { events, analytics } = recording();
+    return Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const code = zz("A") as CustomerCode;
+      yield* client.createCustomer({ code, name: "ZZ Looks" }).pipe(asRoles(["sales"]));
+      yield* client.listOrderItems({ customerCode: code }).pipe(asRoles(["sales"]));
+      expect(events.map((e) => e.event)).toEqual(["createCustomer"]);
+    }).pipe(Effect.provideService(Analytics, analytics));
+  });
+
+  it("counts no call named as a lookup as a save", () => {
+    const names = Object.keys(RPC_PERMISSIONS) as Array<RpcName>;
+    expect(names.filter((n) => isSave(n) && /^(list|page|get|preview|search|find)[A-Z]/.test(n))) //
+      .toEqual([]);
   });
 
   it.effect("records nothing for a save that was refused", () => {

@@ -4,6 +4,7 @@ import {
   CurrentUser,
   canCall,
   Forbidden,
+  isSave,
   isWrite,
   permissionNeeded,
   RPC_PERMISSIONS,
@@ -53,7 +54,7 @@ export const asActor =
  * record nothing, as the browser already counts the screens people open.
  */
 const recordUse = (user: StaffUser, name: RpcName, via: "screen" | "claude") =>
-  isWrite(name)
+  isSave(name)
     ? Analytics.use((analytics) =>
         afterCommit(
           analytics.capture({

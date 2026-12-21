@@ -1,6 +1,7 @@
-import { useRouterState } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import type { CaptureResult, PostHog, PostHogConfig } from "posthog-js";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { watchScreens } from "@/lib/arrival";
 import type { SessionUser } from "@/server/session";
 
 /**
@@ -103,13 +104,15 @@ export const resetAnalytics = async (): Promise<void> => {
 
 /**
  * Starts analytics for the signed-in member of staff, where this deploy records usage, and
- * counts a view each time they open a screen. `section` is the sidebar entry the screen is
- * under, by its title.
+ * counts a view each time they open a screen, with how they got there. `sectionOf` gives the
+ * title of the sidebar entry an address is under; pass the same function every time.
  */
-export function useAnalytics(user: SessionUser, section: string | undefined): void {
+export function useAnalytics(
+  user: SessionUser,
+  sectionOf: (pathname: string) => string | undefined,
+): void {
   const key = user.analyticsKey;
-  const routeId = useRouterState({ select: (s) => s.matches.at(-1)?.routeId });
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const router = useRouter();
   const roles = user.roles.join(",");
   const previewRole = user.previewRole;
 
@@ -124,7 +127,30 @@ export function useAnalytics(user: SessionUser, section: string | undefined): vo
 
   useEffect(() => {
     if (!key) return;
-    const screen = screenOf(routeId);
-    void load(key).then((posthog) => posthog.capture("$pageview", { screen, section }));
-  }, [key, routeId, pathname, section]);
+    return watchScreens(router, document, ({ routeId, pathname, via }) => {
+      const view = { screen: screenOf(routeId), section: sectionOf(pathname), via };
+      void load(key).then((posthog) => posthog.capture("$pageview", view));
+    });
+  }, [key, router, sectionOf]);
+}
+
+/** The searches counted when they find nothing. */
+export type CountedSearch = "command menu" | "order items";
+
+/**
+ * Counts a search someone gives up on with nothing found: `foundNothing` was still so when the
+ * search closed. Only which search it was is sent, never what was typed.
+ */
+export function useCountEmptySearch(search: CountedSearch, foundNothing: boolean): void {
+  const last = useRef(false);
+  useEffect(() => {
+    last.current = foundNothing;
+  }, [foundNothing]);
+  useEffect(
+    () => () => {
+      if (!last.current) return;
+      void client?.then((posthog) => posthog.capture("search_found_nothing", { search }));
+    },
+    [search],
+  );
 }

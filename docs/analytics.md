@@ -27,8 +27,16 @@ passes them on to PostHog without RL One's cookies, so ad blockers leave them al
 
 - **People** are identified by their staff user id, with their roles as a person property.
   Names and emails are never sent. While an admin previews a role, events carry `preview_role`.
-- **Screens**: a `$pageview` on every route change, with `screen` (the route pattern without
-  `/_staff`, such as `/orders/$orderNo`) and `section` (the sidebar entry's title).
+- **Screens**: one `$pageview` for each screen opened, once the router has settled on it
+  (`watchScreens`, `apps/web/src/lib/arrival.ts`), with `screen` (the route pattern without
+  `/_staff`, such as `/orders/$orderNo`), `section` (the sidebar entry's title) and `via`, how
+  they got there: `sidebar`, `search` (the ⌘K menu), `link`, `action` (a button or a row),
+  `back`, `forward`, or `load` (the first page of a visit, or a reload). A filter or tab on the
+  same address isn't another view. Until 21 December 2026 most views were sent twice, the first
+  with the screen before it, and none has `via`: leave those days out of counts.
+- **Searches that find nothing**: `search_found_nothing`, with `search` saying which one
+  (`command menu` or `order items`), when someone closes it with nothing found. What they typed
+  is never sent.
 - **Clicks** are autocaptured with `mask_all_text` and `mask_all_element_attributes`: which
   element, never its text.
 - **Replays** mask all text (`maskTextSelector: "*"`) and every input, and block images,
@@ -47,7 +55,8 @@ middleware (`recordUse`). It carries `via` (`screen`, or `claude` when the websi
 endpoint made the call, marked by the `x-rl-one-via` header the `/rpc` proxy strips from
 browsers), the user's `roles` and `preview_role`. It goes through `afterCommit`, so it runs in
 `waitUntil` after the answer has gone out and never slows or fails a save. Reads are not sent:
-the browser already counts screen views.
+the browser already counts screen views. That includes lookups only those who may save can make,
+such as `listOrderItems` (`isSave` in `packages/domain/src/RpcPermissions.ts`).
 
 `Analytics` is a `Context.Reference` that records nothing by default, so tests need nothing;
 `apps/server/test/analytics.test.ts` provides one that keeps what it is sent.
