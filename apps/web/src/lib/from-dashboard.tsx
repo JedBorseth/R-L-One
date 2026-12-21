@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
  * (its tab, `?dashboard=sales`) and its place in the history. Filters and tabs on the screen
  * they landed on keep it; opening a record from there does not, so the record keeps its
  * normal breadcrumbs. Kept in session storage, so a reload or browser back and forward still
- * finds it, and a new tab starts without it.
+ * finds it. A page the browser loads whole from a dashboard link (clicked before the dashboard
+ * finished loading, or opened in a new tab) is found by its referrer instead.
  *
  * Going back steps the browser's history back to the dashboard entry when it is still
  * there, so the dashboard comes back scrolled where the user left it.
@@ -66,29 +67,54 @@ const keyOf = (location: ParsedLocation): string | undefined =>
   location.state.__TSR_key ?? location.state.key;
 const indexOf = (location: ParsedLocation): number | undefined => location.state.__TSR_index;
 
+/**
+ * A page the browser loaded whole after a link on the dashboard: one clicked before the
+ * dashboard had finished loading, or opened in a new tab. The router saw no navigation, but
+ * the browser says where the user came from.
+ */
+function rememberPageLoadFromDashboard(location: ParsedLocation) {
+  const key = keyOf(location);
+  const index = indexOf(location);
+  if (!key || index === undefined || location.pathname === "/" || read()[key]) return;
+  // A reload or browser back keeps the referrer of the first load; only a fresh one counts.
+  const [load] = performance.getEntriesByType("navigation") as Array<PerformanceNavigationTiming>;
+  if (load?.type !== "navigate" || !document.referrer) return;
+  let from: URL;
+  try {
+    from = new URL(document.referrer);
+  } catch {
+    return;
+  }
+  if (from.origin !== window.location.origin || from.pathname !== "/") return;
+  // The dashboard is the entry before this one, unless this tab opened on this page.
+  remember(key, {
+    href: `${from.pathname}${from.search}`,
+    index: window.history.length > 1 ? index - 1 : index,
+  });
+}
+
 /** Mounted once, in the staff layout: remembers which history entries came from `/`. */
 export function useTrackDashboardVisits() {
   const router = useRouter();
-  useEffect(
-    () =>
-      router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
-        const to = keyOf(toLocation);
-        const toIndex = indexOf(toLocation);
-        if (!fromLocation || !to || toIndex === undefined || toLocation.pathname === "/") return;
-        const fromIndex = indexOf(fromLocation);
-        if (fromIndex === undefined) return;
-        if (fromLocation.pathname === "/") {
-          // Forward from the dashboard only: browser back from it leads somewhere else.
-          if (toIndex > fromIndex) remember(to, { href: fromLocation.href, index: fromIndex });
-        } else if (fromLocation.pathname === toLocation.pathname && toIndex >= fromIndex) {
-          // A filter or tab on the same screen keeps the way back.
-          const from = keyOf(fromLocation);
-          const visit = from ? read()[from] : undefined;
-          if (visit) remember(to, visit);
-        }
-      }),
-    [router],
-  );
+  useEffect(() => {
+    rememberPageLoadFromDashboard(router.latestLocation);
+    return router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+      const to = keyOf(toLocation);
+      const toIndex = indexOf(toLocation);
+      if (!fromLocation || !to || toIndex === undefined || toLocation.pathname === "/") return;
+      const fromIndex = indexOf(fromLocation);
+      if (fromIndex === undefined) return;
+      if (fromLocation.pathname === "/") {
+        // Forward from the dashboard only: browser back from it leads somewhere else.
+        if (toIndex > fromIndex) remember(to, { href: fromLocation.href, index: fromIndex });
+      } else if (fromLocation.pathname === toLocation.pathname && toIndex >= fromIndex) {
+        // A filter or tab on the same screen keeps the way back.
+        const from = keyOf(fromLocation);
+        const visit = from ? read()[from] : undefined;
+        if (visit) remember(to, visit);
+      }
+    });
+  }, [router]);
 }
 
 /** How the current screen was reached from the dashboard, if it was. */
