@@ -1051,7 +1051,7 @@ card left it open: the files stay on the PO and are shown on the tool, rather th
 re-ordered die shows every set of drawings it was made from; cancelling a receipt does not undo
 the register update (the tool is there, or the receipt would not have been booked); and the
 charge is what the converted quote billed, so a tool bought without a quote shows no charge.
-Migration `20270204100000_tooling_purchase_orders.sql`; `apps/server/src/tooling/toolingLines.ts`.
+Migration `20270204160000_tooling_purchase_orders.sql`; `apps/server/src/tooling/toolingLines.ts`.
 
 ## Chipboard rolls are bought by weight
 
