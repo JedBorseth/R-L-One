@@ -13,7 +13,9 @@ It records how RL One is used, not the business data in it.
 
 ## What is recorded
 
-- **Screens opened**: which screen (for example "an order", not which order) and when.
+- **Screens opened**: which screen (for example "an order", not which order), when, and how you
+  got there: the sidebar, search, a link, a button, or going back.
+- **Searches that find nothing**: that a search came up empty, not what was typed.
 - **Clicks**: which kind of button or link was clicked, without its text.
 - **Saves**: each change saved (a new customer, an order updated, an invoice posted), and
   whether it was made on a screen or by Claude through the RL One connector.

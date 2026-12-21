@@ -19,6 +19,7 @@ import {
 import { useSidebar } from "@/components/ui/sidebar";
 import { useSettled } from "@/hooks/use-settled";
 import { setPreviewRole } from "@/lib/access";
+import { useCountEmptySearch } from "@/lib/analytics";
 import { useCompactView } from "@/lib/compact-view";
 import { celebrate } from "@/lib/confetti";
 import { formatDate } from "@/lib/format";
@@ -322,6 +323,7 @@ const CommandMenuBody = memo(function CommandMenuBody({
     matchedApp.named.length === 0 &&
     hits.length === 0 &&
     appRows.length === 0;
+  useCountEmptySearch("command menu", nothingListed && !pending && !failed && isSearchable(query));
   const message = failed
     ? "Couldn't search records. Screens and actions still work."
     : !nothingListed
