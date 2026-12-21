@@ -1,4 +1,6 @@
 import {
+  type BoardOrderKind,
+  BoardOrderToPrint,
   bandPrice,
   type CollectionStatus,
   type CurrentUser,
@@ -36,6 +38,7 @@ import {
   type PurchaseOrderType,
   PurchasePriceBasis,
   type purchaseOrderSorts,
+  RECENTLY_PRINTED_BOARD_ORDERS,
   refusesBeyondOverReceiptTolerance,
   type ToolingLineInput,
   type UnknownReference,
@@ -69,6 +72,7 @@ import {
   resolveToolingLine,
 } from "../tooling/toolingLines.ts";
 import { toCollectSql } from "../transport/collectionSql.ts";
+import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 
 type Page = { readonly limit?: number; readonly offset?: number };
 
@@ -125,6 +129,7 @@ export interface ListPurchaseOrdersToPrintInput {
   readonly orderedFrom?: IsoDate;
   readonly orderedTo?: IsoDate;
   readonly unprintedOnly?: boolean;
+  readonly boardKind?: BoardOrderKind;
 }
 
 /** A line as the server raises it: a subcontract line also names the job step it pays for. */
@@ -380,6 +385,7 @@ const decodeHeaderLocks = rowsOf(HeaderLockRow);
 const decodeLineLocks = rowsOf(LineLockRow);
 const decodeIds = rowsOf(IdRow);
 const decodeNumbers = rowsOf(NumberRow);
+const decodeBoardOrdersToPrint = rowsOf(BoardOrderToPrint);
 const decodeGrnKeys = rowsOf(GrnKeyRow);
 const decodeGrnLocks = rowsOf(GrnLockRow);
 const decodeGrnLines = rowsOf(GrnLineRow);
@@ -462,6 +468,11 @@ export class PurchasingRepo extends Context.Service<
     readonly listToPrint: (
       input: ListPurchaseOrdersToPrintInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseOrder>>;
+    /** "Print board orders": one tab's board POs to print, or its recently printed ones. */
+    readonly listBoardOrdersToPrint: (input: {
+      readonly kind: BoardOrderKind;
+      readonly printed?: boolean;
+    }) => Effect.Effect<ReadonlyArray<BoardOrderToPrint>>;
     readonly markPrinted: (
       poNos: ReadonlyArray<number>,
     ) => Effect.Effect<number, NotFound, CurrentUser>;
@@ -2504,6 +2515,14 @@ export class PurchasingRepo extends Context.Service<
                 ...(input.orderedFrom ? [sql`po.order_date >= ${input.orderedFrom}::date`] : []),
                 ...(input.orderedTo ? [sql`po.order_date <= ${input.orderedTo}::date`] : []),
                 ...(input.unprintedOnly ? [sql`po.printed_at IS NULL`] : []),
+                ...(input.boardKind
+                  ? [
+                      sql`po.type = 'board'`,
+                      input.boardKind === "job"
+                        ? sql.literal(BOARD_ORDER_IS_JOB)
+                        : sql`NOT ${sql.literal(BOARD_ORDER_IS_JOB)}`,
+                    ]
+                  : []),
               ];
         const rows = yield* sql`
           SELECT po.po_no AS value FROM purchase_orders po
@@ -2515,6 +2534,46 @@ export class PurchasingRepo extends Context.Service<
           ? []
           : yield* purchaseOrdersWhere(sql`po.po_no IN ${sql.in(rows.map((row) => row.value))}`);
       });
+
+      const listBoardOrdersToPrint = Effect.fn("PurchasingRepo.listBoardOrdersToPrint")(
+        function* (input: { readonly kind: BoardOrderKind; readonly printed?: boolean }) {
+          const kind =
+            input.kind === "job"
+              ? sql.literal(BOARD_ORDER_IS_JOB)
+              : sql`NOT ${sql.literal(BOARD_ORDER_IS_JOB)}`;
+          const which = input.printed
+            ? sql`po.type = 'board' AND po.status <> 'cancelled' AND po.printed_at IS NOT NULL`
+            : sql.literal(BOARD_ORDER_TO_PRINT);
+          return yield* sql`
+            SELECT po.po_no AS "poNo", ${input.kind}::text AS kind,
+                   po.supplier_code AS "supplierCode", s.name AS "supplierName",
+                   po.order_date::text AS "orderDate",
+                   (SELECT u.name FROM auth_user u WHERE u.id = po.created_by) AS "createdByName",
+                   l.line_count AS "lineCount", l.sheets, l.msf,
+                   l.due_on::text AS "dueOn", l.job_nos AS "jobNos",
+                   po.printed_at AS "printedAt",
+                   (SELECT u.name FROM auth_user u WHERE u.id = po.printed_by) AS "printedByName"
+            FROM purchase_orders po
+            JOIN suppliers s ON s.code = po.supplier_code
+            CROSS JOIN LATERAL (
+              SELECT count(*)::int AS line_count,
+                     coalesce(sum(pl.quantity) FILTER (WHERE pl.price_basis = 'per_msf'), 0)::float8
+                       AS sheets,
+                     round(coalesce(sum(pl.quantity * pl.sheet_ft2 / 1000)
+                                      FILTER (WHERE pl.price_basis = 'per_msf'), 0), 3)::float8
+                       AS msf,
+                     min(pl.due_on) AS due_on,
+                     coalesce(array_agg(DISTINCT pl.works_order_no ORDER BY pl.works_order_no)
+                                FILTER (WHERE pl.works_order_no IS NOT NULL), '{}') AS job_nos
+              FROM purchase_order_lines pl
+              WHERE pl.po_no = po.po_no AND pl.status <> 'cancelled'
+            ) l
+            WHERE ${which} AND ${kind}
+            ${input.printed ? sql`ORDER BY po.printed_at DESC, po.po_no DESC` : sql`ORDER BY po.po_no`}
+            LIMIT ${input.printed ? RECENTLY_PRINTED_BOARD_ORDERS : 500}
+          `.pipe(Effect.flatMap(decodeBoardOrdersToPrint), Effect.orDie);
+        },
+      );
 
       const markPrinted = Effect.fn("PurchasingRepo.markPrinted")(
         function* (poNos: ReadonlyArray<number>) {
@@ -2617,6 +2676,7 @@ export class PurchasingRepo extends Context.Service<
 
       return PurchasingRepo.of({
         listToPrint,
+        listBoardOrdersToPrint,
         markPrinted,
         unlock,
         cancelLines,

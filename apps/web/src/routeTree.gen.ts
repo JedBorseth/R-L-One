@@ -75,6 +75,7 @@ import { Route as StaffPurchaseOrdersIndexRouteImport } from './routes/_staff/pu
 import { Route as StaffPurchaseOrdersPoNoRouteImport } from './routes/_staff/purchase-orders/$poNo'
 import { Route as StaffPurchasingIndexRouteImport } from './routes/_staff/purchasing/index'
 import { Route as StaffPurchasingPoNoRouteImport } from './routes/_staff/purchasing/$poNo'
+import { Route as StaffPurchasingBoardOrdersRouteImport } from './routes/_staff/purchasing/board-orders'
 import { Route as StaffPurchasingChaseRouteImport } from './routes/_staff/purchasing/chase'
 import { Route as StaffPurchasingDeleteBoardOrdersRouteImport } from './routes/_staff/purchasing/delete-board-orders'
 import { Route as StaffPurchasingPrintRouteImport } from './routes/_staff/purchasing/print'
@@ -507,6 +508,12 @@ const StaffPurchasingPoNoRoute = StaffPurchasingPoNoRouteImport.update({
   path: '/purchasing/$poNo',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffPurchasingBoardOrdersRoute =
+  StaffPurchasingBoardOrdersRouteImport.update({
+    id: '/purchasing/board-orders',
+    path: '/purchasing/board-orders',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffPurchasingChaseRoute = StaffPurchasingChaseRouteImport.update({
   id: '/purchasing/chase',
   path: '/purchasing/chase',
@@ -1071,6 +1078,7 @@ export interface FileRoutesByFullPath {
   '/production/print': typeof StaffProductionPrintRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/purchasing/board-orders': typeof StaffPurchasingBoardOrdersRoute
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
@@ -1232,6 +1240,7 @@ export interface FileRoutesByTo {
   '/production/print': typeof StaffProductionPrintRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/purchasing/board-orders': typeof StaffPurchasingBoardOrdersRoute
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
@@ -1395,6 +1404,7 @@ export interface FileRoutesById {
   '/_staff/production/print': typeof StaffProductionPrintRoute
   '/_staff/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/_staff/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/_staff/purchasing/board-orders': typeof StaffPurchasingBoardOrdersRoute
   '/_staff/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/_staff/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/_staff/purchasing/print': typeof StaffPurchasingPrintRoute
@@ -1558,6 +1568,7 @@ export interface FileRouteTypes {
     | '/production/print'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
+    | '/purchasing/board-orders'
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
@@ -1719,6 +1730,7 @@ export interface FileRouteTypes {
     | '/production/print'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
+    | '/purchasing/board-orders'
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
@@ -1881,6 +1893,7 @@ export interface FileRouteTypes {
     | '/_staff/production/print'
     | '/_staff/purchase-orders/$poNo'
     | '/_staff/purchasing/$poNo'
+    | '/_staff/purchasing/board-orders'
     | '/_staff/purchasing/chase'
     | '/_staff/purchasing/delete-board-orders'
     | '/_staff/purchasing/print'
@@ -2468,6 +2481,13 @@ declare module '@tanstack/react-router' {
       path: '/purchasing/$poNo'
       fullPath: '/purchasing/$poNo'
       preLoaderRoute: typeof StaffPurchasingPoNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/purchasing/board-orders': {
+      id: '/_staff/purchasing/board-orders'
+      path: '/purchasing/board-orders'
+      fullPath: '/purchasing/board-orders'
+      preLoaderRoute: typeof StaffPurchasingBoardOrdersRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/purchasing/chase': {
@@ -3174,6 +3194,7 @@ interface StaffRouteChildren {
   StaffProductionPrintRoute: typeof StaffProductionPrintRoute
   StaffPurchaseOrdersPoNoRoute: typeof StaffPurchaseOrdersPoNoRoute
   StaffPurchasingPoNoRoute: typeof StaffPurchasingPoNoRoute
+  StaffPurchasingBoardOrdersRoute: typeof StaffPurchasingBoardOrdersRoute
   StaffPurchasingChaseRoute: typeof StaffPurchasingChaseRoute
   StaffPurchasingDeleteBoardOrdersRoute: typeof StaffPurchasingDeleteBoardOrdersRoute
   StaffPurchasingPrintRoute: typeof StaffPurchasingPrintRoute
@@ -3323,6 +3344,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffProductionPrintRoute: StaffProductionPrintRoute,
   StaffPurchaseOrdersPoNoRoute: StaffPurchaseOrdersPoNoRoute,
   StaffPurchasingPoNoRoute: StaffPurchasingPoNoRoute,
+  StaffPurchasingBoardOrdersRoute: StaffPurchasingBoardOrdersRoute,
   StaffPurchasingChaseRoute: StaffPurchasingChaseRoute,
   StaffPurchasingDeleteBoardOrdersRoute: StaffPurchasingDeleteBoardOrdersRoute,
   StaffPurchasingPrintRoute: StaffPurchasingPrintRoute,

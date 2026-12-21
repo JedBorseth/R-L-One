@@ -1007,7 +1007,8 @@
         "apps/e2e/tests/morning-numbers.spec.ts",
         "apps/e2e/tests/menu-usage.spec.ts",
         "apps/e2e/tests/dashboard-customize.spec.ts",
-        "apps/e2e/tests/rep-orders.spec.ts"
+        "apps/e2e/tests/rep-orders.spec.ts",
+        "apps/e2e/tests/dashboard-back.spec.ts"
       ]
     },
     "PCKe005": {
@@ -2440,18 +2441,21 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrdersToPrint",
+        "listBoardOrdersToPrint",
         "markPurchaseOrdersPrinted"
       ],
       "screens": [
+        "apps/web/src/routes/_staff/purchasing/board-orders.tsx",
         "apps/web/src/routes/_staff/purchasing/print.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/print-board-orders.spec.ts"
       ],
       "gaps": [
         "RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF."
       ],
-      "notes": "Purchasing › Print board orders lists the board POs not yet printed (filtered by supplier and order date), one order to a page; \"Mark printed\" records them as printed, which locks them (PCKs016)."
+      "notes": "Purchasing › Print board orders lists the open board POs not yet printed or sent on two tabs, Stock board and Job orders (Trello card 67), with a dashboard panel counting each; one PO or the whole tab prints in one run (filtered by supplier and order date), one order to a page; \"Mark printed\" records them as printed, which locks them (PCKs016). The PO shows board sizes in inches only and the MSF ordered (Trello card 68)."
     },
     "PCKp045": {
       "area": "purchasing",

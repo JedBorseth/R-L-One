@@ -1,32 +1,57 @@
 ---
 title: Print board orders
-summary: Print every board order not printed yet in one run, one a page, and mark them printed.
-screens: ["/purchasing/print"]
+summary: See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
+screens: ["/purchasing/board-orders", "/purchasing/print"]
 roles: [purchasing, manager, admin]
 ---
 
 # Print board orders
 
-Prints the day's board POs in one go instead of opening each one.
+Lists every board PO raised and not yet printed or sent to the supplier, so none is
+forgotten, and prints them one at a time or a whole tab in one go.
 
 ## Where
 
-Purchasing → Board orders → **Print board orders**. Needs `purchasing.view`; **Mark N printed** needs
-`purchasing.edit`.
+Purchasing → Board orders → **Print board orders**, or the **Print board orders** panel on
+the dashboard (Overview and Purchasing), which counts the orders waiting on each tab and opens
+it. Needs `purchasing.view`; **Mark printed** and the dashboard panel need `purchasing.edit`.
+
+## The two tabs
+
+- **Stock board**: board POs for stock sheets (re-orders from Board stock, or raised by hand
+  with no job).
+- **Job orders**: board POs for jobs (from Board to order or a board decision). The **Jobs**
+  column links to each job.
+
+Each row shows the PO, supplier, the date it was raised and by whom, lines, sheets, **MSF**
+and the earliest due date. The count on each tab is how many wait to be printed.
 
 ## Steps
 
-1. Narrow the batch if you need to: **Supplier** (or Every supplier), **Ordered from**,
-   **Ordered to**, and **Include orders already printed** for a reprint.
-2. Click **Show orders**. The page lists "N orders to print", each with a tick.
-3. Untick any order to leave it out of this run (**Back to the whole batch** puts them back).
-4. Click **Print**. Each order prints on its own page.
-5. Click **Mark N printed** (N is the orders in the run not printed before): they are marked
-   printed and locked.
+1. Pick the tab.
+2. Click **Print** on a row to print that PO, or **Print all (N)** to print every order on the
+   tab in one run, one order to a page.
+3. In the print run, untick any order to leave it out (**Back to the whole batch** puts them
+   back). You can also narrow the run by **Supplier**, **Ordered from** and **Ordered to**, and
+   tick **Include orders already printed** for a reprint.
+4. Click **Print**, then **Mark N printed**: the orders are marked printed and locked, and
+   leave the list.
+5. Sent a PO another way (emailed as PDF)? **Mark printed** on its row, or **Mark as sent** on
+   the PO, takes it off the list too.
+
+**Recently printed** shows the last orders printed on the tab, newest first, with who printed
+them; **To print** goes back.
+
+## What the PO shows
+
+Board lines print the grade and the sheet size in inches, width × length (never millimetres
+or the part number), the quantity in sheets, and the **MSF** ordered; the order prints its
+total MSF. The square feet of one sheet are not printed.
 
 ## Good to know
 
-- With nothing left: "Every board order that matches has been printed."
+- With nothing left: "Every stock board order has been printed." (or job orders).
+- Cancelled and completed orders are never listed.
 - Locked POs can't be edited until unlocked; see [Change or cancel a PO](change-or-cancel-a-po.md).
 - Emailing stays outside RL One: save as PDF and attach it.
 

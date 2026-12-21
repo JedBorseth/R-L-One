@@ -513,6 +513,40 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
   sends: Schema.Array(PurchaseOrderSend),
 }) {}
 
+/**
+ * Which "Print board orders" tab a board PO is on: `job` when any of its lines (not
+ * cancelled) is board for a job or a sales order line, or the PO is raised against a sales
+ * order (Board to order, board decisions); `stock` otherwise (stock sheets, re-orders).
+ */
+export const BoardOrderKind = Schema.Literals(["stock", "job"]);
+export type BoardOrderKind = typeof BoardOrderKind.Type;
+
+/** A board PO on "Print board orders": one row of its tab. */
+export class BoardOrderToPrint extends Schema.Class<BoardOrderToPrint>("BoardOrderToPrint")({
+  poNo: PositiveInt,
+  kind: BoardOrderKind,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  orderDate: IsoDate,
+  /** Who raised it; null for orders imported or raised before this was kept. */
+  createdByName: Schema.NullOr(Schema.String),
+  /** Lines not cancelled. */
+  lineCount: Schema.Int,
+  /** Sheets ordered on those lines (rolls, ordered by weight, are left out). */
+  sheets: Schema.Number,
+  /** Thousands of square feet of board ordered on those lines: sheets × sheet area. */
+  msf: Schema.Number,
+  /** The earliest due date of those lines; null when none has one. */
+  dueOn: Schema.NullOr(IsoDate),
+  /** The jobs the board is for, lowest first; empty on a stock order. */
+  jobNos: Schema.Array(Schema.Int),
+  printedAt: Schema.NullOr(Schema.Date),
+  printedByName: Schema.NullOr(Schema.String),
+}) {}
+
+/** How many recently printed board orders "Print board orders" lists. */
+export const RECENTLY_PRINTED_BOARD_ORDERS = 50;
+
 /** A new PO line. Defaults come from the part (description, unit, sheet area). */
 export const NewPurchaseOrderLine = Schema.Struct({
   /**
@@ -1267,8 +1301,22 @@ export class PurchasingRpcs extends RpcGroup.make(
       orderedTo: Schema.optionalKey(IsoDate),
       /** Only orders not printed yet (or unlocked since). */
       unprintedOnly: Schema.optionalKey(Schema.Boolean),
+      /** Board orders on one tab of "Print board orders" (`BoardOrderKind`). */
+      boardKind: Schema.optionalKey(BoardOrderKind),
     },
     success: Schema.Array(PurchaseOrder),
+  }),
+  /**
+   * The open board orders "Print board orders" lists on one tab (stock board or job orders):
+   * those not printed or sent yet, oldest first; with `printed`, the most recently printed
+   * (`RECENTLY_PRINTED_BOARD_ORDERS`), newest first.
+   */
+  Rpc.make("listBoardOrdersToPrint", {
+    payload: {
+      kind: BoardOrderKind,
+      printed: Schema.optionalKey(Schema.Boolean),
+    },
+    success: Schema.Array(BoardOrderToPrint),
   }),
   /**
    * Marks orders printed (OrderlineBOX `PCKp005`), which locks them against changes. Orders

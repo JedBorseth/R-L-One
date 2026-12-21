@@ -7,6 +7,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
+import { type DashboardVisit, useDashboardVisit } from "@/lib/from-dashboard";
 import type { FileRoutesById } from "@/routeTree.gen";
 import { navItemFor, navSections } from "./nav";
 
@@ -14,6 +15,8 @@ export interface Crumb {
   readonly label: string;
   /** Where the crumb links to; the current page and a path that is no page have none. */
   readonly to?: NonNullable<LinkProps["to"]>;
+  /** The first crumb on a screen opened from the dashboard: back to it as the user left it. */
+  readonly dashboard?: DashboardVisit;
 }
 
 /**
@@ -147,6 +150,7 @@ export function useBreadcrumbs(): {
     () => pageTitle,
     () => null,
   );
+  const fromDashboard = useDashboardVisit();
 
   const item = navItemFor(pathname);
   const section = navSections.find((s) => s.items.some((i) => i.to === item?.to));
@@ -190,6 +194,8 @@ export function useBreadcrumbs(): {
     tabTitle?.pathname === pathname
       ? tabTitle.title
       : [...named.map((crumb) => crumb.label).reverse(), appName].join(" · ");
+  // Opened from the dashboard: it leads the trail, but the tab title stays the screen's own.
+  if (fromDashboard) crumbs.unshift({ label: "Dashboard", dashboard: fromDashboard });
   return { crumbs, title };
 }
 

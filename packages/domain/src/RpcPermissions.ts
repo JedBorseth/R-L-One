@@ -421,6 +421,7 @@ export const RPC_PERMISSIONS = {
   cancelPurchaseOrder: "purchasing.edit",
   recordPurchaseOrderSent: "purchasing.edit",
   listPurchaseOrdersToPrint: "purchasing.view",
+  listBoardOrdersToPrint: "purchasing.view",
   markPurchaseOrdersPrinted: "purchasing.edit",
   unlockPurchaseOrder: "purchasing.edit",
   listStaleBoardOrderLines: "purchasing.view",
