@@ -5,8 +5,9 @@ import { newJob, rpc } from "./print-helpers.ts";
 
 /**
  * The daily tasks sheet from the planning board: who does what on a day, filled in from the
- * week's crew and the day's run order, changed by hand without touching the plan or the crew,
- * kept for the day, and the next day's started from it.
+ * week's crew and the day's run order, changed by hand without touching the plan or the crew
+ * (temps added, jobs due soon dragged onto a line), kept for the day, and the next day's
+ * started from it.
  */
 test.use({ storageState: STAFF_STATE, viewport: { width: 1400, height: 1000 } });
 
@@ -48,10 +49,22 @@ async function crewedJob(request: APIRequestContext) {
   return { ...job, day, operator, operatorCode };
 }
 
-/** Drags the machine on one line onto another line's machine. */
-async function dragMachine(page: Page, from: Locator, to: Locator) {
-  const handle = from.getByRole("button", { name: /^Move / });
-  const target = to.getByRole("combobox", { name: "Machine" });
+/** A job due tomorrow and planned on no day: one of the jobs due soon. */
+async function dueSoonJob(request: APIRequestContext) {
+  const job = await newJob(request);
+  const dueOn = businessDaysFromToday(1);
+  await rpc(request, "updateWorksOrder", { woNo: job.woNo, dueOn });
+  const details = await rpc<{
+    operations: ReadonlyArray<{ id: number; plannedOn: string | null }>;
+  }>(request, "getWorksOrder", { woNo: job.woNo });
+  for (const op of details.operations) {
+    if (op.plannedOn !== null) await rpc(request, "unplanOperation", { operationId: op.id });
+  }
+  return { ...job, dueOn };
+}
+
+/** Drags by a handle onto a target, the way a pointer does. */
+async function drag(page: Page, handle: Locator, target: Locator) {
   const a = (await handle.boundingBox())!;
   const b = (await target.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
@@ -60,6 +73,17 @@ async function dragMachine(page: Page, from: Locator, to: Locator) {
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 });
   await page.mouse.up();
 }
+
+/** Drags the machine on one line onto another line's machine. */
+const dragMachine = (page: Page, from: Locator, to: Locator) =>
+  drag(
+    page,
+    from.getByRole("button", { name: /^Move / }),
+    to.getByRole("combobox", { name: "Machine" }),
+  );
+
+/** The jobs on a person's first line. */
+const jobsOf = (rows: Locator) => rows.getByRole("cell", { name: /^Jobs for / }).first();
 
 const nextDay = (iso: string) => {
   const day = new Date(`${iso}T00:00:00Z`);
@@ -72,6 +96,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   request,
 }) => {
   const job = await crewedJob(request);
+  const due = await dueSoonJob(request);
   const after = nextDay(job.day);
   // A retry may find sheets kept by the try before.
   await rpc(request, "clearDailyTasks", { day: job.day });
@@ -86,9 +111,12 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   const sheet = page.getByRole("table", { name: "Who does what" });
   const person = sheet.getByRole("rowgroup", { name: job.operator });
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
-  await expect(person.getByRole("textbox", { name: "Order" })).toHaveValue(
-    new RegExp(`ZZ Print ${job.code} PO: PO-${job.code} \\(job ${job.woNo}\\)`),
-  );
+  // The run order: job number, item, due date, routing and quantity, not the long name.
+  const run = jobsOf(person);
+  await expect(run).toContainText(String(job.woNo));
+  await expect(run).toContainText(job.machineCode);
+  await expect(run).toContainText("1,000");
+  await expect(run).not.toContainText(`ZZ Print ${job.code}`);
 
   // Someone new, and the machine dragged onto them: its run order goes with it.
   await page.getByRole("button", { name: "Add someone" }).click();
@@ -97,19 +125,45 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   const helperRows = sheet.getByRole("rowgroup", { name: helper });
   await dragMachine(page, person, helperRows);
   await expect(helperRows.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
-  await expect(helperRows.getByRole("textbox", { name: "Order" })).toHaveValue(
-    new RegExp(`job ${job.woNo}`),
-  );
+  await expect(jobsOf(helperRows)).toContainText(String(job.woNo));
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue("");
 
-  // Free text anywhere, a note on a line, temp labour and things to keep on track.
+  // A temp, named Temp 1, 2, … until somebody knows their name.
+  await page.getByRole("button", { name: "Add temp" }).click();
+  const tempName = sheet.getByRole("combobox", { name: "Employee" }).last();
+  await expect(tempName).toHaveValue(/^Temp \d+$/);
+  const temp = `ZZ Temp ${job.code}`;
+  await tempName.fill(temp);
+  const tempRows = sheet.getByRole("rowgroup", { name: temp });
+  await expect(tempRows.getByText("Temp", { exact: true })).toBeVisible();
+
+  // Jobs due soon, not on the day yet: dragged onto the temp's line.
+  await page.getByRole("radio", { name: "14 days" }).click();
+  await page.getByRole("textbox", { name: "Find a job due soon" }).fill(String(due.woNo));
+  const dueSoon = page.getByRole("list", { name: "Due soon" });
+  const card = dueSoon.getByRole("listitem", { name: `Job ${due.woNo}` });
+  await expect(card).toContainText(shownDate(due.dueOn));
+  await expect(card).toContainText(due.machineCode);
+  await drag(
+    page,
+    card.getByRole("button", { name: `Move job ${due.woNo} onto a line` }),
+    jobsOf(tempRows),
+  );
+  await expect(jobsOf(tempRows)).toContainText(String(due.woNo));
+  await expect(card).toHaveCount(0);
+  // Taken off, it is due soon again; Add to plan puts it on a line without dragging.
+  await tempRows.getByRole("button", { name: `Take job ${due.woNo} off` }).click();
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: `Add job ${due.woNo} to the plan` }).click();
+  await page.getByRole("menuitem", { name: `${helper} · ${job.machineCode}` }).click();
+  await expect(jobsOf(helperRows)).toContainText(String(due.woNo));
+  await expect(card).toHaveCount(0);
+
+  // Free text anywhere, a note on a line and things to keep on track.
   await person.getByRole("combobox", { name: "Machine" }).fill("Yard");
+  await person.getByRole("button", { name: `Type the order for ${job.operator}` }).click();
   await person.getByRole("textbox", { name: "Order" }).fill("Sweep the yard first");
   await helperRows.getByRole("textbox", { name: "Note" }).fill("+1 temp");
-  await page.getByRole("button", { name: "Add temp labour" }).click();
-  await page.getByRole("combobox", { name: "Temp machine" }).last().fill("Gluing");
-  await page.getByRole("textbox", { name: "Temp people" }).last().fill("3");
-  await expect(page.getByRole("cell", { name: "Temp total" })).toHaveText("3");
   await page.getByRole("button", { name: "Add to keep on track" }).click();
   await page
     .getByRole("list", { name: "Keep on track" })
@@ -124,17 +178,20 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(person.getByRole("textbox", { name: "Order" })).toHaveValue("Sweep the yard first");
   await expect(helperRows.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
   await expect(helperRows.getByRole("textbox", { name: "Note" })).toHaveValue("+1 temp");
+  await expect(jobsOf(helperRows)).toContainText(String(due.woNo));
+  await expect(tempRows).toHaveCount(1);
   await expect(page.getByRole("textbox", { name: "Keep on track" }).last()).toHaveValue(
     `ZZ watch ${job.code}`,
   );
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
 
-  // The next day starts from it: the same people, the temps carried over, notes cleared.
+  // The next day starts from it: the same people and temps; notes and jobs put on lines cleared.
   await page.goto(`/planning/morning?day=${after}`);
   await expect(page.getByText(`Started from the sheet for ${shownDate(job.day)}`)).toBeVisible();
   await expect(helperRows.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
   await expect(helperRows.getByRole("textbox", { name: "Note" })).toHaveValue("");
-  await expect(page.getByRole("combobox", { name: "Temp machine" }).last()).toHaveValue("Gluing");
+  await expect(jobsOf(helperRows)).not.toContainText(String(due.woNo));
+  await expect(tempRows).toHaveCount(1);
 
   // The crew is as it was.
   const crew = await rpc<{

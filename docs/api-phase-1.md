@@ -261,6 +261,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
 | `usualMachines` | Each active operator's usual machine as of a day: most days booked in 13 weeks, else most weeks crewed in 26. |
 | `dailyTasks`, `saveDailyTasks`, `clearDailyTasks` | The daily tasks sheet, kept per day, and the latest before it that a new day's starts from. |
+| `upcomingJobs` | Outstanding jobs due on or before a day (overdue too), soonest first, with route and quantity: the daily tasks sheet's jobs due soon. |
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. A new job is planned on them as it is made. |
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
