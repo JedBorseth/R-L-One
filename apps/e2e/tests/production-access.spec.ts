@@ -114,6 +114,8 @@ test("read-only staff see a job with no booking or edit controls", async ({ brow
     for (const name of ["Book production", "Book to stock", "More actions", "Add step"]) {
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     }
+    // Looking is all they can do, so Open item is a button rather than a menu of one.
+    await expect(page.getByRole("link", { name: "Open item" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Book", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: `Change step 10 (${machineCode})` })).toHaveCount(
       0,

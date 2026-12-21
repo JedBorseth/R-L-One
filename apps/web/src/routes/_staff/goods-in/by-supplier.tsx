@@ -10,10 +10,10 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -129,6 +129,7 @@ function DeliveryForm({
   readonly rows: ReadonlyArray<PurchaseOrderBookLine>;
 }) {
   const canReceive = useAccess().can("purchasing.edit");
+  const goodsReceived = useGoodsReceived();
   const receive = useAtomSet(receiveSupplierDeliveryAtom, { mode: "promiseExit" });
   const [adviceNo, setAdviceNo] = useState("");
   const [receivedOn, setReceivedOn] = useState(todayIso());
@@ -196,10 +197,11 @@ function DeliveryForm({
     setBusy(false);
     setOvers(null);
     if (Exit.isSuccess(exit)) {
-      const grns = exit.value.map((g) => g.grnNo).join(", ");
-      toast.success(`Goods received · GRN ${grns}`, {
-        description: `${lines.length} ${lines.length === 1 ? "line" : "lines"} on ${exit.value.length} ${exit.value.length === 1 ? "PO" : "POs"}`,
-      });
+      goodsReceived(
+        supplierCode,
+        exit.value.map((g) => g.grnNo),
+        `${lines.length} ${lines.length === 1 ? "line" : "lines"} on ${exit.value.length} ${exit.value.length === 1 ? "PO" : "POs"}`,
+      );
       setEntries({});
       setAdviceNo("");
       setKey(crypto.randomUUID());

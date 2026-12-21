@@ -26,7 +26,8 @@ Staff without `prices.view` see it without prices.
    email to the customer.
 3. If **Send with this acknowledgement** lists item documents (drawings, specifications marked to
    go with the acknowledgement), attach them too. The acknowledgement lists them as enclosed.
-4. Press **Mark sent**. "Acknowledgement for order … marked sent" confirms it.
+4. Press **Mark sent**. "Acknowledgement for order … marked sent" confirms it, and **Back to
+   order** and **New order** appear.
 
 When the order changes after that, the order shows **Changed since sent**: send the new one and
 press **Mark sent again**.

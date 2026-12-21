@@ -361,6 +361,7 @@ export class DespatchService extends Context.Service<
           ...(input.customerCode === undefined
             ? []
             : [sql`so.customer_code = ${input.customerCode}`]),
+          ...(input.orderNo === undefined ? [] : [sql`so.order_no = ${input.orderNo}`]),
           ...(input.dueFrom === undefined
             ? []
             : [sql`coalesce(d.due_on, sol.due_on) >= ${input.dueFrom}::date`]),

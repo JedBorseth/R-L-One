@@ -107,7 +107,7 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
 }) => {
   const job = await shippedJob(request);
 
-  // The job: customer and item in its header, Open spec, its board PO and the BOL it shipped on.
+  // The job: customer and item in its header, Open item, its board PO and the BOL it shipped on.
   await page.goto(`/production/${job.woNo}`);
   await expect(page.getByRole("heading", { name: new RegExp(`Job ${job.woNo}`) })).toBeVisible();
   await expect(link(page, `ZZ Print ${job.code}`)).toHaveAttribute(
@@ -128,8 +128,9 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
   );
   await expect(link(page, /on the planning board$/)).toHaveAttribute("href", /\/planning\?week=/);
 
-  // Open spec goes to the item, which lists the job.
-  await link(page, "Open spec").click();
+  // Open item goes to the item, which lists the job.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Open item" }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${job.specNo}\\?v=1$`));
   await expect(page.getByTestId("spec-jobs")).toBeVisible({ timeout: 30_000 });
   await expect(

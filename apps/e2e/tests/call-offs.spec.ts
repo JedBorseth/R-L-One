@@ -96,7 +96,9 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
   });
 
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "Complete job" }).click({ timeout: 30_000 });
+  // The order still has some to ship, so completing the job early is under More.
+  await page.getByRole("button", { name: "More actions" }).click({ timeout: 30_000 });
+  await page.getByRole("menuitem", { name: "Complete job" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("still has 1,000 to ship, so it stays open and keeps 990");
   await expect(dialog.getByRole("radio", { name: "Write off to waste" })).toHaveCount(0);

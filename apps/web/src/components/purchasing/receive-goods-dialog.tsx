@@ -15,9 +15,9 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { PartNo } from "@/components/stock/part-no";
 import {
   formatTons,
@@ -227,6 +227,7 @@ function ReceiveGoodsBody({
   );
   const hasComplete = order.lines.some((l) => l.status === "complete");
 
+  const goodsReceived = useGoodsReceived();
   const form = useAppForm({
     defaultValues: {
       supplierAdviceNo: "",
@@ -320,9 +321,11 @@ function ReceiveGoodsBody({
         reactivityKeys: outworkKeys,
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Goods received · GRN ${exit.value.grnNo}`, {
-          description: `${lines.length} ${lines.length === 1 ? "line" : "lines"} on PO ${order.poNo}`,
-        });
+        goodsReceived(
+          order.supplierCode,
+          [exit.value.grnNo],
+          `${lines.length} ${lines.length === 1 ? "line" : "lines"} on PO ${order.poNo}`,
+        );
         onDone();
       } else {
         overConfirmed.current = false;

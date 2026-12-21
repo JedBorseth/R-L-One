@@ -79,6 +79,7 @@ import {
   OrderLineJobsProvider,
   useLineJobs,
 } from "@/components/orders/line-jobs";
+import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
@@ -307,6 +308,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </span>
         }
       />
+      <OrderNextStep order={order} />
     </>
   );
 

@@ -12,12 +12,13 @@ finished another way, close it out to clear leftover stock, or reopen it to book
 
 ## Where
 
-On the job → **Complete job**, **Close out** or **Reopen job**. Needs `production.edit`
+On the job → **More** → **Complete job** (a button of its own once the order has shipped in
+full), **Close out** or **Reopen job**. Needs `production.edit`
 (Production / Planning, Manager, Admin).
 
 ## Complete a job
 
-1. Press **Complete job**.
+1. Press **More** → **Complete job**.
 2. If the board was never issued or nothing was booked, say **Why is it complete?** (e.g.
    "Customer cancelled, made on another job").
 3. If the order needs nothing more but stock is left on the job's pallets, choose for **The

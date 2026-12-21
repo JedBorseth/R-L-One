@@ -35,7 +35,9 @@ Value, Last ordered.
    order belongs in its standing instructions on the customer's record.
 6. Press **Add line** and pick the item. The search covers the customer's approved and live items
    and the **Stock items** ("Item, part number, their reference or description…"), last ordered
-   first, the customer's own before stock items.
+   first, the customer's own before stock items. A match with no approved version is listed under
+   **Not approved yet, so can't be ordered**: pick it to open the item in a new tab, approve it
+   there, and it joins the list here.
 7. On the line, type the **Quantity**. The **Due date** starts at the order date plus the sales
    [lead time](../general/lead-times.md) (with 0 days, the order date itself) and follows the
    order date until you type a date of its own. The price fills in (see
@@ -48,9 +50,11 @@ Value, Last ordered.
    and tick **Every shipment** for one billed on each shipment.
 10. Check the totals and press **Enter order**.
 
-The order opens as "Order … entered", listing each line's job. From there: **Order
-acknowledgement** (send it next: [Send an order acknowledgement](order-acknowledgement.md)),
-**Open order**, **Another for** the same customer, or **Order for another customer**.
+The order opens as "Order … entered", listing each line with links to its item and job. From
+there: **Order acknowledgement** (send it next:
+[Send an order acknowledgement](order-acknowledgement.md)), **Print job sheet** (or **Print 3 job
+sheets**: every line's, in one run), **Open order**, **Another for** the same customer, or **Order
+for another customer**.
 
 ## A new item
 

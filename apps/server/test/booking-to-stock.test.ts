@@ -124,8 +124,8 @@ layer(testLayer(ProductionHandlers))("booking a last step into stock", (it) => {
     Effect.gen(function* () {
       const { client, woNo, operationId, operatorCode } = yield* newJob;
       const input = {
-        booking: { operationId, goodQty: 1000, operatorCode, idempotencyKey: "zz-book-1" },
-        stock: { woNo, quantity: 1000, idempotencyKey: "zz-stock-1" },
+        booking: { operationId, goodQty: 1000, operatorCode, idempotencyKey: crypto.randomUUID() },
+        stock: { woNo, quantity: 1000, idempotencyKey: crypto.randomUUID() },
       };
       const first = yield* client.bookProductionToStock(input);
       const again = yield* client.bookProductionToStock(input);

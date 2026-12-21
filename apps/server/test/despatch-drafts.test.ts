@@ -119,6 +119,15 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, TripHandlers, TransportSetupHan
         expect(onDraft.map((l) => [l.salesOrderLineId, l.draftNo])).toEqual([
           [line.lineId, draft.draftNo],
         ]);
+        // One order's lines, for "ready to ship" on the order.
+        const [ofCustomer] = yield* client.listDespatchableLines({
+          customerCode: line.customerCode as never,
+        });
+        const ofOrder = yield* client.listDespatchableLines({ orderNo: ofCustomer!.orderNo });
+        expect(ofOrder.map((l) => l.salesOrderLineId)).toEqual([line.lineId]);
+        expect(yield* client.listDespatchableLines({ orderNo: 2_000_000_000 as never })).toEqual(
+          [],
+        );
         const notPrinted = yield* client.listDespatchableLines({
           customerCode: line.customerCode as never,
           onDraft: false,

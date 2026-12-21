@@ -20,6 +20,9 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
   the supplier (linked), the type and the order date.
 - **Locked** banner: once printed or sent, "Printed … so it is locked: unlock it to change the
   order or its lines. Goods can still be received."
+- **Goods received on this PO aren't matched to the supplier's invoice yet**: **Match supplier
+  invoice** opens [the supplier's receipts to match](match-a-supplier-invoice.md). Only for staff
+  who match invoices, and a receipt's own page says the same.
 - **Tabs**: **Details** (below), **Documents** ([files](../general/files-on-records.md)),
   **Comments**, **History** (every change to the PO) and **Notes**. A tab with something in it is
   tinted and shows how many; see [A record's tabs](../general/record-tabs.md).

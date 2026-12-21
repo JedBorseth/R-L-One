@@ -55,6 +55,7 @@ import {
   type ReadyRow,
   startOfWeek,
 } from "@/components/despatch/model";
+import { OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -90,11 +91,14 @@ import {
   outstandingOrderLinesAtom,
   tripDespatchableLinesAtom,
 } from "@/rpc/despatch";
+import { orderDespatchableLinesAtom } from "@/rpc/orders";
 
 const despatchSearch = searchParams({
   /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
   trip: number,
   customer: string,
+  /** Ship this order: only its lines are listed, those ready picked ("Ship this order"). */
+  order: number,
   ...followSearch,
 });
 
@@ -526,13 +530,21 @@ function DespatchScreen() {
     search.trip !== undefined && search.customer
       ? { tripNo: search.trip, customerCode: search.customer.toUpperCase() }
       : null;
+  // Opened from an order to ship it.
+  const orderNo = trip === null ? (search.order ?? null) : null;
+  /** One trip's or one order's lines, which start picked; null while everything is listed. */
+  const scope = trip ? `trip ${trip.tripNo}` : orderNo === null ? null : `order ${orderNo}`;
   const linesResult = useAtomValue(
     trip
       ? tripDespatchableLinesAtom(trip.tripNo, trip.customerCode)
-      : despatchableLinesAtom(followPayload(search)),
+      : orderNo !== null
+        ? orderDespatchableLinesAtom(orderNo)
+        : despatchableLinesAtom(followPayload(search)),
   );
   // The figures are everyone's, whoever the list is narrowed to.
-  const everyoneResult = useAtomValue(trip ? noDespatchableLinesAtom : despatchableLinesAtom());
+  const everyoneResult = useAtomValue(
+    trip === null ? despatchableLinesAtom() : noDespatchableLinesAtom,
+  );
   const starred = useStarred();
   const draftsResult = useAtomValue(openDraftsAtom);
   const drafts = AsyncResult.isSuccess(draftsResult) ? draftsResult.value : undefined;
@@ -562,11 +574,21 @@ function DespatchScreen() {
   const everyone = AsyncResult.isSuccess(everyoneResult) ? everyoneResult.value : undefined;
   const figureRows = useMemo(
     () =>
-      trip === null && isFollowing(search)
+      trip === null && (orderNo !== null || isFollowing(search))
         ? everyone && buildReadyRows(everyone, orderLines, today, isLot)
         : readyRows,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trip === null, search.rep, search.starred, everyone, readyRows, orderLines, today, isLot],
+    [
+      trip === null,
+      orderNo,
+      search.rep,
+      search.starred,
+      everyone,
+      readyRows,
+      orderLines,
+      today,
+      isLot,
+    ],
   );
 
   const readyTable = useDataTable({
@@ -599,6 +621,8 @@ function DespatchScreen() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [openDespatch, setOpenDespatch] = useState<number | null>(null);
+  /** The BOL just made here: its panel offers to ship another. */
+  const [created, setCreated] = useState<number | null>(null);
   const [tab, setTab] = useState("ready");
 
   // Drop selections for lines that are no longer ready (shipped, or the stock went).
@@ -626,20 +650,21 @@ function DespatchScreen() {
     [selected, anchor, readyRows],
   );
 
-  // A trip's drops start selected: the lines of its first delivery address, to ship together.
-  const [tripPicked, setTripPicked] = useState<number | null>(null);
+  // A trip's drops and an order's ready lines start selected: those of the first delivery
+  // address, to ship together.
+  const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
-    if (!trip || !readyRows || tripPicked === trip.tripNo) return;
+    if (scope === null || !readyRows || picked === scope) return;
     const first = readyRows.find((r) => r.shipQty > 0 && blockedReason(null, r) === null);
     if (!first) return;
-    const picked = new Map<number, string>();
+    const chosen = new Map<number, string>();
     for (const row of readyRows) {
       if (row.shipQty <= 0 || blockedReason(first, row) !== null) continue;
-      if (!picked.has(row.line.salesOrderLineId)) picked.set(row.line.salesOrderLineId, row.id);
+      if (!chosen.has(row.line.salesOrderLineId)) chosen.set(row.line.salesOrderLineId, row.id);
     }
-    setSelected(new Set(picked.values()));
-    setTripPicked(trip.tripNo);
-  }, [trip, readyRows, tripPicked]);
+    setSelected(new Set(chosen.values()));
+    setPicked(scope);
+  }, [scope, readyRows, picked]);
 
   const showBar = canDespatch && selectedRows.length > 0 && tab === "ready";
 
@@ -656,6 +681,22 @@ function DespatchScreen() {
               Shipping {tripLabel(trip.tripNo)} for {trip.customerCode}:
             </span>{" "}
             the order lines planned on the trip. Each BOL goes on the trip.
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/despatch" search={{}}>
+              Show all lines
+            </Link>
+          </Button>
+        </div>
+      )}
+
+      {orderNo !== null && (
+        <div className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-lg px-4 py-3 text-sm">
+          <p className="flex-1">
+            <span className="font-medium">
+              Shipping order <OrderLink orderNo={orderNo} />:
+            </span>{" "}
+            its lines with stock are picked below.
           </p>
           <Button variant="outline" size="sm" asChild>
             <Link to="/despatch" search={{}}>
@@ -689,7 +730,7 @@ function DespatchScreen() {
                   )}
                 </TabsTrigger>
               </TabsList>
-              {tab === "ready" && trip === null && (
+              {tab === "ready" && scope === null && (
                 <FollowFilterControls
                   search={search}
                   onChange={(patch) =>
@@ -731,7 +772,7 @@ function DespatchScreen() {
                       <EmptyMessage
                         icon={PackageCheckIcon}
                         title={
-                          trip === null && isFollowing(search)
+                          scope !== null || isFollowing(search)
                             ? "None of these is ready to ship"
                             : "Nothing ready to ship"
                         }
@@ -816,6 +857,7 @@ function DespatchScreen() {
             setConfirming(false);
             setSelected(new Set());
             setOpenDespatch(despatchNo);
+            setCreated(despatchNo);
           }}
           onDrafted={(draftNo) => {
             setConfirming(false);
@@ -831,6 +873,16 @@ function DespatchScreen() {
       <DespatchSheet
         despatchNo={openDespatch}
         onOpenChange={(open) => !open && setOpenDespatch(null)}
+        onShipAnother={
+          openDespatch !== null && openDespatch === created
+            ? () => {
+                setOpenDespatch(null);
+                setTab("ready");
+                // That order is done with: back to everything ready.
+                if (orderNo !== null) void navigate({ to: "/despatch", search: {} });
+              }
+            : undefined
+        }
       />
     </Page>
   );

@@ -5,7 +5,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon, CheckIcon, CopyIcon, SendIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, CopyIcon, PlusIcon, SendIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -117,9 +117,33 @@ function AcknowledgementPrint({ orderNo }: { readonly orderNo: number }) {
           " The order has changed since: send the customer this one and mark it sent again."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}
       </p>
+      {ack.ackSentAt && !ack.changedSinceSent && <AfterSent orderNo={orderNo} />}
       <SendWithIt ack={ack} />
       <AcknowledgementDocument ack={ack} />
     </PrintShell>
+  );
+}
+
+/** Where to go once the acknowledgement has gone out: the order again, or the next one. */
+function AfterSent({ orderNo }: { readonly orderNo: number }) {
+  const canEnter = useAccess().canCall("enterSalesOrder");
+  return (
+    <div className="flex flex-wrap gap-2 print:hidden">
+      <Button variant="outline" size="sm" asChild>
+        <Link to="/orders/$orderNo" params={{ orderNo: String(orderNo) }}>
+          <ArrowLeftIcon />
+          Back to order
+        </Link>
+      </Button>
+      {canEnter && (
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/orders/new">
+            <PlusIcon />
+            New order
+          </Link>
+        </Button>
+      )}
+    </div>
   );
 }
 

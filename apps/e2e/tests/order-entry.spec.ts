@@ -142,9 +142,27 @@ test("enters a two-line order with different due dates from the order book", asy
   expect(jobs[0]).toBeGreaterThanOrEqual(10_001);
   expect(jobs[1]).toBeGreaterThan(jobs[0] as number);
 
+  // Every line leads to its job, and their sheets print in one run.
+  await expect(page.getByRole("link", { name: String(jobs[0]), exact: true })).toHaveAttribute(
+    "href",
+    `/production/${jobs[0]}`,
+  );
+  await expect(page.getByRole("link", { name: "Print 2 job sheets" })).toHaveAttribute(
+    "href",
+    new RegExp(`/production/print\\?wos=.*${jobs[0]}.*${jobs[1]}`),
+  );
+
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}/acknowledgement$`));
   await expect(page.getByText("ZZPO-100").first()).toBeVisible();
+  // Once it has gone out, the order is one press away.
+  await expect(page.getByRole("link", { name: "Back to order" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Mark sent" }).click();
+  await page.getByRole("link", { name: "Back to order" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  await expect(page.getByRole("status", { name: "Next step" })).toContainText(
+    "2 jobs can't start until their sheets are printed.",
+  );
 });
 
 test("prices a repeat order from the customer's bands", async ({ page, request }) => {
@@ -574,4 +592,41 @@ test("dates new lines from the order date and makes a new item without leaving t
   await expect(page.getByRole("link", { name: /Open item/ })).toBeVisible();
   await expect(line(page, 1)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "New order" })).toBeVisible();
+});
+
+test("shows a match that isn't approved yet, and takes it once it is", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const description = `ZZ waiting carton ${code}`;
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description,
+    priceUnitCode: "EAC",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+
+  await page.goto(`/orders/new?customer=${code}`);
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page
+    .getByPlaceholder("Item, part number, their reference or description…")
+    .fill("ZZ waiting");
+  const waiting = page.getByRole("option").filter({ hasText: description });
+  await expect(waiting).toContainText("Open to approve");
+  // It opens in a tab of its own, so the order being typed stays.
+  const [item] = await Promise.all([page.waitForEvent("popup"), waiting.click()]);
+  await expect(item).toHaveURL(new RegExp(`/specs/${specNo}$`));
+  await item.close();
+
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  await page.reload();
+  await addLine(page, description);
+  await expect(line(page, 1)).toBeVisible();
 });

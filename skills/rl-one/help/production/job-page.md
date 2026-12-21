@@ -73,22 +73,23 @@ On **Details**:
 
 ## The buttons
 
-What you see depends on your permissions and the job's state. Across the top, in the old
-screen's order: **Print job sheet**, **Issue material**, **Book production**, **Book to stock**,
-**Complete job**, **Open spec**. The less used ones are under **More**: Mark sheet printed, Edit
-job, Re-plan dates, Reconcile job and Cancel job.
+What you see depends on your permissions and the job's state. Across the top are the ones the job
+is likely to need now, with its **next step** in black: print the sheet, issue the board, book
+production, book to stock, ship, then complete. Everything else you can do is under **More**.
 
 | Button | What it does | Page |
 | --- | --- | --- |
-| Open spec | Opens the item at the version the job was made to | [An item's page](../estimating/item-page.md) |
+| More → Open item | Opens the item at the version the job was made to. A button of its own when you have nothing else under More | [An item's page](../estimating/item-page.md) |
 | Print job sheet / Reprint job sheet | Opens the docket to print | [Print job sheets](print-job-sheets.md) |
 | More → Mark sheet printed | Records the sheet as printed without printing | [Print job sheets](print-job-sheets.md) |
-| Issue material | Board from stock to the job | [Issue board](issue-board.md) |
+| Issue material (under More once the board is all issued) | Board from stock to the job | [Issue board](issue-board.md) |
 | Book production | Good, scrap and hours on a step | [Book production](book-production.md) |
-| Book to stock (Assemble kits on a kit) | Finished goods into stock | [Book to stock](book-to-stock.md) |
+| Book to stock (Assemble kits on a kit); under More while nothing is waiting | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | More → Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
 | More → Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
-| Complete job / Close out / Reopen job | Finish or reopen it | [Complete a job](complete-a-job.md) |
+| Ship this order, in the "ready to ship" note | Opens Shipping with the order's lines picked | [Ship order lines](../despatch-finance/despatch-order-lines.md) |
+| Send for board decision, in the note about its board | Asks purchasing where the board comes from | [Decide where board comes from](../purchasing-stock/decide-where-board-comes-from.md) |
+| Complete job (under More until the order has shipped in full) / Close out / Reopen job | Finish or reopen it | [Complete a job](complete-a-job.md) |
 | Book, Issue, Book to stock on a row | The same as the buttons at the top, for that step | [Book production](book-production.md) |
 | Done tick on a step | Ticks the step complete, or back; the last step completes the job | [Change a job's route](change-a-job-route.md) |
 | Add step, a step's … menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
@@ -99,6 +100,8 @@ job, Re-plan dates, Reconcile job and Cancel job.
 - The heading shows the item's [item flags](../estimating/item-flags.md) by name beside the job's status.
 - A yellow note says when board has not been issued: production and stock can't be booked yet.
 - A note says how many made are waiting to go to stock, with a **Book to stock** button.
+- "1,000 ready to ship" says how much on the job's own pallets its order still needs, with **Ship
+  this order** if you create BOLs.
 - A sample's job has no **Book to stock**: its boxes go to the customer, never into stock, and it
   shows how many are **Made** instead. Booking its last step complete finishes it. See
   [Request a sample](../estimating/request-a-sample.md).

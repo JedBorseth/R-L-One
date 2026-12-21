@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
-import { OrderRef } from "@/components/links";
+import { InvoiceLink, OrderRef } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -38,9 +38,12 @@ import {
 export function DespatchSheet({
   despatchNo,
   onOpenChange,
+  onShipAnother,
 }: {
   readonly despatchNo: number | null;
   readonly onOpenChange: (open: boolean) => void;
+  /** Offers "Ship another", on the BOL just created. */
+  readonly onShipAnother?: (() => void) | undefined;
 }) {
   return (
     <Sheet open={despatchNo !== null} onOpenChange={onOpenChange}>
@@ -48,13 +51,22 @@ export function DespatchSheet({
         className="w-full gap-0 p-0 sm:max-w-xl"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        {despatchNo !== null && <DespatchSheetBody despatchNo={despatchNo} />}
+        {despatchNo !== null && (
+          <DespatchSheetBody despatchNo={despatchNo} onShipAnother={onShipAnother} />
+        )}
       </SheetContent>
     </Sheet>
   );
 }
 
-function DespatchSheetBody({ despatchNo }: { readonly despatchNo: number }) {
+interface ShipAnother {
+  readonly onShipAnother: (() => void) | undefined;
+}
+
+function DespatchSheetBody({
+  despatchNo,
+  onShipAnother,
+}: { readonly despatchNo: number } & ShipAnother) {
   const result = useAtomValue(despatchAtom(despatchNo));
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -76,12 +88,16 @@ function DespatchSheetBody({ despatchNo }: { readonly despatchNo: number }) {
         <SheetDescription className="text-critical-ink">Couldn't load this BOL.</SheetDescription>
       </SheetHeader>
     ))
-    .onSuccess((d) => <DespatchDetailView despatch={d} />)
+    .onSuccess((d) => <DespatchDetailView despatch={d} onShipAnother={onShipAnother} />)
     .render();
 }
 
-function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail }) {
-  const prices = useAccess().can("prices.view");
+function DespatchDetailView({
+  despatch: d,
+  onShipAnother,
+}: { readonly despatch: DespatchDetail } & ShipAnother) {
+  const { can, canCall } = useAccess();
+  const prices = can("prices.view");
   return (
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
@@ -128,6 +144,12 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                 <PrinterIcon />
                 Print BOL
               </Link>
+            </Button>
+          )}
+          {onShipAnother && (
+            <Button size="sm" variant="outline" onClick={onShipAnother}>
+              <TruckIcon />
+              Ship another
             </Button>
           )}
         </div>
@@ -182,7 +204,11 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
             <InfoBlock icon={ReceiptTextIcon} title="Invoice">
               {d.invoiceNo ? (
                 <p>
-                  <Code>{d.invoiceNo}</Code>
+                  {canCall("getInvoice") ? (
+                    <InvoiceLink invoiceNo={d.invoiceNo} />
+                  ) : (
+                    <Code>{d.invoiceNo}</Code>
+                  )}
                 </p>
               ) : (
                 <p>No invoice raised</p>
@@ -221,7 +247,12 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                   {d.lines.map((l) => (
                     <tr key={l.id} className="border-t [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-top">
                       <td>
-                        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} />
+                        <OrderRef
+                          link
+                          customerPo={l.customerPo}
+                          orderNo={l.orderNo}
+                          lineNo={l.lineNo}
+                        />
                       </td>
                       <td>
                         <Code>{l.partNo}</Code>

@@ -25,7 +25,7 @@ office's), and **All**. The page opens on the tab that is yours.
 
 ## 1. Send a job for a decision
 
-On the job's page click **Send for board decision**, add a **Note for the decider**, and click
+On the job's page, in the yellow note about its board, click **Send for board decision**, add a **Note for the decider**, and click
 **Send for decision**. (Or tick "Send for a board decision" on the order line when entering the
 order.) The job shows **Waiting for a decision**.
 

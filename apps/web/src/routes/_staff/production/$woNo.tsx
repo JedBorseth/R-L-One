@@ -43,6 +43,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
 import { ItemFlags } from "@/components/item-flags";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
@@ -81,6 +82,7 @@ import {
 } from "@/components/production/job-plan-dialogs";
 import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { JobStatusTable } from "@/components/production/job-status-table";
+import { nextJobStep } from "@/components/production/next-job-step";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import {
   AddOperationDialog,
@@ -258,6 +260,57 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const canTickSteps =
     canCall("completeOperation") && outstanding && !AsyncResult.isInitial(kitResult) && !isKitJob;
   const lastSeq = Math.max(...job.operations.map((o) => o.seq));
+  const canOpenItem = job.specNo !== null && canCall("getSpec");
+
+  // The header shows what this job is likely to need now, the next step as the main button; the
+  // rest is under More.
+  const needsBoard = job.needsBoard && job.boardIssuedQty < (job.boardRequiredQty ?? 1);
+  const stockWaiting = isKitJob ? kit.readyQty > 0 : job.madeQty > job.bookedToStockQty;
+  const toClose = shippedInFull(job) || needsCloseOut(job);
+  const stockLabel = isKitJob ? "Assemble kits" : "Book to stock";
+  const completeLabel = outstanding ? "Complete job" : "Close out";
+  const ready = useReadyToShip(job.sample === null ? job.orderNo : null, job.woNo);
+  const next = nextJobStep(
+    {
+      outstanding,
+      sheetPrinted: job.jobSheetPrintedAt !== null,
+      started: job.bookings.length > 0 || job.receipts.length > 0,
+      boardMissing,
+      stepsLeft: job.operations.some((op) => op.completedAt === null),
+      stockWaiting,
+      readyToShip: ready !== null && !ready.onStop,
+      toClose,
+    },
+    {
+      print: canCall("markJobSheetPrinted"),
+      issue: canIssue,
+      book: canBook,
+      stock: canBookToStock,
+      ship: canCall("createDespatch"),
+      complete: canComplete,
+    },
+  );
+  const hasMore =
+    (canIssue && !needsBoard) ||
+    (canBookToStock && !stockWaiting) ||
+    (canComplete && !toClose) ||
+    canMarkPrinted ||
+    canEditJob ||
+    canReplanJob ||
+    canReconcile ||
+    canCancelJob;
+
+  const openItem = (
+    <Link
+      to="/specs/$specNo"
+      params={{ specNo: job.specNo ?? "" }}
+      search={job.versionNo === null ? {} : { v: job.versionNo }}
+    >
+      <FileTextIcon />
+      Open item
+    </Link>
+  );
+
   // Leftover costs are zero for staff without costs.view; they see no amount.
   const showCosts = can("costs.view");
   const wasteCost = job.leftovers
@@ -353,36 +406,44 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         actions={
           <>
             {job.status !== "cancelled" && (
-              <Button variant={job.jobSheetPrintedAt === null ? "default" : "outline"} asChild>
+              <Button variant={next === "print" ? "default" : "outline"} asChild>
                 <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
                   <PrinterIcon />
                   {job.jobSheetPrintedAt === null ? "Print job sheet" : "Reprint job sheet"}
                 </Link>
               </Button>
             )}
-            {canIssue && (
-              <Button variant="outline" onClick={() => setIssueOpen(true)}>
+            {canIssue && needsBoard && (
+              <Button
+                variant={next === "issue" ? "default" : "outline"}
+                onClick={() => setIssueOpen(true)}
+              >
                 <PackageOpenIcon />
                 Issue material
               </Button>
             )}
             {canBook && (
-              <Button onClick={() => openBook(null)}>
+              <Button
+                variant={next === "book" ? "default" : "outline"}
+                onClick={() => openBook(null)}
+              >
                 <ClipboardListIcon />
                 Book production
               </Button>
             )}
-            {canBookToStock && (
-              <Button variant="outline" onClick={openStock}>
+            {canBookToStock && stockWaiting && (
+              <Button variant={next === "stock" ? "default" : "outline"} onClick={openStock}>
                 <PackageCheckIcon />
-                {isKitJob ? "Assemble kits" : "Book to stock"}
+                {stockLabel}
               </Button>
             )}
-            {canSendForDecision && <SendForBoardDecisionButton woNo={job.woNo} />}
-            {canComplete && (
-              <Button variant="outline" onClick={() => setCompleteOpen(true)}>
+            {canComplete && toClose && (
+              <Button
+                variant={next === "complete" ? "default" : "outline"}
+                onClick={() => setCompleteOpen(true)}
+              >
                 <CircleCheckIcon />
-                {outstanding ? "Complete job" : "Close out"}
+                {completeLabel}
               </Button>
             )}
             {canReopen && (
@@ -391,19 +452,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Reopen job
               </Button>
             )}
-            {job.specNo !== null && canCall("getSpec") && (
+            {/* Staff who can only look get the button, not a menu of one. */}
+            {canOpenItem && !hasMore && (
               <Button variant="outline" asChild>
-                <Link
-                  to="/specs/$specNo"
-                  params={{ specNo: job.specNo }}
-                  search={job.versionNo === null ? {} : { v: job.versionNo }}
-                >
-                  <FileTextIcon />
-                  Open spec
-                </Link>
+                {openItem}
               </Button>
             )}
-            {(canMarkPrinted || canEditJob || canReplanJob || canReconcile || canCancelJob) && (
+            {hasMore && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" aria-label="More actions">
@@ -411,7 +466,26 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                     More
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuContent align="end" className="w-60">
+                  {canIssue && !needsBoard && (
+                    <DropdownMenuItem onSelect={() => setIssueOpen(true)}>
+                      <PackageOpenIcon />
+                      Issue material
+                    </DropdownMenuItem>
+                  )}
+                  {canBookToStock && !stockWaiting && (
+                    <DropdownMenuItem onSelect={openStock}>
+                      <PackageCheckIcon />
+                      {stockLabel}
+                    </DropdownMenuItem>
+                  )}
+                  {canComplete && !toClose && (
+                    <DropdownMenuItem onSelect={() => setCompleteOpen(true)}>
+                      <CircleCheckIcon />
+                      {completeLabel}
+                    </DropdownMenuItem>
+                  )}
+                  {canOpenItem && <DropdownMenuItem asChild>{openItem}</DropdownMenuItem>}
                   {canMarkPrinted && (
                     <DropdownMenuItem disabled={printing} onSelect={() => void onMarkPrinted()}>
                       <FileCheckIcon />
@@ -529,9 +603,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               Issue material
             </Button>
           )}
+          {canSendForDecision && <SendForBoardDecisionButton woNo={job.woNo} />}
         </div>
       )}
       <ToBookToStock job={job} onBook={canBookToStock && !isKitJob ? openStock : undefined} />
+      {ready !== null && <ReadyToShipStep ready={ready} main={next === "ship"} />}
       {shippedInFull(job) && (
         <div
           role="status"
@@ -615,7 +691,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           onBookToStock={openStock}
           canBook={canBook}
           canBookToStock={canBookToStock}
-          stockLabel={isKitJob ? "Assemble kits" : "Book to stock"}
+          stockLabel={stockLabel}
           onChangeMachine={setMoving}
           onRemove={setRemoving}
           onSendOutside={setSendingOutside}
