@@ -27,7 +27,7 @@ describe("navRows", () => {
       "Order reports",
       "Purchase reports",
       "Production reports",
-      "Stock reports",
+      "Inventory reports",
     ]);
   });
 
