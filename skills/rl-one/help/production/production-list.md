@@ -46,6 +46,7 @@ Press a row to open the job.
 
 ## Good to know
 
+- The coloured dots after a job's item are its [item flags](../estimating/item-flags.md) (Box, Pad, Die Cut…); hover over one for its name.
 - A job stays on the list until it is complete or cancelled. A job whose order has shipped in
   full but is still open says so on its page: complete it so it leaves Production and Planning.
 

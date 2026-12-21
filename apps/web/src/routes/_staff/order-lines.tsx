@@ -9,6 +9,7 @@ import {
   SearchFilter,
   SelectFilter,
 } from "@/components/filters";
+import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -54,12 +55,16 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   { header: "Customer", cell: (l) => <CustomerLink code={l.customerCode} /> },
   {
     header: "Item",
-    cell: (l) =>
-      l.specNo != null ? (
-        <SpecLink specNo={l.specNo} versionNo={l.versionNo} />
-      ) : (
-        <PartLink partId={l.partId}>{l.partNo}</PartLink>
-      ),
+    cell: (l) => (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        {l.specNo != null ? (
+          <SpecLink specNo={l.specNo} versionNo={l.versionNo} />
+        ) : (
+          <PartLink partId={l.partId}>{l.partNo}</PartLink>
+        )}
+        <ItemFlags ids={l.flagIds} />
+      </span>
+    ),
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   {

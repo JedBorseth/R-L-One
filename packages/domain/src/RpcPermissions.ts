@@ -551,6 +551,14 @@ export const RPC_PERMISSIONS = {
   listDeliveryPostCodes: "setup.view",
   saveDeliveryPostCode: "setup.edit",
   deleteDeliveryPostCode: "setup.edit",
+  // Item flags (Setup > Item flags): every list shows them, so anyone signed in reads them;
+  // the flags and what each type gets are setup tables. An item's own flags are part of it.
+  listItemFlags: "signedIn",
+  saveItemFlag: "setup.edit",
+  deleteItemFlag: "setup.edit",
+  setItemTypeFlags: "setup.edit",
+  getSpecFlags: "estimating.view",
+  setSpecFlags: "estimating.edit",
   // Draft despatch notes: prepared and confirmed by whoever despatches.
   createDraftDespatch: "despatch.edit",
   listDraftDespatches: "despatch.view",

@@ -37,6 +37,7 @@ import { FreightHandlers } from "./freight/handlers.ts";
 import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { historySession } from "./history/session.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
+import { ItemFlagHandlers } from "./item-flags/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { NotificationHandlers } from "./notifications/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
@@ -122,6 +123,7 @@ const SeedHandlers = Layer.mergeAll(
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,
+  ItemFlagHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,

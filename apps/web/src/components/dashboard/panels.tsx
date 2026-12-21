@@ -31,6 +31,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { ItemFlags } from "@/components/item-flags";
 import { OrderRef } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -813,6 +814,7 @@ function LateFigures({
                 className={oldestRow}
               >
                 <Code>{job.woNo}</Code>
+                <ItemFlags ids={job.flagIds} />
                 <span className="min-w-0 flex-1 break-words">{job.customerName ?? job.partNo}</span>
                 <span className="text-critical-ink text-xs tabular">
                   {formatDue(job.dueOn, today)}
@@ -848,6 +850,7 @@ function LateFigures({
                     orderNo={line.orderNo}
                     lineNo={line.lineNo}
                   />
+                  <ItemFlags ids={line.flagIds} />
                   <span className="text-critical-ink text-xs tabular">
                     {formatDue(line.dueOn, today)}
                   </span>

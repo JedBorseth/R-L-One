@@ -7,6 +7,7 @@ import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   Code,
+  FlagIds,
   InvalidState,
   IsoDate,
   ListPage,
@@ -468,6 +469,8 @@ export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
   /** Converted by AI and not checked yet. */
   aiUnreviewed: Schema.Boolean,
   createdAt: Schema.Date,
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
 }) {}
 
 /** The columns the spec catalogue can be sorted by on the server. */

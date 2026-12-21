@@ -47,6 +47,7 @@ The filters are kept in the page address, so a view can be bookmarked or shared.
 
 ## Good to know
 
+- The coloured dots after an item are its [item flags](../estimating/item-flags.md); hover over one for its name.
 - Narrow the filters if the list stops at 200 lines.
 - For printable outstanding-orders reports with totals by customer, use Reports →
   **Outstanding orders** or **Outstanding by customer**.

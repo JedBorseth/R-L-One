@@ -348,7 +348,8 @@ const QUOTE_SUMMARY_SELECT = `
     ORDER BY f.quote_no LIMIT 1) AS "replacedBy",
   q.win_rating_pct AS "winRatingPct", q.lost_reason_code AS "lostReasonCode",
   coalesce(nullif(lr.description, ''), q.lost_reason_code) AS "lostReason",
-  ${aiUnreviewedSql("q")} AS "aiUnreviewed"`;
+  ${aiUnreviewedSql("q")} AS "aiUnreviewed",
+  item_flag_ids(q.spec_id, q.quote_type) AS "flagIds"`;
 
 const QUOTE_SELECT = `
   ${QUOTE_SUMMARY_SELECT},

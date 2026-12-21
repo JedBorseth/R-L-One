@@ -9,20 +9,28 @@
         "createStyle",
         "updateStyle",
         "setStyleRoute",
-        "cloneStyle"
+        "cloneStyle",
+        "listItemFlags",
+        "saveItemFlag",
+        "deleteItemFlag",
+        "setItemTypeFlags",
+        "getSpecFlags",
+        "setSpecFlags"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/styles/index.tsx",
-        "apps/web/src/routes/_staff/setup/styles/$styleId.tsx"
+        "apps/web/src/routes/_staff/setup/styles/$styleId.tsx",
+        "apps/web/src/routes/_staff/setup/item-flags.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/styles.spec.ts",
-        "apps/e2e/tests/styles-costing.spec.ts"
+        "apps/e2e/tests/styles-costing.spec.ts",
+        "apps/e2e/tests/item-flags.spec.ts"
       ],
       "gaps": [
         "Style route rows have no backflush (reporting) station: RL has backflushing off (`autoissue`, docs/functional/02-production-planning.md), so nothing would use it; the owner may drop this."
       ],
-      "notes": "A style route step can be done by a supplier (outside process code); new specs and jobs copy it. Styles follow FEFCO (owner, 2026-12-15): a style names the FEFCO layout the quote engine draws its blank with (0201 RSC, 0200 HSC, 0203 FOL, sleeve, tray, wrap, pad, die cut) and RL One's per-flute allowance chart, not the old system's component element formulae (docs/departures.md, \"Styles follow FEFCO\"). Its components (up to five, with a quantity a box) are kept. Route rows carry a cost centre and the old system's row conditions; specs record no hand holes or case maker yet, so a row that needs either is not copied."
+      "notes": "A style route step can be done by a supplier (outside process code); new specs and jobs copy it. Styles follow FEFCO (owner, 2026-12-15): a style names the FEFCO layout the quote engine draws its blank with (0201 RSC, 0200 HSC, 0203 FOL, sleeve, tray, wrap, pad, die cut) and RL One's per-flute allowance chart, not the old system's component element formulae (docs/departures.md, \"Styles follow FEFCO\"). Its components (up to five, with a quantity a box) are kept. Route rows carry a cost centre and the old system's row conditions; specs record no hand holes or case maker yet, so a row that needs either is not copied. Item flags (Setup > Item flags, Trello card 70; no old-system program) live here: coloured flags per quote sheet type and per item, shown next to items, quotes, order lines and jobs (docs/departures.md, \"Item flags\")."
     },
     "PCKm014": {
       "area": "estimating",
