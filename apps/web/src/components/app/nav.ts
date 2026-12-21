@@ -831,7 +831,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/setup/item-flags",
         requires: "setup.view",
         icon: FlagIcon,
-        keywords: ["colours", "colors", "labels", "product type", "item type", "tags"],
+        keywords: ["colours", "colors", "labels", "item type", "tags"],
       },
       {
         title: "Board grades",
