@@ -79,7 +79,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 
 | Button | What it does | Page |
 | --- | --- | --- |
-| More → Open item | Opens the item at the version the job was made to | [An item's page](../estimating/item-page.md) |
+| More → Open item | Opens the item at the version the job was made to. A button of its own when you have nothing else under More | [An item's page](../estimating/item-page.md) |
 | Print job sheet / Reprint job sheet | Opens the docket to print | [Print job sheets](print-job-sheets.md) |
 | More → Mark sheet printed | Records the sheet as printed without printing | [Print job sheets](print-job-sheets.md) |
 | Issue material (under More once the board is all issued) | Board from stock to the job | [Issue board](issue-board.md) |

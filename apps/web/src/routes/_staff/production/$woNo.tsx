@@ -294,12 +294,22 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     (canIssue && !needsBoard) ||
     (canBookToStock && !stockWaiting) ||
     (canComplete && !toClose) ||
-    canOpenItem ||
     canMarkPrinted ||
     canEditJob ||
     canReplanJob ||
     canReconcile ||
     canCancelJob;
+
+  const openItem = (
+    <Link
+      to="/specs/$specNo"
+      params={{ specNo: job.specNo ?? "" }}
+      search={job.versionNo === null ? {} : { v: job.versionNo }}
+    >
+      <FileTextIcon />
+      Open item
+    </Link>
+  );
 
   // Leftover costs are zero for staff without costs.view; they see no amount.
   const showCosts = can("costs.view");
@@ -442,6 +452,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Reopen job
               </Button>
             )}
+            {/* Staff who can only look get the button, not a menu of one. */}
+            {canOpenItem && !hasMore && (
+              <Button variant="outline" asChild>
+                {openItem}
+              </Button>
+            )}
             {hasMore && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -469,18 +485,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                       {completeLabel}
                     </DropdownMenuItem>
                   )}
-                  {canOpenItem && (
-                    <DropdownMenuItem asChild>
-                      <Link
-                        to="/specs/$specNo"
-                        params={{ specNo: job.specNo ?? "" }}
-                        search={job.versionNo === null ? {} : { v: job.versionNo }}
-                      >
-                        <FileTextIcon />
-                        Open item
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
+                  {canOpenItem && <DropdownMenuItem asChild>{openItem}</DropdownMenuItem>}
                   {canMarkPrinted && (
                     <DropdownMenuItem disabled={printing} onSelect={() => void onMarkPrinted()}>
                       <FileCheckIcon />
