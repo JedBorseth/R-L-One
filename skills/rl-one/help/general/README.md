@@ -21,7 +21,7 @@ The sidebar groups every screen by area. Each area has its own section of this g
 | Overview | Your dashboard, Connect Claude | this section |
 | Sales | Customers, CRM tasks, quotes, items, samples, customer prices, price increases, sales orders, order lines, customer requests | [Sales](../sales/README.md), [Quoting and items](../estimating/README.md) |
 | Production | Jobs, planning, production plan, shop floor tablet, bookings, dies and plates | [Production](../production/README.md) |
-| Purchasing, Stock | Suppliers, purchase orders, board to order, board decisions, goods received, supplier invoices; stock, board stock, pallets, locations, stocktakes | [Purchasing and stock](../purchasing-stock/README.md) |
+| Purchasing, Inventory | Suppliers, purchase orders, board to order, board decisions, goods received, supplier invoices; inventory, board inventory, pallets, locations, stocktakes | [Purchasing and stock](../purchasing-stock/README.md) |
 | Delivery and invoicing, Finance | Shipping, BOLs, returns, trips, driver mode, invoices, accounting periods, invoice export, credit overrides | [Delivery and finance](../despatch-finance/README.md) |
 | Reports | Exports, and the order, purchasing, production and stock reports | [Reports](reports.md) |
 | Setup | Code tables, company, document numbers, board and quoting setup, machines, transport, calendar, users and roles | [Setup](#setup) below, and each area |

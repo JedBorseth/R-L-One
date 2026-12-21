@@ -204,8 +204,8 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
       <div className="grid gap-3">
         {rolls.length === 0 && (
           <p className="text-muted-foreground text-sm">
-            No roll parts yet. Add one on the Stock screen (New part → Roll), or raise the PO from a
-            won partition quote, which adds them.
+            No roll parts yet. Add one on the Inventory screen (New part → Roll), or raise the PO
+            from a won partition quote, which adds them.
           </p>
         )}
         {lines.map((line, i) => {

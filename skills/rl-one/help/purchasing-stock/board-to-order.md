@@ -78,12 +78,12 @@ item's first component's line offers it.
 - **Jobs with no board on the item** are listed apart: set the board on the item, or order it
   by hand.
 - Jobs on a stock board size are not proposed here; stock sheets are re-ordered against their
-  minimum on [Board stock](reorder-stock-sheets.md).
+  minimum on [Board inventory](reorder-stock-sheets.md).
 - Board arriving on these POs is held for its job at goods in.
 - Further down: **Bought-in parts for kits** and **Bought-in order lines**
-  ([order bought-in and kit parts](order-bought-in-and-kit-parts.md)), and a **Board stock**
+  ([order bought-in and kit parts](order-bought-in-and-kit-parts.md)), and a **Board inventory**
   panel (sheets in stock, on order, needed and left per grade and size; tick **Stock board
-  only** to narrow it, **Re-order stock sheets** to go to Board stock).
+  only** to narrow it, **Re-order stock sheets** to go to Board inventory).
 - The order entrant can also tick "Order the board now" on a job line when entering the order,
   which raises the same proposal with the order (see the [sales area](../sales/README.md)).
 

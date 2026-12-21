@@ -129,7 +129,7 @@ function CustomerLocationStockPage() {
 
   return (
     <Page
-      title="Customer location stock"
+      title="Customer location inventory"
       description="Customers' finished stock at each location: in RL's own locations and at the customers' own sites."
       actions={
         <Link

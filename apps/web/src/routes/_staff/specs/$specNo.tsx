@@ -26,6 +26,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { OrderRef } from "@/components/links";
+import { OutdatedLinesPanel } from "@/components/orders/item-version-notices";
 import { LastOrderNote } from "@/components/orders/last-order-note";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
@@ -264,6 +265,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
     <>
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
+          <OutdatedLinesPanel specNo={spec.specNo} />
           <Panel title="Design">
             <div className="space-y-5">
               <SpecSize spec={spec} />

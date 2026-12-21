@@ -24,6 +24,9 @@ People who used the old system may use its words. RL One says:
 | Despatch, despatched | **Ship**, **shipment**, **shipped**; the screen is **Shipping** |
 | Deckle | Board **width** |
 | Chop | Board **length** |
+| Arrears | **Overdue** steps |
+| Order lines (the screen) | **Order schedule** |
+| Stock (the sidebar section), Board stock | **Inventory**, **Board inventory** |
 | Millimetres | Decimal inches (12.375") |
 | `STOCK` customer, stocked specs | The **house account** and its **stock items** |
 | A program code (`PCKm012`) | The screen's name in the sidebar; each help page's "Coming from the old system" names the program it replaces |
@@ -40,8 +43,7 @@ People who used the old system may use its words. RL One says:
 - **Acknowledgement**: the document confirming a sales order to the customer.
 - **AI, not checked**: an item or quote an AI read from an old file that nobody has checked.
 - **Amendment**: a recorded change to an issued, unposted invoice.
-- **Arrears**: production steps planned before today and still not done.
-- **Available**: on hand less allocated, plus on order (Board stock); stock + on order −
+- **Available**: on hand less allocated, plus on order (Board inventory); stock + on order −
   required (Material stock list).
 - **Balance / balance list**: what an order line still owes after a shipment, and its printout.
 - **Band**: one price from a starting quantity, in a customer price list or supplier price.
@@ -134,6 +136,7 @@ People who used the old system may use its words. RL One says:
 - **Outcome**: All good, Short, Damaged or Refused, recorded at delivery.
 - **Outstanding**: ordered but not yet shipped.
 - **Outwork**: a step a supplier does for us, on a purchase order.
+- **Overdue steps**: production steps planned before today and still not done.
 - **Over/under**: how far over the ordered quantity a line may ship.
 - **Overrun**: finished goods a job made beyond its order, sent to stock when the job is closed
   out; a tab of its own on Stock.
@@ -169,7 +172,7 @@ People who used the old system may use its words. RL One says:
   The old system called this despatch.
 - **Shipping tolerance**: how far over or under a supplier delivery may be.
 - **Status link**: a page a customer opens without signing in to follow their orders.
-- **Stock audit**: every stock movement, with its reason.
+- **Inventory audit**: every stock movement, with its reason.
 - **Stock item**: an item of the house account, one of RL's own generic boxes that any customer
   can order; marked **Stock item** in order entry.
 - **Stock sheet**: a sheet size kept in stock for any job.

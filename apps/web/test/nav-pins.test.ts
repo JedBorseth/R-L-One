@@ -14,9 +14,9 @@ const titles = (label: string, pins: ReadonlyArray<string>) =>
 describe("sidebar pins", () => {
   it("puts pinned screens after the dashboard, in pin order, and out of their own group", () => {
     const overview = titles("Overview", ["/stock", "/customers"]);
-    expect(overview?.slice(0, 3)).toEqual(["Dashboard", "Stock", "Customers"]);
+    expect(overview?.slice(0, 3)).toEqual(["Dashboard", "Inventory", "Customers"]);
     expect(titles("Sales", ["/stock", "/customers"])).not.toContain("Customers");
-    expect(titles("Stock", ["/stock", "/customers"])).not.toContain("Stock");
+    expect(titles("Inventory", ["/stock", "/customers"])).not.toContain("Inventory");
   });
 
   it("lists a pinned screen on its own, out of its sub-group", () => {

@@ -100,7 +100,7 @@ export interface NavItem {
   readonly group?: NavGroup;
 }
 
-/** A folding sub-group inside a sidebar section, such as Reports › Stock reports. */
+/** A folding sub-group inside a sidebar section, such as Reports › Inventory reports. */
 export interface NavGroup {
   readonly label: string;
   /** Stands for the sub-group when the sidebar is shrunk to icons. */
@@ -153,7 +153,7 @@ const trucking: NavGroup = { label: "Trucks and drivers", icon: RouteIcon };
 const orderReports: NavGroup = { label: "Order reports", icon: ListTodoIcon };
 const purchaseReports: NavGroup = { label: "Purchase reports", icon: FileClockIcon };
 const productionReports: NavGroup = { label: "Production reports", icon: GaugeIcon };
-const stockReports: NavGroup = { label: "Stock reports", icon: PackageSearchIcon };
+const stockReports: NavGroup = { label: "Inventory reports", icon: PackageSearchIcon };
 const companySetup: NavGroup = { label: "Company and access", icon: Building2Icon };
 const boardSetup: NavGroup = { label: "Board and styles", icon: WavesIcon };
 const plantSetup: NavGroup = { label: "Machines and rates", icon: FactoryIcon };
@@ -251,11 +251,12 @@ export const navSections: ReadonlyArray<NavSection> = [
         aliases: ["order", "so"],
       },
       {
-        title: "Order lines",
+        title: "Order schedule",
         to: "/order-lines",
         requires: "orders.view",
         icon: ListOrderedIcon,
         keywords: ["outstanding"],
+        aliases: ["order lines"],
       },
       {
         title: "Customer requests",
@@ -441,21 +442,23 @@ export const navSections: ReadonlyArray<NavSection> = [
     ],
   },
   {
-    label: "Stock",
+    label: "Inventory",
     items: [
       {
-        title: "Stock",
+        title: "Inventory",
         to: "/stock",
         requires: "stock.view",
         icon: WarehouseIcon,
-        keywords: ["inventory", "parts", "finished goods"],
+        keywords: ["stock", "parts", "finished goods"],
+        aliases: ["stock"],
       },
       {
-        title: "Board stock",
+        title: "Board inventory",
         to: "/stock/board",
         requires: "stock.view",
         icon: LayersIcon,
         keywords: [
+          "board stock",
           "stock board",
           "stock sheets",
           "sheet sizes",
@@ -463,6 +466,7 @@ export const navSections: ReadonlyArray<NavSection> = [
           "re-order",
           "stock board prices",
         ],
+        aliases: ["board stock"],
       },
       {
         title: "Roll stock",
@@ -480,7 +484,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
       {
-        title: "Stock by location",
+        title: "Inventory by location",
         to: "/stock/locations",
         requires: "stock.view",
         icon: MapPinnedIcon,
@@ -490,23 +494,32 @@ export const navSections: ReadonlyArray<NavSection> = [
           "bins",
           "warehouse",
           "stock by bin",
+          "stock by location",
           "where is stock",
           "oldest pallet",
         ],
+        aliases: ["stock by location"],
       },
       {
-        title: "Customer location stock",
+        title: "Customer location inventory",
         to: "/stock/customer-locations",
         requires: "stock.view",
         icon: MapPinnedIcon,
-        keywords: ["customer site", "consignment", "transfer customer stock", "sales area"],
+        keywords: [
+          "customer location stock",
+          "customer site",
+          "consignment",
+          "transfer customer stock",
+          "sales area",
+        ],
       },
       {
-        title: "Stock audit",
+        title: "Inventory audit",
         to: "/stock/movements",
         requires: "stock.view",
         icon: BookMarkedIcon,
-        keywords: ["movements", "stock movements", "history"],
+        keywords: ["stock audit", "movements", "stock movements", "history"],
+        aliases: ["stock audit"],
       },
       {
         title: "Valuation and minimums",

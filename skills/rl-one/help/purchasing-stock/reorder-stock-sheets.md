@@ -1,18 +1,18 @@
 ---
-title: Board stock and re-ordering stock sheets
+title: Board inventory and re-ordering stock sheets
 summary: See each stock sheet size against its minimum, re-order level, usage and weeks of cover, keep a standard order for each size, add sizes, and raise board POs by sheets or MSF with the price, price breaks and a suggested quantity from usage.
 screens: ["/stock/board"]
 roles: [purchasing, manager, admin, production, estimating, accounts, readonly, shopfloor]
 ---
 
-# Board stock and re-ordering stock sheets
+# Board inventory and re-ordering stock sheets
 
 Stock sheet sizes RL keeps for any job, by grade, with sheets on hand, held for jobs and on
 order against each size's minimum.
 
 ## Where
 
-Stock → **Board stock**. Needs `stock.view`. Raising POs needs `purchasing.edit` and
+Inventory → **Board inventory**. Needs `stock.view`. Raising POs needs `purchasing.edit` and
 `costs.view` (Purchasing / Stores, Manager, Admin). **New sheet size** and a size's
 **Settings** (the gear) need `stock.edit`.
 
@@ -132,5 +132,5 @@ and suggests the quantity, minimum and re-order level from usage.
 - [Roll stock](roll-stock.md): Masonite and chipboard rolls (**Roll stock** at the top of Board
   stock), and [Roll stock to order](roll-stock-to-order.md) for a full truck of rolls
 - [Set minimum stock](set-minimum-stock.md)
-- [Stock](stock.md)
+- [Inventory](stock.md)
 - [Minimum stock list](stock-reports.md)

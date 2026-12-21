@@ -11,7 +11,7 @@ Stock value as at any date, and the parts below their minimum.
 
 ## Where
 
-Stock → **Valuation and minimums**. Needs `stock.view`. The valuation shows only with
+Inventory → **Valuation and minimums**. Needs `stock.view`. The valuation shows only with
 `costs.view`; everyone else sees the minimums only.
 
 ## Stock valuation
@@ -42,4 +42,4 @@ RL One uses pallet cost for everything.
 ## Related
 
 - [Set minimum stock](set-minimum-stock.md)
-- [Stock](stock.md)
+- [Inventory](stock.md)

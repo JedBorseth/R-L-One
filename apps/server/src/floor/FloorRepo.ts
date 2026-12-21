@@ -88,6 +88,8 @@ const FLOOR_JOB_COLUMNS = `
     AS "lastOperation",
   (${NEEDS_BOARD} AND ${BOARD_ISSUED} <= 0) AS "boardMissing",
   w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted", ${LOADED_QTY} AS "loadedQty",
+  CASE WHEN w.job_sheet_printed_at IS NULL THEN w.job_sheet_void_note ELSE '' END
+    AS "jobSheetVoidNote",
   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "kitJob",
   ${HAND_WORK} AS "handWork",
   ${MANUAL_TIME()} AS "manualTime",

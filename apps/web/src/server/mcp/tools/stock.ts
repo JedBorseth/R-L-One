@@ -64,13 +64,13 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "supplier's price for them with the one proposed (suppliers is empty for someone who may " +
       "not see costs). Sizes are in sixteenths of an inch. " +
       "Pass toReorderOnly: false for every size, which may be too large to return: for one size " +
-      "or grade, use pageParts. It orders nothing: POs are raised on the Board stock screen.",
+      "or grade, use pageParts. It orders nothing: POs are raised on the Board inventory screen.",
     defaults: { toReorderOnly: true },
   }),
   readTool("reviewStockBoardOrder", {
     title: "Review a stock sheet order",
     description:
-      "Works out an order of stock sheets without placing it, as the Board stock re-order panel " +
+      "Works out an order of stock sheets without placing it, as the Board inventory re-order panel " +
       "shows it. Send lines of partId (from listStockBoard), supplierCode and quantity in " +
       "sheets (and pricePerMsf to override the supplier's price); poNo counts that board PO's " +
       "other lines to its total. Each line gets its MSF, the price tier it lands in, the next " +

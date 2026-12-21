@@ -33,9 +33,10 @@ Needs `estimating.edit`.
 - Two changes need no new version: a customer price increase changes the prices of approved and
   live items in place, and **Minimums** can be set at any status.
 - A requote won on an item already made becomes its next version.
-- Open orders stay on the version they were ordered on, and so do their jobs and job sheets. To
-  make an open order to the new version, [change the line's
-  item](../sales/change-a-line-item.md) on the order.
+- Open orders stay on the version they were ordered on, and so do their jobs and job sheets.
+  Once the new version is approved, its page lists **Open orders still on an older version**,
+  and the order and job pages show a notice: **Switch to latest version** moves a line and its
+  unstarted job to it ([change the line's item](../sales/change-a-line-item.md)).
 
 ## Coming from the old system
 

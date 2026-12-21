@@ -553,7 +553,8 @@ export class WorksOrderRepo extends Context.Service<
       const get = Effect.fn("WorksOrderRepo.get")(function* (woNo: number) {
         const [row] = yield* sql`
           SELECT ${sql.literal(WORKS_ORDER_COLUMNS)}, ${sql.literal(SHEET_COLUMNS)},
-                 ${sql.literal(FIT_COLUMNS)}, ${sql.literal(DETAIL_LISTS)}
+                 ${sql.literal(FIT_COLUMNS)}, ${sql.literal(DETAIL_LISTS)},
+                 w.job_sheet_void_note AS "jobSheetVoidNote"
           FROM ${sql.literal(WORKS_ORDER_FROM)}
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);

@@ -34,7 +34,7 @@ jobs, purchase orders, BOLs and invoices ([A record's tabs](record-tabs.md)).
 - Without the right to see prices, costs or contact details, History shows that the field
   changed but not its values.
 - You see History only on records you can open.
-- Things with their own log aren't repeated here: stock movements are on Stock audit, user
+- Things with their own log aren't repeated here: stock movements are on Inventory audit, user
   access changes on [the activity log](access-activity-log.md).
 - "No changes recorded" on an old record means nothing has changed since RL One started keeping
   history.

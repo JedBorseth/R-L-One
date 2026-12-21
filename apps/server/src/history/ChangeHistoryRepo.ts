@@ -57,6 +57,9 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
   return JSON.stringify(value);
 };
 
+/** Columns holding a part's id: History shows its part number. */
+const PART_FIELD = /(^|_)part_id$/;
+
 const COST_FIELD = /cost|markup|margin|^inputs$|^results$/;
 const PRICE_FIELD = /price|value|amount|total|discount|plussage/;
 const CONTACT_FIELD = /^(phone|mobile|email|fax|po_email|contact_name|contact_email)$/;
@@ -118,6 +121,25 @@ export class ChangeHistoryRepo extends Context.Service<
           LIMIT ${limit + 1}
         `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
         const page = rows.slice(0, limit);
+        // Items are kept by part id: show their numbers, so a switch reads "ZZ100 → ZZ100.1".
+        const partIds = new Set<number>();
+        for (const row of page) {
+          for (const [field, values] of Object.entries(row.changes)) {
+            if (!PART_FIELD.test(field)) continue;
+            for (const value of values) if (typeof value === "number") partIds.add(value);
+          }
+        }
+        const partNos = new Map<number, string>();
+        if (partIds.size > 0) {
+          const parts = yield* sql<{ id: number; partNo: string }>`
+            SELECT id, part_no AS "partNo" FROM parts WHERE ${sql.in("id", [...partIds])}
+          `.pipe(Effect.orDie);
+          for (const part of parts) partNos.set(part.id, part.partNo);
+        }
+        const value = (field: string, raw: unknown) =>
+          PART_FIELD.test(field) && typeof raw === "number"
+            ? (partNos.get(raw) ?? String(raw))
+            : formatHistoryValue(field, raw);
         return new ChangeHistoryPage({
           entries: page.map(
             (row) =>
@@ -137,8 +159,8 @@ export class ChangeHistoryRepo extends Context.Service<
                     const hidden = !mayRead(user, field);
                     return new FieldChange({
                       field,
-                      before: hidden ? null : formatHistoryValue(field, before),
-                      after: hidden ? null : formatHistoryValue(field, after),
+                      before: hidden ? null : value(field, before),
+                      after: hidden ? null : value(field, after),
                       hidden,
                     });
                   }),

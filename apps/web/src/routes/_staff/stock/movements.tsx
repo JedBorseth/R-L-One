@@ -67,7 +67,7 @@ function MovementsPage() {
 
   return (
     <Page
-      title="Stock audit"
+      title="Inventory audit"
       description="Every stock movement, newest first: goods in, production, shipping, issues, adjustments and transfers. This screen only shows them: to correct a quantity, use Adjust stock."
       actions={<AdjustStockAction />}
     >

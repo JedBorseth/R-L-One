@@ -29,7 +29,9 @@ route) in the same list.
    record's history, newest first, keyed by the record as its page names it (customer code,
    spec item number, quote/order/job/PO/despatch/invoice number). `before` is the `nextBefore`
    of the previous page. The list is `RecordHistory` in
-   `apps/web/src/components/history/history-sheet.tsx`.
+   `apps/web/src/components/history/history-sheet.tsx`. A part kept by id (`part_id`,
+   `to_part_id`, `stock_board_part_id`…) is shown by its item number, and a line or job moved
+   to another item reads "Switched line 1 from ZZ100 to ZZ100.1".
 
 A write with nobody named (a customer's order-status link, SQL run by hand) shows as "System".
 

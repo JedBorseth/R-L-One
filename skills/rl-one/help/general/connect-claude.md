@@ -94,7 +94,7 @@ Or ask about one thing:
   mark a quote lost.
 - Change an order line's quantity or due date (it shows you first what else moves), an order's PO
   or delivery, a call-off schedule; add an order note.
-- Plan, move and unplan steps, clear arrears, re-plan a job, change a job's quantity, date or notes.
+- Plan, move and unplan steps, clear overdue steps, re-plan a job, change a job's quantity, date or notes.
 - Move a PO line's due date, mark it acknowledged, clear a supplier follow-up, set a part's
   minimum stock. A PO that was printed or sent is locked: unlock it on its page first.
 - Move delivery dates, put order lines on a trip, make a trip or change its truck, driver and stops.

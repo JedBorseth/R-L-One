@@ -25,7 +25,7 @@ async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown)
 /** Open the stock page and wait for the parts list (it renders only in the browser). */
 async function openStock(page: Page) {
   await page.goto("/stock");
-  await expect(page.getByRole("heading", { name: "Stock", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
   // The first load in a cold dev server compiles the page, so allow it some time.
   await expect(page.getByPlaceholder("Search parts…")).toBeVisible({ timeout: 30_000 });
 }

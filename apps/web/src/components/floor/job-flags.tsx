@@ -50,6 +50,11 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
     <span className="flex flex-wrap items-center gap-2 empty:hidden">
       {job.sample && <Flag tone="info">{sampleText(job.sample)}</Flag>}
       <StepBadge job={job} />
+      {job.jobSheetVoidNote !== "" && (
+        <Flag tone="critical">
+          <span data-testid="job-sheet-void-flag">{job.jobSheetVoidNote}: use the new sheet</span>
+        </Flag>
+      )}
       {job.boardMissing && <Flag tone="critical">No board issued</Flag>}
       {warning && (
         <Flag tone="warning">{bookingWarningShort(warning, job.previousMachineCode)}</Flag>

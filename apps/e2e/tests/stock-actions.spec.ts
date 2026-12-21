@@ -112,7 +112,7 @@ const detail = (page: Page, term: string) =>
 
 async function openStock(page: Page) {
   await page.goto("/stock");
-  await expect(page.getByRole("heading", { name: "Stock", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
   await expect(page.getByPlaceholder("Search parts…")).toBeVisible({ timeout: 30_000 });
 }
 

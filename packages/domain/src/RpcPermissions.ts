@@ -278,7 +278,11 @@ export const RPC_PERMISSIONS = {
   updateSalesOrder: "orders.edit",
   updateOrderLine: "orders.edit",
   cancelOrderLine: "orders.edit",
+  // Using the new item's price without `prices.edit` asks for it instead (checked in the handler).
   changeOrderLineItem: "orders.edit",
+  previewOrderLineItemChange: "orders.edit",
+  listOutdatedOrderLines: "orders.view",
+  decideOrderLinePriceChange: "prices.edit",
   rollBackOrderLinePrices: "prices.edit",
   setOrderCharges: "orders.edit",
   getOrderAcknowledgement: "orders.view",

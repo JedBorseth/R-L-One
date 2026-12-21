@@ -117,7 +117,7 @@ function StockByLocationPage() {
 
   return (
     <Page
-      title="Stock by location"
+      title="Inventory by location"
       description="Where stock is, added up from its pallets. By part lists each part's stock at each location; By warehouse bin goes warehouse, then bin, then part, with the oldest pallet in each bin."
       actions={
         <>
@@ -131,7 +131,7 @@ function StockByLocationPage() {
             to="/stock/customer-locations"
             className="text-primary text-sm underline-offset-4 hover:underline"
           >
-            Customer location stock
+            Customer location inventory
           </Link>
           <AdjustStockAction />
         </>

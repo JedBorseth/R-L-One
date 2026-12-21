@@ -94,8 +94,13 @@ describe("matching the menu's screens", () => {
     expect(titles("order 1042")).toEqual([]);
   });
 
+  it("still finds a screen by its old name", () => {
+    expect(titles("order lines")[0]).toBe("Order schedule");
+    expect(titles("board stock")[0]).toBe("Board inventory");
+    expect(titles("stock")[0]).toBe("Inventory");
+  });
+
   it("still finds a screen whose name starts like a prefix", () => {
-    expect(titles("order lines")[0]).toBe("Order lines");
     expect(titles("po order")[0]).toBe("PO order book");
   });
 });

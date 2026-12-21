@@ -126,7 +126,9 @@ const jobNotes = (sheet: JobSheet) =>
   ].filter(Boolean);
 
 const pageSubtitle = (sheet: JobSheet, page?: string) =>
-  [page, sheet.jobSheetPrintedAt ? "Reprint" : ""].filter(Boolean).join(" · ") || undefined;
+  [page, sheet.jobSheetPrintedAt ? "Reprint" : sheet.jobSheetVoidNote ? "Replaces a void copy" : ""]
+    .filter(Boolean)
+    .join(" · ") || undefined;
 
 /**
  * A slotted box whose glue tab joins a length panel: RL Packaging puts it on the smaller
@@ -415,6 +417,12 @@ function DocketFooter({ sheet }: { readonly sheet: JobSheet }) {
       <span>
         Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
         {sheet.jobSheetPrintedAt && ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}`}
+        {sheet.jobSheetVoidNote && (
+          <span data-testid="job-sheet-replaces">
+            {" "}
+            · Replaces the earlier copy. {sheet.jobSheetVoidNote}
+          </span>
+        )}
       </span>
       <SixteenthsChart />
     </footer>

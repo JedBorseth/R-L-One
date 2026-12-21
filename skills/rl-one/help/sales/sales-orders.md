@@ -85,5 +85,5 @@ Replaces the order list of Sales Order (`PCKt014`). RL One leads with the custom
 ## Related
 
 - [Follow orders to delivery](follow-orders.md)
-- [Order lines](order-lines.md)
+- [Order schedule](order-lines.md)
 - [Enter a sales order](enter-a-sales-order.md)

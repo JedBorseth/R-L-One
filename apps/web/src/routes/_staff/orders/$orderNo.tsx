@@ -67,6 +67,10 @@ import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery
 import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
+import {
+  OutdatedVersionNotices,
+  PriceChangeNotices,
+} from "@/components/orders/item-version-notices";
 import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
 import {
   jobLabel,
@@ -356,6 +360,9 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
             : "none closed yet"}
         </Figure>
       </div>
+
+      <PriceChangeNotices order={order} />
+      {order.status === "open" && <OutdatedVersionNotices filter={{ orderNo: order.orderNo }} />}
 
       <OrderLineJobsProvider orderNo={order.orderNo}>
         <LinesPanel

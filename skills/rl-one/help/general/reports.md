@@ -35,7 +35,7 @@ Values and costs are left out for staff who can't see them.
 | Unallocated purchase receipts | Received, not invoiced | See costs | [Purchasing reports](../purchasing-stock/purchasing-reports.md) |
 | Production report, Production efficiency, Downtime, OEE by machine, Waste | Bookings, hours, stoppages and scrap | View jobs | [Production reports](../production/production-reports.md) |
 | Production valuation | Labour and overhead value of production | See costs | [Production valuation](../production/report-production-valuation.md) |
-| Material stock list, Minimum stock list, Customer stock status, Customer stock retention | Board and parts on hand, on order and required; below minimum; customers' held and aged stock | View stock | [Stock reports](../purchasing-stock/stock-reports.md) |
+| Material stock list, Minimum stock list, Customer stock status, Customer stock retention | Board and parts on hand, on order and required; below minimum; customers' held and aged stock | View stock | [Inventory reports](../purchasing-stock/stock-reports.md) |
 | Material stock valuation, Finished stock valuation | Stock values | See costs | [Stock valuation reports](../purchasing-stock/stock-valuation-reports.md) |
 
 ## Good to know

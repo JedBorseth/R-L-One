@@ -1,18 +1,18 @@
 ---
-title: Order lines
-summary: Order lines across every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
+title: Order schedule
+summary: Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 screens: ["/order-lines"]
 roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
 ---
 
-# Order lines
+# Order schedule
 
-Every order line, not grouped by order. Use it to answer "what is outstanding for ZZACME",
+Every order line, not grouped by order: what is ordered and when it is due. Use it to answer "what is outstanding for ZZACME",
 "what is due next week" or "what did we take last month".
 
 ## Where
 
-Sales → **Order lines**. Needs `orders.view` (every role but Driver).
+Sales → **Order schedule**. Needs `orders.view` (every role but Driver).
 
 ## What it shows
 
@@ -55,7 +55,8 @@ The filters are kept in the page address, so a view can be bookmarked or shared.
 ## Coming from the old system
 
 Covers the old system's outstanding orders, orders by date and outstanding orders by customer
-enquiries.
+enquiries. RL One called this screen Order lines until staff renamed it Order schedule; the
+address is still `/order-lines`.
 
 ## Related
 

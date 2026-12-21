@@ -57,7 +57,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - [Send work out (outwork)](outwork.md).
 - [The planning board](planning-board.md), [stock on order](stock-on-order.md), [plan the week](plan-the-week.md),
   [try a what-if](what-if.md), [crew the machines](crew-the-week.md),
-  [catch up arrears](reschedule-arrears.md).
+  [catch up overdue steps](reschedule-overdue-steps.md).
 - [Daily tasks](morning-plan.md) and [work-to list](work-to-list.md).
 - [Production plan](production-plan.md): jobs due, with their board.
 - Shop floor tablet: [set up a tablet](floor-tablet.md), [start a job](floor-start-a-job.md),
@@ -94,8 +94,8 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
   no overs. Stock board is issued with 5% extra on top (Setup → Company), or
   another percent up to 10 chosen when it is issued. "2 out" is 2 up.
 - **Outwork**: a step (or the whole item) a supplier does, on a purchase order.
+- **Overdue steps**: steps planned before today that are still not done.
 - **Planning buffer**: working days a suggested plan finishes before the due date.
 - **Catch-up day**: a day (Mondays) that can be planned by hand but suggested dates skip.
-- **Arrears**: steps planned before today that are still not done.
 - **OEE**: overall equipment effectiveness = availability × performance × quality.
 - **Close out**: clearing leftover stock off a complete job's pallets, to waste or to stock.
