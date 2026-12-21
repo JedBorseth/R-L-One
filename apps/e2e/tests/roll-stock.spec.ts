@@ -33,8 +33,14 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
 
   // Setup: the grade, its basis weight and the widths stocked.
   await page.goto("/setup/roll-grades");
-  await page.getByRole("button", { name: "New roll grade" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Roll grades");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  // The button is server-rendered: a click before React hydrates does nothing, so retry.
   const dialog = page.getByRole("dialog", { name: "New roll grade" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "New roll grade" }).click();
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await dialog.getByLabel("Code").fill(grade);
   await dialog.getByLabel("Basis weight (lb per 1,000 sq ft)").fill("125");
   await dialog.getByLabel("Caliper (pt)").fill("18");
