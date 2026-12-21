@@ -621,6 +621,10 @@ test("shows a match that isn't approved yet, and takes it once it is", async ({
   await expect(item).toHaveURL(new RegExp(`/specs/${specNo}$`));
   await item.close();
 
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 500, totalCostPer1000: 1300, priceEach: 2 }],
+  });
   await rpc(request, "setSpecStatus", { specNo, status: "approved" });
   await page.reload();
   await addLine(page, description);
