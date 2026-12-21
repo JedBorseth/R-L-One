@@ -1061,8 +1061,7 @@
       "screens": [
         "apps/web/src/routes/_staff/despatches/index.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
-        "apps/web/src/routes/_staff/despatch/index.tsx",
-        "apps/web/src/routes/_staff/despatch/history.tsx"
+        "apps/web/src/routes/_staff/despatch/index.tsx"
       ],
       "gaps": [],
       "e2e": [
@@ -1071,7 +1070,7 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/despatch-parity.spec.ts"
       ],
-      "notes": "Shipping history (/despatch/history) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only."
+      "notes": "BOLs, By shipped line (/despatches?view=lines) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only."
     },
     "SOPe016": {
       "area": "reports",

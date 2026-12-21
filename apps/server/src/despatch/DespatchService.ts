@@ -476,6 +476,12 @@ export class DespatchService extends Context.Service<
 
       const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
 
+      const missingProof = sql`d.status = 'confirmed' AND pr.despatch_no IS NULL`;
+      const hasOrder = (orderNo: number) =>
+        sql`EXISTS (SELECT 1 FROM despatch_lines dl
+                    JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+                    WHERE dl.despatch_no = d.despatch_no AND sol.order_no = ${orderNo})`;
+
       const list = (input: ListDespatchesPayload) => {
         const filters = [
           ...(input.customerCode === undefined
@@ -484,20 +490,11 @@ export class DespatchService extends Context.Service<
           ...(input.status === undefined ? [] : [sql`d.status = ${input.status}`]),
           ...(input.from === undefined ? [] : [sql`d.despatch_date >= ${input.from}::date`]),
           ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
-          ...(input.missingProof === true
-            ? [sql`d.status = 'confirmed' AND pr.despatch_no IS NULL`]
-            : []),
+          ...(input.missingProof === true ? [missingProof] : []),
           ...(input.deliveryMethod === undefined
             ? []
             : [sql`d.delivery_method = ${input.deliveryMethod}`]),
-          ...(input.orderNo === undefined
-            ? []
-            : [
-                sql`EXISTS (SELECT 1 FROM despatch_lines dl
-                            JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
-                            WHERE dl.despatch_no = d.despatch_no
-                              AND sol.order_no = ${input.orderNo})`,
-              ]),
+          ...(input.orderNo === undefined ? [] : [hasOrder(input.orderNo)]),
         ];
         return sql`
           ${summarySelect}
@@ -527,6 +524,8 @@ export class DespatchService extends Context.Service<
           ...(input.statuses?.length ? [sql`d.status IN ${sql.in(input.statuses)}`] : []),
           ...(input.from === undefined ? [] : [sql`d.despatch_date >= ${input.from}::date`]),
           ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
+          ...(input.orderNo === undefined ? [] : [hasOrder(input.orderNo)]),
+          ...(input.missingProof === true ? [missingProof] : []),
           ...(search
             ? [
                 sql`(d.despatch_no::text ILIKE ${pattern} OR i.invoice_no::text ILIKE ${pattern}

@@ -296,7 +296,7 @@ notes, a despatch date.
 | The act | **ship**, **shipping**, **shipped** ("Ship and invoice", "Ship date", "Shipped this week", "Ship a trip's drops") |
 | What the act creates (the record) | a **shipment** ("Create shipment…", "Cancel shipment", "One shipment" on a credit override, "Every shipment" for a charge) |
 | The document | the **BOL** ("Draft BOL", "BOLs", "BOL 600123") |
-| The line-by-line history | **Shipping history** |
+| The line-by-line history | **shipped lines** (BOLs, By shipped line) |
 | The permission | "View shipments", "Ship and cancel shipments" |
 
 "Delivery" keeps its own meanings (trips, the delivery schedule, delivery requirements and
@@ -3412,6 +3412,21 @@ filters so both views filter alike.
 Why: staff feedback (Trello card #26, "What is the difference between Location Stock and Located
 Stock?"). Two screens with near-identical names and nearly the same columns read as one screen
 twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
+
+## One BOLs screen
+
+**The old system** has Despatch History (`SOPe018`), a row per despatched line.
+
+**RL One** lists every shipment on one screen, Delivery and invoicing → **BOLs**
+(`/despatches`), with a **By BOL** / **By shipped line** switch. By BOL is a row per BOL, with
+its invoice and proof of delivery; By shipped line is the old system's list, with what went
+early, on time or late. Both take the same customer, order and dates. `/despatch/history` opens
+the shipped lines with the filters it was given, so saved links work.
+
+Why: RL One had grown three lists of the same shipments (BOLs, Shipping history, and a History
+tab on Shipping), each with different filters, so finding one meant knowing which to use. The
+RPCs stay (`listDespatches`, `pageDespatches`, `listDespatchHistory`); `pageDespatches` gained
+the order and missing-proof filters. `apps/web/src/routes/_staff/despatches/index.tsx`.
 
 ## Waiting on a decision
 

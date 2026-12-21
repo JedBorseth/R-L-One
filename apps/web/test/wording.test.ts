@@ -24,7 +24,13 @@ describe("ship, not despatch", () => {
 
   it("typing the old word still finds the shipping screens", () => {
     const found = matchScreens("despatch", screens).map((screen) => screen.title);
-    expect(found).toEqual(expect.arrayContaining(["Shipping", "BOLs", "Shipping history"]));
+    expect(found).toEqual(expect.arrayContaining(["Shipping", "BOLs"]));
+  });
+
+  it("what the combined BOL lists were called finds BOLs", () => {
+    for (const typed of ["shipping history", "otif", "shipped lines"]) {
+      expect(matchScreens(typed, screens).map((screen) => screen.title)).toContain("BOLs");
+    }
   });
 
   it("permission names never show the old word", () => {

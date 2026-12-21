@@ -16,7 +16,7 @@ async function openDespatch(page: Page) {
   await expect(page.getByPlaceholder("Search lines…")).toBeVisible({ timeout: 30_000 });
 }
 
-test("shows lines ready to ship and the shipping history", async ({ page }) => {
+test("shows lines ready to ship, and goes to past BOLs", async ({ page }) => {
   await openDespatch(page);
   for (const label of ["Lines ready", "Value ready", "Shipped this week"]) {
     await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
@@ -26,25 +26,23 @@ test("shows lines ready to ship and the shipping history", async ({ page }) => {
     "true",
   );
 
-  await page.getByRole("tab", { name: /History/ }).click();
-  await expect(page.getByPlaceholder("Search BOLs…")).toBeVisible();
-  const empty = page.getByText("No BOLs yet");
-  // With no despatches the empty message sits inside the table, in a row of its own.
-  const firstDespatch = page
-    .getByRole("tabpanel")
-    .getByRole("row")
-    .filter({ hasNotText: "No BOLs yet" })
-    .nth(1);
-  await expect(firstDespatch.or(empty)).toBeVisible();
-
+  await page.getByRole("link", { name: "Past BOLs" }).click();
+  await expect(page.getByRole("heading", { name: "BOLs", level: 1 })).toBeVisible();
+  const row = page.getByRole("row").nth(1);
+  const empty = page.getByText("No BOLs match.");
+  await expect(row.or(empty)).toBeVisible();
   if (await empty.isVisible()) return;
-  const despatchNo = ((await firstDespatch.getByRole("cell").first().textContent()) ?? "").trim();
-  await firstDespatch.click();
-  const sheet = page.getByRole("dialog", { name: `BOL ${despatchNo}` });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("heading", { name: "Lines" })).toBeVisible();
-  // The full note (proof of delivery upload and all) is one click away.
-  await sheet.getByRole("link", { name: "Open full page" }).click();
+  const despatchNo = ((await row.getByRole("cell").first().textContent()) ?? "").trim();
+
+  // Found by its number.
+  await page.getByLabel("Search", { exact: true }).fill(despatchNo);
+  await expect(page).toHaveURL(new RegExp(`q=.*${despatchNo}`));
+  await page
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: despatchNo, exact: true }) })
+    .getByRole("link", { name: despatchNo, exact: true })
+    .first()
+    .click();
   await expect(page).toHaveURL(new RegExp(`/despatches/${despatchNo}$`));
 });
 

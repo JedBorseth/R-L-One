@@ -447,9 +447,13 @@ export const PageDespatchesPayload = Schema.Struct({
   /** Despatch number, invoice number, customer code or name contains it. */
   search: Schema.optionalKey(Schema.String),
   statuses: Schema.optionalKey(Schema.Array(DespatchStatus)),
+  /** Despatches with a line of this sales order. */
+  orderNo: Schema.optionalKey(RowId),
   /** Despatch dates from/to, inclusive. */
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
+  /** Only confirmed despatches with no proof of delivery uploaded yet. */
+  missingProof: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(despatchSorts)),
   ...PageRequest,
 });

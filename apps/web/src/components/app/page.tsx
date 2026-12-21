@@ -97,7 +97,8 @@ export function Panel({
       )}
     >
       {(title || action) && (
-        <div className="flex items-start justify-between gap-4 px-(--panel-p) pt-(--panel-head-pt) compact:items-center">
+        // Over a frozen filter row, whose background reaches up here and would trim the buttons.
+        <div className="relative z-13 flex items-start justify-between gap-4 px-(--panel-p) pt-(--panel-head-pt) compact:items-center">
           <div className="min-w-0 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
             {title && <h2 className="text-sm font-semibold tracking-[-0.01em]">{title}</h2>}
             {description && (

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeRecents,
+  forgetRecord,
   openableRecents,
+  RECENT_QUOTES,
   type RecentRecord,
   readRecents,
   rememberRecord,
@@ -68,6 +70,18 @@ describe("recent records", () => {
       expect(readRecents("user-a")).toEqual([]);
     }
     expect(decodeRecents(null, "user-a")).toBeUndefined();
+  });
+
+  it("keeps recent quotes apart from the menu's, and forgets a deleted one", () => {
+    vi.stubGlobal("localStorage", fakeStorage());
+    const quote = (key: string): RecentRecord => ({ ...order(key), kind: "quote" });
+    rememberRecord("user-a", order("1"));
+    rememberRecord("user-a", quote("1"), RECENT_QUOTES);
+    rememberRecord("user-a", quote("2"), RECENT_QUOTES);
+    expect(readRecents("user-a", RECENT_QUOTES)).toEqual([quote("2"), quote("1")]);
+    forgetRecord("user-a", quote("2"), RECENT_QUOTES);
+    expect(readRecents("user-a", RECENT_QUOTES)).toEqual([quote("1")]);
+    expect(readRecents("user-a")).toEqual([order("1")]);
   });
 
   it("does without storage", () => {

@@ -26,6 +26,11 @@ const Stored = Schema.fromJsonString(
 const decode = Schema.decodeUnknownOption(Stored);
 
 const STORAGE_KEY = "rl-one:recent-records";
+/**
+ * Quotes opened any way, for the quote page's Recent quotes. Kept apart from the ⌘K menu's, so
+ * a morning of quoting doesn't push the orders and customers out of that.
+ */
+export const RECENT_QUOTES = "rl-one:recent-quotes";
 const MAX_RECENTS = 6;
 
 /** The stored recents; undefined when there are none, they are junk or they are another user's. */
@@ -54,24 +59,44 @@ export const openableRecents = (
 ) => records.filter((r) => permissions.includes(SEARCH_KIND_PERMISSIONS[r.kind]));
 
 /** This user's recents. Another user's, on a shared computer, are cleared on sight. */
-export const readRecents = (userId: string): ReadonlyArray<RecentRecord> => {
+export const readRecents = (
+  userId: string,
+  storageKey: string = STORAGE_KEY,
+): ReadonlyArray<RecentRecord> => {
   // Storage can be blocked or full, so every access may throw.
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(storageKey);
     const records = decodeRecents(stored, userId);
-    if (stored !== null && records === undefined) localStorage.removeItem(STORAGE_KEY);
+    if (stored !== null && records === undefined) localStorage.removeItem(storageKey);
     return records ?? [];
   } catch {
     return [];
   }
 };
 
-/** Puts `record` at the top of this user's recents. */
-export const rememberRecord = (userId: string, record: RecentRecord): void => {
-  const records = withRecent(readRecents(userId), record);
+const write = (userId: string, storageKey: string, records: ReadonlyArray<RecentRecord>) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: userId, records }));
+    localStorage.setItem(storageKey, JSON.stringify({ user: userId, records }));
   } catch {
-    // The menu works without recents.
+    // The menus work without recents.
   }
 };
+
+/** Puts `record` at the top of this user's recents. */
+export const rememberRecord = (
+  userId: string,
+  record: RecentRecord,
+  storageKey: string = STORAGE_KEY,
+): void => write(userId, storageKey, withRecent(readRecents(userId, storageKey), record));
+
+/** Takes a deleted record out of this user's recents. */
+export const forgetRecord = (
+  userId: string,
+  { kind, key }: Pick<RecentRecord, "kind" | "key">,
+  storageKey: string = STORAGE_KEY,
+): void =>
+  write(
+    userId,
+    storageKey,
+    readRecents(userId, storageKey).filter((r) => r.kind !== kind || r.key !== key),
+  );

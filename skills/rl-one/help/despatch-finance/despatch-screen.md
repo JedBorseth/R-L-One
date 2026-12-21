@@ -23,7 +23,7 @@ due date) and **Shipped this week**.
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
 away.
 
-Three tabs:
+Two tabs:
 
 - **Ready to ship**: one row per open order line (or call-off instalment) with stock.
   Columns: Customer (with its credit status), Customer PO, Order / line, Item, Deliver to
@@ -33,8 +33,8 @@ Three tabs:
   ([Follow orders to delivery](../sales/follow-orders.md)). The figures above stay for everyone.
 - **Draft notes**: drafts saved for picking and not yet confirmed (Draft, To go, Customer,
   Deliver to, Lines, Quantity, Trip). Open one to print or confirm it.
-- **History**: BOLs made, newest first (BOL, Date, Customer, Lines, Quantity, Value, Invoice,
-  Status). Click one to open it in a side sheet. The full list is on [BOLs](bols.md).
+
+What has already shipped is on [BOLs](bols.md): **Past BOLs**, at the top, goes there.
 
 ## Picking lines
 

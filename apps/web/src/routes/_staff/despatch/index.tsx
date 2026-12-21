@@ -1,11 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type DespatchStatus,
-  type DespatchSummary,
-  type DraftDespatchSummary,
-  despatchSorts,
-  tripLabel,
-} from "@rl-one/domain";
+import { type DraftDespatchSummary, tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -13,6 +7,7 @@ import {
   CalendarClockIcon,
   CoinsIcon,
   PackageCheckIcon,
+  SendIcon,
   TruckIcon,
   XIcon,
 } from "lucide-react";
@@ -37,21 +32,13 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
-import {
-  DataTableLoadMore,
-  DataTableScrollRows,
-  useTableStateQuery,
-} from "@/components/data-table/infinite";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { CreateDespatchDialog } from "@/components/despatch/create-despatch-dialog";
 import { DespatchSheet } from "@/components/despatch/despatch-sheet";
 import {
   buildReadyRows,
-  despatchStatusLabels,
-  despatchStatusTones,
   draftLabel,
   dueBucketLabels,
-  invoiceStatusLabels,
-  invoiceStatusTones,
   type ReadyRow,
   startOfWeek,
 } from "@/components/despatch/model";
@@ -78,13 +65,11 @@ import {
   formatNumber,
   todayIso,
 } from "@/lib/format";
-import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { followSearch, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
   confirmedDespatchesFromAtom,
   despatchableLinesAtom,
-  despatchHistoryPaging,
   noDespatchableLinesAtom,
   noOrderLinesAtom,
   openDraftsAtom,
@@ -120,6 +105,14 @@ function Header() {
     <PageHeader
       title="Shipping"
       description="Ship finished stock against open order lines. Each BOL raises its invoice."
+      actions={
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/despatches">
+            <SendIcon />
+            Past BOLs
+          </Link>
+        </Button>
+      }
     />
   );
 }
@@ -371,87 +364,8 @@ function Availability({ row }: { readonly row: ReadyRow }) {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* History                                                                                      */
+/* Draft notes                                                                                  */
 /* -------------------------------------------------------------------------------------------- */
-
-const historyHelper = createDataTableColumns<DespatchSummary>();
-
-const statusOptions = (["confirmed", "cancelled"] as const).map((v) => ({
-  value: v,
-  label: despatchStatusLabels[v],
-}));
-
-/** The history's columns the server can sort by, and how it starts: newest BOL first. */
-const historySorts: ReadonlyArray<string> = despatchSorts;
-const historySort = [{ id: "despatchNo", desc: true }];
-
-const historyColumns = historyHelper.columns([
-  historyHelper.accessor("despatchNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="BOL" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
-    meta: { label: "BOL" },
-  }),
-  historyHelper.accessor("despatchDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
-    cell: (info) => formatDate(info.getValue()),
-    meta: { label: "Date" },
-  }),
-  historyHelper.accessor("customerName", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
-    cell: (info) => (
-      <span className="flex max-w-[16rem] items-baseline gap-2" title={info.getValue()}>
-        <span className="truncate font-medium">{info.getValue()}</span>
-        <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
-      </span>
-    ),
-    filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
-  }),
-  historyHelper.accessor("lineCount", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
-    cell: (info) => formatInteger(info.getValue()),
-    meta: { label: "Lines", align: "right" },
-  }),
-  historyHelper.accessor("totalQuantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Quantity" />,
-    cell: (info) => <span className="text-muted-foreground">{formatNumber(info.getValue())}</span>,
-    meta: { label: "Quantity", align: "right" },
-  }),
-  historyHelper.accessor("invoiceTotal", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => {
-      const v = info.getValue();
-      return v === null ? (
-        <span className="text-muted-foreground/60">—</span>
-      ) : (
-        <span className="font-medium">{formatMoney(v)}</span>
-      );
-    },
-    meta: { label: "Value", align: "right" },
-  }),
-  historyHelper.accessor("invoiceStatus", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Invoice" />,
-    cell: (info) => {
-      const s = info.getValue();
-      return s ? (
-        <StatusBadge tone={invoiceStatusTones[s]}>{invoiceStatusLabels[s]}</StatusBadge>
-      ) : (
-        <span className="text-muted-foreground/60">—</span>
-      );
-    },
-    meta: { label: "Invoice" },
-  }),
-  historyHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => (
-      <StatusBadge tone={despatchStatusTones[info.getValue()]}>
-        {despatchStatusLabels[info.getValue()]}
-      </StatusBadge>
-    ),
-    filterFn: "oneOf",
-    meta: { label: "Status", facet: { options: statusOptions } },
-  }),
-]);
 
 const draftHelper = createDataTableColumns<DraftDespatchSummary>();
 
@@ -549,19 +463,6 @@ function DespatchScreen() {
   const draftsResult = useAtomValue(openDraftsAtom);
   const drafts = AsyncResult.isSuccess(draftsResult) ? draftsResult.value : undefined;
   const orderLinesResult = useAtomValue(prices ? outstandingOrderLinesAtom : noOrderLinesAtom);
-  const history = useTableStateQuery<DespatchSummary>({ sorting: historySort });
-  const historyPayload = useMemo((): PagedPayload<"pageDespatches"> => {
-    const { search: text, filters, sort } = history.query;
-    return {
-      ...(text ? { search: text } : {}),
-      ...(filters.status ? { statuses: filters.status as ReadonlyArray<DespatchStatus> } : {}),
-      ...(sort && historySorts.includes(sort.by)
-        ? { sort: sort as { by: (typeof despatchSorts)[number]; desc: boolean } }
-        : {}),
-    };
-  }, [history.query]);
-  const historyList = useInfiniteList("pageDespatches", historyPayload, despatchHistoryPaging);
-  const historyResult = historyList.result;
 
   const lines = AsyncResult.isSuccess(linesResult) ? linesResult.value : undefined;
   const orderLines = AsyncResult.isSuccess(orderLinesResult) ? orderLinesResult.value : undefined;
@@ -606,18 +507,6 @@ function DespatchScreen() {
     getRowId: (d) => String(d.draftNo),
     initialState: { sorting: [{ id: "despatchDate", desc: false }] },
   });
-  const historyTable = useDataTable({
-    server: { sorts: historySorts },
-    data: historyList.rows,
-    columns: historyColumns,
-    getRowId: (d) => String(d.despatchNo),
-    initialState: {
-      sorting: historySort,
-      columnVisibility: { invoiceTotal: prices },
-    },
-  });
-  history.bind(historyTable);
-
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [openDespatch, setOpenDespatch] = useState<number | null>(null);
@@ -719,16 +608,6 @@ function DespatchScreen() {
                   Draft notes
                   {drafts && <TabCount>{drafts.length}</TabCount>}
                 </TabsTrigger>
-                <TabsTrigger value="history">
-                  History
-                  {historyList.rows && (
-                    <TabCount>
-                      {historyList.hasMore
-                        ? `${historyList.rows.length}+`
-                        : historyList.rows.length}
-                    </TabCount>
-                  )}
-                </TabsTrigger>
               </TabsList>
               {tab === "ready" && scope === null && (
                 <FollowFilterControls
@@ -748,9 +627,6 @@ function DespatchScreen() {
             )}
             {tab === "drafts" && drafts && (
               <DataTableToolbar table={draftTable} searchPlaceholder="Search drafts…" />
-            )}
-            {tab === "history" && historyList.rows && (
-              <DataTableToolbar table={historyTable} searchPlaceholder="Search BOLs…" />
             )}
           </ListHead>
 
@@ -809,29 +685,6 @@ function DespatchScreen() {
                     }
                   />
                   <DataTableScrollRows table={draftTable} noun="draft notes" limit={500} />
-                </>
-              ))
-              .render()}
-          </TabsContent>
-
-          <TabsContent value="history" className="space-y-4">
-            {AsyncResult.builder(historyResult)
-              .onInitial(() => <DataTableSkeleton columns={7} />)
-              .onFailure(() => <FailedMessage what="shipping history" />)
-              .onSuccess(() => (
-                <>
-                  <DataTable
-                    table={historyTable}
-                    onRowClick={(row) => setOpenDespatch(row.original.despatchNo)}
-                    emptyState={
-                      <EmptyMessage
-                        icon={TruckIcon}
-                        title="No BOLs yet"
-                        description="BOLs appear here as lines ship."
-                      />
-                    }
-                  />
-                  <DataTableLoadMore list={historyList} noun="BOLs" />
                 </>
               ))
               .render()}

@@ -14,13 +14,20 @@ import { ApprovalBadge, isExpired, QuoteStatusBadge, quoteTypeTitle } from "./ed
 import { NotesEditor } from "./notes-editor";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { QuoteTimeline } from "./quote-timeline";
+import { RecentQuotes } from "./recent-quotes";
 
 /**
  * A saved quote for staff who don't see the quoting engine's workings (`seesQuoteWorkings`):
  * what was quoted, to whom, its quantities (and prices with `prices.view`), notes and
  * history. The editor, which prices quotes live from the rate tables, is never shown to them.
  */
-export function QuoteOverview({ quote }: { readonly quote: Quote }) {
+export function QuoteOverview({
+  quote,
+  userId,
+}: {
+  readonly quote: Quote;
+  readonly userId: string;
+}) {
   const seePrices = useAccess().can("prices.view");
   const breaks = quote.breaks.filter((b) => b.quantity > 0);
   const unitPrice = (v: number | null) =>
@@ -68,11 +75,14 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
           </span>
         }
         actions={
-          <HistoryButton
-            kind="quote"
-            recordKey={quote.quoteNo}
-            title={`Quote ${quote.reference}`}
-          />
+          <>
+            <RecentQuotes quote={quote} userId={userId} />
+            <HistoryButton
+              kind="quote"
+              recordKey={quote.quoteNo}
+              title={`Quote ${quote.reference}`}
+            />
+          </>
         }
       />
 

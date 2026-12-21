@@ -1,160 +1,80 @@
-import { DespatchStatus, type DespatchSummary, type IsoDate } from "@rl-one/domain";
 import { despatchStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import { useId } from "react";
-import { type Column, DataTable } from "@/components/data-table";
-import { deliveryMethodText } from "@/components/delivery/delivery-terms";
-import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
+import type { BolsSearch } from "@/components/despatch/bols-search";
+import { BolsView } from "@/components/despatch/bols-view";
+import { ShippedLinesView } from "@/components/despatch/shipped-lines-view";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
-import { CustomerPicker } from "@/components/quotes/quote-header";
-import { StatusBadge } from "@/components/status-badge";
-import { Label } from "@/components/ui/label";
-import { useAccess } from "@/lib/access";
-import { date, dateTime, money, qty } from "@/lib/format";
-import { literal, number, searchParams, string } from "@/lib/search-params";
-import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 200;
-
-const despatchesSearch = searchParams({
-  customer: string,
-  status: literal(despatchStatuses),
-  order: number,
-  from: string,
-  to: string,
-  /** "missing": only confirmed despatches still waiting for their signed proof of delivery. */
-  proof: literal(["missing"] as const),
-});
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { boolean, code, literal, number, searchParams, string } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_staff/despatches/")({
-  validateSearch: despatchesSearch,
+  validateSearch: searchParams({
+    /** "lines": a row per shipped line, with whether it went on time; else a row per BOL. */
+    view: literal(["lines"] as const),
+    customer: string,
+    order: number,
+    from: string,
+    to: string,
+    /** The BOL view's own filters. A BOL number searched for may arrive as a number. */
+    q: code,
+    status: literal(despatchStatuses),
+    /** "missing": only confirmed despatches still waiting for their signed proof of delivery. */
+    proof: literal(["missing"] as const),
+    /** The shipped lines view's own filters. */
+    bol: number,
+    style: code,
+    late: boolean,
+    boughtIn: boolean,
+    /** Show each line's weight instead of its value. */
+    show: literal(["value", "weight"] as const),
+    sort: literal(["date", "note", "order"] as const),
+  }),
   component: DespatchesPage,
 });
 
-const columns: ReadonlyArray<Column<DespatchSummary>> = [
-  { header: "Note", cell: (d) => <DespatchLink despatchNo={d.despatchNo} /> },
-  { header: "Date", cell: (d) => date(d.despatchDate) },
-  {
-    header: "Customer",
-    cell: (d) => (
-      <span className="flex flex-col compact:flex-row compact:items-baseline compact:gap-2">
-        <CustomerLink code={d.customerCode} />
-        <span className="text-muted-foreground text-xs">{d.customerName}</span>
-      </span>
-    ),
-  },
-  { header: "Lines", priority: 3, cell: (d) => d.lineCount, numeric: true },
-  { header: "Quantity", priority: 2, cell: (d) => qty(d.totalQuantity), numeric: true },
-  { header: "Delivery", priority: 2, cell: (d) => deliveryMethodText(d.deliveryMethod, d.haulier) },
-  {
-    header: "Trip",
-    priority: 1,
-    cell: (d) => (d.tripNo === null ? "—" : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />),
-  },
-  {
-    header: "Invoice",
-    cell: (d) =>
-      d.invoiceNo ? (
-        <span className="flex items-center gap-1">
-          <InvoiceLink invoiceNo={d.invoiceNo} />
-          {d.invoiceStatus && <StatusBadge kind="invoice" status={d.invoiceStatus} />}
-        </span>
-      ) : (
-        "—"
-      ),
-  },
-  { header: "Invoice total", priority: 2, cell: (d) => money(d.invoiceTotal), numeric: true },
-  { header: "Status", cell: (d) => <StatusBadge kind="despatch" status={d.status} /> },
-  {
-    header: "Proof of delivery",
-    priority: 1,
-    cell: (d) =>
-      d.status !== "confirmed" ? (
-        "—"
-      ) : d.proofUploadedAt ? (
-        dateTime(d.proofUploadedAt)
-      ) : (
-        <span className="text-warning-ink font-medium">Missing</span>
-      ),
-  },
-];
+const viewLabels = { bols: "By BOL", lines: "By shipped line" } as const;
 
-/** Without `prices.view` the server sends no invoice totals. */
-const columnsWithoutPrices = columns.filter((c) => c.header !== "Invoice total");
-
+/**
+ * Every shipment, by BOL or line by line. One screen for what were three lists of the same
+ * shipments (docs/departures.md, "One BOLs screen").
+ */
 function DespatchesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const prices = useAccess().can("prices.view");
-  const customerId = useId();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-
-  const atom = RlOneClient.query("listDespatches", {
-    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
-    ...(search.status ? { status: search.status } : {}),
-    ...(search.order ? { orderNo: search.order } : {}),
-    ...(search.from ? { from: search.from as IsoDate } : {}),
-    ...(search.to ? { to: search.to as IsoDate } : {}),
-    ...(search.proof === "missing" ? { missingProof: true } : {}),
-    limit: LIMIT,
-  });
+  const setSearch = (patch: Partial<BolsSearch>) =>
+    void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const view = search.view ?? "bols";
 
   return (
-    <Page title="BOLs" description="Every BOL, newest first.">
-      <Section title="All BOLs">
-        <div className="space-y-4">
-          <FilterBar>
-            <div className="grid w-full gap-1.5 sm:w-64">
-              <Label htmlFor={customerId}>Customer</Label>
-              <CustomerPicker
-                id={customerId}
-                value={search.customer?.toUpperCase() ?? null}
-                onChange={(customer) => setSearch({ customer: customer ?? undefined })}
-                placeholder="All customers"
-                noneLabel="All customers"
-              />
-            </div>
-            <SelectFilter
-              label="Status"
-              value={search.status}
-              options={DespatchStatus.literals}
-              onChange={(status) => setSearch({ status })}
-            />
-            <SearchFilter
-              label="Sales order"
-              placeholder="Order number"
-              className="grid w-full gap-1.5 sm:w-36"
-              value={search.order ? String(search.order) : ""}
-              onChange={(order) => {
-                const n = Number(order);
-                setSearch({ order: Number.isInteger(n) && n > 0 ? n : undefined });
-              }}
-            />
-            <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
-            <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
-            <SelectFilter
-              label="Proof of delivery"
-              value={search.proof}
-              options={[["missing", "Missing"]]}
-              onChange={(proof) => setSearch({ proof })}
-            />
-          </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={prices ? columns : columnsWithoutPrices}
-                rowKey={(d) => d.despatchNo}
-                linkRows
-                limit={LIMIT}
-                empty="No BOLs match."
-              />
-            )}
-          </QueryView>
-        </div>
+    <Page
+      title="BOLs"
+      description="Every BOL, newest first, or line by line with what went early, on time or late."
+    >
+      <Section
+        title={view === "lines" ? "Shipped lines" : "All BOLs"}
+        actions={
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="View"
+            value={view}
+            onValueChange={(next) =>
+              next && setSearch({ view: next === "lines" ? "lines" : undefined })
+            }
+          >
+            {(["bols", "lines"] as const).map((v) => (
+              <ToggleGroupItem key={v} value={v}>
+                {viewLabels[v]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        }
+      >
+        {view === "lines" ? (
+          <ShippedLinesView search={search} setSearch={setSearch} />
+        ) : (
+          <BolsView search={search} setSearch={setSearch} />
+        )}
       </Section>
     </Page>
   );
