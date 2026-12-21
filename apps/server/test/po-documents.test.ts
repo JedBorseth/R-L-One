@@ -195,7 +195,7 @@ layer(TestLive)("po documents", (it) => {
       });
       expect(yield* counts).toEqual([stockBefore! + 1, jobBefore! + 1]);
 
-      const mine = (rows: ReadonlyArray<{ readonly supplierCode: string }>) =>
+      const mine = <R extends { readonly supplierCode: string }>(rows: ReadonlyArray<R>) =>
         rows.filter((r) => r.supplierCode === supplierCode);
       const stockTab = mine(yield* client.listBoardOrdersToPrint({ kind: "stock" }));
       expect(stockTab).toHaveLength(1);
