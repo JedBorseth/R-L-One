@@ -1,0 +1,312 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { OrderLinePriceChange, OutdatedOrderLine, SalesOrder } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowUpCircleIcon, BadgeDollarSignIcon, LockIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Code, Panel } from "@/components/app/page";
+import { JobLink, OrderLink } from "@/components/links";
+import { type ChangeableLine, ChangeItemDialog } from "@/components/orders/change-item-dialog";
+import { Button } from "@/components/ui/button";
+import { usePriceUnits } from "@/hooks/use-price-units";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { formatDate, formatInteger } from "@/lib/format";
+import { decideOrderLinePriceChangeAtom, outdatedOrderLinesQuery } from "@/rpc/item-versions";
+import { changeOrderLineItemAtom, salesOrdersKey } from "@/rpc/orders";
+import { productionKey } from "@/rpc/production";
+import { specsKey } from "@/rpc/specs";
+
+/**
+ * Open lines on an older version of their item (Trello card 60): an ordered version is frozen,
+ * so a corrected item is a new version, and "Switch to latest version" moves the line and its
+ * unstarted job to it (`changeOrderLineItem`). A line whose job has started, or that has
+ * shipped, stays on its version, and the notice says why.
+ */
+
+const changeable = (line: OutdatedOrderLine): ChangeableLine => ({
+  id: line.lineId,
+  lineNo: line.lineNo,
+  partNo: line.partNo,
+  specNo: line.specNo,
+  versionNo: line.versionNo,
+});
+
+function useOutdated(
+  filter: { readonly orderNo: number } | { readonly woNo: number } | { readonly specNo: string },
+) {
+  const { canCall } = useAccess();
+  const result = useAtomValue(outdatedOrderLinesQuery(filter));
+  return canCall("listOutdatedOrderLines") && AsyncResult.isSuccess(result) ? result.value : [];
+}
+
+/** One notice per line of an order, or a job's line, on an older version. */
+export function OutdatedVersionNotices({
+  filter,
+}: {
+  readonly filter: { readonly orderNo: number } | { readonly woNo: number };
+}) {
+  const lines = useOutdated(filter);
+  // The dialog is kept here, not in the notice: once the line is switched it is no longer on
+  // an older version and its notice goes, while the dialog still shows what to check.
+  const [chosen, setChosen] = useState<OutdatedOrderLine | null>(null);
+  return (
+    <>
+      {lines.length > 0 && (
+        <div className="grid gap-2">
+          {lines.map((line) => (
+            <OutdatedNotice
+              key={line.lineId}
+              line={line}
+              job={"woNo" in filter}
+              onSwitch={() => setChosen(line)}
+            />
+          ))}
+        </div>
+      )}
+      <SwitchDialog line={chosen} onClose={() => setChosen(null)} />
+    </>
+  );
+}
+
+/** The switch dialog for the line chosen, at its item's latest version. */
+function SwitchDialog({
+  line,
+  onClose,
+}: {
+  readonly line: OutdatedOrderLine | null;
+  readonly onClose: () => void;
+}) {
+  if (line === null) return null;
+  return (
+    <ChangeItemDialog
+      line={changeable(line)}
+      versionNo={line.latestVersionNo}
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    />
+  );
+}
+
+function OutdatedNotice({
+  line,
+  job,
+  onSwitch,
+}: {
+  readonly line: OutdatedOrderLine;
+  /** On the job's page: says "This job" rather than naming the line. */
+  readonly job: boolean;
+  readonly onSwitch: () => void;
+}) {
+  const { canCall } = useAccess();
+  const locked = line.lockedReason !== null;
+  const what = job
+    ? `This job is for ${line.partNo}`
+    : `Line ${line.lineNo} is for ${line.partNo}${line.woNo === null ? "" : ` (job ${line.woNo})`}`;
+  return (
+    <div
+      role="status"
+      data-testid="outdated-version-notice"
+      className={
+        locked
+          ? "bg-muted text-muted-foreground flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+          : "bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+      }
+    >
+      {locked ? (
+        <LockIcon className="size-4 shrink-0" />
+      ) : (
+        <ArrowUpCircleIcon className="size-4 shrink-0" />
+      )}
+      <span className="flex-1">
+        {what}; <Code>{line.latestPartNo}</Code> is the latest approved version.{" "}
+        {locked
+          ? `It is locked to its version: ${line.lockedReason}`
+          : "Switch to it so the order and job sheet make the corrected item."}
+      </span>
+      {!locked && canCall("changeOrderLineItem") && (
+        <Button size="sm" onClick={onSwitch}>
+          Switch to latest version
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * On a new version's item page: the open orders and jobs still on an older version, each with
+ * "Switch", and "Switch all that can" (each keeping its price).
+ */
+export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
+  const lines = useOutdated({ specNo });
+  const { canCall } = useAccess();
+  const change = useAtomSet(changeOrderLineItemAtom, { mode: "promiseExit" });
+  const [switching, setSwitching] = useState(false);
+  const [chosen, setChosen] = useState<OutdatedOrderLine | null>(null);
+  // Switched, the line leaves the list (and the last one the panel): the dialog stays.
+  if (lines.length === 0) return <SwitchDialog line={chosen} onClose={() => setChosen(null)} />;
+  const mayChange = canCall("changeOrderLineItem");
+  const switchable = lines.filter((l) => l.lockedReason === null);
+
+  const switchAll = async () => {
+    setSwitching(true);
+    const refused: Array<string> = [];
+    let moved = 0;
+    for (const line of switchable) {
+      const exit = await change({
+        payload: { lineId: line.lineId, specNo: line.specNo, versionNo: line.latestVersionNo },
+        reactivityKeys: [salesOrdersKey, productionKey, specsKey],
+      });
+      if (Exit.isSuccess(exit)) moved += 1;
+      else refused.push(`Order ${line.orderNo} line ${line.lineNo}: ${describeExit(exit)}`);
+    }
+    setSwitching(false);
+    if (moved > 0) {
+      toast.success(
+        `${moved} line${moved === 1 ? "" : "s"} switched to the latest version: reprint their job sheets`,
+      );
+    }
+    if (refused.length > 0) {
+      toast.error(`${refused.length} could not be switched`, {
+        description: refused.join("\n"),
+      });
+    }
+  };
+
+  return (
+    <Panel
+      title="Open orders still on an older version"
+      description="Switch them so the order and job sheet make this version. A started job stays on its version."
+      action={
+        mayChange &&
+        switchable.length > 0 && (
+          <Button size="sm" variant="outline" disabled={switching} onClick={() => void switchAll()}>
+            {switching ? "Switching…" : `Switch all that can (${switchable.length})`}
+          </Button>
+        )
+      }
+    >
+      <table className="w-full text-sm" data-testid="outdated-lines">
+        <thead className="text-muted-foreground text-left text-xs">
+          <tr>
+            <th className="py-1 font-normal">Order</th>
+            <th className="py-1 font-normal">Item</th>
+            <th className="py-1 font-normal">Job</th>
+            <th className="py-1 text-right font-normal">To ship</th>
+            <th className="py-1 font-normal">Due</th>
+            <th className="py-1" />
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.lineId} className="border-t align-top">
+              <td className="py-1.5">
+                <OrderLink orderNo={line.orderNo}>
+                  {line.orderNo}/{line.lineNo}
+                </OrderLink>
+                <div className="text-muted-foreground text-xs">{line.customerName}</div>
+              </td>
+              <td className="py-1.5 font-mono">{line.partNo}</td>
+              <td className="py-1.5">
+                {line.woNo === null ? "—" : <JobLink woNo={line.woNo}>{line.woNo}</JobLink>}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">
+                {formatInteger(line.outstandingQty)}
+              </td>
+              <td className="py-1.5">{formatDate(line.dueOn)}</td>
+              <td className="py-1.5 text-right">
+                {line.lockedReason !== null ? (
+                  <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+                    <LockIcon className="size-3" />
+                    {line.lockedReason}
+                  </span>
+                ) : (
+                  mayChange && (
+                    <Button size="sm" variant="outline" onClick={() => setChosen(line)}>
+                      Switch
+                    </Button>
+                  )
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <SwitchDialog line={chosen} onClose={() => setChosen(null)} />
+    </Panel>
+  );
+}
+
+/**
+ * New item prices awaiting approval on the order (asked for by someone without `prices.edit`
+ * when a line changed item). Someone with it approves (the line takes it) or rejects.
+ */
+export function PriceChangeNotices({ order }: { readonly order: SalesOrder }) {
+  if (order.priceChanges.length === 0) return null;
+  return (
+    <div className="grid gap-2">
+      {order.priceChanges.map((change) => (
+        <PriceChangeNotice key={change.id} change={change} />
+      ))}
+    </div>
+  );
+}
+
+function PriceChangeNotice({ change }: { readonly change: OrderLinePriceChange }) {
+  const { canCall } = useAccess();
+  const { unitPrice } = usePriceUnits();
+  const decide = useAtomSet(decideOrderLinePriceChangeAtom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const onDecide = async (approve: boolean) => {
+    setPending(true);
+    const exit = await decide({
+      payload: { id: change.id, approve },
+      reactivityKeys: [salesOrdersKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(
+        approve
+          ? `Line ${change.lineNo} is on ${change.toPartNo}'s price`
+          : `Line ${change.lineNo} keeps its price`,
+      );
+    } else {
+      toast.error("Couldn't decide the price change", { description: describeExit(exit) });
+    }
+  };
+  const prices =
+    change.oldPrice !== null && change.newPrice !== null
+      ? `: ${unitPrice(change.oldPrice, change.priceUnitCode)} now, ${unitPrice(change.newPrice, change.priceUnitCode)} for ${change.toPartNo}`
+      : "";
+  return (
+    <div
+      role="status"
+      data-testid="price-change-notice"
+      className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+    >
+      <BadgeDollarSignIcon className="size-4 shrink-0" />
+      <span className="flex-1">
+        <span className="font-medium">Line {change.lineNo}: price change awaiting approval</span>
+        {`${prices}. Switched from ${change.fromPartNo}${change.requestedBy ? ` by ${change.requestedBy}` : ""} on ${formatDate(change.requestedAt)}; the line keeps its price until it is approved.`}
+      </span>
+      {canCall("decideOrderLinePriceChange") && (
+        <span className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => void onDecide(false)}
+          >
+            Keep old price
+          </Button>
+          <Button size="sm" disabled={pending} onClick={() => void onDecide(true)}>
+            Approve new price
+          </Button>
+        </span>
+      )}
+    </div>
+  );
+}

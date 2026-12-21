@@ -162,6 +162,7 @@ export const HISTORY_TABLE_LABELS: Readonly<Record<string, string>> = {
   despatch_proofs: "Proof of delivery",
   invoices: "Invoice",
   invoice_lines: "Line",
+  order_line_price_changes: "Price change for line",
 };
 
 export const historyTableLabel = (table: string): string =>
@@ -177,7 +178,10 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   invoice_no: "Invoice no.",
   item_no: "Item no.",
   spec_id: "Spec",
-  part_id: "Part",
+  part_id: "Item",
+  to_part_id: "New item",
+  from_part_no: "Old item",
+  job_sheet_void_note: "Printed job sheet",
   pallet_id: "Pallet",
   customer_code: "Customer",
   supplier_code: "Supplier",

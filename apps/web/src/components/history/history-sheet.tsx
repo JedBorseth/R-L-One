@@ -140,9 +140,19 @@ function HistoryPage({
 
 const verbs = { insert: "Added", update: "Changed", delete: "Removed" } as const;
 
-/** "Changed order", "Added line 3", "Removed contact Smith". */
+/**
+ * "Changed order", "Added line 3", "Removed contact Smith"; a line or job moved to another item
+ * (`changeOrderLineItem`) reads "Switched line 3 from ZZ100 to ZZ100.1".
+ */
 const summary = (entry: ChangeHistoryEntry, rootTable: string) => {
   const own = entry.table === rootTable;
+  const item = entry.fields.find((f) => f.field === "part_id");
+  if (entry.action === "update" && item && !item.hidden && item.before && item.after) {
+    const what = own
+      ? ""
+      : ` ${historyTableLabel(entry.table).toLowerCase()}${entry.label ? ` ${entry.label}` : ""}`;
+    return `Switched${what} from ${item.before} to ${item.after}`;
+  }
   const verb = own && entry.action === "insert" ? "Created" : verbs[entry.action];
   const thing = historyTableLabel(entry.table).toLowerCase();
   return own ? `${verb} ${thing}` : `${verb} ${thing}${entry.label ? ` ${entry.label}` : ""}`;

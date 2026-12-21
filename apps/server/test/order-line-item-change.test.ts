@@ -153,9 +153,10 @@ layer(TestLive)("changing an order line's item", (it) => {
       expect(changed.line.price).toBe(line.price);
       expect(changed.line.costPrice).toBe(1.1);
       expect(changed.jobFollowed).toBe(true);
-      expect(changed.notes).toEqual([
-        `Job ${woNo} is now for ${to}: reprint its job sheet; the one printed shows ${spec.specNo}.`,
-      ]);
+      expect(changed.price).toBe("kept");
+      expect(changed.notes).toHaveLength(1);
+      expect(changed.notes[0]).toContain(`Job ${woNo} is now for ${to}: reprint its job sheet.`);
+      expect(changed.notes[0]).toContain(`shows ${spec.specNo} and is void`);
 
       // The job sheet prints the new design and is waiting to be printed again.
       const job = yield* jobRow(woNo);

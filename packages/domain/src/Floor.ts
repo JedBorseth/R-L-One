@@ -138,6 +138,11 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
    */
   jobSheetPrinted: Schema.Boolean,
   /**
+   * The job moved to a corrected item and the sheet on the floor is void until it is printed
+   * again ("Job sheet printed 12/18/26 is void: item changed to ZZ100.1"); empty otherwise.
+   */
+  jobSheetVoidNote: Schema.String,
+  /**
    * What has reached the step to run (the old system's loaded quantity). At 0 the tablet warns
    * before a timer is started or stopped, and books anyway.
    */

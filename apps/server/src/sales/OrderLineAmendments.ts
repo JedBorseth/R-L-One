@@ -85,7 +85,8 @@ interface Reprice {
   readonly note: string;
 }
 
-const repriceNote = ({ row, source }: PriceOnFile) =>
+/** Where a price on file came from, in words. */
+export const repriceNote = ({ row, source }: PriceOnFile) =>
   source === "break"
     ? `The item's quoted break for ${row.fromQuantity.toLocaleString("en-CA")}.`
     : row.addressName

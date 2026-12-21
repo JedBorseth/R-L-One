@@ -447,6 +447,13 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   purchaseLines: Schema.Array(LinkedPurchaseLine),
 }) {}
 
+/**
+ * What happened to the line's price when it changed item: it `kept` its price, `changed` to the
+ * new item's (with `prices.edit`), or kept it with the new one `awaiting_approval`.
+ */
+export const ItemChangePrice = Schema.Literals(["kept", "changed", "awaiting_approval"]);
+export type ItemChangePrice = typeof ItemChangePrice.Type;
+
 /** An order line put on another item (`changeOrderLineItem`), and what staff should check. */
 export class OrderLineItemChanged extends Schema.Class<OrderLineItemChanged>(
   "OrderLineItemChanged",
@@ -456,6 +463,89 @@ export class OrderLineItemChanged extends Schema.Class<OrderLineItemChanged>(
   jobFollowed: Schema.Boolean,
   /** What to check: a job sheet to reprint, steps replaced, board chosen for the old item. */
   notes: Schema.Array(Schema.String),
+  price: ItemChangePrice,
+}) {}
+
+/**
+ * What putting a line on another item would do (`previewOrderLineItemChange`): whether it is
+ * refused and why, whether the job follows, and the line's price and cost beside the new item's.
+ */
+export class OrderLineItemChangePreview extends Schema.Class<OrderLineItemChangePreview>(
+  "OrderLineItemChangePreview",
+)({
+  fromPartNo: Schema.String,
+  toPartNo: Schema.String,
+  /** Why the change would be refused, with what to do instead; null when it can be made. */
+  refusal: Schema.NullOr(Schema.String),
+  /** The line's job would move with it. */
+  jobFollows: Schema.Boolean,
+  /** What to check after: a job sheet to reprint, steps replaced, board on order, a sample. */
+  notes: Schema.Array(Schema.String),
+  priceUnitCode: Code,
+  /** The line's price; null without `prices.view`. */
+  price: Schema.NullOr(Schema.Number),
+  /**
+   * The new item's price for the line's quantity, as order entry would give it (its quoted
+   * break, else the customer's price list); null when nothing prices it, or without
+   * `prices.view`.
+   */
+  newPrice: Schema.NullOr(Schema.Number),
+  /** Where the new price comes from, or why there is none. */
+  newPriceNote: Schema.String,
+  /** The new item's price differs from the line's: "Use new price" is offered. */
+  priceDiffers: Schema.Boolean,
+  /** The line's cost each, and the new item's; null without `costs.view`. */
+  costPrice: Schema.NullOr(Schema.Number),
+  newCostPrice: Schema.NullOr(Schema.Number),
+}) {}
+
+/**
+ * A new item's price asked for when a line changed item, by someone without `prices.edit`
+ * (`changeOrderLineItem` with `useNewPrice`). The line keeps its price until someone with it
+ * approves or rejects the change (`decideOrderLinePriceChange`).
+ */
+export class OrderLinePriceChange extends Schema.Class<OrderLinePriceChange>(
+  "OrderLinePriceChange",
+)({
+  id: RowId,
+  lineId: RowId,
+  lineNo: Schema.Int,
+  fromPartNo: Schema.String,
+  toPartNo: Schema.String,
+  priceUnitCode: Code,
+  /** Null without `prices.view`. */
+  oldPrice: Schema.NullOr(Schema.Number),
+  newPrice: Schema.NullOr(Schema.Number),
+  requestedAt: Schema.Date,
+  /** Their name, else email; null when nobody was signed in. */
+  requestedBy: Schema.NullOr(Schema.String),
+}) {}
+
+/**
+ * An open line, or its job, on an older version of its item than the latest approved or live
+ * one (`listOutdatedOrderLines`): "Switch to latest version" puts it on that one.
+ */
+export class OutdatedOrderLine extends Schema.Class<OutdatedOrderLine>("OutdatedOrderLine")({
+  lineId: RowId,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  partNo: Schema.String,
+  specNo: ItemNo,
+  versionNo: Schema.Int,
+  /** The latest approved or live version of the item. */
+  latestVersionNo: Schema.Int,
+  latestPartNo: Schema.String,
+  outstandingQty: Schema.Number,
+  dueOn: IsoDate,
+  woNo: Schema.NullOr(Schema.Int),
+  /**
+   * Why the line stays on its version: part of it has shipped, its job has started (production
+   * booked, board issued or stock received) or is complete, or it is bought in. Null when it
+   * can be switched.
+   */
+  lockedReason: Schema.NullOr(Schema.String),
 }) {}
 
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
@@ -487,6 +577,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   charges: Schema.Array(SalesOrderCharge),
   /** Quantity, due date and price changes to the lines, newest first. */
   amendments: Schema.Array(SalesOrderLineAmendment),
+  /** New item prices awaiting approval, oldest first (`OrderLinePriceChange`). */
+  priceChanges: Schema.Array(OrderLinePriceChange),
 }) {}
 
 /** The result of adding a line: the whole order and the new line. */
@@ -766,8 +858,36 @@ export const ChangeOrderLineItemInput = Schema.Struct({
   lineId: RowId,
   specNo: ItemNo,
   versionNo: Schema.optionalKey(PositiveInt),
+  /**
+   * Put the line on the new item's price (its break, else the customer's price list) rather than
+   * keep its own. With `prices.edit` the line takes it; without, the line keeps its price and
+   * the new one awaits approval (`OrderLinePriceChange`).
+   */
+  useNewPrice: Schema.optionalKey(Schema.Boolean),
 });
 export type ChangeOrderLineItemInput = typeof ChangeOrderLineItemInput.Type;
+
+export const PreviewOrderLineItemChangeInput = Schema.Struct({
+  lineId: RowId,
+  specNo: ItemNo,
+  versionNo: Schema.optionalKey(PositiveInt),
+});
+export type PreviewOrderLineItemChangeInput = typeof PreviewOrderLineItemChangeInput.Type;
+
+/** Open lines on an older version of their item: of one order, one job's line, or one item. */
+export const ListOutdatedOrderLinesInput = Schema.Struct({
+  orderNo: Schema.optionalKey(PositiveInt),
+  woNo: Schema.optionalKey(PositiveInt),
+  specNo: Schema.optionalKey(ItemNo),
+});
+export type ListOutdatedOrderLinesInput = typeof ListOutdatedOrderLinesInput.Type;
+
+export const DecideOrderLinePriceChangeInput = Schema.Struct({
+  id: RowId,
+  /** True: the line takes the new price. False: it keeps its own. */
+  approve: Schema.Boolean,
+});
+export type DecideOrderLinePriceChangeInput = typeof DecideOrderLinePriceChangeInput.Type;
 
 /**
  * Put open lines (of one order or several) back to their price before the customer price
@@ -976,6 +1096,32 @@ export class SalesOrderRpcs extends RpcGroup.make(
     payload: ChangeOrderLineItemInput,
     success: OrderLineItemChanged,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * What `changeOrderLineItem` would do, without doing it: its refusal if any, what to check
+   * after, and the line's price and cost beside the new item's.
+   */
+  Rpc.make("previewOrderLineItemChange", {
+    payload: PreviewOrderLineItemChangeInput,
+    success: OrderLineItemChangePreview,
+    error: NotFound,
+  }),
+  /**
+   * Open lines whose item has a later approved or live version than the one they are on, with
+   * why each one that can't be switched stays (`OutdatedOrderLine`).
+   */
+  Rpc.make("listOutdatedOrderLines", {
+    payload: ListOutdatedOrderLinesInput,
+    success: Schema.Array(OutdatedOrderLine),
+  }),
+  /**
+   * Approves a new item's price awaiting approval (the line takes it) or rejects it (the line
+   * keeps its own). Refused once decided, or when the line is no longer open on that item.
+   */
+  Rpc.make("decideOrderLinePriceChange", {
+    payload: DecideOrderLinePriceChangeInput,
+    success: SalesOrderLine,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("rollBackOrderLinePrices", {
     payload: RollBackOrderLinePricesInput,

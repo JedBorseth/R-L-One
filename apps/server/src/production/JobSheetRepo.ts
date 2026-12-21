@@ -159,6 +159,7 @@ export class JobSheetRepo extends Context.Service<
         const [header] = yield* sql`
           SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
                  w.due_on::text AS "dueOn", w.job_sheet_printed_at AS "jobSheetPrintedAt",
+                 w.job_sheet_void_note AS "jobSheetVoidNote",
                  w.created_at AS "createdAt", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  so.order_date::text AS "orderDate",
                  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",

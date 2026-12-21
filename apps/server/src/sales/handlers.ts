@@ -30,6 +30,7 @@ import {
   redactAcknowledgement,
   redactAmendmentPreview,
   redactCharge,
+  redactItemChangePreview,
   redactLineCreated,
   redactLinePreview,
   redactOrder,
@@ -137,15 +138,22 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
         }).pipe(visible(redactOrder)),
       cancelOrderLine: ({ lineId, boardPo, boughtInPo, madeStock }) =>
         orders.cancelLine(lineId, boardPo, boughtInPo, madeStock).pipe(visible(redactOrderLine)),
+      /** Using the new item's price takes `prices.edit`; without it the price is asked for. */
       changeOrderLineItem: (input) =>
-        orders
-          .changeItem(input)
-          .pipe(
-            visible(
-              (user, changed) =>
-                new OrderLineItemChanged({ ...changed, line: redactOrderLine(user, changed.line) }),
-            ),
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* orders.changeItem(input, user.can("prices.edit"));
+        }).pipe(
+          visible(
+            (user, changed) =>
+              new OrderLineItemChanged({ ...changed, line: redactOrderLine(user, changed.line) }),
           ),
+        ),
+      previewOrderLineItemChange: (input) =>
+        orders.previewItemChange(input).pipe(visible(redactItemChangePreview)),
+      listOutdatedOrderLines: (input) => orders.listOutdated(input),
+      decideOrderLinePriceChange: (input) =>
+        orders.decidePriceChange(input).pipe(visible(redactOrderLine)),
       rollBackOrderLinePrices: (input) =>
         orders.rollBackPrices(input).pipe(visible(each(redactOrderLine))),
       setOrderCharges: (input) => orders.setCharges(input).pipe(visible(each(redactCharge))),

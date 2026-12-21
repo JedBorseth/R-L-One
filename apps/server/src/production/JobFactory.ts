@@ -1,4 +1,10 @@
-import { type CurrentUser, type IsoDate, SpecRoutePiece } from "@rl-one/domain";
+import {
+  businessDate,
+  type CurrentUser,
+  dateText,
+  type IsoDate,
+  SpecRoutePiece,
+} from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -116,7 +122,13 @@ export class JobFactory extends Context.Service<
     readonly moveToPart: (input: {
       readonly woNo: number;
       readonly partId: number;
-    }) => Effect.Effect<{ readonly stepsReplaced: boolean; readonly sheetWasPrinted: boolean }>;
+      /** The new item's number, for the note that voids a printed sheet. */
+      readonly partNo: string;
+    }) => Effect.Effect<{
+      readonly stepsReplaced: boolean;
+      /** When the sheet now void was printed; null when it had not been. */
+      readonly sheetPrintedAt: Date | null;
+    }>;
   }
 >()("rl-one/production/JobFactory") {
   static readonly layer = Layer.effect(
@@ -274,13 +286,14 @@ export class JobFactory extends Context.Service<
       const moveToPart = Effect.fn("JobFactory.moveToPart")(function* (input: {
         readonly woNo: number;
         readonly partId: number;
+        readonly partNo: string;
       }) {
         const [job] = yield* sql<{
           quantity: number;
-          printed: boolean;
+          printedAt: Date | null;
           steps: ReadonlyArray<string>;
         }>`
-            SELECT w.quantity::float8 AS quantity, w.job_sheet_printed_at IS NOT NULL AS printed,
+            SELECT w.quantity::float8 AS quantity, w.job_sheet_printed_at AS "printedAt",
                    ARRAY(SELECT o.machine_code || '/' || coalesce(o.operation_code, '')
                          FROM job_operations o WHERE o.wo_no = w.wo_no ORDER BY o.seq) AS steps
             FROM works_orders w WHERE w.wo_no = ${input.woNo}
@@ -291,10 +304,22 @@ export class JobFactory extends Context.Service<
           job !== undefined &&
           job.steps.length === steps.length &&
           job.steps.every((step, i) => step === steps[i]);
+        // A copy printed for the old item is void: the floor and job page say so until the
+        // sheet is printed again, and the new sheet says which copy it replaces.
+        const printedAt = job?.printedAt == null ? null : new Date(job.printedAt);
+        const voidNote =
+          printedAt === null
+            ? null
+            : `Job sheet printed ${dateText(businessDate(printedAt))} is void: item changed to ${input.partNo}`;
         // Notes copied from the old item follow the item; notes typed on the job stay.
         yield* sql`
             UPDATE works_orders w
             SET part_id = ${input.partId}, job_sheet_printed_at = NULL,
+                -- Not printed since an earlier move: the copy still void now names this item.
+                job_sheet_void_note = coalesce(
+                  ${voidNote}::text,
+                  regexp_replace(w.job_sheet_void_note, 'item changed to .*$',
+                                 'item changed to ' || ${input.partNo}::text)),
                 job_notes = CASE WHEN w.job_notes = coalesce(ov.job_notes, '')
                                  THEN coalesce(nv.job_notes, '') ELSE w.job_notes END,
                 special_requirements =
@@ -314,7 +339,7 @@ export class JobFactory extends Context.Service<
             yield* suggestions.plan(input.woNo);
           }
         }
-        return { stepsReplaced: !sameRoute, sheetWasPrinted: job?.printed ?? false };
+        return { stepsReplaced: !sameRoute, sheetPrintedAt: printedAt };
       }, Effect.orDie);
 
       return JobFactory.of({ create, progressOfLine, progressOfSample, follow, moveToPart });
