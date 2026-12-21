@@ -40,7 +40,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 21 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `done` | 7 |  |
-| `PCKt014` | Sales Order | `phase-1` | `e2e` | 25 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
+| `PCKt014` | Sales Order | `phase-1` | `e2e` | 28 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
 | `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 4 | The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent. |

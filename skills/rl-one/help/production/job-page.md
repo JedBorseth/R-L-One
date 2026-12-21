@@ -23,6 +23,12 @@ Production → **Production**, then press a job. Or type the job number in the s
   made to. A job that makes a sample is marked **Sample 1** (its number on the item).
 - **Notices**: what needs doing before the job can go on, such as board not issued yet. A
   sample's job shows the request's notes, and **See the request** opens Samples.
+  - **Reprint needed — earlier copy void** (red): the job moved to a corrected version of its
+    item after its sheet was printed. Press **Print job sheet** and take the old copy off the
+    floor. It goes once the sheet is printed again.
+  - **This job is for ZZ100; ZZ100.1 is the latest approved version** (blue): **Switch to
+    latest version** moves the job and its order line to it, or a lock says why it stays (it
+    has started). See [Change an order line's item or version](../sales/change-a-line-item.md).
 - **Running now**: any tablet timer on this job.
 - **Tabs**: **Details** (below), **Documents** (files attached to the job), **Comments**,
   **History** (every change, who and when) and **Notes** (the job notes). A tab with something in
@@ -35,7 +41,7 @@ On **Details**:
   customer ref, customer, deliver to, board (grade and flute), supplier (or the stock sheet) and
   closure. Under them: Quantity, Booked to stock (with a bar), Due on, Order (or "Stock job" or
   "Sample 1"; once the order line has shipped, **Shipped on BOL 123** links each BOL), and Job
-  sheet (printed, or "To print").
+  sheet (printed, "To print", or "Reprint needed — earlier copy void").
 - **Job status**: one table, a row for each stage of the job:
   - **Material in**: the board needed and issued ("500 needed + 5% = 525 sheets · 200 issued ·
     325 to issue"), with **Issue**.

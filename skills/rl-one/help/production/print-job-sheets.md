@@ -59,6 +59,10 @@ Planning, Manager, Admin) record the print.
   so it matches what a board PO for those sheets would order. Once a job is decided onto stock
   sheets, the sheets and MSF are the stock sheets chosen.
 - A reprint keeps the first print date and says "Reprint".
+- A job moved to a corrected version of its item after its sheet was printed: the old copy is
+  void, and the new sheet's footer says "Replaces the earlier copy. Job sheet printed MM/DD/YY
+  is void: item changed to …". See
+  [Change an order line's item or version](../sales/change-a-line-item.md).
 - **More** → **Mark sheet printed** on the job records the print without printing (for a sheet printed
   another way).
 - Until a job's sheet is marked printed, booking it (in the office, in batch bookings or on the

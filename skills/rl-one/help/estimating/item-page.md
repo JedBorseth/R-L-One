@@ -57,6 +57,11 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   since". Use it to tell a customer what an old quote is worth today. Without `prices.view` it
   shows the dates, quantities and sources only.
 - **Kit components** ([Make an item a kit](make-a-kit.md)).
+- **Open orders still on an older version** (only when there are any): open order lines, and
+  their jobs, on an earlier version than the item's latest approved or live one. **Switch** on a
+  line opens the switch dialog; **Switch all that can** switches every line whose job hasn't
+  started, each keeping its price. A lock says why a line stays. See
+  [Change an order line's item or version](../sales/change-a-line-item.md).
 - **Order history**: every order line for the item (needs `orders.view`), click to open the order.
 - **Jobs**: the item's latest 20 jobs, sample jobs included, each with its order (or Sample or
   Stock job), the version it was made to, quantity, due date and status (needs `production.view`).

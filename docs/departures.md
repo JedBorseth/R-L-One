@@ -146,6 +146,22 @@ Cancelling a line whose job has started completes the job as it stands rather th
 staff say whether the stock it made goes to waste or to stock (`cancelOrderLine`'s `madeStock`).
 `SalesOrderRepo.changeItem`, `JobFactory.moveToPart`, `settleMadeStock`.
 
+A line on an older version than its item's latest approved or live one is pointed out with
+**Switch to latest version** on the order, the job and the new version's item page (with
+**Switch all that can**; `listOutdatedOrderLines`), so a correction is one button rather than a
+search (Trello card 60). The dialog shows first what the switch would do, worked out by running
+it and rolling it back (`previewOrderLineItemChange`). When the job moves after its sheet was
+printed, that copy is recorded as void (`works_orders.job_sheet_void_note`): the job page and
+the floor tablets warn until the sheet is printed again, and the new sheet's footer says which
+copy it replaces. The line keeps its price unless staff choose the new version's (its break,
+else the customer's price list); with `prices.edit` it takes it, without it the line keeps its
+price and the new one awaits approval by someone with `prices.edit`
+(`order_line_price_changes`, `decideOrderLinePriceChange`), recorded as an amendment and in
+History. Approving a sample does not lock a line to its version, as the card asked: RL One
+keeps sample approval per version of the item, not per order line or job, so the switch warns
+when the old version had an approved sample and the new one has none, and leaves the call to
+staff.
+
 Two exceptions, both commercial terms rather than design: a customer price increase (below)
 changes the quantity-break prices of approved and live versions in place, as the old system's
 Selling Prices - Global Change does when "Raise Spec Version" is off; and a break's minimum

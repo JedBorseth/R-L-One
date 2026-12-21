@@ -36,6 +36,16 @@ Under the header are the order's tabs, **Details**, **Documents**, **Comments**,
 Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outstanding**,
 **Next due** and **Open lines**.
 
+Above the lines, notices when something needs deciding:
+
+- **Line 1: price change awaiting approval** (amber): the line was switched to a new version
+  whose price differs, by someone without `prices.edit`. The line keeps its price until someone
+  with `prices.edit` presses **Approve new price** or **Keep old price**.
+- **Line 1 is for ZZ100; ZZ100.1 is the latest approved version** (blue): **Switch to latest
+  version** moves the line and its unstarted job to it; a grey notice with a lock says why the
+  line stays (its job has started, or part has shipped). See
+  [Change an order line's item or version](change-a-line-item.md).
+
 Then the panels:
 
 - **Lines**: #, Part, **Production**, Ordered, Shipped, **To ship**, Price, Value, Due and

@@ -362,6 +362,12 @@ export type JobBoardLayout = typeof JobBoardLayout.Type;
 
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
+  /**
+   * The job moved to another item after its sheet was printed, so that copy is void: "Job
+   * sheet printed 12/18/26 is void: item changed to ZZ100.1". Empty when no copy was voided.
+   * Until the sheet is printed again (`jobSheetPrintedAt` null) it needs a reprint.
+   */
+  jobSheetVoidNote: Schema.String,
   /** The board sheet, sixteenths of an inch; null when the spec does not say. */
   sheetWidth16ths: Schema.NullOr(Schema.Int),
   sheetLength16ths: Schema.NullOr(Schema.Int),
@@ -611,6 +617,11 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   quantity: Schema.Number,
   dueOn: IsoDate,
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
+  /**
+   * The earlier printed copy this sheet replaces, void since the job moved to another item
+   * (`WorksOrder.jobSheetVoidNote`); empty when none.
+   */
+  jobSheetVoidNote: Schema.String,
   createdAt: Schema.Date,
   orderNo: Schema.NullOr(Schema.Int),
   lineNo: Schema.NullOr(Schema.Int),

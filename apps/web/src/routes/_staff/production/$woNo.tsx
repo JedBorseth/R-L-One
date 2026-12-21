@@ -22,6 +22,7 @@ import {
   ClipboardListIcon,
   FileCheckIcon,
   FileTextIcon,
+  FileWarningIcon,
   FlaskConicalIcon,
   MoreHorizontalIcon,
   PackageCheckIcon,
@@ -44,6 +45,7 @@ import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components
 import { RecordTabs } from "@/components/app/record-tabs";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
+import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { JobBoardBadge } from "@/components/production/board-status";
@@ -449,6 +451,29 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       />
 
       <RunningTimers woNo={job.woNo} />
+
+      {job.jobSheetVoidNote !== "" && job.jobSheetPrintedAt === null && outstanding && (
+        <div
+          role="alert"
+          data-testid="job-sheet-void"
+          className="bg-critical-soft text-critical-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <FileWarningIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            <span className="font-medium">Reprint needed — earlier copy void.</span>{" "}
+            {job.jobSheetVoidNote}. Print the new sheet and take the old one off the floor.
+          </span>
+          <Button size="sm" asChild>
+            <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
+              <PrinterIcon />
+              Print job sheet
+            </Link>
+          </Button>
+        </div>
+      )}
+      {job.salesOrderLineId !== null && outstanding && (
+        <OutdatedVersionNotices filter={{ woNo: job.woNo }} />
+      )}
 
       {job.sample && (
         <div
@@ -968,6 +993,8 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
               <CheckIcon className="text-success size-4" />
               Printed {formatDateTime(job.jobSheetPrintedAt)}
             </span>
+          ) : isOutstanding(job.status) && job.jobSheetVoidNote !== "" ? (
+            <StatusBadge tone="critical">Reprint needed — earlier copy void</StatusBadge>
           ) : isOutstanding(job.status) ? (
             <StatusBadge tone="warning">To print</StatusBadge>
           ) : (

@@ -4,7 +4,9 @@ import {
   OrderItem,
   OrderItemBreak,
   OrderLineAmendmentPreview,
+  OrderLineItemChangePreview,
   OrderLinePreview,
+  OrderLinePriceChange,
   SalesOrder,
   SalesOrderCharge,
   SalesOrderLine,
@@ -58,6 +60,30 @@ export const redactAmendment = (
     newPrice: prices ? amendment.newPrice : null,
     oldCostPrice: costs ? amendment.oldCostPrice : null,
     newCostPrice: costs ? amendment.newCostPrice : null,
+  });
+};
+
+/** A new item price awaiting approval: its prices need `prices.view`. */
+export const redactPriceChange = (
+  user: StaffUser,
+  change: OrderLinePriceChange,
+): OrderLinePriceChange =>
+  user.can("prices.view")
+    ? change
+    : new OrderLinePriceChange({ ...change, oldPrice: null, newPrice: null });
+
+/** An item change preview without the prices (`prices.view`) or costs (`costs.view`). */
+export const redactItemChangePreview = (
+  user: StaffUser,
+  preview: OrderLineItemChangePreview,
+): OrderLineItemChangePreview => {
+  const prices = user.can("prices.view");
+  const costs = user.can("costs.view");
+  if (prices && costs) return preview;
+  return new OrderLineItemChangePreview({
+    ...preview,
+    ...(prices ? {} : { price: null, newPrice: null }),
+    ...(costs ? {} : { costPrice: null, newCostPrice: null }),
   });
 };
 
@@ -120,6 +146,7 @@ export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
     lines: order.lines.map((l) => redactOrderLine(user, l)),
     charges: order.charges.map((c) => redactCharge(user, c)),
     amendments: order.amendments.map((a) => redactAmendment(user, a)),
+    priceChanges: order.priceChanges.map((c) => redactPriceChange(user, c)),
   });
 
 export const redactLineCreated = (

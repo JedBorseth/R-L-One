@@ -63,6 +63,9 @@ The clock starts. Its colour tells you what it is timing.
 
 ## Flags on a job
 
+- **Job sheet printed MM/DD/YY is void: item changed to ZZ100.1** (red): the office moved the
+  job to a corrected version of the item. The sheet you have is wrong: get the new one before
+  you run it.
 - **No board issued**: you can't start. Issue it, or ask the office.
 - **Job sheet not printed** (amber): the office has not printed or marked the job sheet. You can
   still start it; tell the office.
