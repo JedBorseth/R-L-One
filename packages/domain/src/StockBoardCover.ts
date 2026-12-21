@@ -362,7 +362,9 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
       notes.push("No board of this size issued to jobs in the last 52 weeks: no usage to go by.");
     }
     if (supplier && line.bands.length === 0) {
-      notes.unshift(`${supplier.supplierName} has no price on file for this grade.`);
+      notes.unshift(
+        `${supplier.supplierName} has no price on file for this grade: type the price per MSF, or link its price book on Setup › Board prices.`,
+      );
     }
 
     const options: Array<StockBoardOrderOption> = [];
