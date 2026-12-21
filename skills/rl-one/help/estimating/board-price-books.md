@@ -61,7 +61,10 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
   US$ books at the quoting FX.
 - A whole book can also be raised by a supplier increase from Sales → Price increases.
 - The supplier prices on [Board grades](board-grades.md) are a different list, used for board
-  purchase orders.
+  purchase orders. When a supplier has none for a stock sheet's grade, Board inventory's re-order
+  and a board PO's stock sheet line price it from the book linked to that supplier (**Linked
+  supplier (for POs)**), one price break per tier (see
+  [Re-order stock sheets](../purchasing-stock/reorder-stock-sheets.md)).
 
 ## Coming from the old system
 

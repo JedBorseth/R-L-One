@@ -1,6 +1,6 @@
 ---
 title: Board inventory and re-ordering stock sheets
-summary: See each stock sheet size against its minimum, re-order level, usage and weeks of cover, add sizes, and raise board POs with price breaks and a suggested quantity from usage.
+summary: See each stock sheet size against its minimum, re-order level, usage and weeks of cover, keep a standard order for each size, add sizes, and raise board POs by sheets or MSF with the price, price breaks and a suggested quantity from usage.
 screens: ["/stock/board"]
 roles: [purchasing, manager, admin, production, estimating, accounts, readonly, shopfloor]
 ---
@@ -14,7 +14,7 @@ order against each size's minimum.
 
 Inventory → **Board inventory**. Needs `stock.view`. Raising POs needs `purchasing.edit` and
 `costs.view` (Purchasing / Stores, Manager, Admin). **New sheet size** and a size's
-**Settings** need `stock.edit`.
+**Settings** (the gear) need `stock.edit`.
 
 ## What it shows
 
@@ -24,7 +24,13 @@ Inventory → **Board inventory**. Needs `stock.view`. Raising POs needs `purcha
 - **Sheet sizes** table: **Grade**, **Test**, **Width × Length (in)**, **On hand**,
   **Allocated** (held for jobs), **On order** (for stock), **Required** (by open jobs),
   **Available**, **Min**, **Re-order**, **Use / week**, **Weeks cover**, **Status** (Below
-  min, Re-order, In stock). Weeks cover turns amber past the size's maximum.
+  min, Re-order, In stock) and **Standard order**. Weeks cover turns amber past the size's
+  maximum. On a narrower screen **Allocated** and **Required** are left out (they are in each
+  ticked size's summary).
+- **Standard order**: what is usually ordered of the size, as "500 sh · 13.33 MSF" over its
+  price and supplier ("$2,666.67 · ZZ Mill"), or **No price on file**. "—" when none is set.
+  The gear beside it opens the size's [settings](#re-order-settings-for-a-size), where it is
+  set.
 - **Available** = on hand less held for jobs, plus on order for stock. A size is **Below min**
   when available is under its minimum, and due a **Re-order** at or under its re-order level.
 - **Use / week** is sheets issued to jobs (less any returned) a week over the last 13 weeks.
@@ -36,11 +42,20 @@ Inventory → **Board inventory**. Needs `stock.view`. Raising POs needs `purcha
 ## Re-order
 
 1. Tick the sizes to order, or **Tick all N due a re-order**.
-2. In the **Re-order** panel each size gets a proposal: the sheets that bring it back up to the
-   higher of its minimum and re-order level (a size that isn't due starts at what its usage
-   suggests), from the supplier it was last ordered from (else the cheapest), at that
-   supplier's band price.
-3. Under each size:
+2. In the **Re-order** panel each size gets a proposal: its **standard order** (sheets and
+   supplier) when it has one; else the sheets that bring it back up to the higher of its
+   minimum and re-order level (a size that isn't due starts at what its usage suggests), from
+   the supplier it was last ordered from (else the cheapest).
+3. Type the quantity as **Sheets** or as **MSF** (thousand square feet): whichever you type, the
+   other follows. MSF = sheets × width × length (in) ÷ 144 ÷ 1,000. MSF rounds up to whole
+   sheets, or to whole bundles when the size has **Sheets per bundle**.
+4. The price shows on the right: the supplier's **$ / MSF** for that quantity and the
+   **$ / sheet**, with the line total under them. It comes from the supplier's own board prices
+   for the grade; a supplier with none is priced from the price book linked to it on
+   **Setup › Board prices** (the same lists quotes use), and the line says "From price book …".
+   **No price on file** means neither has a price: type the **$ / MSF**, or link the supplier's
+   price book (see [Board price books](../estimating/board-price-books.md)).
+5. Under each size:
    - A summary: **On hand**, **Held for jobs**, **On order**, **Use / week** (the 4, 13 and 52
      week averages after it), **Weeks of cover**, **Lead time** with the weeks to order and the
      most to hold, **Last price**, **Price tier** (for example "1 of 3 · $100.00 / MSF") and
@@ -56,16 +71,16 @@ Inventory → **Board inventory**. Needs `stock.view`. Raising POs needs `purcha
      reaches the next price break: saves $8.00 / MSF ($96.00 on this order)"), a warning when
      the order takes the size past its maximum weeks of cover, and when the supplier has no
      price for the grade.
-4. Change **Supplier**, sheets, price per MSF or due date if needed; **Remove** a size you
-   don't want. The MSF and value update as you type, and the notes a moment later.
-5. Below the sizes, each supplier's PO shows its lines, **total MSF** and value, and a warning
+6. Change **Supplier**, sheets or MSF, price per MSF or due date if needed; **Remove** a size
+   you don't want. The price and total update as you type, and the notes a moment later.
+7. Below the sizes, each supplier's PO shows its lines, **total MSF** and value, and a warning
    when it is under the supplier's board minimum, with the MSF still to go and the set-up /
    small-order premium (when known).
-6. Click **Raise board PO** (or **Raise N board POs**): one PO per supplier, to general stock.
+8. Click **Raise board PO** (or **Raise N board POs**): one PO per supplier, to general stock.
 
 ## Re-order settings for a size
 
-Click **Settings** under a ticked size:
+Click the gear in a size's **Standard order** column, or **Settings** under a ticked size:
 
 - **Minimum** and **Re-order level** (sheets). "From usage" shows the levels its use suggests,
   and **Use these** fills them in: the minimum covers the supplier's lead time plus a week; the
@@ -73,8 +88,12 @@ Click **Settings** under a ticked size:
 - **Weeks to order**: weeks of usage to order on top of the lead time. Blank takes the
   supplier's (Suppliers › Edit), else 4.
 - **Most weeks of cover**: an order past it is flagged. Blank takes the supplier's, else 8.
-- **Sheets per bundle**: the suggested quantity and the next break round up to it. Blank for
-  whole sheets.
+- **Sheets per bundle**: the suggested quantity, the next break and an MSF typed in round up to
+  it. Blank for whole sheets.
+- **Standard order**: the **Sheets** (or type the **MSF**) usually ordered, and the
+  **Supplier** (**Usual** = the one it was last ordered from, else the cheapest; only suppliers
+  that sell the grade are offered). Its price shows below as you type. Re-ordering the size
+  starts from it. Clear the sheets for no standard order.
 
 Click **Save**.
 
@@ -96,8 +115,11 @@ number it from the grade and size (`ECT 32 C-48x96`). See
 - The lead time is the supplier's **Board lead time**, else the company's purchase lead time
   (Setup › Lead times).
 - Staff who may not see costs see usage and cover but no prices, tiers' prices or savings.
-- Adding a stock sheet line to a board PO by hand shows the same review: see
-  [Raise a purchase order](raise-a-purchase-order.md).
+- Adding a stock sheet line to a board PO by hand shows the same review, and takes the
+  quantity as **Sheets** or **MSF** the same way; a line with no price typed takes the price
+  the review shows: see [Raise a purchase order](raise-a-purchase-order.md).
+- A grade a price book can't be read from (HEX, chipboard, WRA or other special board) has
+  **No price on file** unless the supplier has its own price for it.
 
 ## Coming from the old system
 

@@ -697,6 +697,11 @@ export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("Boar
   /** Its price per MSF and line value for the proposed sheets; null without a price. */
   pricePerMsf: Schema.NullOr(Schema.Number),
   value: Schema.NullOr(Schema.Number),
+  /**
+   * The board price book `bands` were read from, when the supplier has no price bands of its
+   * own for the grade (stock sheets only); absent when they are the supplier's own.
+   */
+  priceBook: Schema.optionalKey(Schema.String),
 }) {}
 
 /** A stock sheet of the job's grade with free stock, for the stock-sheet hint. */

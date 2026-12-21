@@ -46,6 +46,22 @@ export const stockBoardReorderSheets = (line: {
   return Math.max(1, Math.ceil(target - line.available - 1e-9));
 };
 
+/**
+ * The sheets to order for `msf` thousand square feet of a sheet of `sheetFt2`: enough sheets
+ * to reach it, rounded up to whole sheets, or to whole bundles when the size has a bundle
+ * (`orderMultiple`). 0 for no MSF.
+ */
+export const stockBoardSheetsForMsf = (
+  msf: number,
+  sheetFt2: number,
+  orderMultiple: number | null = null,
+): number => {
+  if (!(msf > 0) || !(sheetFt2 > 0)) return 0;
+  const sheets = Math.ceil((msf * 1000) / sheetFt2 - 1e-6);
+  const bundle = orderMultiple !== null && orderMultiple > 1 ? orderMultiple : 1;
+  return Math.max(bundle, Math.ceil(sheets / bundle - 1e-9) * bundle);
+};
+
 /** `StockBoardLevel` of a size, as the server and the screen work it out. */
 export const stockBoardLevel = (line: {
   readonly available: number;
@@ -142,6 +158,13 @@ export class StockBoardLine extends Schema.Class<StockBoardLine>("StockBoardLine
   /** A minimum and re-order level worked out from usage; null with no usage. */
   suggestedMinStock: Schema.NullOr(Schema.Int),
   suggestedReorderLevel: Schema.NullOr(Schema.Int),
+  /**
+   * The size's standard order: the sheets usually ordered (null = none set) and the supplier
+   * it goes to (null = the proposed `supplierCode`). Its MSF and price are worked out from
+   * `sheetFt2` and the supplier's prices in `suppliers`. Re-ordering the size starts from it.
+   */
+  standardOrderSheets: Schema.NullOr(Schema.Int),
+  standardOrderSupplierCode: Schema.NullOr(Schema.String),
 }) {}
 
 /** A size on an order being reviewed. */
@@ -212,8 +235,9 @@ export class StockBoardRpcs extends RpcGroup.make(
   }),
   /**
    * A stock sheet size's re-order settings: its minimum and re-order level, target and maximum
-   * weeks of cover (null = the supplier's), and sheets per bundle or pallet (null = none). A
-   * field left out stays as it is.
+   * weeks of cover (null = the supplier's), sheets per bundle or pallet (null = none), and its
+   * standard order: sheets (null = none) and supplier (null = the usual one), which must sell
+   * the grade. A field left out stays as it is.
    */
   Rpc.make("setStockBoardSettings", {
     payload: {
@@ -223,6 +247,8 @@ export class StockBoardRpcs extends RpcGroup.make(
       coverWeeks: Schema.optionalKey(CoverWeeks),
       maxCoverWeeks: Schema.optionalKey(CoverWeeks),
       orderMultiple: Schema.optionalKey(Schema.NullOr(PositiveInt)),
+      standardOrderSheets: Schema.optionalKey(Schema.NullOr(PositiveInt)),
+      standardOrderSupplierCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
     },
     success: StockBoardLine,
     error: Schema.Union([NotFound, ValidationFailed]),

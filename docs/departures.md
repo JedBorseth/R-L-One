@@ -3419,6 +3419,31 @@ board keeps counting each line's area; suggestions round up to a bundle only onc
 Migration `20270123000000_stock_board_cover.sql`; `StockBoardPurchasing`,
 `apps/web/src/components/stock/stock-board-review.tsx`.
 
+## Stock sheets: MSF, a price from the price book, and a standard order
+
+**The old system** orders stock sheets in sheets at the price on the supplier's price record
+for the material (ten square-foot breaks, Adjust Material Prices `PCKm011`), and keeps no
+standard order.
+
+**RL One** (Trello card 66) also takes the quantity as MSF on Board stock's Re-order panel and
+on a board PO's stock sheet line, rounding up to whole sheets or bundles
+(`stockBoardSheetsForMsf`); shows the price per MSF, per sheet and the line total, or "No price
+on file"; and keeps a **standard order** per stock sheet size (sheets and supplier, its MSF and
+price worked out), set in the size's re-order settings, which re-ordering starts from.
+
+A supplier with no price bands of its own for a stock sheet's grade is priced from the rl-erp
+price book linked to that supplier (Setup › Board prices), one band per tier of the book, read
+through the quotes' board pricer (`bookPriceBands`, `packages/domain/src/quoting/stock-sheet-prices.ts`).
+
+Why: the owner asked to order stock board by MSF as well as sheets, to see the price to compare,
+and for a standard order (sheets, MSF, price and supplier) changed through the settings button.
+The price "wasn't coming up" because no supplier price bands were loaded from the old system,
+while the real board prices live in the rl-erp price books quotes already use (all pricing
+follows rl-erp's data). A grade a book can't be read from (HEX, chipboard, WRA or other special
+board) still needs the supplier's own price or one typed. Migration
+`20270204100000_stock_board_standard_order.sql`; `StockBoardPurchasing`;
+`apps/web/src/components/stock/stock-board-review.tsx`.
+
 ## A new order line is due from the order date
 
 **The old system** proposes a new sales order line's due date as today plus the sales lead time

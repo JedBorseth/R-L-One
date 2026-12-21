@@ -40,13 +40,15 @@ Manager, Admin).
      quantity, unit, price, discount, due, **Pack size** and **Supplier ref**. Blank fields take
      the supplier's price on file.
    - **Board**: search the **Board** by size, part number or grade (stock sheets first), then
-     **Sheets**, **Price / MSF**, discount and due. For a stock sheet the form shows what
+     **Sheets** (or type the **MSF**: the sheets follow, rounded up to whole sheets), **Price /
+     MSF**, discount and due. For a stock sheet the form shows what
      Board inventory's Re-order panel does: its MSF, price tier and the PO's total MSF, the size's
      stock, usage and weeks of cover, **Use suggested** / **Order to next break** / **Use
      re-order level**, and a warning under the supplier's minimum or past the size's maximum
      weeks of cover (see [Re-order stock sheets](reorder-stock-sheets.md)). The PO's other
-     board lines count to its total. When the supplier's breaks count the whole order, a
-     blank price takes the price for the PO's total.
+     board lines count to its total. A blank price takes the price the review shows: the
+     supplier's band price, or its linked price book's when it has none, and the price for the
+     PO's total when the supplier's breaks count the whole order.
 7. Click **Add line**. Repeat for each line.
 
 ## Good to know
