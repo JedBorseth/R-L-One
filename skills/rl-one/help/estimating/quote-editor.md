@@ -30,8 +30,8 @@ date once past its validity, the **Win chance** picker (draft and sent quotes), 
 changes" while there are some. It stays in view as you scroll; on a narrow screen so does a strip
 of the prices (needs `prices.view`): press one to go to where prices are set.
 
-**Recent quotes** lists the last few other quotes you opened on this computer, to go straight to
-one. It appears once you have opened a second quote.
+**Recent quotes** (the up and down arrows beside the quote number) lists the last few other quotes
+you opened on this computer, to go straight to one. It appears once you have opened a second quote.
 
 Buttons, each only when it applies and your role allows it:
 

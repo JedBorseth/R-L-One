@@ -1,6 +1,6 @@
 import type { Quote } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   forgetRecord,
@@ -33,9 +33,12 @@ export const forgetQuote = (userId: string, quoteNo: number) =>
 export function RecentQuotes({
   quote,
   userId,
+  iconOnly = false,
 }: {
   readonly quote: Pick<Quote, "quoteNo" | "reference" | "customerName" | "title" | "description">;
   readonly userId: string;
+  /** For beside the quote's number, where the words would wrap the header onto another line. */
+  readonly iconOnly?: boolean;
 }) {
   const { quoteNo, reference, customerName, title, description } = quote;
   const [recents, setRecents] = useState(() => others(userId, quoteNo));
@@ -60,10 +63,22 @@ export function RecentQuotes({
     // Another tab may have opened quotes since, so the list is read again as it opens.
     <DropdownMenu onOpenChange={(open) => open && setRecents(others(userId, quoteNo))}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-muted-foreground">
-          Recent quotes
-          <ChevronDownIcon />
-        </Button>
+        {iconOnly ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label="Recent quotes"
+            title="Recent quotes"
+          >
+            <ChevronsUpDownIcon />
+          </Button>
+        ) : (
+          <Button variant="ghost" size="sm" className="text-muted-foreground">
+            Recent quotes
+            <ChevronDownIcon />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-80">
         <DropdownMenuLabel>Quotes you opened last</DropdownMenuLabel>

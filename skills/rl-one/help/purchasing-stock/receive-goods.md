@@ -24,8 +24,8 @@ POs, use [Receive by supplier](receive-by-supplier.md).
 3. For each line that arrived, type the quantity received. Leave lines that didn't come blank.
 4. Tick **Close** on a line that came in short and will get no more.
 5. If some of it is damaged, type the damaged quantity and what was wrong.
-6. Click **Book receipt**. A message shows the new GRN number, with **Open receipt** and, if you
-   match supplier invoices, **Match invoice**.
+6. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
+   supplier invoices, otherwise **Open receipt**.
 
 ## Part deliveries and second collections
 

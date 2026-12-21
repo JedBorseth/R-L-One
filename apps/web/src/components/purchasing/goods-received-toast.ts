@@ -20,14 +20,14 @@ export function useGoodsReceived() {
       void navigate({ to: "/goods-in/$grnNo", params: { grnNo: String(first) } });
     const toInvoice = () =>
       void navigate({ to: "/supplier-invoices/new", search: { supplier: supplierCode } });
-    const canMatch = canCall("allocatePurchaseInvoice");
-    const receipt = { label: "Open receipt", onClick: toReceipt };
     toast.success(`Goods received · GRN ${grnNos.join(", ")}`, {
       description,
-      // Long enough to choose from two buttons.
+      // Long enough to read and click.
       duration: 10_000,
-      action: canMatch ? { label: "Match invoice", onClick: toInvoice } : receipt,
-      ...(canMatch && grnNos.length === 1 ? { cancel: receipt } : {}),
+      // One button: two squeeze the text into a narrow column.
+      action: canCall("allocatePurchaseInvoice")
+        ? { label: "Match invoice", onClick: toInvoice }
+        : { label: "Open receipt", onClick: toReceipt },
     });
   };
 }

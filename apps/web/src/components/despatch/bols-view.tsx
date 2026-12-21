@@ -75,7 +75,7 @@ export function BolsView({ search, setSearch }: BolsViewProps) {
       <FilterBar>
         <SearchFilter
           label="Search"
-          placeholder="BOL, invoice or customer"
+          placeholder="BOL, invoice, name"
           value={search.q ?? ""}
           onChange={(q) => setSearch({ q: q.trim() || undefined })}
         />

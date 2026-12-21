@@ -780,6 +780,7 @@ export function QuoteEditor({
                   Quote <Code className="text-lg">{saved.reference}</Code>
                 </span>
               </h1>
+              {viewer && <RecentQuotes quote={saved} userId={viewer.id} iconOnly />}
               <QuoteStatusBadge status={saved.status} />
               {(saved.needsApproval || saved.approvalStatus !== "none") && (
                 <ApprovalBadge
@@ -795,7 +796,6 @@ export function QuoteEditor({
               {(saved.status === "draft" || saved.status === "sent") &&
                 saved.replacedBy === null &&
                 access.canCall("rateQuote") && <WinRatingSelect quote={saved} onRated={accept} />}
-              {viewer && <RecentQuotes quote={saved} userId={viewer.id} />}
             </div>
             <p className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs leading-4">
               {/* On this line, so the header keeps its height when the first change is typed. */}
