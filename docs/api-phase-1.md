@@ -581,6 +581,17 @@ schedule"). Needs `despatch.view`; without `contacts.view` a row has no town or 
 | `deliverySchedule` | Open order lines due between two dates with stock, job, zone and trip; planned/unplanned and stock filters. |
 | `deliveryScheduleByDay` | The same over ten of the plant's working days, a list a day. |
 
+**Delivery board** (`DeliveryBoardRpcs`, [transport.md](transport.md), "Delivery board"). The
+Delivery schedule's drag-and-drop Board view (Trello card 62). Viewing needs `despatch.view`;
+moving cards, labels and notes needs `despatch.edit`.
+
+| RPC | What it does |
+| --- | --- |
+| `deliveryBoard` | Lanes for a span of days: unscheduled, hold and customer pick-up, then each weekday with its notes, its trips and their order lines, and the lines planned with no trip yet. |
+| `moveDeliveryCard` | Move an order line (or a call-off instalment) to a lane: onto a trip, onto a day with no trip, or off its trip into hold, pick-up or unscheduled. |
+| `setDeliveryCardLabels` | Set a card's Rush and Appointment labels. |
+| `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
+
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
 the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`
 reaches any driver's.
