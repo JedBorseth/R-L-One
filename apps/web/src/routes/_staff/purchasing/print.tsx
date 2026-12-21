@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CompanySettings, IsoDate, PurchaseOrder } from "@rl-one/domain";
+import type { BoardOrderKind, CompanySettings, IsoDate, PurchaseOrder } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -32,12 +32,14 @@ import {
 /**
  * Board orders in one print run, one a page (OrderlineBOX Board Orders, Batch `PCKp005` and
  * Select `PCKp045`). The batch is every board order not printed yet, narrowed by supplier and
- * order dates (`?supplier=&from=&to=`, `all=1` takes printed ones too); unticking orders
- * prints just the ones left (`?nos=`), which also takes POs of any type. "Mark printed" locks
- * them against changes, as printing does in OrderlineBOX. Emailing stays outside RL One.
+ * order dates (`?supplier=&from=&to=`, `all=1` takes printed ones too) and to one tab of
+ * Print board orders (`?kind=stock|job`, its "Print all"); unticking orders prints just the
+ * ones left (`?nos=`), which also takes POs of any type. "Mark printed" locks them against
+ * changes, as printing does in OrderlineBOX. Emailing stays outside RL One.
  */
 interface PrintSearch {
   readonly nos?: string;
+  readonly kind?: BoardOrderKind;
   readonly supplier?: string;
   readonly from?: string;
   readonly to?: string;
@@ -63,6 +65,7 @@ export const Route = createFileRoute("/_staff/purchasing/print")({
     const nos = parseNos(search.nos);
     return {
       ...(nos.length > 0 ? { nos: nos.join(",") } : {}),
+      ...(search.kind === "stock" || search.kind === "job" ? { kind: search.kind } : {}),
       ...(typeof search.supplier === "string" && search.supplier
         ? { supplier: search.supplier }
         : {}),
@@ -76,14 +79,16 @@ export const Route = createFileRoute("/_staff/purchasing/print")({
 
 const TITLE = "Print board orders";
 
-function BackToPurchasing() {
+/** Back to the list of board orders to print, on the tab the run came from. */
+function BackToBoardOrders({ kind }: { readonly kind?: BoardOrderKind | undefined }) {
   return (
     <Link
-      to="/purchasing"
+      to="/purchasing/board-orders"
+      search={kind ? { tab: kind } : {}}
       className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
     >
       <ArrowLeftIcon className="size-3.5" />
-      Purchase orders
+      Print board orders
     </Link>
   );
 }
@@ -93,7 +98,11 @@ function BoardOrdersPrintPage() {
   return (
     <ClientOnly
       fallback={
-        <PrintShell title={TITLE} back={<BackToPurchasing />} page={DOCKET_PAGE}>
+        <PrintShell
+          title={TITLE}
+          back={<BackToBoardOrders kind={search.kind} />}
+          page={DOCKET_PAGE}
+        >
           <DocumentSkeleton />
         </PrintShell>
       }
@@ -111,6 +120,7 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
         ? { poNos: picked }
         : {
             type: "board",
+            ...(search.kind ? { boardKind: search.kind } : {}),
             ...(search.supplier ? { supplierCode: search.supplier } : {}),
             ...(search.from ? { orderedFrom: search.from as IsoDate } : {}),
             ...(search.to ? { orderedTo: search.to as IsoDate } : {}),
@@ -119,7 +129,7 @@ function BatchPrint({ search }: { readonly search: PrintSearch }) {
     ),
   );
   const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
-  const back = <BackToPurchasing />;
+  const back = <BackToBoardOrders kind={search.kind} />;
   const form = <BatchForm search={search} />;
   if (AsyncResult.isFailure(result)) {
     return (
@@ -313,6 +323,7 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
         e.preventDefault();
         void navigate({
           search: {
+            ...(search.kind ? { kind: search.kind } : {}),
             ...(supplier ? { supplier } : {}),
             ...(isDate(from) ? { from } : {}),
             ...(isDate(to) ? { to } : {}),

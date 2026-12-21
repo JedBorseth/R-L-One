@@ -27,6 +27,7 @@ import {
   RecentOrdersPanel,
   TopCustomersPanel,
 } from "@/components/dashboard/panels";
+import { PrintBoardOrdersPanel } from "@/components/dashboard/print-board-orders";
 import {
   LeadTimesPanel,
   MyOrdersPanel,
@@ -268,6 +269,13 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
     size: "half",
     allowed: ({ canCall }) => canCall("supplierOnTime"),
     render: ({ today }) => <SupplierOnTimePanel today={today} />,
+  },
+  printBoardOrders: {
+    label: "Print board orders",
+    description: "Stock board and job board orders raised, not yet printed or sent",
+    size: "half",
+    allowed: ({ canCall }) => canCall("markPurchaseOrdersPrinted"),
+    render: ({ today }) => <PrintBoardOrdersPanel today={today} />,
   },
 };
 

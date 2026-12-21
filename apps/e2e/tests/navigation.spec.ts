@@ -37,6 +37,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/po-lines", "PO order book"],
   ["/collection-schedule", "Collection schedule"],
   ["/purchasing/chase", "PO chase list"],
+  ["/purchasing/board-orders", "Print board orders"],
   ["/purchasing/print", /^(Print board orders|\d+ orders? to print)$/],
   ["/purchasing/supplier-requests", "Supplier quote requests"],
   ["/purchasing/delete-board-orders", "Delete board orders"],

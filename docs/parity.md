@@ -116,7 +116,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt006` | Receive Orders | `phase-1` | `done` | 10 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 8 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 5 |  |
-| `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 2 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
+| `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 3 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 2 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent. |
 | `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |

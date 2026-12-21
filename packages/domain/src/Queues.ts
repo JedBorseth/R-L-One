@@ -62,6 +62,10 @@ export const WorkQueues = Schema.Struct({
    * for stock (`purchasing.edit`).
    */
   stockBoardToReorder: Schema.NullOr(Schema.Int),
+  /** Open stock-board POs not printed or sent yet (`purchasing.edit`). */
+  stockBoardOrdersToPrint: Schema.NullOr(Schema.Int),
+  /** Open board POs for jobs not printed or sent yet (`purchasing.edit`). */
+  jobBoardOrdersToPrint: Schema.NullOr(Schema.Int),
   /** Open PO lines due before `asOf` (`purchasing.edit`). */
   latePurchaseOrderLines: Schema.NullOr(Schema.Int),
   /** Outstanding jobs with board held for them and none issued yet (`production.book`). */
@@ -117,6 +121,8 @@ export const QUEUE_PERMISSIONS = {
   boardDecisionsReturned: "orders.edit",
   boughtInToOrder: "purchasing.edit",
   stockBoardToReorder: "purchasing.edit",
+  stockBoardOrdersToPrint: "purchasing.edit",
+  jobBoardOrdersToPrint: "purchasing.edit",
   latePurchaseOrderLines: "purchasing.edit",
   boardToIssue: "production.book",
   jobsToBookToStock: "production.book",

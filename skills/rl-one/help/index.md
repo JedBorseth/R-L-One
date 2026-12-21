@@ -210,7 +210,7 @@ README: what the area is for, its screens and its words.
 - [Order chipboard rolls](purchasing-stock/order-chipboard-rolls.md): Raise a PO for chipboard rolls for stock, bought by weight and priced per ton.
 - [Pallets](purchasing-stock/pallets.md): Every pallet by part, job and location, including board held for jobs and waiting to be issued.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
-- [Print board orders](purchasing-stock/print-board-orders.md): Print every board order not printed yet in one run, one a page, and mark them printed.
+- [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or save it as PDF for the supplier, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
 - [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts and supplier returns, to filter, print and download.

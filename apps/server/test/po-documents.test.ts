@@ -3,6 +3,7 @@ import {
   type IsoDate,
   OutworkRpcs,
   PurchasingRpcs,
+  QueueRpcs,
   ReferenceRpcs,
   SupplierRequestRpcs,
 } from "@rl-one/domain";
@@ -14,6 +15,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SupplierRequestHandlers } from "../src/purchasing/supplierRequestHandlers.ts";
+import { QueueHandlers } from "../src/queues/handlers.ts";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { asRoles, fixtures, rolledBack, testLayer, testUser } from "./support.ts";
@@ -26,7 +28,13 @@ import { asRoles, fixtures, rolledBack, testLayer, testUser } from "./support.ts
  */
 
 const TestLive = testLayer(
-  Layer.mergeAll(PurchasingHandlers, OutworkHandlers, ReferenceHandlers, SupplierRequestHandlers),
+  Layer.mergeAll(
+    PurchasingHandlers,
+    OutworkHandlers,
+    ReferenceHandlers,
+    SupplierRequestHandlers,
+    QueueHandlers,
+  ),
 );
 
 const day = (s: string) => s as IsoDate;
@@ -144,6 +152,91 @@ layer(TestLive)("po documents", (it) => {
         .unlockPurchaseOrder({ poNo: sundry.poNo })
         .pipe(asRoles(["readonly"]), Effect.flip);
       expect(viewer).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+    }),
+  );
+
+  it.effect("sorts board orders to print onto stock board and job orders, and counts them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const queues = yield* RpcTest.makeClient(QueueRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const asOf = day("2026-12-21");
+      const counts = queues
+        .workQueues({ asOf })
+        .pipe(Effect.map((q) => [q.stockBoardOrdersToPrint ?? -1, q.jobBoardOrdersToPrint ?? -1]));
+      const [stockBefore, jobBefore] = yield* counts;
+
+      const supplierCode = yield* fixtures.supplier();
+      const board = yield* boardFor(supplierCode);
+      const woNo = yield* (yield* Sequences).next("sales_order");
+      yield* sql`
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+        VALUES (${woNo}, ${board}, 1000, current_date + 14)
+      `;
+      // 48" x 80" sheets: 300 of them are 8 MSF.
+      const stock = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [
+          { partId: board, quantity: 300, price: 100, dueOn: day("2027-01-20") },
+          { partId: board, quantity: 150, price: 100, dueOn: day("2027-01-10") },
+        ],
+      });
+      const job = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [{ partId: board, quantity: 300, price: 100, worksOrderNo: woNo }],
+      });
+      // Not board: never on either tab.
+      yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [{ description: "ZZ tape", quantity: 2 }],
+      });
+      expect(yield* counts).toEqual([stockBefore! + 1, jobBefore! + 1]);
+
+      const mine = (rows: ReadonlyArray<{ readonly supplierCode: string }>) =>
+        rows.filter((r) => r.supplierCode === supplierCode);
+      const stockTab = mine(yield* client.listBoardOrdersToPrint({ kind: "stock" }));
+      expect(stockTab).toHaveLength(1);
+      expect(stockTab[0]).toMatchObject({
+        poNo: stock.poNo,
+        kind: "stock",
+        lineCount: 2,
+        sheets: 450,
+        msf: 12,
+        dueOn: "2027-01-10",
+        jobNos: [],
+        printedAt: null,
+      });
+      const jobTab = mine(yield* client.listBoardOrdersToPrint({ kind: "job" }));
+      expect(jobTab.map((r) => [r.poNo, r.kind, r.msf, r.jobNos])).toEqual([
+        [job.poNo, "job", 8, [woNo]],
+      ]);
+
+      // "Print all" on a tab prints just that tab's orders.
+      const run = yield* client.listPurchaseOrdersToPrint({
+        supplierCode,
+        boardKind: "job",
+        unprintedOnly: true,
+      });
+      expect(run.map((po) => po.poNo)).toEqual([job.poNo]);
+
+      // Printed (or sent), an order drops off its tab onto the recently printed list.
+      yield* client.markPurchaseOrdersPrinted({ poNos: [stock.poNo] });
+      yield* client.recordPurchaseOrderSent({ poNo: job.poNo, method: "email" });
+      expect(mine(yield* client.listBoardOrdersToPrint({ kind: "stock" }))).toEqual([]);
+      expect(mine(yield* client.listBoardOrdersToPrint({ kind: "job" }))).toEqual([]);
+      const printed = mine(yield* client.listBoardOrdersToPrint({ kind: "stock", printed: true }));
+      expect(printed.map((r) => r.poNo)).toEqual([stock.poNo]);
+      expect(printed[0]!.printedByName).toBe(testUser.name);
+      expect(yield* counts).toEqual([stockBefore, jobBefore]);
+
+      // Buyers see the counts; staff who cannot mark orders printed do not.
+      const viewer = yield* queues.workQueues({ asOf }).pipe(asRoles(["readonly"]));
+      expect(viewer.stockBoardOrdersToPrint).toBeNull();
+      const buyer = yield* queues.workQueues({ asOf }).pipe(asRoles(["purchasing"]));
+      expect(buyer.jobBoardOrdersToPrint).not.toBeNull();
     }),
   );
 
