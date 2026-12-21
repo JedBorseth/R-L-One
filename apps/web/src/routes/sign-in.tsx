@@ -79,8 +79,8 @@ function SignInPage() {
             <span className="text-lg font-semibold tracking-tight">RL One</span>
           </div>
           <h1 className="text-2xl font-semibold tracking-[-0.02em]">Sign in to RL One</h1>
-          <p className="text-muted-foreground mt-1.5 text-sm">
-            Use your @rlpackaging.ca Microsoft 365 account.
+          <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+            Use your @rlpackaging.ca Microsoft account, the same one you use for Outlook and Teams.
           </p>
           <div className="mt-8 grid gap-3">
             {options?.microsoft ? (
@@ -111,7 +111,9 @@ function SignInPage() {
               </p>
             )}
           </div>
-          <p className="text-muted-foreground mt-10 text-xs">Staff only.</p>
+          <p className="text-muted-foreground mt-10 border-t pt-6 text-xs leading-relaxed">
+            New to RL One? Sign in once, then an admin sets up your access.
+          </p>
         </div>
       </div>
     </main>
