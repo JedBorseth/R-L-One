@@ -48,26 +48,60 @@ export function OutdatedVersionNotices({
   readonly filter: { readonly orderNo: number } | { readonly woNo: number };
 }) {
   const lines = useOutdated(filter);
-  if (lines.length === 0) return null;
+  // The dialog is kept here, not in the notice: once the line is switched it is no longer on
+  // an older version and its notice goes, while the dialog still shows what to check.
+  const [chosen, setChosen] = useState<OutdatedOrderLine | null>(null);
   return (
-    <div className="grid gap-2">
-      {lines.map((line) => (
-        <OutdatedNotice key={line.lineId} line={line} job={"woNo" in filter} />
-      ))}
-    </div>
+    <>
+      {lines.length > 0 && (
+        <div className="grid gap-2">
+          {lines.map((line) => (
+            <OutdatedNotice
+              key={line.lineId}
+              line={line}
+              job={"woNo" in filter}
+              onSwitch={() => setChosen(line)}
+            />
+          ))}
+        </div>
+      )}
+      <SwitchDialog line={chosen} onClose={() => setChosen(null)} />
+    </>
+  );
+}
+
+/** The switch dialog for the line chosen, at its item's latest version. */
+function SwitchDialog({
+  line,
+  onClose,
+}: {
+  readonly line: OutdatedOrderLine | null;
+  readonly onClose: () => void;
+}) {
+  if (line === null) return null;
+  return (
+    <ChangeItemDialog
+      line={changeable(line)}
+      versionNo={line.latestVersionNo}
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    />
   );
 }
 
 function OutdatedNotice({
   line,
   job,
+  onSwitch,
 }: {
   readonly line: OutdatedOrderLine;
   /** On the job's page: says "This job" rather than naming the line. */
   readonly job: boolean;
+  readonly onSwitch: () => void;
 }) {
   const { canCall } = useAccess();
-  const [open, setOpen] = useState(false);
   const locked = line.lockedReason !== null;
   const what = job
     ? `This job is for ${line.partNo}`
@@ -94,17 +128,9 @@ function OutdatedNotice({
           : "Switch to it so the order and job sheet make the corrected item."}
       </span>
       {!locked && canCall("changeOrderLineItem") && (
-        <>
-          <Button size="sm" onClick={() => setOpen(true)}>
-            Switch to latest version
-          </Button>
-          <ChangeItemDialog
-            line={changeable(line)}
-            versionNo={line.latestVersionNo}
-            open={open}
-            onOpenChange={setOpen}
-          />
-        </>
+        <Button size="sm" onClick={onSwitch}>
+          Switch to latest version
+        </Button>
       )}
     </div>
   );
@@ -120,7 +146,8 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
   const change = useAtomSet(changeOrderLineItemAtom, { mode: "promiseExit" });
   const [switching, setSwitching] = useState(false);
   const [chosen, setChosen] = useState<OutdatedOrderLine | null>(null);
-  if (lines.length === 0) return null;
+  // Switched, the line leaves the list (and the last one the panel): the dialog stays.
+  if (lines.length === 0) return <SwitchDialog line={chosen} onClose={() => setChosen(null)} />;
   const mayChange = canCall("changeOrderLineItem");
   const switchable = lines.filter((l) => l.lockedReason === null);
 
@@ -208,16 +235,7 @@ export function OutdatedLinesPanel({ specNo }: { readonly specNo: string }) {
           ))}
         </tbody>
       </table>
-      {chosen && (
-        <ChangeItemDialog
-          line={changeable(chosen)}
-          versionNo={chosen.latestVersionNo}
-          open
-          onOpenChange={(open) => {
-            if (!open) setChosen(null);
-          }}
-        />
-      )}
+      <SwitchDialog line={chosen} onClose={() => setChosen(null)} />
     </Panel>
   );
 }
