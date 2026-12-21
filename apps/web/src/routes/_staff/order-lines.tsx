@@ -108,7 +108,7 @@ function OrderLinesPage() {
 
   return (
     <Page
-      title="Order lines"
+      title="Order schedule"
       description="Lines across orders: outstanding orders, orders by date, outstanding orders by customer."
     >
       <Section title="Lines">

@@ -85,7 +85,7 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
     await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
 
     await page.goto("/stock");
-    await expect(page.getByRole("heading", { name: "Stock", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
     await expect(page.getByPlaceholder("Search parts…")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Pallets on hand", { exact: true })).toBeVisible();
     await expect(page.getByText("Stock value", { exact: true })).toHaveCount(0);
@@ -115,7 +115,7 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
     await expect(page.getByText(whoCan)).toBeVisible();
 
     await page.goto("/stock/movements");
-    await expect(page.getByRole("heading", { name: "Stock audit", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inventory audit", level: 1 })).toBeVisible();
     await expect(page.getByText(whoCan)).toBeVisible();
     await expect(page.getByRole("button", { name: "Adjust stock" })).toHaveCount(0);
   } finally {

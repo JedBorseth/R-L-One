@@ -21,7 +21,7 @@ add or change a grade's bands; they need `setup.edit` (Manager, Admin), since bo
 setup data.
 
 Board POs take the price for the order's area from these bands by default, on
-[Board to order](board-to-order.md), [Board stock](reorder-stock-sheets.md) and when a board line
+[Board to order](board-to-order.md), [Board inventory](reorder-stock-sheets.md) and when a board line
 is added by hand. Price books across all suppliers are on Setup › Board and styles › **Board prices**.
 
 ## Product prices

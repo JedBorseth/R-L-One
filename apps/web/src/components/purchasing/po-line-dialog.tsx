@@ -703,7 +703,7 @@ function BoardPicker({
               .slice(0, 30);
             return matches.length === 0 ? (
               <p className="text-muted-foreground px-3 py-2 text-sm">
-                No board matches. Add the sheet on the Stock screen first.
+                No board matches. Add the sheet on the Inventory screen first.
               </p>
             ) : (
               <ul>

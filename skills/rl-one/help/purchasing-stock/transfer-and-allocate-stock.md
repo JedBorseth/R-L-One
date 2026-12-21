@@ -42,7 +42,7 @@ To free a pallet again, choose an allocated pallet and click **Free pallet**.
 
 - Transfer always moves stock to a different part; it is refused for the same part. A
   customer's finished stock is moved between locations on
-  [Customer location stock](customer-location-stock.md).
+  [Customer location inventory](customer-location-stock.md).
 - Board bought for a job is allocated to it at goods in.
 
 ## Coming from the old system
@@ -51,5 +51,5 @@ Replaces Transfer Spec Stock (`PCKt012`).
 
 ## Related
 
-- [Stock](stock.md)
+- [Inventory](stock.md)
 - [Adjust stock](adjust-stock.md)

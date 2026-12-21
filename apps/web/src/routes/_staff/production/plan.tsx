@@ -129,7 +129,7 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     format: formatInteger,
   },
   {
-    header: "Board stock",
+    header: "Board inventory",
     priority: 2,
     value: (r) => (r.board ? r.board.heldQty + r.board.stockQty : null),
     numeric: true,

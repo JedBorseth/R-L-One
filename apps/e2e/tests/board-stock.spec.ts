@@ -55,7 +55,7 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   const size = "48 × 80.5 in";
 
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
-  await expect(page.getByRole("heading", { name: "Board stock", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Board inventory", level: 1 })).toBeVisible();
   const row = page.getByTestId(`board-${partId}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
 

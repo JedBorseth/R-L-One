@@ -277,9 +277,9 @@ test("moves a job's late step out of arrears", async ({ page, request }) => {
   }
 
   await page.goto("/planning?layout=calendar");
-  await page.getByRole("button", { name: /^Arrears/ }).click();
+  await page.getByRole("button", { name: /^Overdue steps/ }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Reschedule arrears" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Reschedule overdue steps" })).toBeVisible();
   // Every late step starts ticked; move only this job's.
   await dialog.getByRole("checkbox", { name: "Tick every operation" }).click();
   await dialog.getByRole("checkbox", { name: `Tick job ${woNo} step 10` }).click();

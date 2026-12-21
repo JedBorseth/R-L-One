@@ -84,7 +84,7 @@ README: what the area is for, its screens and its words.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
 - [Log a call, visit or email](sales/log-customer-contact.md): Record a contact with a customer in its contact log, and raise a follow-up task at the same time.
 - [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, and how the tax code is picked for goods going to another province.
-- [Order lines](sales/order-lines.md): Order lines across every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
+- [Order schedule](sales/order-lines.md): Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
@@ -172,7 +172,7 @@ README: what the area is for, its screens and its words.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
-- [Reschedule arrears](production/reschedule-arrears.md): Move steps that were planned before today and are still not done onto one day.
+- [Reschedule overdue steps](production/reschedule-overdue-steps.md): Move steps that were planned before today and are still not done onto one day.
 - [Retire a die or plate](production/retire-a-die-or-plate.md): Take a broken or scrapped die or plate out of use, keep it on record, and free its number.
 - [Running timers in the office](production/running-timers.md): See the timers running on the shop floor tablets, and stop, correct or discard one somebody forgot.
 - [Send work out (outwork)](production/outwork.md): Have a supplier do one step of a job, or make the whole item, on a purchase order that books the work when it comes back.
@@ -193,17 +193,20 @@ README: what the area is for, its screens and its words.
 - [Add or edit a stock part](purchasing-stock/add-or-edit-a-stock-part.md): Add a board sheet size, trim (offcuts), a chipboard roll or another stocked item, or change a part's description, cost and stock levels.
 - [Add or edit a supplier](purchasing-stock/add-a-supplier.md): Set up a new supplier or outwork contractor, and change its details, buyer, tolerance or status.
 - [Adjust stock](purchasing-stock/adjust-stock.md): Correct the stock on a pallet, change several pallets at once, or add new pallets, with a reason for the audit.
-- [Board stock and re-ordering stock sheets](purchasing-stock/reorder-stock-sheets.md): See each stock sheet size against its minimum, re-order level, usage and weeks of cover, add sizes, and raise board POs with price breaks and a suggested quantity from usage.
+- [Board inventory and re-ordering stock sheets](purchasing-stock/reorder-stock-sheets.md): See each stock sheet size against its minimum, re-order level, usage and weeks of cover, add sizes, and raise board POs with price breaks and a suggested quantity from usage.
 - [Cancel a goods receipt](purchasing-stock/cancel-a-goods-receipt.md): Undo a receipt booked by mistake, putting its stock and PO quantities back.
 - [Change or cancel a purchase order](purchasing-stock/change-or-cancel-a-po.md): Edit a PO's header or lines, complete a line short, cancel a line or the whole PO, and unlock a printed PO.
 - [Chase a late purchase order](purchasing-stock/chase-late-purchase-orders.md): Find PO lines that are overdue or due soon, see who to call and what for, and record what you learn.
 - [Collection schedule](purchasing-stock/collection-schedule.md): PO lines due in over a date range, with their sales orders, pallets and area; set collection statuses and plan collections onto trips.
 - [Count stock on a phone or tablet](purchasing-stock/count-a-stocktake.md): Scan or type a part or pallet number and the quantity to count a stocktake from the floor.
-- [Customer location stock](purchasing-stock/customer-location-stock.md): Customers' finished stock at RL's locations and at their own sites, and moving it between them.
+- [Customer location inventory](purchasing-stock/customer-location-stock.md): Customers' finished stock at RL's locations and at their own sites, and moving it between them.
 - [Decide where a job's board comes from (Board decisions)](purchasing-stock/decide-where-board-comes-from.md): Send a job for a board decision, choose stock sheets or an order, and process the decision into a board PO or a job sheet.
 - [Delete board orders](purchasing-stock/delete-board-orders.md): Clear out old board order lines nothing needs any more, for a range of customers, ordered before a date.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
 - [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, and read a goods received note.
+- [Inventory](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
+- [Inventory audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
+- [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
 - [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, with split receipts, price differences and charges, then mark it posted.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 - [Order bought-in order lines and kit parts](purchasing-stock/order-bought-in-and-kit-parts.md): Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
@@ -221,9 +224,6 @@ README: what the area is for, its screens and its words.
 - [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
 - [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and see what has dropped below it.
-- [Stock](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
-- [Stock audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
-- [Stock by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
 - [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.
 - [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.

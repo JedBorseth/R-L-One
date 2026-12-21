@@ -34,7 +34,7 @@ import { date, formatInteger, text } from "@/lib/format";
 import { planArrearsQuery, productionKey, rescheduleArrearsAtom } from "@/rpc/production";
 
 /**
- * Arrears (OrderlineBOX's Reschedule Works Order Arrears, PCKt020c): operations still to do
+ * Overdue steps (OrderlineBOX's Reschedule Works Order Arrears, PCKt020c): operations still to do
  * that were planned before today. The button says how many; its dialog lists them and moves
  * the ones ticked to one day, each on its machine's working day, the jobs' later steps after.
  */
@@ -47,7 +47,7 @@ export function ArrearsButton({ today }: { readonly today: string }) {
     <>
       <Button variant="outline" size="sm" className="h-8" onClick={() => setOpen(true)}>
         <HistoryIcon />
-        Arrears
+        Overdue steps
         <span className="text-critical-ink tabular">{rows.length}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -109,14 +109,14 @@ function ArrearsForm({
   return (
     <div className="grid gap-5">
       <DialogHeader>
-        <DialogTitle>Reschedule arrears</DialogTitle>
+        <DialogTitle>Reschedule overdue steps</DialogTitle>
         <DialogDescription>
           Operations still to do that were planned before today. The ones ticked move to one day, on
           each machine's next working day when it is closed then; each job's later steps follow.
         </DialogDescription>
       </DialogHeader>
       <div className="max-h-[50vh] overflow-y-auto">
-        <Table aria-label="Arrears">
+        <Table aria-label="Overdue steps">
           <TableHeader>
             <TableRow>
               <TableHead>

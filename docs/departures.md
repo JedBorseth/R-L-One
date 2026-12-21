@@ -3432,3 +3432,30 @@ approved (see "Only approved and live specs are ordered").
 
 Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
 order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
+
+## Staff's words for three screens
+
+**The old system** calls steps planned before today and not done **arrears** (Reschedule Works
+Order Arrears, `PCKt020c`), and its menus speak of stock.
+
+**RL One** says:
+
+- **Overdue steps** for arrears: the button on Planning, its **Reschedule overdue steps**
+  dialog, the dashboard queue and the Claude tool descriptions. A step overdue on the plan is not
+  the same as a job past its due date, which planning cards still flag **Overdue** and the
+  dashboard counts as late jobs.
+- **Order schedule** for the screen RL One first called Order lines (`/order-lines`): every line
+  of every order with what is outstanding and when it is due. A line on an order is still an
+  order line.
+- **Inventory** for the Stock sidebar section and its screens: Inventory, Board inventory,
+  Inventory by location, Customer location inventory, Inventory audit, and the Inventory reports
+  group. Trade terms keep the word: stock sheets, stock items, stock board, free stock, finish
+  stock, in stock, Adjust stock, Stocktakes.
+
+Addresses (`/stock/…`, `/order-lines`), RPC and tool names (`planArrears`,
+`rescheduleArrears`) and permissions (`stock.view`) are unchanged, and the command palette still
+finds each screen by its old name.
+
+Why: staff asked on the Trello board (cards 63, 65 and 71, 2026-12-21): "arrears" is not a word
+the shop uses, "order lines" did not say what the screen is for, and "inventory" is clearer than
+"stock" for what RL holds. `apps/web/src/components/app/nav.ts` and the screens' titles.

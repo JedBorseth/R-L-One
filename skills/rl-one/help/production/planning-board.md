@@ -87,7 +87,7 @@ drop in a lane does), **Lock date** / **Unlock date**, or **Unschedule**.
 | All machines | Show every machine, not just planning machines and those with work |
 | Ten days | Show two weeks (Calendar) |
 | Hide jobs waiting for stock | Leave jobs still waiting for stock on order off the board; their hours still count ([Stock on order](stock-on-order.md)) |
-| Arrears | Steps planned before today, not done ([Reschedule arrears](reschedule-arrears.md)) |
+| Overdue steps | Steps planned before today, not done ([Reschedule overdue steps](reschedule-overdue-steps.md)) |
 | What if | Try moves without saving ([What if](what-if.md)) |
 | Work-to | Print the day's work-to lists ([Work-to list](work-to-list.md)) |
 | Daily tasks | Who does what on a day, printed ([Daily tasks](morning-plan.md)) |

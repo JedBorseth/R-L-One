@@ -8,7 +8,7 @@ roles: [purchasing, manager, admin]
 # Adjust stock
 
 Correct what the book says when it doesn't match the floor: a miscount, damage written off,
-stock found. Every adjustment and its reason go into the [Stock audit](stock-audit.md). For a
+stock found. Every adjustment and its reason go into the [Inventory audit](stock-audit.md). For a
 full count, run a [stocktake](run-a-stocktake.md) instead.
 
 ## Where
@@ -17,14 +17,14 @@ Needs `stock.adjust` (Purchasing / Stores, Manager, Admin). Without it there is 
 stock** button; the Stock list, a part's page and the other stock screens say "Adjusting stock
 needs Purchasing / Stores, Manager or Admin" where it would be. Ask one of them.
 
-- Stock → **Adjust stock** (or **Adjust stock** on a part's sheet): one pallet at a time.
-- **Adjust stock** on the [Stock audit](stock-audit.md), [Pallets](pallets.md),
-  [Stock by location](stock-by-location.md) and Board stock screens, and on the material and
+- Inventory → **Adjust stock** (or **Adjust stock** on a part's sheet): one pallet at a time.
+- **Adjust stock** on the [Inventory audit](stock-audit.md), [Pallets](pallets.md),
+  [Inventory by location](stock-by-location.md) and Board inventory screens, and on the material and
   finished stock reports: the same one-pallet adjustment.
 - ⌘K → type "adjust": the same, from any screen.
 - A part's page → **Adjust stock**: every pallet of the part at once.
 
-The Stock audit only lists movements; you can't change stock from its rows. Use **Adjust stock**
+The Inventory audit only lists movements; you can't change stock from its rows. Use **Adjust stock**
 at the top of it.
 
 ## One pallet (Stock list)
@@ -62,5 +62,5 @@ Replaces Adjust Pallet Stock (`PCKt010`).
 
 ## Related
 
-- [Stock audit](stock-audit.md)
+- [Inventory audit](stock-audit.md)
 - [Transfer and allocate stock](transfer-and-allocate-stock.md)

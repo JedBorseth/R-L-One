@@ -176,7 +176,7 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   },
   {
     key: "planArrears",
-    label: "Plan arrears",
+    label: "Overdue steps",
     detail: "steps planned before today, not done",
     icon: CalendarX2Icon,
     link: { to: "/planning" },

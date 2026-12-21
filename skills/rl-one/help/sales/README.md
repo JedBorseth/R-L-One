@@ -33,7 +33,7 @@ Screens:
 - [Price increases](price-increases.md): supplier and customer increases.
 - [Sales orders](sales-orders.md): the order book.
 - [A sales order](sales-order-record.md): one order, its lines, call-offs, shipments and invoices.
-- [Order lines](order-lines.md): lines across every order, filtered by dates and status.
+- [Order schedule](order-lines.md): lines across every order, filtered by dates and status.
 - [Customer requests](customer-requests.md): quotes and repeat orders customers asked for.
 
 Tasks:

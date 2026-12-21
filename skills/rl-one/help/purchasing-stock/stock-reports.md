@@ -7,7 +7,7 @@ roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating,
 
 # Stock lists (reports)
 
-Quantity reports under **Reports**. Each needs `stock.view`, filters on screen, prints and
+Quantity reports under **Reports** → **Inventory reports**. Each needs `stock.view`, filters on screen, prints and
 downloads CSV.
 
 ## Material stock list
@@ -20,7 +20,7 @@ stock + on order − required**; below zero is short.
 - Columns: **Part**, **Type** (Stock sheets, Rolls, Trim, Custom sheets, Other), **Grade**,
   **Unit**, **Stock**, **Allocated**,
   **Free**, **On order**, **Required**, **Available**, **Minimum**.
-- The same figures for board show in the **Board stock** panel on [Board to order](board-to-order.md).
+- The same figures for board show in the **Board inventory** panel on [Board to order](board-to-order.md).
 
 ## Minimum stock list
 

@@ -139,7 +139,7 @@ function BoardStockPage() {
   return (
     <Page>
       <PageHeader
-        title="Board stock"
+        title="Board inventory"
         description="Stock sheet sizes kept for any job, by grade, with sheets on hand, held for jobs and on order against each size's minimum. Tick the sizes that are short and raise the board POs."
         actions={
           <>
@@ -231,7 +231,7 @@ function BoardStockContent({
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
-          title="Couldn't load the board stock"
+          title="Couldn't load the board inventory"
           description="Check your connection and reload the page."
         />
       </Panel>
@@ -474,7 +474,7 @@ function BoardStockLoaded({
           />
         ) : (
           <TableFrame>
-            <table className="w-full text-sm" aria-label="Board stock">
+            <table className="w-full text-sm" aria-label="Board inventory">
               <thead data-slot="table-header" className="text-muted-foreground text-xs">
                 <tr className="border-b text-left">
                   {canRaise && (

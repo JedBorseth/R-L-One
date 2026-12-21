@@ -1,13 +1,13 @@
 ---
-title: Stock by location
+title: Inventory by location
 summary: Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
 screens: ["/stock/locations"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
 
-# Stock by location
+# Inventory by location
 
-Where stock is, added up from its pallets. Stock → **Stock by location**. Needs `stock.view`.
+Where stock is, added up from its pallets. Inventory → **Inventory by location**. Needs `stock.view`.
 
 This one screen replaces the old **Location stock** and **Located stock** screens; links to
 Located stock open the **By warehouse bin** view.
@@ -37,7 +37,7 @@ Click a location to see its [pallets](pallets.md) of that part.
 ## Buttons
 
 - **Every pallet** opens [Pallets](pallets.md).
-- **Customer location stock** opens [Customer location stock](customer-location-stock.md).
+- **Customer location inventory** opens [Customer location inventory](customer-location-stock.md).
 - **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)). Without `stock.adjust`
   the page says who can instead.
 
@@ -55,5 +55,5 @@ Click a location to see its [pallets](pallets.md) of that part.
 ## Related
 
 - [Pallets](pallets.md)
-- [Stock](stock.md)
+- [Inventory](stock.md)
 - [Adjust stock](adjust-stock.md)

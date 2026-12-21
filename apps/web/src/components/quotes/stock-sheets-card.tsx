@@ -33,7 +33,7 @@ import { QuoteHint, QuoteSection } from "./fields.tsx";
  * what Use writes into its inputs.
  */
 
-/** Sheets shown before "n more in Stock". */
+/** Sheets shown before "n more in Inventory". */
 const MAX_ROWS = 8;
 
 const PLAIN_NOTE = "Stock sheets are plain board: this quote has upgrades.";
@@ -89,7 +89,7 @@ function StockSheetList({
   what = "Blank",
   limit,
 }: StockSheetListProps & {
-  /** Sheets shown before "n more in Stock"; all when undefined. */
+  /** Sheets shown before "n more in Inventory"; all when undefined. */
   readonly limit?: number;
 }) {
   const query = stockBoardQuery(board);
@@ -156,7 +156,7 @@ function StockSheetList({
         <QuoteHint>
           {ranked.length - shown.length} more in{" "}
           <Link to="/stock" className="underline underline-offset-4">
-            Stock
+            Inventory
           </Link>
           .
         </QuoteHint>

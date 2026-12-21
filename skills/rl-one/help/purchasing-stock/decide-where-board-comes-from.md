@@ -101,5 +101,5 @@ item's supplier) and recorded nobody's choice.
 ## Related
 
 - [Order board for jobs](board-to-order.md)
-- [Board stock](reorder-stock-sheets.md)
+- [Board inventory](reorder-stock-sheets.md)
 - [Production area](../production/README.md): job sheets and issuing board

@@ -13,7 +13,7 @@ past day can be run. All need `costs.view`.
 
 ## Material stock valuation
 
-Reports → Stock reports → **Material stock valuation**. Board, rolls and bought-in material on hand at the end
+Reports → Inventory reports → **Material stock valuation**. Board, rolls and bought-in material on hand at the end
 of a day.
 
 1. Pick **As at**.
@@ -25,7 +25,7 @@ of a day.
 
 ## Finished stock valuation
 
-Reports → Stock reports → **Finished stock valuation** (the page is titled "Finished parts stock valuation").
+Reports → Inventory reports → **Finished stock valuation** (the page is titled "Finished parts stock valuation").
 Customers' finished stock on hand at the end of a day.
 
 1. Pick **As at**, and optionally a customer and location.
@@ -36,7 +36,7 @@ Stock at a customer's own site is included: it is still RL's.
 
 ## On screen
 
-Stock → [Valuation and minimums](valuation-and-minimums.md) shows the same value per part as at
+Inventory → [Valuation and minimums](valuation-and-minimums.md) shows the same value per part as at
 any date, next to the parts below their minimum.
 
 ## Good to know

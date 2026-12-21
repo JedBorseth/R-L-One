@@ -48,7 +48,7 @@ test("production open on the plan's arrears, late jobs, load and low stock", asy
   const page = await pageAs(browser, ["production"]);
   try {
     await page.goto("/");
-    await expect(queues(page).getByRole("link", { name: /^Plan arrears: / })).toBeVisible({
+    await expect(queues(page).getByRole("link", { name: /^Overdue steps: / })).toBeVisible({
       timeout: 15_000,
     });
     await expect(queues(page).getByRole("link", { name: /^Jobs with no route: / })).toBeVisible();
@@ -106,7 +106,7 @@ test("someone in sales and production switches between their two dashboards", as
       await tabs.getByRole("tab", { name: "Production" }).click();
       await expect(page).toHaveURL(/\?dashboard=production$/, { timeout: 1000 });
     }).toPass();
-    await expect(queues(page).getByRole("link", { name: /^Plan arrears: / })).toBeVisible();
+    await expect(queues(page).getByRole("link", { name: /^Overdue steps: / })).toBeVisible();
     await expect(queues(page).getByRole("link", { name: /^My follow-ups due: / })).toHaveCount(0);
 
     // A dashboard the user doesn't have falls back to their first.

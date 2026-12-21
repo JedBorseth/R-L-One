@@ -98,7 +98,7 @@ function PalletsPage() {
             to="/stock/locations"
             className="text-primary text-sm underline-offset-4 hover:underline"
           >
-            Stock by location
+            Inventory by location
           </Link>
           <AdjustStockAction />
         </>

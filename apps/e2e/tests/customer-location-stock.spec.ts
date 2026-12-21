@@ -78,7 +78,7 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   // Transfer 25 of the 30 to the site.
   await page.goto(`/stock/customer-locations?customer=${code}`);
   await expect(
-    page.getByRole("heading", { name: "Customer location stock", level: 1 }),
+    page.getByRole("heading", { name: "Customer location inventory", level: 1 }),
   ).toBeVisible();
   const warehouseRow = page.getByRole("row").filter({ hasText: "WHSE" });
   await expect(warehouseRow).toContainText(partNo, { timeout: 30_000 });
@@ -109,7 +109,9 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   // old Located stock address lands there, its filters kept.
   await page.goto(`/stock/located?location=${site}`);
   await expect(page).toHaveURL(/\/stock\/locations\?.*view=bin/);
-  await expect(page.getByRole("heading", { name: "Stock by location", level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Inventory by location", level: 1 }),
+  ).toBeVisible();
   await expect(page.getByRole("radio", { name: "By warehouse bin" })).toBeChecked();
   const bin = page.getByRole("row").filter({ hasText: partNo });
   await expect(bin).toContainText(`At customer ${code}`, { timeout: 30_000 });
