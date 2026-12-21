@@ -42,6 +42,9 @@ const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 
 const NEXT_DUE = nextDueOn("l");
 const DELIVERIES = outstandingDeliveries("l");
 
+/** Item flags (Setup > Item flags) of a row's part, from its `spec_version_id`. */
+const FLAG_IDS = `item_flag_ids((SELECT fv.spec_id FROM spec_versions fv WHERE fv.id = spec_version_id))`;
+
 /** How many late orders `orderBookSummary` names. */
 const LATE_ORDERS_LISTED = 5;
 
@@ -163,7 +166,8 @@ export class SummaryRepo extends Context.Service<
             WHERE w.status IN ('open', 'in_progress')
           ),
           late_jobs AS (
-            SELECT j.wo_no, j.status, j.due_on, p.part_no, c.name AS customer_name
+            SELECT j.wo_no, j.status, j.due_on, p.part_no, c.name AS customer_name,
+                   p.spec_version_id
             FROM outstanding_jobs j
             JOIN parts p ON p.id = j.part_id
             LEFT JOIN sales_order_lines sol ON sol.id = j.sales_order_line_id
@@ -175,7 +179,7 @@ export class SummaryRepo extends Context.Service<
             SELECT l.order_no, l.line_no,
                    coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS customer_po,
                    so.customer_code, c.name AS customer_name,
-                   p.part_no, d.due_on, d.late_qty,
+                   p.part_no, p.spec_version_id, d.due_on, d.late_qty,
                    ${sql.literal(VALUE_TO_SHIP("d.late_qty"))} * ${toCad("so")} AS late_value,
                    ${sql.literal(OUTSTANDING_VALUE())} * ${toCad("so")} AS outstanding_value
             FROM sales_order_lines l
@@ -204,7 +208,7 @@ export class SummaryRepo extends Context.Service<
             (SELECT count(*)::int FROM late_jobs) AS "lateJobCount",
             (SELECT coalesce(json_agg(x), '[]'::json) FROM (
                SELECT wo_no AS "woNo", customer_name AS "customerName", part_no AS "partNo",
-                      due_on::text AS "dueOn", status
+                      due_on::text AS "dueOn", status, ${sql.literal(FLAG_IDS)} AS "flagIds"
                FROM late_jobs ORDER BY due_on, wo_no LIMIT ${DASHBOARD_LATE_LISTED}
              ) x) AS "lateJobs",
             (SELECT count(*)::int FROM open_lines WHERE due_on < ${asOf}::date)
@@ -216,7 +220,8 @@ export class SummaryRepo extends Context.Service<
                       customer_code AS "customerCode", customer_name AS "customerName",
                       part_no AS "partNo", due_on::text AS "dueOn",
                       late_qty::float8 AS "outstandingQty",
-                      round(late_value, 2)::float8 AS "outstandingValue"
+                      round(late_value, 2)::float8 AS "outstandingValue",
+                      ${sql.literal(FLAG_IDS)} AS "flagIds"
                FROM open_lines WHERE due_on < ${asOf}::date
                ORDER BY due_on, order_no, line_no LIMIT ${DASHBOARD_LATE_LISTED}
              ) x) AS "lateLines",

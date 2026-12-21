@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AccountCode, IsoDate, RowId } from "./Common.ts";
+import { AccountCode, FlagIds, IsoDate, RowId } from "./Common.ts";
 import { InvoiceSummary, InvoiceType } from "./Invoice.ts";
 import { orderStages } from "./literals.ts";
 import { WorksOrderStatus } from "./Production.ts";
@@ -84,6 +84,8 @@ export const LateJob = Schema.Struct({
   partNo: Schema.String,
   dueOn: IsoDate,
   status: WorksOrderStatus,
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
 });
 export type LateJob = typeof LateJob.Type;
 
@@ -101,6 +103,8 @@ export const LateOrderLine = Schema.Struct({
   /** What was due by now and has not shipped: of a blanket line, only the overdue call-offs. */
   outstandingQty: Schema.Number,
   outstandingValue: Schema.Number,
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
 });
 export type LateOrderLine = typeof LateOrderLine.Type;
 

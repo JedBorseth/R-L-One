@@ -1,6 +1,7 @@
 import { LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
+import { ItemFlags } from "@/components/item-flags";
 import {
   BoardStatusLine,
   boardStatusText,
@@ -162,6 +163,7 @@ export function DrawerCard({
         {item.customerName ?? "Stock job"}
       </span>
       <span className="block text-muted-foreground truncate text-xs">
+        <ItemFlags ids={item.flagIds} className="mr-1" />
         {item.partNo}
         {item.description ? ` · ${item.description}` : ""}
       </span>
@@ -215,6 +217,7 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       {item.orderNo !== null && ` · ${orderText({ ...item, orderNo: item.orderNo })}`}
     </div>,
     <div key="part" className="opacity-80">
+      <ItemFlags ids={item.flagIds} className="mr-1.5" />
       {item.partNo}
       {item.description ? ` — ${item.description}` : ""}
       {item.customerRef ? ` · ref ${item.customerRef}` : ""}

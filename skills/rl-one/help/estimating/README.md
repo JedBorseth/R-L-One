@@ -31,6 +31,7 @@ The old system called this area Estimating.
 | Sales → Samples | [Samples](samples.md) |
 | Setup → Flutes | [Flutes](flutes.md) |
 | Setup → Styles | [Styles](styles.md) |
+| Setup → Item flags | [Item flags](item-flags.md) |
 | Setup → Board grades | [Board grades and supplier prices](board-grades.md) |
 | Setup → Board prices | [Board price books](board-price-books.md) |
 | Setup → Supplier price changes | [Supplier price changes](supplier-price-changes.md) |

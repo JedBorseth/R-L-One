@@ -38,6 +38,7 @@ import { createDataTableColumns, type FacetOption } from "@/components/data-tabl
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { quoteCsvColumns } from "@/components/exports/list-columns";
+import { ItemFlags } from "@/components/item-flags";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -229,7 +230,10 @@ const columns = columnHelper.columns([
       const q = info.row.original;
       return (
         <div className="grid gap-0.5">
-          <Code>{info.getValue()}</Code>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Code>{info.getValue()}</Code>
+            <ItemFlags ids={q.flagIds} />
+          </span>
           {q.replacedBy !== null ? (
             <span className="text-muted-foreground text-[11px]">Replaced by {q.replacedBy}</span>
           ) : q.versionCount > 1 ? (

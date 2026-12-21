@@ -280,7 +280,7 @@ export const WORKS_ORDER_COLUMNS = `
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
   ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
-  w.special_requirements AS "specialRequirements"`;
+  w.special_requirements AS "specialRequirements", item_flag_ids(s.id) AS "flagIds"`;
 
 /** Joins from `works_orders w` to its part, spec, order line and customer. */
 export const WORKS_ORDER_JOINS = `
@@ -347,7 +347,7 @@ export const BOARD_JOB_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
   ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
-  ${SHEET_COLUMNS}`;
+  ${SHEET_COLUMNS}, item_flag_ids(s.id) AS "flagIds"`;
 
 export const PALLET_COLUMNS = `
   pl.id AS "palletId", pp.part_no AS "partNo",
