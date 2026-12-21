@@ -152,7 +152,7 @@ README: what the area is for, its screens and its words.
 - [Complete, close out or reopen a job](production/complete-a-job.md): Finish a job, clear leftover stock off its pallets to waste or stock, or reopen a complete job to book more.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
-- [Daily tasks](production/morning-plan.md): The day's sheet of who does what, with jobs to keep on track, temp labour and room to write in; filled in from the last sheet, the crew, each person's usual machine and the run order.
+- [Daily tasks](production/morning-plan.md): The day's sheet of who does what, staff and temps, with each line's jobs (job, item, due, routing, qty), jobs due soon to drag in, jobs to keep on track and room to write in.
 - [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set, where it is kept and its condition, and add or edit one in the tooling register.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
