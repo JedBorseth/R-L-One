@@ -92,11 +92,14 @@ export function PrintShell({
   actions,
   page,
   fileName,
+  className,
   children,
 }: {
   readonly title: ReactNode;
   readonly back: ReactNode;
   readonly actions?: ReactNode;
+  /** Classes for the page, e.g. a wider `max-w-…` for a document with a side column. */
+  readonly className?: string | undefined;
   /** `@page` rules; letter portrait by default. */
   readonly page?: string | undefined;
   /**
@@ -108,7 +111,12 @@ export function PrintShell({
 }) {
   useTabTitle(fileName);
   return (
-    <div className="mx-auto flex w-full max-w-[60rem] flex-col gap-4 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
+    <div
+      className={cn(
+        "mx-auto flex w-full max-w-[60rem] flex-col gap-4 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0",
+        className,
+      )}
+    >
       <PrintStyles page={page} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div className="min-w-0 space-y-1">

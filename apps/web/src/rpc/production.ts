@@ -88,6 +88,10 @@ export const dailyTasksKey = "daily-tasks";
 export const dailyTasksQuery = (day: IsoDate) =>
   RlOneClient.query("dailyTasks", { day }, { reactivityKeys: [dailyTasksKey] });
 
+/** Outstanding jobs due by `through`, overdue ones too: the daily tasks sheet's due soon. */
+export const upcomingJobsQuery = (through: IsoDate) =>
+  RlOneClient.query("upcomingJobs", { through }, { reactivityKeys: [productionKey] });
+
 export const saveDailyTasksAtom = RlOneClient.mutation("saveDailyTasks");
 export const clearDailyTasksAtom = RlOneClient.mutation("clearDailyTasks");
 export const copyWeekCrewAtom = RlOneClient.mutation("copyWeekCrew");
