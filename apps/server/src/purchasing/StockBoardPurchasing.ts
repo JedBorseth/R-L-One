@@ -27,11 +27,13 @@ import {
   ValidationFailed,
   weeksOfCover,
 } from "@rl-one/domain";
+import { bookPriceBands, makeBoardPricer, stockSheetBoardSpec } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { partFigures } from "../stock/figures.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
@@ -58,6 +60,8 @@ export interface StockBoardSettingsInput {
   readonly coverWeeks?: number | null;
   readonly maxCoverWeeks?: number | null;
   readonly orderMultiple?: number | null;
+  readonly standardOrderSheets?: number | null;
+  readonly standardOrderSupplierCode?: string | null;
 }
 
 const PartRow = Schema.Struct({
@@ -89,6 +93,8 @@ const PartRow = Schema.Struct({
   ownCoverWeeks: Schema.NullOr(Schema.Number),
   ownMaxCoverWeeks: Schema.NullOr(Schema.Number),
   orderMultiple: Schema.NullOr(Schema.Int),
+  standardOrderSheets: Schema.NullOr(Schema.Int),
+  standardOrderSupplierCode: Schema.NullOr(Schema.String),
 });
 const SupplierTermsRow = Schema.Struct({
   supplierCode: Schema.String,
@@ -106,6 +112,8 @@ const SupplierRow = Schema.Struct({
   currencyCode: Schema.String,
   tolerancePct: Schema.Number,
   bands: Schema.Array(BoardPriceBandRow),
+  /** The active price book linked to the supplier, which prices a grade it has no bands for. */
+  priceBookCode: Schema.NullOr(Schema.String),
   ...SupplierTermsRow.fields,
 });
 const decodeParts = Schema.decodeUnknownEffect(Schema.Array(PartRow));
@@ -162,6 +170,7 @@ export class StockBoardPurchasing extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const purchasing = yield* PurchasingRepo;
+      const quotingSetup = yield* QuotingSetupRepo;
 
       /**
        * The company's purchase lead time, and the weeks of board issue history RL One has:
@@ -217,7 +226,9 @@ export class StockBoardPurchasing extends Context.Service<
                  u.used52::float8 AS used52,
                  p.cover_weeks::float8 AS "ownCoverWeeks",
                  p.max_cover_weeks::float8 AS "ownMaxCoverWeeks",
-                 p.order_multiple AS "orderMultiple"
+                 p.order_multiple AS "orderMultiple",
+                 p.standard_order_sheets AS "standardOrderSheets",
+                 p.standard_order_supplier_code AS "standardOrderSupplierCode"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           ${partFigures(sql)}
@@ -259,12 +270,46 @@ export class StockBoardPurchasing extends Context.Service<
                              'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
                              'pricePerMsf', b.price_per_msf::float8) ORDER BY b.from_ft2)
                            FROM supplier_material_price_bands b
-                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands
+                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands,
+                 (SELECT pb.code FROM board_price_books pb
+                  WHERE pb.active AND pb.supplier_code = su.code
+                  ORDER BY pb.code LIMIT 1) AS "priceBookCode"
           FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
         const { companyLeadDays, historyWeeks } = yield* loadContext;
+
+        // A supplier with no price bands of its own for a grade is priced from its price book
+        // (rl-erp's lists, Setup › Board prices), one band per tier for each sheet size.
+        const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
+        const setup = fromBooks ? yield* quotingSetup.get() : null;
+        const pricer = setup ? makeBoardPricer(setup.books, setup.settings) : null;
+        const bandsFor = (
+          s: (typeof suppliers)[number],
+          p: (typeof parts)[number],
+        ): { readonly bands: ReadonlyArray<BoardPriceBandRow>; readonly priceBook?: string } => {
+          if (s.bands.length > 0 || s.priceBookCode === null || !pricer || !setup) {
+            return { bands: s.bands };
+          }
+          const spec = stockSheetBoardSpec({
+            grade: p.grade,
+            fluteCode: p.fluteCode,
+            sheetW: p.width16ths / 16,
+            sheetL: p.length16ths / 16,
+            bookCode: s.priceBookCode,
+          });
+          const bands = spec
+            ? bookPriceBands(
+                pricer,
+                spec,
+                s.priceBookCode,
+                s.currencyCode,
+                Number(setup.settings.fxUSDCAD),
+              ).map((b) => new BoardPriceBandRow(b))
+            : [];
+          return bands.length > 0 ? { bands, priceBook: s.priceBookCode } : { bands: [] };
+        };
 
         const lines = parts.map((p) => {
           const available = p.onHand - p.allocated + p.onOrder;
@@ -276,7 +321,11 @@ export class StockBoardPurchasing extends Context.Service<
           const sheets = Math.max(reorderSheets, 1);
           const priced = suppliers
             .filter((s) => s.materialId === p.materialId)
-            .map((terms) => ({ terms, ...boardQuote(terms, sheets, sheetFt2) }));
+            .map((s) => {
+              const { bands, priceBook } = bandsFor(s, p);
+              const terms = { ...s, bands };
+              return { terms, priceBook, ...boardQuote(terms, sheets, sheetFt2) };
+            });
           const last = priced.find((o) => o.terms.supplierCode === p.lastSupplierCode);
           const cheapest = priced
             .filter((o) => o.value !== null)
@@ -329,6 +378,7 @@ export class StockBoardPurchasing extends Context.Service<
                   tolerancePct: o.terms.tolerancePct,
                   pricePerMsf: o.pricePerMsf,
                   value: o.value,
+                  ...(o.priceBook ? { priceBook: o.priceBook } : {}),
                 }),
             ),
             supplierCode: chosen?.terms.supplierCode ?? null,
@@ -349,6 +399,8 @@ export class StockBoardPurchasing extends Context.Service<
             }),
             suggestedMinStock: levels?.minStock ?? null,
             suggestedReorderLevel: levels?.reorderLevel ?? null,
+            standardOrderSheets: p.standardOrderSheets,
+            standardOrderSupplierCode: p.standardOrderSupplierCode,
           });
         });
         return input.toReorderOnly ? lines.filter((l) => l.level !== "ok") : lines;
@@ -521,13 +573,33 @@ export class StockBoardPurchasing extends Context.Service<
           if (input.coverWeeks !== undefined) patch.cover_weeks = input.coverWeeks;
           if (input.maxCoverWeeks !== undefined) patch.max_cover_weeks = input.maxCoverWeeks;
           if (input.orderMultiple !== undefined) patch.order_multiple = input.orderMultiple;
-          const [found] = yield* sql`
-            SELECT id FROM parts
+          if (input.standardOrderSheets !== undefined) {
+            patch.standard_order_sheets = input.standardOrderSheets;
+          }
+          if (input.standardOrderSupplierCode !== undefined) {
+            patch.standard_order_supplier_code = input.standardOrderSupplierCode;
+          }
+          const [found] = yield* sql<{ readonly materialId: number }>`
+            SELECT material_id AS "materialId" FROM parts
             WHERE id = ${input.partId} AND kind = 'board' AND deckle_16ths > 0 AND chop_16ths > 0
             FOR UPDATE
           `;
           if (!found) {
             return yield* new NotFound({ entity: "Board sheet size", key: String(input.partId) });
+          }
+          const supplierCode = input.standardOrderSupplierCode;
+          if (supplierCode) {
+            // Only a supplier that sells the grade: the standard order must be orderable.
+            const [sells] = yield* sql`
+              SELECT 1 AS ok FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
+              WHERE sm.supplier_code = ${supplierCode} AND sm.material_id = ${found.materialId}
+                AND sm.active AND NOT su.inactive
+            `;
+            if (!sells) {
+              return yield* new ValidationFailed({
+                message: `${supplierCode} does not sell this grade: choose a supplier that does`,
+              });
+            }
           }
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.partId}`;

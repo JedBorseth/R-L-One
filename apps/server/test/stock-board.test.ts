@@ -5,6 +5,7 @@ import {
   StockBoardRpcs,
   stockBoardLevel,
   stockBoardReorderSheets,
+  stockBoardSheetsForMsf,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,7 +15,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { EstimatingHandlers } from "../src/estimating/handlers.ts";
 import { StockBoardHandlers } from "../src/purchasing/stockBoardHandlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
-import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, freeEct, rolledBack, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(Layer.mergeAll(StockBoardHandlers, QueueHandlers, EstimatingHandlers));
 
@@ -181,6 +182,146 @@ layer(TestLive)("board stock", (it) => {
         expect((yield* queues.workQueues({ asOf: today })).stockBoardToReorder).toBe(before);
       }),
     ),
+  );
+});
+
+/**
+ * A 48" x 80" stock sheet (26.667 ft²) of a plain grade no other test uses ("ECT n C"), 70
+ * sheets short of its minimum, sold by a ZZ mill with no price bands of its own, whose made-up
+ * price book lists the grade at $200/MSF under 10 MSF and $180/MSF from there.
+ */
+const bookPricedSheet = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const ect = yield* freeEct;
+  const { materialId, partId } = yield* fixtures.boardPart(`ECT ${ect} C`);
+  yield* sql`UPDATE parts SET min_stock = 70 WHERE id = ${partId}`.pipe(Effect.orDie);
+  const mill = yield* fixtures.supplier();
+  yield* fixtures.supplies(mill, materialId);
+  const bookCode = zz("PB");
+  const body = {
+    notes: "ZZ test list",
+    tiers: [
+      { key: "t1", label: "0–10 MSF", minMsf: 0 },
+      { key: "t2", label: "10+ MSF", minMsf: 10 },
+    ],
+    grades: [
+      {
+        id: "g1",
+        key: `ECT${ect}`,
+        label: `ZZ ${ect}`,
+        wall: "SW",
+        flutes: ["C"],
+        liner: "kraft",
+        top: "35",
+        mediums: 1,
+        prices: [200, 180],
+      },
+    ],
+    adders: [],
+    surcharges: [],
+    sizeAdders: [],
+    setup: [],
+  };
+  yield* sql`
+    INSERT INTO board_price_books (code, name, supplier_code, currency, body)
+    VALUES (${bookCode}, ${`ZZ Board ${bookCode}`}, ${mill}, 'CAD', ${JSON.stringify(body)}::jsonb)
+  `.pipe(Effect.orDie);
+  return { materialId, partId, mill, bookCode };
+});
+
+layer(TestLive)("stock sheet re-order: MSF, price and standard order", (it) => {
+  it("turns MSF into sheets, rounded up to whole sheets or bundles", () => {
+    // 26.667 ft² a sheet: 1 MSF is 37.5 sheets, so 38.
+    expect(stockBoardSheetsForMsf(1, 26.6667)).toBe(38);
+    expect(stockBoardSheetsForMsf(1, 26.6667, 25)).toBe(50);
+    // Exactly 40 sheets' worth stays 40.
+    expect(stockBoardSheetsForMsf(1.066668, 26.6667)).toBe(40);
+    expect(stockBoardSheetsForMsf(0, 26.6667)).toBe(0);
+  });
+
+  // Rolled back: an active price book is seen by every quote on this shared database.
+  it.effect("prices a supplier with no price bands from its linked price book", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { partId, mill, bookCode } = yield* bookPricedSheet;
+        const line = yield* lineOf(partId);
+        expect(line?.supplierCode).toBe(mill);
+        const option = line!.suppliers.find((s) => s.supplierCode === mill);
+        expect(option).toMatchObject({ priceBook: bookCode, pricePerMsf: 200 });
+        // One band per tier of the book.
+        expect(option?.bands.map((b) => [b.fromFt2, b.pricePerMsf])).toEqual([
+          [0, 200],
+          [10000, 180],
+        ]);
+        // 70 sheets of 26.667 ft² = 1.867 MSF at $200.
+        expect(option?.value).toBeCloseTo(373.33, 2);
+
+        // The review and the PO price from it too, and see the next break.
+        const client = yield* RpcTest.makeClient(StockBoardRpcs);
+        const review = yield* client.reviewStockBoardOrder({
+          lines: [{ partId, supplierCode: mill, quantity: 400 }],
+        });
+        expect(review.lines[0]).toMatchObject({ pricePerMsf: 180 });
+        const [po] = yield* client.raiseStockBoardPurchaseOrders({
+          lines: [{ partId, supplierCode: mill, quantity: 70 }],
+        });
+        expect(po!.lines[0]).toMatchObject({ quantity: 70, price: 200, priceBasis: "per_msf" });
+      }),
+    ),
+  );
+
+  it.effect("has no price when the supplier has no bands and no price book", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { materialId, partId } = yield* fixtures.boardPart(zz("G"));
+      yield* sql`UPDATE parts SET min_stock = 10 WHERE id = ${partId}`.pipe(Effect.orDie);
+      const mill = yield* fixtures.supplier();
+      yield* fixtures.supplies(mill, materialId);
+      const line = yield* lineOf(partId);
+      const option = line!.suppliers.find((s) => s.supplierCode === mill);
+      expect(option).toMatchObject({ pricePerMsf: null, value: null });
+      expect(option?.priceBook).toBeUndefined();
+      const client = yield* RpcTest.makeClient(StockBoardRpcs);
+      const review = yield* client.reviewStockBoardOrder({
+        lines: [{ partId, supplierCode: mill, quantity: 10 }],
+      });
+      expect(review.lines[0]?.notes.join(" ")).toContain("no price on file");
+    }),
+  );
+
+  it.effect("keeps a size's standard order: sheets and a supplier that sells the grade", () =>
+    Effect.gen(function* () {
+      const { partId, supplierA } = yield* belowMinSheet;
+      const client = yield* RpcTest.makeClient(StockBoardRpcs);
+      expect(yield* lineOf(partId)).toMatchObject({
+        standardOrderSheets: null,
+        standardOrderSupplierCode: null,
+      });
+      const saved = yield* client.setStockBoardSettings({
+        partId,
+        standardOrderSheets: 500,
+        standardOrderSupplierCode: supplierA,
+      });
+      expect(saved).toMatchObject({
+        standardOrderSheets: 500,
+        standardOrderSupplierCode: supplierA,
+        // The other settings stay as they were.
+        minStock: 100,
+      });
+
+      const stranger = yield* fixtures.supplier();
+      const refused = yield* client
+        .setStockBoardSettings({ partId, standardOrderSupplierCode: stranger })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+
+      const cleared = yield* client.setStockBoardSettings({
+        partId,
+        standardOrderSheets: null,
+        standardOrderSupplierCode: null,
+      });
+      expect(cleared).toMatchObject({ standardOrderSheets: null, standardOrderSupplierCode: null });
+    }),
   );
 });
 
