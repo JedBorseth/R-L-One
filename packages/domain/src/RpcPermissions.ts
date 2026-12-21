@@ -344,6 +344,7 @@ export const RPC_PERMISSIONS = {
   dailyTasks: "production.view",
   saveDailyTasks: "production.edit",
   clearDailyTasks: "production.edit",
+  upcomingJobs: "production.view",
   setMachineCrew: "production.edit",
   copyWeekCrew: "production.edit",
   bookProduction: "production.book",

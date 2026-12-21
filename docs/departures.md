@@ -749,8 +749,11 @@ drops them. **Arrears** lists the steps still to do planned before today and mov
 ticked to one working day, at the end of its run order, pushing each job's later steps after,
 rather than re-planning the whole factory. **Daily tasks** (the planning board's
 morning sheet, owner request 2026-12-18) is the paper sheet handed out for a day: who does
-what (each employee, their machines and each machine's jobs in run order, with a note), then
-jobs to keep on track, temp labour, and "Don't forget to do" lines left empty for a pen. It is
+what (each employee or temp, their machines and each machine's jobs in run order, a job a line
+as job number, item, due date, route and quantity, with a note), then jobs to keep on track and
+"Don't forget to do" lines left empty for a pen. Beside it on screen, the jobs due soon (overdue
+too, `upcomingJobs`) can be dragged onto anyone's line; temps are rows of their own ("Temp 1",
+"Temp 2", renamed once their names are known; owner request 2026-12-21, Trello card 64). It is
 filled in from the last sheet kept (whoever was taken off stays off), the week's crew, each
 operator's usual machine (`usualMachines`: most days booked in 13 weeks, else most weeks
 crewed in 26) and the day's plan; every line can be typed over or have its machine dragged to

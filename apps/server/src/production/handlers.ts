@@ -89,6 +89,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       dailyTasks: ({ day }) => dailyTasks.get(day),
       saveDailyTasks: (input) => dailyTasks.save(input),
       clearDailyTasks: ({ day }) => dailyTasks.clear(day),
+      upcomingJobs: (input) => dailyTasks.upcoming(input),
       setMachineCrew: (input) => crew.setMachine(input),
       copyWeekCrew: (input) => crew.copyWeek(input),
       bookProduction: (input) => bookings.book(input),
