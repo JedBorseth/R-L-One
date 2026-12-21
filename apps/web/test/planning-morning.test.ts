@@ -1,5 +1,6 @@
 import type {
   CrewAssignment,
+  IsoDate,
   Machine,
   ReferenceCode,
   ScheduledOperation,
@@ -76,7 +77,7 @@ const job = (woNo: number, id = `j${woNo}`): SheetJob => ({
   id,
   woNo,
   partNo: `ZZU${woNo}`,
-  dueOn: "2033-03-04",
+  dueOn: "2033-03-04" as IsoDate,
   route: "ZZA ZZD",
   quantity: 2500,
 });
