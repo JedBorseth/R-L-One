@@ -109,7 +109,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 17 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `e2e` | 2 | RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that. |
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 20 |  |
-| `PCKt005` | Board Stock Orders | `phase-1` | `done` | 19 |  |
+| `PCKt005` | Board Stock Orders | `phase-1` | `done` | 20 |  |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 14 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 14 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 9 |  |
@@ -128,7 +128,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 11 |  |
+| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 19 |  |
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |

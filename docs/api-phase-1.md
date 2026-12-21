@@ -427,6 +427,15 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `raiseStockBoardPurchaseOrders` | The stock sheet sizes a buyer ticked, as one board PO per supplier to general stock, at the supplier's band price unless one is typed (for a supplier whose breaks count the whole order, the band of the PO's total area). |
 | `reviewStockBoardOrder` | Stock sheets being ordered, worked out without ordering: each size's MSF, price tier and next cheaper break, weeks of cover now and after at its usage, the suggestion from usage beside the next break and the re-order level, and each supplier's PO total against its minimum; with `poNo`, that board PO's other lines count. Money is blank without `costs.view`. |
 | `setStockBoardSettings` | A stock sheet size's minimum, re-order level, target and maximum weeks of cover, and sheets per bundle. |
+| `listRollGrades` | Roll stock (Trello card 72): every roll grade with its basis weight (lb per 1,000 sq ft), caliper, whether it is directional, its supplier, and each width stocked with its minimum on hand (rolls) and full-roll weight. |
+| `upsertRollGrade` | Add or change a roll grade and its stocked widths; its basis weight is copied to every roll part of the grade. |
+| `deleteRollGrade` | Remove a roll grade from setup; its roll parts and their stock stay. |
+| `listRollSupplierRules` | Each roll supplier and how its trucks are ordered: the rolls that make a full truck (22 until set), and the most rolls and pounds a truck takes. |
+| `setRollSupplierRule` | A roll supplier's full truck in rolls, and its maximum rolls and pounds. |
+| `rollStock` | Every roll in stock with its weight in tons, pounds, linear feet and square feet, and the totals per grade and width with what is on order, open job demand and the minimum on hand. |
+| `rollJobDemand` | Open jobs sheeted off a roll grade: the stocked width that fits the sheet best (both ways round unless the grade is directional), the linear feet and square feet the job takes with its waste, and what is still to come off the roll after issues. |
+| `rollStockToOrder` | Roll stock to order: for each roll supplier, each width's on hand, on order, open demand and minimum, the rolls it is short, and a full truck proposed (shortages first, then the most-used widths up to the truck's minimum, within its maximum). |
+| `raiseRollStockOrder` | One roll PO for a supplier's truck as edited: each width's rolls in pounds at a price per ton, to general stock, adding a roll part where none exists. |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 | `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
 | `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |

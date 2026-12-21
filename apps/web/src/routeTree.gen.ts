@@ -110,6 +110,7 @@ import { Route as StaffSetupCalendarRouteImport } from './routes/_staff/setup/ca
 import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes'
 import { Route as StaffSetupCompanyRouteImport } from './routes/_staff/setup/company'
 import { Route as StaffSetupFlutesRouteImport } from './routes/_staff/setup/flutes'
+import { Route as StaffSetupRollGradesRouteImport } from './routes/_staff/setup/roll-grades'
 import { Route as StaffSetupFreightRouteImport } from './routes/_staff/setup/freight'
 import { Route as StaffSetupItemFlagsRouteImport } from './routes/_staff/setup/item-flags'
 import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/machines'
@@ -127,6 +128,8 @@ import { Route as StaffSpecsRecostRouteImport } from './routes/_staff/specs/reco
 import { Route as StaffStockIndexRouteImport } from './routes/_staff/stock/index'
 import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$partId'
 import { Route as StaffStockBoardRouteImport } from './routes/_staff/stock/board'
+import { Route as StaffStockRollsToOrderRouteImport } from './routes/_staff/stock/rolls-to-order'
+import { Route as StaffStockRollsRouteImport } from './routes/_staff/stock/rolls'
 import { Route as StaffStockCustomerLocationsRouteImport } from './routes/_staff/stock/customer-locations'
 import { Route as StaffStockLocatedRouteImport } from './routes/_staff/stock/located'
 import { Route as StaffStockLocationsRouteImport } from './routes/_staff/stock/locations'
@@ -700,6 +703,11 @@ const StaffSetupFlutesRoute = StaffSetupFlutesRouteImport.update({
   path: '/setup/flutes',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupRollGradesRoute = StaffSetupRollGradesRouteImport.update({
+  id: '/setup/roll-grades',
+  path: '/setup/roll-grades',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupFreightRoute = StaffSetupFreightRouteImport.update({
   id: '/setup/freight',
   path: '/setup/freight',
@@ -784,6 +792,16 @@ const StaffStockPartIdRoute = StaffStockPartIdRouteImport.update({
 const StaffStockBoardRoute = StaffStockBoardRouteImport.update({
   id: '/stock/board',
   path: '/stock/board',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffStockRollsToOrderRoute = StaffStockRollsToOrderRouteImport.update({
+  id: '/stock/rolls-to-order',
+  path: '/stock/rolls-to-order',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffStockRollsRoute = StaffStockRollsRouteImport.update({
+  id: '/stock/rolls',
+  path: '/stock/rolls',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffStockCustomerLocationsRoute =
@@ -1117,6 +1135,7 @@ export interface FileRoutesByFullPath {
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/company': typeof StaffSetupCompanyRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
+  '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
@@ -1132,6 +1151,8 @@ export interface FileRoutesByFullPath {
   '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/board': typeof StaffStockBoardRoute
+  '/stock/rolls-to-order': typeof StaffStockRollsToOrderRoute
+  '/stock/rolls': typeof StaffStockRollsRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
@@ -1280,6 +1301,7 @@ export interface FileRoutesByTo {
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/company': typeof StaffSetupCompanyRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
+  '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
@@ -1295,6 +1317,8 @@ export interface FileRoutesByTo {
   '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/board': typeof StaffStockBoardRoute
+  '/stock/rolls-to-order': typeof StaffStockRollsToOrderRoute
+  '/stock/rolls': typeof StaffStockRollsRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
@@ -1445,6 +1469,7 @@ export interface FileRoutesById {
   '/_staff/setup/codes': typeof StaffSetupCodesRoute
   '/_staff/setup/company': typeof StaffSetupCompanyRoute
   '/_staff/setup/flutes': typeof StaffSetupFlutesRoute
+  '/_staff/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/_staff/setup/freight': typeof StaffSetupFreightRoute
   '/_staff/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/_staff/setup/machines': typeof StaffSetupMachinesRoute
@@ -1460,6 +1485,8 @@ export interface FileRoutesById {
   '/_staff/specs/recost': typeof StaffSpecsRecostRoute
   '/_staff/stock/$partId': typeof StaffStockPartIdRoute
   '/_staff/stock/board': typeof StaffStockBoardRoute
+  '/_staff/stock/rolls-to-order': typeof StaffStockRollsToOrderRoute
+  '/_staff/stock/rolls': typeof StaffStockRollsRoute
   '/_staff/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
   '/_staff/stock/located': typeof StaffStockLocatedRoute
   '/_staff/stock/locations': typeof StaffStockLocationsRoute
@@ -1610,6 +1637,7 @@ export interface FileRouteTypes {
     | '/setup/codes'
     | '/setup/company'
     | '/setup/flutes'
+    | '/setup/roll-grades'
     | '/setup/freight'
     | '/setup/item-flags'
     | '/setup/machines'
@@ -1625,6 +1653,8 @@ export interface FileRouteTypes {
     | '/specs/recost'
     | '/stock/$partId'
     | '/stock/board'
+    | '/stock/rolls-to-order'
+    | '/stock/rolls'
     | '/stock/customer-locations'
     | '/stock/located'
     | '/stock/locations'
@@ -1773,6 +1803,7 @@ export interface FileRouteTypes {
     | '/setup/codes'
     | '/setup/company'
     | '/setup/flutes'
+    | '/setup/roll-grades'
     | '/setup/freight'
     | '/setup/item-flags'
     | '/setup/machines'
@@ -1788,6 +1819,8 @@ export interface FileRouteTypes {
     | '/specs/recost'
     | '/stock/$partId'
     | '/stock/board'
+    | '/stock/rolls-to-order'
+    | '/stock/rolls'
     | '/stock/customer-locations'
     | '/stock/located'
     | '/stock/locations'
@@ -1937,6 +1970,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/codes'
     | '/_staff/setup/company'
     | '/_staff/setup/flutes'
+    | '/_staff/setup/roll-grades'
     | '/_staff/setup/freight'
     | '/_staff/setup/item-flags'
     | '/_staff/setup/machines'
@@ -1952,6 +1986,8 @@ export interface FileRouteTypes {
     | '/_staff/specs/recost'
     | '/_staff/stock/$partId'
     | '/_staff/stock/board'
+    | '/_staff/stock/rolls-to-order'
+    | '/_staff/stock/rolls'
     | '/_staff/stock/customer-locations'
     | '/_staff/stock/located'
     | '/_staff/stock/locations'
@@ -2740,6 +2776,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupFlutesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/roll-grades': {
+      id: '/_staff/setup/roll-grades'
+      path: '/setup/roll-grades'
+      fullPath: '/setup/roll-grades'
+      preLoaderRoute: typeof StaffSetupRollGradesRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/freight': {
       id: '/_staff/setup/freight'
       path: '/setup/freight'
@@ -2857,6 +2900,20 @@ declare module '@tanstack/react-router' {
       path: '/stock/board'
       fullPath: '/stock/board'
       preLoaderRoute: typeof StaffStockBoardRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/stock/rolls-to-order': {
+      id: '/_staff/stock/rolls-to-order'
+      path: '/stock/rolls-to-order'
+      fullPath: '/stock/rolls-to-order'
+      preLoaderRoute: typeof StaffStockRollsToOrderRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/stock/rolls': {
+      id: '/_staff/stock/rolls'
+      path: '/stock/rolls'
+      fullPath: '/stock/rolls'
+      preLoaderRoute: typeof StaffStockRollsRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/stock/customer-locations': {
@@ -3246,6 +3303,7 @@ interface StaffRouteChildren {
   StaffSetupCodesRoute: typeof StaffSetupCodesRoute
   StaffSetupCompanyRoute: typeof StaffSetupCompanyRoute
   StaffSetupFlutesRoute: typeof StaffSetupFlutesRoute
+  StaffSetupRollGradesRoute: typeof StaffSetupRollGradesRoute
   StaffSetupFreightRoute: typeof StaffSetupFreightRoute
   StaffSetupItemFlagsRoute: typeof StaffSetupItemFlagsRoute
   StaffSetupMachinesRoute: typeof StaffSetupMachinesRoute
@@ -3261,6 +3319,8 @@ interface StaffRouteChildren {
   StaffSpecsRecostRoute: typeof StaffSpecsRecostRoute
   StaffStockPartIdRoute: typeof StaffStockPartIdRoute
   StaffStockBoardRoute: typeof StaffStockBoardRoute
+  StaffStockRollsToOrderRoute: typeof StaffStockRollsToOrderRoute
+  StaffStockRollsRoute: typeof StaffStockRollsRoute
   StaffStockCustomerLocationsRoute: typeof StaffStockCustomerLocationsRoute
   StaffStockLocatedRoute: typeof StaffStockLocatedRoute
   StaffStockLocationsRoute: typeof StaffStockLocationsRoute
@@ -3404,6 +3464,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupCodesRoute: StaffSetupCodesRoute,
   StaffSetupCompanyRoute: StaffSetupCompanyRoute,
   StaffSetupFlutesRoute: StaffSetupFlutesRoute,
+  StaffSetupRollGradesRoute: StaffSetupRollGradesRoute,
   StaffSetupFreightRoute: StaffSetupFreightRoute,
   StaffSetupItemFlagsRoute: StaffSetupItemFlagsRoute,
   StaffSetupMachinesRoute: StaffSetupMachinesRoute,
@@ -3419,6 +3480,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSpecsRecostRoute: StaffSpecsRecostRoute,
   StaffStockPartIdRoute: StaffStockPartIdRoute,
   StaffStockBoardRoute: StaffStockBoardRoute,
+  StaffStockRollsToOrderRoute: StaffStockRollsToOrderRoute,
+  StaffStockRollsRoute: StaffStockRollsRoute,
   StaffStockCustomerLocationsRoute: StaffStockCustomerLocationsRoute,
   StaffStockLocatedRoute: StaffStockLocatedRoute,
   StaffStockLocationsRoute: StaffStockLocationsRoute,

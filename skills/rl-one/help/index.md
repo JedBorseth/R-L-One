@@ -224,6 +224,9 @@ README: what the area is for, its screens and its words.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
 - [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage and rolls.
 - [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
+- [Roll grades](purchasing-stock/roll-grades.md): Set up each roll grade's basis weight, caliper and widths stocked, and each roll supplier's truck.
+- [Roll stock](purchasing-stock/roll-stock.md): Masonite and chipboard rolls in stock, by roll and by width, in tons, linear feet and square feet, with job demand.
+- [Roll stock to order](purchasing-stock/roll-stock-to-order.md): A full truck of rolls proposed for each roll supplier, edited and raised as one roll PO.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
 - [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and see what has dropped below it.
 - [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.

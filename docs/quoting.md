@@ -1075,8 +1075,9 @@ converts the weight to the area and length it holds.
   `raiseRollPurchaseOrder` turns them into one roll PO: each roll's MSF is converted to pounds
   at its part's basis weight (the rates' when RL One adds the part), at the rates' $/ton unless
   a price is given. The won quote's page and the spec made from it show the rolls with
-  **Raise roll PO**. rl-erp's buying list across every job ("less open roll POs") is not
-  built: each quote or spec shows its rolls with what is in stock and on order.
+  **Raise roll PO**. Buying for stock across every job is Roll stock to order
+  ([roll-stock.md](roll-stock.md)): a full truck per supplier from each width's minimum, open job
+  demand, stock and open roll POs.
 
 ### Laminated quotes
 

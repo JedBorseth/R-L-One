@@ -23,10 +23,14 @@ import {
 import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
 /**
- * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules, and
- * customer requests, which `PortalRequestRepo` counts.
+ * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules,
+ * customer requests, which `PortalRequestRepo` counts, and roll stock to order, which
+ * `RollStockRepo` works out from each job's best roll width.
  */
-export type QueueCounts = Omit<WorkQueues, "quotesToApprove" | "customerRequests">;
+export type QueueCounts = Omit<
+  WorkQueues,
+  "quotesToApprove" | "customerRequests" | "rollStockToOrder"
+>;
 
 const decodeCounts = Schema.decodeUnknownEffect(
   Schema.Array(

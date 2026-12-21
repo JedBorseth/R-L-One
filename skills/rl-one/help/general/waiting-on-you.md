@@ -32,6 +32,7 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 | Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Purchasing |
 | Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Purchasing |
 | Stock board below min | sheet sizes to re-order | Board inventory, to re-order | Purchasing | Purchasing |
+| Roll stock to order | widths below min or short for jobs | Roll stock to order | Purchasing | Purchasing |
 | Stock board orders to print | raised, not printed or sent | Print board orders, Stock board tab | Purchasing | Purchasing |
 | Job board orders to print | raised, not printed or sent | Print board orders, Job orders tab | Purchasing | Purchasing |
 | Bought-in lines to order | order lines bought from suppliers | Board to order, bought-in | Overview, Purchasing | Purchasing |

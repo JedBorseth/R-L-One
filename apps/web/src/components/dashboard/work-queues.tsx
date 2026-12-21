@@ -8,6 +8,7 @@ import {
   CalendarX2Icon,
   ClipboardCheckIcon,
   ContactRoundIcon,
+  CylinderIcon,
   FactoryIcon,
   FileCheckIcon,
   FileClockIcon,
@@ -91,6 +92,13 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     detail: "sheet sizes to re-order",
     icon: LayersIcon,
     link: { to: "/stock/board", search: { reorder: true } },
+  },
+  {
+    key: "rollStockToOrder",
+    label: "Roll stock to order",
+    detail: "widths below min or short for jobs",
+    icon: CylinderIcon,
+    link: { to: "/stock/rolls-to-order" },
   },
   {
     key: "stockBoardOrdersToPrint",
