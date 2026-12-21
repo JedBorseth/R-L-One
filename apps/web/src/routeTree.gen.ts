@@ -75,6 +75,7 @@ import { Route as StaffPurchaseOrdersIndexRouteImport } from './routes/_staff/pu
 import { Route as StaffPurchaseOrdersPoNoRouteImport } from './routes/_staff/purchase-orders/$poNo'
 import { Route as StaffPurchasingIndexRouteImport } from './routes/_staff/purchasing/index'
 import { Route as StaffPurchasingPoNoRouteImport } from './routes/_staff/purchasing/$poNo'
+import { Route as StaffPurchasingBoardOrdersRouteImport } from './routes/_staff/purchasing/board-orders'
 import { Route as StaffPurchasingChaseRouteImport } from './routes/_staff/purchasing/chase'
 import { Route as StaffPurchasingDeleteBoardOrdersRouteImport } from './routes/_staff/purchasing/delete-board-orders'
 import { Route as StaffPurchasingPrintRouteImport } from './routes/_staff/purchasing/print'
@@ -110,6 +111,7 @@ import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes
 import { Route as StaffSetupCompanyRouteImport } from './routes/_staff/setup/company'
 import { Route as StaffSetupFlutesRouteImport } from './routes/_staff/setup/flutes'
 import { Route as StaffSetupFreightRouteImport } from './routes/_staff/setup/freight'
+import { Route as StaffSetupItemFlagsRouteImport } from './routes/_staff/setup/item-flags'
 import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/machines'
 import { Route as StaffSetupMaterialsRouteImport } from './routes/_staff/setup/materials'
 import { Route as StaffSetupQuickbooksRouteImport } from './routes/_staff/setup/quickbooks'
@@ -506,6 +508,12 @@ const StaffPurchasingPoNoRoute = StaffPurchasingPoNoRouteImport.update({
   path: '/purchasing/$poNo',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffPurchasingBoardOrdersRoute =
+  StaffPurchasingBoardOrdersRouteImport.update({
+    id: '/purchasing/board-orders',
+    path: '/purchasing/board-orders',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffPurchasingChaseRoute = StaffPurchasingChaseRouteImport.update({
   id: '/purchasing/chase',
   path: '/purchasing/chase',
@@ -694,6 +702,11 @@ const StaffSetupFlutesRoute = StaffSetupFlutesRouteImport.update({
 const StaffSetupFreightRoute = StaffSetupFreightRouteImport.update({
   id: '/setup/freight',
   path: '/setup/freight',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffSetupItemFlagsRoute = StaffSetupItemFlagsRouteImport.update({
+  id: '/setup/item-flags',
+  path: '/setup/item-flags',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffSetupMachinesRoute = StaffSetupMachinesRouteImport.update({
@@ -1065,6 +1078,7 @@ export interface FileRoutesByFullPath {
   '/production/print': typeof StaffProductionPrintRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/purchasing/board-orders': typeof StaffPurchasingBoardOrdersRoute
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
@@ -1098,6 +1112,7 @@ export interface FileRoutesByFullPath {
   '/setup/company': typeof StaffSetupCompanyRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
+  '/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quickbooks': typeof StaffSetupQuickbooksRoute
@@ -1225,6 +1240,7 @@ export interface FileRoutesByTo {
   '/production/print': typeof StaffProductionPrintRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/purchasing/board-orders': typeof StaffPurchasingBoardOrdersRoute
   '/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/purchasing/print': typeof StaffPurchasingPrintRoute
@@ -1258,6 +1274,7 @@ export interface FileRoutesByTo {
   '/setup/company': typeof StaffSetupCompanyRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
+  '/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quickbooks': typeof StaffSetupQuickbooksRoute
@@ -1387,6 +1404,7 @@ export interface FileRoutesById {
   '/_staff/production/print': typeof StaffProductionPrintRoute
   '/_staff/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/_staff/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/_staff/purchasing/board-orders': typeof StaffPurchasingBoardOrdersRoute
   '/_staff/purchasing/chase': typeof StaffPurchasingChaseRoute
   '/_staff/purchasing/delete-board-orders': typeof StaffPurchasingDeleteBoardOrdersRoute
   '/_staff/purchasing/print': typeof StaffPurchasingPrintRoute
@@ -1420,6 +1438,7 @@ export interface FileRoutesById {
   '/_staff/setup/company': typeof StaffSetupCompanyRoute
   '/_staff/setup/flutes': typeof StaffSetupFlutesRoute
   '/_staff/setup/freight': typeof StaffSetupFreightRoute
+  '/_staff/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/_staff/setup/machines': typeof StaffSetupMachinesRoute
   '/_staff/setup/materials': typeof StaffSetupMaterialsRoute
   '/_staff/setup/quickbooks': typeof StaffSetupQuickbooksRoute
@@ -1549,6 +1568,7 @@ export interface FileRouteTypes {
     | '/production/print'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
+    | '/purchasing/board-orders'
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
@@ -1582,6 +1602,7 @@ export interface FileRouteTypes {
     | '/setup/company'
     | '/setup/flutes'
     | '/setup/freight'
+    | '/setup/item-flags'
     | '/setup/machines'
     | '/setup/materials'
     | '/setup/quickbooks'
@@ -1709,6 +1730,7 @@ export interface FileRouteTypes {
     | '/production/print'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
+    | '/purchasing/board-orders'
     | '/purchasing/chase'
     | '/purchasing/delete-board-orders'
     | '/purchasing/print'
@@ -1742,6 +1764,7 @@ export interface FileRouteTypes {
     | '/setup/company'
     | '/setup/flutes'
     | '/setup/freight'
+    | '/setup/item-flags'
     | '/setup/machines'
     | '/setup/materials'
     | '/setup/quickbooks'
@@ -1870,6 +1893,7 @@ export interface FileRouteTypes {
     | '/_staff/production/print'
     | '/_staff/purchase-orders/$poNo'
     | '/_staff/purchasing/$poNo'
+    | '/_staff/purchasing/board-orders'
     | '/_staff/purchasing/chase'
     | '/_staff/purchasing/delete-board-orders'
     | '/_staff/purchasing/print'
@@ -1903,6 +1927,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/company'
     | '/_staff/setup/flutes'
     | '/_staff/setup/freight'
+    | '/_staff/setup/item-flags'
     | '/_staff/setup/machines'
     | '/_staff/setup/materials'
     | '/_staff/setup/quickbooks'
@@ -2458,6 +2483,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffPurchasingPoNoRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/purchasing/board-orders': {
+      id: '/_staff/purchasing/board-orders'
+      path: '/purchasing/board-orders'
+      fullPath: '/purchasing/board-orders'
+      preLoaderRoute: typeof StaffPurchasingBoardOrdersRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/purchasing/chase': {
       id: '/_staff/purchasing/chase'
       path: '/purchasing/chase'
@@ -2701,6 +2733,13 @@ declare module '@tanstack/react-router' {
       path: '/setup/freight'
       fullPath: '/setup/freight'
       preLoaderRoute: typeof StaffSetupFreightRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/setup/item-flags': {
+      id: '/_staff/setup/item-flags'
+      path: '/setup/item-flags'
+      fullPath: '/setup/item-flags'
+      preLoaderRoute: typeof StaffSetupItemFlagsRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/setup/machines': {
@@ -3155,6 +3194,7 @@ interface StaffRouteChildren {
   StaffProductionPrintRoute: typeof StaffProductionPrintRoute
   StaffPurchaseOrdersPoNoRoute: typeof StaffPurchaseOrdersPoNoRoute
   StaffPurchasingPoNoRoute: typeof StaffPurchasingPoNoRoute
+  StaffPurchasingBoardOrdersRoute: typeof StaffPurchasingBoardOrdersRoute
   StaffPurchasingChaseRoute: typeof StaffPurchasingChaseRoute
   StaffPurchasingDeleteBoardOrdersRoute: typeof StaffPurchasingDeleteBoardOrdersRoute
   StaffPurchasingPrintRoute: typeof StaffPurchasingPrintRoute
@@ -3188,6 +3228,7 @@ interface StaffRouteChildren {
   StaffSetupCompanyRoute: typeof StaffSetupCompanyRoute
   StaffSetupFlutesRoute: typeof StaffSetupFlutesRoute
   StaffSetupFreightRoute: typeof StaffSetupFreightRoute
+  StaffSetupItemFlagsRoute: typeof StaffSetupItemFlagsRoute
   StaffSetupMachinesRoute: typeof StaffSetupMachinesRoute
   StaffSetupMaterialsRoute: typeof StaffSetupMaterialsRoute
   StaffSetupQuickbooksRoute: typeof StaffSetupQuickbooksRoute
@@ -3303,6 +3344,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffProductionPrintRoute: StaffProductionPrintRoute,
   StaffPurchaseOrdersPoNoRoute: StaffPurchaseOrdersPoNoRoute,
   StaffPurchasingPoNoRoute: StaffPurchasingPoNoRoute,
+  StaffPurchasingBoardOrdersRoute: StaffPurchasingBoardOrdersRoute,
   StaffPurchasingChaseRoute: StaffPurchasingChaseRoute,
   StaffPurchasingDeleteBoardOrdersRoute: StaffPurchasingDeleteBoardOrdersRoute,
   StaffPurchasingPrintRoute: StaffPurchasingPrintRoute,
@@ -3343,6 +3385,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupCompanyRoute: StaffSetupCompanyRoute,
   StaffSetupFlutesRoute: StaffSetupFlutesRoute,
   StaffSetupFreightRoute: StaffSetupFreightRoute,
+  StaffSetupItemFlagsRoute: StaffSetupItemFlagsRoute,
   StaffSetupMachinesRoute: StaffSetupMachinesRoute,
   StaffSetupMaterialsRoute: StaffSetupMaterialsRoute,
   StaffSetupQuickbooksRoute: StaffSetupQuickbooksRoute,

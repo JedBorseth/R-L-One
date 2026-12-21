@@ -7,6 +7,7 @@ import {
   AccountCode,
   AlreadyExists,
   Code,
+  FlagIds,
   FollowFilters,
   InsufficientStock,
   InvalidState,
@@ -269,6 +270,8 @@ const WorksOrderSummaryFields = {
   partNo: Schema.String,
   specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
   description: Schema.String,
   quantity: Schema.Number,
   dueOn: IsoDate,
@@ -811,6 +814,8 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
   /** The job's machines in route order, e.g. "JLP GL1" (OrderlineBOX's route text). */
   route: Schema.optionalKey(Schema.String),
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
 }) {}
 
 /**
@@ -841,6 +846,8 @@ export class UnplannedOperation extends Schema.Class<UnplannedOperation>("Unplan
   description: Schema.String,
   ...PreviousOperationFields,
   ...SheetFields,
+  /** Item flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
 }) {}
 
 /** One operator on one machine's crew for a week. */
@@ -872,6 +879,21 @@ export class UsualMachine extends Schema.Class<UsualMachine>("UsualMachine")({
 const SheetText = Schema.String.check(Schema.isMaxLength(2000));
 const SheetId = Schema.String.check(Schema.isMaxLength(40));
 
+/**
+ * A job put on a line by hand from the jobs due soon, as it was when it was put there: job
+ * number, item, due date, route and quantity.
+ */
+export const DailySheetJob = Schema.Struct({
+  id: SheetId,
+  woNo: Schema.Int,
+  partNo: SheetText,
+  dueOn: IsoDate,
+  /** The job's machines in route order, e.g. "JLP GL1". */
+  route: SheetText,
+  quantity: Schema.Number,
+});
+export type DailySheetJob = typeof DailySheetJob.Type;
+
 /** One machine an employee runs on the day, its jobs, and a note. */
 export const DailySheetLine = Schema.Struct({
   id: SheetId,
@@ -879,6 +901,8 @@ export const DailySheetLine = Schema.Struct({
   /** Typed by hand; null follows the machine's run order on the day. */
   order: Schema.NullOr(SheetText),
   note: SheetText,
+  /** Jobs put on the line by hand, after its run order; none when absent. */
+  jobs: Schema.optionalKey(Schema.Array(DailySheetJob).check(Schema.isMaxLength(100))),
 });
 export type DailySheetLine = typeof DailySheetLine.Type;
 
@@ -886,11 +910,16 @@ export type DailySheetLine = typeof DailySheetLine.Type;
 export const DailySheetPerson = Schema.Struct({
   id: SheetId,
   operator: SheetText,
+  /** Temp labour ("Temp 1", or their name once known) rather than one of the staff. */
+  temp: Schema.optionalKey(Schema.Boolean),
   lines: Schema.Array(DailySheetLine).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
 });
 export type DailySheetPerson = typeof DailySheetPerson.Type;
 
-/** Temp labour on a machine; `people` is typed ("2", "2-3"). */
+/**
+ * Temp labour on a machine as a count; `people` is typed ("2", "2-3"). Sheets kept before
+ * temps became rows of their own; the sheet now turns these into "Temp 1", "Temp 2", … rows.
+ */
 export const DailyTempLabour = Schema.Struct({
   id: SheetId,
   machine: SheetText,
@@ -926,6 +955,23 @@ export class DailyTasks extends Schema.Class<DailyTasks>("DailyTasks")({
 }) {}
 
 export const SaveDailyTasksInput = Schema.Struct({ day: IsoDate, sheet: DailySheet });
+
+/** An outstanding job due soon, for the daily tasks sheet to put on someone's line. */
+export class UpcomingJob extends Schema.Class<UpcomingJob>("UpcomingJob")({
+  woNo: Schema.Int,
+  partNo: Schema.String,
+  dueOn: IsoDate,
+  /** The job's machines in route order, e.g. "JLP GL1"; empty with no route. */
+  route: Schema.String,
+  quantity: Schema.Number,
+  /** Where the job is now: the machine of its first step not done. */
+  nextMachineCode: Schema.NullOr(Schema.String),
+  /** Earliest planned date of a step not done; null when none is planned. */
+  plannedOn: Schema.NullOr(IsoDate),
+}) {}
+
+/** The most jobs `upcomingJobs` lists. */
+export const UPCOMING_JOBS_LIMIT = 300;
 export type SaveDailyTasksInput = typeof SaveDailyTasksInput.Type;
 
 /** One machine's load on one day. */
@@ -1776,6 +1822,15 @@ export class ProductionRpcs extends RpcGroup.make(
   /** Forgets a day's sheet, so it starts again from the plan. */
   Rpc.make("clearDailyTasks", {
     payload: { day: IsoDate },
+  }),
+  /**
+   * Outstanding jobs due on or before `through`, soonest due first, at most
+   * `UPCOMING_JOBS_LIMIT`: the daily tasks sheet's jobs due soon. Without `from`, overdue ones
+   * of any age too.
+   */
+  Rpc.make("upcomingJobs", {
+    payload: { from: Schema.optionalKey(IsoDate), through: IsoDate },
+    success: Schema.Array(UpcomingJob),
   }),
   Rpc.make("setMachineCrew", {
     payload: SetMachineCrewInput,

@@ -86,6 +86,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       recordPurchaseOrderSent: (input) => repo.recordSent(input).pipe(withCosts(blankOrder)),
       listPurchaseOrdersToPrint: (input) =>
         repo.listToPrint(input).pipe(withCosts(eachOf(blankOrder))),
+      listBoardOrdersToPrint: (input) => repo.listBoardOrdersToPrint(input),
       markPurchaseOrdersPrinted: ({ poNos }) =>
         repo.markPrinted(poNos).pipe(Effect.map((marked) => ({ marked }))),
       unlockPurchaseOrder: ({ poNo }) => repo.unlock(poNo).pipe(withCosts(blankOrder)),

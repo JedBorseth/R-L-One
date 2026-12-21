@@ -64,8 +64,9 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   await expect(row).toContainText("32 ECT");
   await expect(row).toContainText(size);
   await expect(row).toContainText("Below min");
-  await expect(row.getByRole("cell").nth(8)).toHaveText("30"); // available
-  await expect(row.getByRole("cell").nth(9)).toHaveText("100"); // min
+  // Allocated and Required are left out at this width.
+  await expect(row.getByRole("cell").nth(6)).toHaveText("30"); // available
+  await expect(row.getByRole("cell").nth(7)).toHaveText("100"); // min
 
   // Tick it: the re-order brings it back to its minimum, from the mill that sells the grade.
   await row.getByRole("checkbox", { name: `Order ${grade} ${size}` }).check();
@@ -83,7 +84,7 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   await expect(raised.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
 
   // The order counts towards the minimum: on order 70, available 100, no longer short.
-  await expect(row.getByRole("cell").nth(6)).toHaveText("70");
+  await expect(row.getByRole("cell").nth(5)).toHaveText("70"); // on order
   await expect(row).toContainText("In stock");
 });
 

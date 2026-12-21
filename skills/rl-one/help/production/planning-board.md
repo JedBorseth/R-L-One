@@ -96,6 +96,7 @@ drop in a lane does), **Lock date** / **Unlock date**, or **Unschedule**.
 
 ## Good to know
 
+- The coloured dots before a card's part number are the item's [item flags](../estimating/item-flags.md) (Box, Pad, Die Cut…).
 - New jobs arrive planned on their suggested days. The drawer holds steps that still have no
   date, earliest due first.
 - A machine that shares a line (a **planning resource**) shows on that machine's row or lane.

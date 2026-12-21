@@ -115,7 +115,7 @@ const LINE_COLUMNS = `
   (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.below_min_accepted_by)
     AS "belowMinAcceptedBy",
   l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
-  l.created_at AS "createdAt"`;
+  l.created_at AS "createdAt", item_flag_ids(s.id) AS "flagIds"`;
 
 /**
  * A line `l` (of spec `s`) that a converted quote placed: its order was raised by converting a

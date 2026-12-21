@@ -47,6 +47,21 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
    dashboard has big shortcuts instead: **Machine tablet**, **Bookings**, **Planning board** and
    **Jobs**.
 
+## Getting back to the dashboard
+
+Whatever you open from the dashboard (a **Waiting on you** count, a panel's row or figure,
+**View all**, or a button at the top) shows **← Dashboard** above its title, and **Dashboard**
+leads the breadcrumbs at the top of the page.
+
+- Click either to go back. The dashboard comes back as you left it: the same tab, scrolled to
+  where you were.
+- It stays while you change that screen's tabs and filters. A record you open from there (an
+  order in the list, say) has its usual breadcrumbs instead; go back to the list to find
+  **← Dashboard** again.
+- The browser's back button works too.
+- A screen opened any other way (the sidebar from another screen, a bookmark, a link someone
+  sent) has no **← Dashboard**.
+
 ## Choose your own panels
 
 1. Click **Customize** at the top right.
@@ -67,6 +82,7 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 
 ## Good to know
 
+- The coloured dots beside the most overdue jobs and order lines are the items' [item flags](../estimating/item-flags.md).
 - The dashboard [updates itself](live-updates.md); leave it open all day.
 - A dashboard only chooses what to put first. Your permissions still decide what each panel
   shows: money needs the right to see selling prices.

@@ -116,6 +116,7 @@ README: what the area is for, its screens and its words.
 - [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
 - [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
+- [Item flags](estimating/item-flags.md): Small coloured flags that show what kind of product an item is (Box, Pad, Die Cut, Partition…) next to items, quotes, order lines and jobs; setting them up, and giving an item flags of its own.
 - [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
 - [Items list](estimating/items-list.md): Every item (box design) on file with its size, board, stock and status; filter, quick-look and open one.
 - [Linerboard combination](estimating/linerboard-combination.md): Tell the mill exactly what a board is made of (each liner and medium, its weight and paper, and the flutes), once on the board grade or on one item for a special board; every board purchase order, the job sheet and the item print it.
@@ -152,7 +153,7 @@ README: what the area is for, its screens and its words.
 - [Complete, close out or reopen a job](production/complete-a-job.md): Finish a job, clear leftover stock off its pallets to waste or stock, or reopen a complete job to book more.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
-- [Daily tasks](production/morning-plan.md): The day's sheet of who does what, with jobs to keep on track, temp labour and room to write in; filled in from the last sheet, the crew, each person's usual machine and the run order.
+- [Daily tasks](production/morning-plan.md): The day's sheet of who does what, staff and temps, with each line's jobs (job, item, due, routing, qty), jobs due soon to drag in, jobs to keep on track and room to write in.
 - [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set, where it is kept and its condition, and add or edit one in the tooling register.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
@@ -193,7 +194,7 @@ README: what the area is for, its screens and its words.
 - [Add or edit a stock part](purchasing-stock/add-or-edit-a-stock-part.md): Add a board sheet size, trim (offcuts), a chipboard roll or another stocked item, or change a part's description, cost and stock levels.
 - [Add or edit a supplier](purchasing-stock/add-a-supplier.md): Set up a new supplier or outwork contractor, and change its details, buyer, tolerance or status.
 - [Adjust stock](purchasing-stock/adjust-stock.md): Correct the stock on a pallet, change several pallets at once, or add new pallets, with a reason for the audit.
-- [Board stock and re-ordering stock sheets](purchasing-stock/reorder-stock-sheets.md): See each stock sheet size against its minimum, re-order level, usage and weeks of cover, add sizes, and raise board POs with price breaks and a suggested quantity from usage.
+- [Board stock and re-ordering stock sheets](purchasing-stock/reorder-stock-sheets.md): See each stock sheet size against its minimum, re-order level, usage and weeks of cover, keep a standard order for each size, add sizes, and raise board POs by sheets or MSF with the price, price breaks and a suggested quantity from usage.
 - [Cancel a goods receipt](purchasing-stock/cancel-a-goods-receipt.md): Undo a receipt booked by mistake, putting its stock and PO quantities back.
 - [Change or cancel a purchase order](purchasing-stock/change-or-cancel-a-po.md): Edit a PO's header or lines, complete a line short, cancel a line or the whole PO, and unlock a printed PO.
 - [Chase a late purchase order](purchasing-stock/chase-late-purchase-orders.md): Find PO lines that are overdue or due soon, see who to call and what for, and record what you learn.
@@ -210,7 +211,7 @@ README: what the area is for, its screens and its words.
 - [Order chipboard rolls](purchasing-stock/order-chipboard-rolls.md): Raise a PO for chipboard rolls for stock, bought by weight and priced per ton.
 - [Pallets](purchasing-stock/pallets.md): Every pallet by part, job and location, including board held for jobs and waiting to be issued.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
-- [Print board orders](purchasing-stock/print-board-orders.md): Print every board order not printed yet in one run, one a page, and mark them printed.
+- [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or save it as PDF for the supplier, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
 - [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts and supplier returns, to filter, print and download.
