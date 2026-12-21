@@ -67,6 +67,9 @@ notes.
 
 - With an order, the item is approved with it, and the quote's one-time charges (plates, dies)
   go on that order to bill on its first invoice.
+- A quote ticked **New die needed** or **New print plate needed** puts the die or plates on
+  [Tooling to order](../purchasing-stock/tooling-to-order.md), for the item (and the order, if
+  one was entered). Nothing is bought until purchasing raises a tooling PO.
 - Without an order, the item starts **Pending**: approve it on the item page
   ([Approve an item](approve-an-item.md)), then enter the order from the item. One-time charges
   stay on the item; add them to the order by hand.

@@ -21,6 +21,7 @@ export const poTypeLabels: Record<PurchaseOrderType, string> = {
   board: "Board",
   stocked_product: "Stocked product",
   back_to_back: "Back-to-back",
+  tooling: "Tooling",
 };
 
 export const poCategoryLabels: Record<PurchaseOrderCategory, string> = {

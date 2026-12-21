@@ -18,7 +18,10 @@ Production → **Production**, then press a job. Or type the job number in the s
 
 - **Header**: job number, status (Open, In progress, Complete, Cancelled), a board badge
   ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
-  each board PO for the job (**Board PO 123**, a link to the PO), and the customer and item:
+  each board PO for the job (**Board PO 123**, a link to the PO), a tooling badge when a new
+  die or plate set is still to order or on order ("Die to order", "Die on order, due
+  12/18/26", "Plates late") with each **Tooling PO** for the job's item, and the customer and
+  item:
   the customer opens their page and the item number opens the item at the version the job was
   made to. A job that makes a sample is marked **Sample 1** (its number on the item).
 - **Notices**: what needs doing before the job can go on, such as board not issued yet. A

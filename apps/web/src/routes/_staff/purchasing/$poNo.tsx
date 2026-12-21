@@ -58,6 +58,11 @@ import {
   ReceiptBar,
 } from "@/components/purchasing/po-meta";
 import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
+import {
+  ToolingCostPanel,
+  ToolingFiles,
+  ToolingLineDetail,
+} from "@/components/purchasing/tooling-po";
 import { PartNo } from "@/components/stock/part-no";
 import {
   formatTons,
@@ -331,6 +336,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               onSendOut={canSend ? setSending : null}
             />
           </Panel>
+          <ToolingFiles order={order} />
           <Panel
             title="Goods received"
             description="Receipts (GRNs) booked against this order"
@@ -346,6 +352,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           ) : (
             <ValueSummary order={order} totalValue={order.totalValue} />
           )}
+          <ToolingCostPanel order={order} />
           <DetailsPanel order={order} />
         </div>
       </div>
@@ -675,6 +682,7 @@ function LinesTable({
                     {line.supplierRef && <span>Ref {line.supplierRef}</span>}
                     {line.packSize !== null && <span>Packs of {formatNumber(line.packSize)}</span>}
                   </div>
+                  <ToolingLineDetail line={line} />
                   {(line.expenseDepartment || line.expenseCostCentre || line.expenseNominal) && (
                     <div className="text-muted-foreground text-xs">
                       Charge to{" "}

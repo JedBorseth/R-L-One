@@ -81,6 +81,7 @@ const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
   sundry: "sundries",
   stocked_product: "bought_in",
   back_to_back: "bought_in",
+  tooling: "sundries",
 };
 
 const columnHelper = createDataTableColumns<PoRow>();

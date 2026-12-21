@@ -38,6 +38,7 @@ import {
 import { addDays, formatInteger, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { jobListPaging, worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
+import { BoardStatusProvider } from "./board-status";
 import { MAX_JOB_SHEETS } from "./job-sheet-search";
 import { JobsTable } from "./jobs-table";
 
@@ -248,17 +249,20 @@ function JobPage({
               </div>
             </div>
           )}
-          <JobsTable
-            rows={shown}
-            emptyTitle={
-              state.search || isFollowing(state.follow)
-                ? "No jobs match"
-                : `No jobs: ${viewLabel[state.view]}`
-            }
-            {...(state.view === "to-print"
-              ? { picking: { picked, onChange: setPicked, max: MAX_JOB_SHEETS } }
-              : {})}
-          />
+          {/* Each job's dies and plates still to come show under its status. */}
+          <BoardStatusProvider>
+            <JobsTable
+              rows={shown}
+              emptyTitle={
+                state.search || isFollowing(state.follow)
+                  ? "No jobs match"
+                  : `No jobs: ${viewLabel[state.view]}`
+              }
+              {...(state.view === "to-print"
+                ? { picking: { picked, onChange: setPicked, max: MAX_JOB_SHEETS } }
+                : {})}
+            />
+          </BoardStatusProvider>
           <DataTableLoadMore list={list} noun="jobs" />
         </>
       );

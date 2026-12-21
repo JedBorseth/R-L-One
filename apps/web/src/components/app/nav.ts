@@ -355,6 +355,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["job board", "board orders", "proposals", "shortages", "msf"],
       },
       {
+        title: "Tooling to order",
+        to: "/tooling/to-order",
+        requires: "purchasing.view",
+        icon: ScissorsIcon,
+        keywords: ["dies to order", "plates to order", "tooling po", "steel dies", "print plates"],
+      },
+      {
         title: "Board decisions",
         group: boardOrders,
         to: "/board-decisions",

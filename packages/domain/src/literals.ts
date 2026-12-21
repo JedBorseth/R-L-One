@@ -75,7 +75,13 @@ export const customerSorts = [
   "createdAt",
 ] as const;
 
-export const purchaseOrderTypes = ["sundry", "board", "stocked_product", "back_to_back"] as const;
+export const purchaseOrderTypes = [
+  "sundry",
+  "board",
+  "stocked_product",
+  "back_to_back",
+  "tooling",
+] as const;
 
 export const purchaseOrderCategories = [
   "raw_material",

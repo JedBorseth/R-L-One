@@ -24,6 +24,7 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { describePartNo, parseBoardPartNo } from "@/lib/units";
 import { supplierAddressesAtom, supplierAtom } from "@/rpc/suppliers";
 import { formatAmount } from "./po-meta";
+import { EnclosedFiles, toolingLineText } from "./tooling-po";
 
 /**
  * The purchase order as the supplier gets it: who it is from and to, where to deliver, and
@@ -215,6 +216,7 @@ export function PurchaseOrderDocument({
                       l.worksOrderNo !== null && `For job ${l.worksOrderNo}`,
                       l.packSize !== null && `Packs of ${formatNumber(l.packSize)}`,
                       l.discountPct > 0 && `${formatNumber(l.discountPct)}% discount`,
+                      toolingLineText(l),
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -285,6 +287,8 @@ export function PurchaseOrderDocument({
           <p className="whitespace-pre-line">{order.notes}</p>
         </div>
       )}
+
+      {order.type === "tooling" && <EnclosedFiles poNo={order.poNo} />}
 
       <p className="text-muted-foreground border-foreground/30 border-t pt-2 text-[11px]">
         Please quote PO {order.poNo} on your delivery note and invoice

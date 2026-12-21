@@ -667,14 +667,18 @@ replaced ([departures.md](departures.md), "Bulk price changes and recosts").
 
 Every cutting die (the old system's forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
 number, location and condition, as the owner asked (go-live questionnaire Q8). Ownership,
-charging for tooling and tooling purchase orders are not built. A tool lists the specs whose
-current version names it in `dieRef` or `printRef`.
+charging for tooling is not built. A tool lists the specs whose current version names it in
+`dieRef` or `printRef`. Dies and plates are bought on tooling purchase orders (Trello card 69):
+a quote's "New die needed" / "New print plate needed" becomes a tooling need when it converts,
+listed on Tooling to order until a tooling PO is raised for it.
 
 | RPC | Purpose |
 | --- | --- |
 | `listTooling`, `getTooling` | Dies and plates by kind, search, condition; retired ones on request. |
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
+| `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
+| `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 
 ### Kits: `KitRpcs`
 
