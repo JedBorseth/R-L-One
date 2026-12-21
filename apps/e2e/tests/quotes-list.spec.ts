@@ -5,6 +5,7 @@ import {
   acquireQuotingSettingsLock,
   newCustomer,
   newQuote,
+  openQuote,
   rpc,
   testCode,
 } from "./quotes-helpers.ts";
@@ -285,4 +286,27 @@ test("the list has no cap: it loads as you scroll, and search, sort and export c
   await page.keyboard.press("Escape");
   await expect(count(page)).toHaveText("First 100 quotes");
   await expect(page).toHaveURL(new RegExp(`customer(:|%3A)${customer.code}`));
+});
+
+test("goes back and forth between the quotes opened last", async ({ page, request }) => {
+  const customer = await newCustomer(request);
+  const quote = (title: string) =>
+    newQuote(request, { quoteType: "partition", customerCode: customer.code, title });
+  const first = await quote("ZZ first");
+  const second = await quote("ZZ second");
+
+  await openQuote(page, first);
+  await openQuote(page, second);
+  await page.getByRole("button", { name: "Recent quotes" }).click();
+  const recent = page.getByRole("menuitem").filter({ hasText: first.reference });
+  await expect(recent).toContainText("ZZ first");
+  // The quote on screen isn't offered.
+  await expect(page.getByRole("menuitem").filter({ hasText: "ZZ second" })).toHaveCount(0);
+  await recent.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Quote ${first.reference}` }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Recent quotes" }).click();
+  await expect(page.getByRole("menuitem").filter({ hasText: "ZZ second" })).toBeVisible();
 });

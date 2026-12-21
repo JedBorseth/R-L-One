@@ -62,7 +62,6 @@ Shipping:
   [credit one](credit-a-return.md).
 - [Delivery requirements](delivery-requirements.md): what's due; reschedule and note.
 - [Balance list](balance-list.md): what goes and what is still owed.
-- [Shipping history](despatch-history.md): shipped lines, early, on time or late.
 
 Trips and drivers:
 

@@ -247,7 +247,7 @@ README: what the area is for, its screens and its words.
 - [All trips](despatch-finance/all-trips.md): Delivery trips across days, by status, truck and driver, with each trip's load and drops.
 - [Amend an issued invoice](despatch-finance/amend-an-issued-invoice.md): Change an issued but unposted invoice's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
 - [An invoice's page](despatch-finance/invoice-page.md): One invoice or credit note: totals, details, lines, amendments, credit notes against it and goods returned.
-- [BOLs](despatch-finance/bols.md): Every BOL, newest first, filtered by customer, status, order, dates or missing proof of delivery.
+- [BOLs](despatch-finance/bols.md): Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late.
 - [Build a trip by hand](despatch-finance/build-a-trip.md): Start a trip on a truck, put the day's waiting BOLs on it as stops, and put them in driving order.
 - [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
@@ -295,7 +295,6 @@ README: what the area is for, its screens and its words.
 - [Ship a back-to-back line direct from the supplier](despatch-finance/ship-direct-from-supplier.md): Ship a line bought on a back-to-back PO that the supplier delivers straight to the customer, taking no stock.
 - [Ship a trip's drops](despatch-finance/despatch-a-trips-drops.md): Make the BOLs for order lines planned on a trip, customer by customer, straight onto the trip.
 - [Ship order lines (create a BOL)](despatch-finance/despatch-order-lines.md): Ship one or more order lines of a customer on a BOL, which takes the stock and raises the invoice.
-- [Shipping history](despatch-finance/despatch-history.md): What shipped, line by line, and whether each line went early, on time or late.
 - [The Shipping screen](despatch-finance/despatch-screen.md): Lines ready to ship from stock, draft notes waiting to be confirmed, and the BOLs already made.
 - [Transport setup (trucks, drivers, trip settings)](despatch-finance/transport-setup.md): Keep the trucks with their capacity and restrictions, the drivers and their sign-in emails, and how trips are timed.
 - [Trips day board](despatch-finance/trips-day-board.md): One day of our own truck's deliveries: the trips, their stops and load, and the BOLs still waiting for a trip.

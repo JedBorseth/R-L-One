@@ -1092,6 +1092,16 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(first.proofUploadedAt).toBeNull();
       const missingBefore = yield* client.listDespatches({ customerCode, missingProof: true });
       expect(missingBefore.map((d) => d.despatchNo)).toEqual([second.despatchNo, first.despatchNo]);
+      const pagedBefore = yield* client.pageDespatches({ customerCode, missingProof: true });
+      expect(pagedBefore.rows.map((d) => d.despatchNo)).toEqual([
+        second.despatchNo,
+        first.despatchNo,
+      ]);
+      const ofOrder = yield* client.pageDespatches({ orderNo: order.orderNo });
+      expect(ofOrder.rows.map((d) => d.despatchNo)).toEqual([second.despatchNo, first.despatchNo]);
+      expect((yield* client.pageDespatches({ customerCode, orderNo: 999_999_999 })).rows).toEqual(
+        [],
+      );
 
       const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
       const proof = yield* client.uploadProofOfDelivery({
@@ -1113,6 +1123,8 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(detail.proofUploadedAt).toBeInstanceOf(Date);
       const missingAfter = yield* client.listDespatches({ customerCode, missingProof: true });
       expect(missingAfter.map((d) => d.despatchNo)).toEqual([second.despatchNo]);
+      const pagedAfter = yield* client.pageDespatches({ customerCode, missingProof: true });
+      expect(pagedAfter.rows.map((d) => d.despatchNo)).toEqual([second.despatchNo]);
 
       // A later upload replaces it.
       const pdf = new TextEncoder().encode("%PDF-1.4 ZZ test");

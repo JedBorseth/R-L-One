@@ -109,6 +109,7 @@ import { QuoteAiConversion } from "./quote-ai-conversion";
 import { printedText } from "./quote-document";
 import { JobSection, type QuoteHeaderValue } from "./quote-header";
 import { QuoteTimeline } from "./quote-timeline";
+import { forgetQuote, RecentQuotes } from "./recent-quotes";
 import { RequoteDialog } from "./requote-dialog";
 import { SendQuoteDialog } from "./send-dialog";
 import { QUOTE_TYPE_UI } from "./types";
@@ -380,6 +381,7 @@ export function QuoteEditor({
     setDialog(null);
     if (Exit.isSuccess(exit)) {
       toast.success(`Quote ${saved.reference} deleted`);
+      if (viewer) forgetQuote(viewer.id, quoteNo);
       leavingRef.current = true;
       await navigate({ to: "/quotes" });
     } else {
@@ -793,6 +795,7 @@ export function QuoteEditor({
               {(saved.status === "draft" || saved.status === "sent") &&
                 saved.replacedBy === null &&
                 access.canCall("rateQuote") && <WinRatingSelect quote={saved} onRated={accept} />}
+              {viewer && <RecentQuotes quote={saved} userId={viewer.id} />}
             </div>
             <p className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs leading-4">
               {/* On this line, so the header keeps its height when the first change is typed. */}

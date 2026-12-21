@@ -15,7 +15,7 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 
 ## Steps
 
-1. Open the BOL (from BOLs, the Shipping screen's History tab, an invoice or an order).
+1. Open the BOL (from BOLs, an invoice or an order).
 2. Click **Print BOL**. The print page shows the document.
 3. Click **Print** and print one letter page, or as many copies as the truck needs.
 

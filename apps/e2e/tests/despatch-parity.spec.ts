@@ -182,8 +182,10 @@ test("lists shipping history line by line, late ones flagged, by value or weight
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
 
+  // The address it had before it joined BOLs still opens it, filters and all.
   await page.goto(`/despatch/history?customer=${code}`);
-  await expect(page.getByRole("heading", { name: "Shipping history", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/despatches\?.*view=lines/);
+  await expect(page.getByRole("heading", { name: "BOLs", level: 1 })).toBeVisible();
   const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
   await expect(rows).toHaveCount(2, { timeout: 30_000 });
   await expect(page.getByTestId("timing-summary")).toContainText("1 early, 0 on time, 1 late");
@@ -203,4 +205,9 @@ test("lists shipping history line by line, late ones flagged, by value or weight
 
   await page.getByRole("checkbox", { name: "Bought-in only" }).check();
   await expect(page.getByText("No shipped lines match.")).toBeVisible();
+
+  // By BOL keeps the customer: both BOLs, a row each.
+  await page.getByRole("radio", { name: "By BOL" }).click();
+  await expect(page.getByRole("columnheader", { name: "Proof of delivery" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(2);
 });

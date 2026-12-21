@@ -43,6 +43,7 @@ function QuoteLoader({ quoteNo }: { readonly quoteNo: number }) {
 }
 
 function OverviewLoader({ quoteNo }: { readonly quoteNo: number }) {
+  const { user } = useRouteContext({ from: "/_staff" });
   const quote = useAtomValue(quoteQuery(quoteNo));
   return AsyncResult.builder(quote)
     .onInitial(() => <EditorSkeleton />)
@@ -50,7 +51,7 @@ function OverviewLoader({ quoteNo }: { readonly quoteNo: number }) {
     .onFailure(() => <LoadFailed what="this quote" />)
     .onSuccess((q) => (
       <Page>
-        <QuoteOverview quote={q} />
+        <QuoteOverview quote={q} userId={user.id} />
         <RecordFiles kind="quote" recordKey={String(q.quoteNo)} className="mt-6" />
       </Page>
     ))
