@@ -28,7 +28,7 @@ Production → **Production plan** (also a button on Production). Needs `product
 
 Planned, Job, Order (PO and order/line, or Stock), Customer, Item, Customer ref, Description,
 Printed (job sheet), Closure, Board, Board in (Yes / Short), Supplier, Board PO, Board due,
-Sheets, Board stock, Where, Route, Next (machine), Pallets.
+Sheets, Board inventory, Where, Route, Next (machine), Pallets.
 
 ## Good to know
 

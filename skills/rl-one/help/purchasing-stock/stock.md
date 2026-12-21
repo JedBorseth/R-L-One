@@ -1,18 +1,18 @@
 ---
-title: Stock
+title: Inventory
 summary: The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 screens: ["/stock", "/stock/$partId"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
 
-# Stock
+# Inventory
 
 Everything on every open pallet, split by the types of stock the stock team keeps. To re-order
-stock sheets by size, use [Board stock](reorder-stock-sheets.md).
+stock sheets by size, use [Board inventory](reorder-stock-sheets.md).
 
 ## Where
 
-Stock → **Stock**. Needs `stock.view` (every role but Driver).
+Inventory → **Inventory**. Needs `stock.view` (every role but Driver).
 
 ## Types of stock
 
@@ -53,7 +53,7 @@ even when it is allocated to a new job. The part's sheet shows the whole part, w
 - Click a row to open the part's sheet: its figures (**On hand**, **Allocated**, **Free**, **On
   order**, **Minimum**, Value), **Pallets** and **Recent movements**, with **Open full page**.
 
-Buttons: **Board stock**, **New part** (`stock.edit`), **Adjust stock** (`stock.adjust`).
+Buttons: **Board inventory**, **New part** (`stock.edit`), **Adjust stock** (`stock.adjust`).
 
 ## A part's page
 
@@ -64,7 +64,7 @@ Buttons: **Board stock**, **New part** (`stock.edit`), **Adjust stock** (`stock.
 - **Open pallets**: **Location**, **Type**, **Reference**, quantity, **Unit cost** (costs only),
   **Job** (or Free), **Created**. **All pallets of this part** opens [Pallets](pallets.md).
 - **Recent movements**: **When**, **Type**, **Quantity**, **Reference**, **Reason**, **Stock
-  after**. **Full stock audit** opens the [Stock audit](stock-audit.md).
+  after**. **Full stock audit** opens the [Inventory audit](stock-audit.md).
 
 Buttons, each shown only to those allowed:
 
@@ -94,5 +94,5 @@ types; RL One adds them at the stock team's request. The old system's "stocked s
 ## Related
 
 - [Pallets](pallets.md)
-- [Stock by location](stock-by-location.md)
+- [Inventory by location](stock-by-location.md)
 - [Valuation and minimums](valuation-and-minimums.md)

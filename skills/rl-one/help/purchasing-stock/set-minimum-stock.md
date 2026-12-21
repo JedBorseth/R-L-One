@@ -12,7 +12,7 @@ more. Set them for stock sheet sizes, rolls, bought-in items and customers' stoc
 
 ## Where
 
-On the part: **Edit part** (Stock, a part's page, or Board stock). Needs `stock.edit`.
+On the part: **Edit part** (Inventory, a part's page, or Board inventory). Needs `stock.edit`.
 
 ## Steps
 
@@ -22,9 +22,9 @@ On the part: **Edit part** (Stock, a part's page, or Board stock). Needs `stock.
 
 ## Where it shows
 
-- **Stock**: a part is **Below min** when free stock plus stock on order is under its minimum.
+- **Inventory**: a part is **Below min** when free stock plus stock on order is under its minimum.
   The **Below minimum** panel and tile count them.
-- **Board stock**: a size is **Below min** when available (on hand less held, plus on order for
+- **Board inventory**: a size is **Below min** when available (on hand less held, plus on order for
   stock) is under the minimum, and **Re-order** at or under its re-order level. Tick them there
   to [raise the board POs](reorder-stock-sheets.md).
 - **Valuation and minimums**: the **Below minimum** list with **Minimum**, **Re-order**,
@@ -34,7 +34,7 @@ On the part: **Edit part** (Stock, a part's page, or Board stock). Needs `stock.
 ## Good to know
 
 - Board on order for a job does not count towards a board size's minimum.
-- Nothing is ordered automatically: for board, Board stock proposes the order; for other items,
+- Nothing is ordered automatically: for board, Board inventory proposes the order; for other items,
   [raise a PO](raise-a-purchase-order.md).
 
 ## Related

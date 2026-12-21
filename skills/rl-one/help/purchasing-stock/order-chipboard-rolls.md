@@ -31,7 +31,7 @@ Choose the **Roll supplier**, **Price per ton** and **Due**, and click **Raise r
 
 ## Good to know
 
-- A roll is a stock part with a roll width and a basis weight (lb per MSF); add one on Stock →
+- A roll is a stock part with a roll width and a basis weight (lb per MSF); add one on Inventory →
   **New part** → Roll.
 - At goods in, each roll is weighed and becomes its own pallet. Rolls may come in over the
   shipping tolerance once you confirm; see [Receive goods](receive-goods.md).

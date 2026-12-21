@@ -76,7 +76,9 @@ test("sums stock per part per location, and tells finished stock from material",
   await addStock(request, part.id, 3, location);
 
   await page.goto(`/stock/locations?q=${part.partNo}`);
-  await expect(page.getByRole("heading", { name: "Stock by location", level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Inventory by location", level: 1 }),
+  ).toBeVisible();
   const bay = page.getByRole("row").filter({ hasText: location });
   await expect(bay).toBeVisible({ timeout: 30_000 });
   await expect(bay).toContainText("ZZ e2e parity widget");

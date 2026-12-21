@@ -15,7 +15,7 @@ transfers and allocations. You view every other area, without prices or costs.
 The **Production** dashboard: "What's behind, what's coming up and how the machines did this
 week."
 
-- **Waiting on you**: Plan arrears, Jobs with no route, Board in not issued, Jobs to book to
+- **Waiting on you**: Overdue steps, Jobs with no route, Board in not issued, Jobs to book to
   stock.
 - Morning numbers (downtime, efficiency, on-time shipping), Orders by stage, Late,
   Production load, Below minimum stock, Needs attention.
@@ -25,7 +25,7 @@ week."
 
 1. **Plan the week** on the planning board ([Planning board](../production/planning-board.md),
    [Plan the week](../production/plan-the-week.md)).
-2. **Clear plan arrears** ([Reschedule arrears](../production/reschedule-arrears.md)).
+2. **Clear overdue steps** ([Reschedule overdue steps](../production/reschedule-overdue-steps.md)).
 3. **Morning plan and work-to lists** for the floor ([Morning plan](../production/morning-plan.md),
    [Work-to list](../production/work-to-list.md)).
 4. **Print job sheets** ([Print job sheets](../production/print-job-sheets.md)).

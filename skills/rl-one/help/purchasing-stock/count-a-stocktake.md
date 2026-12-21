@@ -12,7 +12,7 @@ USB or Bluetooth barcode scanner acting as a keyboard.
 
 ## Where
 
-Stock → Stocktakes → the stocktake → **Count**. Needs `stock.edit`.
+Inventory → Stocktakes → the stocktake → **Count**. Needs `stock.edit`.
 
 ## Steps
 

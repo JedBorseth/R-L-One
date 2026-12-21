@@ -137,5 +137,5 @@ acknowledgement.
 ## Related
 
 - [Sales orders](sales-orders.md)
-- [Order lines](order-lines.md)
+- [Order schedule](order-lines.md)
 - [Shipping](../despatch-finance/despatch-screen.md)

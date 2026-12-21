@@ -12,7 +12,7 @@ Nothing changes stock until you post.
 
 ## Where
 
-Stock → **Stocktakes**. Needs `stock.view`. Starting one, counting, importing and cancelling
+Inventory → **Stocktakes**. Needs `stock.view`. Starting one, counting, importing and cancelling
 need `stock.edit` (Purchasing / Stores, Production / Planning, Manager, Admin). **Post
 adjustments** needs `stock.adjust` (Purchasing / Stores, Manager, Admin).
 
@@ -69,4 +69,4 @@ posting needs no approval.
 
 - [Count stock on a phone or tablet](count-a-stocktake.md)
 - [Adjust stock](adjust-stock.md)
-- [Stock audit](stock-audit.md)
+- [Inventory audit](stock-audit.md)

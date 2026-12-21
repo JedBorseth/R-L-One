@@ -91,10 +91,10 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
   readTool("planArrears", {
     title: "Steps behind the plan",
     description:
-      "Arrears: steps of outstanding jobs planned before a day (before, default today) and not " +
+      "Overdue steps: steps of outstanding jobs planned before a day (before, default today) and not " +
       "done, oldest first, with their operationId, machine, planned day, quantity and hours " +
-      "left and the job's due date. A step can be behind the plan without its job being " +
-      "overdue, and the other way round (overdue jobs: listWorksOrders). An earlier before " +
+      "left and the job's due date. A step can be overdue on the plan without its job being " +
+      "past its due date, and the other way round (late jobs: listWorksOrders). An earlier before " +
       "gives only the oldest; if it is too large to return, go machine by machine with " +
       "machineJobs. Move them with rescheduleArrears.",
     defaults: ({ today }) => ({ before: today }),

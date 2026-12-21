@@ -25,13 +25,13 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 | Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Sales, Quoting |
 | Samples pending | waiting for the customer's verdict | Samples, pending | Quoting | Sales, Quoting |
 | Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales |
-| Plan arrears | steps planned before today, not done | Planning | Production | Production |
+| Overdue steps | steps planned before today, not done | Planning | Production | Production |
 | Jobs with no route | on no machine's plan | Planning | Production | Production |
 | Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
 | Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales, Purchasing | Sales |
 | Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Purchasing |
 | Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Purchasing |
-| Stock board below min | sheet sizes to re-order | Board stock, to re-order | Purchasing | Purchasing |
+| Stock board below min | sheet sizes to re-order | Board inventory, to re-order | Purchasing | Purchasing |
 | Stock board orders to print | raised, not printed or sent | Print board orders, Stock board tab | Purchasing | Purchasing |
 | Job board orders to print | raised, not printed or sent | Print board orders, Job orders tab | Purchasing | Purchasing |
 | Bought-in lines to order | order lines bought from suppliers | Board to order, bought-in | Overview, Purchasing | Purchasing |

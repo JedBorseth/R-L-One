@@ -1,18 +1,18 @@
 ---
-title: Stock audit
+title: Inventory audit
 summary: Every stock movement, newest first, with its type, reference and reason.
 screens: ["/stock/movements"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
 
-# Stock audit
+# Inventory audit
 
 Every stock movement, newest first: goods in, production, shipping, issues, adjustments and
 transfers. Use it to find out why a part's stock is what it is.
 
 ## Where
 
-Stock → **Stock audit**. Needs `stock.view`. A part's page shows its own recent movements with a
+Inventory → **Inventory audit**. Needs `stock.view`. A part's page shows its own recent movements with a
 link here.
 
 ## Changing stock
@@ -49,6 +49,6 @@ Replaces the stock audit (`STKw002`).
 
 ## Related
 
-- [Stock](stock.md)
+- [Inventory](stock.md)
 - [Adjust stock](adjust-stock.md)
 - [Valuation and minimums](valuation-and-minimums.md)

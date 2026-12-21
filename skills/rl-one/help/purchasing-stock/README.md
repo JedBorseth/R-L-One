@@ -9,7 +9,7 @@ roles: [purchasing, manager, admin, production, accounts, readonly]
 
 This area covers everything RL Packaging buys and keeps: board for jobs and stock sheets,
 chipboard rolls, sundries, bought-in products, and the finished boxes sitting in stock on
-pallets. Two sidebar sections hold it: **Purchasing** and **Stock**, plus a set of reports under
+pallets. Two sidebar sections hold it: **Purchasing** and **Inventory**, plus a set of reports under
 **Reports**.
 
 ## How board flows
@@ -21,7 +21,7 @@ pallets. Two sidebar sections hold it: **Purchasing** and **Stock**, plus a set 
    [board decision](decide-where-board-comes-from.md): the decider picks **stock sheets** on hand
    or an **order** from a supplier.
 3. **The PO.** RL One raises one board PO per supplier. Stock sheet sizes are re-ordered against
-   their minimum from [Board stock](reorder-stock-sheets.md), not per job.
+   their minimum from [Board inventory](reorder-stock-sheets.md), not per job.
 4. **Send it.** [Print or mark the PO as sent](send-a-purchase-order.md); a printed or sent PO
    locks against changes.
 5. **Chase it.** The [PO chase list](chase-late-purchase-orders.md) and
@@ -42,8 +42,8 @@ PO together.
 Stock is held on **pallets**: each pallet is one part, one quantity, at one location, either
 **free** or **allocated** to a job. Goods in, booking production to stock, shipping, issues,
 adjustments, transfers and stocktakes all move pallets, and every move is written to the
-[Stock audit](stock-audit.md). Finished boxes are on [Stock](stock.md); board sheet sizes on
-[Board stock](reorder-stock-sheets.md).
+[Inventory audit](stock-audit.md). Finished boxes are on [Inventory](stock.md); board sheet sizes on
+[Board inventory](reorder-stock-sheets.md).
 
 ## Who does what
 
@@ -76,13 +76,13 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Return goods to a supplier](return-goods-to-supplier.md), [Match a supplier invoice](match-a-supplier-invoice.md).
 - [Supplier quote requests](supplier-quote-requests.md), [Delete board orders](delete-board-orders.md).
 
-**Stock**
+**Inventory**
 
-- [Stock](stock.md) and a part's page, [add or edit a stock part](add-or-edit-a-stock-part.md).
-- [Board stock and re-ordering stock sheets](reorder-stock-sheets.md), [set minimums](set-minimum-stock.md).
+- [Inventory](stock.md) and a part's page, [add or edit a stock part](add-or-edit-a-stock-part.md).
+- [Board inventory and re-ordering stock sheets](reorder-stock-sheets.md), [set minimums](set-minimum-stock.md).
 - [Adjust stock](adjust-stock.md), [transfer and allocate](transfer-and-allocate-stock.md).
-- [Pallets](pallets.md), [stock by location](stock-by-location.md), [customer location stock](customer-location-stock.md).
-- [Stock audit](stock-audit.md), [Valuation and minimums](valuation-and-minimums.md).
+- [Pallets](pallets.md), [inventory by location](stock-by-location.md), [customer location inventory](customer-location-stock.md).
+- [Inventory audit](stock-audit.md), [Valuation and minimums](valuation-and-minimums.md).
 - [Run a stocktake](run-a-stocktake.md), [count on a phone or tablet](count-a-stocktake.md).
 
 **Reports**: [purchasing reports](purchasing-reports.md), [stock lists](stock-reports.md), [stock valuations](stock-valuation-reports.md).
@@ -114,9 +114,9 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - **Supplier quote request**: asking a supplier to price an item at some quantities.
 - **Pallet**: the unit of stock. **Free** or **allocated** (held for a job).
 - **On hand / physical**: stock on pallets. **Free**: not allocated. **On order**: still to come on POs. **Required**: needed by open jobs or orders.
-- **Available**: on hand less allocated, plus on order (Board stock); stock + on order − required (Material stock list).
+- **Available**: on hand less allocated, plus on order (Board inventory); stock + on order − required (Material stock list).
 - **Location**: where a pallet sits (a bin or bay); a **warehouse** groups locations. A **customer location** is a site of the customer's own where RL keeps that customer's stock.
 - **Minimum / re-order level**: the stock a part should not drop below, and the level at which to re-order.
 - **Stocktake**: a frozen count list, counted live, posted as adjustments in one step.
 - **Valuation**: stock value at each pallet's own unit cost, as at any date.
-- **Stock audit**: every stock movement, with its reason.
+- **Inventory audit**: every stock movement, with its reason.

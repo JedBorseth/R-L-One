@@ -56,7 +56,7 @@ The dots appear, with each flag's name when you hover over it:
 
 - **Items list** and the **item page** heading;
 - **Quotes** list (a quote takes the flags of its own quote sheet type);
-- a **sales order**'s lines and the **Order lines** list;
+- a **sales order**'s lines and the **Order schedule**;
 - the **Production** jobs list and the **job page** heading;
 - the **planning board** cards and their hover cards;
 - the dashboard's **Most overdue jobs** and **Most overdue order lines**.

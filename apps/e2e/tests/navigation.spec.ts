@@ -23,7 +23,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/prices", "Customer prices"],
   ["/price-increases", "Price increases"],
   ["/orders", "Sales orders"],
-  ["/order-lines", "Order lines"],
+  ["/order-lines", "Order schedule"],
   ["/customer-requests", "Customer requests"],
   ["/production", "Production"],
   ["/planning", "Planning"],
@@ -43,10 +43,10 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/purchasing/delete-board-orders", "Delete board orders"],
   ["/goods-in", "Goods received"],
   ["/supplier-invoices", "Supplier invoices"],
-  ["/stock", "Stock"],
+  ["/stock", "Inventory"],
   ["/stock/pallets", "Pallets"],
-  ["/stock/locations", "Stock by location"],
-  ["/stock/movements", "Stock audit"],
+  ["/stock/locations", "Inventory by location"],
+  ["/stock/movements", "Inventory audit"],
   ["/stock/valuation", "Valuation and minimums"],
   ["/stock/stocktakes", "Stocktakes"],
   ["/reports/material-stock", "Material stock list"],
@@ -195,7 +195,7 @@ test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({
     }
     await expect(sidebar).toHaveAttribute("data-state", "collapsed", { timeout: 1000 });
   }).toPass();
-  await nav.getByRole("button", { name: "Stock reports" }).click();
+  await nav.getByRole("button", { name: "Inventory reports" }).click();
   await page.getByRole("menuitem", { name: "Minimum stock list" }).click();
   await expect(page).toHaveURL(/\/reports\/minimum-stock$/);
 });
@@ -203,7 +203,7 @@ test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({
 test("a sidebar group folds, keeps the open screen in view and stays folded", async ({ page }) => {
   await page.goto("/stock/pallets");
   const nav = page.getByRole("navigation", { name: "Main" });
-  const stock = nav.getByRole("button", { name: "Stock", exact: true });
+  const stock = nav.getByRole("button", { name: "Inventory", exact: true });
   const stocktakes = nav.getByRole("link", { name: "Stocktakes" });
   await expect(stocktakes).toBeVisible();
   // The sidebar is server-rendered: retry until the click lands after hydration.

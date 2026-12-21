@@ -43,7 +43,7 @@ Manager, Admin).
    - **Board**: search the **Board** by size, part number or grade (stock sheets first), then
      **Sheets** (or type the **MSF**: the sheets follow, rounded up to whole sheets), **Price /
      MSF**, discount and due. For a stock sheet the form shows what
-     Board stock's Re-order panel does: its MSF, price tier and the PO's total MSF, the size's
+     Board inventory's Re-order panel does: its MSF, price tier and the PO's total MSF, the size's
      stock, usage and weeks of cover, **Use suggested** / **Order to next break** / **Use
      re-order level**, and a warning under the supplier's minimum or past the size's maximum
      weeks of cover (see [Re-order stock sheets](reorder-stock-sheets.md)). The PO's other

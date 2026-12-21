@@ -98,7 +98,7 @@ export const recordKinds: { readonly [Kind in SearchKind]: RecordKind } = {
     open: (navigate, { key }) => openSupplier(navigate, key),
   },
   part: {
-    heading: "Stock parts",
+    heading: "Inventory parts",
     icon: WarehouseIcon,
     open: (navigate, { key }) => navigate({ to: "/stock/$partId", params: { partId: key } }),
   },

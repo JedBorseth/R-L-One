@@ -21,7 +21,7 @@ and the screen itself in the middle.
   which you folded. **Setup** starts folded, because it is opened rarely. A folded section still
   shows the screen you are on. Overview never folds.
 - **Sub-groups.** In the longer sections, the screens used every day are listed first and the
-  rest sit in sub-groups with an arrow, such as Reports → **Stock reports** or Purchasing →
+  rest sit in sub-groups with an arrow, such as Reports → **Inventory reports** or Purchasing →
   **Board orders**. Sub-groups start folded: click one to open it, and your browser remembers it
   open. A folded sub-group still shows the screen you are on. If your roles open only one screen
   of a sub-group, that screen is listed on its own.
@@ -32,7 +32,7 @@ and the screen itself in the middle.
   | Production | Dies and plates |
   | Purchasing | Board orders, Tracking |
   | Delivery and invoicing | Shipping lists, Trucks and drivers |
-  | Reports | Order reports, Purchase reports, Production reports, Stock reports |
+  | Reports | Order reports, Purchase reports, Production reports, Inventory reports |
   | Setup | Company and access, Board and styles, Machines and rates, Delivery |
 
   Not sure where a screen is? Press ⌘K and type its name: the [command menu](command-menu.md)

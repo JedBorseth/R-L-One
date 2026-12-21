@@ -13,7 +13,7 @@ stock) are added here.
 
 ## Where
 
-Stock → **New part**; Stock → Board stock → **New sheet size**; **Edit part** on a part. Needs
+Inventory → **New part**; Inventory → Board inventory → **New sheet size**; **Edit part** on a part. Needs
 `stock.edit` (Purchasing / Stores, Production / Planning, Manager, Admin).
 
 ## Add a part
@@ -52,7 +52,7 @@ pickers.
 - Bring trim into stock with [Adjust stock](adjust-stock.md), or move unused board onto it with
   **Transfer** ([Transfer and allocate](transfer-and-allocate-stock.md)): board moves to any
   board part, stock sheet, custom sheet or trim.
-- Trim is issued to jobs like any other board. It is never bought, so it is not on Board stock's
+- Trim is issued to jobs like any other board. It is never bought, so it is not on Board inventory's
   re-order list.
 - Older board part numbers keep their sizes in sixteenths of an inch; the size shows beside
   them in inches everywhere.
@@ -60,6 +60,6 @@ pickers.
 
 ## Related
 
-- [Board stock](reorder-stock-sheets.md)
+- [Board inventory](reorder-stock-sheets.md)
 - [Set minimum stock](set-minimum-stock.md)
 - [Order chipboard rolls](order-chipboard-rolls.md)

@@ -110,14 +110,14 @@ function Header({
   const { canCall } = useAccess();
   return (
     <PageHeader
-      title="Stock"
-      description="Everything on every open pallet, by type: stock sheets, finish stock (RL's own generic boxes), rolls, trim, overrun, custom sheets, customers' own product and other items. Board stock re-orders stock sheets by size."
+      title="Inventory"
+      description="Everything on every open pallet, by type: stock sheets, finish stock (RL's own generic boxes), rolls, trim, overrun, custom sheets, customers' own product and other items. Board inventory re-orders stock sheets by size."
       actions={
         <>
           <Button variant="outline" asChild>
             <Link to="/stock/board">
               <LayersIcon />
-              Board stock
+              Board inventory
             </Link>
           </Button>
           {canCall("createPart") && (

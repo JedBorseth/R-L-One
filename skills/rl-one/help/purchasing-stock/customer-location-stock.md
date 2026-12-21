@@ -1,11 +1,11 @@
 ---
-title: Customer location stock
+title: Customer location inventory
 summary: Customers' finished stock at RL's locations and at their own sites, and moving it between them.
 screens: ["/stock/customer-locations"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
 
-# Customer location stock
+# Customer location inventory
 
 Customers' finished stock at each location: in RL's own locations and at the customers' own
 sites. A **customer location** is a site of the customer's own where RL keeps that customer's
@@ -13,7 +13,7 @@ stock; it is still RL's stock.
 
 ## Where
 
-Stock → **Customer location stock**. Needs `stock.view`; transferring needs `stock.edit`.
+Inventory → **Customer location inventory**. Needs `stock.view`; transferring needs `stock.edit`.
 
 ## The report
 
@@ -50,5 +50,5 @@ Replaces Transfer Customer Location Stock (`PCKt019`) and its report (`PCKp048`)
 
 ## Related
 
-- [Stock by location](stock-by-location.md)
+- [Inventory by location](stock-by-location.md)
 - [Customer stock status](stock-reports.md)

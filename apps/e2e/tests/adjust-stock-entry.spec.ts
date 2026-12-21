@@ -12,10 +12,10 @@ test.describe.configure({ timeout: 120_000 });
 test("every stock screen opens Adjust stock", async ({ page }) => {
   test.slow();
   for (const [path, heading] of [
-    ["/stock/movements", "Stock audit"],
+    ["/stock/movements", "Inventory audit"],
     ["/stock/pallets", "Pallets"],
-    ["/stock/locations", "Stock by location"],
-    ["/stock/board", "Board stock"],
+    ["/stock/locations", "Inventory by location"],
+    ["/stock/board", "Board inventory"],
     ["/reports/material-stock", "Material stock list"],
   ] as const) {
     await test.step(path, async () => {

@@ -99,7 +99,7 @@ export function SpecBoardPicker({
           <PartPicker
             id="board-part"
             placeholder="Choose a board part…"
-            emptyText="No board parts match. Add them on Stock."
+            emptyText="No board parts match. Add them on Inventory."
             value={value.stockBoardPartId ?? 0}
             onChange={(id) => onChange({ ...value, stockBoardPartId: id })}
             parts={boards ?? []}

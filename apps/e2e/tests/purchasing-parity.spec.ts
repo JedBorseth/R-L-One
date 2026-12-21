@@ -205,5 +205,7 @@ test("narrows Board to order to jobs due in a range and shows board stock", asyn
   });
   await expect(page.getByLabel("Jobs due from")).toHaveValue(businessDaysFromToday(0));
   await expect(page.getByLabel("Jobs due to")).toHaveValue(businessDaysFromToday(7));
-  await expect(page.getByRole("heading", { name: "Board stock" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Board inventory" })).toBeVisible({
+    timeout: 30_000,
+  });
 });

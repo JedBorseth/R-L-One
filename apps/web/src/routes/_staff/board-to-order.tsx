@@ -192,7 +192,7 @@ function BoardStockPanel() {
   if (!canList) return null;
   return (
     <Panel
-      title="Board stock"
+      title="Board inventory"
       description="Each board grade and sheet size: sheets in stock, on order and needed by every open job, and what is left. Negative is short."
       action={
         <div className="flex items-center gap-3">
@@ -235,7 +235,7 @@ function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean 
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm" aria-label="Board stock">
+      <table className="w-full text-sm" aria-label="Board inventory">
         <thead className="text-muted-foreground text-xs">
           <tr className="border-b text-left">
             <th className="px-5 py-2 font-medium">Board</th>

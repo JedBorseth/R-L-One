@@ -12,7 +12,7 @@ shows how far it has got, and the bell tells you when it is made, shipped and de
 
 ## Star an order
 
-1. Find the order in **Sales orders**, **Order lines**, **Production**, **Shipping** (Ready to
+1. Find the order in **Sales orders**, **Order schedule**, **Production**, **Shipping** (Ready to
    ship), **Delivery requirements** or the **Delivery schedule** (and **by day**).
 2. Click the **star** at the start of its row. It fills in and the row is highlighted. Click it
    again to stop.
@@ -53,7 +53,7 @@ red) and six steps, with the one it is on in words.
 
 ## Show one rep's customers
 
-**Rep** and **Starred only** are above Order lines, Production, the Production plan, Shipping (Ready
+**Rep** and **Starred only** are above Order schedule, Production, the Production plan, Shipping (Ready
 to ship), Delivery requirements and the Delivery schedule. Sales orders has **Starred only**
 beside its own picker, which opens on **My orders** for a rep ([Sales orders](sales-orders.md)).
 

@@ -12,7 +12,7 @@ quantity, at one location, free or allocated to a job.
 
 ## Where
 
-Stock → **Pallets**. Needs `stock.view`.
+Inventory → **Pallets**. Needs `stock.view`.
 
 ## Filters
 
@@ -30,7 +30,7 @@ Stock → **Pallets**. Needs `stock.view`.
 
 ## Good to know
 
-- **Stock by location** jumps to [Stock by location](stock-by-location.md), which sums pallets per
+- **Inventory by location** jumps to [Inventory by location](stock-by-location.md), which sums pallets per
   part and location, or per warehouse bin.
 - **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)).
 - Each pallet keeps the cost it came in at; valuations use it.
@@ -38,6 +38,6 @@ Stock → **Pallets**. Needs `stock.view`.
 
 ## Related
 
-- [Stock](stock.md)
+- [Inventory](stock.md)
 - [Adjust stock](adjust-stock.md)
 - [Transfer and allocate stock](transfer-and-allocate-stock.md)
