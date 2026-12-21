@@ -3234,6 +3234,28 @@ as before.
 Why: despatch asked for it ("Can we add a collection stop to a delivery route"). A truck passing a supplier on a delivery run made a second trip, or
 the collection was arranged outside the system.
 
+## Deliveries are planned on a board
+
+**The old system** plans deliveries from the Delivery Schedule (`PCKe014`): a line is put on a
+load from its row. The shop did the day-to-day planning outside it, on a Delivery Trello board:
+holding lists (To be scheduled, Hold, Customer pick-up/courier and others), a list per weekday
+with a date card and a card per delivery or a free-text note ("pickup 10am ish"), and labels
+such as RUSH and Appointment.
+
+**RL One** puts that board in the Delivery schedule (**Board**, beside **Table**): Unscheduled,
+Hold and Customer pick-up / courier, then a lane per weekday of this week and next, each with its
+trips and a "No trip yet" part. A card is a delivery still owed (an order line, or a call-off
+instalment); dragging it to a trip plans the line onto the trip (`planOrderLines`), to a day
+plans it for that day without one, and to a holding lane takes it off its trip. A drop on a day
+with trips asks which one, or makes a new trip. Notes and the Rush and Appointment labels are
+kept by RL One (`delivery_board_notes`, `delivery_board_places`); the Trello board's other lists
+(Next week, Cross border, Daily courier, carriers) and product-type labels are not copied: the
+next week is on the board, and a customer's usual delivery method shows on its cards.
+
+Why: the owner asked for it (Trello card 62), "like the production planning" lanes, so the plan
+lives with the orders and trips rather than in a separate Trello board that nobody keeps in step.
+[transport.md](transport.md#delivery-board).
+
 ## Supplier on-time is a dashboard panel
 
 **The old system** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and

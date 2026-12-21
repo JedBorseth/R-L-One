@@ -49,7 +49,7 @@ const daysBetween = (from: string, to: string) =>
  * zone is the delivery address's, else the zone its post code maps to (PCKm020), else the
  * account's; its colour is its post code's.
  */
-const SCHEDULE_SELECT = (today: string) => `
+export const SCHEDULE_SELECT = (today: string) => `
   SELECT * FROM (
     SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
            d.seq AS "callOffSeq", d.due_on::text AS "dueOn",

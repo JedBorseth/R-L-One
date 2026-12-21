@@ -10,21 +10,25 @@ import {
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ChevronLeftIcon, ChevronRightIcon, KanbanIcon, TableIcon } from "lucide-react";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ReportActions, ReportParameters, ReportTable } from "@/components/report/report";
+import { DeliveryBoardView } from "@/components/trips/delivery-board";
 import { scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
+import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { followSearch, literal, searchParams, string } from "@/lib/search-params";
-import { deliveryScheduleAtom, tripListAtom } from "@/rpc/trips";
+import { deliveryBoardAtom, deliveryScheduleAtom, tripListAtom } from "@/rpc/trips";
 
 const scheduleSearch = searchParams({
   from: string,
@@ -32,6 +36,10 @@ const scheduleSearch = searchParams({
   planned: literal(["planned", "unplanned"] as const),
   stock: literal(["sufficient", "insufficient"] as const),
   sort: literal(["customer", "zone", "trip"] as const),
+  /** The board (Trello card 62) instead of the table. */
+  view: literal(["board"] as const),
+  /** A day in the board's first week. */
+  week: string,
   ...followSearch,
 });
 
@@ -61,6 +69,107 @@ const SORT_LABELS: Record<ScheduleSort, string> = {
  * build trips plan a line onto one from here before it ships.
  */
 function SchedulePage() {
+  const search = Route.useSearch();
+  return search.view === "board" ? <BoardPage /> : <TablePage />;
+}
+
+/** Table or board: the same deliveries, as rows or as lanes. */
+function ViewToggle({ view }: { readonly view: "table" | "board" }) {
+  const navigate = Route.useNavigate();
+  return (
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
+      aria-label="View"
+      value={view}
+      onValueChange={(next) =>
+        next &&
+        void navigate({
+          search: (prev) => ({ ...prev, view: next === "board" ? "board" : undefined }),
+          replace: true,
+        })
+      }
+      className="print:hidden"
+    >
+      <ToggleGroupItem value="table" className="h-8 px-2.5 text-xs">
+        <TableIcon />
+        Table
+      </ToggleGroupItem>
+      <ToggleGroupItem value="board" className="h-8 px-2.5 text-xs">
+        <KanbanIcon />
+        Board
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
+/**
+ * The delivery board (Trello card 62): Unscheduled, Hold and Customer pick-up / courier, then a
+ * lane per weekday of this week and next with its trips. Cards drag between lanes.
+ */
+function BoardPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const today = todayIso();
+  const week = search.week ?? today;
+  const atom = deliveryBoardAtom({ weekOf: week as IsoDate, ...followPayload(search) });
+  return (
+    <Page
+      title="Delivery schedule"
+      description="Plan deliveries by dragging them between lanes: unscheduled, on hold, picked up, or on a day and its trip."
+      actions={
+        <>
+          <TripsNav current="schedule" />
+          <ViewToggle view="board" />
+        </>
+      }
+    >
+      <div className="print:hidden">
+        <FilterBar frozen={false}>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSearch({ week: addDays(week, -7) })}
+            >
+              <ChevronLeftIcon />
+              Previous week
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={search.week === undefined}
+              onClick={() => setSearch({ week: undefined })}
+            >
+              This week
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSearch({ week: addDays(week, 7) })}
+            >
+              Next week
+              <ChevronRightIcon />
+            </Button>
+          </div>
+          <FollowFilterFields search={search} onChange={setSearch} />
+        </FilterBar>
+      </div>
+      <QueryView atom={atom}>
+        {(board) => <DeliveryBoardView board={board} today={today} />}
+      </QueryView>
+    </Page>
+  );
+}
+
+/** OrderlineBOX's Delivery Schedule as a table. */
+function TablePage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -97,6 +206,7 @@ function SchedulePage() {
       actions={
         <>
           <TripsNav current="schedule" />
+          <ViewToggle view="table" />
           <ClientOnly
             fallback={<ReportActions filename={name} columns={columns} rows={undefined} />}
           >
