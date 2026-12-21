@@ -650,7 +650,7 @@ export class SpecRepo extends Context.Service<
                v.blank_length_16ths AS "blankLength16ths", ${specStock} AS stock,
                s.archived, s.potential_value::float8 AS "potentialValue",
                ${sql.literal(aiUnreviewedSql("s"))} AS "aiUnreviewed",
-               s.created_at AS "createdAt"
+               s.created_at AS "createdAt", item_flag_ids(s.id) AS "flagIds"
       `;
       const summaryJoins = sql`
         FROM specs s

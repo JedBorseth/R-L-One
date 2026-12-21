@@ -112,6 +112,7 @@ import { Route as StaffSetupCompanyRouteImport } from './routes/_staff/setup/com
 import { Route as StaffSetupFlutesRouteImport } from './routes/_staff/setup/flutes'
 import { Route as StaffSetupRollGradesRouteImport } from './routes/_staff/setup/roll-grades'
 import { Route as StaffSetupFreightRouteImport } from './routes/_staff/setup/freight'
+import { Route as StaffSetupItemFlagsRouteImport } from './routes/_staff/setup/item-flags'
 import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/machines'
 import { Route as StaffSetupMaterialsRouteImport } from './routes/_staff/setup/materials'
 import { Route as StaffSetupQuickbooksRouteImport } from './routes/_staff/setup/quickbooks'
@@ -711,6 +712,11 @@ const StaffSetupFreightRoute = StaffSetupFreightRouteImport.update({
   path: '/setup/freight',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupItemFlagsRoute = StaffSetupItemFlagsRouteImport.update({
+  id: '/setup/item-flags',
+  path: '/setup/item-flags',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupMachinesRoute = StaffSetupMachinesRouteImport.update({
   id: '/setup/machines',
   path: '/setup/machines',
@@ -1125,6 +1131,7 @@ export interface FileRoutesByFullPath {
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
+  '/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quickbooks': typeof StaffSetupQuickbooksRoute
@@ -1289,6 +1296,7 @@ export interface FileRoutesByTo {
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
+  '/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quickbooks': typeof StaffSetupQuickbooksRoute
@@ -1455,6 +1463,7 @@ export interface FileRoutesById {
   '/_staff/setup/flutes': typeof StaffSetupFlutesRoute
   '/_staff/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/_staff/setup/freight': typeof StaffSetupFreightRoute
+  '/_staff/setup/item-flags': typeof StaffSetupItemFlagsRoute
   '/_staff/setup/machines': typeof StaffSetupMachinesRoute
   '/_staff/setup/materials': typeof StaffSetupMaterialsRoute
   '/_staff/setup/quickbooks': typeof StaffSetupQuickbooksRoute
@@ -1621,6 +1630,7 @@ export interface FileRouteTypes {
     | '/setup/flutes'
     | '/setup/roll-grades'
     | '/setup/freight'
+    | '/setup/item-flags'
     | '/setup/machines'
     | '/setup/materials'
     | '/setup/quickbooks'
@@ -1785,6 +1795,7 @@ export interface FileRouteTypes {
     | '/setup/flutes'
     | '/setup/roll-grades'
     | '/setup/freight'
+    | '/setup/item-flags'
     | '/setup/machines'
     | '/setup/materials'
     | '/setup/quickbooks'
@@ -1950,6 +1961,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/flutes'
     | '/_staff/setup/roll-grades'
     | '/_staff/setup/freight'
+    | '/_staff/setup/item-flags'
     | '/_staff/setup/machines'
     | '/_staff/setup/materials'
     | '/_staff/setup/quickbooks'
@@ -2766,6 +2778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupFreightRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/item-flags': {
+      id: '/_staff/setup/item-flags'
+      path: '/setup/item-flags'
+      fullPath: '/setup/item-flags'
+      preLoaderRoute: typeof StaffSetupItemFlagsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/machines': {
       id: '/_staff/setup/machines'
       path: '/setup/machines'
@@ -3267,6 +3286,7 @@ interface StaffRouteChildren {
   StaffSetupFlutesRoute: typeof StaffSetupFlutesRoute
   StaffSetupRollGradesRoute: typeof StaffSetupRollGradesRoute
   StaffSetupFreightRoute: typeof StaffSetupFreightRoute
+  StaffSetupItemFlagsRoute: typeof StaffSetupItemFlagsRoute
   StaffSetupMachinesRoute: typeof StaffSetupMachinesRoute
   StaffSetupMaterialsRoute: typeof StaffSetupMaterialsRoute
   StaffSetupQuickbooksRoute: typeof StaffSetupQuickbooksRoute
@@ -3426,6 +3446,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupFlutesRoute: StaffSetupFlutesRoute,
   StaffSetupRollGradesRoute: StaffSetupRollGradesRoute,
   StaffSetupFreightRoute: StaffSetupFreightRoute,
+  StaffSetupItemFlagsRoute: StaffSetupItemFlagsRoute,
   StaffSetupMachinesRoute: StaffSetupMachinesRoute,
   StaffSetupMaterialsRoute: StaffSetupMaterialsRoute,
   StaffSetupQuickbooksRoute: StaffSetupQuickbooksRoute,

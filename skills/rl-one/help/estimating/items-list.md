@@ -51,6 +51,7 @@ quick look offers **Restore**.
 
 ## Good to know
 
+- The coloured dots after an item number are its [item flags](item-flags.md) (Box, Pad, Die Cut…); hover over one for its name.
 - The dashboard's **Items to approve** card opens this list filtered to Pending and Unapproved,
   with the blank size shown: the approval queue.
 - Shop floor staff see items but no prices.

@@ -545,6 +545,18 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `listDeliveryPostCodes`, `saveDeliveryPostCode`, `deleteDeliveryPostCode` | Post codes mapped to zones (PCKm020), one code or every code starting with it, with an optional price of their own and a schedule colour. |
 | `proposeDespatchFreight` | The freight the settings give for a despatch about to be made (needs `despatch.edit`), with how it was reached, or why there is none. |
 
+**Item flags** (`ItemFlagRpcs`; Setup > Item flags, Trello card 70). Coloured markers for the
+kind of product an item is. Anyone signed in reads them (every list shows them); the flags and
+what each quote sheet type gets need `setup.edit`; an item's own flags need `estimating.edit`.
+List rows carry `flagIds`, read with the SQL function `item_flag_ids(spec_id, item_type)`.
+
+| RPC | What it does |
+| --- | --- |
+| `listItemFlags` | Every flag (name and colour from a fixed palette) and the flags each quote sheet type gives its items. |
+| `saveItemFlag`, `deleteItemFlag` | Add, rename or recolour a flag (names unique, ignoring case; colours may repeat), or remove it from every type and item. |
+| `setItemTypeFlags` | Replace the flags a quote sheet type (slotted, pad, tray, ...) gives its items. |
+| `getSpecFlags`, `setSpecFlags` | The type an item is taken as (its costing, else its latest quote, else its style's layout), the flags that gives it, and the extra flags on the item itself (`estimating.view` to read). |
+
 **Trips** (`TripRpcs`, [transport.md](transport.md)). Reading needs `despatch.view`, changing
 `despatch.edit`; without `contacts.view` a stop shows its address by name only and no location.
 

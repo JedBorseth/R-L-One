@@ -95,6 +95,7 @@ was converted by AI and not checked, or has no customer. **Clear** unticks them 
 
 ## Good to know
 
+- The coloured dots after a quote number are its [item flags](item-flags.md): those of its quote sheet type, and its item's own.
 - Staff without `estimating.edit` and without both `costs.view` and `prices.view` (Read-only,
   Production, Purchasing, Shop floor) open a read-only overview of a quote instead of the
   editor.

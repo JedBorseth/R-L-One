@@ -3460,3 +3460,23 @@ approved (see "Only approved and live specs are ordered").
 
 Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
 order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
+
+## Item flags
+
+**The old system** has no way to mark what kind of product an item is beyond its style. The
+shop has kept that on its Trello boards instead, as coloured card labels: Box yellow, Pad pink,
+Die Cut green, Partition blue, Laminated purple, Printed sky.
+
+**RL One** has item flags (Setup › Item flags): a name and a colour from a fixed palette (flags
+may share a colour). Each quote sheet type gives its items flags, and an item can carry extra
+flags of its own (its page's **Flags** button). An item's type is the quote sheet its latest
+costed version was costed on, else its latest quote's, else its style's FEFCO layout. The
+flags show as small dots next to items, quotes, order lines and jobs: the items and quotes
+lists, the item, order and job pages, the Order lines and Production lists, the planning board
+and the dashboard's overdue lists. The migration starts with the Trello labels on their types
+(Printed on none).
+
+Why: the owner asked for a flag of the item's type throughout the app, set up per type, with
+several flags allowed and colours shared (Trello card 70). Migration
+`20270204120000_item_flags.sql` (SQL functions `spec_item_type` and `item_flag_ids`);
+`ItemFlagService`, `apps/web/src/components/item-flags.tsx`.
