@@ -37,6 +37,7 @@ import {
   PurchasePriceBasis,
   type purchaseOrderSorts,
   refusesBeyondOverReceiptTolerance,
+  type ToolingLineInput,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -176,6 +177,7 @@ export interface UpdatePurchaseOrderLineInput {
   readonly packSize?: number | null;
   readonly supplierRef?: string;
   readonly reopen?: boolean;
+  readonly tooling?: ToolingLineInput;
 }
 
 export interface ReceiveGoodsInput {

@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, formatMoney } from "@/lib/format";
+import { date, formatDate, formatMoney } from "@/lib/format";
 import { literal, searchParams } from "@/lib/search-params";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import {
@@ -169,7 +169,7 @@ function ToolingToOrderPage() {
                 <div className="leading-tight">
                   <PurchaseOrderLink poNo={n.poNo}>PO {n.poNo}</PurchaseOrderLink>
                   <div className="text-muted-foreground text-xs">
-                    {n.poSentAt ? `Sent ${date(n.poSentAt)}` : "Not sent"}
+                    {n.poSentAt ? `Sent ${formatDate(n.poSentAt)}` : "Not sent"}
                     {n.poDueOn ? ` · due ${date(n.poDueOn)}` : ""}
                   </div>
                 </div>
@@ -183,7 +183,7 @@ function ToolingToOrderPage() {
             header: "Dismissed",
             cell: (n: ToolingNeed) => (
               <div className="leading-tight">
-                {n.dismissedAt ? date(n.dismissedAt) : "—"}
+                {n.dismissedAt ? formatDate(n.dismissedAt) : "—"}
                 {n.dismissedBy && ` by ${n.dismissedBy}`}
                 {n.dismissNote && (
                   <div className="text-muted-foreground text-xs whitespace-normal">
@@ -196,7 +196,12 @@ function ToolingToOrderPage() {
           } satisfies Column<ToolingNeed>,
         ]
       : []),
-    { header: "Won", cell: (n) => date(n.createdAt), className: "whitespace-nowrap", priority: 3 },
+    {
+      header: "Won",
+      cell: (n) => formatDate(n.createdAt),
+      className: "whitespace-nowrap",
+      priority: 3,
+    },
     ...(canDismiss && state !== "ordered"
       ? [
           {

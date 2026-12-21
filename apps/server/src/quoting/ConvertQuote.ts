@@ -1230,9 +1230,9 @@ export class ConvertQuote extends Context.Service<
           ];
           if (needs.length > 0) {
             const createdBy = yield* actorId;
-            yield* sql`
-              INSERT INTO tooling_needs ${sql.insert(
-                needs.map((n) => ({
+            for (const n of needs) {
+              yield* sql`
+                INSERT INTO tooling_needs ${sql.insert({
                   kind: n.kind,
                   spec_id: specRow!.id,
                   sales_order_no: orderNo,
@@ -1240,9 +1240,9 @@ export class ConvertQuote extends Context.Service<
                   colours: n.colours,
                   charge: Number.isFinite(n.charge) ? n.charge : 0,
                   created_by: createdBy,
-                })),
-              )}
-            `.pipe(Effect.orDie);
+                })}
+              `.pipe(Effect.orDie);
+            }
           }
 
           yield* quotes.recordConverted(row, {
