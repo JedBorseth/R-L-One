@@ -503,6 +503,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `listDraftDespatches`, `getDraftDespatch` | Draft notes by status (open by default) and customer; one with its lines, what each still owes and the stock on hand now, and the addresses it prints. |
 | `confirmDraftDespatch` | Confirm a draft (`PCKt028`): `createDespatch` from it, with every check that makes, optionally with the quantities and pallets as loaded and lines left out; the draft records its BOL. |
 | `cancelDraftDespatch` | Cancel an open draft, with a reason; nothing moves. |
+| `markDraftDespatchPrinted` | Record that an open draft note was printed, now, by the caller. |
 | `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date, sales order, part and number range (by date or by number); one with what it prints (addresses, terms and the due date they give, each line's order and PO, price units, tax by component, and the despatch's haulier, weights, volume, stillages and date). |
 | `manualInvoiceLineDefaults` | What a manual invoice line for a part starts from: description, price (spec break, else customer price), price unit and cost. |
 | `invoiceableOrders` | The customer's open orders with something a manual invoice can still bill: lines with quantity left to invoice (ordered, less shipped, less billed ahead) and one-off charges not invoiced. |
@@ -608,14 +609,16 @@ schedule"). Needs `despatch.view`; without `contacts.view` a row has no town or 
 
 **Delivery board** (`DeliveryBoardRpcs`, [transport.md](transport.md), "Delivery board"). The
 Delivery schedule's drag-and-drop Board view (Trello card 62). Viewing needs `despatch.view`;
-moving cards, labels and notes needs `despatch.edit`.
+moving cards, tags, appointments and notes needs `despatch.edit`.
 
 | RPC | What it does |
 | --- | --- |
 | `deliveryBoard` | Lanes for a span of days: unscheduled, hold and customer pick-up, then each weekday with its notes, its trips and their order lines, and the lines planned with no trip yet. |
 | `moveDeliveryCard` | Move an order line (or a call-off instalment) to a lane: onto a trip, onto a day with no trip, or off its trip into hold, pick-up or unscheduled. |
 | `orderDeliveryLane` | Put a delivery board lane's cards in order, top first: Unscheduled, Hold, Customer pick-up / courier, a day's no-trip cards, or a planned trip (its order of planned lines). Cards left off keep their places. |
-| `setDeliveryCardLabels` | Set a card's Rush and Appointment labels. |
+| `setDeliveryCardTags` | Set a card's tags. |
+| `setDeliveryCardAppointment` | Set a card's appointment time or delivery window and note, or clear it. |
+| `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag` | The board's tags: list, add or change one (name, colour, blind ship), remove one from every card. |
 | `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
 | `saveQuickStop` | Add or change a quick stop on the board: a pick-up or drop-off that is not an order, with an address (typed, or from a customer or supplier), a description, and optional contact, phone, pallets and notes. |
 | `addPoPickup` | Put open PO lines on the board for pickup, as a collection stop in a lane, on a day or on a planned trip. |

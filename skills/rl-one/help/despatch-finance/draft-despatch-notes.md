@@ -30,6 +30,9 @@ Shipping → **Create shipment…** → **Save as draft**. Open drafts are on th
 
 To drop a draft: **Cancel draft**, give a reason.
 
+From the [delivery board](delivery-board.md), **Print BOL** on a card makes the draft and opens
+it to print in one go, then comes back to the board.
+
 ## Good to know
 
 - The draft gets the same checks as a shipment where they don't need stock: customer on stop,
@@ -38,6 +41,9 @@ To drop a draft: **Cancel draft**, give a reason.
   picked twice.
 - A line that closed since the draft was saved shows "Order line no longer open".
 - Statuses: **To confirm**, **Confirmed**, **Cancelled**.
+- **Print** on the draft note records when it was printed and by whom (needs `despatch.edit`);
+  the draft's page shows it under **Printed**, and the delivery board then offers **Reprint
+  BOL**.
 - [Delivery requirements](delivery-requirements.md) can list lines with no draft yet ("BOL not
   printed") or on an open draft ("Shipment not confirmed").
 

@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { rpc, testCode } from "./print-helpers.ts";
+import { rpc, stubPrint, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
 
@@ -218,6 +218,81 @@ test("puts a lane's cards in order and shows only what is ready to deliver", asy
   await expect(card(shortA.order)).toBeVisible();
   await expect(card(shortB.order)).toBeVisible();
   await expect(card(shortA.order)).toContainText("Stock short");
+});
+
+test("tags a delivery, sets its delivery window, and prints its BOL back on the board", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await stubPrint(page);
+  const day = nextWeekday();
+  const order = await newOrder(request, day);
+  const nextWeek = businessDaysFromToday(7);
+
+  // Next week's board, starred orders only: the card waits in Unscheduled.
+  await page.goto(`/trips/schedule?view=board&starred=true&week=${nextWeek}`);
+  const unscheduled = page.locator('section[data-delivery-lane="unscheduled"]');
+  const card = unscheduled.locator("[data-delivery-card]").filter({
+    has: page.getByRole("button", { name: new RegExp(`^Order ${order} for `) }),
+  });
+  await expect(card).toBeVisible();
+
+  // A tag from the list.
+  await card.getByRole("button", { name: `Tags: order ${order}` }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Morning" }).click();
+  await page.keyboard.press("Escape");
+  await expect(card).toContainText("Morning");
+
+  // A tag of our own: added to the list, put on the card, then removed from the list.
+  const tagName = `ZZ Dock ${testCode()}`;
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  const tagsDialog = page.getByRole("dialog", { name: "Delivery board tags" });
+  await tagsDialog.getByLabel("New tag name").fill(tagName);
+  await tagsDialog.getByRole("button", { name: "Add tag" }).click();
+  await expect(tagsDialog.getByLabel(`Tag name: ${tagName}`)).toBeVisible();
+  await tagsDialog.getByRole("button", { name: "Done" }).click();
+  await card.getByRole("button", { name: `Tags: order ${order}` }).click();
+  await page.getByRole("menuitemcheckbox", { name: tagName }).click();
+  await page.keyboard.press("Escape");
+  await expect(card).toContainText(tagName);
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await tagsDialog.getByRole("button", { name: `Remove tag ${tagName}` }).click();
+  await tagsDialog.getByRole("button", { name: "Remove from every card" }).click();
+  await expect(tagsDialog.getByLabel(`Tag name: ${tagName}`)).toHaveCount(0);
+  await tagsDialog.getByRole("button", { name: "Done" }).click();
+  await expect(card).not.toContainText(tagName);
+  await expect(card).toContainText("Morning");
+
+  // A delivery window, with a note.
+  await card.getByRole("button", { name: `Appointment: order ${order}` }).click();
+  const appt = page.getByRole("dialog", { name: `Appointment for order ${order}` });
+  await appt.getByLabel("Delivery window").click();
+  await appt.getByLabel("From", { exact: true }).fill("08:00");
+  await appt.getByLabel("To", { exact: true }).fill("12:00");
+  await appt.getByLabel("Note", { exact: true }).fill("ZZ dock 4");
+  await appt.getByRole("button", { name: "Save appointment" }).click();
+  await expect(card).toContainText("Appt 8:00–12:00");
+  await expect(card).toContainText("ZZ dock 4");
+
+  // Print BOL: makes the BOL (a draft note), opens it to print, and comes back to this board.
+  await card.getByRole("button", { name: `Print BOL: order ${order}` }).click();
+  const make = page.getByRole("dialog", { name: `Print BOL for order ${order}` });
+  await make.getByRole("button", { name: "Make BOL and print" }).click();
+  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+\/print\?back=/);
+  await expect(page.getByRole("link", { name: "Delivery board" })).toBeVisible();
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await expect(page).toHaveURL(/\/trips\/schedule\?/);
+  await expect(page).toHaveURL(new RegExp(`week=${nextWeek}`));
+  await expect(card.getByRole("button", { name: `Reprint BOL: order ${order}` })).toBeVisible();
+  await expect(card).toContainText(/BOL D\d+ printed \d\d\/\d\d\/\d\d/);
+
+  // Reprint, then Back without printing: the same board again.
+  await card.getByRole("button", { name: `Reprint BOL: order ${order}` }).click();
+  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+\/print/);
+  await page.getByRole("link", { name: "Delivery board" }).click();
+  await expect(page).toHaveURL(new RegExp(`week=${nextWeek}`));
+  await expect(card).toContainText("Appt 8:00–12:00");
 });
 
 test("adds a trip and a courier trip to a day, picks a card's trip, and moves it on the Trips tab", async ({

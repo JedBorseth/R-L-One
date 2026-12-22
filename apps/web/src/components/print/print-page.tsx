@@ -144,11 +144,14 @@ let lastAutoPrint: { readonly page: string; readonly at: number } | undefined;
 export function PrintButton({
   disabled,
   onPrint,
+  onPrinted,
   label = "Print",
   printOnOpen = true,
 }: {
   readonly disabled?: boolean;
   readonly onPrint?: () => void | Promise<void>;
+  /** Once the browser's print dialog has closed (printed or not). */
+  readonly onPrinted?: (() => void) | undefined;
   readonly label?: string;
   readonly printOnOpen?: boolean;
 }) {
@@ -157,6 +160,7 @@ export function PrintButton({
   const print = async () => {
     await onPrint?.();
     window.print();
+    onPrinted?.();
   };
   const printRef = useRef(print);
   printRef.current = print;

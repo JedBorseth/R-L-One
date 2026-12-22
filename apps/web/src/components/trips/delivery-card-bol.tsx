@@ -1,0 +1,353 @@
+import { useAtomSet } from "@effect/atom-react";
+import type {
+  CustomerCode,
+  DeliveryCard,
+  DeliveryTag,
+  DraftDespatchLineInput,
+  IsoDate,
+} from "@rl-one/domain";
+import { useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import { PrinterIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { draftLabel } from "@/components/despatch/model";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { formatDate, formatInteger } from "@/lib/format";
+import { createDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
+import { tripsKey } from "@/rpc/trips";
+
+/**
+ * Print BOL on a delivery board card (Trello card 80). Before goods ship, a delivery's BOL is its
+ * draft note (D1, D2…: docs/despatch-drafts.md), printed for the warehouse to pick and load;
+ * "Ship and invoice" later turns it into the BOL proper. A card on no draft gets **Print BOL**,
+ * which makes the draft (the same `createDraftDespatch` the Shipping screen uses) and opens it to
+ * print; a card on one gets **Print BOL**, or **Reprint BOL** once printed. The print page comes
+ * back to the board, at the same week and scroll position.
+ */
+
+const orderText = (c: DeliveryCard) =>
+  `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
+
+const SCROLL_KEY = "rl-one:delivery-board-scroll";
+/**
+ * The sideways-scrolling strip of the Board or the Trips tab: not its pinned scroll bars, which
+ * carry the same name and follow the strip when it scrolls.
+ */
+const BOARD_STRIP =
+  '[data-scroll-x="delivery-board"]:not([data-scroll-bar]), [data-scroll-x="delivery-trips"]:not([data-scroll-bar])';
+
+/** Where the board was scrolled to, to put it back on return from the print page. */
+const rememberBoardScroll = () => {
+  const strip = document.querySelector<HTMLElement>(BOARD_STRIP);
+  sessionStorage.setItem(
+    SCROLL_KEY,
+    JSON.stringify({ x: strip?.scrollLeft ?? 0, y: window.scrollY, at: Date.now() }),
+  );
+};
+
+/** Back on the board from printing a BOL: scroll where it was (once, within ten minutes). */
+export function useRestoreBoardScroll() {
+  useEffect(() => {
+    const saved = sessionStorage.getItem(SCROLL_KEY);
+    if (!saved) return;
+    sessionStorage.removeItem(SCROLL_KEY);
+    try {
+      const { x, y, at } = JSON.parse(saved) as { x: number; y: number; at: number };
+      if (Date.now() - at > 10 * 60_000) return;
+      requestAnimationFrame(() => {
+        const strip = document.querySelector<HTMLElement>(BOARD_STRIP);
+        if (strip) strip.scrollLeft = x;
+        window.scrollTo({ top: y });
+      });
+    } catch {
+      // A stale or hand-edited value: stay where the page opened.
+    }
+  }, []);
+}
+
+/** Opens a draft note's print page, which comes back to this board. */
+function usePrintDraft() {
+  const navigate = useNavigate();
+  return (draftNo: number) => {
+    rememberBoardScroll();
+    void navigate({
+      to: "/despatches/drafts/$draftNo/print",
+      params: { draftNo: String(draftNo) },
+      search: { back: `${window.location.pathname}${window.location.search}` },
+    });
+  };
+}
+
+/** The card's Print BOL / Reprint BOL button, and when its BOL was printed. */
+export function CardBolButton({
+  card,
+  cards,
+  tags,
+  today,
+}: {
+  readonly card: DeliveryCard;
+  /** Every card on the board: those going with it can go on the same BOL. */
+  readonly cards: ReadonlyArray<DeliveryCard>;
+  readonly tags: ReadonlyArray<DeliveryTag>;
+  readonly today: string;
+}) {
+  const access = useAccess();
+  const print = usePrintDraft();
+  const [asked, setAsked] = useState(false);
+  const draftNo = card.bolDraftNo;
+  if (draftNo === null && !access.canCall("createDraftDespatch")) return null;
+  if (draftNo !== null && !access.canCall("getDraftDespatch")) return null;
+  const printed = card.bolPrintedAt !== null;
+  return (
+    <>
+      <Button
+        type="button"
+        variant={printed ? "ghost" : "outline"}
+        size="sm"
+        className="ml-auto h-6 gap-1 px-1.5 text-[11px]"
+        aria-label={`${printed ? "Reprint" : "Print"} BOL: order ${orderText(card)}`}
+        onClick={() => (draftNo === null ? setAsked(true) : print(draftNo))}
+      >
+        <PrinterIcon className="size-3" />
+        {printed ? "Reprint BOL" : "Print BOL"}
+      </Button>
+      {draftNo === null && (
+        <Dialog open={asked} onOpenChange={setAsked}>
+          <DialogContent className="sm:max-w-lg">
+            {asked && (
+              <MakeBolForm
+                card={card}
+                cards={cards}
+                tags={tags}
+                today={today}
+                onCancel={() => setAsked(false)}
+                onMade={(no) => {
+                  setAsked(false);
+                  print(no);
+                }}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+/** Under the card's buttons: which BOL it is on, and when that was printed. */
+export function CardBolHint({ card }: { readonly card: DeliveryCard }) {
+  if (card.bolDraftNo === null) return null;
+  const label = `BOL ${draftLabel(card.bolDraftNo)}`;
+  return (
+    <span
+      className="text-muted-foreground block px-1 text-[10.5px]"
+      title={
+        card.bolPrintedAt
+          ? `Printed ${card.bolPrintedAt.toLocaleString()}${card.bolPrintedBy ? ` by ${card.bolPrintedBy}` : ""}`
+          : undefined
+      }
+    >
+      {card.bolPrintedAt
+        ? `${label} printed ${formatDate(card.bolPrintedAt)}`
+        : `${label} not printed`}
+      {card.bolBlind ? " · blind" : ""}
+    </span>
+  );
+}
+
+/**
+ * Whether `other` goes with `card`: same customer and address, on no BOL yet, and on the same
+ * trip (ours or a courier's), or on the same day on no trip.
+ */
+const goesWith = (card: DeliveryCard, other: DeliveryCard) =>
+  other.customerCode === card.customerCode &&
+  other.deliveryAddressId === card.deliveryAddressId &&
+  other.bolDraftNo === null &&
+  other.salesOrderLineId !== card.salesOrderLineId &&
+  (card.tripNo !== null
+    ? other.tripNo === card.tripNo
+    : card.courierTripId !== null
+      ? other.courierTripId === card.courierTripId
+      : card.lane === "day" &&
+        other.lane === "day" &&
+        other.tripNo === null &&
+        other.courierTripId === null &&
+        other.plannedOn === card.plannedOn);
+
+/** The draft line for a card: its own call-off instalment, or the quantity none calls off. */
+const lineFor = (c: DeliveryCard): DraftDespatchLineInput => ({
+  salesOrderLineId: c.salesOrderLineId,
+  quantity: c.quantity,
+  palletCount: c.pallets,
+  ...(c.callOffId !== null ? { callOffId: c.callOffId } : c.unscheduled ? { callOffId: null } : {}),
+});
+
+/**
+ * Make the BOL (a draft note) for a card, with the other deliveries going to the same place on
+ * the same trip or day ticked to go on it too, then print it.
+ */
+function MakeBolForm({
+  card,
+  cards,
+  tags,
+  today,
+  onCancel,
+  onMade,
+}: {
+  readonly card: DeliveryCard;
+  readonly cards: ReadonlyArray<DeliveryCard>;
+  readonly tags: ReadonlyArray<DeliveryTag>;
+  readonly today: string;
+  readonly onCancel: () => void;
+  readonly onMade: (draftNo: number) => void;
+}) {
+  const create = useAtomSet(createDraftDespatchAtom, { mode: "promiseExit" });
+  // One card per order line: a draft takes a line once.
+  const others = cards
+    .filter((c) => goesWith(card, c))
+    .filter((c, i, all) => all.findIndex((o) => o.salesOrderLineId === c.salesOrderLineId) === i);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(
+    () => new Set(others.map((c) => `${c.salesOrderLineId}-${c.callOffSeq ?? 0}`)),
+  );
+  const chosen = [
+    card,
+    ...others.filter((c) => ticked.has(`${c.salesOrderLineId}-${c.callOffSeq ?? 0}`)),
+  ];
+  const blindTags = new Set(tags.filter((t) => t.blind).map((t) => t.tagId));
+  const canBlind = card.deliveryAddressId !== null;
+  const [blind, setBlind] = useState(
+    canBlind && chosen.some((c) => c.tagIds.some((id) => blindTags.has(id))),
+  );
+  const [saving, setSaving] = useState(false);
+  const shipOn = card.plannedOn ?? today;
+  const onTrip = card.tripNo !== null && card.tripStatus === "planned" ? card.tripNo : null;
+
+  const submit = async () => {
+    setSaving(true);
+    const exit = await create({
+      payload: {
+        customerCode: card.customerCode as CustomerCode,
+        ...(card.deliveryAddressId !== null ? { deliveryAddressId: card.deliveryAddressId } : {}),
+        despatchDate: shipOn as IsoDate,
+        blind,
+        ...(onTrip !== null ? { tripNo: onTrip } : {}),
+        lines: chosen.map(lineFor),
+      },
+      reactivityKeys: [tripsKey, despatchKey],
+    });
+    setSaving(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`BOL ${draftLabel(exit.value.draftNo)} made`);
+      onMade(exit.value.draftNo);
+    } else toast.error(describeExit(exit) ?? "Could not make the BOL");
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      className="flex flex-col gap-4"
+    >
+      <DialogHeader>
+        <DialogTitle>Print BOL for order {orderText(card)}</DialogTitle>
+        <DialogDescription>
+          {card.customerName}
+          {card.deliverToName !== card.customerName ? ` to ${card.deliverToName}` : ""}, going{" "}
+          {formatDate(shipOn)}. RL One makes the BOL as a draft note to pick and load from; nothing
+          ships or is invoiced until it is confirmed on Shipping.
+        </DialogDescription>
+      </DialogHeader>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1.5 text-sm font-medium">On this BOL</legend>
+        <BolLine card={card} checked disabled onChange={() => {}} />
+        {others.map((c) => {
+          const key = `${c.salesOrderLineId}-${c.callOffSeq ?? 0}`;
+          return (
+            <BolLine
+              key={key}
+              card={c}
+              checked={ticked.has(key)}
+              onChange={(on) =>
+                setTicked((prev) => {
+                  const next = new Set(prev);
+                  if (on) next.add(key);
+                  else next.delete(key);
+                  return next;
+                })
+              }
+            />
+          );
+        })}
+      </fieldset>
+      <div className="flex items-center gap-2 text-sm">
+        <Checkbox
+          id="bol-blind"
+          checked={blind}
+          disabled={!canBlind}
+          onCheckedChange={(v) => setBlind(v === true)}
+        />
+        <Label htmlFor="bol-blind" className="font-normal">
+          Blind (no RL Packaging)
+        </Label>
+        {!canBlind && (
+          <span className="text-muted-foreground text-xs">Only to a named delivery address.</span>
+        )}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={saving}>
+          <PrinterIcon />
+          Make BOL and print
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function BolLine({
+  card,
+  checked,
+  disabled,
+  onChange,
+}: {
+  readonly card: DeliveryCard;
+  readonly checked: boolean;
+  readonly disabled?: boolean;
+  readonly onChange: (on: boolean) => void;
+}) {
+  const id = `bol-line-${card.salesOrderLineId}-${card.callOffSeq ?? 0}`;
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(v) => onChange(v === true)}
+      />
+      <Label htmlFor={id} className="font-normal">
+        <span className="font-mono font-semibold">{orderText(card)}</span>
+        <span className="text-muted-foreground">
+          {" "}
+          · {card.partNo} · {formatInteger(card.quantity)} · {card.pallets} plt
+        </span>
+      </Label>
+    </div>
+  );
+}

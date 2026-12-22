@@ -156,7 +156,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `SOPe017` | Delivery Requirements | `phase-1` | `done` | 6 |  |
 | `PCKt004` | Despatch Order | `phase-1` | `e2e` | 13 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt009` | Despatch By Customer | `phase-1` | `done` | 8 |  |
-| `PCKt027` | Draft Despatch | `phase-1` | `done` | 6 |  |
+| `PCKt027` | Draft Despatch | `phase-1` | `done` | 7 |  |
 | `PCKt028` | Confirm Draft Despatch | `phase-1` | `done` | 3 |  |
 | `PCKt031` | Balance List | `phase-1` | `done` | 3 |  |
 
@@ -168,7 +168,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
 | `PCKm026` | Maintain Vehicles | `phase-1` | `done` | 5 |  |
 | `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
-| `PCKe014` | Delivery Schedule | `phase-1` | `done` | 16 |  |
+| `PCKe014` | Delivery Schedule | `phase-1` | `done` | 20 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 16 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 12 |  |
