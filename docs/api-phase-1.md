@@ -620,6 +620,9 @@ moving cards, tags, appointments and notes needs `despatch.edit`.
 | `setDeliveryCardAppointment` | Set a card's appointment time or delivery window and note, or clear it. |
 | `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag` | The board's tags: list, add or change one (name, colour, blind ship), remove one from every card. |
 | `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
+| `saveQuickStop` | Add or change a quick stop on the board: a pick-up or drop-off that is not an order, with an address (typed, or from a customer or supplier), a description, and optional contact, phone, pallets and notes. |
+| `addPoPickup` | Put open PO lines on the board for pickup, as a collection stop in a lane, on a day or on a planned trip. |
+| `moveBoardStop`, `deleteBoardStop`, `setBoardStopDone` | Move a board stop to another lane, day or trip; delete it; mark it done or not. |
 | `saveCourierTrip`, `deleteCourierTrip` | Add a courier trip to a day or name its carrier, or delete it (its deliveries stay on the day). |
 
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
@@ -631,6 +634,7 @@ reaches any driver's.
 | `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. |
 | `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand. Retries with the same key record it once. |
 | `markStopCalled` | The call-ahead tick, from the driver's phone. |
+| `markQuickStopDone` | A quick stop on the driver's trip done (or not), from the driver's phone; the first puts a planned trip on the road and the last of its stops makes it done. |
 | `confirmCollection` | A collection picked up at the supplier (all of it, or the quantity given), or not after all, from the driver's phone: the trip records what it collected, and the PO line is collected once nothing is left; the first puts a planned collection trip on the road and the last makes it done. |
 
 ### Quoting: `QuoteRpcs`

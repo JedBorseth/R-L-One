@@ -248,7 +248,8 @@ bottom of the screen (`PinnedScrollStrip`). The Trips tab's columns scroll the s
 
 Notes (`delivery_board_notes`, `saveDeliveryNote`, `deleteDeliveryNote`) are short free text in
 Hold, Customer pick-up / courier or on a day; they drag like cards. Moving needs
-`despatch.edit`; the board, `despatch.view`.
+`despatch.edit`; the board, `despatch.view`. Stops that are not deliveries (quick pick-ups and
+drop-offs, PO pickups) are cards too: see "Board stops" below.
 
 **Tags** (Trello card 78): staff keep the list (`delivery_board_tags`: name, colour, and
 whether it means a blind shipment; `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag`)
@@ -498,6 +499,70 @@ Code: `apps/server/src/transport/tripOrder.ts` (the shared order),
 `CollectionTripService.savePickup`/`removePickup`, `TripService` (timeline and load),
 `apps/web/src/components/trips/collection-stop.tsx`, migration
 `20270127000000_collection_stops.sql`.
+
+## Board stops
+
+The delivery board (Trello card 77) also takes stops that are not deliveries, added with **Add
+stop** in a lane, on a day or on a trip:
+
+- **A quick stop** picks up or drops off something not in the system: what it is ("6 empty
+  pallets", "sample to ZZ Co"), an address typed in (or filled from a customer's account or
+  delivery address, or a supplier's own or order address, which brings its map position, contact
+  and phone), who to ask for, a phone, pallets and notes for the driver (`saveQuickStop`).
+- **A PO pickup** fetches purchase order lines (`addPoPickup`): staff find open lines with
+  something left to collect by PO number or supplier, as the collection stop dialog does
+  (`listPurchaseOrderLines`, so it needs `purchasing.view`), and get one PO pickup per supplier
+  and collection address. A line is in one place at a time: putting it on the board takes it
+  off any other planned trip or PO pickup, and a line on a trip that has left, or with nothing
+  left to collect, is refused.
+
+Both are rows of `trip_pickups`, the table of a delivery trip's stops that are not drops, with a
+`kind` (`collect` for a collection stop or PO pickup, `pickup` and `dropoff` for quick stops).
+On no trip a stop has a `lane` and `plan_date`, like `delivery_board_places`; the board lists
+those on the days shown and, until done, those in the holding lanes. `moveBoardStop` moves one
+as a delivery card moves: onto a planned delivery trip of the same day it goes after the trip's
+last stop (`seq`, the one order shared with the drops: the trips board's arrows move it among
+them), and off a trip it waits on its lane or day. A stop on a trip that has left can't move.
+
+Off a trip a stop takes its place in its lane's order (Trello card 75) beside the delivery
+cards: `trip_pickups.sort_order` counts in the same numbers as
+`delivery_board_places.sort_order`, a lane's order (`orderDeliveryLane`, and the `order` of
+`moveDeliveryCard` and `moveBoardStop`) lists both kinds (`DeliveryBoardItem` with `kind`
+`delivery` or `stop`), and a stop that comes into a lane goes last, or, in Unscheduled, among
+the cards nobody has ordered. On a trip the board's order is the trip's delivery lines
+(`trip_order_lines.seq`) and its stops show after them in the trip's order of stops (`seq`,
+shared with its BOLs, not with the planned lines): a lane order on a trip leaves stops be, so
+they are reordered on the trips board, not by dragging on the delivery board. Courier trips
+take no stops. The Stock filter never hides a stop.
+
+- **On a trip** a quick stop is one of the trip's `pickups` (`TripPickup` with its `kind`,
+  `description` and `doneAt`): on the trip card, on the pick list and drop list (PICK-UP or
+  DROP-OFF, the pick list saying what to load for a drop-off and what room to leave for a
+  pick-up), in the Google Maps route and on the clock when its address came with a map position
+  (otherwise "time not estimated", as a collection stop off the map), and in the load: a
+  pick-up's pallets ride from where it is picked up, a drop-off's from the plant to where it is
+  dropped.
+- **A PO pickup on a trip is the trip's collection stop.** Moving it on puts its lines in
+  `trip_collections` at the stop (the collection stops' `writeCollections`), so the driver's
+  **Collected**, marking the trip done and booking in on goods-in work unchanged. Moving it off
+  (refused once a line is collected) brings the lines back to `trip_pickup_lines`, where they
+  wait while it is on no trip. Collection stops made on the trips board show on the board under
+  their trip as PO pickups.
+- **Driver mode** shows a quick stop in its place with Navigate, Call and **Done**
+  (`markQuickStopDone`; it needs signal, as a collection does). The first stop done puts a
+  planned trip on the road; the trip is done once every drop is delivered, every line collected
+  and every quick stop done. Marking a trip done in the office ticks its quick stops done.
+  Staff can also tick one done from its board menu (`setBoardStopDone`).
+- **Deleting a trip** puts its board stops back on its day with no trip: quick stops as they
+  are, PO pickups made on the board with their lines waiting on them. A collection stop made on
+  the trips board goes with the trip, as before. **Take off** on the trips board sends a quick
+  stop back to the trip's day.
+- **Deleting a stop** (`deleteBoardStop`) is refused on a trip that has left, and for a PO
+  pickup once a line is collected.
+
+Code: `packages/domain/src/DeliveryBoard.ts` (`BoardStop`), `CollectionTripService.addPoPickups`,
+`placePickup` and `deletePickup`, `DeliveryBoardService` (quick stops),
+`apps/web/src/components/trips/board-stops.tsx`, migration `20270205110000_board_stops.sql`.
 
 ## Decisions still open
 

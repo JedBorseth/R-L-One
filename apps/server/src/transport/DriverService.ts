@@ -73,6 +73,16 @@ export class DriverService extends Context.Service<
       collected: boolean,
       quantity?: number,
     ) => Effect.Effect<CollectionTrip, NotFound | Forbidden, CurrentUser>;
+    /**
+     * A quick stop made (or not after all). The first puts a planned trip on the road, the
+     * last of the trip's stops brings it home; taking one back from a done trip puts it back
+     * on the road.
+     */
+    readonly markQuickStopDone: (
+      tripNo: number,
+      pickupId: number,
+      done: boolean,
+    ) => Effect.Effect<Trip, NotFound | Forbidden, CurrentUser>;
   }
 >()("rl-one/transport/DriverService") {
   static readonly layer = Layer.effect(
@@ -220,11 +230,14 @@ export class DriverService extends Context.Service<
               }
 
               // The first delivery puts a trip on the road; the last brings it home, once its
-              // collection stops are collected too.
+              // collection stops are collected and its quick stops done too.
               const [count] = yield* sql`
                 SELECT count(*)::int AS stops, count(sd.despatch_no)::int AS delivered,
-                       (SELECT count(*) FROM trip_collections tc
-                        WHERE tc.trip_no = ${input.tripNo} AND tc.collected_qty IS NULL)::int
+                       ((SELECT count(*) FROM trip_collections tc
+                         WHERE tc.trip_no = ${input.tripNo} AND tc.collected_qty IS NULL)
+                        + (SELECT count(*) FROM trip_pickups qp
+                           WHERE qp.trip_no = ${input.tripNo} AND qp.kind <> 'collect'
+                             AND qp.done_at IS NULL))::int
                          AS uncollected
                 FROM trip_stops ts
                 LEFT JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
@@ -274,7 +287,58 @@ export class DriverService extends Context.Service<
         return yield* collections.confirm(tripNo, poLineId, collected, quantity);
       });
 
-      return DriverService.of({ day, record, markCalled, confirmCollection });
+      const markQuickStopDone = Effect.fn("DriverService.markQuickStopDone")(function* (
+        tripNo: number,
+        pickupId: number,
+        done: boolean,
+      ) {
+        const trip = yield* head(tripNo, false);
+        if (!trip) return yield* new NotFound({ entity: "Trip", key: tripLabel(tripNo) });
+        yield* mayDrive(trip.driverCode);
+        const user = yield* CurrentUser;
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* head(tripNo, true);
+              const rows = yield* sql`
+                UPDATE trip_pickups
+                SET done_at = CASE WHEN ${done} THEN coalesce(done_at, now()) END,
+                    done_by = CASE WHEN ${done} THEN coalesce(done_by, ${user.id}) END,
+                    updated_at = now()
+                WHERE id = ${pickupId} AND trip_no = ${tripNo} AND kind <> 'collect'
+                RETURNING id
+              `.pipe(Effect.orDie);
+              if (rows.length === 0)
+                return yield* new NotFound({
+                  entity: "Quick stop",
+                  key: `${tripLabel(tripNo)} ${pickupId}`,
+                });
+              const [left] = yield* sql<{ n: number }>`
+                SELECT ((SELECT count(*) FROM trip_collections
+                         WHERE trip_no = ${tripNo} AND collected_qty IS NULL)
+                        + (SELECT count(*) FROM trip_stops ts
+                           LEFT JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
+                           WHERE ts.trip_no = ${tripNo} AND sd.despatch_no IS NULL)
+                        + (SELECT count(*) FROM trip_pickups
+                           WHERE trip_no = ${tripNo} AND kind <> 'collect'
+                             AND done_at IS NULL))::int AS n
+              `.pipe(Effect.orDie);
+              const allDone = Number(left?.n ?? 0) === 0;
+              yield* sql`
+                UPDATE trips
+                SET status = CASE WHEN ${allDone} THEN 'done' ELSE 'dispatched' END,
+                    dispatched_at = coalesce(dispatched_at, now()),
+                    done_at = CASE WHEN ${allDone} THEN coalesce(done_at, now()) END,
+                    updated_at = now()
+                WHERE trip_no = ${tripNo}
+              `.pipe(Effect.orDie);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        return yield* trips.get(tripNo).pipe(Effect.orDie);
+      });
+
+      return DriverService.of({ day, record, markCalled, confirmCollection, markQuickStopDone });
     }),
   );
 }

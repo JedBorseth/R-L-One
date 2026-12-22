@@ -3302,6 +3302,28 @@ Why: the owner asked for it (Trello card 62), "like the production planning" lan
 lives with the orders and trips rather than in a separate Trello board that nobody keeps in step.
 [transport.md](transport.md#delivery-board).
 
+## Stops that are not deliveries go on the delivery board
+
+**The old system** has no record of a trip's stops that are not orders: a run to pick up empty
+pallets or drop off a sample was arranged by phone or written on the Trello board, and PO
+collections went only on Collection Trips (`PCKm031`).
+
+**RL One** lets staff add them on the delivery board (**Add stop**): a quick pick-up or drop-off
+(an address typed in or filled from a customer's or supplier's, what it is, who to ask for,
+phone, pallets, notes), or a PO pickup made from a sundry or board PO's lines. Either sits in a
+lane, on a day, or on a delivery trip, where it is one of the trip's stops: on the pick and drop
+lists, in the clock and route when its address is on the map, and in driver mode, where a quick
+stop is ticked **Done**. They are stored with collection stops (`trip_pickups`, kind `pickup`,
+`dropoff` or `collect`) so the trip's order, clock, load and printouts take them without a second
+mechanism. A PO pickup on a trip is that trip's collection stop: its lines are collected and
+booked in exactly as at any collection stop; off a trip its lines wait on it
+(`trip_pickup_lines`).
+
+Why: the shipping office asked for it (Trello card 77: "a place to assign quick pick ups like pallets …
+sample drop offs or other items not in the system … a sundrie PO or a board PO for pickup"), so
+those runs are planned on the board with the deliveries and reach the driver's phone.
+[transport.md](transport.md#board-stops).
+
 ## Supplier on-time is a dashboard panel
 
 **The old system** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and

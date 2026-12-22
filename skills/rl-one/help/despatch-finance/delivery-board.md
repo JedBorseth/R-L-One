@@ -1,6 +1,6 @@
 ---
 title: Delivery board
-summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep notes on a day.
+summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep notes on a day; add quick pick-ups, drop-offs and PO pickups as stops.
 screens: ["/trips/schedule", "/despatches/drafts/$draftNo/print"]
 roles: [purchasing, manager, admin, sales, production, readonly]
 ---
@@ -14,7 +14,8 @@ plan it by dragging it to a lane, the way deliveries were planned on the Deliver
 
 Delivery and invoicing → Trucks and drivers → **Delivery schedule**, then **Board** at the top
 right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
-trips, tags, appointments, notes and making BOLs needs `despatch.edit`.
+trips, tags, appointments, notes and stops and making BOLs needs `despatch.edit`. Picking a PO
+for pickup also needs `purchasing.view`.
 
 ## What's on it
 
@@ -38,6 +39,11 @@ to open the trip on the trips board), the truck, pallet spaces used of the truck
 and how many BOLs are on it. A courier trip shows its carrier, once named, and its pallets.
 
 Each lane's header counts its deliveries and pallets.
+
+**Stops** that aren't deliveries have their own look: a dashed blue card with a **Pick up**,
+**Drop off** or **PO pickup** tag, what it is ("6 empty pallets"), the address, who to ask for
+and their phone. A PO pickup lists its PO lines (PO number/line, Sundry or Board, the item).
+**Done** marks one that's been made.
 
 A **card** shows the customer, the order/line (with `#n` for a call-off instalment), the item,
 quantity and pallets, the due date (red once overdue), where it goes, and flags: Late, Stock
@@ -131,6 +137,34 @@ the dialog says so and a new window starts from it.
 short note ("pickup 10am ish") and **Save note**. Drag a note to another day or lane, or use its
 **⋯** menu to **Edit…**, **Move to…** or **Delete** it.
 
+**Add a stop** (a pick-up or drop-off that isn't an order, or a PO to fetch): **Add stop** at
+the bottom of a lane, a day or a trip, beside **Add a note**.
+
+- **Pick up or drop off…**: choose **Pick up** or **Drop off**, say **What** ("6 empty pallets",
+  "Sample to ZZ Co") and give the **Address**. To fill the address in, pick **A customer's
+  address** or **A supplier's address** under **Fill the address from**, then the account and
+  the address; you can still change the text. Add who to **Ask for**, their **Phone**, how many
+  **Pallets** and **Notes for the driver** if you like, then **Add stop**.
+- **Pick up a PO…**: find the lines by **PO number** or **Supplier**, tick the lines to fetch
+  (open lines with something left to collect, sundry or board POs alike) and **Add PO pickup**.
+  Lines from different suppliers become one PO pickup each.
+
+A stop drags between lanes, days and trips like a delivery card (dropped on a day with trips,
+RL One asks which trip). Stops go on our trucks' trips only: a courier trip doesn't take them.
+In Unscheduled, Hold, Customer pick-up / courier and a day's No trip yet, a stop takes its
+place in the lane's order like a card: drag it up or down, or drop a card onto it to put the
+card in front. The **Stock** filter never hides a stop. A stop isn't a delivery, so it has no tags,
+appointment or **Print BOL**. Its **⋯** menu has **Edit…** (quick stops), **Move to…**,
+**Mark done** / **Not done** (quick stops), **Open PO …** and **Open RT-…**, and **Delete**.
+
+**On a trip** a stop is one of the trip's stops: on the board it shows after the trip's cards,
+and on the trip it goes after the trip's last stop (move it among the drops with the arrows on
+the trips board, not by dragging on the board). It shows on the pick list and drop list
+(PICK-UP or DROP-OFF), and in driver mode in its place, where the driver taps **Done** for a
+quick stop and **Collected** for each PO line. A quick stop's pallets count in the trip's load:
+a pick-up from where it is picked up, a drop-off from the plant to where it's dropped. A stop
+has an arrival time only when its address was filled in from one on the map.
+
 ## The Trips tab
 
 **Trips** (beside Table and Board) shows the same deliveries by trip, for one week, Monday to
@@ -147,6 +181,9 @@ Drag a card from one trip to another to move its order line between them, the sa
 board. Drop it on **Not on a trip** to take it off its trip; it stays planned for its day. A trip
 that is Out or Done is locked. **Previous week**, **This week** and **Next week** move the week.
 Cards here have the same **Tag**, **Appt** and **Print BOL** buttons as on the board.
+
+Stops show on the Trips tab too: on their trip's column, with **Add stop** at the bottom of a
+planned trip, and a stop on a day with no trip under **Not on a trip**.
 
 Each trip lists its cards in the trip's order, the same as on the board: drag a card up or down
 in a trip's column, onto the card it should go in front of, to change it. **Stock** filters this
@@ -181,6 +218,15 @@ tab too, and its columns scroll sideways with the same pinned scroll bars as the
 - Cards labelled **Appointment** before appointments came in show "Appointment (time not set)"
   until someone sets a time.
 - The board updates by itself when anyone moves a card.
+- A PO pickup on a trip is the trip's collection stop: the driver's **Collected** and booking
+  the goods in on goods-in work as for any collection
+  ([collection stops](collection-stops.md)). Once a line is collected the stop stays on its
+  trip.
+- A line is in one place at a time: putting PO lines on the board takes them off any other
+  planned trip or PO pickup. A line already received in full can't be picked up.
+- Deleting a trip puts its quick stops and PO pickups back on its day with no trip.
+- Quick stops in Hold or the other holding lanes go off the board once marked done; on a day
+  they stay, struck through.
 
 ## Coming from the old system
 
@@ -195,3 +241,5 @@ Trip 2, courier) are the board's trips and courier trips here.
 - [Delivery schedule by day](delivery-schedule-by-day.md)
 - [Draft BOLs](draft-despatch-notes.md)
 - [Send a blind BOL](blind-bol.md)
+- [Collection stops](collection-stops.md)
+- [Driver mode](driver-mode.md)

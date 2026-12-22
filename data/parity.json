@@ -3154,7 +3154,7 @@
     "PCKe014": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight. The delivery schedule (`/trips/schedule`) lists open order lines due between two dates, a row per delivery still owed, with planned/unplanned and stock filters, zone, post code, pallets, the job's and free stock, where the job is (its last machine) and its trip; sorted by due date, customer, zone or trip; a line is planned onto a trip from its row; Print and Download CSV. The delivery schedule's Board view (Trello card 62) plans deliveries Trello style: Unscheduled, Hold and Customer pick-up / courier lanes and a lane per weekday of this week and next with its trips; cards drag between lanes to plan a line onto a trip, onto a day, or off its trip (a drop on a day with trips asks which, or makes one), with Move to…, and free-text notes on a day. Add trip at the top of each day makes a trip on one of our trucks or a courier trip (Trello card 76); trips are named Trip 1, Trip 2 and Courier 1 on their day, and a card's menu picks its day's trip directly. The Trips tab (card 79) shows the week's trips as columns beside a Not on a trip column, and cards drag between them. Cards drag up and down a lane, courier trip or trip to put it in order for everyone, a trip's cards in the trip's own order (Trello card 75); a Stock filter shows only what is ready to deliver or only what is short (card 74); the lanes' scroll bar is pinned at the top and bottom of the screen (card 73). Cards carry tags from a list staff keep (Rush, Morning, Blind ship to start; Trello card 78), an appointment time or delivery window with a note (card 78), and Print BOL / Reprint BOL, which makes the card's draft note (with the deliveries going with it) and prints it, then returns to the same board (card 80).",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight. The delivery schedule (`/trips/schedule`) lists open order lines due between two dates, a row per delivery still owed, with planned/unplanned and stock filters, zone, post code, pallets, the job's and free stock, where the job is (its last machine) and its trip; sorted by due date, customer, zone or trip; a line is planned onto a trip from its row; Print and Download CSV. The delivery schedule's Board view (Trello card 62) plans deliveries Trello style: Unscheduled, Hold and Customer pick-up / courier lanes and a lane per weekday of this week and next with its trips; cards drag between lanes to plan a line onto a trip, onto a day, or off its trip (a drop on a day with trips asks which, or makes one), with Move to…, and free-text notes on a day. Add trip at the top of each day makes a trip on one of our trucks or a courier trip (Trello card 76); trips are named Trip 1, Trip 2 and Courier 1 on their day, and a card's menu picks its day's trip directly. The Trips tab (card 79) shows the week's trips as columns beside a Not on a trip column, and cards drag between them. Cards drag up and down a lane, courier trip or trip to put it in order for everyone, a trip's cards in the trip's own order (Trello card 75); a Stock filter shows only what is ready to deliver or only what is short (card 74); the lanes' scroll bar is pinned at the top and bottom of the screen (card 73). Cards carry tags from a list staff keep (Rush, Morning, Blind ship to start; Trello card 78), an appointment time or delivery window with a note (card 78), and Print BOL / Reprint BOL, which makes the card's draft note (with the deliveries going with it) and prints it, then returns to the same board (card 80). Staff also add stops that are not deliveries on the board (Trello card 77): a quick pick-up or drop-off (an address typed in or filled from a customer's or supplier's, what it is, who to ask for, phone, pallets and notes) and a PO pickup (a sundry or board PO's lines, found by PO number or supplier); each drags between lanes, days and trips like a delivery (on our trips, not courier trips), and on a trip is one of its stops, on the pick and drop lists and in driver mode, where the driver ticks a quick stop done and collects a PO pickup's lines as at a collection stop (docs/transport.md, \"Board stops\"). Off a trip a stop takes its place in its lane's order like a card; on a trip it follows the trip's cards, in the trip's order of stops.",
       "rpcs": [
         "getTripBoard",
         "deliverySchedule",
@@ -3170,6 +3170,10 @@
         "deleteDeliveryTag",
         "saveDeliveryNote",
         "deleteDeliveryNote",
+        "saveQuickStop",
+        "moveBoardStop",
+        "deleteBoardStop",
+        "setBoardStopDone",
         "saveCourierTrip",
         "deleteCourierTrip"
       ],
@@ -3181,7 +3185,8 @@
         "apps/e2e/tests/trips.spec.ts",
         "apps/e2e/tests/transport-planning.spec.ts",
         "apps/e2e/tests/record-links.spec.ts",
-        "apps/e2e/tests/delivery-board.spec.ts"
+        "apps/e2e/tests/delivery-board.spec.ts",
+        "apps/e2e/tests/board-stops.spec.ts"
       ],
       "gaps": []
     },
@@ -3222,7 +3227,8 @@
         "markStopCalled",
         "listTrips",
         "planOrderLines",
-        "getTripSheet"
+        "getTripSheet",
+        "markQuickStopDone"
       ],
       "screens": [
         "apps/web/src/routes/_staff/trips/index.tsx",
@@ -3263,7 +3269,7 @@
     "PCKm031": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the trip or one supplier's part on one page. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total. A delivery trip can also call at a supplier on the way: a collection stop placed among its drops on the day board (saveTripPickup, removeTripPickup), or chosen from the collection schedule, using the same collection lines, driver mode Collected and booking in; it is on the pick and drop lists and in the ETAs and route when the supplier address is on the map (docs/transport.md, \"Collection stops\"; docs/departures.md, \"Delivery trips call at suppliers\").",
+      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the trip or one supplier's part on one page. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total. A delivery trip can also call at a supplier on the way: a collection stop placed among its drops on the day board (saveTripPickup, removeTripPickup), or chosen from the collection schedule, using the same collection lines, driver mode Collected and booking in; it is on the pick and drop lists and in the ETAs and route when the supplier address is on the map (docs/transport.md, \"Collection stops\"; docs/departures.md, \"Delivery trips call at suppliers\"). PO lines can also be put on the delivery board for pickup (addPoPickup): a PO pickup per supplier and collection address, waiting in a lane or on a day, and on a delivery trip the trip's collection stop (docs/transport.md, \"Board stops\").",
       "rpcs": [
         "listCollectionTrips",
         "getCollectionTrip",
@@ -3275,7 +3281,8 @@
         "planCollections",
         "confirmCollection",
         "saveTripPickup",
-        "removeTripPickup"
+        "removeTripPickup",
+        "addPoPickup"
       ],
       "screens": [
         "apps/web/src/routes/_staff/trips/collections/index.tsx",
@@ -3286,7 +3293,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/collection-trips.spec.ts",
-        "apps/e2e/tests/collection-stops.spec.ts"
+        "apps/e2e/tests/collection-stops.spec.ts",
+        "apps/e2e/tests/board-stops.spec.ts"
       ],
       "gaps": []
     },

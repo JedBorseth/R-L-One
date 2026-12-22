@@ -635,6 +635,11 @@ export const RPC_PERMISSIONS = {
   deleteDeliveryTag: "despatch.edit",
   saveDeliveryNote: "despatch.edit",
   deleteDeliveryNote: "despatch.edit",
+  saveQuickStop: "despatch.edit",
+  addPoPickup: "despatch.edit",
+  moveBoardStop: "despatch.edit",
+  deleteBoardStop: "despatch.edit",
+  setBoardStopDone: "despatch.edit",
   saveCourierTrip: "despatch.edit",
   deleteCourierTrip: "despatch.edit",
   // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
@@ -643,6 +648,7 @@ export const RPC_PERMISSIONS = {
   recordDelivery: "signedIn",
   markStopCalled: "signedIn",
   confirmCollection: "signedIn",
+  markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",

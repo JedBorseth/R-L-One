@@ -243,8 +243,9 @@ const timingOf = (settings: TransportSettings) =>
 /** A delivery stop with its place in the trip's order (`trip_stops.seq`). */
 type OrderedStop = { readonly stop: TripStop; readonly seq: number };
 
-/** Pallets a collection stop picks up. */
-const pickupPallets = (p: TripPickupRow) => p.collections.reduce((n, c) => n + c.pallets, 0);
+/** Pallets a stop that is not a drop picks up (or a quick drop-off drops off). */
+const pickupPallets = (p: TripPickupRow) =>
+  p.kind === "collect" ? p.collections.reduce((n, c) => n + c.pallets, 0) : (p.quickPallets ?? 0);
 
 /**
  * The trip with its stops in order, its load and, with the plant on the map, its clock.
@@ -284,8 +285,12 @@ const buildTrip = (
     : null;
   const onTrip: Array<TripStopOnTrip> = [];
   const pickups: Array<TripPickup> = [];
-  // Planned lines ride the whole trip: which drop they are for is not known yet.
-  let load = stops.reduce((n, s) => n + s.spots, 0) + lines.reduce((n, l) => n + l.pallets, 0);
+  // Planned lines ride the whole trip: which drop they are for is not known yet. What a quick
+  // stop drops off rides from the plant to it.
+  let load =
+    stops.reduce((n, s) => n + s.spots, 0) +
+    lines.reduce((n, l) => n + l.pallets, 0) +
+    pickupRows.reduce((n, p) => n + (p.kind === "dropoff" ? pickupPallets(p) : 0), 0);
   let peak = load;
   items.forEach((it, i) => {
     const t = timeline?.stops[i];
@@ -300,10 +305,10 @@ const buildTrip = (
       });
       load -= it.stop.spots;
     } else {
-      const { seq: _seq, ...p } = it.pickup!;
+      const { seq: _seq, quickPallets: _quick, ...p } = it.pickup!;
       const pallets = pickupPallets(it.pickup!);
       pickups.push({ ...p, afterStops: onTrip.length, pallets, arriveAt, legKm: t?.legKm ?? null });
-      load += pallets;
+      load += p.kind === "dropoff" ? -pallets : pallets;
       peak = Math.max(peak, load);
     }
   });
@@ -722,6 +727,11 @@ export class TripService extends Context.Service<
                   Effect.orDie,
                 );
                 yield* collections.finishCollections(tripNo, by);
+                // Back at the plant: its quick stops were made.
+                yield* sql`
+                  UPDATE trip_pickups SET done_at = now(), done_by = ${by}
+                  WHERE trip_no = ${tripNo} AND kind <> 'collect' AND done_at IS NULL
+                `.pipe(Effect.orDie);
               }
             }),
           )
@@ -748,6 +758,29 @@ export class TripService extends Context.Service<
         return yield* get(tripNo).pipe(Effect.orDie);
       });
 
+      /**
+       * Before trip `tripNo` (on `date`) is deleted, the stops put on it from the delivery board
+       * go back to the day with no trip: a quick stop as it is, a PO pickup with its lines
+       * waiting on it (docs/transport.md, "Board stops"). Collection stops made on the trip
+       * go with it, as before.
+       */
+      const releaseBoardStops = (tripNo: number, date: string) =>
+        Effect.gen(function* () {
+          yield* sql`
+            INSERT INTO trip_pickup_lines (pickup_id, purchase_order_line_id, seq)
+            SELECT tc.pickup_id, tc.purchase_order_line_id,
+                   row_number() OVER (PARTITION BY tc.pickup_id ORDER BY tc.seq)
+            FROM trip_collections tc JOIN trip_pickups p ON p.id = tc.pickup_id
+            WHERE tc.trip_no = ${tripNo} AND p.lane IS NOT NULL
+          `;
+          yield* sql`
+            UPDATE trip_pickups
+            SET trip_no = NULL, seq = NULL, lane = 'day', plan_date = ${date}::date,
+                updated_at = now()
+            WHERE trip_no = ${tripNo} AND (kind <> 'collect' OR lane IS NOT NULL)
+          `;
+        }).pipe(Effect.orDie);
+
       const remove = Effect.fn("TripService.remove")(function* (tripNo: number) {
         yield* sql
           .withTransaction(
@@ -755,6 +788,7 @@ export class TripService extends Context.Service<
               const row = yield* lockTrip(tripNo);
               if (row.status !== "planned")
                 return yield* tripState(tripNo, "Only a planned trip can be deleted");
+              yield* releaseBoardStops(tripNo, row.tripDate);
               yield* sql`DELETE FROM trips WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
             }),
           )

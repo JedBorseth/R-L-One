@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
+  AddStopAt,
   AddTripButton,
   CourierMenu,
   cardKey,
@@ -22,6 +23,7 @@ import {
   dayText,
   LaneCount,
   palletsOf,
+  StopsAt,
   TripMenu,
   tripDrop,
   useBoard,
@@ -33,7 +35,8 @@ import { PinnedScrollStrip } from "./pinned-scroll-strip";
  * The delivery schedule's Trips tab (Trello card 79): the week's trips as columns, day by day,
  * our trips (Trip 1, Trip 2) then courier trips (Courier 1), after a "Not on a trip" column of
  * the week's deliveries on none. Cards drag between them as on the board, through the same
- * calls; a trip that has left is locked.
+ * calls; a trip that has left is locked. Board stops (docs/transport.md, "Board stops") show on
+ * our trips' columns and, on a day with no trip, under "Not on a trip"; courier trips take none.
  */
 export function DeliveryTripsTab({ board }: { readonly board: DeliveryBoard }) {
   const ctx = useBoard();
@@ -67,7 +70,7 @@ export function DeliveryTripsTab({ board }: { readonly board: DeliveryBoard }) {
     <section aria-label="Trips" data-trips-tab>
       <PinnedScrollStrip name="delivery-trips" className="-mx-5 px-5 pb-2" barClassName="-mx-5">
         <div className="flex min-w-max items-start gap-4">
-          <NotOnTripColumn cards={notOnTrip.filter(ctx.shows)} />
+          <NotOnTripColumn cards={notOnTrip.filter(ctx.shows)} week={week} />
           {week.map((date) => (
             <DayGroup
               key={date}
@@ -135,8 +138,15 @@ function Empty({ children }: { readonly children: ReactNode }) {
 }
 
 /** The week's deliveries on no trip: planned for a day, or not planned and due by Friday. */
-function NotOnTripColumn({ cards }: { readonly cards: ReadonlyArray<DeliveryCard> }) {
+function NotOnTripColumn({
+  cards,
+  week,
+}: {
+  readonly cards: ReadonlyArray<DeliveryCard>;
+  readonly week: ReadonlyArray<string>;
+}) {
   const ctx = useBoard();
+  const stops = week.some((d) => ctx.stopsAt(`day:${d}:free`).length > 0);
   const dayOf = (c: DeliveryCard) => {
     const place = ctx.placeOfCard(c);
     return place.lane === "day" ? place.date : null;
@@ -156,7 +166,7 @@ function NotOnTripColumn({ cards }: { readonly cards: ReadonlyArray<DeliveryCard
       title="Not on a trip"
       facts={<LaneCount cards={cards} />}
     >
-      {sorted.length === 0 && <Empty>Every delivery this week is on a trip.</Empty>}
+      {sorted.length === 0 && !stops && <Empty>Every delivery this week is on a trip.</Empty>}
       {sorted.flatMap((c) => {
         const day = dayOf(c);
         const head =
@@ -172,6 +182,9 @@ function NotOnTripColumn({ cards }: { readonly cards: ReadonlyArray<DeliveryCard
         // Days' cards mix here, sorted by day: no order to drag them into.
         return [head, <DeliveryCardView key={cardKey(c)} card={c} orderable={false} />];
       })}
+      {week.map((d) => (
+        <StopsAt key={d} laneKey={`day:${d}:free`} orderable={false} />
+      ))}
     </Column>
   );
 }
@@ -227,6 +240,8 @@ function OurTripColumn({
   readonly trip: DeliveryBoardTrip;
   readonly cards: ReadonlyArray<DeliveryCard>;
 }) {
+  const ctx = useBoard();
+  const stopsKey = `day:${trip.tripDate}:${trip.tripNo}`;
   const left = trip.status !== "planned";
   const over = trip.spotsUsed > trip.spots;
   return (
@@ -277,12 +292,16 @@ function OurTripColumn({
       }
       menu={<TripMenu trip={trip} />}
     >
-      {cards.length === 0 && (
+      {cards.length === 0 && ctx.stopsAt(stopsKey).length === 0 && (
         <Empty>{left ? "No order lines on it." : "Drop a delivery here."}</Empty>
       )}
       {cards.map((c) => (
         <DeliveryCardView key={cardKey(c)} card={c} />
       ))}
+      <StopsAt laneKey={stopsKey} />
+      {ctx.canEdit && !left && (
+        <AddStopAt place={{ lane: "day", date: trip.tripDate, tripNo: trip.tripNo }} />
+      )}
     </Column>
   );
 }

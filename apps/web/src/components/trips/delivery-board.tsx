@@ -17,10 +17,12 @@ import {
 } from "@dnd-kit/core";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type BoardStop,
   COURIER_CARRIER_MAX,
   type CourierTrip,
   DELIVERY_NOTE_MAX,
   type DeliveryBoard,
+  type DeliveryBoardItem,
   type DeliveryBoardTrip,
   type DeliveryCard,
   type DeliveryLane,
@@ -51,6 +53,18 @@ import {
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { planningKeyboardCoordinates, shownRects } from "@/components/planning/dnd";
+import {
+  AddStopButton,
+  PoPickupDialog,
+  type PoPickupRequest,
+  QuickStopDialog,
+  type QuickStopRequest,
+  StopBody,
+  StopCard,
+  type StopDrag,
+  stopKey,
+  stopTitle,
+} from "@/components/trips/board-stops";
 import { AppointmentButton, AppointmentChip } from "@/components/trips/delivery-card-appointment";
 import {
   CardBolButton,
@@ -103,6 +117,7 @@ import {
   deleteCourierTripMutation,
   deleteDeliveryNoteMutation,
   deleteTripMutation,
+  moveBoardStopMutation,
   moveDeliveryCardMutation,
   orderDeliveryLaneMutation,
   saveCourierTripMutation,
@@ -135,7 +150,8 @@ export type Place =
 
 type DragData =
   | { readonly kind: "card"; readonly card: DeliveryCard }
-  | { readonly kind: "note"; readonly note: DeliveryNote };
+  | { readonly kind: "note"; readonly note: DeliveryNote }
+  | StopDrag;
 
 export type DropData =
   /** A holding lane. */
@@ -186,6 +202,15 @@ export const cardKey = (c: {
   readonly callOffSeq: number | null;
 }) => `${c.salesOrderLineId}-${c.callOffSeq ?? 0}`;
 
+/** A card in a lane: a delivery, or a stop that is not one (docs/transport.md, "Board stops"). */
+type Entry = DeliveryCard | BoardStop;
+const isStop = (e: Entry): e is BoardStop => "stopId" in e;
+const entryKey = (e: Entry) => (isStop(e) ? stopKey(e) : cardKey(e));
+
+/** A lane's cards and stops as the server takes an order (Trello card 75). */
+const entryItems = (entries: ReadonlyArray<Entry>): Array<DeliveryBoardItem> =>
+  entries.map((e) => (isStop(e) ? { kind: "stop", stopId: e.stopId } : placeItems([e])[0]!));
+
 export const orderText = (c: DeliveryCard) =>
   `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
 
@@ -200,6 +225,14 @@ const placeOf = (c: DeliveryCard, days: ReadonlySet<string>): Place => {
   return { lane: "unscheduled" };
 };
 
+/** The place a stop shows in on this board. */
+const stopHome = (s: BoardStop, days: ReadonlySet<string>): Place =>
+  s.lane === "day" && s.plannedOn !== null && days.has(s.plannedOn)
+    ? { lane: "day", date: s.plannedOn, tripNo: s.tripNo }
+    : s.lane === "hold" || s.lane === "pickup"
+      ? { lane: s.lane }
+      : { lane: "unscheduled" };
+
 const samePlace = (a: Place, b: Place) =>
   a.lane === b.lane &&
   (a.lane !== "day" ||
@@ -212,7 +245,7 @@ const samePlace = (a: Place, b: Place) =>
 export const ourTripName = (trip: DeliveryBoardTrip) =>
   `${dayTripName(trip)} (${tripLabel(trip.tripNo)})`;
 
-const describePlace = (place: Place, board: DeliveryBoard) => {
+const describePlace = (place: Place, board: Pick<DeliveryBoard, "trips" | "courierTrips">) => {
   if (place.lane !== "day") return LANE_TITLES[place.lane];
   const trip = board.trips.find((t) => t.tripNo === place.tripNo);
   const courier = board.courierTrips.find((t) => t.courierTripId === place.courierTripId);
@@ -221,7 +254,13 @@ const describePlace = (place: Place, board: DeliveryBoard) => {
 };
 
 const describeDrag = (data: DragData | undefined) =>
-  data?.kind === "card" ? `Order ${orderText(data.card)}` : data?.kind === "note" ? "Note" : "Card";
+  data?.kind === "card"
+    ? `Order ${orderText(data.card)}`
+    : data?.kind === "note"
+      ? "Note"
+      : data?.kind === "stop"
+        ? `Stop ${stopTitle(data.stop)}`
+        : "Card";
 
 const describeDrop = (data: DropData | undefined) => {
   switch (data?.kind) {
@@ -246,6 +285,11 @@ const describeDrop = (data: DropData | undefined) => {
 /** Notes stay at the top of their lane: only a card goes in front of a card. */
 const accepts = (drag: DragData | undefined, drop: DropData | undefined) =>
   (drag?.kind === "card" && drop !== undefined) ||
+  // Courier trips are the board's own grouping of deliveries: a stop needs our truck.
+  (drag?.kind === "stop" &&
+    drop !== undefined &&
+    drop.kind !== "courier" &&
+    !(drop.kind === "before" && drop.place.lane === "day" && drop.place.courierTripId != null)) ||
   (drag?.kind === "note" &&
     drop !== undefined &&
     !(drop.kind === "lane" && drop.lane === "unscheduled") &&
@@ -309,6 +353,15 @@ interface BoardContextValue {
   ) => void;
   readonly onMoveNote: (note: DeliveryNote) => void;
   readonly onDeleteNote: (note: DeliveryNote) => void;
+  /** Stops that are not deliveries, by where they show (`laneKey`), in its order. */
+  readonly stopsAt: (key: string) => ReadonlyArray<BoardStop>;
+  /** A lane's cards and stops together, in its order; the Stock filter hides only cards. */
+  readonly entriesAt: (key: string) => ReadonlyArray<DeliveryCard | BoardStop>;
+  /** Where a stop shows, counting moves the board has not caught up with. */
+  readonly placeOfStop: (stop: BoardStop) => Place;
+  readonly onAddStop: (place: Place, po: boolean) => void;
+  readonly onEditStop: (stop: BoardStop) => void;
+  readonly onMoveStop: (stop: BoardStop) => void;
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
@@ -320,16 +373,17 @@ export const useBoard = () => {
 
 interface Pending {
   readonly board: DeliveryBoard;
-  /** Cards just moved: where they went. */
+  /** Cards and stops just moved (by `entryKey`): where they went. */
   readonly places: ReadonlyMap<string, Place>;
-  /** Lanes just put in order: their cards' keys, top first. */
+  /** Lanes just put in order: their cards' and stops' keys, top first. */
   readonly orders: ReadonlyMap<string, ReadonlyArray<string>>;
 }
 
-/** What the move dialog asks about: a card or note, and where it starts. */
+/** What the move dialog asks about: a card, note or stop, and where it starts. */
 interface MoveRequest {
   readonly card?: DeliveryCard;
   readonly note?: DeliveryNote;
+  readonly stop?: BoardStop;
   readonly place: Place;
   /** Dropped on a day with trips: which trip is the question. */
   readonly askTrip: boolean;
@@ -360,6 +414,9 @@ export function DeliveryBoardView({
   const saveNote = useAtomSet(saveDeliveryNoteMutation, { mode: "promiseExit" });
   const deleteNote = useAtomSet(deleteDeliveryNoteMutation, { mode: "promiseExit" });
   const createTrip = useAtomSet(createTripMutation, { mode: "promiseExit" });
+  const moveStopRpc = useAtomSet(moveBoardStopMutation, { mode: "promiseExit" });
+  const [stopAsked, setStopAsked] = useState<QuickStopRequest | null>(null);
+  const [poAsked, setPoAsked] = useState<PoPickupRequest | null>(null);
   const updateTrip = useAtomSet(updateTripMutation, { mode: "promiseExit" });
   const deleteTrip = useAtomSet(deleteTripMutation, { mode: "promiseExit" });
   const saveCourier = useAtomSet(saveCourierTripMutation, { mode: "promiseExit" });
@@ -389,6 +446,8 @@ export function DeliveryBoardView({
   );
 
   const shownPlace = (c: DeliveryCard) => pendingPlaces.get(cardKey(c)) ?? placeOf(c, daySet);
+  /** Where a stop shows, counting a move the board has not caught up with. */
+  const stopPlace = (s: BoardStop) => pendingPlaces.get(stopKey(s)) ?? stopHome(s, daySet);
   const plannedTrips = (date: string) => [
     ...board.trips.filter((t) => t.tripDate === date && t.status === "planned"),
     ...board.courierTrips.filter((t) => t.tripDate === date),
@@ -407,31 +466,54 @@ export function DeliveryBoardView({
         }`
       : place.lane;
 
-  // Each card in its lane, in the lane's order (Trello card 75); a day's cards by trip.
-  const byLane = new Map<string, Array<DeliveryCard>>();
-  for (const card of board.cards) {
-    const key = laneKey(shownPlace(card));
+  // Each card in its lane, in the lane's order (Trello card 75); a day's cards by trip. Stops
+  // that are not deliveries share a lane's order; on a trip they follow its cards, in the
+  // trip's order of stops (docs/transport.md, "Board stops").
+  const byLane = new Map<string, Array<Entry>>();
+  const tripLanes = new Set<string>();
+  const addTo = (place: Place, entry: Entry) => {
+    const key = laneKey(place);
+    if (place.lane === "day" && place.tripNo !== null && !key.endsWith(":free")) tripLanes.add(key);
     const list = byLane.get(key) ?? [];
-    list.push(card);
+    list.push(entry);
     byLane.set(key, list);
-  }
+  };
+  for (const card of board.cards) addTo(shownPlace(card), card);
+  for (const stop of board.stops) addTo(stopPlace(stop), stop);
   for (const [key, list] of byLane) {
     // A lane just put in order shows that order; a card just moved in, last.
     const wanted = pendingOrders.get(key);
     const at = new Map(wanted?.map((k, i) => [k, i]));
+    const position = (e: Entry) =>
+      wanted ? (at.get(entryKey(e)) ?? null) : pendingPlaces.has(entryKey(e)) ? null : e.position;
     byLane.set(
       key,
-      byPosition(list, (c) =>
-        wanted ? (at.get(cardKey(c)) ?? null) : pendingPlaces.has(cardKey(c)) ? null : c.position,
-      ),
+      tripLanes.has(key)
+        ? [
+            ...byPosition(
+              list.filter((e) => !isStop(e)),
+              position,
+            ),
+            ...byPosition(list.filter(isStop), (s) =>
+              pendingPlaces.has(stopKey(s)) ? null : s.position,
+            ),
+          ]
+        : byPosition(list, position),
     );
   }
   /** Each card's place in its lane's order. */
   const rankIn = new Map<string, number>();
   for (const list of byLane.values())
-    for (const [i, c] of list.entries()) rankIn.set(cardKey(c), i);
-  /** Every card in a lane, the stock filter's hidden ones too: a new order lists them all. */
-  const allIn = (place: Place) => byLane.get(laneKey(place)) ?? [];
+    for (const [i, e] of list.entries()) rankIn.set(entryKey(e), i);
+  /**
+   * Every card in a lane, the stock filter's hidden ones too: a new order lists them all. A
+   * trip's order is its deliveries' only.
+   */
+  const allIn = (place: Place) => {
+    const key = laneKey(place);
+    const list = byLane.get(key) ?? [];
+    return tripLanes.has(key) ? list.filter((e) => !isStop(e)) : list;
+  };
   // Ready to go: its stock covers it. Short: it doesn't (Trello card 74).
   const shows = (c: DeliveryCard) =>
     stock === undefined || (stock === "sufficient" ? c.covered : !c.covered);
@@ -440,7 +522,7 @@ export function DeliveryBoardView({
     card: DeliveryCard,
     place: Place,
     newTruck?: string,
-    order?: ReadonlyArray<DeliveryCard>,
+    order?: ReadonlyArray<Entry>,
   ) => {
     let target = place;
     if (place.lane === "day" && newTruck !== undefined) {
@@ -459,7 +541,7 @@ export function DeliveryBoardView({
     const lane = laneKey(target);
     later((p) => ({
       places: new Map(p.places).set(key, target),
-      orders: order ? new Map(p.orders).set(lane, order.map(cardKey)) : p.orders,
+      orders: order ? new Map(p.orders).set(lane, order.map(entryKey)) : p.orders,
     }));
     const exit = await move({
       payload: {
@@ -473,7 +555,7 @@ export function DeliveryBoardView({
               courierTripId: target.courierTripId ?? null,
             }
           : {}),
-        ...(order ? { order: placeItems(order) } : {}),
+        ...(order ? { order: entryItems(order) } : {}),
       },
       reactivityKeys: [tripsKey],
     });
@@ -492,9 +574,9 @@ export function DeliveryBoardView({
   };
 
   /** Puts a lane's cards in a new order: on a trip, the trip's (Trello card 75). */
-  const reorder = async (place: Place, order: ReadonlyArray<DeliveryCard>) => {
+  const reorder = async (place: Place, order: ReadonlyArray<Entry>) => {
     const lane = laneKey(place);
-    later((p) => ({ orders: new Map(p.orders).set(lane, order.map(cardKey)) }));
+    later((p) => ({ orders: new Map(p.orders).set(lane, order.map(entryKey)) }));
     const exit = await orderLane({
       payload: {
         lane: place.lane,
@@ -505,7 +587,7 @@ export function DeliveryBoardView({
               courierTripId: place.courierTripId ?? null,
             }
           : {}),
-        items: placeItems(order),
+        items: entryItems(order),
       },
       reactivityKeys: [tripsKey],
     });
@@ -520,17 +602,19 @@ export function DeliveryBoardView({
   };
 
   /**
-   * A card let go in a lane: in front of the card `before`, or last (null). In its own lane
-   * that is a new order; in another, a move to where it was let go.
+   * A card or stop let go in a lane: in front of the card `before`, or last (null). In its own
+   * lane that is a new order; in another, a move to where it was let go.
    */
-  const placeCard = (card: DeliveryCard, place: Place, before: string | null) => {
+  const placeEntry = (entry: Entry, place: Place, before: string | null) => {
     const list = allIn(place);
-    const order = putBefore(list, card, before, cardKey);
-    if (samePlace(place, shownPlace(card))) {
-      if (!sameKeys(order, list, cardKey)) void reorder(place, order);
+    const order = putBefore(list, entry, before, entryKey);
+    if (samePlace(place, isStop(entry) ? stopPlace(entry) : shownPlace(entry))) {
+      if (!sameKeys(order, list, entryKey)) void reorder(place, order);
       return;
     }
-    void moveCard(card, place, undefined, before === null ? undefined : order);
+    const wanted = before === null ? undefined : order;
+    if (isStop(entry)) void moveStop(entry, place, undefined, wanted);
+    else void moveCard(entry, place, undefined, wanted);
   };
 
   const moveNote = async (note: DeliveryNote, place: Place) => {
@@ -549,6 +633,56 @@ export function DeliveryBoardView({
     if (!Exit.isSuccess(exit)) toast.error(describeExit(exit) ?? "Could not move the note");
   };
 
+  const moveStop = async (
+    stop: BoardStop,
+    place: Place,
+    newTruck?: string,
+    order?: ReadonlyArray<Entry>,
+  ) => {
+    let target = place;
+    if (place.lane === "day" && newTruck !== undefined) {
+      const made = await createTrip({
+        payload: { tripDate: place.date as IsoDate, truckCode: newTruck },
+        reactivityKeys: [tripsKey],
+      });
+      if (!Exit.isSuccess(made)) {
+        toast.error(describeExit(made) ?? "Could not make the trip");
+        return;
+      }
+      target = { ...place, tripNo: made.value.tripNo };
+    }
+    if (samePlace(target, stopHome(stop, daySet))) return;
+    // On a trip it follows the trip's cards, in the trip's order of stops.
+    const ordered = target.lane === "day" && target.tripNo !== null ? undefined : order;
+    const key = stopKey(stop);
+    const lane = laneKey(target);
+    later((p) => ({
+      places: new Map(p.places).set(key, target),
+      orders: ordered ? new Map(p.orders).set(lane, ordered.map(entryKey)) : p.orders,
+    }));
+    const exit = await moveStopRpc({
+      payload: {
+        stopId: stop.stopId,
+        lane: target.lane,
+        ...(target.lane === "day" ? { date: target.date as IsoDate, tripNo: target.tripNo } : {}),
+        ...(ordered ? { order: entryItems(ordered) } : {}),
+      },
+      reactivityKeys: [tripsKey],
+    });
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Stop to ${describePlace(target, board)}`);
+    } else {
+      later((p) => {
+        const places = new Map(p.places);
+        places.delete(key);
+        const orders = new Map(p.orders);
+        if (ordered) orders.delete(lane);
+        return { places, orders };
+      });
+      toast.error(describeExit(exit) ?? "Could not move the stop");
+    }
+  };
+
   const onDragEnd = (event: DragEndEvent) => {
     setDragged(null);
     const drag = event.active.data.current as DragData | undefined;
@@ -556,10 +690,12 @@ export function DeliveryBoardView({
     if (!drag || !drop) return;
     if (drop.kind === "off-trip") {
       // Off its trip, staying on its day; one on no day stays where it is.
-      if (drag.kind !== "card") return;
-      const current = shownPlace(drag.card);
-      if (current.lane === "day")
-        void moveCard(drag.card, { lane: "day", date: current.date, tripNo: null });
+      if (drag.kind === "note") return;
+      const current = drag.kind === "card" ? shownPlace(drag.card) : stopPlace(drag.stop);
+      if (current.lane !== "day") return;
+      const free: Place = { lane: "day", date: current.date, tripNo: null };
+      if (drag.kind === "card") void moveCard(drag.card, free);
+      else void moveStop(drag.stop, free);
       return;
     }
     const place: Place =
@@ -575,6 +711,40 @@ export function DeliveryBoardView({
             };
     if (drag.kind === "note") {
       void moveNote(drag.note, place);
+      return;
+    }
+    if (drag.kind === "stop") {
+      const stop = drag.stop;
+      if (drop.kind === "courier") return;
+      const stopTrip =
+        drop.kind === "trip"
+          ? drop.tripNo
+          : drop.kind === "before" && drop.place.lane === "day"
+            ? drop.place.tripNo
+            : null;
+      if (stopTrip !== null) {
+        const trip = board.trips.find((t) => t.tripNo === stopTrip);
+        if (trip && trip.status !== "planned") {
+          toast.error(`${ourTripName(trip)} has left: put it back to planned to add to it`);
+          return;
+        }
+        // On a trip: after its cards, in the trip's order of stops.
+        void moveStop(stop, place);
+        return;
+      }
+      if (drop.kind === "day") {
+        const current = stopPlace(stop);
+        if (current.lane === "day" && current.date === drop.date) return;
+        if (board.trips.some((t) => t.tripDate === drop.date && t.status === "planned")) {
+          setAsked({ stop, place, askTrip: true });
+          return;
+        }
+      }
+      if (drop.kind === "before") {
+        if (drop.key !== stopKey(stop)) placeEntry(stop, drop.place, drop.key);
+        return;
+      }
+      placeEntry(stop, place, null);
       return;
     }
     const card = drag.card;
@@ -601,10 +771,10 @@ export function DeliveryBoardView({
       }
     }
     if (drop.kind === "before") {
-      if (drop.key !== cardKey(card)) placeCard(card, drop.place, drop.key);
+      if (drop.key !== cardKey(card)) placeEntry(card, drop.place, drop.key);
       return;
     }
-    placeCard(card, place, null);
+    placeEntry(card, place, null);
   };
 
   const announcements: Announcements = {
@@ -701,10 +871,26 @@ export function DeliveryBoardView({
           else toast.error(describeExit(exit) ?? "Could not delete the note");
         },
       ),
+    stopsAt: (key) => (byLane.get(key) ?? []).filter(isStop),
+    entriesAt: (key) => (byLane.get(key) ?? []).filter((e) => isStop(e) || shows(e)),
+    placeOfStop: stopPlace,
+    onAddStop: (place, po) => {
+      const where = describePlace(place, board);
+      if (po) setPoAsked({ place, where });
+      else setStopAsked({ stop: null, place, where });
+    },
+    onEditStop: (stop) =>
+      setStopAsked({
+        stop,
+        place: stopPlace(stop),
+        where: describePlace(stopPlace(stop), board),
+      }),
+    onMoveStop: (stop) => setAsked({ stop, place: stopPlace(stop), askTrip: false }),
   };
 
   /** The cards a lane shows: in its order, through the stock filter. */
-  const cardsIn = (key: string) => (byLane.get(key) ?? []).filter(shows);
+  const cardsIn = (key: string) =>
+    (byLane.get(key) ?? []).filter((e): e is DeliveryCard => !isStop(e) && shows(e));
   const notesIn = (lane: DeliveryNoteLane, date: string | null) =>
     board.notes.filter((n) => n.lane === lane && n.noteDate === date);
 
@@ -768,6 +954,8 @@ export function DeliveryBoardView({
             <CardBody card={dragged.card} className="w-64 rotate-1 shadow-lg" />
           ) : dragged?.kind === "note" ? (
             <NoteBody note={dragged.note} className="w-64 rotate-1 shadow-lg" />
+          ) : dragged?.kind === "stop" ? (
+            <StopBody stop={dragged.stop} className="bg-card w-64 rotate-1 shadow-lg" />
           ) : null}
         </DragOverlay>
       </DndContext>
@@ -781,9 +969,12 @@ export function DeliveryBoardView({
           const request = asked;
           setAsked(null);
           if (request?.card) void moveCard(request.card, place, newTruck);
+          else if (request?.stop) void moveStop(request.stop, place, newTruck);
           else if (request?.note) void moveNote(request.note, place);
         }}
       />
+      <QuickStopDialog request={stopAsked} onClose={() => setStopAsked(null)} />
+      <PoPickupDialog request={poAsked} onClose={() => setPoAsked(null)} />
       <NoteDialog
         request={noteAsked}
         onCancel={() => setNoteAsked(null)}
@@ -906,15 +1097,18 @@ function HoldingLane({
       {notes.map((n) => (
         <NoteCard key={n.noteId} note={n} />
       ))}
-      {cards.length === 0 && notes.length === 0 && (
+      {cards.length === 0 && notes.length === 0 && board.stopsAt(lane).length === 0 && (
         <span className="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-xs">
           {lane === "unscheduled" ? "Nothing waiting." : "Nothing here. Drop a delivery here."}
         </span>
       )}
-      {cards.map((c) => (
-        <DeliveryCardView key={cardKey(c)} card={c} />
-      ))}
-      {lane !== "unscheduled" && board.canEdit && <AddNoteButton lane={lane} date={null} />}
+      <LaneEntries laneKey={lane} />
+      {board.canEdit && (
+        <span className="flex flex-wrap">
+          {lane !== "unscheduled" && <AddNoteButton lane={lane} date={null} />}
+          <AddStopAt place={{ lane }} />
+        </span>
+      )}
     </LaneShell>
   );
 }
@@ -979,21 +1173,26 @@ function DayLane({
               cards={cardsOnCourier(t.courierTripId)}
             />
           ))}
-          <FreeSection date={date} cards={free} />
+          <FreeSection date={date} />
         </>
       ) : (
         <>
-          {free.length === 0 && notes.length === 0 && (
-            <span className="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-xs">
-              Nothing planned. Drop a delivery here.
-            </span>
-          )}
-          {free.map((c) => (
-            <DeliveryCardView key={cardKey(c)} card={c} />
-          ))}
+          {free.length === 0 &&
+            notes.length === 0 &&
+            board.stopsAt(`day:${date}:free`).length === 0 && (
+              <span className="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-xs">
+                Nothing planned. Drop a delivery here.
+              </span>
+            )}
+          <LaneEntries laneKey={`day:${date}:free`} />
         </>
       )}
-      {board.canEdit && <AddNoteButton lane="day" date={date} />}
+      {board.canEdit && (
+        <span className="flex flex-wrap">
+          <AddNoteButton lane="day" date={date} />
+          <AddStopAt place={{ lane: "day", date, tripNo: null }} />
+        </span>
+      )}
     </LaneShell>
   );
 }
@@ -1005,6 +1204,7 @@ function TripSection({
   readonly trip: DeliveryBoardTrip;
   readonly cards: ReadonlyArray<DeliveryCard>;
 }) {
+  const board = useBoard();
   const { drop, highlight } = useTarget(`trip:${trip.tripNo}`, tripDrop(trip));
   const over = trip.spotsUsed > trip.spots;
   return (
@@ -1055,13 +1255,111 @@ function TripSection({
             .join(" · ")}
         </span>
       )}
-      {cards.length === 0 && (
+      {cards.length === 0 && board.stopsAt(`day:${trip.tripDate}:${trip.tripNo}`).length === 0 && (
         <span className="text-muted-foreground px-1 py-1 text-[11px]">No order lines on it.</span>
       )}
       {cards.map((c) => (
         <DeliveryCardView key={cardKey(c)} card={c} />
       ))}
+      <StopsAt laneKey={`day:${trip.tripDate}:${trip.tripNo}`} />
+      {board.canEdit && trip.status === "planned" && (
+        <AddStopAt place={{ lane: "day", date: trip.tripDate, tripNo: trip.tripNo }} />
+      )}
     </fieldset>
+  );
+}
+
+/**
+ * A lane on no trip: its delivery cards and the stops that are not deliveries, in the lane's
+ * one order (Trello cards 75 and 77).
+ */
+function LaneEntries({ laneKey }: { readonly laneKey: string }) {
+  const board = useBoard();
+  return (
+    <>
+      {board
+        .entriesAt(laneKey)
+        .map((e) =>
+          "stopId" in e ? (
+            <StopEntry key={stopKey(e)} stop={e} />
+          ) : (
+            <DeliveryCardView key={cardKey(e)} card={e} />
+          ),
+        )}
+    </>
+  );
+}
+
+/**
+ * The stops that are not deliveries shown at `laneKey`, as the board placed them: on a trip,
+ * after its cards. `orderable` as `DeliveryCardView`'s.
+ */
+export function StopsAt({
+  laneKey,
+  orderable = true,
+}: {
+  readonly laneKey: string;
+  readonly orderable?: boolean;
+}) {
+  const board = useBoard();
+  return (
+    <>
+      {board.stopsAt(laneKey).map((s) => (
+        <StopEntry key={stopKey(s)} stop={s} orderable={orderable} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * A stop on the board. A card let go on it goes in front of it, as on a delivery card; not on
+ * a trip, where stops keep the trip's order of stops (reordered on the trips board).
+ */
+function StopEntry({
+  stop,
+  orderable = true,
+}: {
+  readonly stop: BoardStop;
+  readonly orderable?: boolean;
+}) {
+  const board = useBoard();
+  const place = board.placeOfStop(stop);
+  const onTrip = place.lane === "day" && place.tripNo !== null;
+  const before = useDroppable({
+    id: `before:${stopKey(stop)}`,
+    data: {
+      kind: "before",
+      place,
+      key: stopKey(stop),
+      label: `Stop ${stopTitle(stop)}`,
+    } satisfies DropData,
+    disabled: !board.canEdit || onTrip || !orderable,
+  });
+  const { active } = useDndContext();
+  const showLine = before.isOver && active?.id !== `stop:${stop.stopId}`;
+  return (
+    <StopCard
+      stop={stop}
+      canEdit={board.canEdit}
+      onEdit={board.onEditStop}
+      onMove={board.onMoveStop}
+      target={
+        <>
+          {/* The target reaches up over the gap above, as a delivery card's does. */}
+          <span
+            ref={before.setNodeRef}
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 -top-2 bottom-0"
+          />
+          {showLine && (
+            <span
+              aria-hidden
+              className="bg-brand absolute inset-x-1 -top-[5px] h-[3px] rounded-full"
+            />
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -1306,14 +1604,19 @@ function TripPicker({ card }: { readonly card: DeliveryCard }) {
   );
 }
 
-/** A day's deliveries on no trip yet, under its trips. */
-function FreeSection({
-  date,
-  cards,
-}: {
-  readonly date: string;
-  readonly cards: ReadonlyArray<DeliveryCard>;
-}) {
+export function AddStopAt({ place }: { readonly place: Place }) {
+  const board = useBoard();
+  return (
+    <AddStopButton
+      where={describePlace(place, board)}
+      onQuick={() => board.onAddStop(place, false)}
+      onPo={() => board.onAddStop(place, true)}
+    />
+  );
+}
+
+/** A day's deliveries (and stops) on no trip yet, under its trips. */
+function FreeSection({ date }: { readonly date: string }) {
   const { drop, highlight } = useTarget(`day-free:${date}`, { kind: "day-free", date });
   return (
     <fieldset
@@ -1325,9 +1628,7 @@ function FreeSection({
       )}
     >
       <span className="text-muted-foreground px-1 text-[11px] font-medium">No trip yet</span>
-      {cards.map((c) => (
-        <DeliveryCardView key={cardKey(c)} card={c} />
-      ))}
+      <LaneEntries laneKey={`day:${date}:free`} />
     </fieldset>
   );
 }
@@ -1666,7 +1967,7 @@ function MoveDialog({
       <DialogContent className="sm:max-w-md">
         {request && (
           <MoveForm
-            key={`${request.card ? cardKey(request.card) : request.note?.noteId}|${request.askTrip}`}
+            key={`${request.card ? cardKey(request.card) : request.stop ? `stop-${request.stop.stopId}` : request.note?.noteId}|${request.askTrip}`}
             request={request}
             days={days}
             trips={trips}
@@ -1695,7 +1996,9 @@ function MoveForm({
   readonly onCancel: () => void;
   readonly onConfirm: (place: Place, newTruck?: string) => void;
 }) {
-  const { card, place } = request;
+  const { card, stop, place } = request;
+  /** A card or a stop goes on a trip; a note on the day. */
+  const onTrips = card !== undefined || stop !== undefined;
   const [lane, setLane] = useState<DeliveryLane>(place.lane);
   const [date, setDate] = useState<string>(
     place.lane === "day" && days.includes(place.date) ? place.date : days[0]!,
@@ -1710,20 +2013,23 @@ function MoveForm({
   const [truck, setTruck] = useState<string>("");
   const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []);
   const dayTrips = trips.filter((t) => t.tripDate === date && t.status === "planned");
-  const dayCouriers = courierTrips.filter((t) => t.tripDate === date);
-  const lanes: ReadonlyArray<DeliveryLane> = card
+  // A stop goes on our trucks only, never a courier trip.
+  const dayCouriers = stop ? [] : courierTrips.filter((t) => t.tripDate === date);
+  const lanes: ReadonlyArray<DeliveryLane> = onTrips
     ? ["unscheduled", "hold", "pickup", "day"]
     : ["hold", "pickup", "day"];
-  const title = card
-    ? request.askTrip
-      ? `Which trip on ${dayText(date)}?`
-      : `Move order ${orderText(card)}`
-    : "Move note";
-  const ready = lane !== "day" || !card || trip !== NEW_TRIP || truck !== "";
+  const title = request.askTrip
+    ? `Which trip on ${dayText(date)}?`
+    : card
+      ? `Move order ${orderText(card)}`
+      : stop
+        ? "Move stop"
+        : "Move note";
+  const ready = lane !== "day" || !onTrips || trip !== NEW_TRIP || truck !== "";
 
   const confirm = () => {
     if (lane !== "day") return onConfirm({ lane });
-    if (!card) return onConfirm({ lane: "day", date, tripNo: null });
+    if (!onTrips) return onConfirm({ lane: "day", date, tripNo: null });
     if (trip === NEW_TRIP) return onConfirm({ lane: "day", date, tripNo: null }, truck);
     if (trip.startsWith("c"))
       return onConfirm({ lane: "day", date, tripNo: null, courierTripId: Number(trip.slice(1)) });
@@ -1743,7 +2049,9 @@ function MoveForm({
         <DialogDescription>
           {card
             ? `${card.customerName} · ${card.partNo} · due ${formatDate(card.dueOn)}. A trip takes the whole order line.`
-            : "Put the note in another lane or on another day."}
+            : stop
+              ? `${stopTitle(stop)}. On a trip it goes after the trip's last stop; reorder it on the trip's page.`
+              : "Put the note in another lane or on another day."}
         </DialogDescription>
       </DialogHeader>
       {!request.askTrip && (
@@ -1786,7 +2094,7 @@ function MoveForm({
           </Select>
         </div>
       )}
-      {lane === "day" && card && (
+      {lane === "day" && onTrips && (
         <fieldset className="grid gap-2">
           <legend className="mb-1.5 text-sm font-medium">Trip</legend>
           <RadioGroup value={trip} onValueChange={setTrip} aria-label="Trip">

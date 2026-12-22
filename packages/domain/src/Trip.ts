@@ -145,26 +145,49 @@ export const TripStopOnTrip = Schema.Struct({
 export type TripStopOnTrip = typeof TripStopOnTrip.Type;
 
 /**
- * A collection stop (docs/transport.md, "Collection stops"): a call at a supplier among the
- * trip's drops, to pick up purchase order lines on the way, as a collection trip would. Its
- * lines are collected and booked in the same way.
+ * What a stop that is not a drop does: `collect` a supplier's PO lines (a collection stop, or a
+ * PO pickup on the delivery board), or a quick stop staff add by hand for something not in the
+ * system: `pickup` (6 empty pallets) or `dropoff` (a sample).
+ */
+export const TripPickupKind = Schema.Literals(["collect", "pickup", "dropoff"]);
+export type TripPickupKind = typeof TripPickupKind.Type;
+
+export const TRIP_PICKUP_KIND_LABELS: Record<TripPickupKind, string> = {
+  collect: "PO pickup",
+  pickup: "Pick up",
+  dropoff: "Drop off",
+};
+
+/**
+ * A stop among the trip's drops that is not a delivery. A collection stop (docs/transport.md,
+ * "Collection stops") calls at a supplier to pick up purchase order lines on the way, as a
+ * collection trip would; its lines are collected and booked in the same way. A quick stop
+ * ("Board stops") picks up or drops off something not in the system at an address, and the
+ * driver ticks it done.
  */
 export const TripPickup = Schema.Struct({
   pickupId: RowId,
+  kind: TripPickupKind,
   /** Delivery stops before it: 0 is before the first drop, `stops.length` after the last. */
   afterStops: Schema.Int,
-  supplierCode: Schema.String,
-  supplierName: Schema.String,
-  /** The supplier address it collects from; null for the supplier's own. */
+  /** The supplier a collection stop collects from; null for a quick stop. */
+  supplierCode: Schema.NullOr(Schema.String),
+  supplierName: Schema.NullOr(Schema.String),
+  /** The supplier address it collects from; null for the supplier's own (or a quick stop). */
   supplierAddressId: Schema.NullOr(RowId),
+  /** Where it is: the supplier's address, or a quick stop's address as typed (its lines). */
   collectFrom: PrintedAddress,
   /** Null when the address is not on the map: then its time is not estimated. */
   location: Schema.NullOr(GeoPoint),
+  /** A quick stop's "6 empty pallets"; "" for a collection stop. */
+  description: Schema.String,
   notes: Schema.String,
-  /** What to collect there, in order. */
+  /** What to collect there, in order; none at a quick stop. */
   collections: Schema.Array(TripCollection),
-  /** Pallets it picks up. */
+  /** Pallets it picks up (a quick drop-off: drops off). */
   pallets: Schema.Int,
+  /** When a quick stop was ticked done; null until then (and for a collection stop). */
+  doneAt: Schema.NullOr(Schema.Date),
   /** Estimated arrival, HH:MM; null without a location or the plant's. */
   arriveAt: Schema.NullOr(Schema.String),
   /** Estimated road km from the previous stop. */

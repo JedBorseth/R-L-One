@@ -3,8 +3,10 @@ import {
   type MapStop,
   type PurchaseOrderBookLine,
   type SupplierAddress,
+  TRIP_PICKUP_KIND_LABELS,
   type Trip,
   type TripPickup,
+  type TripPickupKind,
   tripLabel,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -44,6 +46,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatPlace, qty } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { collectionKeys } from "@/rpc/collection-trips";
 import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom } from "@/rpc/suppliers";
@@ -60,15 +63,19 @@ export const mapPickup = (pickup: TripPickup): MapStop | null =>
   pickup.location ??
   ([...pickup.collectFrom.lines, ...formatPlace(pickup.collectFrom)].join(", ").trim() || null);
 
-/** "Collection stop" as a badge, so a pick-up never reads as a drop. */
-export function PickupBadge() {
+/** "Collection stop" (or a quick stop's "Pick up" / "Drop off") as a badge, so it never reads as a delivery. */
+export function PickupBadge({ kind = "collect" }: { readonly kind?: TripPickupKind }) {
   return (
     <Badge variant="outline" className="border-primary text-primary gap-1">
       <PackageOpenIcon className="size-3" />
-      Collection stop
+      {kind === "collect" ? "Collection stop" : TRIP_PICKUP_KIND_LABELS[kind]}
     </Badge>
   );
 }
+
+/** What the stop is called: its supplier, or a quick stop's description. */
+export const pickupName = (pickup: TripPickup) =>
+  pickup.kind === "collect" ? (pickup.supplierName ?? "") : pickup.description;
 
 /** What a collection stop is: the supplier, where, what to pick up, when. */
 export function PickupSummary({
@@ -78,22 +85,34 @@ export function PickupSummary({
   readonly pickup: TripPickup;
   readonly extra?: ReactNode;
 }) {
-  const place = formatPlace(pickup.collectFrom)[0] ?? "";
-  const at = pickup.collectFrom.name !== pickup.supplierName ? pickup.collectFrom.name : "";
+  const quick = pickup.kind !== "collect";
+  const place = quick
+    ? pickup.collectFrom.lines.join(", ")
+    : (formatPlace(pickup.collectFrom)[0] ?? "");
+  const at =
+    !quick && pickup.collectFrom.name !== pickup.supplierName ? pickup.collectFrom.name : "";
   return (
     <div className="min-w-0 flex-1">
       <p className="flex flex-wrap items-center gap-2 font-medium">
-        <PickupBadge />
-        <span className="truncate">
-          {pickup.supplierName}
+        <PickupBadge kind={pickup.kind} />
+        <span className={cn("truncate", pickup.doneAt !== null && "line-through")}>
+          {pickupName(pickup)}
           {at && <span className="text-muted-foreground font-normal"> · {at}</span>}
         </span>
+        {pickup.doneAt !== null && <Badge variant="secondary">Done</Badge>}
       </p>
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
         {place && <span>{place}</span>}
-        <span className="tabular">
-          Picks up {pickup.pallets} pallet{pickup.pallets === 1 ? "" : "s"}
-        </span>
+        {quick && pickup.collectFrom.contactName && (
+          <span>Ask for {pickup.collectFrom.contactName}</span>
+        )}
+        {quick && pickup.collectFrom.phone && <span>{pickup.collectFrom.phone}</span>}
+        {(!quick || pickup.pallets > 0) && (
+          <span className="tabular">
+            {pickup.kind === "dropoff" ? "Drops off" : "Picks up"} {pickup.pallets} pallet
+            {pickup.pallets === 1 ? "" : "s"}
+          </span>
+        )}
         {pickup.location ? (
           pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>
         ) : (
@@ -431,11 +450,18 @@ export function PickupRow({
   readonly onEdit: () => void;
 }) {
   const remove = useAtomSet(removeTripPickupMutation, { mode: "promiseExit" });
-  const name = `the collection stop at ${pickup.supplierName}`;
+  const quick = pickup.kind !== "collect";
+  const name = quick
+    ? `the stop ${pickup.description}`
+    : `the collection stop at ${pickup.supplierName}`;
   return (
     <li
       className="flex flex-wrap items-start gap-3 py-2"
-      aria-label={`Collection stop: ${pickup.supplierName}`}
+      aria-label={
+        quick
+          ? `${TRIP_PICKUP_KIND_LABELS[pickup.kind]}: ${pickup.description}`
+          : `Collection stop: ${pickup.supplierName}`
+      }
     >
       <span className="border-primary text-primary flex size-6 shrink-0 items-center justify-center rounded-full border">
         <PackageOpenIcon className="size-3.5" />
@@ -443,10 +469,13 @@ export function PickupRow({
       <PickupSummary pickup={pickup} />
       {editable && (
         <div className="flex flex-wrap items-center gap-1">
-          <Button variant="ghost" size="sm" className="h-8" onClick={onEdit}>
-            <PencilIcon />
-            Edit
-          </Button>
+          {/* A quick stop is changed on the delivery board. */}
+          {!quick && (
+            <Button variant="ghost" size="sm" className="h-8" onClick={onEdit}>
+              <PencilIcon />
+              Edit
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -478,7 +507,7 @@ export function PickupRow({
                 reactivityKeys: [tripsKey, ...collectionKeys],
               });
               if (Exit.isFailure(exit))
-                toast.error(describeExit(exit) ?? "Could not take the collection stop off");
+                toast.error(describeExit(exit) ?? "Could not take the stop off");
             }}
           >
             <XIcon />

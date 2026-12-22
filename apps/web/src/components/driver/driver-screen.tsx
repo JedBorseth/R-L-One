@@ -10,6 +10,7 @@ import {
   type MapStop,
   mapsRouteUrls,
   mapsStopUrl,
+  TRIP_PICKUP_KIND_LABELS,
   type Trip,
   type TripCollection,
   type TripPickup,
@@ -73,6 +74,11 @@ export const driverKey = "driver";
 const recordDeliveryMutation = RlOneClient.mutation("recordDelivery");
 const markStopCalledMutation = RlOneClient.mutation("markStopCalled");
 const confirmCollectionMutation = RlOneClient.mutation("confirmCollection");
+const markQuickStopDoneMutation = RlOneClient.mutation("markQuickStopDone");
+
+/** A stop that is not a drop is done: a quick stop ticked, a collection stop collected. */
+const pickupDone = (p: TripPickup) =>
+  p.kind === "collect" ? p.collections.every((c) => c.collectedQty !== null) : p.doneAt !== null;
 
 /** Errors the server gives for a delivery it will never take: don't send it again. */
 const REFUSALS = new Set(["NotFound", "InvalidState", "ValidationFailed", "Forbidden"]);
@@ -160,8 +166,7 @@ export function DriverScreen({
     );
     for (const r of rows.slice(from + 1)) {
       if (r.kind === "stop" && !isDone(r.stop)) return undefined;
-      if (r.kind === "pickup" && r.pickup.collections.some((c) => c.collectedQty === null))
-        return r.pickup;
+      if (r.kind === "pickup" && !pickupDone(r.pickup)) return r.pickup;
     }
     return undefined;
   })();
@@ -235,7 +240,9 @@ export function DriverScreen({
             <div className="grid w-full gap-2">
               {nextPickup ? (
                 <Button size="lg" className="h-12" onClick={() => setScreen({ kind: "list" })}>
-                  Next: collect from {nextPickup.supplierName}
+                  {nextPickup.kind === "collect"
+                    ? `Next: collect from ${nextPickup.supplierName}`
+                    : `Next: ${TRIP_PICKUP_KIND_LABELS[nextPickup.kind].toLowerCase()} ${nextPickup.description}`}
                 </Button>
               ) : next ? (
                 <Button
@@ -344,7 +351,7 @@ function TripStops({
   const [ticked, setTicked] = useState<Readonly<Record<number, boolean>>>({});
   // Collection stops come in their place among the drops (docs/transport.md, "Collection stops").
   const rows = tripRows(trip);
-  const collected = (p: TripPickup) => p.collections.every((c) => c.collectedQty !== null);
+  const collected = pickupDone;
   const route = plant
     ? mapsRouteUrls([
         plant,
@@ -391,6 +398,15 @@ function TripStops({
         ))}
       <ol className="grid gap-3">
         {rows.map((row) => {
+          if (row.kind === "pickup" && row.pickup.kind !== "collect")
+            return (
+              <QuickStop
+                key={`pickup-${row.pickup.pickupId}`}
+                tripNo={trip.tripNo}
+                stop={row.pickup}
+                offline={offline}
+              />
+            );
           if (row.kind === "pickup")
             return (
               <PickupStop
@@ -619,6 +635,114 @@ function PickupStop({
         </div>
       )}
       <CollectionLines tripNo={tripNo} collections={pickup.collections} offline={offline} atStop />
+    </li>
+  );
+}
+
+/**
+ * A quick stop among the drops (docs/transport.md, "Board stops"): something to pick up or drop
+ * off that is not an order, with navigate, call and Done. Like a collection, Done needs signal.
+ */
+function QuickStop({
+  tripNo,
+  stop,
+  offline,
+}: {
+  readonly tripNo: number;
+  readonly stop: TripPickup;
+  readonly offline: boolean;
+}) {
+  const mark = useAtomSet(markQuickStopDoneMutation, { mode: "promiseExit" });
+  const [busy, setBusy] = useState(false);
+  const done = stop.doneAt !== null;
+  const place = mapPickup(stop);
+  const label = TRIP_PICKUP_KIND_LABELS[stop.kind];
+  const toggle = async (value: boolean) => {
+    setBusy(true);
+    const exit = await mark({
+      payload: { tripNo, pickupId: stop.pickupId, done: value },
+      reactivityKeys: [driverKey, tripsKey],
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit))
+      toast.error(describeExit(exit) ?? "Couldn't record it: try again when there is signal");
+  };
+  return (
+    <li
+      aria-label={`${label}: ${stop.description}`}
+      className={cn(
+        "bg-card shadow-card border-info grid gap-3 rounded-xl border-l-4 p-4",
+        done && "opacity-70",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span className="border-info text-info-ink flex size-8 shrink-0 items-center justify-center rounded-full border-2">
+          <PackageOpenIcon className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <PickupBadge kind={stop.kind} />
+          <p className="mt-1 font-semibold">{stop.description}</p>
+          {stop.collectFrom.lines.length > 0 && (
+            <p className="text-muted-foreground text-sm">{stop.collectFrom.lines.join(", ")}</p>
+          )}
+          {stop.collectFrom.contactName && (
+            <p className="text-sm">Ask for {stop.collectFrom.contactName}</p>
+          )}
+          <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
+            {stop.pallets > 0 && (
+              <span>
+                {label} {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
+              </span>
+            )}
+            {stop.arriveAt ? <span>ETA {stop.arriveAt}</span> : <span>Time not estimated</span>}
+          </p>
+        </div>
+      </div>
+      {stop.notes && <p className="bg-muted rounded-md p-2 text-sm">{stop.notes}</p>}
+      {done ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="flex items-center gap-2">
+            <CheckCircle2Icon className="text-success size-4" />
+            Done
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy || offline}
+            onClick={() => void toggle(false)}
+          >
+            Not done after all
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {place && (
+            <Button variant="outline" size="lg" className="h-12" asChild>
+              <a href={mapsStopUrl(place)} target="_blank" rel="noreferrer">
+                <MapPinIcon />
+                Navigate
+              </a>
+            </Button>
+          )}
+          {stop.collectFrom.phone && (
+            <Button variant="outline" size="lg" className="h-12" asChild>
+              <a href={telHref(stop.collectFrom.phone)}>
+                <PhoneIcon />
+                Call
+              </a>
+            </Button>
+          )}
+          <Button
+            size="lg"
+            className="col-span-2 h-12"
+            aria-label={`Done: ${stop.description}`}
+            disabled={busy || offline}
+            onClick={() => void toggle(true)}
+          >
+            {busy ? "Saving…" : "Done"}
+          </Button>
+        </div>
+      )}
     </li>
   );
 }

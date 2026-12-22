@@ -11,8 +11,10 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ScheduleRow } from "./DeliverySchedule.ts";
+import { GeoPoint } from "./Geo.ts";
+import { PurchaseOrderType } from "./Purchasing.ts";
 import { TimeOfDay } from "./Transport.ts";
-import { TripNo, TripStatus } from "./Trip.ts";
+import { TripNo, TripPickupKind, TripStatus } from "./Trip.ts";
 
 /**
  * The delivery board (Trello card 62; docs/transport.md, "Delivery board"): the delivery
@@ -185,6 +187,74 @@ export const DeliveryNote = Schema.Struct({
 });
 export type DeliveryNote = typeof DeliveryNote.Type;
 
+/**
+ * Stops on the board that are not deliveries (Trello card 77; docs/transport.md, "Board
+ * stops"). A quick stop picks up or drops off something not in the system ("6 empty pallets",
+ * "sample to ZZ Co") at an address typed in. A PO pickup fetches a supplier's purchase order
+ * lines (a sundry or board PO, say). Either sits in a lane or on a day like a delivery, or on a
+ * delivery trip among its drops, where it is one of the trip's stops: on its pick list, drop
+ * list and in driver mode. A PO pickup on a trip is that trip's collection stop, so its lines
+ * are collected and booked in as on a collection trip.
+ */
+export const BoardStopKind = TripPickupKind;
+export type BoardStopKind = TripPickupKind;
+
+/** The kinds staff type in by hand; a PO pickup is made from PO lines. */
+export const QuickStopKind = Schema.Literals(["pickup", "dropoff"]);
+export type QuickStopKind = typeof QuickStopKind.Type;
+
+/** A PO line a PO pickup fetches. */
+export const BoardStopLine = Schema.Struct({
+  poLineId: RowId,
+  poNo: Schema.Int,
+  lineNo: Schema.Int,
+  poType: PurchaseOrderType,
+  partNo: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  /** What is left to collect of the line. */
+  toCollectQty: Schema.Number,
+  unitCode: Schema.String,
+  /** Collected by the trip it is on. */
+  collected: Schema.Boolean,
+});
+export type BoardStopLine = typeof BoardStopLine.Type;
+
+export const BoardStop = Schema.Struct({
+  stopId: RowId,
+  kind: BoardStopKind,
+  /** On a trip it is always `day`, on the trip's date. */
+  lane: DeliveryLane,
+  /** The day it goes: its trip's date, else the day it was put on; null off the days. */
+  plannedOn: Schema.NullOr(IsoDate),
+  tripNo: Schema.NullOr(TripNo),
+  tripStatus: Schema.NullOr(TripStatus),
+  /** Its place in the trip's order of stops (drops and these), from 1; null off a trip. */
+  seq: Schema.NullOr(Schema.Int),
+  /**
+   * Its place in its lane among the delivery cards (Trello card 75), low first, in the same
+   * numbers as a card's `position`: off a trip, where staff dragged it, null for after the
+   * ordered ones; on a trip, its `seq` (after the trip's cards on the board).
+   */
+  position: Schema.NullOr(Schema.Int),
+  /** "6 empty pallets"; for a PO pickup, "" (its lines say what). */
+  description: Schema.String,
+  /** The supplier a PO pickup fetches from; null for a quick stop. */
+  supplierCode: Schema.NullOr(Schema.String),
+  supplierName: Schema.NullOr(Schema.String),
+  /** Where: the address typed in, or the supplier address the PO is collected from. */
+  address: Schema.String,
+  contact: Schema.String,
+  phone: Schema.String,
+  notes: Schema.String,
+  /** Pallets a quick stop picks up or drops off; null for none (and for a PO pickup). */
+  pallets: Schema.NullOr(Schema.Int),
+  location: Schema.NullOr(GeoPoint),
+  lines: Schema.Array(BoardStopLine),
+  /** A quick stop ticked done; null until then. A PO pickup is done once its lines are collected. */
+  doneAt: Schema.NullOr(Schema.Date),
+});
+export type BoardStop = typeof BoardStop.Type;
+
 /** How many weekdays the board shows: this week's and next week's Monday to Friday. */
 export const DELIVERY_BOARD_DAYS = 10;
 
@@ -205,6 +275,11 @@ export const DeliveryBoard = Schema.Struct({
   cards: Schema.Array(DeliveryCard),
   /** Notes in Hold and Customer pick-up / courier, and on the days shown. */
   notes: Schema.Array(DeliveryNote),
+  /**
+   * Stops that are not deliveries: quick stops and PO pickups in a lane, on a day shown, or on
+   * one of the trips shown (each trip's collection stops too), a trip's in its order.
+   */
+  stops: Schema.Array(BoardStop),
   /** Every tag, in order. */
   tags: Schema.Array(DeliveryTag),
 });
@@ -235,13 +310,14 @@ const Spot = {
 };
 
 /**
- * A card in a lane's order (Trello card 75). Only deliveries for now: other kinds of card join
- * as more members of a union on `kind`.
+ * A card in a lane's order (Trello card 75): a delivery, or a stop that is not one (Trello card
+ * 77; docs/transport.md, "Board stops"). On a trip the order is the trip's delivery lines only:
+ * its stops keep the trip's order of stops.
  */
-export const DeliveryBoardItem = Schema.Struct({
-  kind: Schema.Literal("delivery"),
-  ...CardKey,
-});
+export const DeliveryBoardItem = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("delivery"), ...CardKey }),
+  Schema.Struct({ kind: Schema.Literal("stop"), stopId: RowId }),
+]);
 export type DeliveryBoardItem = typeof DeliveryBoardItem.Type;
 
 /** The most cards one lane's order lists. */
@@ -308,6 +384,59 @@ export const SaveDeliveryNotePayload = Schema.Struct({
 });
 export type SaveDeliveryNotePayload = typeof SaveDeliveryNotePayload.Type;
 
+/** Where a stop goes, as `MoveDeliveryCardPayload` puts a delivery. */
+const StopPlace = {
+  lane: DeliveryLane,
+  date: Schema.optionalKey(IsoDate),
+  tripNo: Schema.optionalKey(Schema.NullOr(TripNo)),
+};
+
+/**
+ * Add a quick stop (no `stopId`, placed by `lane`, `date` and `tripNo`) or change one's
+ * details. Contact and phone are for the driver; `location` comes with an address picked from
+ * a customer or supplier on the map, and puts the stop on the trip's clock.
+ */
+export const SaveQuickStopPayload = Schema.Struct({
+  stopId: Schema.optionalKey(RowId),
+  kind: QuickStopKind,
+  description: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
+  address: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+  contact: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(100))),
+  phone: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(40))),
+  notes: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(500))),
+  pallets: Schema.optionalKey(
+    Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }))),
+  ),
+  location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
+  ...StopPlace,
+});
+export type SaveQuickStopPayload = typeof SaveQuickStopPayload.Type;
+
+/**
+ * Put PO lines on the board for pickup: one PO pickup per supplier and collection address,
+ * placed by `lane`, `date` and `tripNo`. Each line must have something left to collect and not
+ * be on a trip that has left; one on a planned trip, or another PO pickup, moves here.
+ */
+export const AddPoPickupPayload = Schema.Struct({
+  poLineIds: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  notes: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(500))),
+  ...StopPlace,
+});
+export type AddPoPickupPayload = typeof AddPoPickupPayload.Type;
+
+/**
+ * Put a stop in a lane, on a day, or on a planned delivery trip of that day (at the end of
+ * its stops). A stop on a trip that has left can't move; a PO pickup with a line collected
+ * can't come off its trip. `order`: the lane's cards as wanted, this one where it was dropped
+ * (as `MoveDeliveryCardPayload`'s; not on a trip); without it, it goes last.
+ */
+export const MoveBoardStopPayload = Schema.Struct({
+  stopId: RowId,
+  ...StopPlace,
+  order: Schema.optionalKey(LaneOrder),
+});
+export type MoveBoardStopPayload = typeof MoveBoardStopPayload.Type;
+
 export const COURIER_CARRIER_MAX = 100;
 
 /** Add a courier trip on a day (no `courierTripId`), or name its carrier. */
@@ -361,6 +490,30 @@ export class DeliveryBoardRpcs extends RpcGroup.make(
   Rpc.make("deleteDeliveryNote", {
     payload: { noteId: RowId },
     error: NotFound,
+  }),
+  Rpc.make("saveQuickStop", {
+    payload: SaveQuickStopPayload,
+    success: BoardStop,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("addPoPickup", {
+    payload: AddPoPickupPayload,
+    success: Schema.Array(BoardStop),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("moveBoardStop", {
+    payload: MoveBoardStopPayload,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Take a stop off the board (and its trip). Refused once anything at it was collected. */
+  Rpc.make("deleteBoardStop", {
+    payload: { stopId: RowId },
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Tick a quick stop done, or not done after all. */
+  Rpc.make("setBoardStopDone", {
+    payload: { stopId: RowId, done: Schema.Boolean },
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("saveCourierTrip", {
     payload: SaveCourierTripPayload,
