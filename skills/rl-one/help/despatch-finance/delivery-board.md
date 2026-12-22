@@ -53,8 +53,8 @@ short, Board to order / on order / late. Along the top: its **tags** (such as **
 doesn't usually take our truck. A lock means it is on a trip that has left. A card planned for a
 day not shown says when.
 
-Under each card: **Tag**, **Appt** and **Print BOL** (or **Reprint BOL**), and once it has one,
-which BOL it is on ("BOL D7 printed 12/22/26", or "not printed").
+Under each card: **Tag**, **Appt**, **Print BOL** (or **Reprint BOL**) and **Ship**, and once it
+has one, which BOL it is on ("BOL D7 printed 12/22/26", or "not printed").
 
 Cards sit in each lane in the order staff dragged them into, the same for everyone; cards
 nobody has put in order come after, by due date. On a trip the order is the trip's own: the
@@ -133,6 +133,11 @@ the dialog says so and a new window starts from it.
 
 **Reprint BOL** opens the same BOL to print again.
 
+**Ship:** click **Ship** under the card to make its BOL (or, on a printed BOL, confirm it with
+what was loaded) in a dialog over the board, with the deliveries going with it ticked. The new
+BOL opens in a panel; the board stays on the same week and scroll position
+([ship from the planning views](ship-from-planning.md)).
+
 **Notes:** **Add a note** at the bottom of Hold, Customer pick-up / courier or a day, type a
 short note ("pickup 10am ish") and **Save note**. Drag a note to another day or lane, or use its
 **⋯** menu to **Edit…**, **Move to…** or **Delete** it.
@@ -180,7 +185,7 @@ Friday:
 Drag a card from one trip to another to move its order line between them, the same as on the
 board. Drop it on **Not on a trip** to take it off its trip; it stays planned for its day. A trip
 that is Out or Done is locked. **Previous week**, **This week** and **Next week** move the week.
-Cards here have the same **Tag**, **Appt** and **Print BOL** buttons as on the board.
+Cards here have the same **Tag**, **Appt**, **Print BOL** and **Ship** buttons as on the board.
 
 Stops show on the Trips tab too: on their trip's column, with **Add stop** at the bottom of a
 planned trip, and a stop on a day with no trip under **Not on a trip**.

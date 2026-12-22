@@ -84,12 +84,12 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   ).toBeLessThanOrEqual(0);
 
   // Out on the road it is locked.
-  await trip.getByRole("button", { name: "Send out" }).click();
+  await trip.getByRole("button", { name: "Truck has left" }).click();
   await expect(trip).toContainText("Out");
   await expect(trip.getByRole("button", { name: `Move BOL ${anyTime.despatchNo} up` })).toHaveCount(
     0,
   );
-  await trip.getByRole("button", { name: "Mark done" }).click();
+  await trip.getByRole("button", { name: "Truck is back" }).click();
   await expect(trip).toContainText("Done");
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
 });

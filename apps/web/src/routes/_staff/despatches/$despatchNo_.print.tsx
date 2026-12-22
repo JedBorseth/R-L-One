@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
@@ -17,6 +17,8 @@ import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { planningBack, planningBackLabel } from "@/lib/planning-back";
+import { searchParams, string } from "@/lib/search-params";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
 import { companySettingsAtom } from "@/rpc/invoices";
 
@@ -28,12 +30,31 @@ import { companySettingsAtom } from "@/rpc/invoices";
  * despatch (`setDespatchBlind`), so every reprint of a blind shipment stays blind.
  */
 export const Route = createFileRoute("/_staff/despatches/$despatchNo_/print")({
+  /** The planning view that opened it (a Ship button: Trello card 83), to go back to. */
+  validateSearch: searchParams({ back: string }),
   component: DespatchNotePrintPage,
 });
 
 function BackToDespatch({ despatchNo }: { readonly despatchNo: number | null }) {
   const className =
     "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
+  const planning = planningBack(Route.useSearch().back);
+  const navigate = useNavigate();
+  if (planning !== null) {
+    return (
+      <a
+        href={planning}
+        className={className}
+        onClick={(e) => {
+          e.preventDefault();
+          void navigate({ href: planning });
+        }}
+      >
+        <ArrowLeftIcon className="size-3.5" />
+        {planningBackLabel(planning)}
+      </a>
+    );
+  }
   return despatchNo === null ? (
     <Link to="/despatches" className={className}>
       <ArrowLeftIcon className="size-3.5" />

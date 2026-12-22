@@ -112,6 +112,17 @@ export const tripDespatchableLinesAtom = (tripNo: number, customerCode: string) 
     { ...keys, rowKey: despatchableKey },
   );
 
+/**
+ * One customer's open order lines that can ship now: what a planning view's Ship button offers
+ * (Trello card 83).
+ */
+export const customerDespatchableLinesAtom = (customerCode: string) =>
+  wholeListAtom(
+    "pageDespatchableLines",
+    { customerCode: customerCode as CustomerCode },
+    { ...keys, rowKey: despatchableKey },
+  );
+
 /** Draft despatch notes still to confirm, by date. */
 export const openDraftsAtom = RlOneClient.query("listDraftDespatches", { limit: 500 }, keys);
 

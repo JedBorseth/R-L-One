@@ -69,6 +69,7 @@ import { AppointmentButton, AppointmentChip } from "@/components/trips/delivery-
 import {
   CardBolButton,
   CardBolHint,
+  CardShipButton,
   useRestoreBoardScroll,
 } from "@/components/trips/delivery-card-bol";
 import {
@@ -1694,7 +1695,7 @@ export function DeliveryCardView({
   );
 }
 
-/** Under a card: its tags and appointment to change, and its BOL to print (cards 78, 80). */
+/** Under a card: its tags and appointment to change, its BOL to print and Ship (cards 78, 80, 83). */
 function CardFooter({ card }: { readonly card: DeliveryCard }) {
   const board = useBoard();
   return (
@@ -1707,6 +1708,7 @@ function CardFooter({ card }: { readonly card: DeliveryCard }) {
           </>
         )}
         <CardBolButton card={card} cards={board.cards} tags={board.tags} today={board.today} />
+        <CardShipButton card={card} cards={board.cards} />
       </div>
       <CardBolHint card={card} />
     </div>
