@@ -55,7 +55,11 @@ async function newOrderLine(request: APIRequestContext, dueOn: string, stocked =
     key: String(created.order.orderNo),
     watching: true,
   });
-  return { order: `${created.order.orderNo}/${created.line.lineNo}`, lineId: created.line.id };
+  return {
+    order: `${created.order.orderNo}/${created.line.lineNo}`,
+    lineId: created.line.id,
+    code,
+  };
 }
 
 /**
@@ -393,4 +397,121 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
     const saved = await rpc<{ lines: ReadonlyArray<unknown> }>(request, "getTrip", { tripNo });
     expect(saved.lines).toEqual([]);
   }).toPass({ timeout: 10_000 });
+});
+
+test("drags notes among a trip's cards, colours them, and sends the trip to Google Maps", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const day = nextWeekday();
+  const first = await newOrderLine(request, day);
+  const second = await newOrderLine(request, day);
+  // The first customer is on the map; the second has no address, so Google Maps skips it.
+  await rpc(request, "updateCustomer", {
+    code: first.code,
+    location: { lat: 49.1, lng: -122.3 },
+    addressLines: ["1 ZZ Road"],
+    city: "Testville",
+    region: "BC",
+  });
+  const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+  if (!settings.plantLocation)
+    await rpc(request, "updateTransportSettings", {
+      ...settings,
+      plantLocation: { lat: 49.05, lng: -122.38 },
+    });
+  const truckCode = testCode();
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Notes truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 10_000,
+  });
+  const trip = await rpc<{ tripNo: number }>(request, "createTrip", { tripDate: day, truckCode });
+  for (const line of [first, second])
+    await rpc(request, "moveDeliveryCard", {
+      salesOrderLineId: line.lineId,
+      callOffSeq: null,
+      lane: "day",
+      date: day,
+      tripNo: trip.tripNo,
+    });
+
+  await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
+  const dayLane = page.locator(`section[data-delivery-lane="${day}"]`);
+  const onTrip = dayLane.locator(`[data-trip="${trip.tripNo}"]`);
+  await expect(onTrip.locator("[data-delivery-card]")).toHaveCount(2);
+  const tripName = (await onTrip.getAttribute("aria-label"))!.split(",")[0]!;
+
+  // A note on the trip, from its menu, in blue: at the top of the trip.
+  const text = `ZZ back door only ${testCode()}`;
+  await onTrip.hover();
+  await onTrip.getByRole("button", { name: `Actions: ${tripName}, RT-${trip.tripNo}` }).click();
+  await page.getByRole("menuitem", { name: "Add a note…" }).click();
+  const noteDialog = page.getByRole("dialog", {
+    name: `Note on ${dayText(day)}, ${tripName} (RT-${trip.tripNo})`,
+  });
+  await noteDialog.getByLabel("Note").fill(text);
+  await noteDialog.getByRole("radio", { name: "Blue" }).check();
+  await noteDialog.getByRole("button", { name: "Save note" }).click();
+  const note = onTrip.locator("[data-delivery-note]").filter({ hasText: text });
+  await expect(note).toHaveAttribute("data-note-colour", "blue");
+  const order = () =>
+    onTrip
+      .locator("[data-delivery-card], [data-delivery-note]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("data-delivery-card") ?? "note"));
+  const firstKey = `${first.lineId}-0`;
+  const secondKey = `${second.lineId}-0`;
+  await expect.poll(order).toEqual(["note", firstKey, secondKey]);
+
+  // Dragged between the trip's two order lines: it stays there, for everyone.
+  await drag(
+    page,
+    note.getByRole("button", { name: `Note: ${text}` }),
+    onTrip.locator(`[data-delivery-card="${secondKey}"]`),
+    `the place of Order ${second.order}`,
+  );
+  await expect.poll(order).toEqual([firstKey, "note", secondKey]);
+  await page.reload();
+  await expect.poll(order).toEqual([firstKey, "note", secondKey]);
+
+  // Recoloured from the note itself.
+  await note.hover();
+  await note.getByRole("button", { name: "Actions: note" }).click();
+  await page.getByRole("menuitemradio", { name: "Green" }).click();
+  await expect(note).toHaveAttribute("data-note-colour", "green");
+
+  // Send to Google Maps: the plant, the trip's stop on the map, and the one with no address
+  // named as skipped.
+  await onTrip.getByRole("button", { name: `Send ${tripName} to Google Maps` }).click();
+  const maps = page.getByRole("menuitem", { name: "Open in Google Maps" });
+  await expect(maps).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1/);
+  await expect(maps).toHaveAttribute("href", /49\.100000,-122\.300000/);
+  await expect(page.locator("[data-maps-skipped]")).toContainText(`ZZ Delivery ${second.code}`);
+  await page.keyboard.press("Escape");
+
+  // The trip's own page sends its planned lines too, not only the plant (Trello card 82).
+  await page.goto(`/trips?date=${day}&trip=${trip.tripNo}`);
+  const card = page.getByRole("article").filter({ hasText: `RT-${trip.tripNo}` });
+  await expect(card.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(
+    "href",
+    /waypoints=49\.100000,-122\.300000/,
+  );
+  await expect(card.locator("[data-maps-skipped]")).toContainText(`ZZ Delivery ${second.code}`);
+
+  // The Trips tab: the note sits in the trip's column, and one is added there too.
+  await page.goto(`/trips/schedule?view=trips&starred=true&week=${day}`);
+  const column = page.locator(`[data-trip-column="t${trip.tripNo}"]`);
+  await expect(column.locator("[data-delivery-note]").filter({ hasText: text })).toBeVisible();
+  const secondNote = `ZZ ring ahead ${testCode()}`;
+  await column.getByRole("button", { name: "Add a note" }).click();
+  const tabDialog = page.getByRole("dialog", { name: /^Note on / });
+  await tabDialog.getByLabel("Note").fill(secondNote);
+  await tabDialog.getByRole("button", { name: "Save note" }).click();
+  const added = column.locator("[data-delivery-note]").filter({ hasText: secondNote });
+  await expect(added).toHaveAttribute("data-note-colour", "yellow");
+  await expect(
+    column.getByRole("button", { name: `Send ${tripName} to Google Maps` }),
+  ).toBeVisible();
 });

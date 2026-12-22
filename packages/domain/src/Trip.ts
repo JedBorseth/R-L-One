@@ -14,7 +14,7 @@ import {
 } from "./Common.ts";
 import { DeliveryRestriction } from "./Customer.ts";
 import { DeliveryWindow, StopDelivery } from "./Delivery.ts";
-import { GeoPoint } from "./Geo.ts";
+import { GeoPoint, type MapStop, mapsRouteUrls } from "./Geo.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
 
 /**
@@ -102,6 +102,8 @@ export const TripLine = Schema.Struct({
   pallets: Schema.Int,
   worksOrderNo: Schema.NullOr(RowId),
   restrictions: Schema.Array(DeliveryRestriction),
+  /** Where it goes on the map, as a stop's `location`; null when the address is not on it. */
+  location: Schema.NullOr(GeoPoint),
 });
 export type TripLine = typeof TripLine.Type;
 
@@ -522,3 +524,101 @@ export class TripRpcs extends RpcGroup.make(
     error: NotFound,
   }),
 ).middleware(Authentication) {}
+
+/**
+ * A place a trip calls at, for its Google Maps directions (docs/transport.md, "Google Maps"):
+ * who or what it is, and its pin, else its address as one line ("" when it has none).
+ */
+export const RouteStop = Schema.Struct({
+  name: Schema.String,
+  location: Schema.NullOr(GeoPoint),
+  address: Schema.String,
+});
+export type RouteStop = typeof RouteStop.Type;
+
+/** An address as one line for Google Maps: its lines, town, province, post code, country. */
+export const addressText = (a: {
+  readonly lines: ReadonlyArray<string>;
+  readonly city: string;
+  readonly region: string;
+  readonly postcode: string;
+  readonly country: string;
+}): string =>
+  [
+    ...a.lines,
+    [a.city, a.region, a.postcode].filter(Boolean).join(" "),
+    a.country === "CA" ? "" : a.country,
+  ]
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(", ");
+
+const routeStop = (
+  name: string,
+  location: GeoPoint | null,
+  address: PrintedAddress,
+): RouteStop => ({
+  name,
+  location,
+  address: addressText(address),
+});
+
+/**
+ * The places a trip calls at, in order: its BOLs (despatched stops) with the stops that are not
+ * deliveries placed among them, then the order lines planned onto it that have not shipped yet
+ * in the trip's order (what the delivery board shows on it), then the stops placed after its
+ * last drop. A trip planned on the delivery board has no BOLs yet: its planned lines are its
+ * drops, so they must be on the route (Trello card 82: the link showed only the plant).
+ */
+export const tripRoute = (trip: Pick<Trip, "stops" | "lines" | "pickups">): Array<RouteStop> => {
+  const pickupStop = (p: TripPickup) =>
+    routeStop(
+      p.kind === "collect" ? (p.supplierName ?? "") : p.description,
+      p.location,
+      p.collectFrom,
+    );
+  const after = (n: number) =>
+    trip.pickups.filter((p) => Math.min(p.afterStops, trip.stops.length) === n).map(pickupStop);
+  const out: Array<RouteStop> = [];
+  trip.stops.forEach((stop, i) => {
+    if (i === 0) out.push(...after(0));
+    out.push(routeStop(stop.deliverTo.name || stop.customerName, stop.location, stop.deliverTo));
+    if (i < trip.stops.length - 1) out.push(...after(i + 1));
+  });
+  for (const line of trip.lines)
+    out.push(routeStop(line.deliverTo.name || line.customerName, line.location, line.deliverTo));
+  out.push(...after(trip.stops.length));
+  return out;
+};
+
+/** Where Google Maps goes for a stop: its pin, else its address; null for neither. */
+export const routeMapStop = (stop: RouteStop): MapStop | null =>
+  stop.location ?? (stop.address.trim() || null);
+
+/**
+ * Google Maps directions through `stops` from the plant (and back to it with `back`), leg by
+ * leg as `mapsRouteUrls` splits them. A stop with neither pin nor address can't be on the map:
+ * it is `skipped`, by name, so staff know. Two calls in a row at one place are one stop.
+ * Without the plant on the map the route starts at the first stop.
+ */
+export const routeLinks = (
+  plant: GeoPoint | null,
+  stops: ReadonlyArray<RouteStop>,
+  back = true,
+): { readonly urls: ReadonlyArray<string>; readonly skipped: ReadonlyArray<string> } => {
+  const skipped: Array<string> = [];
+  const places: Array<MapStop> = [];
+  const keyOf = (p: MapStop) => (typeof p === "string" ? p.toLowerCase() : `${p.lat},${p.lng}`);
+  for (const stop of stops) {
+    const place = routeMapStop(stop);
+    if (place === null) {
+      skipped.push(stop.name || "A stop with no name");
+      continue;
+    }
+    const last = places[places.length - 1];
+    if (last === undefined || keyOf(last) !== keyOf(place)) places.push(place);
+  }
+  if (places.length === 0) return { urls: [], skipped };
+  const route = plant ? [plant, ...places, ...(back ? [plant] : [])] : places;
+  return { urls: mapsRouteUrls(route), skipped };
+};

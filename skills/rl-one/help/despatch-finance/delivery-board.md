@@ -1,6 +1,6 @@
 ---
 title: Delivery board
-summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep notes on a day; add quick pick-ups, drop-offs and PO pickups as stops.
+summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep coloured notes anywhere among the cards, trips included; send a trip to Google Maps; add quick pick-ups, drop-offs and PO pickups as stops.
 screens: ["/trips/schedule", "/despatches/drafts/$draftNo/print"]
 roles: [purchasing, manager, admin, sales, production, readonly]
 ---
@@ -28,15 +28,16 @@ Lanes, left to right:
   Once you know the day a courier takes something, put it on a **courier trip** on that day
   instead (below).
 - **One lane per weekday**, Monday to Friday of this week and next, headed with the day and the
-  date (MM/DD/YY) and an **Add trip** button. Today is marked. A day lists its **notes** first,
-  then **each trip** that day, then each **courier trip**, then **No trip yet** for deliveries
-  planned for the day without a trip.
+  date (MM/DD/YY) and an **Add trip** button. Today is marked. A day lists its new **notes**
+  first, then **each trip** that day, then each **courier trip**, then **No trip yet** for
+  deliveries planned for the day without a trip.
 
 Trips are named the way you say them: **Trip 1**, **Trip 2** for our trucks (in order of when
 they leave; a trip with no departure time counts as the first), and **Courier 1**, **Courier 2**
 for courier trips (in the order they were added). Our trip also shows its RT-… number (click it
 to open the trip on the trips board), the truck, pallet spaces used of the truck's, the driver
 and how many BOLs are on it. A courier trip shows its carrier, once named, and its pallets.
+Beside each trip's name is a map button, **Send to Google Maps** (below).
 
 Each lane's header counts its deliveries and pallets.
 
@@ -87,8 +88,8 @@ sideways swipe on a trackpad, also slides it.
 **Put cards in order:** drag a card up or down in its lane, trip, courier trip or No trip yet,
 and let go on
 the card it should go in front of, or below the last card to put it at the bottom. The order is
-saved for everyone. On a trip this changes the trip's order of its planned lines. Notes stay at
-the top of their lane.
+saved for everyone. On a trip this changes the trip's order of its planned lines. Notes go in
+the order too (below).
 
 **Add a trip to a day:** click **Add trip** at the top of the day, then pick one of our
 trucks (trucks with no trip that day come first; each shows its usual driver, who drives the new
@@ -138,9 +139,33 @@ what was loaded) in a dialog over the board, with the deliveries going with it t
 BOL opens in a panel; the board stays on the same week and scroll position
 ([ship from the planning views](ship-from-planning.md)).
 
-**Notes:** **Add a note** at the bottom of Hold, Customer pick-up / courier or a day, type a
-short note ("pickup 10am ish") and **Save note**. Drag a note to another day or lane, or use its
-**⋯** menu to **Edit…**, **Move to…** or **Delete** it.
+**Notes:**
+
+1. **Add a note** at the bottom of Hold, Customer pick-up / courier or a day. For a note on a
+   trip or courier trip, open the trip's **⋯** menu and choose **Add a note…** (on the Trips
+   tab, **Add a note** at the bottom of the trip's column).
+2. Type a short note ("pickup 10am ish"), pick a **Colour** (Yellow to start; Green, Blue,
+   Pink, Purple or Grey) and click **Save note**. A new note goes at the top of where you
+   added it.
+3. Drag the note to where it should sit, like a card: onto a card to put it in front of that
+   card, below the last card to put it at the bottom, or onto another lane, day, trip or
+   courier trip. Where you leave it is saved for everyone, and stays there after a reload.
+4. To change its colour, hover the note, open its **⋯** menu and pick a colour under
+   **Colour**. The same menu has **Edit…** (the words and the colour), **Move to…** (a lane, a
+   day, or one of the day's trips) and **Delete**.
+
+Notes can't go in Unscheduled. On a trip that is Out or Done you can drop a note on the trip
+(it goes at the top), but not between its cards, since the trip's order is locked.
+
+**Send a trip to Google Maps:** click the map button beside the trip's name (on the board or
+the Trips tab), then **Open in Google Maps**. Google Maps opens with directions from the plant
+through every stop on the trip, in the board's order (its order lines, then its pick-ups,
+drop-offs and PO pickups), and back to the plant. A trip with more stops than one Google Maps
+link takes shows **Google Maps, leg 1**, **leg 2** and so on. A stop whose customer or address
+has no address in RL One is listed under **Skipped (no address)**: add the address on the
+customer (or the delivery address) to put it on the route. A courier trip's directions end at
+its last delivery. Without the plant on the map (Setup > Transport) the route starts at the
+first stop.
 
 **Add a stop** (a pick-up or drop-off that isn't an order, or a PO to fetch): **Add stop** at
 the bottom of a lane, a day or a trip, beside **Add a note**.
@@ -190,6 +215,11 @@ Cards here have the same **Tag**, **Appt**, **Print BOL** and **Ship** buttons a
 Stops show on the Trips tab too: on their trip's column, with **Add stop** at the bottom of a
 planned trip, and a stop on a day with no trip under **Not on a trip**.
 
+Notes show on the Trips tab too, in their place among the trip's cards: drag them up and down a
+column or to another trip, recolour them from their **⋯** menu, and add one with **Add a note**
+at the bottom of a trip's column. Notes on a day with no trip show under **Not on a trip**. Each
+trip's header has the same map button to **Send to Google Maps**.
+
 Each trip lists its cards in the trip's order, the same as on the board: drag a card up or down
 in a trip's column, onto the card it should go in front of, to change it. **Stock** filters this
 tab too, and its columns scroll sideways with the same pinned scroll bars as the board.
@@ -222,7 +252,11 @@ tab too, and its columns scroll sideways with the same pinned scroll bars as the
 - Read-only staff can open and print a BOL from the board, but the print isn't recorded.
 - Cards labelled **Appointment** before appointments came in show "Appointment (time not set)"
   until someone sets a time.
-- The board updates by itself when anyone moves a card.
+- The board updates by itself when anyone moves a card or a note.
+- A note on a trip stays on its day if the trip or courier trip is deleted.
+- The **Open in Google Maps** button on the trips board does the same for a trip: it now
+  includes the order lines planned on the trip before their BOLs are made, so a trip planned on
+  this board shows all its stops, not just RL Packaging.
 - A PO pickup on a trip is the trip's collection stop: the driver's **Collected** and booking
   the goods in on goods-in work as for any collection
   ([collection stops](collection-stops.md)). Once a line is collected the stop stays on its

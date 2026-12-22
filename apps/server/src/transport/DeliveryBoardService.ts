@@ -18,8 +18,10 @@ import {
   type IsoDate,
   type MoveBoardStopPayload,
   type MoveDeliveryCardPayload,
+  type MoveDeliveryNotePayload,
   NotFound,
   type OrderDeliveryLanePayload,
+  RouteStop,
   type SaveCourierTripPayload,
   type SaveDeliveryNotePayload,
   type SaveDeliveryTagPayload,
@@ -28,6 +30,7 @@ import {
   type SetDeliveryCardAppointmentPayload,
   type SetDeliveryCardTagsPayload,
   tripLabel,
+  tripRoute,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -44,7 +47,37 @@ import { TripService } from "./TripService.ts";
 
 const decodeCards = Schema.decodeUnknownEffect(Schema.Array(DeliveryCard));
 const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(DeliveryNote));
+const decodeRoutes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ courierTripId: Schema.Int, ...RouteStop.fields })),
+);
+
+/** A note as the board shows it (Trello card 81). */
+const NOTE_COLUMNS = `id AS "noteId", lane, note_date::text AS "noteDate", trip_no AS "tripNo",
+  courier_trip_id AS "courierTripId", sort_order AS position, colour, body,
+  updated_at AS "updatedAt"`;
 const decodeStops = Schema.decodeUnknownEffect(Schema.Array(BoardStop));
+
+/**
+ * Where a delivery goes, as a route stop's pin and one-line address (`c` the customer, `da` the
+ * order's delivery address): the delivery address's, else the account's. A delivery address not
+ * on the map has no pin, as a trip's stop has none.
+ */
+const ROUTE_PLACE = `
+  CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
+         THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
+       WHEN da.id IS NULL AND c.latitude IS NOT NULL
+         THEN json_build_object('lat', c.latitude::float8, 'lng', c.longitude::float8)
+  END AS location,
+  CASE WHEN da.id IS NULL
+       THEN concat_ws(', ', nullif(array_to_string(c.address_lines, ', '), ''),
+                      nullif(concat_ws(' ', nullif(c.city, ''), nullif(c.region, ''),
+                                       nullif(c.postcode, '')), ''),
+                      CASE WHEN c.country <> 'CA' THEN nullif(c.country, '') END)
+       ELSE concat_ws(', ', nullif(array_to_string(da.address_lines, ', '), ''),
+                      nullif(concat_ws(' ', nullif(da.city, ''), nullif(da.region, ''),
+                                       nullif(da.postcode, '')), ''),
+                      CASE WHEN da.country <> 'CA' THEN nullif(da.country, '') END)
+  END AS address`;
 
 /** One line of a supplier address `a` (`s` the supplier): street, town and post code. */
 const supplierLine = (a: string) =>
@@ -219,6 +252,10 @@ export class DeliveryBoardService extends Context.Service<
       input: SaveDeliveryNotePayload,
       userId: string,
     ) => Effect.Effect<DeliveryNote, NotFound | ValidationFailed>;
+    readonly moveNote: (
+      input: MoveDeliveryNotePayload,
+      userId: string,
+    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed>;
     readonly deleteNote: (noteId: number) => Effect.Effect<void, NotFound>;
     readonly saveQuickStop: (
       input: SaveQuickStopPayload,
@@ -357,8 +394,7 @@ export class DeliveryBoardService extends Context.Service<
         `.pipe(Effect.flatMap(decodeCards), Effect.orDie);
 
         const notes = yield* sql`
-          SELECT id AS "noteId", lane, note_date::text AS "noteDate", body,
-                 updated_at AS "updatedAt"
+          SELECT ${sql.literal(NOTE_COLUMNS)}
           FROM delivery_board_notes
           WHERE lane <> 'day' OR note_date BETWEEN ${first}::date AND ${last}::date
           ORDER BY note_date NULLS FIRST, created_at, id
@@ -392,7 +428,35 @@ export class DeliveryBoardService extends Context.Service<
             stops: t.stops.length,
             spotsUsed: t.spotsUsed,
             spots: t.floorSpots * t.stackHigh,
+            route: tripRoute(t),
           }));
+
+        // Each courier trip's deliveries where they go, in its order (Trello card 82).
+        const courierStops =
+          courierTrips.length === 0
+            ? []
+            : yield* sql`
+                SELECT pl.courier_trip_id AS "courierTripId",
+                       coalesce(nullif(da.name, ''), c.name) AS name,
+                       ${sql.literal(ROUTE_PLACE)}
+                FROM delivery_board_places pl
+                JOIN sales_order_lines sol ON sol.id = pl.sales_order_line_id
+                JOIN sales_orders so ON so.order_no = sol.order_no
+                JOIN customers c ON c.code = so.customer_code
+                LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+                WHERE pl.courier_trip_id IN ${sql.in(courierTrips.map((t) => t.courierTripId))}
+                  AND sol.status = 'open' AND sol.quantity > sol.despatched_qty
+                  AND NOT EXISTS (SELECT 1 FROM trip_order_lines tol
+                                  WHERE tol.sales_order_line_id = sol.id)
+                ORDER BY pl.courier_trip_id, pl.sort_order NULLS LAST, pl.sales_order_line_id,
+                         pl.call_off_seq
+              `.pipe(Effect.flatMap(decodeRoutes), Effect.orDie);
+        const courierRoutes = courierTrips.map((t) => ({
+          courierTripId: t.courierTripId,
+          stops: courierStops
+            .filter((r) => r.courierTripId === t.courierTripId)
+            .map(({ courierTripId: _c, ...stop }) => stop),
+        }));
 
         // Off a trip: on a day shown, or in a holding lane until done. On a trip: the trips shown.
         const stops = yield* stopsWhere(sql`
@@ -403,7 +467,16 @@ export class DeliveryBoardService extends Context.Service<
         `);
 
         const tagList = yield* tags();
-        return { days, trips: shown, courierTrips, cards, notes, tags: tagList, stops };
+        return {
+          days,
+          trips: shown,
+          courierTrips,
+          cards,
+          notes,
+          tags: tagList,
+          stops,
+          courierRoutes,
+        };
       });
 
       /** The line, locked, with whether it has anything left to ship. */
@@ -426,8 +499,9 @@ export class DeliveryBoardService extends Context.Service<
         });
 
       /**
-       * The last place taken in a lane (a day's: on no trip), 0 for none: its deliveries' and
-       * its stops' (docs/transport.md, "Board stops"), which share the lane's order.
+       * The last place taken in a lane (a day's: on no trip), 0 for none: its deliveries',
+       * its stops' (docs/transport.md, "Board stops") and its notes' (Trello card 81), which
+       * share the lane's order.
        */
       const laneMax = (spot: Spot) =>
         sql<{ max: number }>`
@@ -438,7 +512,11 @@ export class DeliveryBoardService extends Context.Service<
             (SELECT coalesce(max(sort_order), 0) FROM trip_pickups
              WHERE trip_no IS NULL AND lane = ${spot.lane}
                AND plan_date IS NOT DISTINCT FROM ${spot.date}::date
-               AND ${spot.courierTripId}::int IS NULL)
+               AND ${spot.courierTripId}::int IS NULL),
+            (SELECT coalesce(max(sort_order), 0) FROM delivery_board_notes
+             WHERE trip_no IS NULL AND lane = ${spot.lane}
+               AND note_date IS NOT DISTINCT FROM ${spot.date}::date
+               AND courier_trip_id IS NOT DISTINCT FROM ${spot.courierTripId}::int)
           )::int AS max
         `.pipe(
           Effect.orDie,
@@ -472,45 +550,116 @@ export class DeliveryBoardService extends Context.Service<
        */
       const arrange = (spot: Spot, all: ReadonlyArray<DeliveryBoardItem>, userId: string) =>
         Effect.gen(function* () {
-          const items = all.filter(
-            (i): i is Extract<DeliveryBoardItem, { kind: "delivery" }> => i.kind === "delivery",
-          );
-          if (spot.tripNo !== null) {
-            yield* lockPlannedTrip(spot.tripNo);
-            const lineIds = [...new Set(items.map((i) => i.salesOrderLineId))];
-            const rows = yield* sql<{ id: number; seq: number }>`
-              SELECT sales_order_line_id AS id, seq FROM trip_order_lines
-              WHERE trip_no = ${spot.tripNo}
-            `.pipe(Effect.orDie);
-            const seqs = new Map(rows.map((r) => [r.id, r.seq]));
-            const listed = lineIds.filter((id) => seqs.has(id));
-            if (listed.length === 0) return;
-            const max = Math.max(...rows.map((r) => r.seq));
-            const next = lanePositions(
-              listed.map((id) => seqs.get(id)!),
-              max,
-            );
-            yield* sql`
-              UPDATE trip_order_lines t SET seq = v.seq
-              FROM unnest(${listed}::int[], ${next}::int[]) AS v(id, seq)
-              WHERE t.trip_no = ${spot.tripNo} AND t.sales_order_line_id = v.id
-            `.pipe(Effect.orDie);
-            yield* sql`UPDATE trips SET updated_at = now() WHERE trip_no = ${spot.tripNo}`.pipe(
-              Effect.orDie,
-            );
-            return;
-          }
           // The order given, each card once; `n` is its place in it.
           const seen = new Set<string>();
           const keys: Array<{ line: number; call: number; n: number }> = [];
           const stopKeys: Array<{ id: number; n: number }> = [];
+          const noteKeys: Array<{ id: number; n: number }> = [];
           for (const [n, i] of all.entries()) {
             const key =
-              i.kind === "stop" ? `s${i.stopId}` : `${i.salesOrderLineId}-${seqOf(i.callOffSeq)}`;
+              i.kind === "stop"
+                ? `s${i.stopId}`
+                : i.kind === "note"
+                  ? `n${i.noteId}`
+                  : `${i.salesOrderLineId}-${seqOf(i.callOffSeq)}`;
             if (seen.has(key)) continue;
             seen.add(key);
             if (i.kind === "stop") stopKeys.push({ id: i.stopId, n });
+            else if (i.kind === "note") noteKeys.push({ id: i.noteId, n });
             else keys.push({ line: i.salesOrderLineId, call: seqOf(i.callOffSeq), n });
+          }
+          // The listed notes where they are now, locked; one elsewhere drops out.
+          const notes: ReadonlyArray<{
+            id: number;
+            lane: string;
+            noteDate: string | null;
+            tripNo: number | null;
+            courierTripId: number | null;
+            sortOrder: number | null;
+          }> =
+            noteKeys.length === 0
+              ? []
+              : yield* sql<{
+                  id: number;
+                  lane: string;
+                  noteDate: string | null;
+                  tripNo: number | null;
+                  courierTripId: number | null;
+                  sortOrder: number | null;
+                }>`
+                  SELECT id, lane, note_date::text AS "noteDate", trip_no AS "tripNo",
+                         courier_trip_id AS "courierTripId", sort_order AS "sortOrder"
+                  FROM delivery_board_notes
+                  WHERE id IN ${sql.in(noteKeys.map((k) => k.id))}
+                  FOR UPDATE
+                `.pipe(Effect.orDie);
+          const noteAt = new Map(noteKeys.map((k) => [k.id, k.n]));
+          const notesHere = notes
+            .filter(
+              (r) =>
+                r.lane === spot.lane &&
+                r.noteDate === spot.date &&
+                (r.tripNo === null ? null : Number(r.tripNo)) === spot.tripNo &&
+                (r.courierTripId === null ? null : Number(r.courierTripId)) === spot.courierTripId,
+            )
+            .map((r) => ({ id: Number(r.id), n: noteAt.get(Number(r.id))!, at: r.sortOrder }));
+          const placeNotes = (placed: ReadonlyArray<{ id: number; at: number }>) =>
+            placed.length === 0
+              ? Effect.void
+              : sql`
+                  UPDATE delivery_board_notes n SET sort_order = v.n
+                  FROM unnest(${placed.map((r) => r.id)}::int[],
+                              ${placed.map((r) => r.at)}::int[]) AS v(id, n)
+                  WHERE n.id = v.id
+                `.pipe(Effect.orDie, Effect.asVoid);
+          if (spot.tripNo !== null) {
+            // A trip's order: its lines' and its notes' (Trello card 81), in one set of numbers.
+            yield* lockPlannedTrip(spot.tripNo);
+            const rows = yield* sql<{ id: number; seq: number }>`
+              SELECT sales_order_line_id AS id, seq FROM trip_order_lines
+              WHERE trip_no = ${spot.tripNo}
+            `.pipe(Effect.orDie);
+            const [noteMax] = yield* sql<{ max: number }>`
+              SELECT coalesce(max(sort_order), 0)::int AS max FROM delivery_board_notes
+              WHERE trip_no = ${spot.tripNo}
+            `.pipe(Effect.orDie);
+            const seqs = new Map(rows.map((r) => [r.id, r.seq]));
+            const lineAt = new Map<number, number>();
+            for (const k of keys) if (!lineAt.has(k.line)) lineAt.set(k.line, k.n);
+            const listed = [
+              ...[...lineAt]
+                .filter(([id]) => seqs.has(id))
+                .map(([id, n]) => ({
+                  line: id as number | null,
+                  note: null as number | null,
+                  n,
+                  at: seqs.get(id)! as number | null,
+                })),
+              ...notesHere.map((r) => ({ line: null, note: r.id, n: r.n, at: r.at })),
+            ].sort((a, b) => a.n - b.n);
+            if (listed.length === 0) return;
+            const max = Math.max(0, noteMax?.max ?? 0, ...rows.map((r) => r.seq));
+            const next = lanePositions(
+              listed.map((r) => r.at),
+              max,
+            );
+            const placed = listed.map((r, i) => ({ ...r, at: next[i]! }));
+            const lines = placed.filter((r) => r.line !== null);
+            if (lines.length > 0) {
+              yield* sql`
+                UPDATE trip_order_lines t SET seq = v.seq
+                FROM unnest(${lines.map((r) => r.line!)}::int[],
+                            ${lines.map((r) => r.at)}::int[]) AS v(id, seq)
+                WHERE t.trip_no = ${spot.tripNo} AND t.sales_order_line_id = v.id
+              `.pipe(Effect.orDie);
+              yield* sql`UPDATE trips SET updated_at = now() WHERE trip_no = ${spot.tripNo}`.pipe(
+                Effect.orDie,
+              );
+            }
+            yield* placeNotes(
+              placed.filter((r) => r.note !== null).map((r) => ({ id: r.note!, at: r.at })),
+            );
+            return;
           }
           // Each listed delivery's place now; unknown lines drop out.
           const rows: ReadonlyArray<{
@@ -577,7 +726,7 @@ export class DeliveryBoardService extends Context.Service<
           const listed = [
             ...rows
               .filter((r) => !r.onTrip && inSpot(r.lane, r.planDate, r.courierTripId))
-              .map((r) => ({ ...r, stopId: null as number | null })),
+              .map((r) => ({ ...r, stopId: null as number | null, noteId: null as number | null })),
             ...stops
               .filter((r) => inSpot(r.lane, r.planDate, null))
               .map((r) => ({
@@ -586,7 +735,16 @@ export class DeliveryBoardService extends Context.Service<
                 n: stopAt.get(Number(r.id))!,
                 sortOrder: r.sortOrder,
                 stopId: Number(r.id) as number | null,
+                noteId: null as number | null,
               })),
+            ...notesHere.map((r) => ({
+              line: 0,
+              call: 0,
+              n: r.n,
+              sortOrder: r.at,
+              stopId: null as number | null,
+              noteId: r.id as number | null,
+            })),
           ].sort((a, b) => a.n - b.n);
           if (listed.length === 0) return;
           const next = lanePositions(
@@ -594,8 +752,11 @@ export class DeliveryBoardService extends Context.Service<
             yield* laneMax(spot),
           );
           const placed = listed.map((r, i) => ({ ...r, at: next[i]! }));
-          const deliveries = placed.filter((r) => r.stopId === null);
+          const deliveries = placed.filter((r) => r.stopId === null && r.noteId === null);
           const stopsPlaced = placed.filter((r) => r.stopId !== null);
+          yield* placeNotes(
+            placed.filter((r) => r.noteId !== null).map((r) => ({ id: r.noteId!, at: r.at })),
+          );
           if (deliveries.length > 0)
             yield* sql`
               INSERT INTO delivery_board_places
@@ -843,35 +1004,147 @@ export class DeliveryBoardService extends Context.Service<
         if (rows.length === 0) return yield* new NotFound({ entity: "Tag", key: String(tagId) });
       });
 
-      const NOTE_COLUMNS = sql.literal(
-        `id AS "noteId", lane, note_date::text AS "noteDate", body, updated_at AS "updatedAt"`,
-      );
+      /** Where a note goes, checked: not Unscheduled; its trip or courier trip on its day. */
+      const noteSpot = Effect.fn("DeliveryBoardService.noteSpot")(function* (input: {
+        readonly lane: DeliveryLane;
+        readonly date?: IsoDate;
+        readonly tripNo?: number | null;
+        readonly courierTripId?: number | null;
+      }) {
+        if (input.lane === "day" && input.date === undefined)
+          return yield* new ValidationFailed({ message: "Pick the day the note goes on" });
+        if (input.lane === "unscheduled")
+          return yield* new ValidationFailed({ message: "A note can't go in Unscheduled" });
+        const spot = yield* spotOf(input);
+        if (spot.tripNo !== null) {
+          const [trip] = yield* sql<{ tripDate: string; kind: string }>`
+            SELECT trip_date::text AS "tripDate", kind FROM trips WHERE trip_no = ${spot.tripNo}
+          `.pipe(Effect.orDie);
+          if (trip?.kind !== "delivery")
+            return yield* new NotFound({ entity: "Trip", key: tripLabel(spot.tripNo) });
+          if (trip.tripDate !== spot.date)
+            return yield* new ValidationFailed({
+              message: `${tripLabel(spot.tripNo)} goes on another day`,
+            });
+        }
+        if (spot.courierTripId !== null) {
+          const [courier] = yield* sql<{ tripDate: string }>`
+            SELECT trip_date::text AS "tripDate" FROM delivery_courier_trips
+            WHERE id = ${spot.courierTripId}
+          `.pipe(Effect.orDie);
+          if (!courier)
+            return yield* new NotFound({
+              entity: "Courier trip",
+              key: String(spot.courierTripId),
+            });
+          if (courier.tripDate !== spot.date)
+            return yield* new ValidationFailed({
+              message: "That courier trip goes on another day",
+            });
+        }
+        return spot;
+      });
+
+      /** The note, locked: where it sits now. */
+      const lockNote = (noteId: number) =>
+        Effect.gen(function* () {
+          const [note] = yield* sql<{
+            lane: string;
+            noteDate: string | null;
+            tripNo: number | null;
+            courierTripId: number | null;
+          }>`
+            SELECT lane, note_date::text AS "noteDate", trip_no AS "tripNo",
+                   courier_trip_id AS "courierTripId"
+            FROM delivery_board_notes WHERE id = ${noteId}
+            FOR UPDATE
+          `.pipe(Effect.orDie);
+          if (!note) return yield* new NotFound({ entity: "Delivery note", key: String(noteId) });
+          return note;
+        });
+
+      const sameSpot = (
+        note: {
+          readonly lane: string;
+          readonly noteDate: string | null;
+          readonly tripNo: number | null;
+          readonly courierTripId: number | null;
+        },
+        spot: Spot,
+      ) =>
+        note.lane === spot.lane &&
+        note.noteDate === spot.date &&
+        (note.tripNo === null ? null : Number(note.tripNo)) === spot.tripNo &&
+        (note.courierTripId === null ? null : Number(note.courierTripId)) === spot.courierTripId;
+
+      const oneNote = (noteId: number) =>
+        sql`SELECT ${sql.literal(NOTE_COLUMNS)} FROM delivery_board_notes WHERE id = ${noteId}`.pipe(
+          Effect.flatMap(decodeNotes),
+          Effect.orDie,
+          Effect.map((rows) => rows[0]!),
+        );
 
       const saveNote = Effect.fn("DeliveryBoardService.saveNote")(function* (
         input: SaveDeliveryNotePayload,
         userId: string,
       ) {
-        if (input.lane === "day" && input.date === undefined)
-          return yield* new ValidationFailed({ message: "Pick the day the note goes on" });
-        const date = input.lane === "day" ? input.date! : null;
-        const rows =
-          input.noteId === undefined
-            ? yield* sql`
-                INSERT INTO delivery_board_notes (lane, note_date, body, created_by)
-                VALUES (${input.lane}, ${date}, ${input.body}, ${userId})
-                RETURNING ${NOTE_COLUMNS}
-              `.pipe(Effect.flatMap(decodeNotes), Effect.orDie)
-            : yield* sql`
+        const spot = yield* noteSpot(input);
+        const noteId = input.noteId;
+        if (noteId === undefined) {
+          // A new note goes at the top where it is added (Trello card 81).
+          const [made] = yield* sql<{ id: number }>`
+            INSERT INTO delivery_board_notes
+              (lane, note_date, trip_no, courier_trip_id, colour, body, created_by)
+            VALUES (${spot.lane}, ${spot.date}, ${spot.tripNo}, ${spot.courierTripId},
+                    ${input.colour ?? "yellow"}, ${input.body}, ${userId})
+            RETURNING id
+          `.pipe(Effect.orDie);
+          return yield* oneNote(Number(made!.id));
+        }
+        return yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const before = yield* lockNote(noteId);
+              // Somewhere else: at the top there; where it was, it keeps its place.
+              const stays = sameSpot(before, spot);
+              yield* sql`
                 UPDATE delivery_board_notes
-                SET lane = ${input.lane}, note_date = ${date}, body = ${input.body},
+                SET lane = ${spot.lane}, note_date = ${spot.date}, trip_no = ${spot.tripNo},
+                    courier_trip_id = ${spot.courierTripId},
+                    sort_order = CASE WHEN ${stays}::boolean THEN sort_order END,
+                    colour = coalesce(${input.colour ?? null}::text, colour), body = ${input.body},
                     updated_at = now()
-                WHERE id = ${input.noteId}
-                RETURNING ${NOTE_COLUMNS}
-              `.pipe(Effect.flatMap(decodeNotes), Effect.orDie);
-        const [note] = rows;
-        if (!note)
-          return yield* new NotFound({ entity: "Delivery note", key: String(input.noteId) });
-        return note;
+                WHERE id = ${noteId}
+              `.pipe(Effect.orDie);
+              return yield* oneNote(noteId);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
+      /** Put a note somewhere on the board, among the cards there (Trello card 81). */
+      const moveNote = Effect.fn("DeliveryBoardService.moveNote")(function* (
+        input: MoveDeliveryNotePayload,
+        userId: string,
+      ) {
+        const spot = yield* noteSpot(input);
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const before = yield* lockNote(input.noteId);
+              if (!sameSpot(before, spot))
+                yield* sql`
+                  UPDATE delivery_board_notes
+                  SET lane = ${spot.lane}, note_date = ${spot.date}, trip_no = ${spot.tripNo},
+                      courier_trip_id = ${spot.courierTripId}, sort_order = NULL,
+                      updated_at = now()
+                  WHERE id = ${input.noteId}
+                `.pipe(Effect.orDie);
+              // Dropped among the cards there: where it was let go.
+              if (input.order !== undefined) yield* arrange(spot, input.order, userId);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
       });
 
       const deleteNote = Effect.fn("DeliveryBoardService.deleteNote")(function* (noteId: number) {
@@ -1232,6 +1505,7 @@ export class DeliveryBoardService extends Context.Service<
         saveTag,
         deleteTag,
         saveNote,
+        moveNote,
         deleteNote,
         saveQuickStop,
         addPoPickup,

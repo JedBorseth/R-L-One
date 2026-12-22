@@ -3,12 +3,13 @@ import {
   deliveryWindowLabel,
   type GeoPoint,
   type MapStop,
-  mapsRouteUrls,
+  routeLinks,
   type Trip,
   type TripLine,
   type TripStatus,
   type TripStop,
   tripLabel,
+  tripRoute,
   truckPallets,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
@@ -35,7 +36,6 @@ import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog"
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import {
-  mapPickup,
   PickupDialog,
   PickupRow,
   type PickupTarget,
@@ -231,15 +231,9 @@ export function TripCard({
     );
   };
 
-  const route = plant
-    ? mapsRouteUrls([
-        plant,
-        ...rows
-          .map((r) => (r.kind === "stop" ? mapStop(r.stop) : mapPickup(r.pickup)))
-          .filter((s): s is MapStop => s !== null),
-        plant,
-      ])
-    : [];
+  // Its BOLs, stops and the order lines planned on it, from the plant and back (Trello card
+  // 82: a trip planned on the delivery board has no BOLs yet, and the link showed the plant only).
+  const route = routeLinks(plant, tripRoute(trip));
 
   return (
     <article
@@ -550,11 +544,11 @@ export function TripCard({
             </Link>
           </Button>
         )}
-        {route.map((url, i) => (
+        {route.urls.map((url, i) => (
           <Button key={url} variant="outline" size="sm" asChild>
             <a href={url} target="_blank" rel="noreferrer">
               <MapIcon />
-              {route.length === 1 ? "Open in Google Maps" : `Google Maps, leg ${i + 1}`}
+              {route.urls.length === 1 ? "Open in Google Maps" : `Google Maps, leg ${i + 1}`}
             </a>
           </Button>
         ))}
@@ -595,6 +589,11 @@ export function TripCard({
           </Button>
         )}
       </footer>
+      {route.skipped.length > 0 && (
+        <p className="text-muted-foreground text-xs" data-maps-skipped>
+          Not in Google Maps (no address): {route.skipped.join(", ")}
+        </p>
+      )}
     </article>
   );
 }

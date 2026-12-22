@@ -184,7 +184,12 @@ const LINE_SELECT = `
          (${nextDueOn("sol")})::text AS "dueOn",
          (sol.quantity - sol.despatched_qty)::float8 AS quantity,
          ${estimatedPallets("sol.quantity - sol.despatched_qty")} AS pallets,
-         w.wo_no AS "worksOrderNo", ${SHIP_TO_RESTRICTIONS} AS restrictions
+         w.wo_no AS "worksOrderNo", ${SHIP_TO_RESTRICTIONS} AS restrictions,
+         CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
+                THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
+              WHEN da.id IS NULL AND c.latitude IS NOT NULL
+                THEN json_build_object('lat', c.latitude::float8, 'lng', c.longitude::float8)
+         END AS location
   FROM trip_order_lines tol
   JOIN sales_order_lines sol ON sol.id = tol.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no

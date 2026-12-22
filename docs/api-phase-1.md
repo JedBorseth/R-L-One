@@ -619,7 +619,8 @@ moving cards, tags, appointments and notes needs `despatch.edit`.
 | `setDeliveryCardTags` | Set a card's tags. |
 | `setDeliveryCardAppointment` | Set a card's appointment time or delivery window and note, or clear it. |
 | `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag` | The board's tags: list, add or change one (name, colour, blind ship), remove one from every card. |
-| `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
+| `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit (text and colour) or delete a free-text note on a day, on a trip or courier trip, in hold or in pick-up. |
+| `moveDeliveryNote` | Move a note to a lane, day, trip or courier trip, at a place among that lane's cards. |
 | `saveQuickStop` | Add or change a quick stop on the board: a pick-up or drop-off that is not an order, with an address (typed, or from a customer or supplier), a description, and optional contact, phone, pallets and notes. |
 | `addPoPickup` | Put open PO lines on the board for pickup, as a collection stop in a lane, on a day or on a planned trip. |
 | `moveBoardStop`, `deleteBoardStop`, `setBoardStopDone` | Move a board stop to another lane, day or trip; delete it; mark it done or not. |

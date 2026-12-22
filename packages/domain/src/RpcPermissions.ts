@@ -634,6 +634,7 @@ export const RPC_PERMISSIONS = {
   saveDeliveryTag: "despatch.edit",
   deleteDeliveryTag: "despatch.edit",
   saveDeliveryNote: "despatch.edit",
+  moveDeliveryNote: "despatch.edit",
   deleteDeliveryNote: "despatch.edit",
   saveQuickStop: "despatch.edit",
   addPoPickup: "despatch.edit",
