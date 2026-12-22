@@ -61,6 +61,12 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return yield* service.setStopDone(stopId, done, user.id);
         }),
+      saveCourierTrip: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* service.saveCourierTrip(input, user.id);
+        }),
+      deleteCourierTrip: ({ courierTripId }) => service.deleteCourierTrip(courierTripId),
     };
   }),
 ).pipe(

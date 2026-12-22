@@ -1,6 +1,6 @@
 ---
 title: Delivery board
-summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; keep notes on a day; add quick pick-ups, drop-offs and PO pickups as stops.
+summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; see the week by trip on the Trips tab; keep notes on a day; add quick pick-ups, drop-offs and PO pickups as stops.
 screens: ["/trips/schedule"]
 roles: [purchasing, manager, admin, sales, production, readonly]
 ---
@@ -13,8 +13,9 @@ plan it by dragging it to a lane, the way deliveries were planned on the Deliver
 ## Where
 
 Delivery and invoicing → Trucks and drivers → **Delivery schedule**, then **Board** at the top
-right (beside **Table**). Seeing it needs `despatch.view`; moving cards, labels, notes and stops
-needs `despatch.edit`. Picking a PO for pickup also needs `purchasing.view`.
+right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
+trips, labels, notes and stops needs `despatch.edit`. Picking a PO for pickup also needs
+`purchasing.view`.
 
 ## What's on it
 
@@ -23,11 +24,19 @@ Lanes, left to right:
 - **Unscheduled**: deliveries due by the last day shown (overdue ones too, up to three months
   back) that nobody has put anywhere yet.
 - **Hold**: deliveries held back.
-- **Customer pick-up / courier**: deliveries that won't go on our truck.
+- **Customer pick-up / courier**: customer pick-ups, and courier work not given a day yet.
+  Once you know the day a courier takes something, put it on a **courier trip** on that day
+  instead (below).
 - **One lane per weekday**, Monday to Friday of this week and next, headed with the day and the
-  date (MM/DD/YY). Today is marked. A day lists its **notes** first, then **each trip** that day
-  (RT-…, the truck, pallet spaces used of the truck's, the driver and how many BOLs are on it),
-  then **No trip yet** for deliveries planned for the day without a trip.
+  date (MM/DD/YY) and an **Add trip** button. Today is marked. A day lists its **notes** first,
+  then **each trip** that day, then each **courier trip**, then **No trip yet** for deliveries
+  planned for the day without a trip.
+
+Trips are named the way you say them: **Trip 1**, **Trip 2** for our trucks (in order of when
+they leave; a trip with no departure time counts as the first), and **Courier 1**, **Courier 2**
+for courier trips (in the order they were added). Our trip also shows its RT-… number (click it
+to open the trip on the trips board), the truck, pallet spaces used of the truck's, the driver
+and how many BOLs are on it. A courier trip shows its carrier, once named, and its pallets.
 
 Each lane's header counts its deliveries and pallets.
 
@@ -56,9 +65,20 @@ filter the cards as on the table.
 - Onto a day's header when the day has trips: RL One asks **which trip**: one of the day's
   planned trips, **No trip yet**, or **A new trip** on a truck you pick.
 
-**Without dragging:** hover the card, open its **⋯** menu and choose **Move to…**: pick the
-lane, the day and the trip. Keyboard: tab to a card, press space, move it with the arrow keys
+**Add a trip to a day:** click **Add trip** at the top of the day, then pick one of our
+trucks (trucks with no trip that day come first; each shows its usual driver, who drives the new
+trip) or **Courier trip**. The new trip shows in the day straight away.
+
+**Put a card on a trip without dragging:** hover the card and open its **⋯** menu. Under
+**Trip on** (the day it is planned for, or its due day if it isn't on a day yet), pick **Trip
+1**, **Courier 1** and so on, or **No trip yet**. Or choose **Move to…** to pick the lane, the
+day and the trip in a dialog. Keyboard: tab to a card, press space, move it with the arrow keys
 and press space again to drop it.
+
+**Change a trip:** hover the trip and open its **⋯** menu: **Open RT-…** on the trips board,
+pick its **Driver**, or **Delete trip** while it is planned and has no BOLs (its order lines
+come off it; ones you put on a day here stay on that day). A courier trip's **⋯** menu has **Carrier…** to name who carries it, and **Delete
+courier trip** (its deliveries stay on the day, with no trip).
 
 **Labels:** the card's **⋯** menu ticks **Rush** or **Appointment**.
 
@@ -79,7 +99,8 @@ the bottom of a lane, a day or a trip, beside **Add a note**.
   Lines from different suppliers become one PO pickup each.
 
 A stop drags between lanes, days and trips like a delivery card (dropped on a day with trips,
-RL One asks which trip). Its **⋯** menu has **Edit…** (quick stops), **Move to…**,
+RL One asks which trip). Stops go on our trucks' trips only: a courier trip
+doesn't take them. Its **⋯** menu has **Edit…** (quick stops), **Move to…**,
 **Mark done** / **Not done** (quick stops), **Open PO …** and **Open RT-…**, and **Delete**.
 
 **On a trip** a stop is one of the trip's stops: it goes after the trip's last stop (move it
@@ -89,10 +110,32 @@ quick stop and **Collected** for each PO line. A quick stop's pallets count in t
 a pick-up from where it is picked up, a drop-off from the plant to where it's dropped. A stop
 has an arrival time only when its address was filled in from one on the map.
 
+## The Trips tab
+
+**Trips** (beside Table and Board) shows the same deliveries by trip, for one week, Monday to
+Friday:
+
+- **Not on a trip** first: deliveries planned for one of the week's days with no trip yet
+  (grouped by the day), and those nobody has planned that are due by Friday.
+- Then each day, with its date and **Add trip**, and its trips side by side: Trip 1, Trip 2,
+  then Courier 1 and so on. Each trip's header shows its name, RT-… number, the day (MM/DD/YY),
+  the truck, the driver, pallet spaces used of the truck's and its status (Planned, Out or
+  Done). A courier trip shows its carrier and pallets.
+
+Drag a card from one trip to another to move its order line between them, the same as on the
+board. Drop it on **Not on a trip** to take it off its trip; it stays planned for its day. A trip
+that is Out or Done is locked. **Previous week**, **This week** and **Next week** move the week.
+
+Stops show on the Trips tab too: on their trip's column, with **Add stop** at the bottom of a
+planned trip, and a stop on a day with no trip under **Not on a trip**.
+
 ## Good to know
 
 - A trip takes the whole order line: putting one call-off instalment on a trip puts the line
-  on it, and taking it off takes the line off.
+  on it, and taking it off takes the line off. A courier trip takes just the one delivery.
+- Courier trips live on this board only: they don't show on the trips board, a load or pick
+  list, the route times or driver mode, since no truck or driver of ours goes. Putting a card on
+  a courier trip takes its order line off our truck's trip.
 - A card on a trip that has left (Out or Done) can't move. Put the trip back to planned on the
   trips board first.
 - Planning a card onto a trip is the same as picking the trip in the table's Trip column: it
@@ -113,7 +156,8 @@ has an arrival time only when its address was filled in from one on the map.
 ## Coming from the old system
 
 The old system had no board: deliveries were planned on the Delivery Trello board, and lines
-were put on loads from the Delivery Schedule (`PCKe014`).
+were put on loads from the Delivery Schedule (`PCKe014`). The Trello board's trip lists (Trip 1,
+Trip 2, courier) are the board's trips and courier trips here.
 
 ## Related
 

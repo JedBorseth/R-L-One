@@ -619,6 +619,7 @@ moving cards, labels and notes needs `despatch.edit`.
 | `saveQuickStop` | Add or change a quick stop on the board: a pick-up or drop-off that is not an order, with an address (typed, or from a customer or supplier), a description, and optional contact, phone, pallets and notes. |
 | `addPoPickup` | Put open PO lines on the board for pickup, as a collection stop in a lane, on a day or on a planned trip. |
 | `moveBoardStop`, `deleteBoardStop`, `setBoardStopDone` | Move a board stop to another lane, day or trip; delete it; mark it done or not. |
+| `saveCourierTrip`, `deleteCourierTrip` | Add a courier trip to a day or name its carrier, or delete it (its deliveries stay on the day). |
 
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
 the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`

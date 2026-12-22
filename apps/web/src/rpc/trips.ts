@@ -54,3 +54,5 @@ export const addPoPickupMutation = RlOneClient.mutation("addPoPickup");
 export const moveBoardStopMutation = RlOneClient.mutation("moveBoardStop");
 export const deleteBoardStopMutation = RlOneClient.mutation("deleteBoardStop");
 export const setBoardStopDoneMutation = RlOneClient.mutation("setBoardStopDone");
+export const saveCourierTripMutation = RlOneClient.mutation("saveCourierTrip");
+export const deleteCourierTripMutation = RlOneClient.mutation("deleteCourierTrip");

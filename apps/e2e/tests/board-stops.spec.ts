@@ -60,7 +60,6 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
     maxWeightLb: 10_000,
   });
   const trip = await rpc<{ tripNo: number }>(request, "createTrip", { tripDate: day, truckCode });
-  const label = `RT-${trip.tripNo}`;
   const supplierCode = testCode("", 10);
   await rpc(request, "createSupplier", {
     code: supplierCode,
@@ -81,11 +80,14 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   );
   const what = `ZZ 6 empty pallets ${testCode()}`;
 
-  await page.goto("/trips/schedule?view=board&starred=true");
+  await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
   await expect(page.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
   const hold = page.locator('section[data-delivery-lane="hold"]');
   const dayLane = page.locator(`section[data-delivery-lane="${day}"]`);
   const onTrip = dayLane.locator(`[data-trip="${trip.tripNo}"]`);
+  // Named as staff say it ("Trip 2"), then its RT number.
+  const tripName = (await onTrip.getAttribute("aria-label"))!.split(",")[0]!;
+  const label = `${tripName} (RT-${trip.tripNo})`;
 
   // A quick pick-up in Hold: what, where, who to ask for.
   const addStop = page.getByRole("dialog", { name: "Add a stop: Hold" });
@@ -149,4 +151,13 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   await onTrip.getByRole("button", { name: `Actions: pick up ${what}` }).click();
   await page.getByRole("menuitem", { name: "Mark done" }).click();
   await expect(onTrip.locator("[data-board-stop]").filter({ hasText: what })).toContainText("Done");
+
+  // The Trips tab shows the trip's stops in its column.
+  await page.getByRole("radio", { name: "Trips" }).click();
+  await expect(page.getByRole("radio", { name: "Trips" })).toHaveAttribute("aria-checked", "true");
+  const column = page.locator(`[data-trip-column="t${trip.tripNo}"]`);
+  await expect(stopCard(column)).toBeVisible();
+  await expect(
+    column.locator("[data-board-stop]").filter({ hasText: `PO ${po.poNo}/1` }),
+  ).toBeVisible();
 });
