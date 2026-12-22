@@ -207,6 +207,150 @@ layer(testLayer(Layer.mergeAll(DeliveryBoardHandlers, TripHandlers, TransportSet
       ),
     );
 
+    it.effect("adds trips and courier trips to a day and names them as staff do", () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+          const tripRpc = yield* RpcTest.makeClient(TripRpcs);
+          const monday = testMonday();
+          const tuesday = plusDays(monday, 1);
+          const wednesday = plusDays(monday, 2);
+          const { lineId } = yield* orderLine(tuesday);
+          const key = { salesOrderLineId: lineId, callOffSeq: null };
+          const card = (b: { cards: ReadonlyArray<{ salesOrderLineId: number }> }) =>
+            b.cards.find((c) => c.salesOrderLineId === lineId);
+
+          // Two of our trips on Tuesday: Trip 1 leaves first, whatever order they were made in.
+          const lorry = yield* truck();
+          const later = yield* tripRpc.createTrip({
+            tripDate: tuesday,
+            truckCode: lorry.code,
+            departAt: "11:00",
+          });
+          const early = yield* tripRpc.createTrip({
+            tripDate: tuesday,
+            truckCode: lorry.code,
+            departAt: "07:00",
+          });
+          const onWednesday = yield* tripRpc.createTrip({
+            tripDate: wednesday,
+            truckCode: lorry.code,
+          });
+          const trips = (yield* board.deliveryBoard({ weekOf: monday })).trips;
+          const dayNo = (tripNo: number) => trips.find((t) => t.tripNo === tripNo)?.dayNo;
+          expect([dayNo(early.tripNo), dayNo(later.tripNo), dayNo(onWednesday.tripNo)]).toEqual([
+            1, 2, 1,
+          ]);
+
+          // Two courier trips on Tuesday: Courier 1 and Courier 2, no truck of ours.
+          const first = yield* board.saveCourierTrip({ date: tuesday });
+          const second = yield* board.saveCourierTrip({ date: tuesday, carrier: "ZZ Couriers" });
+          expect(first).toMatchObject({ tripDate: tuesday, dayNo: 1, carrier: "" });
+          expect(second).toMatchObject({ tripDate: tuesday, dayNo: 2, carrier: "ZZ Couriers" });
+          expect(
+            yield* board.saveCourierTrip({
+              courierTripId: first.courierTripId,
+              carrier: "ZZ Fast",
+            }),
+          ).toMatchObject({ dayNo: 1, carrier: "ZZ Fast" });
+          expect((yield* board.saveCourierTrip({ carrier: "ZZ" }).pipe(Effect.flip))._tag).toBe(
+            "ValidationFailed",
+          );
+          // Not one of ours: the trips board doesn't list it.
+          expect(
+            (yield* tripRpc.listTrips({ from: tuesday, to: tuesday })).map((t) => t.tripNo).sort(),
+          ).toEqual([early.tripNo, later.tripNo].sort());
+
+          // Onto our Trip 1, then onto Courier 2: it comes off our trip.
+          yield* board.moveDeliveryCard({
+            ...key,
+            lane: "day",
+            date: tuesday,
+            tripNo: early.tripNo,
+          });
+          expect((yield* tripRpc.getTrip({ tripNo: early.tripNo })).lines).toHaveLength(1);
+          yield* board.moveDeliveryCard({
+            ...key,
+            lane: "day",
+            date: tuesday,
+            courierTripId: second.courierTripId,
+          });
+          const onCourier = yield* board.deliveryBoard({ weekOf: monday });
+          expect(card(onCourier)).toMatchObject({
+            lane: "day",
+            plannedOn: tuesday,
+            tripNo: null,
+            courierTripId: second.courierTripId,
+          });
+          expect(onCourier.courierTrips.map((c) => c.courierTripId)).toEqual([
+            first.courierTripId,
+            second.courierTripId,
+          ]);
+          expect((yield* tripRpc.getTrip({ tripNo: early.tripNo })).lines).toEqual([]);
+
+          // A courier trip is its day's; not both kinds of trip at once; only a day has trips.
+          expect(
+            (yield* board
+              .moveDeliveryCard({
+                ...key,
+                lane: "day",
+                date: wednesday,
+                courierTripId: second.courierTripId,
+              })
+              .pipe(Effect.flip))._tag,
+          ).toBe("ValidationFailed");
+          expect(
+            (yield* board
+              .moveDeliveryCard({
+                ...key,
+                lane: "day",
+                date: tuesday,
+                tripNo: early.tripNo,
+                courierTripId: second.courierTripId,
+              })
+              .pipe(Effect.flip))._tag,
+          ).toBe("ValidationFailed");
+          expect(
+            (yield* board
+              .moveDeliveryCard({ ...key, lane: "hold", courierTripId: second.courierTripId })
+              .pipe(Effect.flip))._tag,
+          ).toBe("ValidationFailed");
+          expect(
+            (yield* board
+              .moveDeliveryCard({
+                ...key,
+                lane: "day",
+                date: tuesday,
+                courierTripId: 2_000_000_000,
+              })
+              .pipe(Effect.flip))._tag,
+          ).toBe("NotFound");
+
+          // Deleted, its delivery stays on the day with no trip; Courier 1 stays Courier 1.
+          yield* board.deleteCourierTrip({ courierTripId: second.courierTripId });
+          const after = yield* board.deliveryBoard({ weekOf: monday });
+          expect(card(after)).toMatchObject({
+            lane: "day",
+            plannedOn: tuesday,
+            courierTripId: null,
+          });
+          expect(after.courierTrips.map((c) => c.dayNo)).toEqual([1]);
+          expect(
+            (yield* board
+              .deleteCourierTrip({ courierTripId: second.courierTripId })
+              .pipe(Effect.flip))._tag,
+          ).toBe("NotFound");
+
+          // Adding one needs despatch.edit.
+          expect(
+            (yield* board
+              .saveCourierTrip({ date: tuesday })
+              .pipe(asRoles(["shopfloor"]), Effect.flip))._tag,
+          ).toBe("Forbidden");
+        }),
+      ),
+    );
+
     it.effect("keeps notes on a day and in the holding lanes", () =>
       rolledBack(
         Effect.gen(function* () {
@@ -336,6 +480,39 @@ layer(testLayer(Layer.mergeAll(DeliveryBoardHandlers, TripHandlers, TransportSet
           expect(
             (yield* tripRpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
           ).toEqual([e!.lineId, a!.lineId, c!.lineId, d!.lineId]);
+
+          // A courier trip is a lane of its own: dropped in where let go, then reordered.
+          const courier = yield* board.saveCourierTrip({ date: wednesday });
+          const onCourier = {
+            lane: "day" as const,
+            date: wednesday,
+            courierTripId: courier.courierTripId,
+          };
+          const courierLane = () =>
+            board.deliveryBoard({ weekOf: monday }).pipe(
+              Effect.map((x) =>
+                x.cards
+                  .filter((c) => c.courierTripId === courier.courierTripId)
+                  .sort((p, q) => (p.position ?? Infinity) - (q.position ?? Infinity))
+                  .map((c) => c.salesOrderLineId),
+              ),
+            );
+          yield* board.moveDeliveryCard({ ...key(b!), ...onCourier });
+          yield* board.moveDeliveryCard({
+            ...key(a!),
+            ...onCourier,
+            order: [item(a!), item(b!)],
+          });
+          expect(yield* courierLane()).toEqual([a!.lineId, b!.lineId]);
+          yield* board.orderDeliveryLane({ ...onCourier, items: [item(b!), item(a!)] });
+          expect(yield* courierLane()).toEqual([b!.lineId, a!.lineId]);
+          // The day's own no-trip cards are another lane: listing these there changes nothing.
+          yield* board.orderDeliveryLane({
+            lane: "day",
+            date: wednesday,
+            items: [item(a!), item(b!)],
+          });
+          expect(yield* courierLane()).toEqual([b!.lineId, a!.lineId]);
 
           // A trip that has left keeps its order.
           const sql = yield* SqlClient.SqlClient;

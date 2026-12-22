@@ -630,6 +630,8 @@ export const RPC_PERMISSIONS = {
   setDeliveryCardLabels: "despatch.edit",
   saveDeliveryNote: "despatch.edit",
   deleteDeliveryNote: "despatch.edit",
+  saveCourierTrip: "despatch.edit",
+  deleteCourierTrip: "despatch.edit",
   // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
   // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
   getDriverDay: "signedIn",
