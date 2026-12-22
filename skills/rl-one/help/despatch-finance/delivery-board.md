@@ -1,6 +1,6 @@
 ---
 title: Delivery board
-summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; see the week by trip on the Trips tab; keep notes on a day.
+summary: Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; keep notes on a day.
 screens: ["/trips/schedule"]
 roles: [purchasing, manager, admin, sales, production, readonly]
 ---
@@ -45,8 +45,20 @@ short, Board to order / on order / late. Labels sit along the top: **Rush**, **A
 and **Carrier** or **Picks up** when the customer doesn't usually take our truck. A lock means
 it is on a trip that has left. A card planned for a day not shown says when.
 
+Cards sit in each lane in the order staff dragged them into, the same for everyone; cards
+nobody has put in order come after, by due date. On a trip the order is the trip's own: the
+order its planned lines show in on the trips board and the trip sheet.
+
 **Previous week**, **This week** and **Next week** move the days; **Rep** and **Starred only**
-filter the cards as on the table.
+filter the cards as on the table. **Stock** shows only what is **Ready (enough stock)**, the
+deliveries the stock on hand covers, or only those **Short** (flagged Stock short); the lane
+counts follow it. It is the table's Stock filter (Sufficient / Insufficient): switching
+between Table, Board and Trips keeps it.
+
+The lanes run on past the right of the screen. Their scroll bar is at the top of the board,
+under the filters, and at the bottom of the screen, and both stay in view however far down
+the lanes go: drag either one to slide the board sideways. Shift with the mouse wheel, or a
+sideways swipe on a trackpad, also slides it.
 
 ## Steps
 
@@ -58,6 +70,14 @@ filter the cards as on the table.
 - Onto **No trip yet**, or onto a day with no trips: it is planned for that day.
 - Onto a day's header when the day has trips: RL One asks **which trip**: one of the day's
   planned trips, **No trip yet**, or **A new trip** on a truck you pick.
+- Onto another card: it goes in front of that card (a blue line shows where). Let go below a
+  lane's or trip's last card to put it at the bottom. With **Move to…** it goes to the bottom.
+
+**Put cards in order:** drag a card up or down in its lane, trip, courier trip or No trip yet,
+and let go on
+the card it should go in front of, or below the last card to put it at the bottom. The order is
+saved for everyone. On a trip this changes the trip's order of its planned lines. Notes stay at
+the top of their lane.
 
 **Add a trip to a day:** click **Add trip** at the top of the day, then pick one of our
 trucks (trucks with no trip that day come first; each shows its usual driver, who drives the new
@@ -67,7 +87,8 @@ trip) or **Courier trip**. The new trip shows in the day straight away.
 **Trip on** (the day it is planned for, or its due day if it isn't on a day yet), pick **Trip
 1**, **Courier 1** and so on, or **No trip yet**. Or choose **Move to…** to pick the lane, the
 day and the trip in a dialog. Keyboard: tab to a card, press space, move it with the arrow keys
-and press space again to drop it.
+(up and down to change its place in the lane, left and right to another lane) and press space
+again to drop it.
 
 **Change a trip:** hover the trip and open its **⋯** menu: **Open RT-…** on the trips board,
 pick its **Driver**, or **Delete trip** while it is planned and has no BOLs (its order lines
@@ -96,6 +117,10 @@ Drag a card from one trip to another to move its order line between them, the sa
 board. Drop it on **Not on a trip** to take it off its trip; it stays planned for its day. A trip
 that is Out or Done is locked. **Previous week**, **This week** and **Next week** move the week.
 
+Each trip lists its cards in the trip's order, the same as on the board: drag a card up or down
+in a trip's column, onto the card it should go in front of, to change it. **Stock** filters this
+tab too, and its columns scroll sideways with the same pinned scroll bars as the board.
+
 ## Good to know
 
 - A trip takes the whole order line: putting one call-off instalment on a trip puts the line
@@ -103,8 +128,12 @@ that is Out or Done is locked. **Previous week**, **This week** and **Next week*
 - Courier trips live on this board only: they don't show on the trips board, a load or pick
   list, the route times or driver mode, since no truck or driver of ours goes. Putting a card on
   a courier trip takes its order line off our truck's trip.
-- A card on a trip that has left (Out or Done) can't move. Put the trip back to planned on the
-  trips board first.
+- A card on a trip that has left (Out or Done) can't move, and the trip's order can't change.
+  Put the trip back to planned on the trips board first.
+- With Rep, Starred only or Stock on, the cards they hide keep their places when you reorder
+  the ones you see.
+- The order of a trip's BOLs (stops already shipped) is set on the trips board; the board
+  orders the planned lines.
 - Planning a card onto a trip is the same as picking the trip in the table's Trip column: it
   counts in the trip's load and pick list
   ([plan an order line onto a trip](plan-an-order-line-onto-a-trip.md)).

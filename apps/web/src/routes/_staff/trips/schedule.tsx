@@ -57,6 +57,11 @@ const STOCK_LABELS: Record<ScheduleStock, string> = {
   sufficient: "Sufficient",
   insufficient: "Insufficient",
 };
+/** The same filter on the board: whether its stock covers a delivery, so it is ready to go. */
+const BOARD_STOCK_LABELS: Record<ScheduleStock, string> = {
+  sufficient: "Ready (enough stock)",
+  insufficient: "Short",
+};
 const SORT_LABELS: Record<ScheduleSort, string> = {
   due: "Due date",
   customer: "Customer",
@@ -172,6 +177,16 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
             </Button>
           </div>
           <FollowFilterFields search={search} onChange={setSearch} />
+          {/* Trello card 74: what is ready to deliver. The table's Stock filter, by other names. */}
+          <SelectFilter
+            label="Stock"
+            value={search.stock}
+            options={[
+              ["sufficient", BOARD_STOCK_LABELS.sufficient],
+              ["insufficient", BOARD_STOCK_LABELS.insufficient],
+            ]}
+            onChange={(stock) => setSearch({ stock })}
+          />
         </FilterBar>
       </div>
       <QueryView atom={atom}>
@@ -179,6 +194,7 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
           <DeliveryBoardView
             board={board}
             today={today}
+            stock={search.stock}
             {...(view === "trips" ? { layout: () => <DeliveryTripsTab board={board} /> } : {})}
           />
         )}

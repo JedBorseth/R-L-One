@@ -27,6 +27,7 @@ import {
   useBoard,
   useTarget,
 } from "./delivery-board";
+import { PinnedScrollStrip } from "./pinned-scroll-strip";
 
 /**
  * The delivery schedule's Trips tab (Trello card 79): the week's trips as columns, day by day,
@@ -59,13 +60,14 @@ export function DeliveryTripsTab({ board }: { readonly board: DeliveryBoard }) {
       notOnTrip.push(card);
     }
   }
-  const cardsOn = (key: string) => onTrip.get(key) ?? [];
+  // A trip's cards in its order, as on the board; both through the Stock filter.
+  const cardsOn = (key: string) => ctx.shown(onTrip.get(key) ?? []);
 
   return (
     <section aria-label="Trips" data-trips-tab>
-      <div data-scroll-x="delivery-trips" className="-mx-5 overflow-x-auto px-5 pb-2">
+      <PinnedScrollStrip name="delivery-trips" className="-mx-5 px-5 pb-2" barClassName="-mx-5">
         <div className="flex min-w-max items-start gap-4">
-          <NotOnTripColumn cards={notOnTrip} />
+          <NotOnTripColumn cards={notOnTrip.filter(ctx.shows)} />
           {week.map((date) => (
             <DayGroup
               key={date}
@@ -76,7 +78,7 @@ export function DeliveryTripsTab({ board }: { readonly board: DeliveryBoard }) {
             />
           ))}
         </div>
-      </div>
+      </PinnedScrollStrip>
     </section>
   );
 }
@@ -167,7 +169,8 @@ function NotOnTripColumn({ cards }: { readonly cards: ReadonlyArray<DeliveryCard
             </span>
           );
         heading = day;
-        return [head, <DeliveryCardView key={cardKey(c)} card={c} />];
+        // Days' cards mix here, sorted by day: no order to drag them into.
+        return [head, <DeliveryCardView key={cardKey(c)} card={c} orderable={false} />];
       })}
     </Column>
   );

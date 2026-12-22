@@ -25,6 +25,11 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return yield* service.move(input, user.id);
         }),
+      orderDeliveryLane: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* service.order(input, user.id);
+        }),
       setDeliveryCardLabels: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
