@@ -21,13 +21,18 @@ planning lines onto trips needs `despatch.edit`.
 instalment). Columns: Order, Customer, Deliver to (name and town), Post code, Zone, Customer
 PO, Item, Quantity, Pallets, Stock (the job's and free stock; red when they don't cover it),
 Where (the job's last machine with goods booked, "Not started", "Done", "Stock" or "No job"),
-Flags (Late, Board to order, Board on order, Board late) and Trip. The order, customer, item
+Flags (Late, Board to order, Board on order, Board late), Trip and **Ship**. The order, customer, item
 and the job under Where are links; a trip's **RT-…** opens that day's trip board on the trip.
 
 Filters: **Due from** / **Due to**, **Trips** (Planned or Unplanned), **Stock** (Sufficient or
 Insufficient), **Sort by** (Due date, Customer, Zone, Trip), **Rep** (one rep's customers) and
 **Starred only**. The star beside an order number follows it
 ([Follow orders to delivery](../sales/follow-orders.md)).
+
+**Ship** on a row makes its BOL in a dialog over the table, with the customer's other lines on
+the same trip ticked to go with it; the BOL then opens in a panel to print, and printing comes
+back to the table ([ship from the planning views](ship-from-planning.md)). It needs
+`despatch.edit`, and isn't printed or in the CSV.
 
 **Board** (top right) shows the same deliveries as a drag-and-drop board with a lane per day
 and trip ([Delivery board](delivery-board.md)); **Table** comes back here.
@@ -49,5 +54,6 @@ Replaces Delivery Schedule (`PCKe014`).
 ## Related
 
 - [Delivery board](delivery-board.md)
+- [Ship from the planning views](ship-from-planning.md)
 - [Plan an order line onto a trip](plan-an-order-line-onto-a-trip.md)
 - [Delivery schedule by day](delivery-schedule-by-day.md)

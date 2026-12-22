@@ -34,16 +34,18 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
   card turns red when over. It says how many stops have no weight.
 - Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
 - **Stops**, in driving order: customer (a link to the customer), BOL, ETA, delivery window (and how late, if it will
-  miss it), a **Call ahead** tick for when the customer was rung, the spots the stop takes, up
-  and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
+  miss it), **Shipped** (a stop is a BOL already made), a **Call ahead** tick for when the
+  customer was rung, the spots the stop takes, up and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
   location.
 - **Collection stops**, marked as such among the stops, and **Add collection stop**
   ([collection stop on a delivery trip](collection-stops.md)).
-- **Planned, not shipped yet (n)**: order lines planned on the trip, with **Ship …** per
-  customer ([ship a trip's drops](despatch-a-trips-drops.md)).
+- **Planned, not shipped yet (n)**: order lines planned on the trip, each with **Ship**, which
+  makes its BOL over the board ([ship from the planning views](ship-from-planning.md)).
 - **Open in Google Maps** (or one link per leg of up to nine stops), **Pick list**, **Drop
   list** and **Driver view**.
-- Status buttons: **Send out**, **Mark done**, **Back to planned**, **Reopen**; edit and delete.
+- Status buttons, which say where the truck is: **Truck has left** (the trip goes Out),
+  **Truck is back** (Done), **Back to planned** and **Not back yet**; edit and delete. They
+  don't ship anything: each line's **Ship** does that.
 
 ## Good to know
 
@@ -63,4 +65,5 @@ rather than zone.
 - [Build a trip](build-a-trip.md)
 - [Plan the day](plan-the-day.md)
 - [Collection stop on a delivery trip](collection-stops.md)
-- [Send out and finish a trip](trip-status.md)
+- [Ship from the planning views](ship-from-planning.md)
+- [Truck has left and truck is back](trip-status.md)

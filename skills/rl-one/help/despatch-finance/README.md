@@ -21,7 +21,7 @@ the customer on our own truck or a carrier, invoicing them, and the accounts wor
    print a picking note, and confirm it once loaded.)
 3. **Trip.** A BOL going on our own truck waits for a trip on **Trips**. Shipping staff build
    the day's trips (by hand or with **Plan the day**), print the pick and drop lists and
-   **Send out** the truck.
+   press **Truck has left** when it goes.
 4. **Delivery.** The driver opens **Driver mode** on their phone, and at each stop records who
    received it, any problem and a signature. That becomes the BOL's proof of delivery. Goods
    going by carrier get a signed BOL scanned in instead.
@@ -66,9 +66,9 @@ Shipping:
 Trips and drivers:
 
 - [Trips day board](trips-day-board.md), [build a trip](build-a-trip.md),
-  [plan the day](plan-the-day.md), [send out and finish](trip-status.md).
+  [plan the day](plan-the-day.md), [truck has left and truck is back](trip-status.md).
 - [Pick and drop lists](trip-pick-and-drop-lists.md) and [all trips](all-trips.md).
-- [Ship a trip's drops](despatch-a-trips-drops.md).
+- [Ship a trip's drops](despatch-a-trips-drops.md), and [ship from the planning views](ship-from-planning.md).
 - [Delivery schedule](delivery-schedule.md), [by day](delivery-schedule-by-day.md),
   [plan a line onto a trip](plan-an-order-line-onto-a-trip.md).
 - [Collection trips](collection-trips.md), [a collection trip](collection-trip-page.md) and

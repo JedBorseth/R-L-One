@@ -1,11 +1,11 @@
 ---
-title: Send out and finish a trip
-summary: Move a trip from Planned to Out when the truck leaves, and to Done when it is back.
+title: Truck has left and truck is back
+summary: Press Truck has left when the truck leaves (the trip goes Out and is locked), and Truck is back when it returns (Done).
 screens: ["/trips", "/trips/list"]
 roles: [purchasing, manager, admin]
 ---
 
-# Send out and finish a trip
+# Truck has left and truck is back
 
 A trip is **Planned** while it is built, **Out** once the truck has left, and **Done** when
 it is back at the plant.
@@ -16,12 +16,16 @@ The trip's card on **Trips**. Needs `despatch.edit`.
 
 ## Steps
 
-1. When the truck leaves, click **Send out**. The trip is locked: no stops, truck or driver
-   changes.
-2. When it is back, click **Mark done**.
+1. When the truck leaves, click **Truck has left**. The trip goes **Out** and is locked: no
+   stops, truck or driver changes.
+2. When it is back, click **Truck is back**. The trip is **Done**.
 
-Other buttons: **Back to planned** (an Out trip, to change it) and **Reopen** (a Done trip back
-to Out).
+Other buttons: **Back to planned** (an Out trip, to change it) and **Not back yet** (a Done trip
+back to Out).
+
+These only say where the truck is. Shipping (making the BOL and invoice) is each line's
+**Ship** button ([ship from the planning views](ship-from-planning.md)); ship before the truck
+leaves, so the BOLs go on the trip.
 
 ## When drivers use driver mode
 
@@ -33,7 +37,7 @@ You may not need to touch the status at all:
 
 ## Good to know
 
-- A trip with no stops can't be sent out.
+- A trip with no stops can't leave: **Truck has left** is refused.
 - Marking a trip done (or deleting it) puts order lines planned on it that didn't ship back to
   unplanned. A planned line stays on a trip that has left.
 

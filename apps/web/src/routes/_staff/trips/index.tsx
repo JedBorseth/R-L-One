@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { useCommentCounts } from "@/components/comments/comments-button";
+import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
@@ -25,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
+import { useRestorePlanningScroll } from "@/lib/planning-back";
 import { number, searchParams, string } from "@/lib/search-params";
 import { transportSettingsAtom } from "@/rpc/transport";
 import { setTripStopsMutation, tripBoardAtom, tripsKey } from "@/rpc/trips";
@@ -125,17 +127,22 @@ function TripsPage() {
         )}
         <span className="text-muted-foreground text-sm">{formatDate(date)}</span>
       </div>
-      <QueryView atom={tripBoardAtom(date)}>
-        {(data) => (
-          <BoardView
-            board={data}
-            picked={search.trip}
-            canEdit={canEdit}
-            onEdit={(trip) => setTarget({ kind: "edit", trip })}
-            onNewWith={(despatchNo) => setTarget({ kind: "new", date, despatchNos: [despatchNo] })}
-          />
-        )}
-      </QueryView>
+      {/* Each planned line's Ship button opens over the day (Trello card 83). */}
+      <ShipProvider>
+        <QueryView atom={tripBoardAtom(date)}>
+          {(data) => (
+            <BoardView
+              board={data}
+              picked={search.trip}
+              canEdit={canEdit}
+              onEdit={(trip) => setTarget({ kind: "edit", trip })}
+              onNewWith={(despatchNo) =>
+                setTarget({ kind: "new", date, despatchNos: [despatchNo] })
+              }
+            />
+          )}
+        </QueryView>
+      </ShipProvider>
     </Page>
   );
 }
@@ -154,6 +161,8 @@ function BoardView({
   readonly onNewWith: (despatchNo: number) => void;
 }) {
   const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
+  // Back from printing a BOL shipped here: where the day was scrolled to.
+  useRestorePlanningScroll();
   const setStops = useAtomSet(setTripStopsMutation, { mode: "promiseExit" });
   const planned = board.trips.filter((t) => t.status === "planned");
   const comments = useCommentCounts(
