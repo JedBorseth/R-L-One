@@ -106,6 +106,8 @@ export const DeliveryCard = Schema.Struct({
   lane: DeliveryLane,
   /** The day it goes: its trip's date, else the day it was put on; null off the days. */
   plannedOn: Schema.NullOr(IsoDate),
+  /** The courier trip it goes on, on its day; null on our own trip or none. */
+  courierTripId: Schema.NullOr(RowId),
   /** Its tags, in the tag list's order. */
   tagIds: Schema.Array(RowId),
   appointment: Schema.NullOr(DeliveryAppointment),
@@ -131,9 +133,12 @@ export type DeliveryCard = typeof DeliveryCard.Type;
 export const DeliveryBoardTrip = Schema.Struct({
   tripNo: TripNo,
   tripDate: IsoDate,
+  /** Its place among the day's trips, by departure: "Trip 1", "Trip 2". */
+  dayNo: Schema.Int,
   status: TripStatus,
   truckCode: Schema.String,
   truckName: Schema.String,
+  driverCode: Schema.NullOr(Schema.String),
   driverName: Schema.NullOr(Schema.String),
   departAt: Schema.NullOr(TimeOfDay),
   /** Despatches on it (stops). */
@@ -143,6 +148,25 @@ export const DeliveryBoardTrip = Schema.Struct({
   spots: Schema.Int,
 });
 export type DeliveryBoardTrip = typeof DeliveryBoardTrip.Type;
+
+/**
+ * A courier trip (Trello card 76): deliveries a courier takes on a day, as staff group them
+ * ("Courier 1"). The board's alone: no truck or driver of ours, so it is on no trips board,
+ * load, route or driver's day.
+ */
+export const CourierTrip = Schema.Struct({
+  courierTripId: RowId,
+  tripDate: IsoDate,
+  /** Its place among the day's courier trips: "Courier 1", "Courier 2". */
+  dayNo: Schema.Int,
+  /** Who carries it; empty until staff say. */
+  carrier: Schema.String,
+});
+export type CourierTrip = typeof CourierTrip.Type;
+
+/** How staff name a trip on its day: "Trip 1", or "Courier 2". */
+export const dayTripName = (trip: { readonly dayNo: number; readonly courierTripId?: number }) =>
+  `${trip.courierTripId === undefined ? "Trip" : "Courier"} ${trip.dayNo}`;
 
 /** A free-text card staff keep in a lane, such as "pickup 10am ish" on a day. */
 export const DeliveryNote = Schema.Struct({
@@ -166,6 +190,8 @@ export const DeliveryBoard = Schema.Struct({
   days: Schema.Array(IsoDate),
   /** Delivery trips on those days, by day and departure. */
   trips: Schema.Array(DeliveryBoardTrip),
+  /** Courier trips on those days, by day and when they were added. */
+  courierTrips: Schema.Array(CourierTrip),
   /**
    * Deliveries due by the last day (and not more than `DELIVERY_BOARD_OVERDUE_DAYS` overdue),
    * and any planned for a day, put on Hold or Customer pick-up / courier, or on a trip.
@@ -193,14 +219,16 @@ const CardKey = {
 
 /**
  * Put a delivery in a lane. On a day it needs `date`, and goes on `tripNo` (a planned delivery
- * trip on that date) or on the day alone; anywhere else it comes off its trip. A trip takes the
- * whole order line, every instalment of it. A line on a trip that has left can't move.
+ * trip on that date), on `courierTripId` (a courier trip on that date) or on the day alone;
+ * anywhere else it comes off its trip. A trip takes the whole order line, every instalment of
+ * it; a courier trip takes the one delivery. A line on a trip that has left can't move.
  */
 export const MoveDeliveryCardPayload = Schema.Struct({
   ...CardKey,
   lane: DeliveryLane,
   date: Schema.optionalKey(IsoDate),
   tripNo: Schema.optionalKey(Schema.NullOr(TripNo)),
+  courierTripId: Schema.optionalKey(Schema.NullOr(RowId)),
 });
 export type MoveDeliveryCardPayload = typeof MoveDeliveryCardPayload.Type;
 
@@ -234,6 +262,17 @@ export const SaveDeliveryNotePayload = Schema.Struct({
   body: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(DELIVERY_NOTE_MAX)),
 });
 export type SaveDeliveryNotePayload = typeof SaveDeliveryNotePayload.Type;
+
+export const COURIER_CARRIER_MAX = 100;
+
+/** Add a courier trip on a day (no `courierTripId`), or name its carrier. */
+export const SaveCourierTripPayload = Schema.Struct({
+  courierTripId: Schema.optionalKey(RowId),
+  /** The day, for a new courier trip; a courier trip stays on its day. */
+  date: Schema.optionalKey(IsoDate),
+  carrier: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(COURIER_CARRIER_MAX))),
+});
+export type SaveCourierTripPayload = typeof SaveCourierTripPayload.Type;
 
 export class DeliveryBoardRpcs extends RpcGroup.make(
   Rpc.make("deliveryBoard", {
@@ -272,6 +311,16 @@ export class DeliveryBoardRpcs extends RpcGroup.make(
   }),
   Rpc.make("deleteDeliveryNote", {
     payload: { noteId: RowId },
+    error: NotFound,
+  }),
+  Rpc.make("saveCourierTrip", {
+    payload: SaveCourierTripPayload,
+    success: CourierTrip,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /** Its deliveries stay on the day, on no trip. */
+  Rpc.make("deleteCourierTrip", {
+    payload: { courierTripId: RowId },
     error: NotFound,
   }),
 ).middleware(Authentication) {}

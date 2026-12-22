@@ -619,6 +619,7 @@ moving cards, tags, appointments and notes needs `despatch.edit`.
 | `setDeliveryCardAppointment` | Set a card's appointment time or delivery window and note, or clear it. |
 | `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag` | The board's tags: list, add or change one (name, colour, blind ship), remove one from every card. |
 | `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
+| `saveCourierTrip`, `deleteCourierTrip` | Add a courier trip to a day or name its carrier, or delete it (its deliveries stay on the day). |
 
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
 the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`

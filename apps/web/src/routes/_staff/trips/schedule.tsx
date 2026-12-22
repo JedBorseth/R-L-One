@@ -10,7 +10,7 @@ import {
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ChevronLeftIcon, ChevronRightIcon, KanbanIcon, TableIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, KanbanIcon, TableIcon, TruckIcon } from "lucide-react";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
@@ -19,6 +19,7 @@ import { QueryView } from "@/components/query-view";
 import { ReportActions, ReportParameters, ReportTable } from "@/components/report/report";
 import { DeliveryBoardView } from "@/components/trips/delivery-board";
 import { DeliveryTagsButton } from "@/components/trips/delivery-card-tags";
+import { DeliveryTripsTab } from "@/components/trips/delivery-trips-tab";
 import { scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
@@ -37,9 +38,9 @@ const scheduleSearch = searchParams({
   planned: literal(["planned", "unplanned"] as const),
   stock: literal(["sufficient", "insufficient"] as const),
   sort: literal(["customer", "zone", "trip"] as const),
-  /** The board (Trello card 62) instead of the table. */
-  view: literal(["board"] as const),
-  /** A day in the board's first week. */
+  /** The board (Trello card 62) or the trips (card 79) instead of the table. */
+  view: literal(["board", "trips"] as const),
+  /** A day in the board's (or the trips') first week. */
   week: string,
   ...followSearch,
 });
@@ -71,11 +72,11 @@ const SORT_LABELS: Record<ScheduleSort, string> = {
  */
 function SchedulePage() {
   const search = Route.useSearch();
-  return search.view === "board" ? <BoardPage /> : <TablePage />;
+  return search.view === undefined ? <TablePage /> : <BoardPage view={search.view} />;
 }
 
-/** Table or board: the same deliveries, as rows or as lanes. */
-function ViewToggle({ view }: { readonly view: "table" | "board" }) {
+/** Table, board or trips: the same deliveries, as rows, as lanes, or by trip. */
+function ViewToggle({ view }: { readonly view: "table" | "board" | "trips" }) {
   const navigate = Route.useNavigate();
   return (
     <ToggleGroup
@@ -87,7 +88,10 @@ function ViewToggle({ view }: { readonly view: "table" | "board" }) {
       onValueChange={(next) =>
         next &&
         void navigate({
-          search: (prev) => ({ ...prev, view: next === "board" ? "board" : undefined }),
+          search: (prev) => ({
+            ...prev,
+            view: next === "board" || next === "trips" ? next : undefined,
+          }),
           replace: true,
         })
       }
@@ -101,15 +105,20 @@ function ViewToggle({ view }: { readonly view: "table" | "board" }) {
         <KanbanIcon />
         Board
       </ToggleGroupItem>
+      <ToggleGroupItem value="trips" className="h-8 px-2.5 text-xs">
+        <TruckIcon />
+        Trips
+      </ToggleGroupItem>
     </ToggleGroup>
   );
 }
 
 /**
  * The delivery board (Trello card 62): Unscheduled, Hold and Customer pick-up / courier, then a
- * lane per weekday of this week and next with its trips. Cards drag between lanes.
+ * lane per weekday of this week and next with its trips. Cards drag between lanes. The Trips
+ * tab (card 79) shows the same week's trips as columns.
  */
-function BoardPage() {
+function BoardPage({ view }: { readonly view: "board" | "trips" }) {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -120,11 +129,15 @@ function BoardPage() {
   return (
     <Page
       title="Delivery schedule"
-      description="Plan deliveries by dragging them between lanes: unscheduled, on hold, picked up, or on a day and its trip."
+      description={
+        view === "trips"
+          ? "The week's trips side by side: drag deliveries between trips, or add a trip on a day."
+          : "Plan deliveries by dragging them between lanes: unscheduled, on hold, picked up, or on a day and its trip."
+      }
       actions={
         <>
           <TripsNav current="schedule" />
-          <ViewToggle view="board" />
+          <ViewToggle view={view} />
         </>
       }
     >
@@ -164,7 +177,13 @@ function BoardPage() {
         </FilterBar>
       </div>
       <QueryView atom={atom}>
-        {(board) => <DeliveryBoardView board={board} today={today} />}
+        {(board) => (
+          <DeliveryBoardView
+            board={board}
+            today={today}
+            {...(view === "trips" ? { layout: () => <DeliveryTripsTab board={board} /> } : {})}
+          />
+        )}
       </QueryView>
     </Page>
   );

@@ -42,10 +42,12 @@ const orderText = (c: DeliveryCard) =>
   `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
 
 const SCROLL_KEY = "rl-one:delivery-board-scroll";
+/** The sideways-scrolling strip of the Board or the Trips tab. */
+const BOARD_STRIP = '[data-scroll-x="delivery-board"], [data-scroll-x="delivery-trips"]';
 
 /** Where the board was scrolled to, to put it back on return from the print page. */
 const rememberBoardScroll = () => {
-  const strip = document.querySelector<HTMLElement>('[data-scroll-x="delivery-board"]');
+  const strip = document.querySelector<HTMLElement>(BOARD_STRIP);
   sessionStorage.setItem(
     SCROLL_KEY,
     JSON.stringify({ x: strip?.scrollLeft ?? 0, y: window.scrollY, at: Date.now() }),
@@ -62,7 +64,7 @@ export function useRestoreBoardScroll() {
       const { x, y, at } = JSON.parse(saved) as { x: number; y: number; at: number };
       if (Date.now() - at > 10 * 60_000) return;
       requestAnimationFrame(() => {
-        const strip = document.querySelector<HTMLElement>('[data-scroll-x="delivery-board"]');
+        const strip = document.querySelector<HTMLElement>(BOARD_STRIP);
         if (strip) strip.scrollLeft = x;
         window.scrollTo({ top: y });
       });
@@ -162,7 +164,10 @@ export function CardBolHint({ card }: { readonly card: DeliveryCard }) {
   );
 }
 
-/** Whether `other` goes with `card`: same customer, address and trip (or day), on no BOL yet. */
+/**
+ * Whether `other` goes with `card`: same customer and address, on no BOL yet, and on the same
+ * trip (ours or a courier's), or on the same day on no trip.
+ */
 const goesWith = (card: DeliveryCard, other: DeliveryCard) =>
   other.customerCode === card.customerCode &&
   other.deliveryAddressId === card.deliveryAddressId &&
@@ -170,7 +175,13 @@ const goesWith = (card: DeliveryCard, other: DeliveryCard) =>
   other.salesOrderLineId !== card.salesOrderLineId &&
   (card.tripNo !== null
     ? other.tripNo === card.tripNo
-    : card.lane === "day" && other.lane === "day" && other.plannedOn === card.plannedOn);
+    : card.courierTripId !== null
+      ? other.courierTripId === card.courierTripId
+      : card.lane === "day" &&
+        other.lane === "day" &&
+        other.tripNo === null &&
+        other.courierTripId === null &&
+        other.plannedOn === card.plannedOn);
 
 /** The draft line for a card: its own call-off instalment, or the quantity none calls off. */
 const lineFor = (c: DeliveryCard): DraftDespatchLineInput => ({

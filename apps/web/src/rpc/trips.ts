@@ -57,3 +57,5 @@ export const saveDeliveryTagMutation = RlOneClient.mutation("saveDeliveryTag");
 export const deleteDeliveryTagMutation = RlOneClient.mutation("deleteDeliveryTag");
 export const saveDeliveryNoteMutation = RlOneClient.mutation("saveDeliveryNote");
 export const deleteDeliveryNoteMutation = RlOneClient.mutation("deleteDeliveryNote");
+export const saveCourierTripMutation = RlOneClient.mutation("saveCourierTrip");
+export const deleteCourierTripMutation = RlOneClient.mutation("deleteCourierTrip");

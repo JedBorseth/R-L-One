@@ -197,6 +197,31 @@ line off its trip. A line on a trip that has left can't move. The browser asks w
 card is dropped on a day that has planned trips (or makes a new one with `createTrip`); a drop
 on a trip or on "No trip yet" says which already. Each card also has **Move to…**.
 
+Trips are named as staff say them (Trello card 76): `dayNo` numbers a day's delivery trips by
+departure (no time first, then by trip number), "Trip 1", "Trip 2", with RT-… beside.
+**Add trip** at the top of each day makes one in two clicks: a trip on one of our trucks
+(`createTrip`; trucks with no trip that day listed first, the truck's usual driver), or a
+**courier trip**. A trip's ⋯ menu changes its driver (`updateTrip`) or deletes it while planned
+(`deleteTrip`). A card's ⋯ menu has a **Trip** picker listing its day's planned trips and
+courier trips (its due day while it is on no day), which moves it with `moveDeliveryCard`
+without the Move dialog.
+
+Courier trips (`delivery_courier_trips`, `saveCourierTrip`, `deleteCourierTrip`) belong to the
+board alone: a day and an optional carrier name, numbered "Courier 1", "Courier 2" by when they
+were added. They have no truck or driver of ours, so they are not `trips` rows and never reach
+the trips board, a load or pick list, the route estimate or driver mode. A card goes on one
+through `moveDeliveryCard`'s `courierTripId` (`delivery_board_places.courier_trip_id`); this
+takes the one delivery (line and instalment), and takes its line off any truck trip. Deleting a
+courier trip leaves its deliveries on the day. The **Customer pick-up / courier** lane stays for
+customer pick-ups and courier work not yet given a day.
+
+**Trips** (`/trips/schedule?view=trips`; Trello card 79) is the same board data laid out by
+trip for the week shown (the board's first five days): a **Not on a trip** column (deliveries
+planned for one of those days with no trip, and unplaced ones due by Friday), then each day's
+trips side by side, our trips then courier trips, each headed with its name, day, truck, driver,
+pallet spaces used and status. Cards drag between columns through the same `moveDeliveryCard`;
+a drop on Not on a trip keeps the card on its day, off its trip. A trip that has left is locked.
+
 Notes (`delivery_board_notes`, `saveDeliveryNote`, `deleteDeliveryNote`) are short free text in
 Hold, Customer pick-up / courier or on a day; they drag like cards. Moving needs
 `despatch.edit`; the board, `despatch.view`.
@@ -228,8 +253,9 @@ print page's `back` search param holds the board's address: **Print** records th
 draft is confirmed on Shipping, and the card leaves the board once the line has shipped.
 
 Code: `packages/domain/src/DeliveryBoard.ts`, `apps/server/src/transport/DeliveryBoardService.ts`,
-`apps/web/src/components/trips/delivery-board.tsx` (tags, appointments and Print BOL in
-`delivery-card-tags.tsx`, `delivery-card-appointment.tsx`, `delivery-card-bol.tsx`).
+`apps/web/src/components/trips/delivery-board.tsx`, `apps/web/src/components/trips/delivery-trips-tab.tsx`
+(tags, appointments and Print BOL in `delivery-card-tags.tsx`, `delivery-card-appointment.tsx`,
+`delivery-card-bol.tsx`).
 
 ## Driver mode
 

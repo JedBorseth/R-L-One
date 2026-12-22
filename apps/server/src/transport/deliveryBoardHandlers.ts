@@ -40,6 +40,12 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           return yield* service.saveNote(input, user.id);
         }),
       deleteDeliveryNote: ({ noteId }) => service.deleteNote(noteId),
+      saveCourierTrip: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* service.saveCourierTrip(input, user.id);
+        }),
+      deleteCourierTrip: ({ courierTripId }) => service.deleteCourierTrip(courierTripId),
     };
   }),
 ).pipe(
