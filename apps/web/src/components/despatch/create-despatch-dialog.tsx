@@ -63,6 +63,7 @@ import {
   despatchKey,
 } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
+import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
 import { despatchPalletCount, palletWeightHint } from "./pallet-weight";
@@ -125,18 +126,25 @@ export function CreateDespatchDialog({
   );
 }
 
-function CreateDespatchBody({
+/**
+ * What the dialog holds, for a dialog of its own or another's (a planning view's Ship button:
+ * Trello card 83).
+ */
+export function CreateDespatchBody({
   rows,
   onCancel,
   onCreated,
   onDrafted,
   tripNo,
+  cancelLabel = "Cancel",
 }: {
   readonly rows: ReadonlyArray<ReadyRow>;
   readonly onCancel: () => void;
   readonly onCreated: (despatchNo: number) => void;
   readonly onDrafted?: (draftNo: number) => void;
   readonly tripNo?: number;
+  /** "Back" when a step came before. */
+  readonly cancelLabel?: string;
 }) {
   const create = useAtomSet(createDespatchAtom, { mode: "promiseExit" });
   const createDraft = useAtomSet(createDraftDespatchAtom, { mode: "promiseExit" });
@@ -233,7 +241,8 @@ function CreateDespatchBody({
           idempotencyKey,
           ...(value.despatchNo !== undefined ? { despatchNo: value.despatchNo } : {}),
         },
-        reactivityKeys: [despatchKey, stockKey],
+        // Planning views (trips, the delivery board) show what is still to ship.
+        reactivityKeys: [despatchKey, stockKey, tripsKey],
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`BOL ${exit.value.despatchNo} created`, {
@@ -326,7 +335,7 @@ function CreateDespatchBody({
     setDrafting(true);
     const exit = await createDraft({
       payload: payloadOf(value, first.customerCode),
-      reactivityKeys: [despatchKey],
+      reactivityKeys: [despatchKey, tripsKey],
     });
     setDrafting(false);
     if (Exit.isSuccess(exit)) {
@@ -846,7 +855,7 @@ function CreateDespatchBody({
           }}
         </form.Subscribe>
         <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
+          {cancelLabel}
         </Button>
         {canDraft && (
           <Button

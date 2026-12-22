@@ -9,9 +9,10 @@ import type {
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { PrinterIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { draftLabel } from "@/components/despatch/model";
+import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -26,6 +27,11 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
+import {
+  currentPlace,
+  rememberPlanningScroll,
+  useRestorePlanningScroll,
+} from "@/lib/planning-back";
 import { createDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { tripsKey } from "@/rpc/trips";
 
@@ -35,58 +41,24 @@ import { tripsKey } from "@/rpc/trips";
  * "Ship and invoice" later turns it into the BOL proper. A card on no draft gets **Print BOL**,
  * which makes the draft (the same `createDraftDespatch` the Shipping screen uses) and opens it to
  * print; a card on one gets **Print BOL**, or **Reprint BOL** once printed. The print page comes
- * back to the board, at the same week and scroll position.
+ * back to the board, at the same week and scroll position. **Ship** sits beside it (card 83).
  */
 
 const orderText = (c: DeliveryCard) =>
   `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
 
-const SCROLL_KEY = "rl-one:delivery-board-scroll";
-/**
- * The sideways-scrolling strip of the Board or the Trips tab: not its pinned scroll bars, which
- * carry the same name and follow the strip when it scrolls.
- */
-const BOARD_STRIP =
-  '[data-scroll-x="delivery-board"]:not([data-scroll-bar]), [data-scroll-x="delivery-trips"]:not([data-scroll-bar])';
-
-/** Where the board was scrolled to, to put it back on return from the print page. */
-const rememberBoardScroll = () => {
-  const strip = document.querySelector<HTMLElement>(BOARD_STRIP);
-  sessionStorage.setItem(
-    SCROLL_KEY,
-    JSON.stringify({ x: strip?.scrollLeft ?? 0, y: window.scrollY, at: Date.now() }),
-  );
-};
-
-/** Back on the board from printing a BOL: scroll where it was (once, within ten minutes). */
-export function useRestoreBoardScroll() {
-  useEffect(() => {
-    const saved = sessionStorage.getItem(SCROLL_KEY);
-    if (!saved) return;
-    sessionStorage.removeItem(SCROLL_KEY);
-    try {
-      const { x, y, at } = JSON.parse(saved) as { x: number; y: number; at: number };
-      if (Date.now() - at > 10 * 60_000) return;
-      requestAnimationFrame(() => {
-        const strip = document.querySelector<HTMLElement>(BOARD_STRIP);
-        if (strip) strip.scrollLeft = x;
-        window.scrollTo({ top: y });
-      });
-    } catch {
-      // A stale or hand-edited value: stay where the page opened.
-    }
-  }, []);
-}
+/** Back on the board from printing a BOL: scroll where it was. */
+export const useRestoreBoardScroll = useRestorePlanningScroll;
 
 /** Opens a draft note's print page, which comes back to this board. */
 function usePrintDraft() {
   const navigate = useNavigate();
   return (draftNo: number) => {
-    rememberBoardScroll();
+    rememberPlanningScroll();
     void navigate({
       to: "/despatches/drafts/$draftNo/print",
       params: { draftNo: String(draftNo) },
-      search: { back: `${window.location.pathname}${window.location.search}` },
+      search: { back: currentPlace() },
     });
   };
 }
@@ -144,6 +116,37 @@ export function CardBolButton({
         </Dialog>
       )}
     </>
+  );
+}
+
+/**
+ * The card's Ship button (Trello card 83), beside Print BOL: on a draft, it confirms that draft;
+ * otherwise the cards going with it (as for Print BOL) start ticked on the new BOL.
+ */
+export function CardShipButton({
+  card,
+  cards,
+}: {
+  readonly card: DeliveryCard;
+  readonly cards: ReadonlyArray<DeliveryCard>;
+}) {
+  return (
+    <ShipButton
+      compact
+      target={{
+        customerCode: card.customerCode,
+        orderNo: card.orderNo,
+        lineNo: card.lineNo,
+        salesOrderLineId: card.salesOrderLineId,
+        callOffSeq: card.callOffSeq,
+        tripNo: card.tripNo,
+        onTrip: card.tripNo !== null && card.tripStatus === "planned" ? card.tripNo : null,
+        withLines: cards
+          .filter((c) => goesWith(card, c))
+          .map((c) => ({ salesOrderLineId: c.salesOrderLineId, callOffSeq: c.callOffSeq })),
+        draftNo: card.bolDraftNo,
+      }}
+    />
   );
 }
 

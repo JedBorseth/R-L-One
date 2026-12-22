@@ -14,27 +14,24 @@ import {
 } from "@/components/print/print-page";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { safeRedirect } from "@/lib/safe-redirect";
+import { planningBack, planningBackLabel } from "@/lib/planning-back";
 import { searchParams, string } from "@/lib/search-params";
 import { despatchKey, draftDespatchAtom, markDraftDespatchPrintedAtom } from "@/rpc/despatch";
 import { tripsKey } from "@/rpc/trips";
 
 /**
  * A draft despatch note ready to print for picking. Print records when it was printed and by
- * whom (the delivery board's Print BOL / Reprint BOL). Opened from the delivery board, `back`
- * is the board's address: Back, and printing, return there.
+ * whom (the delivery board's Print BOL / Reprint BOL). Opened from a planning view (the board,
+ * or a Ship button's "Save as draft": Trello card 83), `back` is its address: Back, and
+ * printing, return there.
  */
 export const Route = createFileRoute("/_staff/despatches/drafts/$draftNo_/print")({
   validateSearch: searchParams({ back: string }),
   component: DraftNotePrintPage,
 });
 
-/** The delivery board to go back to, if it opened this page. */
-const boardBack = (back: string | undefined) => {
-  if (back === undefined) return null;
-  const path = safeRedirect(back);
-  return path.startsWith("/trips/schedule") ? path : null;
-};
+/** The planning view to go back to, if it opened this page. */
+const boardBack = planningBack;
 
 function Back({ draftNo }: { readonly draftNo: number | null }) {
   const className =
@@ -52,7 +49,7 @@ function Back({ draftNo }: { readonly draftNo: number | null }) {
         }}
       >
         <ArrowLeftIcon className="size-3.5" />
-        Delivery board
+        {planningBackLabel(board)}
       </a>
     );
   }

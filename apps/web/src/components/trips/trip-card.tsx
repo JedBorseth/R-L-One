@@ -32,6 +32,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
+import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -141,13 +142,30 @@ function LoadMeter({
   );
 }
 
-const NEXT: Record<TripStatus, ReadonlyArray<{ status: TripStatus; label: string }>> = {
-  planned: [{ status: "dispatched", label: "Send out" }],
-  dispatched: [
-    { status: "done", label: "Mark done" },
-    { status: "planned", label: "Back to planned" },
+/**
+ * The trip's status moves, named for what happened (Trello card 83), as collection trips are.
+ * They only say where the truck is: shipping a line is its own Ship button.
+ */
+const NEXT: Record<
+  TripStatus,
+  ReadonlyArray<{ status: TripStatus; label: string; hint: string }>
+> = {
+  planned: [
+    {
+      status: "dispatched",
+      label: "Truck has left",
+      hint: "The truck is on its way: the trip goes Out and its stops are locked",
+    },
   ],
-  done: [{ status: "dispatched", label: "Reopen" }],
+  dispatched: [
+    { status: "done", label: "Truck is back", hint: "The trip is Done" },
+    {
+      status: "planned",
+      label: "Back to planned",
+      hint: "Unlock the trip to change its stops",
+    },
+  ],
+  done: [{ status: "dispatched", label: "Not back yet", hint: "The trip goes back to Out" }],
 };
 
 export function TripCard({
@@ -340,6 +358,8 @@ export function TripCard({
                   }
                 />
                 <div className="flex flex-wrap items-center gap-1">
+                  {/* Where a planned line has its Ship button: this one has shipped. */}
+                  <ShippedMark despatchNo={stop.despatchNo} />
                   {stop.callAhead && (
                     // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside
                     <label
@@ -449,29 +469,28 @@ export function TripCard({
 
       {trip.lines.length > 0 && (
         <section aria-label={`Order lines planned on ${label}`} className="grid gap-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase">
-              Planned, not shipped yet ({trip.lines.length})
-            </h3>
-            {/* Despatch a customer's drops on this trip together (OrderlineBOX's trip "Desp"). */}
-            {editable && (
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  ...new Map(trip.lines.map((l) => [l.customerCode, l.customerName])).entries(),
-                ].map(([code, name]) => (
-                  <Button key={code} variant="outline" size="sm" className="h-7" asChild>
-                    <Link to="/despatch" search={{ trip: trip.tripNo, customer: code }}>
-                      Ship {name}
-                    </Link>
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
+          <h3 className="text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase">
+            Planned, not shipped yet ({trip.lines.length})
+          </h3>
           <ul className="divide-y">
             {trip.lines.map((line) => (
               <li key={line.salesOrderLineId} className="flex flex-wrap items-center gap-3 py-2">
                 <PlannedLineSummary line={line} />
+                {/*
+                 * Ship it from here (Trello card 83): the customer's other lines on the trip
+                 * going to the same address start ticked, as OrderlineBOX's trip "Desp" did.
+                 */}
+                <ShipButton
+                  target={{
+                    customerCode: line.customerCode,
+                    orderNo: line.orderNo,
+                    lineNo: line.lineNo,
+                    salesOrderLineId: line.salesOrderLineId,
+                    callOffSeq: null,
+                    tripNo: trip.tripNo,
+                    onTrip: trip.status === "planned" ? trip.tripNo : null,
+                  }}
+                />
                 {editable && (
                   <Button
                     variant="ghost"
@@ -539,6 +558,7 @@ export function TripCard({
               key={n.status}
               size="sm"
               variant={n.status === "planned" ? "ghost" : "default"}
+              title={n.hint}
               onClick={async () =>
                 report(
                   await setStatus({

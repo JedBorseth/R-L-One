@@ -24,6 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
 import { palletBreakdown } from "./despatch-note-document";
@@ -39,11 +40,17 @@ export function DespatchSheet({
   despatchNo,
   onOpenChange,
   onShipAnother,
+  backToPlanning = false,
 }: {
   readonly despatchNo: number | null;
   readonly onOpenChange: (open: boolean) => void;
   /** Offers "Ship another", on the BOL just created. */
   readonly onShipAnother?: (() => void) | undefined;
+  /**
+   * Opened over a planning view (a Ship button: Trello card 83): Print BOL comes back to it, at
+   * the same scroll position.
+   */
+  readonly backToPlanning?: boolean;
 }) {
   return (
     <Sheet open={despatchNo !== null} onOpenChange={onOpenChange}>
@@ -52,7 +59,11 @@ export function DespatchSheet({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {despatchNo !== null && (
-          <DespatchSheetBody despatchNo={despatchNo} onShipAnother={onShipAnother} />
+          <DespatchSheetBody
+            despatchNo={despatchNo}
+            onShipAnother={onShipAnother}
+            backToPlanning={backToPlanning}
+          />
         )}
       </SheetContent>
     </Sheet>
@@ -61,11 +72,13 @@ export function DespatchSheet({
 
 interface ShipAnother {
   readonly onShipAnother: (() => void) | undefined;
+  readonly backToPlanning: boolean;
 }
 
 function DespatchSheetBody({
   despatchNo,
   onShipAnother,
+  backToPlanning,
 }: { readonly despatchNo: number } & ShipAnother) {
   const result = useAtomValue(despatchAtom(despatchNo));
   return AsyncResult.builder(result)
@@ -88,13 +101,20 @@ function DespatchSheetBody({
         <SheetDescription className="text-critical-ink">Couldn't load this BOL.</SheetDescription>
       </SheetHeader>
     ))
-    .onSuccess((d) => <DespatchDetailView despatch={d} onShipAnother={onShipAnother} />)
+    .onSuccess((d) => (
+      <DespatchDetailView
+        despatch={d}
+        onShipAnother={onShipAnother}
+        backToPlanning={backToPlanning}
+      />
+    ))
     .render();
 }
 
 function DespatchDetailView({
   despatch: d,
   onShipAnother,
+  backToPlanning,
 }: { readonly despatch: DespatchDetail } & ShipAnother) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
@@ -140,6 +160,9 @@ function DespatchDetailView({
               <Link
                 to="/despatches/$despatchNo/print"
                 params={{ despatchNo: String(d.despatchNo) }}
+                {...(backToPlanning
+                  ? { search: { back: currentPlace() }, onClick: rememberPlanningScroll }
+                  : {})}
               >
                 <PrinterIcon />
                 Print BOL

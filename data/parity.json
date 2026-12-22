@@ -1810,7 +1810,8 @@
         "apps/web/src/routes/_staff/despatches/index.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx",
-        "apps/web/src/routes/_staff/trips/index.tsx"
+        "apps/web/src/routes/_staff/trips/index.tsx",
+        "apps/web/src/routes/_staff/trips/schedule.tsx"
       ],
       "gaps": [],
       "e2e": [
@@ -1820,7 +1821,8 @@
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/despatch-parity.spec.ts",
-        "apps/e2e/tests/despatch-drafts.spec.ts"
+        "apps/e2e/tests/despatch-drafts.spec.ts",
+        "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
       "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives. A trip's drops for one customer despatch together: the trip card's \"Despatch <customer>\" opens the Shipping screen on the order lines planned on it (`listDespatchableLines` `tripNo`), and the BOL goes on the trip as its last stop (`createDespatch` `tripNo`; the trip must be planned and the despatch on our own truck). The note's line table prints each line's Job # (its order line's works order; \"—\" for bought-in and stock lines) next to our order number, as staff asked on a marked-up the old system packing slip; the blind note leaves it off with RL Packaging's other references."
     },
@@ -1858,11 +1860,14 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
-        "apps/web/src/routes/_staff/despatches/drafts/$draftNo.tsx"
+        "apps/web/src/routes/_staff/despatches/drafts/$draftNo.tsx",
+        "apps/web/src/routes/_staff/trips/index.tsx",
+        "apps/web/src/routes/_staff/trips/schedule.tsx"
       ],
       "gaps": [],
       "e2e": [
-        "apps/e2e/tests/despatch-drafts.spec.ts"
+        "apps/e2e/tests/despatch-drafts.spec.ts",
+        "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
       "notes": "Open drafts are on the Shipping screen's Draft notes tab. Confirming a draft takes what was loaded (quantities, pallets, lines left out) and the despatch date, then runs createDespatch on it with every check that makes; the draft records its BOL, and a retry with the same key returns it."
     },
@@ -3187,7 +3192,8 @@
         "apps/e2e/tests/transport-planning.spec.ts",
         "apps/e2e/tests/record-links.spec.ts",
         "apps/e2e/tests/delivery-board.spec.ts",
-        "apps/e2e/tests/board-stops.spec.ts"
+        "apps/e2e/tests/board-stops.spec.ts",
+        "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
       "gaps": []
     },
@@ -3241,7 +3247,8 @@
       "e2e": [
         "apps/e2e/tests/trips.spec.ts",
         "apps/e2e/tests/driver-mode.spec.ts",
-        "apps/e2e/tests/transport-planning.spec.ts"
+        "apps/e2e/tests/transport-planning.spec.ts",
+        "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
       "gaps": [
         "A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, \"When trips are built\")."

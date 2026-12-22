@@ -3,6 +3,7 @@ import { type ScheduleRow, TRIP_STATUS_LABELS, type Trip, tripLabel } from "@rl-
 import * as Exit from "effect/Exit";
 import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
+import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, ItemLink, JobLink, OrderLink, TripLink } from "@/components/links";
 import type { ReportColumn } from "@/components/report/report";
 import {
@@ -167,13 +168,33 @@ export function OrderCommentsButton({
   );
 }
 
+/** A schedule row's Ship button (Trello card 83): its trip's other lines start ticked. */
+function ShipCell({ row }: { readonly row: ScheduleRow }) {
+  return (
+    <ShipButton
+      target={{
+        customerCode: row.customerCode,
+        orderNo: row.orderNo,
+        lineNo: row.lineNo,
+        salesOrderLineId: row.salesOrderLineId,
+        callOffSeq: row.callOffSeq,
+        tripNo: row.tripNo,
+        onTrip: row.tripStatus === "planned" ? row.tripNo : null,
+      }}
+    />
+  );
+}
+
 /**
- * The schedule's columns; the trip column picks a trip when `trips` is given, and the order
- * column has a star and a comment button when `comments` gives each order's comment count.
+ * The schedule's columns; the trip column picks a trip when `trips` is given, the order
+ * column has a star and a comment button when `comments` gives each order's comment count,
+ * and with `ship` the last column has each row's Ship button (on screen only, inside a
+ * `ShipProvider`).
  */
 export const scheduleColumns = (
   trips: ReadonlyArray<Trip> | null,
   comments: ((orderNo: number) => number) | null = null,
+  ship = false,
 ): ReadonlyArray<ReportColumn<ScheduleRow>> => [
   { header: "Due", value: (r) => r.dueOn, cell: (r) => formatDate(r.dueOn) },
   {
@@ -247,4 +268,14 @@ export const scheduleColumns = (
         )
       : (r: ScheduleRow) => (r.tripNo === null ? "—" : <TripCell row={r} />),
   },
+  ...(ship
+    ? [
+        {
+          header: "Ship",
+          value: () => "",
+          cell: (r: ScheduleRow) => <ShipCell row={r} />,
+          className: "w-0 print:hidden",
+        },
+      ]
+    : []),
 ];

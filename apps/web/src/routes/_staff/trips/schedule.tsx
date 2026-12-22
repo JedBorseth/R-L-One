@@ -13,6 +13,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, KanbanIcon, TableIcon, TruckIcon } from "lucide-react";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
+import { ShipProvider } from "@/components/despatch/ship-line-dialog";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -28,6 +29,7 @@ import { FollowFilterFields, followPayload, RepName } from "@/components/watchin
 import { starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
+import { useRestorePlanningScroll } from "@/lib/planning-back";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { deliveryBoardAtom, deliveryScheduleAtom, tripListAtom } from "@/rpc/trips";
@@ -191,16 +193,19 @@ function BoardPage({ view }: { readonly view: "board" | "trips" }) {
           <DeliveryTagsButton />
         </FilterBar>
       </div>
-      <QueryView atom={atom}>
-        {(board) => (
-          <DeliveryBoardView
-            board={board}
-            today={today}
-            stock={search.stock}
-            {...(view === "trips" ? { layout: () => <DeliveryTripsTab board={board} /> } : {})}
-          />
-        )}
-      </QueryView>
+      {/* Each card's Ship button opens over the board (Trello card 83). */}
+      <ShipProvider>
+        <QueryView atom={atom}>
+          {(board) => (
+            <DeliveryBoardView
+              board={board}
+              today={today}
+              stock={search.stock}
+              {...(view === "trips" ? { layout: () => <DeliveryTripsTab board={board} /> } : {})}
+            />
+          )}
+        </QueryView>
+      </ShipProvider>
     </Page>
   );
 }
@@ -305,7 +310,9 @@ function TablePage() {
         <QueryView atom={atom}>
           {(rows) => (
             <>
-              <ScheduleTable rows={rows} trips={canPlan ? trips : null} />
+              <ShipProvider>
+                <ScheduleTable rows={rows} trips={canPlan ? trips : null} />
+              </ShipProvider>
               {rows.length >= SCHEDULE_LIMIT && (
                 <p className="text-muted-foreground text-xs">
                   Showing the first {SCHEDULE_LIMIT} lines: narrow the dates to see the rest.
@@ -332,11 +339,14 @@ function ScheduleTable({
     rows.map((r) => String(r.orderNo)),
   );
   const starred = useStarred();
+  // Back from printing a BOL shipped here: where the table was scrolled to.
+  useRestorePlanningScroll();
+  const canShip = useAccess().canCall("createDespatch");
   return (
     <ReportTable
       label="Delivery schedule"
       rows={rows}
-      columns={scheduleColumns(trips, comments)}
+      columns={scheduleColumns(trips, comments, canShip)}
       rowKey={(r) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`}
       rowProps={(r) =>
         // A post code's colour is the truck's: it stays, and the star alone says starred.

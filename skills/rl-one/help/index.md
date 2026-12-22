@@ -290,12 +290,13 @@ README: what the area is for, its screens and its words.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.
-- [Send out and finish a trip](despatch-finance/trip-status.md): Move a trip from Planned to Out when the truck leaves, and to Done when it is back.
 - [Set up a driver for driver mode](despatch-finance/set-up-a-driver.md): Add a driver with their work email and give their account the Driver role, so their phone shows their own trips.
 - [Ship a back-to-back line direct from the supplier](despatch-finance/ship-direct-from-supplier.md): Ship a line bought on a back-to-back PO that the supplier delivers straight to the customer, taking no stock.
-- [Ship a trip's drops](despatch-finance/despatch-a-trips-drops.md): Make the BOLs for order lines planned on a trip, customer by customer, straight onto the trip.
+- [Ship a trip's drops](despatch-finance/despatch-a-trips-drops.md): Make the BOLs for order lines planned on a trip from the trip card, line by line, straight onto the trip.
+- [Ship from the planning views](despatch-finance/ship-from-planning.md): The Ship button on each delivery on Trips, the delivery schedule table, the delivery board and its Trips tab: make (or confirm) the BOL in a dialog over the screen, with the lines going together ticked and quantities to change for a part load.
 - [Ship order lines (create a BOL)](despatch-finance/despatch-order-lines.md): Ship one or more order lines of a customer on a BOL, which takes the stock and raises the invoice.
 - [The Shipping screen](despatch-finance/despatch-screen.md): Lines ready to ship from stock, draft notes waiting to be confirmed, and the BOLs already made.
 - [Transport setup (trucks, drivers, trip settings)](despatch-finance/transport-setup.md): Keep the trucks with their capacity and restrictions, the drivers and their sign-in emails, and how trips are timed.
 - [Trips day board](despatch-finance/trips-day-board.md): One day of our own truck's deliveries: the trips, their stops and load, and the BOLs still waiting for a trip.
+- [Truck has left and truck is back](despatch-finance/trip-status.md): Press Truck has left when the truck leaves (the trip goes Out and is locked), and Truck is back when it returns (Done).
 - [Void a manual invoice or credit note](despatch-finance/void-an-invoice.md): Cancel a manual invoice or credit note raised in error, before it is issued; it keeps its number.
