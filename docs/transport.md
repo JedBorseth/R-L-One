@@ -222,6 +222,30 @@ trips side by side, our trips then courier trips, each headed with its name, day
 pallet spaces used and status. Cards drag between columns through the same `moveDeliveryCard`;
 a drop on Not on a trip keeps the card on its day, off its trip. A trip that has left is locked.
 
+**Order in a lane** (Trello card 75): cards sit in each lane in the order staff drag them into,
+the same for everyone. `delivery_board_places.sort_order` holds a card's place in Unscheduled,
+Hold, Customer pick-up / courier, a day's "no trip yet" or a courier trip, each a lane of its
+own (low first; null, nobody has ordered it, sorts after by due date). On a trip the order is the trip's own, `trip_order_lines.seq`,
+which the trips board, the trip sheet and `getTrip` already follow; the board shows it, and
+reordering a trip's cards rewrites it (a planned trip only; its BOLs keep `trip_stops.seq`,
+set on the trips board). A card's `position` is whichever applies. `orderDeliveryLane` takes a
+spot and its cards top first; `moveDeliveryCard` takes the same list as `order` for a card let
+go among a lane's cards. Either way the listed cards take the places they held, rearranged
+(`lanePositions`), so cards a filter hides keep theirs among them. A card moved without an
+order goes last (in Unscheduled, back among the unordered); one that stays put keeps its place.
+Items carry a `kind` (`delivery` only, for now) so other kinds of card can join a lane's order.
+
+**Stock filter** (Trello card 74): the board's Stock filter (All / Ready (enough stock) /
+Short) is the table's `stock` search parameter, applied in the browser on each card's
+`covered` (stock on hand covers what is still owed), so lane counts follow it and a reorder
+still lists every card. The Trips tab follows it too, and shows each trip's cards in the
+trip's order; dragging a card onto another in a trip column reorders the trip as on the board
+(the Not on a trip column mixes days, so it has no order to drag into).
+
+**Sideways scroll** (Trello card 73): the lanes' strip hides its own scroll bar, which sat
+under the tallest lane, and shows two synced copies, pinned under the app's top bar and at the
+bottom of the screen (`PinnedScrollStrip`). The Trips tab's columns scroll the same way.
+
 Notes (`delivery_board_notes`, `saveDeliveryNote`, `deleteDeliveryNote`) are short free text in
 Hold, Customer pick-up / courier or on a day; they drag like cards. Moving needs
 `despatch.edit`; the board, `despatch.view`. Stops that are not deliveries (quick pick-ups and
@@ -471,6 +495,17 @@ those on the days shown and, until done, those in the holding lanes. `moveBoardS
 as a delivery card moves: onto a planned delivery trip of the same day it goes after the trip's
 last stop (`seq`, the one order shared with the drops: the trips board's arrows move it among
 them), and off a trip it waits on its lane or day. A stop on a trip that has left can't move.
+
+Off a trip a stop takes its place in its lane's order (Trello card 75) beside the delivery
+cards: `trip_pickups.sort_order` counts in the same numbers as
+`delivery_board_places.sort_order`, a lane's order (`orderDeliveryLane`, and the `order` of
+`moveDeliveryCard` and `moveBoardStop`) lists both kinds (`DeliveryBoardItem` with `kind`
+`delivery` or `stop`), and a stop that comes into a lane goes last, or, in Unscheduled, among
+the cards nobody has ordered. On a trip the board's order is the trip's delivery lines
+(`trip_order_lines.seq`) and its stops show after them in the trip's order of stops (`seq`,
+shared with its BOLs, not with the planned lines): a lane order on a trip leaves stops be, so
+they are reordered on the trips board, not by dragging on the delivery board. Courier trips
+take no stops. The Stock filter never hides a stop.
 
 - **On a trip** a quick stop is one of the trip's `pickups` (`TripPickup` with its `kind`,
   `description` and `doneAt`): on the trip card, on the pick list and drop list (PICK-UP or

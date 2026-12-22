@@ -10,8 +10,10 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { Sequences } from "../src/shared/index.ts";
 import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.ts";
 import { mondayOf } from "../src/transport/DeliveryBoardService.ts";
 import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
@@ -66,6 +68,30 @@ const poLines = (n: number, due: IsoDate) =>
       })),
     });
     return { supplierCode, poNo: po.poNo, ids: po.lines.map((l) => l.id) };
+  }).pipe(Effect.orDie);
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** A ZZ customer's open order line for 100, due on `dueOn`: a delivery card on the board. */
+const orderLine = (dueOn: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 13 });
+    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
+    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ7')
+    `;
+    const [line] = yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 100, 1, 'EAC', 0.5, ${dueOn}::date)
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    return line!.id;
   }).pipe(Effect.orDie);
 
 layer(
@@ -387,6 +413,110 @@ layer(
           (yield* board.addPoPickup({ poLineIds: [shop.ids[0]!], lane: "hold" }).pipe(Effect.flip))
             ._tag,
         ).toBe("InvalidState");
+      }),
+    ),
+  );
+
+  it.effect("puts stops in a lane's order among its deliveries (Trello card 75)", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+        const trips = yield* RpcTest.makeClient(TripRpcs);
+        const monday = testMonday();
+        const wednesday = plusDays(monday, 2);
+        const [a, b] = yield* Effect.all([orderLine(wednesday), orderLine(wednesday)]);
+        const line = (id: number) => ({ salesOrderLineId: id, callOffSeq: null });
+        const delivery = (id: number) => ({ kind: "delivery" as const, ...line(id) });
+        const stop = (id: number) => ({ kind: "stop" as const, stopId: id });
+        /** A lane's cards and stops, top first, as the board orders them: `c<line>`, `s<stop>`. */
+        const lane = (name: string, date: string | null = null, tripNo: number | null = null) =>
+          Effect.gen(function* () {
+            const shown = yield* board.deliveryBoard({ weekOf: monday });
+            const at = (x: { lane: string; plannedOn: string | null; tripNo: number | null }) =>
+              x.lane === name && (name !== "day" || x.plannedOn === date) && x.tripNo === tripNo;
+            return [
+              ...shown.cards
+                .filter((x) => at(x) && (x.salesOrderLineId === a || x.salesOrderLineId === b))
+                .map((x) => ({ key: `c${x.salesOrderLineId}`, position: x.position })),
+              ...shown.stops.filter(at).map((x) => ({ key: `s${x.stopId}`, position: x.position })),
+            ]
+              .sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity))
+              .map((x) => x.key);
+          });
+
+        // Deliveries on Hold, then a quick stop: it goes last, after them.
+        yield* board.moveDeliveryCard({ ...line(a!), lane: "hold" });
+        yield* board.moveDeliveryCard({ ...line(b!), lane: "hold" });
+        const pallets = yield* board.saveQuickStop({
+          kind: "pickup",
+          description: "ZZ 6 empty pallets",
+          address: "12 ZZ Road",
+          lane: "hold",
+        });
+        const s = `s${pallets.stopId}`;
+        expect(yield* lane("hold")).toEqual([`c${a}`, `c${b}`, s]);
+
+        // Dragged to the top: the stop and the deliveries share one order.
+        yield* board.orderDeliveryLane({
+          lane: "hold",
+          items: [stop(pallets.stopId), delivery(a!), delivery(b!)],
+        });
+        expect(yield* lane("hold")).toEqual([s, `c${a}`, `c${b}`]);
+        // Reordered again around it: the stop keeps the top.
+        yield* board.orderDeliveryLane({
+          lane: "hold",
+          items: [stop(pallets.stopId), delivery(b!), delivery(a!)],
+        });
+        expect(yield* lane("hold")).toEqual([s, `c${b}`, `c${a}`]);
+
+        // A PO pickup added to Hold goes last.
+        const supplies = yield* poLines(1, wednesday);
+        const [po] = yield* board.addPoPickup({ poLineIds: supplies.ids, lane: "hold" });
+        const p = `s${po!.stopId}`;
+        expect(yield* lane("hold")).toEqual([s, `c${b}`, `c${a}`, p]);
+
+        // Off to Wednesday and back, dropped between the deliveries: where it was let go.
+        yield* board.moveBoardStop({ stopId: pallets.stopId, lane: "day", date: wednesday });
+        expect(yield* lane("day", wednesday)).toEqual([s]);
+        yield* board.moveBoardStop({
+          stopId: pallets.stopId,
+          lane: "hold",
+          order: [delivery(b!), stop(pallets.stopId), delivery(a!), stop(po!.stopId)],
+        });
+        expect(yield* lane("hold")).toEqual([`c${b}`, s, `c${a}`, p]);
+        // A delivery dropped in front of the stop.
+        yield* board.moveDeliveryCard({ ...line(a!), lane: "day", date: wednesday });
+        yield* board.moveDeliveryCard({
+          ...line(a!),
+          lane: "hold",
+          order: [delivery(b!), delivery(a!), stop(pallets.stopId), stop(po!.stopId)],
+        });
+        expect(yield* lane("hold")).toEqual([`c${b}`, `c${a}`, s, p]);
+
+        // On a trip it keeps the trip's order of stops: a lane order leaves it be.
+        const lorry = yield* truck();
+        const trip = yield* trips.createTrip({ tripDate: wednesday, truckCode: lorry.code });
+        const onTrip = { lane: "day" as const, date: wednesday, tripNo: trip.tripNo };
+        yield* board.moveDeliveryCard({ ...line(a!), ...onTrip });
+        yield* board.moveBoardStop({
+          stopId: pallets.stopId,
+          ...onTrip,
+          order: [stop(pallets.stopId), delivery(a!)],
+        });
+        yield* board.orderDeliveryLane({
+          ...onTrip,
+          items: [stop(pallets.stopId), delivery(a!)],
+        });
+        const onIt = (yield* board.deliveryBoard({ weekOf: monday })).stops.find(
+          (x) => x.stopId === pallets.stopId,
+        );
+        expect(onIt).toMatchObject({ tripNo: trip.tripNo, seq: 1, position: 1 });
+        expect(yield* lane("hold")).toEqual([`c${b}`, p]);
+
+        // Back off the trip onto its day: last among the day's cards on no trip.
+        yield* board.moveDeliveryCard({ ...line(b!), lane: "day", date: wednesday });
+        yield* board.moveBoardStop({ stopId: pallets.stopId, lane: "day", date: wednesday });
+        expect(yield* lane("day", wednesday)).toEqual([`c${b}`, s]);
       }),
     ),
   );

@@ -614,6 +614,7 @@ moving cards, labels and notes needs `despatch.edit`.
 | --- | --- |
 | `deliveryBoard` | Lanes for a span of days: unscheduled, hold and customer pick-up, then each weekday with its notes, its trips and their order lines, and the lines planned with no trip yet. |
 | `moveDeliveryCard` | Move an order line (or a call-off instalment) to a lane: onto a trip, onto a day with no trip, or off its trip into hold, pick-up or unscheduled. |
+| `orderDeliveryLane` | Put a delivery board lane's cards in order, top first: Unscheduled, Hold, Customer pick-up / courier, a day's no-trip cards, or a planned trip (its order of planned lines). Cards left off keep their places. |
 | `setDeliveryCardLabels` | Set a card's Rush and Appointment labels. |
 | `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
 | `saveQuickStop` | Add or change a quick stop on the board: a pick-up or drop-off that is not an order, with an address (typed, or from a customer or supplier), a description, and optional contact, phone, pallets and notes. |

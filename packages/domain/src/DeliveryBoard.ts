@@ -61,6 +61,12 @@ export const DeliveryCard = Schema.Struct({
   /** The courier trip it goes on, on its day; null on our own trip or none. */
   courierTripId: Schema.NullOr(RowId),
   labels: Schema.Array(DeliveryLabel),
+  /**
+   * Its place in its lane, low first (Trello card 75): on a trip, the trip's order (its line's
+   * `seq`); elsewhere, where staff dragged it. Null when nobody has put it in order: after the
+   * rest, by due date.
+   */
+  position: Schema.NullOr(Schema.Int),
 });
 export type DeliveryCard = typeof DeliveryCard.Type;
 
@@ -157,6 +163,12 @@ export const BoardStop = Schema.Struct({
   tripStatus: Schema.NullOr(TripStatus),
   /** Its place in the trip's order of stops (drops and these), from 1; null off a trip. */
   seq: Schema.NullOr(Schema.Int),
+  /**
+   * Its place in its lane among the delivery cards (Trello card 75), low first, in the same
+   * numbers as a card's `position`: off a trip, where staff dragged it, null for after the
+   * ordered ones; on a trip, its `seq` (after the trip's cards on the board).
+   */
+  position: Schema.NullOr(Schema.Int),
   /** "6 empty pallets"; for a PO pickup, "" (its lines say what). */
   description: Schema.String,
   /** The supplier a PO pickup fetches from; null for a quick stop. */
@@ -218,19 +230,59 @@ const CardKey = {
 };
 
 /**
- * Put a delivery in a lane. On a day it needs `date`, and goes on `tripNo` (a planned delivery
- * trip on that date), on `courierTripId` (a courier trip on that date) or on the day alone;
- * anywhere else it comes off its trip. A trip takes the whole order line, every instalment of
- * it; a courier trip takes the one delivery. A line on a trip that has left can't move.
+ * Where on the board: a lane, and on a day its date and its trip of ours or courier trip (none:
+ * the day, no trip yet).
  */
-export const MoveDeliveryCardPayload = Schema.Struct({
-  ...CardKey,
+const Spot = {
   lane: DeliveryLane,
   date: Schema.optionalKey(IsoDate),
   tripNo: Schema.optionalKey(Schema.NullOr(TripNo)),
   courierTripId: Schema.optionalKey(Schema.NullOr(RowId)),
+};
+
+/**
+ * A card in a lane's order (Trello card 75): a delivery, or a stop that is not one (Trello card
+ * 77; docs/transport.md, "Board stops"). On a trip the order is the trip's delivery lines only:
+ * its stops keep the trip's order of stops.
+ */
+export const DeliveryBoardItem = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("delivery"), ...CardKey }),
+  Schema.Struct({ kind: Schema.Literal("stop"), stopId: RowId }),
+]);
+export type DeliveryBoardItem = typeof DeliveryBoardItem.Type;
+
+/** The most cards one lane's order lists. */
+export const DELIVERY_LANE_ORDER_MAX = 1000;
+const LaneOrder = Schema.Array(DeliveryBoardItem).check(
+  Schema.isMaxLength(DELIVERY_LANE_ORDER_MAX),
+);
+
+/**
+ * Put a delivery in a lane. On a day it needs `date`, and goes on `tripNo` (a planned delivery
+ * trip on that date), on `courierTripId` (a courier trip on that date) or on the day alone;
+ * anywhere else it comes off its trip. A trip takes the whole order line, every instalment of
+ * it; a courier trip takes the one delivery. A line on a trip that has left can't move.
+ * `order`: the lane's cards as wanted, this one where it was dropped; without it, it goes last
+ * (in Unscheduled, among the cards nobody has ordered).
+ */
+export const MoveDeliveryCardPayload = Schema.Struct({
+  ...CardKey,
+  ...Spot,
+  order: Schema.optionalKey(LaneOrder),
 });
 export type MoveDeliveryCardPayload = typeof MoveDeliveryCardPayload.Type;
+
+/**
+ * Put a lane's cards in order (Trello card 75): `items` as staff see them, top first. On a trip
+ * it is the trip's order (a planned trip only). Cards the list leaves out, such as those another
+ * filter hides, keep their places between the listed ones; a listed card no longer in the lane
+ * is passed over.
+ */
+export const OrderDeliveryLanePayload = Schema.Struct({
+  ...Spot,
+  items: LaneOrder,
+});
+export type OrderDeliveryLanePayload = typeof OrderDeliveryLanePayload.Type;
 
 export const SetDeliveryCardLabelsPayload = Schema.Struct({
   ...CardKey,
@@ -293,9 +345,14 @@ export type AddPoPickupPayload = typeof AddPoPickupPayload.Type;
 /**
  * Put a stop in a lane, on a day, or on a planned delivery trip of that day (at the end of
  * its stops). A stop on a trip that has left can't move; a PO pickup with a line collected
- * can't come off its trip.
+ * can't come off its trip. `order`: the lane's cards as wanted, this one where it was dropped
+ * (as `MoveDeliveryCardPayload`'s; not on a trip); without it, it goes last.
  */
-export const MoveBoardStopPayload = Schema.Struct({ stopId: RowId, ...StopPlace });
+export const MoveBoardStopPayload = Schema.Struct({
+  stopId: RowId,
+  ...StopPlace,
+  order: Schema.optionalKey(LaneOrder),
+});
 export type MoveBoardStopPayload = typeof MoveBoardStopPayload.Type;
 
 export const COURIER_CARRIER_MAX = 100;
@@ -316,6 +373,10 @@ export class DeliveryBoardRpcs extends RpcGroup.make(
   }),
   Rpc.make("moveDeliveryCard", {
     payload: MoveDeliveryCardPayload,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("orderDeliveryLane", {
+    payload: OrderDeliveryLanePayload,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("setDeliveryCardLabels", {

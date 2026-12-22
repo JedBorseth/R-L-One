@@ -33,6 +33,11 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return yield* service.move(input, user.id);
         }),
+      orderDeliveryLane: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* service.order(input, user.id);
+        }),
       setDeliveryCardLabels: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
@@ -54,7 +59,11 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return (yield* service.addPoPickup(input, user.id)).map((s) => stopFor(user, s));
         }),
-      moveBoardStop: (input) => service.moveStop(input),
+      moveBoardStop: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* service.moveStop(input, user.id);
+        }),
       deleteBoardStop: ({ stopId }) => service.deleteStop(stopId),
       setBoardStopDone: ({ stopId, done }) =>
         Effect.gen(function* () {

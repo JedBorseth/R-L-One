@@ -15,6 +15,10 @@ ALTER TABLE trip_pickups
   -- order line: a holding lane, or a day.
   ADD COLUMN lane        text CHECK (lane IN ('unscheduled', 'hold', 'pickup', 'day')),
   ADD COLUMN plan_date   date,
+  -- Its place among the cards of its lane on no trip, in the same numbers as
+  -- delivery_board_places.sort_order (20270205090000_delivery_board_order.sql); null after the
+  -- ordered ones. On a trip its place is seq, among the trip's stops.
+  ADD COLUMN sort_order  integer CHECK (sort_order > 0),
   -- A quick stop's address (free text), what it is, and who to ask for there.
   ADD COLUMN address     text NOT NULL DEFAULT '' CHECK (length(address) <= 500),
   ADD COLUMN description text NOT NULL DEFAULT '' CHECK (length(description) <= 200),

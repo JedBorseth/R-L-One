@@ -30,7 +30,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { poTypeLabels } from "@/components/purchasing/po-meta";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -221,11 +221,14 @@ export function StopCard({
   canEdit,
   onEdit,
   onMove,
+  target,
 }: {
   readonly stop: BoardStop;
   readonly canEdit: boolean;
   readonly onEdit: (stop: BoardStop) => void;
   readonly onMove: (stop: BoardStop) => void;
+  /** The board's drop target for putting a card in front of this one (Trello card 75). */
+  readonly target?: ReactNode;
 }) {
   const fixed = stopLocked(stop);
   const drag = useDraggable({
@@ -239,6 +242,7 @@ export function StopCard({
   const quick = stop.kind !== "collect";
   return (
     <div className="group/card relative" data-board-stop={stop.stopId}>
+      {target}
       <button
         type="button"
         ref={drag.setNodeRef}

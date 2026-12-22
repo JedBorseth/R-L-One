@@ -3319,7 +3319,7 @@ mechanism. A PO pickup on a trip is that trip's collection stop: its lines are c
 booked in exactly as at any collection stop; off a trip its lines wait on it
 (`trip_pickup_lines`).
 
-Why: despatch asked for it (Trello card 77: "a place to assign quick pick ups like pallets …
+Why: the shipping office asked for it (Trello card 77: "a place to assign quick pick ups like pallets …
 sample drop offs or other items not in the system … a sundrie PO or a board PO for pickup"), so
 those runs are planned on the board with the deliveries and reach the driver's phone.
 [transport.md](transport.md#board-stops).
