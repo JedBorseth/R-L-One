@@ -44,6 +44,7 @@ export const deliveryBoardAtom = (input: DeliveryBoardPayload) =>
   RlOneClient.query("deliveryBoard", input, { reactivityKeys: [tripsKey] });
 
 export const moveDeliveryCardMutation = RlOneClient.mutation("moveDeliveryCard");
+export const orderDeliveryLaneMutation = RlOneClient.mutation("orderDeliveryLane");
 export const setDeliveryCardTagsMutation = RlOneClient.mutation("setDeliveryCardTags");
 export const setDeliveryCardAppointmentMutation = RlOneClient.mutation(
   "setDeliveryCardAppointment",

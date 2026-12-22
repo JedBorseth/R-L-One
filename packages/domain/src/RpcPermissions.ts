@@ -627,6 +627,7 @@ export const RPC_PERMISSIONS = {
   // The delivery board: the schedule as lanes; moving cards and notes plans deliveries.
   deliveryBoard: "despatch.view",
   moveDeliveryCard: "despatch.edit",
+  orderDeliveryLane: "despatch.edit",
   setDeliveryCardTags: "despatch.edit",
   setDeliveryCardAppointment: "despatch.edit",
   listDeliveryTags: "despatch.view",

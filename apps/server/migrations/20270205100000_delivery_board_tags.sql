@@ -59,8 +59,9 @@ SELECT p.sales_order_line_id, p.call_off_seq, p.updated_by, p.updated_at
 FROM delivery_board_places p
 WHERE 'appointment' = ANY (p.labels);
 
--- A place now only says where a card sits: one in Unscheduled was kept for its labels.
-DELETE FROM delivery_board_places WHERE lane = 'unscheduled';
+-- A place now only says where a card sits and its order: one in Unscheduled kept only for its
+-- labels goes.
+DELETE FROM delivery_board_places WHERE lane = 'unscheduled' AND sort_order IS NULL;
 ALTER TABLE delivery_board_places DROP COLUMN labels;
 
 -- When a draft note (the BOL printed before the goods ship) was last printed, and by whom.

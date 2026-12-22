@@ -42,8 +42,12 @@ const orderText = (c: DeliveryCard) =>
   `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
 
 const SCROLL_KEY = "rl-one:delivery-board-scroll";
-/** The sideways-scrolling strip of the Board or the Trips tab. */
-const BOARD_STRIP = '[data-scroll-x="delivery-board"], [data-scroll-x="delivery-trips"]';
+/**
+ * The sideways-scrolling strip of the Board or the Trips tab: not its pinned scroll bars, which
+ * carry the same name and follow the strip when it scrolls.
+ */
+const BOARD_STRIP =
+  '[data-scroll-x="delivery-board"]:not([data-scroll-bar]), [data-scroll-x="delivery-trips"]:not([data-scroll-bar])';
 
 /** Where the board was scrolled to, to put it back on return from the print page. */
 const rememberBoardScroll = () => {
