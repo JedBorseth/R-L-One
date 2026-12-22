@@ -64,6 +64,6 @@ despatch (`PCKt028`), from the planning screens themselves (Trello card 83).
 ## Related
 
 - [Ship a trip's drops](despatch-a-trips-drops.md)
-- [Draft despatch notes](draft-despatch-notes.md)
+- [Draft BOLs](draft-despatch-notes.md)
 - [Part shipments and over/under](part-shipments-and-over-under.md)
 - [Print a BOL](print-a-bol.md)
