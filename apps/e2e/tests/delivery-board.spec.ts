@@ -20,6 +20,11 @@ const dayText = (iso: string) =>
 
 /** A ZZ customer's order line due on `dueOn`, starred by the signed-in user. */
 async function newOrder(request: APIRequestContext, dueOn: string) {
+  return (await newOrderLine(request, dueOn)).order;
+}
+
+/** The same, with its line's id; `stocked`: free stock of its part covers it. */
+async function newOrderLine(request: APIRequestContext, dueOn: string, stocked = false) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Delivery ${code}` });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
@@ -34,17 +39,23 @@ async function newOrder(request: APIRequestContext, dueOn: string) {
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
   await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ order: { orderNo: number }; line: { lineNo: number } }>(
-    request,
-    "createOrderFromSpec",
-    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn },
-  );
+  const created = await rpc<{
+    order: { orderNo: number };
+    line: { id: number; lineNo: number; partId: number };
+  }>(request, "createOrderFromSpec", { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn });
+  if (stocked)
+    await rpc(request, "adjustStock", {
+      confirmSharedStock: true,
+      partId: created.line.partId,
+      quantityDelta: 1000,
+      reasonText: "ZZ e2e stock",
+    });
   await rpc(request, "setRecordWatch", {
     kind: "salesOrder",
     key: String(created.order.orderNo),
     watching: true,
   });
-  return `${created.order.orderNo}/${created.line.lineNo}`;
+  return { order: `${created.order.orderNo}/${created.line.lineNo}`, lineId: created.line.id };
 }
 
 /**
@@ -136,4 +147,73 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, request
   await note.getByRole("button", { name: "Actions: note" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(note).toHaveCount(0);
+});
+
+test("puts a lane's cards in order and shows only what is ready to deliver", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const day = nextWeekday();
+  const ready = await newOrderLine(request, day, true);
+  const shortA = await newOrderLine(request, day);
+  const shortB = await newOrderLine(request, day);
+  const mine = [ready, shortA, shortB];
+  // On Hold one after another: each goes last.
+  for (const line of mine)
+    await rpc(request, "moveDeliveryCard", {
+      salesOrderLineId: line.lineId,
+      callOffSeq: null,
+      lane: "hold",
+    });
+
+  await page.goto("/trips/schedule?view=board&starred=true");
+  const hold = page.locator('section[data-delivery-lane="hold"]');
+  const card = (order: string) =>
+    hold.getByRole("button", { name: new RegExp(`^Order ${order} for `) });
+  /** This test's orders in Hold, top first (other tests star orders too). */
+  const holdOrder = async () =>
+    (
+      await hold
+        .getByRole("button", { name: /^Order \S+ for / })
+        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""))
+    )
+      .map((label) => label.split(" ")[1])
+      .filter((order) => mine.some((l) => l.order === order));
+  await expect(card(shortB.order)).toBeVisible();
+  await expect.poll(holdOrder).toEqual([ready.order, shortA.order, shortB.order]);
+
+  // The lanes' scroll bar is pinned at the top too, and scrolls the board (Trello card 73).
+  const topBar = page.locator('[data-scroll-bar="top"]');
+  const strip = page.locator('[data-scroll-x="delivery-board"]:not([data-scroll-bar])');
+  await expect(topBar).toBeVisible();
+  await topBar.evaluate((el) => {
+    el.scrollLeft = 400;
+  });
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(300);
+  await topBar.evaluate((el) => {
+    el.scrollLeft = 0;
+  });
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
+
+  // Dragged up in front of the first: the order is saved for everyone (Trello card 75).
+  await drag(page, card(shortB.order), card(ready.order), `the place of Order ${ready.order}`);
+  await expect.poll(holdOrder).toEqual([shortB.order, ready.order, shortA.order]);
+  await page.reload();
+  await expect(card(shortB.order)).toBeVisible();
+  await expect.poll(holdOrder).toEqual([shortB.order, ready.order, shortA.order]);
+
+  // Stock: only what its stock covers, ready to deliver; then only what is short (card 74).
+  await page.getByLabel("Stock", { exact: true }).click();
+  await page.getByRole("option", { name: "Ready (enough stock)" }).click();
+  await expect(page).toHaveURL(/stock=sufficient/);
+  await expect(card(ready.order)).toBeVisible();
+  await expect(card(shortA.order)).toHaveCount(0);
+  await expect(card(shortB.order)).toHaveCount(0);
+  await page.getByLabel("Stock", { exact: true }).click();
+  await page.getByRole("option", { name: "Short" }).click();
+  await expect(card(ready.order)).toHaveCount(0);
+  await expect(card(shortA.order)).toBeVisible();
+  await expect(card(shortB.order)).toBeVisible();
+  await expect(card(shortA.order)).toContainText("Stock short");
 });

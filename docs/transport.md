@@ -197,6 +197,28 @@ line off its trip. A line on a trip that has left can't move. The browser asks w
 card is dropped on a day that has planned trips (or makes a new one with `createTrip`); a drop
 on a trip or on "No trip yet" says which already. Each card also has **Move to…**.
 
+**Order in a lane** (Trello card 75): cards sit in each lane in the order staff drag them into,
+the same for everyone. `delivery_board_places.sort_order` holds a card's place in Unscheduled,
+Hold, Customer pick-up / courier or a day's "no trip yet" (low first; null, nobody has ordered
+it, sorts after by due date). On a trip the order is the trip's own, `trip_order_lines.seq`,
+which the trips board, the trip sheet and `getTrip` already follow; the board shows it, and
+reordering a trip's cards rewrites it (a planned trip only; its BOLs keep `trip_stops.seq`,
+set on the trips board). A card's `position` is whichever applies. `orderDeliveryLane` takes a
+spot and its cards top first; `moveDeliveryCard` takes the same list as `order` for a card let
+go among a lane's cards. Either way the listed cards take the places they held, rearranged
+(`lanePositions`), so cards a filter hides keep theirs among them. A card moved without an
+order goes last (in Unscheduled, back among the unordered); one that stays put keeps its place.
+Items carry a `kind` (`delivery` only, for now) so other kinds of card can join a lane's order.
+
+**Stock filter** (Trello card 74): the board's Stock filter (All / Ready (enough stock) /
+Short) is the table's `stock` search parameter, applied in the browser on each card's
+`covered` (stock on hand covers what is still owed), so lane counts follow it and a reorder
+still lists every card.
+
+**Sideways scroll** (Trello card 73): the lanes' strip hides its own scroll bar, which sat
+under the tallest lane, and shows two synced copies, pinned under the app's top bar and at the
+bottom of the screen (`PinnedScrollStrip`).
+
 Notes (`delivery_board_notes`, `saveDeliveryNote`, `deleteDeliveryNote`) are short free text in
 Hold, Customer pick-up / courier or on a day; they drag like cards. Moving needs
 `despatch.edit`; the board, `despatch.view`.

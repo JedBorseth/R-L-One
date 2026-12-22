@@ -6,7 +6,7 @@ import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Sequences } from "../src/shared/index.ts";
-import { boardDays, mondayOf } from "../src/transport/DeliveryBoardService.ts";
+import { boardDays, lanePositions, mondayOf } from "../src/transport/DeliveryBoardService.ts";
 import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
@@ -73,6 +73,17 @@ describe("delivery board days", () => {
       "2027-01-01",
     ]);
     expect(mondayOf("2026-12-27")).toBe("2026-12-21");
+  });
+
+  it("reorders a lane in the places its listed cards hold", () => {
+    // Reversed: the same places, the other way round.
+    expect(lanePositions([3, 2, 1], 3)).toEqual([1, 2, 3]);
+    // One left off the list (place 2) keeps its place between the others.
+    expect(lanePositions([3, 1], 3)).toEqual([1, 3]);
+    // Cards with no place yet go past the lane's last.
+    expect(lanePositions([null, 1, null], 4)).toEqual([1, 5, 6]);
+    // Two sharing a place are pulled apart.
+    expect(lanePositions([2, 2, 2], 2)).toEqual([2, 3, 4]);
   });
 });
 
@@ -233,6 +244,117 @@ layer(testLayer(Layer.mergeAll(DeliveryBoardHandlers, TripHandlers, TransportSet
           expect(
             (yield* board.deleteDeliveryNote({ noteId: note.noteId }).pipe(Effect.flip))._tag,
           ).toBe("NotFound");
+        }),
+      ),
+    );
+
+    it.effect("keeps the order staff drag cards into, in a lane and on a trip", () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+          const tripRpc = yield* RpcTest.makeClient(TripRpcs);
+          const monday = testMonday();
+          const wednesday = plusDays(monday, 2);
+          const [a, b, c, d, e] = yield* Effect.all(
+            Array.from({ length: 5 }, () => orderLine(wednesday)),
+          );
+          const key = (l: { lineId: number }) => ({ salesOrderLineId: l.lineId, callOffSeq: null });
+          const item = (l: { lineId: number }) => ({ kind: "delivery" as const, ...key(l) });
+          /** The lines in a lane, top first, as the board puts them. */
+          const laneOf = (
+            cards: ReadonlyArray<{
+              salesOrderLineId: number;
+              lane: string;
+              tripNo: number | null;
+              position: number | null;
+            }>,
+            lane: string,
+            tripNo: number | null = null,
+          ) =>
+            cards
+              .filter((x) => x.lane === lane && x.tripNo === tripNo)
+              .filter((x) => [a, b, c, d, e].some((l) => l!.lineId === x.salesOrderLineId))
+              .sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity))
+              .map((x) => x.salesOrderLineId);
+          const lane = (name: string, tripNo: number | null = null) =>
+            board
+              .deliveryBoard({ weekOf: monday })
+              .pipe(Effect.map((x) => laneOf(x.cards, name, tripNo)));
+
+          // Put on Hold one by one: each goes last.
+          for (const l of [a, b, c]) yield* board.moveDeliveryCard({ ...key(l!), lane: "hold" });
+          expect(yield* lane("hold")).toEqual([a!.lineId, b!.lineId, c!.lineId]);
+
+          // Dragged into the order wanted.
+          yield* board.orderDeliveryLane({ lane: "hold", items: [item(c!), item(a!), item(b!)] });
+          expect(yield* lane("hold")).toEqual([c!.lineId, a!.lineId, b!.lineId]);
+
+          // A card the list leaves out (hidden by a filter) keeps its place among the others.
+          yield* board.orderDeliveryLane({ lane: "hold", items: [item(b!), item(c!)] });
+          expect(yield* lane("hold")).toEqual([b!.lineId, a!.lineId, c!.lineId]);
+
+          // Dragged in from Unscheduled: where it was let go.
+          yield* board.moveDeliveryCard({
+            ...key(d!),
+            lane: "hold",
+            order: [item(b!), item(d!), item(a!), item(c!)],
+          });
+          expect(yield* lane("hold")).toEqual([b!.lineId, d!.lineId, a!.lineId, c!.lineId]);
+          // Moved without an order (the Move dialog): last.
+          yield* board.moveDeliveryCard({ ...key(e!), lane: "hold" });
+          expect(yield* lane("hold")).toEqual([
+            b!.lineId,
+            d!.lineId,
+            a!.lineId,
+            c!.lineId,
+            e!.lineId,
+          ]);
+
+          // Unscheduled cards can be put in order too, and keep it when moved within the lane.
+          yield* board.moveDeliveryCard({ ...key(a!), lane: "unscheduled" });
+          yield* board.moveDeliveryCard({ ...key(b!), lane: "unscheduled" });
+          yield* board.orderDeliveryLane({ lane: "unscheduled", items: [item(b!), item(a!)] });
+          expect(yield* lane("unscheduled")).toEqual([b!.lineId, a!.lineId]);
+
+          // On a trip the order is the trip's own: its lines follow it.
+          const lorry = yield* truck();
+          const trip = yield* tripRpc.createTrip({ tripDate: wednesday, truckCode: lorry.code });
+          const onTrip = { lane: "day" as const, date: wednesday, tripNo: trip.tripNo };
+          for (const l of [c, d, e]) yield* board.moveDeliveryCard({ ...key(l!), ...onTrip });
+          expect(yield* lane("day", trip.tripNo)).toEqual([c!.lineId, d!.lineId, e!.lineId]);
+          yield* board.orderDeliveryLane({ ...onTrip, items: [item(e!), item(c!), item(d!)] });
+          expect(yield* lane("day", trip.tripNo)).toEqual([e!.lineId, c!.lineId, d!.lineId]);
+          expect(
+            (yield* tripRpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
+          ).toEqual([e!.lineId, c!.lineId, d!.lineId]);
+          // Dropped onto the trip between two of its lines.
+          yield* board.moveDeliveryCard({
+            ...key(a!),
+            ...onTrip,
+            order: [item(e!), item(a!), item(c!), item(d!)],
+          });
+          expect(
+            (yield* tripRpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
+          ).toEqual([e!.lineId, a!.lineId, c!.lineId, d!.lineId]);
+
+          // A trip that has left keeps its order.
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`UPDATE trips SET status = 'dispatched' WHERE trip_no = ${trip.tripNo}`;
+          expect(
+            (yield* board
+              .orderDeliveryLane({ ...onTrip, items: [item(d!), item(c!)] })
+              .pipe(Effect.flip))._tag,
+          ).toBe("InvalidState");
+
+          // Ordering needs despatch.edit, and a day its date.
+          expect(
+            (yield* board
+              .orderDeliveryLane({ lane: "hold", items: [] })
+              .pipe(asRoles(["shopfloor"]), Effect.flip))._tag,
+          ).toBe("Forbidden");
+          expect(
+            (yield* board.orderDeliveryLane({ lane: "day", items: [] }).pipe(Effect.flip))._tag,
+          ).toBe("ValidationFailed");
         }),
       ),
     );
