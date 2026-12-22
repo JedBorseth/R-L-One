@@ -196,6 +196,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       getDraftDespatch: ({ draftNo }) => visibleDraft(drafts.get(draftNo)),
       confirmDraftDespatch: (input) => visible(drafts.confirm(input)),
       cancelDraftDespatch: ({ draftNo, reason }) => visibleDraft(drafts.cancel(draftNo, reason)),
+      markDraftDespatchPrinted: ({ draftNo }) => drafts.markPrinted(draftNo),
     };
   }),
 ).pipe(

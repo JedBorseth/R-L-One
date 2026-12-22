@@ -18,6 +18,7 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ReportActions, ReportParameters, ReportTable } from "@/components/report/report";
 import { DeliveryBoardView } from "@/components/trips/delivery-board";
+import { DeliveryTagsButton } from "@/components/trips/delivery-card-tags";
 import { scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
@@ -159,6 +160,7 @@ function BoardPage() {
             </Button>
           </div>
           <FollowFilterFields search={search} onChange={setSearch} />
+          <DeliveryTagsButton />
         </FilterBar>
       </div>
       <QueryView atom={atom}>

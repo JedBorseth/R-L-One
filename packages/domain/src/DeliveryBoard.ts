@@ -40,14 +40,64 @@ export const DELIVERY_LANE_LABELS: Record<DeliveryLane, string> = {
 export const DeliveryNoteLane = Schema.Literals(["hold", "pickup", "day"]);
 export type DeliveryNoteLane = typeof DeliveryNoteLane.Type;
 
-/** Labels staff put on a delivery card, as they did on the Trello board. */
-export const DeliveryLabel = Schema.Literals(["rush", "appointment"]);
-export type DeliveryLabel = typeof DeliveryLabel.Type;
+/** The colours a tag can take. */
+export const DeliveryTagColour = Schema.Literals([
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+  "grey",
+]);
+export type DeliveryTagColour = typeof DeliveryTagColour.Type;
 
-export const DELIVERY_LABEL_LABELS: Record<DeliveryLabel, string> = {
-  rush: "Rush",
-  appointment: "Appointment",
+export const DELIVERY_TAG_COLOURS: Record<DeliveryTagColour, string> = {
+  red: "Red",
+  orange: "Orange",
+  yellow: "Yellow",
+  green: "Green",
+  blue: "Blue",
+  purple: "Purple",
+  grey: "Grey",
 };
+
+export const DELIVERY_TAG_NAME_MAX = 30;
+
+/**
+ * A tag staff put on delivery cards (Trello card 78), as labels were on the Trello board. Staff
+ * keep the list themselves; Rush, Morning and Blind ship to start.
+ */
+export const DeliveryTag = Schema.Struct({
+  tagId: RowId,
+  name: Schema.String,
+  colour: DeliveryTagColour,
+  /** The delivery ships blind: a BOL made from the board starts blind (no RL Packaging). */
+  blind: Schema.Boolean,
+});
+export type DeliveryTag = typeof DeliveryTag.Type;
+
+/** Add a tag (no `tagId`) or change one. */
+export const SaveDeliveryTagPayload = Schema.Struct({
+  tagId: Schema.optionalKey(RowId),
+  name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(DELIVERY_TAG_NAME_MAX)),
+  colour: DeliveryTagColour,
+  blind: Schema.optionalKey(Schema.Boolean),
+});
+export type SaveDeliveryTagPayload = typeof SaveDeliveryTagPayload.Type;
+
+export const DELIVERY_APPOINTMENT_NOTE_MAX = 100;
+
+/**
+ * A delivery's appointment: at a time (`from` alone), in a window (`from` to `to`), or wanted
+ * with the time not set yet (neither); with a short note ("dock 4").
+ */
+export const DeliveryAppointment = Schema.Struct({
+  from: Schema.NullOr(TimeOfDay),
+  to: Schema.NullOr(TimeOfDay),
+  note: Schema.String,
+});
+export type DeliveryAppointment = typeof DeliveryAppointment.Type;
 
 /** A delivery still owed, as a card on the board: a delivery schedule row and where it sits. */
 export const DeliveryCard = Schema.Struct({
@@ -56,7 +106,24 @@ export const DeliveryCard = Schema.Struct({
   lane: DeliveryLane,
   /** The day it goes: its trip's date, else the day it was put on; null off the days. */
   plannedOn: Schema.NullOr(IsoDate),
-  labels: Schema.Array(DeliveryLabel),
+  /** Its tags, in the tag list's order. */
+  tagIds: Schema.Array(RowId),
+  appointment: Schema.NullOr(DeliveryAppointment),
+  /** The window the customer takes deliveries in (`DeliveryWindow`), as a hint. */
+  deliveryWindow: Schema.String,
+  /** The order's delivery address; null for the account's own. */
+  deliveryAddressId: Schema.NullOr(RowId),
+  /** The call-off instalment's id; null without one. */
+  callOffId: Schema.NullOr(RowId),
+  /** The quantity no instalment of a call-off line calls off. */
+  unscheduled: Schema.Boolean,
+  /** The open draft note (the BOL printed before it ships) it is on; null when on none. */
+  bolDraftNo: Schema.NullOr(RowId),
+  /** When that draft note was last printed, and by whom; null if never. */
+  bolPrintedAt: Schema.NullOr(Schema.Date),
+  bolPrintedBy: Schema.NullOr(Schema.String),
+  /** The draft note prints blind. */
+  bolBlind: Schema.Boolean,
 });
 export type DeliveryCard = typeof DeliveryCard.Type;
 
@@ -106,6 +173,8 @@ export const DeliveryBoard = Schema.Struct({
   cards: Schema.Array(DeliveryCard),
   /** Notes in Hold and Customer pick-up / courier, and on the days shown. */
   notes: Schema.Array(DeliveryNote),
+  /** Every tag, in order. */
+  tags: Schema.Array(DeliveryTag),
 });
 export type DeliveryBoard = typeof DeliveryBoard.Type;
 
@@ -135,11 +204,24 @@ export const MoveDeliveryCardPayload = Schema.Struct({
 });
 export type MoveDeliveryCardPayload = typeof MoveDeliveryCardPayload.Type;
 
-export const SetDeliveryCardLabelsPayload = Schema.Struct({
+export const SetDeliveryCardTagsPayload = Schema.Struct({
   ...CardKey,
-  labels: Schema.Array(DeliveryLabel),
+  tagIds: Schema.Array(RowId),
 });
-export type SetDeliveryCardLabelsPayload = typeof SetDeliveryCardLabelsPayload.Type;
+export type SetDeliveryCardTagsPayload = typeof SetDeliveryCardTagsPayload.Type;
+
+/** Set a card's appointment, or clear it with null. */
+export const SetDeliveryCardAppointmentPayload = Schema.Struct({
+  ...CardKey,
+  appointment: Schema.NullOr(
+    Schema.Struct({
+      from: Schema.NullOr(TimeOfDay),
+      to: Schema.NullOr(TimeOfDay),
+      note: Schema.Trimmed.check(Schema.isMaxLength(DELIVERY_APPOINTMENT_NOTE_MAX)),
+    }),
+  ),
+});
+export type SetDeliveryCardAppointmentPayload = typeof SetDeliveryCardAppointmentPayload.Type;
 
 export const DELIVERY_NOTE_MAX = 500;
 
@@ -162,8 +244,25 @@ export class DeliveryBoardRpcs extends RpcGroup.make(
     payload: MoveDeliveryCardPayload,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
-  Rpc.make("setDeliveryCardLabels", {
-    payload: SetDeliveryCardLabelsPayload,
+  Rpc.make("setDeliveryCardTags", {
+    payload: SetDeliveryCardTagsPayload,
+    error: NotFound,
+  }),
+  Rpc.make("setDeliveryCardAppointment", {
+    payload: SetDeliveryCardAppointmentPayload,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  Rpc.make("listDeliveryTags", {
+    success: Schema.Array(DeliveryTag),
+  }),
+  Rpc.make("saveDeliveryTag", {
+    payload: SaveDeliveryTagPayload,
+    success: DeliveryTag,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /** Takes the tag off every card that has it. */
+  Rpc.make("deleteDeliveryTag", {
+    payload: { tagId: RowId },
     error: NotFound,
   }),
   Rpc.make("saveDeliveryNote", {

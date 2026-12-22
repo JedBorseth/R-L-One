@@ -7,13 +7,16 @@ import {
   type DeliveryBoardTrip,
   DeliveryCard,
   DeliveryNote,
+  DeliveryTag,
   InvalidState,
   type IsoDate,
   type MoveDeliveryCardPayload,
   NotFound,
   type SaveDeliveryNotePayload,
+  type SaveDeliveryTagPayload,
   SCHEDULE_LIMIT,
-  type SetDeliveryCardLabelsPayload,
+  type SetDeliveryCardAppointmentPayload,
+  type SetDeliveryCardTagsPayload,
   tripLabel,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -28,6 +31,9 @@ import { TripService } from "./TripService.ts";
 
 const decodeCards = Schema.decodeUnknownEffect(Schema.Array(DeliveryCard));
 const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(DeliveryNote));
+const decodeTags = Schema.decodeUnknownEffect(Schema.Array(DeliveryTag));
+
+const TAG_COLUMNS = `id AS "tagId", name, colour, blind`;
 
 const addDays = (iso: string, days: number): IsoDate => {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -59,10 +65,16 @@ export class DeliveryBoardService extends Context.Service<
       input: MoveDeliveryCardPayload,
       userId: string,
     ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed>;
-    readonly setLabels: (
-      input: SetDeliveryCardLabelsPayload,
+    readonly setTags: (input: SetDeliveryCardTagsPayload) => Effect.Effect<void, NotFound>;
+    readonly setAppointment: (
+      input: SetDeliveryCardAppointmentPayload,
       userId: string,
-    ) => Effect.Effect<void, NotFound>;
+    ) => Effect.Effect<void, NotFound | ValidationFailed>;
+    readonly tags: () => Effect.Effect<ReadonlyArray<DeliveryTag>>;
+    readonly saveTag: (
+      input: SaveDeliveryTagPayload,
+    ) => Effect.Effect<DeliveryTag, NotFound | ValidationFailed>;
+    readonly deleteTag: (tagId: number) => Effect.Effect<void, NotFound>;
     readonly saveNote: (
       input: SaveDeliveryNotePayload,
       userId: string,
@@ -76,6 +88,11 @@ export class DeliveryBoardService extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const trips = yield* TripService;
 
+      const tags = () =>
+        sql`
+          SELECT ${sql.literal(TAG_COLUMNS)} FROM delivery_board_tags ORDER BY sort_order, id
+        `.pipe(Effect.flatMap(decodeTags), Effect.orDie);
+
       const board = Effect.fn("DeliveryBoardService.board")(function* (
         input: DeliveryBoardPayload & Followed,
       ) {
@@ -88,14 +105,30 @@ export class DeliveryBoardService extends Context.Service<
           customer: 'b."customerCode"',
           order: 'b."orderNo"',
         });
-        // Due by the last day, or put somewhere on the board, or on a trip.
+        // Due by the last day, or put somewhere on the board, or on a trip; with its tags,
+        // appointment, and the open draft note (BOL) it is on.
         const cards = yield* sql`
           SELECT b.*,
                  CASE WHEN b."tripNo" IS NOT NULL THEN 'day'
                       ELSE coalesce(pl.lane, 'unscheduled') END AS lane,
                  CASE WHEN b."tripNo" IS NOT NULL THEN b."tripDate"
                       WHEN pl.lane = 'day' THEN pl.plan_date::text END AS "plannedOn",
-                 coalesce(pl.labels, '{}'::text[]) AS labels
+                 coalesce((SELECT array_agg(ct.tag_id ORDER BY t.sort_order, t.id)
+                           FROM delivery_board_card_tags ct
+                           JOIN delivery_board_tags t ON t.id = ct.tag_id
+                           WHERE ct.sales_order_line_id = b."salesOrderLineId"
+                             AND ct.call_off_seq = coalesce(b."callOffSeq", 0)),
+                          '{}'::int[]) AS "tagIds",
+                 CASE WHEN ap.sales_order_line_id IS NULL THEN NULL
+                      ELSE json_build_object('from', to_char(ap.starts_at, 'HH24:MI'),
+                                             'to', to_char(ap.ends_at, 'HH24:MI'),
+                                             'note', ap.note) END AS appointment,
+                 o."deliveryWindow", o."deliveryAddressId", co.id AS "callOffId",
+                 (b."callOffSeq" IS NULL AND EXISTS (
+                    SELECT 1 FROM sales_order_call_offs sc
+                    WHERE sc.sales_order_line_id = b."salesOrderLineId")) AS unscheduled,
+                 dr.draft_no AS "bolDraftNo", dr.printed_at AS "bolPrintedAt",
+                 dr.printed_by AS "bolPrintedBy", coalesce(dr.blind, false) AS "bolBlind"
           FROM (
             ${sql.literal(SCHEDULE_SELECT(`'${today}'::date`))}
               AND (d.due_on BETWEEN ${earliest}::date AND ${last}::date
@@ -109,6 +142,27 @@ export class DeliveryBoardService extends Context.Service<
           LEFT JOIN delivery_board_places pl
             ON pl.sales_order_line_id = b."salesOrderLineId"
            AND pl.call_off_seq = coalesce(b."callOffSeq", 0)
+          LEFT JOIN delivery_board_appointments ap
+            ON ap.sales_order_line_id = b."salesOrderLineId"
+           AND ap.call_off_seq = coalesce(b."callOffSeq", 0)
+          CROSS JOIN LATERAL (
+            SELECT so.delivery_address_id AS "deliveryAddressId",
+                   c.delivery_window AS "deliveryWindow"
+            FROM sales_orders so JOIN customers c ON c.code = so.customer_code
+            WHERE so.order_no = b."orderNo"
+          ) o
+          LEFT JOIN sales_order_call_offs co
+            ON co.sales_order_line_id = b."salesOrderLineId" AND co.seq = b."callOffSeq"
+          LEFT JOIN LATERAL (
+            SELECT dd.draft_no, dd.printed_at, u.name AS printed_by, dd.blind
+            FROM draft_despatch_lines ddl
+            JOIN draft_despatches dd ON dd.draft_no = ddl.draft_no AND dd.status = 'open'
+            LEFT JOIN auth_user u ON u.id = dd.printed_by
+            WHERE ddl.sales_order_line_id = b."salesOrderLineId"
+              AND (NOT ddl.call_off_named OR ddl.call_off_id IS NOT DISTINCT FROM co.id)
+            ORDER BY dd.draft_no
+            LIMIT 1
+          ) dr ON true
           WHERE ${sql.and(filters)}
           ORDER BY b."dueOn", b."customerCode", b."orderNo", b."lineNo", b."callOffSeq"
           LIMIT ${SCHEDULE_LIMIT}
@@ -143,7 +197,8 @@ export class DeliveryBoardService extends Context.Service<
             spots: t.floorSpots * t.stackHigh,
           }));
 
-        return { days, trips: shown, cards, notes };
+        const tagList = yield* tags();
+        return { days, trips: shown, cards, notes, tags: tagList };
       });
 
       /** The line, locked, with whether it has anything left to ship. */
@@ -214,36 +269,124 @@ export class DeliveryBoardService extends Context.Service<
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
       });
 
-      /** A place that says nothing (Unscheduled, no labels) is no place. */
+      /** A place in Unscheduled says nothing: no row is kept for it. */
       const forgetBare = (salesOrderLineId: number, callOffSeq: number | null) =>
         sql`
           DELETE FROM delivery_board_places
           WHERE sales_order_line_id = ${salesOrderLineId} AND call_off_seq = ${seqOf(callOffSeq)}
-            AND lane = 'unscheduled' AND labels = '{}'
+            AND lane = 'unscheduled'
         `.pipe(Effect.orDie);
 
-      const setLabels = Effect.fn("DeliveryBoardService.setLabels")(function* (
-        input: SetDeliveryCardLabelsPayload,
-        userId: string,
+      const setTags = Effect.fn("DeliveryBoardService.setTags")(function* (
+        input: SetDeliveryCardTagsPayload,
       ) {
-        const labels = [...new Set(input.labels)];
+        const tagIds = [...new Set(input.tagIds)];
+        const seq = seqOf(input.callOffSeq);
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
               yield* lockLine(input.salesOrderLineId);
+              if (tagIds.length > 0) {
+                const found = yield* sql<{ id: number }>`
+                  SELECT id FROM delivery_board_tags WHERE id IN ${sql.in(tagIds)}
+                `.pipe(Effect.orDie);
+                const missing = tagIds.find((id) => !found.some((t) => t.id === id));
+                if (missing !== undefined)
+                  return yield* new NotFound({ entity: "Tag", key: String(missing) });
+              }
               yield* sql`
-                INSERT INTO delivery_board_places
-                  (sales_order_line_id, call_off_seq, lane, labels, updated_by)
-                VALUES (${input.salesOrderLineId}, ${seqOf(input.callOffSeq)}, 'unscheduled',
-                        ${labels}, ${userId})
-                ON CONFLICT (sales_order_line_id, call_off_seq) DO UPDATE
-                SET labels = excluded.labels, updated_by = excluded.updated_by,
-                    updated_at = now()
+                DELETE FROM delivery_board_card_tags
+                WHERE sales_order_line_id = ${input.salesOrderLineId} AND call_off_seq = ${seq}
               `.pipe(Effect.orDie);
-              yield* forgetBare(input.salesOrderLineId, input.callOffSeq);
+              for (const tagId of tagIds) {
+                yield* sql`
+                  INSERT INTO delivery_board_card_tags (sales_order_line_id, call_off_seq, tag_id)
+                  VALUES (${input.salesOrderLineId}, ${seq}, ${tagId})
+                `.pipe(Effect.orDie);
+              }
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
+      const setAppointment = Effect.fn("DeliveryBoardService.setAppointment")(function* (
+        input: SetDeliveryCardAppointmentPayload,
+        userId: string,
+      ) {
+        const appointment = input.appointment;
+        if (appointment !== null) {
+          if (appointment.to !== null && appointment.from === null)
+            return yield* new ValidationFailed({ message: "Give the time the window starts" });
+          if (
+            appointment.to !== null &&
+            appointment.from !== null &&
+            appointment.to <= appointment.from
+          )
+            return yield* new ValidationFailed({
+              message: "The window must end after it starts",
+            });
+        }
+        const seq = seqOf(input.callOffSeq);
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* lockLine(input.salesOrderLineId);
+              if (appointment === null) {
+                yield* sql`
+                  DELETE FROM delivery_board_appointments
+                  WHERE sales_order_line_id = ${input.salesOrderLineId} AND call_off_seq = ${seq}
+                `.pipe(Effect.orDie);
+                return;
+              }
+              yield* sql`
+                INSERT INTO delivery_board_appointments
+                  (sales_order_line_id, call_off_seq, starts_at, ends_at, note, updated_by)
+                VALUES (${input.salesOrderLineId}, ${seq}, ${appointment.from}::time,
+                        ${appointment.to}::time, ${appointment.note}, ${userId})
+                ON CONFLICT (sales_order_line_id, call_off_seq) DO UPDATE
+                SET starts_at = excluded.starts_at, ends_at = excluded.ends_at,
+                    note = excluded.note, updated_by = excluded.updated_by, updated_at = now()
+              `.pipe(Effect.orDie);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
+      const saveTag = Effect.fn("DeliveryBoardService.saveTag")(function* (
+        input: SaveDeliveryTagPayload,
+      ) {
+        const [clash] = yield* sql<{ id: number }>`
+          SELECT id FROM delivery_board_tags
+          WHERE lower(btrim(name)) = lower(${input.name})
+            AND id IS DISTINCT FROM ${input.tagId ?? null}::int
+        `.pipe(Effect.orDie);
+        if (clash)
+          return yield* new ValidationFailed({ message: `There is already a tag "${input.name}"` });
+        const rows =
+          input.tagId === undefined
+            ? yield* sql`
+                INSERT INTO delivery_board_tags (name, colour, blind, sort_order)
+                VALUES (${input.name}, ${input.colour}, ${input.blind ?? false},
+                        (SELECT coalesce(max(sort_order), 0) + 1 FROM delivery_board_tags))
+                RETURNING ${sql.literal(TAG_COLUMNS)}
+              `.pipe(Effect.flatMap(decodeTags), Effect.orDie)
+            : yield* sql`
+                UPDATE delivery_board_tags
+                SET name = ${input.name}, colour = ${input.colour},
+                    blind = coalesce(${input.blind ?? null}::boolean, blind), updated_at = now()
+                WHERE id = ${input.tagId}
+                RETURNING ${sql.literal(TAG_COLUMNS)}
+              `.pipe(Effect.flatMap(decodeTags), Effect.orDie);
+        const [tag] = rows;
+        if (!tag) return yield* new NotFound({ entity: "Tag", key: String(input.tagId) });
+        return tag;
+      });
+
+      const deleteTag = Effect.fn("DeliveryBoardService.deleteTag")(function* (tagId: number) {
+        const rows = yield* sql`
+          DELETE FROM delivery_board_tags WHERE id = ${tagId} RETURNING id
+        `.pipe(Effect.orDie);
+        if (rows.length === 0) return yield* new NotFound({ entity: "Tag", key: String(tagId) });
       });
 
       const NOTE_COLUMNS = sql.literal(
@@ -285,7 +428,17 @@ export class DeliveryBoardService extends Context.Service<
           return yield* new NotFound({ entity: "Delivery note", key: String(noteId) });
       });
 
-      return DeliveryBoardService.of({ board, move, setLabels, saveNote, deleteNote });
+      return DeliveryBoardService.of({
+        board,
+        move,
+        setTags,
+        setAppointment,
+        tags,
+        saveTag,
+        deleteTag,
+        saveNote,
+        deleteNote,
+      });
     }),
   );
 }

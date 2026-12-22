@@ -661,6 +661,9 @@ export const DraftDespatchSummary = Schema.Struct({
   despatchNo: Schema.NullOr(DespatchNo),
   createdBy: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
+  /** When the draft note was last printed, and by whom; null if never. */
+  printedAt: Schema.NullOr(Schema.Date),
+  printedBy: Schema.NullOr(Schema.String),
 });
 export type DraftDespatchSummary = typeof DraftDespatchSummary.Type;
 
@@ -836,6 +839,12 @@ export class DespatchRpcs extends RpcGroup.make(
       InsufficientStock,
       OverShipment,
     ]),
+  }),
+  /** Record that an open draft note was printed (Print BOL on the delivery board). */
+  Rpc.make("markDraftDespatchPrinted", {
+    payload: { draftNo: DraftNo },
+    success: DraftDespatchSummary,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("cancelDraftDespatch", {
     payload: { draftNo: DraftNo, reason: Schema.NonEmptyString },

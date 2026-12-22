@@ -584,6 +584,7 @@ export const RPC_PERMISSIONS = {
   getDraftDespatch: "despatch.view",
   confirmDraftDespatch: "despatch.edit",
   cancelDraftDespatch: "despatch.edit",
+  markDraftDespatchPrinted: "despatch.edit",
   // Transport setup: drivers, trucks and trip timings are setup tables. Trip screens read
   // the lists, so despatch staff can too.
   listDrivers: "signedIn",
@@ -626,7 +627,11 @@ export const RPC_PERMISSIONS = {
   // The delivery board: the schedule as lanes; moving cards and notes plans deliveries.
   deliveryBoard: "despatch.view",
   moveDeliveryCard: "despatch.edit",
-  setDeliveryCardLabels: "despatch.edit",
+  setDeliveryCardTags: "despatch.edit",
+  setDeliveryCardAppointment: "despatch.edit",
+  listDeliveryTags: "despatch.view",
+  saveDeliveryTag: "despatch.edit",
+  deleteDeliveryTag: "despatch.edit",
   saveDeliveryNote: "despatch.edit",
   deleteDeliveryNote: "despatch.edit",
   // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff

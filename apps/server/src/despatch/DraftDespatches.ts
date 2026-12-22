@@ -44,13 +44,15 @@ const SUMMARY_COLUMNS = `
     AS "totalQuantity",
   (SELECT count(*) FROM draft_despatch_lines WHERE draft_no = dd.draft_no)::int AS "lineCount",
   dd.pallet_count AS "palletCount", dd.trip_no AS "tripNo", dd.despatch_no AS "despatchNo",
-  u.name AS "createdBy", dd.created_at AS "createdAt"`;
+  u.name AS "createdBy", dd.created_at AS "createdAt",
+  dd.printed_at AS "printedAt", pu.name AS "printedBy"`;
 
 const SUMMARY_FROM = `
   draft_despatches dd
   JOIN customers c ON c.code = dd.customer_code
   LEFT JOIN delivery_addresses da ON da.id = dd.delivery_address_id
-  LEFT JOIN auth_user u ON u.id = dd.created_by`;
+  LEFT JOIN auth_user u ON u.id = dd.created_by
+  LEFT JOIN auth_user pu ON pu.id = dd.printed_by`;
 
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(DraftDespatchSummary));
 const decodeHeads = Schema.decodeUnknownEffect(
@@ -167,6 +169,10 @@ export class DraftDespatches extends Context.Service<
       draftNo: number,
       reason: string,
     ) => Effect.Effect<DraftDespatch, NotFound | InvalidState>;
+    /** Record that an open draft note was printed, now, by the current user. */
+    readonly markPrinted: (
+      draftNo: number,
+    ) => Effect.Effect<DraftDespatchSummary, NotFound | InvalidState, CurrentUser>;
   }
 >()("rl-one/despatch/DraftDespatches") {
   static readonly layer = Layer.effect(
@@ -631,7 +637,32 @@ export class DraftDespatches extends Context.Service<
         return yield* get(draftNo).pipe(Effect.orDie);
       });
 
-      return DraftDespatches.of({ create, list, get, confirm, cancel });
+      const markPrinted = Effect.fn("DraftDespatches.markPrinted")(function* (draftNo: number) {
+        const printedBy = yield* actorId;
+        const updated = yield* sql`
+          UPDATE draft_despatches SET printed_at = now(), printed_by = ${printedBy}
+          WHERE draft_no = ${draftNo} AND status = 'open'
+          RETURNING draft_no
+        `.pipe(Effect.orDie);
+        if (updated.length === 0) {
+          const draft = yield* get(draftNo);
+          return yield* new InvalidState({
+            entity: "Draft despatch",
+            key: String(draftNo),
+            message:
+              draft.status === "confirmed"
+                ? `The draft is confirmed as BOL ${draft.despatchNo}: print the BOL instead`
+                : "The draft is cancelled",
+          });
+        }
+        const [summary] = yield* sql`
+          SELECT ${sql.literal(SUMMARY_COLUMNS)} FROM ${sql.literal(SUMMARY_FROM)}
+          WHERE dd.draft_no = ${draftNo}
+        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+        return summary!;
+      });
+
+      return DraftDespatches.of({ create, list, get, confirm, cancel, markPrinted });
     }),
   );
 }
