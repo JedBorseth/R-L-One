@@ -19,15 +19,14 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   COURIER_CARRIER_MAX,
   type CourierTrip,
-  DELIVERY_LABEL_LABELS,
   DELIVERY_NOTE_MAX,
   type DeliveryBoard,
   type DeliveryBoardTrip,
   type DeliveryCard,
-  type DeliveryLabel,
   type DeliveryLane,
   type DeliveryNote,
   type DeliveryNoteLane,
+  type DeliveryTag,
   dayTripName,
   type IsoDate,
   type ScheduleStock,
@@ -52,6 +51,18 @@ import {
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { planningKeyboardCoordinates, shownRects } from "@/components/planning/dnd";
+import { AppointmentButton, AppointmentChip } from "@/components/trips/delivery-card-appointment";
+import {
+  CardBolButton,
+  CardBolHint,
+  useRestoreBoardScroll,
+} from "@/components/trips/delivery-card-bol";
+import {
+  CardTagsMenu,
+  DeliveryTagsDialog,
+  TagChip,
+  tagsOf,
+} from "@/components/trips/delivery-card-tags";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -63,7 +74,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -97,7 +107,6 @@ import {
   orderDeliveryLaneMutation,
   saveCourierTripMutation,
   saveDeliveryNoteMutation,
-  setDeliveryCardLabelsMutation,
   tripsKey,
   updateTripMutation,
 } from "@/rpc/trips";
@@ -270,6 +279,8 @@ interface BoardContextValue {
   readonly today: string;
   readonly days: ReadonlyArray<string>;
   readonly trips: ReadonlyArray<DeliveryBoardTrip>;
+  readonly cards: ReadonlyArray<DeliveryCard>;
+  readonly tags: ReadonlyArray<DeliveryTag>;
   readonly courierTrips: ReadonlyArray<CourierTrip>;
   readonly canEdit: boolean;
   /** Where a card shows, counting moves the board has not caught up with. */
@@ -282,6 +293,7 @@ interface BoardContextValue {
   /** Whether a card passes the Stock filter. */
   readonly shows: (card: DeliveryCard) => boolean;
   readonly onMoveCard: (card: DeliveryCard) => void;
+  readonly onManageTags: () => void;
   /** Straight onto a place, without the move dialog (the card's Trip picker). */
   readonly onPlaceCard: (card: DeliveryCard, place: Place) => void;
   /** Add a trip on a day: on one of our trucks, or a courier trip (null). */
@@ -290,7 +302,6 @@ interface BoardContextValue {
   readonly onDeleteTrip: (trip: DeliveryBoardTrip) => void;
   readonly onNameCourier: (trip: CourierTrip) => void;
   readonly onDeleteCourier: (trip: CourierTrip) => void;
-  readonly onLabels: (card: DeliveryCard, labels: ReadonlyArray<DeliveryLabel>) => void;
   readonly onEditNote: (
     note: DeliveryNote | null,
     lane: DeliveryNoteLane,
@@ -346,7 +357,6 @@ export function DeliveryBoardView({
   const canEdit = useAccess().canCall("moveDeliveryCard");
   const move = useAtomSet(moveDeliveryCardMutation, { mode: "promiseExit" });
   const orderLane = useAtomSet(orderDeliveryLaneMutation, { mode: "promiseExit" });
-  const setLabels = useAtomSet(setDeliveryCardLabelsMutation, { mode: "promiseExit" });
   const saveNote = useAtomSet(saveDeliveryNoteMutation, { mode: "promiseExit" });
   const deleteNote = useAtomSet(deleteDeliveryNoteMutation, { mode: "promiseExit" });
   const createTrip = useAtomSet(createTripMutation, { mode: "promiseExit" });
@@ -358,6 +368,8 @@ export function DeliveryBoardView({
   const [dragged, setDragged] = useState<DragData | null>(null);
   const [asked, setAsked] = useState<MoveRequest | null>(null);
   const [noteAsked, setNoteAsked] = useState<NoteRequest | null>(null);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  useRestoreBoardScroll();
   /** Where cards were just put, and lanes just put in order, shown until the board catches up. */
   const [pending, setPending] = useState<Pending>({ board, places: new Map(), orders: new Map() });
   const fresh = pending.board === board;
@@ -635,6 +647,8 @@ export function DeliveryBoardView({
     today,
     days,
     trips: board.trips,
+    cards: board.cards,
+    tags: board.tags,
     courierTrips: board.courierTrips,
     canEdit,
     placeOfCard: shownPlace,
@@ -669,17 +683,7 @@ export function DeliveryBoardView({
         else toast.error(describeExit(exit) ?? "Could not delete the courier trip");
       }),
     onMoveCard: (card) => setAsked({ card, place: shownPlace(card), askTrip: false }),
-    onLabels: (card, labels) =>
-      void setLabels({
-        payload: {
-          salesOrderLineId: card.salesOrderLineId,
-          callOffSeq: card.callOffSeq,
-          labels,
-        },
-        reactivityKeys: [tripsKey],
-      }).then((exit) => {
-        if (!Exit.isSuccess(exit)) toast.error(describeExit(exit) ?? "Could not label it");
-      }),
+    onManageTags: () => setTagsOpen(true),
     onEditNote: (note, lane, date) => setNoteAsked({ note, lane, date }),
     onMoveNote: (note) =>
       setAsked({
@@ -799,6 +803,7 @@ export function DeliveryBoardView({
           else toast.error(describeExit(exit) ?? "Could not save the note");
         }}
       />
+      <DeliveryTagsDialog open={tagsOpen} onOpenChange={setTagsOpen} />
       <CourierDialog
         trip={courierAsked}
         onCancel={() => setCourierAsked(null)}
@@ -1377,9 +1382,32 @@ export function DeliveryCardView({
           drag.isDragging && "opacity-35",
         )}
       >
-        <CardBody card={card} className="hover:border-foreground/25 transition-[border-color]" />
+        <CardBody
+          card={card}
+          className="hover:border-foreground/25 rounded-b-none transition-[border-color]"
+        />
       </button>
+      <CardFooter card={card} />
       <CardMenu card={card} />
+    </div>
+  );
+}
+
+/** Under a card: its tags and appointment to change, and its BOL to print (cards 78, 80). */
+function CardFooter({ card }: { readonly card: DeliveryCard }) {
+  const board = useBoard();
+  return (
+    <div className="bg-card -mt-px rounded-b-lg border px-1 pt-0.5 pb-1">
+      <div className="flex items-center gap-0.5">
+        {board.canEdit && (
+          <>
+            <CardTagsMenu card={card} tags={board.tags} onManage={board.onManageTags} />
+            <AppointmentButton card={card} />
+          </>
+        )}
+        <CardBolButton card={card} cards={board.cards} tags={board.tags} today={board.today} />
+      </div>
+      <CardBolHint card={card} />
     </div>
   );
 }
@@ -1397,7 +1425,8 @@ function CardBody({
   readonly card: DeliveryCard;
   readonly className?: string;
 }) {
-  const { today, days } = useBoard();
+  const { today, days, tags } = useBoard();
+  const cardTags = tagsOf(card, tags);
   const overdue = card.dueOn < today;
   const offBoard = card.plannedOn !== null && !days.includes(card.plannedOn);
   const flags = [
@@ -1419,19 +1448,12 @@ function CardBody({
         className,
       )}
     >
-      {(card.labels.length > 0 || method) && (
+      {(cardTags.length > 0 || card.appointment || method) && (
         <span className="mb-1 flex flex-wrap gap-1">
-          {card.labels.map((l) => (
-            <span
-              key={l}
-              className={cn(
-                "rounded px-1.5 text-[10px] font-semibold tracking-wide uppercase",
-                l === "rush" ? "bg-critical text-white" : "bg-info-soft text-info-ink",
-              )}
-            >
-              {DELIVERY_LABEL_LABELS[l]}
-            </span>
+          {cardTags.map((t) => (
+            <TagChip key={t.tagId} tag={t} />
           ))}
+          {card.appointment && <AppointmentChip appointment={card.appointment} />}
           {method && (
             <span className="bg-muted text-foreground/80 rounded px-1.5 text-[10px] font-medium">
               {method}
@@ -1506,8 +1528,6 @@ function MenuButton({ label, trip }: { readonly label: string; readonly trip?: b
 
 function CardMenu({ card }: { readonly card: DeliveryCard }) {
   const board = useBoard();
-  const toggle = (label: DeliveryLabel, on: boolean) =>
-    board.onLabels(card, on ? [...card.labels, label] : card.labels.filter((l) => l !== label));
   return (
     <DropdownMenu>
       <MenuButton label={`Actions: order ${orderText(card)}`} />
@@ -1520,23 +1540,10 @@ function CardMenu({ card }: { readonly card: DeliveryCard }) {
           </Link>
         </DropdownMenuItem>
         {board.canEdit && (
-          <>
-            <DropdownMenuItem disabled={locked(card)} onSelect={() => board.onMoveCard(card)}>
-              <MoveIcon />
-              Move to…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-muted-foreground text-xs">Labels</DropdownMenuLabel>
-            {(Object.keys(DELIVERY_LABEL_LABELS) as Array<DeliveryLabel>).map((l) => (
-              <DropdownMenuCheckboxItem
-                key={l}
-                checked={card.labels.includes(l)}
-                onCheckedChange={(on) => toggle(l, on === true)}
-              >
-                {DELIVERY_LABEL_LABELS[l]}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </>
+          <DropdownMenuItem disabled={locked(card)} onSelect={() => board.onMoveCard(card)}>
+            <MoveIcon />
+            Move to…
+          </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

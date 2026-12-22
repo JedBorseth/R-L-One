@@ -126,3 +126,6 @@ export const createDraftDespatchAtom = RlOneClient.mutation("createDraftDespatch
 export const confirmDraftDespatchAtom = RlOneClient.mutation("confirmDraftDespatch");
 
 export const cancelDraftDespatchAtom = RlOneClient.mutation("cancelDraftDespatch");
+
+/** Record that a draft note was printed (its Print button). */
+export const markDraftDespatchPrintedAtom = RlOneClient.mutation("markDraftDespatchPrinted");

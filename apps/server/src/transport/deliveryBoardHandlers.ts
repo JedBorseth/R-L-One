@@ -30,11 +30,15 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return yield* service.order(input, user.id);
         }),
-      setDeliveryCardLabels: (input) =>
+      setDeliveryCardTags: (input) => service.setTags(input),
+      setDeliveryCardAppointment: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          return yield* service.setLabels(input, user.id);
+          return yield* service.setAppointment(input, user.id);
         }),
+      listDeliveryTags: () => service.tags(),
+      saveDeliveryTag: (input) => service.saveTag(input),
+      deleteDeliveryTag: ({ tagId }) => service.deleteTag(tagId),
       saveDeliveryNote: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

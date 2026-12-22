@@ -189,8 +189,8 @@ spaces used of the truck's, driver, BOLs) with the order lines planned on each, 
 deliveries planned for the day with no trip yet.
 
 A card is a delivery schedule row (an order line, or one call-off instalment) with its place:
-`delivery_board_places` keeps the lane, the day and the Rush and Appointment labels per line and
-instalment (a row that says nothing is deleted). A line on a trip shows on the trip's day
+`delivery_board_places` keeps the lane, the day and the card's place in its lane's order per
+line and instalment (a card in Unscheduled that nobody put in order has no row). A line on a trip shows on the trip's day
 whatever its place says. `moveDeliveryCard` moves one: onto a trip it plans the line onto it
 (`TripService.planLines`, so the whole line goes, every instalment); anywhere else it takes the
 line off its trip. A line on a trip that has left can't move. The browser asks which trip when a
@@ -250,8 +250,36 @@ Notes (`delivery_board_notes`, `saveDeliveryNote`, `deleteDeliveryNote`) are sho
 Hold, Customer pick-up / courier or on a day; they drag like cards. Moving needs
 `despatch.edit`; the board, `despatch.view`.
 
+**Tags** (Trello card 78): staff keep the list (`delivery_board_tags`: name, colour, and
+whether it means a blind shipment; `listDeliveryTags`, `saveDeliveryTag`, `deleteDeliveryTag`)
+from **Tags** above the board or a card's tag menu. Rush, Morning and Blind ship to start;
+removing a tag takes it off every card. `setDeliveryCardTags` sets a card's
+(`delivery_board_card_tags`, per line and instalment). Cards labelled Rush before tags kept
+it as the Rush tag.
+
+**Appointments** (card 78) replace the Appointment label: `setDeliveryCardAppointment` keeps a
+time (`starts_at`), a window (`starts_at` to `ends_at`) or neither ("Appointment (time not
+set)", what the old label became), with a short note, in `delivery_board_appointments`. The
+editor shows the customer's usual delivery window as a hint and starts a window from it.
+
+**Print BOL** (card 80). Before goods ship, a delivery's BOL is its draft note
+([despatch-drafts.md](despatch-drafts.md)): the board shows the open draft a card is on
+(`bolDraftNo`, matched as Shipping's "despatch note not printed" report matches) and when it was
+last printed. A card on no draft has **Print BOL**: a short dialog makes the draft with
+`createDraftDespatch` (the card's quantity and pallets, its day or today, its trip if planned,
+and the other deliveries to the same customer and address on the same trip or day ticked to go
+too; blind when a ticked card has a blind tag and the address is named), then opens the draft
+note's print page. A card on a draft has **Print BOL**, or **Reprint BOL** once printed. The
+print page's `back` search param holds the board's address: **Print** records the print
+(`markDraftDespatchPrinted`, `draft_despatches.printed_at` / `printed_by`; needs
+`despatch.edit`, so read-only staff print without recording) and returns there, as does
+**Delivery board**; the board puts its scroll position back. The real BOL is made when the
+draft is confirmed on Shipping, and the card leaves the board once the line has shipped.
+
 Code: `packages/domain/src/DeliveryBoard.ts`, `apps/server/src/transport/DeliveryBoardService.ts`,
-`apps/web/src/components/trips/delivery-board.tsx`, `apps/web/src/components/trips/delivery-trips-tab.tsx`.
+`apps/web/src/components/trips/delivery-board.tsx`, `apps/web/src/components/trips/delivery-trips-tab.tsx`
+(tags, appointments and Print BOL in `delivery-card-tags.tsx`, `delivery-card-appointment.tsx`,
+`delivery-card-bol.tsx`).
 
 ## Driver mode
 

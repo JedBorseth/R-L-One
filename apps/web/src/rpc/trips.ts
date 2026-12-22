@@ -45,7 +45,17 @@ export const deliveryBoardAtom = (input: DeliveryBoardPayload) =>
 
 export const moveDeliveryCardMutation = RlOneClient.mutation("moveDeliveryCard");
 export const orderDeliveryLaneMutation = RlOneClient.mutation("orderDeliveryLane");
-export const setDeliveryCardLabelsMutation = RlOneClient.mutation("setDeliveryCardLabels");
+export const setDeliveryCardTagsMutation = RlOneClient.mutation("setDeliveryCardTags");
+export const setDeliveryCardAppointmentMutation = RlOneClient.mutation(
+  "setDeliveryCardAppointment",
+);
+
+/** The delivery board's tags (Trello card 78): staff keep the list themselves. */
+export const deliveryTagsAtom = RlOneClient.query("listDeliveryTags", undefined, {
+  reactivityKeys: [tripsKey],
+});
+export const saveDeliveryTagMutation = RlOneClient.mutation("saveDeliveryTag");
+export const deleteDeliveryTagMutation = RlOneClient.mutation("deleteDeliveryTag");
 export const saveDeliveryNoteMutation = RlOneClient.mutation("saveDeliveryNote");
 export const deleteDeliveryNoteMutation = RlOneClient.mutation("deleteDeliveryNote");
 export const saveCourierTripMutation = RlOneClient.mutation("saveCourierTrip");

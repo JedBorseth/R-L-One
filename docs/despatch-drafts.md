@@ -22,6 +22,11 @@ drafts are listed on the Despatch screen's "Draft notes" tab.
 
 An order line (or one call-off instalment) is on one open draft at a time.
 
+Printing a draft note from its print page records when and by whom (`printed_at`,
+`printed_by`; `markDraftDespatchPrinted`); the draft's page shows it. The delivery board's
+**Print BOL** makes and prints drafts from the board ([transport.md](transport.md), "Delivery
+board").
+
 ## Delivery requirements report types
 
 Delivery requirements (`SOPe017`) has the old system's report types: all requirements, "despatch

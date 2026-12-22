@@ -191,6 +191,12 @@ function DraftView({ draftNo }: { readonly draftNo: number }) {
                   ? [["Cancelled because", text(d.cancelReason)] as const]
                   : []),
                 ["Drafted", `${dateTime(d.createdAt)}${d.createdBy ? ` by ${d.createdBy}` : ""}`],
+                [
+                  "Printed",
+                  d.printedAt === null
+                    ? "Not yet"
+                    : `${dateTime(d.printedAt)}${d.printedBy ? ` by ${d.printedBy}` : ""}`,
+                ],
               ]}
             />
           </Section>
