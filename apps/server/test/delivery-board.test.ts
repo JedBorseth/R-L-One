@@ -261,8 +261,9 @@ layer(
         const monday = testMonday();
         const { lineId } = yield* orderLine(plusDays(monday, 1));
         const key = { salesOrderLineId: lineId, callOffSeq: null };
-        const card = (b: { cards: ReadonlyArray<{ salesOrderLineId: number }> }) =>
-          b.cards.find((c) => c.salesOrderLineId === lineId);
+        const card = (b: {
+          cards: ReadonlyArray<{ salesOrderLineId: number; tagIds: ReadonlyArray<number> }>;
+        }) => b.cards.find((c) => c.salesOrderLineId === lineId);
 
         // Rush, Morning and Blind ship to start; Blind ship makes BOLs blind.
         const start = yield* board.listDeliveryTags();
