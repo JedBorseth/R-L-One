@@ -96,10 +96,12 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, request
   await drag(page, card(unscheduled), dayLane.locator("header"), dayText(day));
   const ask = page.getByRole("dialog", { name: `Which trip on ${dayText(day)}?` });
   await expect(ask).toBeVisible();
-  await ask.getByLabel(new RegExp(`^RT-${trip.tripNo} · `)).check();
+  await ask.getByLabel(new RegExp(`^Trip \\d+ \\(RT-${trip.tripNo}\\) · `)).check();
   await ask.getByRole("button", { name: "Move" }).click();
   await expect(
-    page.getByText(`Order ${order} to ${dayText(day)}, RT-${trip.tripNo}`),
+    page.getByText(
+      new RegExp(`^Order ${order} to ${dayText(day)}, Trip \\d+ \\(RT-${trip.tripNo}\\)$`),
+    ),
   ).toBeVisible();
   const onTrip = dayLane.locator(`[data-trip="${trip.tripNo}"]`);
   await expect(card(onTrip)).toBeVisible();
@@ -136,4 +138,104 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, request
   await note.getByRole("button", { name: "Actions: note" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(note).toHaveCount(0);
+});
+
+test("adds a trip and a courier trip to a day, picks a card's trip, and moves it on the Trips tab", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const day = nextWeekday();
+  const order = await newOrder(request, day);
+  const truckCode = testCode();
+  const truckName = `ZZ Add-trip truck ${truckCode}`;
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: truckName,
+    floorSpots: 12,
+    maxWeightLb: 10_000,
+  });
+
+  // From the day's week, so the Trips tab (one week) shows it too.
+  await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
+  const dayLane = page.locator(`section[data-delivery-lane="${day}"]`);
+  const card = (where: Locator) =>
+    where.getByRole("button", { name: new RegExp(`^Order ${order} for `) });
+  await expect(card(page.locator('section[data-delivery-lane="unscheduled"]'))).toBeVisible();
+
+  // Add trip at the top of the day: our truck, in two clicks.
+  await dayLane.getByRole("button", { name: `Add trip on ${dayText(day)}` }).click();
+  await page.getByRole("menuitem", { name: new RegExp(truckName) }).click();
+  await expect(
+    page.getByText(new RegExp(`^RT-\\d+ added on ${dayText(day)}: ${truckName}$`)),
+  ).toBeVisible();
+  const ourTrip = dayLane.locator("[data-trip]").filter({ hasText: truckName });
+  await expect(ourTrip).toBeVisible();
+  const tripNo = Number(await ourTrip.getAttribute("data-trip"));
+  // Named as staff say it: "Trip 2", with its RT number beside.
+  const tripName = (await ourTrip.getAttribute("aria-label"))!.split(",")[0]!;
+  expect(tripName).toMatch(/^Trip \d+$/);
+  await expect(ourTrip).toContainText(`RT-${tripNo}`);
+
+  // And a courier trip, then its carrier.
+  await dayLane.getByRole("button", { name: `Add trip on ${dayText(day)}` }).click();
+  await page.getByRole("menuitem", { name: "Courier trip" }).click();
+  await expect(page.getByText(new RegExp(`^Courier \\d+ added on ${dayText(day)}$`))).toBeVisible();
+  const newest = dayLane.locator("[data-courier-trip]").last();
+  const courierId = Number(await newest.getAttribute("data-courier-trip"));
+  const courier = dayLane.locator(`[data-courier-trip="${courierId}"]`);
+  const courierName = (await courier.getAttribute("aria-label"))!;
+  expect(courierName).toMatch(/^Courier \d+$/);
+  const carrier = `ZZ Carrier ${truckCode}`;
+  await courier.hover();
+  await courier.getByRole("button", { name: `Actions: ${courierName}` }).click();
+  await page.getByRole("menuitem", { name: "Carrier…" }).click();
+  const carrierDialog = page.getByRole("dialog", { name: `${courierName} on ${dayText(day)}` });
+  await carrierDialog.getByLabel("Carrier").fill(carrier);
+  await carrierDialog.getByRole("button", { name: "Save" }).click();
+  await expect(courier).toContainText(carrier);
+
+  // The card's Trip picker: onto our trip without the move dialog, then onto the courier.
+  const pickTrip = async (from: Locator, name: RegExp) => {
+    await card(from).hover();
+    await from.getByRole("button", { name: `Actions: order ${order}` }).click();
+    await page.getByRole("menuitemradio", { name }).click();
+  };
+  await pickTrip(page.locator('section[data-delivery-lane="unscheduled"]'), new RegExp(truckName));
+  await expect(card(ourTrip)).toBeVisible();
+  await pickTrip(ourTrip, new RegExp(carrier));
+  await expect(card(courier)).toBeVisible();
+  await expect(card(ourTrip)).toHaveCount(0);
+
+  // The Trips tab: a column per trip, the card on the courier's.
+  await page.getByRole("radio", { name: "Trips" }).click();
+  await expect(page.getByRole("radio", { name: "Trips" })).toHaveAttribute("aria-checked", "true");
+  const ourColumn = page.locator(`[data-trip-column="t${tripNo}"]`);
+  const courierColumn = page.locator(`[data-trip-column="c${courierId}"]`);
+  const notOnTrip = page.locator('[data-trip-column="none"]');
+  await expect(ourColumn).toContainText(truckName);
+  await expect(ourColumn).toContainText(shownDate(day));
+  await expect(ourColumn).toContainText("/12 pallet spaces");
+  await expect(courierColumn).toContainText(carrier);
+  await expect(card(courierColumn)).toBeVisible();
+
+  // Dragged onto our trip: the trip has the order line.
+  await drag(page, card(courierColumn), ourColumn, `${dayText(day)}, ${tripName} (RT-${tripNo})`);
+  await expect(card(ourColumn)).toBeVisible();
+  await expect(async () => {
+    const saved = await rpc<{ lines: ReadonlyArray<{ orderNo: number }> }>(request, "getTrip", {
+      tripNo,
+    });
+    expect(saved.lines.map((l) => String(l.orderNo))).toEqual([order.split("/")[0]]);
+  }).toPass({ timeout: 10_000 });
+
+  // Onto "Not on a trip": off the trip, still planned for the day.
+  await drag(page, card(ourColumn), notOnTrip, "Not on a trip");
+  await expect(card(notOnTrip)).toBeVisible();
+  await expect(notOnTrip).toContainText(`Planned ${dayText(day)}`);
+  await expect(card(ourColumn)).toHaveCount(0);
+  await expect(async () => {
+    const saved = await rpc<{ lines: ReadonlyArray<unknown> }>(request, "getTrip", { tripNo });
+    expect(saved.lines).toEqual([]);
+  }).toPass({ timeout: 10_000 });
 });

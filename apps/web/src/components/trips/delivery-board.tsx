@@ -17,6 +17,8 @@ import {
 } from "@dnd-kit/core";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  COURIER_CARRIER_MAX,
+  type CourierTrip,
   DELIVERY_LABEL_LABELS,
   DELIVERY_NOTE_MAX,
   type DeliveryBoard,
@@ -26,6 +28,7 @@ import {
   type DeliveryLane,
   type DeliveryNote,
   type DeliveryNoteLane,
+  dayTripName,
   type IsoDate,
   TRIP_STATUS_LABELS,
   tripLabel,
@@ -38,6 +41,7 @@ import {
   LockIcon,
   MoreHorizontalIcon,
   MoveIcon,
+  PackageIcon,
   PencilIcon,
   PlusIcon,
   StickyNoteIcon,
@@ -62,9 +66,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -79,14 +86,18 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { trucksAtom } from "@/rpc/transport";
+import { driversAtom, trucksAtom } from "@/rpc/transport";
 import {
   createTripMutation,
+  deleteCourierTripMutation,
   deleteDeliveryNoteMutation,
+  deleteTripMutation,
   moveDeliveryCardMutation,
+  saveCourierTripMutation,
   saveDeliveryNoteMutation,
   setDeliveryCardLabelsMutation,
   tripsKey,
+  updateTripMutation,
 } from "@/rpc/trips";
 
 /**
@@ -96,24 +107,41 @@ import {
  * with its trips. Cards drag between lanes; a drop on a day with trips asks which one.
  */
 
-/** Where a card or note goes. `tripNo` null on a day: on the day, no trip yet. */
+/**
+ * Where a card or note goes. On a day: on our trip `tripNo`, on courier trip `courierTripId`,
+ * or on the day alone (neither).
+ */
 export type Place =
   | { readonly lane: "unscheduled" | "hold" | "pickup" }
-  | { readonly lane: "day"; readonly date: string; readonly tripNo: number | null };
+  | {
+      readonly lane: "day";
+      readonly date: string;
+      readonly tripNo: number | null;
+      readonly courierTripId?: number | null;
+    };
 
 type DragData =
   | { readonly kind: "card"; readonly card: DeliveryCard }
   | { readonly kind: "note"; readonly note: DeliveryNote };
 
-type DropData =
+export type DropData =
   /** A holding lane. */
   | { readonly kind: "lane"; readonly lane: "unscheduled" | "hold" | "pickup" }
   /** A day lane: on a day with trips, which one is asked. */
   | { readonly kind: "day"; readonly date: string }
   /** A day's "no trip yet" part. */
   | { readonly kind: "day-free"; readonly date: string }
-  /** One of a day's trips. */
-  | { readonly kind: "trip"; readonly date: string; readonly tripNo: number };
+  /** One of a day's trips; `name` as staff say it, "Trip 1". */
+  | { readonly kind: "trip"; readonly date: string; readonly tripNo: number; readonly name: string }
+  /** One of a day's courier trips. */
+  | {
+      readonly kind: "courier";
+      readonly date: string;
+      readonly courierTripId: number;
+      readonly name: string;
+    }
+  /** The Trips tab's "Not on a trip": off its trip, staying on its day. */
+  | { readonly kind: "off-trip" };
 
 const HOLDING: ReadonlyArray<{ lane: "unscheduled" | "hold" | "pickup"; title: string }> = [
   { lane: "unscheduled", title: "Unscheduled" },
@@ -147,19 +175,29 @@ const locked = (c: DeliveryCard) => c.tripNo !== null && c.tripStatus !== "plann
 /** The place a card shows in on this board. */
 const placeOf = (c: DeliveryCard, days: ReadonlySet<string>): Place => {
   if (c.lane === "day" && c.plannedOn !== null && days.has(c.plannedOn))
-    return { lane: "day", date: c.plannedOn, tripNo: c.tripNo };
+    return { lane: "day", date: c.plannedOn, tripNo: c.tripNo, courierTripId: c.courierTripId };
   if (c.lane === "hold" || c.lane === "pickup") return { lane: c.lane };
   return { lane: "unscheduled" };
 };
 
 const samePlace = (a: Place, b: Place) =>
   a.lane === b.lane &&
-  (a.lane !== "day" || (b.lane === "day" && a.date === b.date && a.tripNo === b.tripNo));
+  (a.lane !== "day" ||
+    (b.lane === "day" &&
+      a.date === b.date &&
+      a.tripNo === b.tripNo &&
+      (a.courierTripId ?? null) === (b.courierTripId ?? null)));
 
-const describePlace = (place: Place, trips: ReadonlyArray<DeliveryBoardTrip>) => {
+/** "Trip 1 (RT-101)": how staff say it, then its number. */
+export const ourTripName = (trip: DeliveryBoardTrip) =>
+  `${dayTripName(trip)} (${tripLabel(trip.tripNo)})`;
+
+const describePlace = (place: Place, board: DeliveryBoard) => {
   if (place.lane !== "day") return LANE_TITLES[place.lane];
-  const trip = trips.find((t) => t.tripNo === place.tripNo);
-  return `${dayText(place.date)}${trip ? `, ${tripLabel(trip.tripNo)}` : ""}`;
+  const trip = board.trips.find((t) => t.tripNo === place.tripNo);
+  const courier = board.courierTrips.find((t) => t.courierTripId === place.courierTripId);
+  const name = trip ? ourTripName(trip) : courier ? dayTripName(courier) : null;
+  return `${dayText(place.date)}${name ? `, ${name}` : ""}`;
 };
 
 const describeDrag = (data: DragData | undefined) =>
@@ -174,7 +212,10 @@ const describeDrop = (data: DropData | undefined) => {
     case "day-free":
       return `${dayText(data.date)}, no trip`;
     case "trip":
-      return `${dayText(data.date)}, ${tripLabel(data.tripNo)}`;
+    case "courier":
+      return `${dayText(data.date)}, ${data.name}`;
+    case "off-trip":
+      return "Not on a trip";
     default:
       return "nothing";
   }
@@ -184,7 +225,8 @@ const accepts = (drag: DragData | undefined, drop: DropData | undefined) =>
   drag?.kind === "card" ||
   (drag?.kind === "note" &&
     drop !== undefined &&
-    !(drop.kind === "lane" && drop.lane === "unscheduled"));
+    !(drop.kind === "lane" && drop.lane === "unscheduled") &&
+    drop.kind !== "off-trip");
 
 const rank = (drop: DropData | undefined) => (drop?.kind === "day" ? 1 : 0);
 
@@ -211,8 +253,19 @@ interface BoardContextValue {
   readonly today: string;
   readonly days: ReadonlyArray<string>;
   readonly trips: ReadonlyArray<DeliveryBoardTrip>;
+  readonly courierTrips: ReadonlyArray<CourierTrip>;
   readonly canEdit: boolean;
+  /** Where a card shows, counting moves the board has not caught up with. */
+  readonly placeOfCard: (card: DeliveryCard) => Place;
   readonly onMoveCard: (card: DeliveryCard) => void;
+  /** Straight onto a place, without the move dialog (the card's Trip picker). */
+  readonly onPlaceCard: (card: DeliveryCard, place: Place) => void;
+  /** Add a trip on a day: on one of our trucks, or a courier trip (null). */
+  readonly onAddTrip: (date: string, truckCode: string | null) => void;
+  readonly onSetDriver: (trip: DeliveryBoardTrip, driverCode: string | null) => void;
+  readonly onDeleteTrip: (trip: DeliveryBoardTrip) => void;
+  readonly onNameCourier: (trip: CourierTrip) => void;
+  readonly onDeleteCourier: (trip: CourierTrip) => void;
   readonly onLabels: (card: DeliveryCard, labels: ReadonlyArray<DeliveryLabel>) => void;
   readonly onEditNote: (
     note: DeliveryNote | null,
@@ -224,7 +277,7 @@ interface BoardContextValue {
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
-const useBoard = () => {
+export const useBoard = () => {
   const value = useContext(BoardContext);
   if (!value) throw new Error("useBoard outside the delivery board");
   return value;
@@ -248,9 +301,12 @@ interface NoteRequest {
 export function DeliveryBoardView({
   board,
   today,
+  layout,
 }: {
   readonly board: DeliveryBoard;
   readonly today: string;
+  /** Another way to lay the cards out than lanes, such as the Trips tab. */
+  readonly layout?: () => ReactNode;
 }) {
   const canEdit = useAccess().canCall("moveDeliveryCard");
   const move = useAtomSet(moveDeliveryCardMutation, { mode: "promiseExit" });
@@ -258,6 +314,11 @@ export function DeliveryBoardView({
   const saveNote = useAtomSet(saveDeliveryNoteMutation, { mode: "promiseExit" });
   const deleteNote = useAtomSet(deleteDeliveryNoteMutation, { mode: "promiseExit" });
   const createTrip = useAtomSet(createTripMutation, { mode: "promiseExit" });
+  const updateTrip = useAtomSet(updateTripMutation, { mode: "promiseExit" });
+  const deleteTrip = useAtomSet(deleteTripMutation, { mode: "promiseExit" });
+  const saveCourier = useAtomSet(saveCourierTripMutation, { mode: "promiseExit" });
+  const deleteCourier = useAtomSet(deleteCourierTripMutation, { mode: "promiseExit" });
+  const [courierAsked, setCourierAsked] = useState<CourierTrip | null>(null);
   const [dragged, setDragged] = useState<DragData | null>(null);
   const [asked, setAsked] = useState<MoveRequest | null>(null);
   const [noteAsked, setNoteAsked] = useState<NoteRequest | null>(null);
@@ -276,8 +337,10 @@ export function DeliveryBoardView({
   );
 
   const shownPlace = (c: DeliveryCard) => pendingPlaces.get(cardKey(c)) ?? placeOf(c, daySet);
-  const plannedTrips = (date: string) =>
-    board.trips.filter((t) => t.tripDate === date && t.status === "planned");
+  const plannedTrips = (date: string) => [
+    ...board.trips.filter((t) => t.tripDate === date && t.status === "planned"),
+    ...board.courierTrips.filter((t) => t.tripDate === date),
+  ];
 
   const moveCard = async (card: DeliveryCard, place: Place, newTruck?: string) => {
     let target = place;
@@ -303,12 +366,18 @@ export function DeliveryBoardView({
         salesOrderLineId: card.salesOrderLineId,
         callOffSeq: card.callOffSeq,
         lane: target.lane,
-        ...(target.lane === "day" ? { date: target.date as IsoDate, tripNo: target.tripNo } : {}),
+        ...(target.lane === "day"
+          ? {
+              date: target.date as IsoDate,
+              tripNo: target.tripNo,
+              courierTripId: target.courierTripId ?? null,
+            }
+          : {}),
       },
       reactivityKeys: [tripsKey],
     });
     if (Exit.isSuccess(exit)) {
-      toast.success(`Order ${orderText(card)} to ${describePlace(target, board.trips)}`);
+      toast.success(`Order ${orderText(card)} to ${describePlace(target, board)}`);
     } else {
       setPending((p) => {
         const places = new Map<string, Place>(p.places);
@@ -340,10 +409,23 @@ export function DeliveryBoardView({
     const drag = event.active.data.current as DragData | undefined;
     const drop = event.over?.data.current as DropData | undefined;
     if (!drag || !drop) return;
+    if (drop.kind === "off-trip") {
+      // Off its trip, staying on its day; one on no day stays where it is.
+      if (drag.kind !== "card") return;
+      const current = shownPlace(drag.card);
+      if (current.lane === "day")
+        void moveCard(drag.card, { lane: "day", date: current.date, tripNo: null });
+      return;
+    }
     const place: Place =
       drop.kind === "lane"
         ? { lane: drop.lane }
-        : { lane: "day", date: drop.date, tripNo: drop.kind === "trip" ? drop.tripNo : null };
+        : {
+            lane: "day",
+            date: drop.date,
+            tripNo: drop.kind === "trip" ? drop.tripNo : null,
+            courierTripId: drop.kind === "courier" ? drop.courierTripId : null,
+          };
     if (drag.kind === "note") {
       void moveNote(drag.note, place);
       return;
@@ -352,7 +434,7 @@ export function DeliveryBoardView({
     if (drop.kind === "trip") {
       const trip = board.trips.find((t) => t.tripNo === drop.tripNo);
       if (trip && trip.status !== "planned") {
-        toast.error(`${tripLabel(trip.tripNo)} has left: put it back to planned to add to it`);
+        toast.error(`${ourTripName(trip)} has left: put it back to planned to add to it`);
         return;
       }
     }
@@ -382,11 +464,60 @@ export function DeliveryBoardView({
       `Cancelled moving ${describeDrag(active.data.current as DragData)}.`,
   };
 
+  const addTrip = async (date: string, truckCode: string | null) => {
+    if (truckCode === null) {
+      const exit = await saveCourier({
+        payload: { date: date as IsoDate },
+        reactivityKeys: [tripsKey],
+      });
+      if (Exit.isSuccess(exit))
+        toast.success(`${dayTripName(exit.value)} added on ${dayText(date)}`);
+      else toast.error(describeExit(exit) ?? "Could not add the courier trip");
+      return;
+    }
+    const exit = await createTrip({
+      payload: { tripDate: date as IsoDate, truckCode },
+      reactivityKeys: [tripsKey],
+    });
+    if (Exit.isSuccess(exit))
+      toast.success(
+        `${tripLabel(exit.value.tripNo)} added on ${dayText(date)}: ${exit.value.truckName}`,
+      );
+    else toast.error(describeExit(exit) ?? "Could not add the trip");
+  };
+
   const context: BoardContextValue = {
     today,
     days,
     trips: board.trips,
+    courierTrips: board.courierTrips,
     canEdit,
+    placeOfCard: shownPlace,
+    onPlaceCard: (card, place) => void moveCard(card, place),
+    onAddTrip: (date, truckCode) => void addTrip(date, truckCode),
+    onSetDriver: (trip, driverCode) =>
+      void updateTrip({
+        payload: { tripNo: trip.tripNo, driverCode },
+        reactivityKeys: [tripsKey],
+      }).then((exit) => {
+        if (!Exit.isSuccess(exit)) toast.error(describeExit(exit) ?? "Could not change the driver");
+      }),
+    onDeleteTrip: (trip) =>
+      void deleteTrip({ payload: { tripNo: trip.tripNo }, reactivityKeys: [tripsKey] }).then(
+        (exit) => {
+          if (Exit.isSuccess(exit)) toast.success(`${ourTripName(trip)} deleted`);
+          else toast.error(describeExit(exit) ?? "Could not delete the trip");
+        },
+      ),
+    onNameCourier: (trip) => setCourierAsked(trip),
+    onDeleteCourier: (trip) =>
+      void deleteCourier({
+        payload: { courierTripId: trip.courierTripId },
+        reactivityKeys: [tripsKey],
+      }).then((exit) => {
+        if (Exit.isSuccess(exit)) toast.success(`${dayTripName(trip)} deleted`);
+        else toast.error(describeExit(exit) ?? "Could not delete the courier trip");
+      }),
     onMoveCard: (card) => setAsked({ card, place: shownPlace(card), askTrip: false }),
     onLabels: (card, labels) =>
       void setLabels({
@@ -424,7 +555,14 @@ export function DeliveryBoardView({
     const place = shownPlace(card);
     const key =
       place.lane === "day"
-        ? `day:${place.date}:${place.tripNo !== null && board.trips.some((t) => t.tripNo === place.tripNo) ? place.tripNo : "free"}`
+        ? `day:${place.date}:${
+            place.tripNo !== null && board.trips.some((t) => t.tripNo === place.tripNo)
+              ? place.tripNo
+              : place.courierTripId != null &&
+                  board.courierTrips.some((t) => t.courierTripId === place.courierTripId)
+                ? `c${place.courierTripId}`
+                : "free"
+          }`
         : place.lane;
     const list = byLane.get(key) ?? [];
     list.push(card);
@@ -452,32 +590,38 @@ export function DeliveryBoardView({
           },
         }}
       >
-        <section aria-label="Delivery board">
-          {/* The lanes run on past the screen, like the planning board's. */}
-          <div data-scroll-x="delivery-board" className="-mx-5 overflow-x-auto px-5 pb-2">
-            <div className="flex min-w-max items-start gap-3">
-              {HOLDING.map((h) => (
-                <HoldingLane
-                  key={h.lane}
-                  lane={h.lane}
-                  title={h.title}
-                  cards={cardsIn(h.lane)}
-                  notes={h.lane === "unscheduled" ? [] : notesIn(h.lane, null)}
-                />
-              ))}
-              {days.map((date) => (
-                <DayLane
-                  key={date}
-                  date={date}
-                  trips={board.trips.filter((t) => t.tripDate === date)}
-                  free={cardsIn(`day:${date}:free`)}
-                  cardsOn={(tripNo) => cardsIn(`day:${date}:${tripNo}`)}
-                  notes={notesIn("day", date)}
-                />
-              ))}
+        {layout ? (
+          layout()
+        ) : (
+          <section aria-label="Delivery board">
+            {/* The lanes run on past the screen, like the planning board's. */}
+            <div data-scroll-x="delivery-board" className="-mx-5 overflow-x-auto px-5 pb-2">
+              <div className="flex min-w-max items-start gap-3">
+                {HOLDING.map((h) => (
+                  <HoldingLane
+                    key={h.lane}
+                    lane={h.lane}
+                    title={h.title}
+                    cards={cardsIn(h.lane)}
+                    notes={h.lane === "unscheduled" ? [] : notesIn(h.lane, null)}
+                  />
+                ))}
+                {days.map((date) => (
+                  <DayLane
+                    key={date}
+                    date={date}
+                    trips={board.trips.filter((t) => t.tripDate === date)}
+                    couriers={board.courierTrips.filter((t) => t.tripDate === date)}
+                    free={cardsIn(`day:${date}:free`)}
+                    cardsOn={(tripNo) => cardsIn(`day:${date}:${tripNo}`)}
+                    cardsOnCourier={(id) => cardsIn(`day:${date}:c${id}`)}
+                    notes={notesIn("day", date)}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
         <DragOverlay dropAnimation={null}>
           {dragged?.kind === "card" ? (
             <CardBody card={dragged.card} className="w-64 rotate-1 shadow-lg" />
@@ -490,6 +634,7 @@ export function DeliveryBoardView({
         request={asked}
         days={days}
         trips={board.trips}
+        courierTrips={board.courierTrips}
         onCancel={() => setAsked(null)}
         onConfirm={(place, newTruck) => {
           const request = asked;
@@ -517,12 +662,26 @@ export function DeliveryBoardView({
           else toast.error(describeExit(exit) ?? "Could not save the note");
         }}
       />
+      <CourierDialog
+        trip={courierAsked}
+        onCancel={() => setCourierAsked(null)}
+        onSave={async (carrier) => {
+          const trip = courierAsked;
+          if (!trip) return;
+          const exit = await saveCourier({
+            payload: { courierTripId: trip.courierTripId, carrier },
+            reactivityKeys: [tripsKey],
+          });
+          if (Exit.isSuccess(exit)) setCourierAsked(null);
+          else toast.error(describeExit(exit) ?? "Could not save the carrier");
+        }}
+      />
     </BoardContext.Provider>
   );
 }
 
 /** Highlights a drop target while something it takes is held over it. */
-function useTarget(id: string, data: DropData) {
+export function useTarget(id: string, data: DropData) {
   const board = useBoard();
   const drop = useDroppable({ id, data, disabled: !board.canEdit });
   const { active } = useDndContext();
@@ -569,9 +728,10 @@ function LaneShell({
   );
 }
 
-const palletsOf = (cards: ReadonlyArray<DeliveryCard>) => cards.reduce((n, c) => n + c.pallets, 0);
+export const palletsOf = (cards: ReadonlyArray<DeliveryCard>) =>
+  cards.reduce((n, c) => n + c.pallets, 0);
 
-function LaneCount({ cards }: { readonly cards: ReadonlyArray<DeliveryCard> }) {
+export function LaneCount({ cards }: { readonly cards: ReadonlyArray<DeliveryCard> }) {
   return (
     <span className="text-muted-foreground text-[11px] tabular">
       {cards.length} {cards.length === 1 ? "delivery" : "deliveries"} · {palletsOf(cards)} plt
@@ -620,19 +780,27 @@ function HoldingLane({
 function DayLane({
   date,
   trips,
+  couriers,
   free,
   cardsOn,
+  cardsOnCourier,
   notes,
 }: {
   readonly date: string;
   readonly trips: ReadonlyArray<DeliveryBoardTrip>;
+  readonly couriers: ReadonlyArray<CourierTrip>;
   readonly free: ReadonlyArray<DeliveryCard>;
   readonly cardsOn: (tripNo: number) => ReadonlyArray<DeliveryCard>;
+  readonly cardsOnCourier: (courierTripId: number) => ReadonlyArray<DeliveryCard>;
   readonly notes: ReadonlyArray<DeliveryNote>;
 }) {
   const board = useBoard();
   const { drop, highlight } = useTarget(`day:${date}`, { kind: "day", date });
-  const all = [...free, ...trips.flatMap((t) => cardsOn(t.tripNo))];
+  const all = [
+    ...free,
+    ...trips.flatMap((t) => cardsOn(t.tripNo)),
+    ...couriers.flatMap((t) => cardsOnCourier(t.courierTripId)),
+  ];
   const isToday = date === board.today;
   return (
     <LaneShell
@@ -647,15 +815,27 @@ function DayLane({
       dropRef={drop.setNodeRef}
       highlight={highlight}
       muted={date < board.today}
-      header={<LaneCount cards={all} />}
+      header={
+        <span className="flex items-center gap-2">
+          <LaneCount cards={all} />
+          {board.canEdit && <AddTripButton date={date} className="ml-auto" />}
+        </span>
+      }
     >
       {notes.map((n) => (
         <NoteCard key={n.noteId} note={n} />
       ))}
-      {trips.length > 0 ? (
+      {trips.length + couriers.length > 0 ? (
         <>
           {trips.map((t) => (
             <TripSection key={t.tripNo} trip={t} cards={cardsOn(t.tripNo)} />
+          ))}
+          {couriers.map((t) => (
+            <CourierSection
+              key={t.courierTripId}
+              trip={t}
+              cards={cardsOnCourier(t.courierTripId)}
+            />
           ))}
           <FreeSection date={date} cards={free} />
         </>
@@ -683,32 +863,29 @@ function TripSection({
   readonly trip: DeliveryBoardTrip;
   readonly cards: ReadonlyArray<DeliveryCard>;
 }) {
-  const { drop, highlight } = useTarget(`trip:${trip.tripNo}`, {
-    kind: "trip",
-    date: trip.tripDate,
-    tripNo: trip.tripNo,
-  });
+  const { drop, highlight } = useTarget(`trip:${trip.tripNo}`, tripDrop(trip));
   const over = trip.spotsUsed > trip.spots;
   return (
     <fieldset
       ref={drop.setNodeRef}
-      aria-label={`Trip ${tripLabel(trip.tripNo)}`}
+      aria-label={`${dayTripName(trip)}, ${tripLabel(trip.tripNo)}`}
       data-trip={trip.tripNo}
       className={cn(
-        "bg-background/60 flex min-w-0 flex-col gap-1.5 rounded-lg border p-1.5 transition-colors",
+        "group/trip bg-background/60 relative flex min-w-0 flex-col gap-1.5 rounded-lg border p-1.5 transition-colors",
         highlight && "ring-brand/50 bg-brand-soft/50 ring-2",
       )}
     >
-      <div className="flex flex-wrap items-center gap-x-1.5 px-1 text-[11px]">
+      <div className="flex flex-wrap items-center gap-x-1.5 pr-5 pl-1 text-[11px]">
         <TruckIcon className="text-muted-foreground size-3.5" aria-hidden />
+        <span className="font-semibold">{dayTripName(trip)}</span>
+        <span className="truncate">{trip.truckName}</span>
         <Link
           to="/trips"
           search={{ date: trip.tripDate, trip: trip.tripNo }}
-          className="font-mono font-semibold hover:underline"
+          className="text-muted-foreground font-mono text-[10px] hover:underline"
         >
           {tripLabel(trip.tripNo)}
         </Link>
-        <span className="truncate">{trip.truckName}</span>
         {trip.status !== "planned" && (
           <span className="bg-muted rounded px-1 font-medium">
             {TRIP_STATUS_LABELS[trip.status]}
@@ -724,6 +901,7 @@ function TripSection({
           {trip.spotsUsed}/{trip.spots}
         </span>
       </div>
+      <TripMenu trip={trip} />
       {(trip.driverName || trip.stops > 0) && (
         <span className="text-muted-foreground px-1 text-[10.5px]">
           {[
@@ -742,6 +920,247 @@ function TripSection({
         <DeliveryCardView key={cardKey(c)} card={c} />
       ))}
     </fieldset>
+  );
+}
+
+/** What a trip is as a drop target. */
+export const tripDrop = (trip: DeliveryBoardTrip): DropData => ({
+  kind: "trip",
+  date: trip.tripDate,
+  tripNo: trip.tripNo,
+  name: ourTripName(trip),
+});
+
+export const courierDrop = (trip: CourierTrip): DropData => ({
+  kind: "courier",
+  date: trip.tripDate,
+  courierTripId: trip.courierTripId,
+  name: dayTripName(trip),
+});
+
+/** A courier trip in its day (Trello card 76): no truck or driver of ours. */
+function CourierSection({
+  trip,
+  cards,
+}: {
+  readonly trip: CourierTrip;
+  readonly cards: ReadonlyArray<DeliveryCard>;
+}) {
+  const { drop, highlight } = useTarget(`courier:${trip.courierTripId}`, courierDrop(trip));
+  return (
+    <fieldset
+      ref={drop.setNodeRef}
+      aria-label={dayTripName(trip)}
+      data-courier-trip={trip.courierTripId}
+      className={cn(
+        "group/trip bg-background/60 relative flex min-w-0 flex-col gap-1.5 rounded-lg border p-1.5 transition-colors",
+        highlight && "ring-brand/50 bg-brand-soft/50 ring-2",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-1.5 pr-5 pl-1 text-[11px]">
+        <PackageIcon className="text-muted-foreground size-3.5" aria-hidden />
+        <span className="font-semibold">{dayTripName(trip)}</span>
+        {trip.carrier && <span className="truncate">{trip.carrier}</span>}
+        <span className="text-muted-foreground ml-auto tabular">{palletsOf(cards)} plt</span>
+      </div>
+      <CourierMenu trip={trip} />
+      {cards.length === 0 && (
+        <span className="text-muted-foreground px-1 py-1 text-[11px]">Nothing on it yet.</span>
+      )}
+      {cards.map((c) => (
+        <DeliveryCardView key={cardKey(c)} card={c} />
+      ))}
+    </fieldset>
+  );
+}
+
+/**
+ * Add a trip on a day (Trello card 76): on one of our trucks, the ones not out that day first,
+ * with the truck's usual driver; or a courier trip.
+ */
+export function AddTripButton({
+  date,
+  className,
+}: {
+  readonly date: string;
+  readonly className?: string;
+}) {
+  const board = useBoard();
+  const [open, setOpen] = useState(false);
+  const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []);
+  const busy = new Set(board.trips.filter((t) => t.tripDate === date).map((t) => t.truckCode));
+  const sorted = [...trucks].sort((a, b) => Number(busy.has(a.code)) - Number(busy.has(b.code)));
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Add trip on ${dayText(date)}`}
+          className={cn("h-6 gap-1 px-1.5 text-[11px]", className)}
+        >
+          <PlusIcon className="size-3" />
+          Add trip
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuLabel className="text-muted-foreground text-xs">
+          A trip on our truck
+        </DropdownMenuLabel>
+        {sorted.length === 0 && (
+          <DropdownMenuItem disabled>No trucks: add one in Setup</DropdownMenuItem>
+        )}
+        {sorted.map((t) => (
+          <DropdownMenuItem key={t.code} onSelect={() => board.onAddTrip(date, t.code)}>
+            <TruckIcon />
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">{t.name}</span>
+              <span className="text-muted-foreground truncate text-[11px]">
+                {[t.usualDriverName ?? "No usual driver", busy.has(t.code) && "has a trip"]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => board.onAddTrip(date, null)}>
+          <PackageIcon />
+          Courier trip
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A trip's ⋯ menu: open it on the trips board, change its driver, delete it while planned. */
+export function TripMenu({ trip }: { readonly trip: DeliveryBoardTrip }) {
+  const board = useBoard();
+  const drivers = AsyncResult.getOrElse(useAtomValue(driversAtom(false)), () => []);
+  const planned = trip.status === "planned";
+  return (
+    <DropdownMenu>
+      <MenuButton label={`Actions: ${dayTripName(trip)}, ${tripLabel(trip.tripNo)}`} trip />
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem asChild>
+          <Link to="/trips" search={{ date: trip.tripDate, trip: trip.tripNo }}>
+            <ExternalLinkIcon />
+            Open {tripLabel(trip.tripNo)}
+          </Link>
+        </DropdownMenuItem>
+        {board.canEdit && planned && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-muted-foreground text-xs">Driver</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={trip.driverCode ?? ""}
+              onValueChange={(v) => board.onSetDriver(trip, v === "" ? null : v)}
+            >
+              {drivers.map((d) => (
+                <DropdownMenuRadioItem key={d.code} value={d.code}>
+                  {d.name}
+                </DropdownMenuRadioItem>
+              ))}
+              <DropdownMenuRadioItem value="">No driver yet</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={trip.stops > 0}
+              onSelect={() => board.onDeleteTrip(trip)}
+            >
+              <Trash2Icon />
+              Delete trip
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A courier trip's ⋯ menu: name the carrier, or delete it (its deliveries stay on the day). */
+export function CourierMenu({ trip }: { readonly trip: CourierTrip }) {
+  const board = useBoard();
+  if (!board.canEdit) return null;
+  return (
+    <DropdownMenu>
+      <MenuButton label={`Actions: ${dayTripName(trip)}`} trip />
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem onSelect={() => board.onNameCourier(trip)}>
+          <PencilIcon />
+          Carrier…
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => board.onDeleteCourier(trip)}>
+          <Trash2Icon />
+          Delete courier trip
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The card's Trip picker (Trello card 76): onto one of its day's trips straight from its ⋯
+ * menu. Its day is the one it is planned for, else its due day when the board shows it.
+ */
+function TripPicker({ card }: { readonly card: DeliveryCard }) {
+  const board = useBoard();
+  const place = board.placeOfCard(card);
+  const date =
+    place.lane === "day" ? place.date : board.days.includes(card.dueOn) ? card.dueOn : null;
+  if (date === null) return null;
+  const trips = board.trips.filter((t) => t.tripDate === date && t.status === "planned");
+  const couriers = board.courierTrips.filter((t) => t.tripDate === date);
+  const value =
+    place.lane !== "day"
+      ? ""
+      : place.tripNo !== null
+        ? `t${place.tripNo}`
+        : place.courierTripId != null
+          ? `c${place.courierTripId}`
+          : "none";
+  const pick = (v: string) => {
+    if (v === value) return;
+    board.onPlaceCard(card, {
+      lane: "day",
+      date,
+      tripNo: v.startsWith("t") ? Number(v.slice(1)) : null,
+      courierTripId: v.startsWith("c") ? Number(v.slice(1)) : null,
+    });
+  };
+  return (
+    <>
+      <DropdownMenuLabel className="text-muted-foreground text-xs">
+        Trip on {dayText(date)}
+      </DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={value} onValueChange={pick}>
+        {trips.map((t) => (
+          <DropdownMenuRadioItem key={t.tripNo} value={`t${t.tripNo}`} disabled={locked(card)}>
+            {dayTripName(t)}
+            <span className="text-muted-foreground truncate text-xs">{t.truckName}</span>
+          </DropdownMenuRadioItem>
+        ))}
+        {couriers.map((t) => (
+          <DropdownMenuRadioItem
+            key={t.courierTripId}
+            value={`c${t.courierTripId}`}
+            disabled={locked(card)}
+          >
+            {dayTripName(t)}
+            {t.carrier && (
+              <span className="text-muted-foreground truncate text-xs">{t.carrier}</span>
+            )}
+          </DropdownMenuRadioItem>
+        ))}
+        <DropdownMenuRadioItem value="none" disabled={locked(card)}>
+          No trip yet
+        </DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator />
+    </>
   );
 }
 
@@ -771,7 +1190,7 @@ function FreeSection({
   );
 }
 
-function DeliveryCardView({ card }: { readonly card: DeliveryCard }) {
+export function DeliveryCardView({ card }: { readonly card: DeliveryCard }) {
   const board = useBoard();
   const fixed = locked(card);
   const drag = useDraggable({
@@ -903,13 +1322,16 @@ function CardBody({
   );
 }
 
-function MenuButton({ label }: { readonly label: string }) {
+function MenuButton({ label, trip }: { readonly label: string; readonly trip?: boolean }) {
   return (
     <DropdownMenuTrigger asChild>
       <button
         type="button"
         aria-label={label}
-        className="bg-card text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 data-[state=open]:opacity-100 absolute top-0.5 right-0.5 inline-flex size-5 items-center justify-center rounded opacity-0 shadow-sm outline-none group-hover/card:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px]"
+        className={cn(
+          "bg-card text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 data-[state=open]:opacity-100 absolute top-0.5 right-0.5 inline-flex size-5 items-center justify-center rounded opacity-0 shadow-sm outline-none focus-visible:opacity-100 focus-visible:ring-[3px]",
+          trip ? "group-hover/trip:opacity-100" : "group-hover/card:opacity-100",
+        )}
       >
         <MoreHorizontalIcon className="size-3.5" />
       </button>
@@ -924,7 +1346,8 @@ function CardMenu({ card }: { readonly card: DeliveryCard }) {
   return (
     <DropdownMenu>
       <MenuButton label={`Actions: order ${orderText(card)}`} />
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className="w-56">
+        {board.canEdit && <TripPicker card={card} />}
         <DropdownMenuItem asChild>
           <Link to="/orders/$orderNo" params={{ orderNo: String(card.orderNo) }}>
             <ExternalLinkIcon />
@@ -1055,12 +1478,14 @@ function MoveDialog({
   request,
   days,
   trips,
+  courierTrips,
   onCancel,
   onConfirm,
 }: {
   readonly request: MoveRequest | null;
   readonly days: ReadonlyArray<string>;
   readonly trips: ReadonlyArray<DeliveryBoardTrip>;
+  readonly courierTrips: ReadonlyArray<CourierTrip>;
   readonly onCancel: () => void;
   readonly onConfirm: (place: Place, newTruck?: string) => void;
 }) {
@@ -1073,6 +1498,7 @@ function MoveDialog({
             request={request}
             days={days}
             trips={trips}
+            courierTrips={courierTrips}
             onCancel={onCancel}
             onConfirm={onConfirm}
           />
@@ -1086,12 +1512,14 @@ function MoveForm({
   request,
   days,
   trips,
+  courierTrips,
   onCancel,
   onConfirm,
 }: {
   readonly request: MoveRequest;
   readonly days: ReadonlyArray<string>;
   readonly trips: ReadonlyArray<DeliveryBoardTrip>;
+  readonly courierTrips: ReadonlyArray<CourierTrip>;
   readonly onCancel: () => void;
   readonly onConfirm: (place: Place, newTruck?: string) => void;
 }) {
@@ -1101,11 +1529,16 @@ function MoveForm({
     place.lane === "day" && days.includes(place.date) ? place.date : days[0]!,
   );
   const [trip, setTrip] = useState<string>(
-    place.lane === "day" && place.tripNo !== null ? String(place.tripNo) : NO_TRIP,
+    place.lane === "day" && place.tripNo !== null
+      ? String(place.tripNo)
+      : place.lane === "day" && place.courierTripId != null
+        ? `c${place.courierTripId}`
+        : NO_TRIP,
   );
   const [truck, setTruck] = useState<string>("");
   const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []);
   const dayTrips = trips.filter((t) => t.tripDate === date && t.status === "planned");
+  const dayCouriers = courierTrips.filter((t) => t.tripDate === date);
   const lanes: ReadonlyArray<DeliveryLane> = card
     ? ["unscheduled", "hold", "pickup", "day"]
     : ["hold", "pickup", "day"];
@@ -1120,6 +1553,8 @@ function MoveForm({
     if (lane !== "day") return onConfirm({ lane });
     if (!card) return onConfirm({ lane: "day", date, tripNo: null });
     if (trip === NEW_TRIP) return onConfirm({ lane: "day", date, tripNo: null }, truck);
+    if (trip.startsWith("c"))
+      return onConfirm({ lane: "day", date, tripNo: null, courierTripId: Number(trip.slice(1)) });
     onConfirm({ lane: "day", date, tripNo: trip === NO_TRIP ? null : Number(trip) });
   };
 
@@ -1187,7 +1622,19 @@ function MoveForm({
               <div key={t.tripNo} className="flex items-center gap-2 text-sm">
                 <RadioGroupItem id={`delivery-trip-${t.tripNo}`} value={String(t.tripNo)} />
                 <Label htmlFor={`delivery-trip-${t.tripNo}`} className="font-normal">
-                  {tripLabel(t.tripNo)} · {t.truckName} · {t.spotsUsed}/{t.spots} spaces
+                  {ourTripName(t)} · {t.truckName} · {t.spotsUsed}/{t.spots} spaces
+                </Label>
+              </div>
+            ))}
+            {dayCouriers.map((t) => (
+              <div key={`c${t.courierTripId}`} className="flex items-center gap-2 text-sm">
+                <RadioGroupItem
+                  id={`delivery-courier-${t.courierTripId}`}
+                  value={`c${t.courierTripId}`}
+                />
+                <Label htmlFor={`delivery-courier-${t.courierTripId}`} className="font-normal">
+                  {dayTripName(t)}
+                  {t.carrier ? ` · ${t.carrier}` : ""}
                 </Label>
               </div>
             ))}
@@ -1305,6 +1752,78 @@ function NoteForm({
         </Button>
         <Button type="submit" disabled={!trimmed || saving}>
           Save note
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Name a courier trip's carrier ("Purolator"); empty for none. */
+function CourierDialog({
+  trip,
+  onCancel,
+  onSave,
+}: {
+  readonly trip: CourierTrip | null;
+  readonly onCancel: () => void;
+  readonly onSave: (carrier: string) => Promise<void>;
+}) {
+  return (
+    <Dialog open={trip !== null} onOpenChange={(open) => !open && onCancel()}>
+      <DialogContent className="sm:max-w-sm">
+        {trip && (
+          <CourierForm key={trip.courierTripId} trip={trip} onCancel={onCancel} onSave={onSave} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CourierForm({
+  trip,
+  onCancel,
+  onSave,
+}: {
+  readonly trip: CourierTrip;
+  readonly onCancel: () => void;
+  readonly onSave: (carrier: string) => Promise<void>;
+}) {
+  const [carrier, setCarrier] = useState(trip.carrier);
+  const [saving, setSaving] = useState(false);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        await onSave(carrier.trim());
+        setSaving(false);
+      }}
+      className="flex flex-col gap-4"
+    >
+      <DialogHeader>
+        <DialogTitle>
+          {dayTripName(trip)} on {dayText(trip.tripDate)}
+        </DialogTitle>
+        <DialogDescription>
+          Who carries it. Leave it empty if nobody is booked yet.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-1.5">
+        <Label htmlFor="delivery-courier-carrier">Carrier</Label>
+        <Input
+          id="delivery-courier-carrier"
+          value={carrier}
+          maxLength={COURIER_CARRIER_MAX}
+          autoFocus
+          onChange={(e) => setCarrier(e.target.value)}
+        />
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={saving}>
+          Save
         </Button>
       </DialogFooter>
     </form>

@@ -616,6 +616,7 @@ moving cards, labels and notes needs `despatch.edit`.
 | `moveDeliveryCard` | Move an order line (or a call-off instalment) to a lane: onto a trip, onto a day with no trip, or off its trip into hold, pick-up or unscheduled. |
 | `setDeliveryCardLabels` | Set a card's Rush and Appointment labels. |
 | `saveDeliveryNote`, `deleteDeliveryNote` | Add, edit, move or delete a free-text note on a day, in hold or in pick-up. |
+| `saveCourierTrip`, `deleteCourierTrip` | Add a courier trip to a day or name its carrier, or delete it (its deliveries stay on the day). |
 
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
 the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`

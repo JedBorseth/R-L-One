@@ -1,5 +1,6 @@
 import {
   businessDate,
+  CourierTrip,
   DELIVERY_BOARD_DAYS,
   DELIVERY_BOARD_OVERDUE_DAYS,
   type DeliveryBoard,
@@ -11,6 +12,7 @@ import {
   type IsoDate,
   type MoveDeliveryCardPayload,
   NotFound,
+  type SaveCourierTripPayload,
   type SaveDeliveryNotePayload,
   SCHEDULE_LIMIT,
   type SetDeliveryCardLabelsPayload,
@@ -28,6 +30,14 @@ import { TripService } from "./TripService.ts";
 
 const decodeCards = Schema.decodeUnknownEffect(Schema.Array(DeliveryCard));
 const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(DeliveryNote));
+const decodeCourierTrips = Schema.decodeUnknownEffect(Schema.Array(CourierTrip));
+
+/** A courier trip, numbered among its day's by when it was added. */
+const COURIER_TRIP_SELECT = `
+  SELECT ct.id AS "courierTripId", ct.trip_date::text AS "tripDate", ct.carrier,
+         (SELECT count(*)::int FROM delivery_courier_trips o
+          WHERE o.trip_date = ct.trip_date AND o.id <= ct.id) AS "dayNo"
+  FROM delivery_courier_trips ct`;
 
 const addDays = (iso: string, days: number): IsoDate => {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -68,6 +78,11 @@ export class DeliveryBoardService extends Context.Service<
       userId: string,
     ) => Effect.Effect<DeliveryNote, NotFound | ValidationFailed>;
     readonly deleteNote: (noteId: number) => Effect.Effect<void, NotFound>;
+    readonly saveCourierTrip: (
+      input: SaveCourierTripPayload,
+      userId: string,
+    ) => Effect.Effect<CourierTrip, NotFound | ValidationFailed>;
+    readonly deleteCourierTrip: (courierTripId: number) => Effect.Effect<void, NotFound>;
   }
 >()("rl-one/transport/DeliveryBoardService") {
   static readonly layer = Layer.effect(
@@ -95,6 +110,7 @@ export class DeliveryBoardService extends Context.Service<
                       ELSE coalesce(pl.lane, 'unscheduled') END AS lane,
                  CASE WHEN b."tripNo" IS NOT NULL THEN b."tripDate"
                       WHEN pl.lane = 'day' THEN pl.plan_date::text END AS "plannedOn",
+                 CASE WHEN b."tripNo" IS NULL THEN pl.courier_trip_id END AS "courierTripId",
                  coalesce(pl.labels, '{}'::text[]) AS labels
           FROM (
             ${sql.literal(SCHEDULE_SELECT(`'${today}'::date`))}
@@ -122,6 +138,12 @@ export class DeliveryBoardService extends Context.Service<
           ORDER BY note_date NULLS FIRST, created_at, id
         `.pipe(Effect.flatMap(decodeNotes), Effect.orDie);
 
+        const courierTrips = yield* sql`
+          ${sql.literal(COURIER_TRIP_SELECT)}
+          WHERE ct.trip_date BETWEEN ${first}::date AND ${last}::date
+          ORDER BY ct.trip_date, ct.id
+        `.pipe(Effect.flatMap(decodeCourierTrips), Effect.orDie);
+
         const dayTrips = yield* trips.list({ from: first, to: last });
         const shown: ReadonlyArray<DeliveryBoardTrip> = [...dayTrips]
           .sort(
@@ -130,12 +152,15 @@ export class DeliveryBoardService extends Context.Service<
               (a.departAt ?? "").localeCompare(b.departAt ?? "") ||
               a.tripNo - b.tripNo,
           )
-          .map((t) => ({
+          .map((t, i, all) => ({
             tripNo: t.tripNo,
             tripDate: t.tripDate,
+            // Its place in its day: the day's trips come together, in this order.
+            dayNo: i + 1 - all.findIndex((o) => o.tripDate === t.tripDate),
             status: t.status,
             truckCode: t.truckCode,
             truckName: t.truckName,
+            driverCode: t.driverCode,
             driverName: t.driverName,
             departAt: t.departAt,
             stops: t.stops.length,
@@ -143,7 +168,7 @@ export class DeliveryBoardService extends Context.Service<
             spots: t.floorSpots * t.stackHigh,
           }));
 
-        return { days, trips: shown, cards, notes };
+        return { days, trips: shown, courierTrips, cards, notes };
       });
 
       /** The line, locked, with whether it has anything left to ship. */
@@ -172,8 +197,13 @@ export class DeliveryBoardService extends Context.Service<
         if (input.lane === "day" && input.date === undefined)
           return yield* new ValidationFailed({ message: "Pick the day it goes" });
         const tripNo = input.lane === "day" ? (input.tripNo ?? null) : null;
-        if (input.lane !== "day" && input.tripNo != null)
+        const courierTripId = input.lane === "day" ? (input.courierTripId ?? null) : null;
+        if (input.lane !== "day" && (input.tripNo != null || input.courierTripId != null))
           return yield* new ValidationFailed({ message: "Only a day has trips" });
+        if (tripNo !== null && courierTripId !== null)
+          return yield* new ValidationFailed({
+            message: "A delivery goes on our trip or a courier's, not both",
+          });
         const date = input.lane === "day" ? input.date! : null;
         yield* sql
           .withTransaction(
@@ -197,15 +227,32 @@ export class DeliveryBoardService extends Context.Service<
                     message: `${tripLabel(tripNo)} goes on another day`,
                   });
               }
+              if (courierTripId !== null) {
+                const [courier] = yield* sql<{ tripDate: string }>`
+                  SELECT trip_date::text AS "tripDate" FROM delivery_courier_trips
+                  WHERE id = ${courierTripId}
+                `.pipe(Effect.orDie);
+                if (!courier)
+                  return yield* new NotFound({
+                    entity: "Courier trip",
+                    key: String(courierTripId),
+                  });
+                if (courier.tripDate !== date)
+                  return yield* new ValidationFailed({
+                    message: "That courier trip goes on another day",
+                  });
+              }
               // On the trip, or off whatever trip it was on (refused if that one has left).
               yield* trips.planLines({ tripNo, salesOrderLineIds: [input.salesOrderLineId] });
               yield* sql`
                 INSERT INTO delivery_board_places
-                  (sales_order_line_id, call_off_seq, lane, plan_date, updated_by)
+                  (sales_order_line_id, call_off_seq, lane, plan_date, courier_trip_id,
+                   updated_by)
                 VALUES (${input.salesOrderLineId}, ${seqOf(input.callOffSeq)}, ${input.lane},
-                        ${date}, ${userId})
+                        ${date}, ${courierTripId}, ${userId})
                 ON CONFLICT (sales_order_line_id, call_off_seq) DO UPDATE
                 SET lane = excluded.lane, plan_date = excluded.plan_date,
+                    courier_trip_id = excluded.courier_trip_id,
                     updated_by = excluded.updated_by, updated_at = now()
               `.pipe(Effect.orDie);
               yield* forgetBare(input.salesOrderLineId, input.callOffSeq);
@@ -285,7 +332,63 @@ export class DeliveryBoardService extends Context.Service<
           return yield* new NotFound({ entity: "Delivery note", key: String(noteId) });
       });
 
-      return DeliveryBoardService.of({ board, move, setLabels, saveNote, deleteNote });
+      const courierTrip = (courierTripId: number) =>
+        sql`
+          ${sql.literal(COURIER_TRIP_SELECT)} WHERE ct.id = ${courierTripId}
+        `.pipe(
+          Effect.flatMap(decodeCourierTrips),
+          Effect.orDie,
+          Effect.flatMap(([trip]) =>
+            trip
+              ? Effect.succeed(trip)
+              : Effect.fail(new NotFound({ entity: "Courier trip", key: String(courierTripId) })),
+          ),
+        );
+
+      const saveCourierTrip = Effect.fn("DeliveryBoardService.saveCourierTrip")(function* (
+        input: SaveCourierTripPayload,
+        userId: string,
+      ) {
+        if (input.courierTripId === undefined) {
+          if (input.date === undefined)
+            return yield* new ValidationFailed({ message: "Pick the day the courier trip goes" });
+          const [row] = yield* sql<{ id: number }>`
+            INSERT INTO delivery_courier_trips (trip_date, carrier, created_by)
+            VALUES (${input.date}::date, ${input.carrier ?? ""}, ${userId})
+            RETURNING id
+          `.pipe(Effect.orDie);
+          return yield* courierTrip(row!.id);
+        }
+        const rows = yield* sql`
+          UPDATE delivery_courier_trips
+          SET carrier = ${input.carrier ?? ""}, updated_at = now()
+          WHERE id = ${input.courierTripId}
+          RETURNING id
+        `.pipe(Effect.orDie);
+        if (rows.length === 0)
+          return yield* new NotFound({ entity: "Courier trip", key: String(input.courierTripId) });
+        return yield* courierTrip(input.courierTripId);
+      });
+
+      const deleteCourierTrip = Effect.fn("DeliveryBoardService.deleteCourierTrip")(function* (
+        courierTripId: number,
+      ) {
+        const rows = yield* sql`
+          DELETE FROM delivery_courier_trips WHERE id = ${courierTripId} RETURNING id
+        `.pipe(Effect.orDie);
+        if (rows.length === 0)
+          return yield* new NotFound({ entity: "Courier trip", key: String(courierTripId) });
+      });
+
+      return DeliveryBoardService.of({
+        board,
+        move,
+        setLabels,
+        saveNote,
+        deleteNote,
+        saveCourierTrip,
+        deleteCourierTrip,
+      });
     }),
   );
 }
