@@ -409,6 +409,132 @@ layer(
     ),
   );
 
+  it.effect("puts notes among the cards, on trips and in colours (Trello card 81)", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+        const tripRpc = yield* RpcTest.makeClient(TripRpcs);
+        const monday = testMonday();
+        const wednesday = plusDays(monday, 2);
+        const [a, b] = yield* Effect.all([orderLine(wednesday), orderLine(wednesday)]);
+        const key = (l: { lineId: number }) => ({ salesOrderLineId: l.lineId, callOffSeq: null });
+        const item = (l: { lineId: number }) => ({ kind: "delivery" as const, ...key(l) });
+        const noteItem = (n: { noteId: number }) => ({ kind: "note" as const, noteId: n.noteId });
+        const noteNow = (noteId: number) =>
+          board
+            .deliveryBoard({ weekOf: monday })
+            .pipe(Effect.map((x) => x.notes.find((n) => n.noteId === noteId)!));
+
+        // In Hold between two cards: the note takes a place in the lane's order.
+        for (const l of [a, b]) yield* board.moveDeliveryCard({ ...key(l!), lane: "hold" });
+        const note = yield* board.saveDeliveryNote({ lane: "hold", body: "ZZ call first" });
+        expect(note).toMatchObject({
+          colour: "yellow",
+          position: null,
+          tripNo: null,
+          courierTripId: null,
+        });
+        yield* board.orderDeliveryLane({
+          lane: "hold",
+          items: [item(a!), noteItem(note), item(b!)],
+        });
+        const hold = yield* board.deliveryBoard({ weekOf: monday });
+        const holdOrder = [
+          ...hold.cards
+            .filter(
+              (c) => c.lane === "hold" && [a, b].some((l) => l!.lineId === c.salesOrderLineId),
+            )
+            .map((c) => ({ k: `d${c.salesOrderLineId}`, at: c.position })),
+          ...hold.notes
+            .filter((n) => n.noteId === note.noteId)
+            .map((n) => ({ k: "note", at: n.position })),
+        ]
+          .sort((p, q) => (p.at ?? Infinity) - (q.at ?? Infinity))
+          .map((e) => e.k);
+        expect(holdOrder).toEqual([`d${a!.lineId}`, "note", `d${b!.lineId}`]);
+
+        // Recoloured and reworded where it is: it keeps its place.
+        const placed = yield* noteNow(note.noteId);
+        const green = yield* board.saveDeliveryNote({
+          noteId: note.noteId,
+          lane: "hold",
+          body: "ZZ call first!",
+          colour: "green",
+        });
+        expect(green).toMatchObject({ colour: "green", position: placed.position });
+
+        // Onto a trip between its lines: the lines keep the trip's order.
+        const lorry = yield* truck();
+        const trip = yield* tripRpc.createTrip({ tripDate: wednesday, truckCode: lorry.code });
+        const onTrip = { lane: "day" as const, date: wednesday, tripNo: trip.tripNo };
+        for (const l of [a, b]) yield* board.moveDeliveryCard({ ...key(l!), ...onTrip });
+        yield* board.moveDeliveryNote({
+          noteId: note.noteId,
+          ...onTrip,
+          order: [item(a!), noteItem(note), item(b!)],
+        });
+        const after = yield* board.deliveryBoard({ weekOf: monday });
+        const moved = after.notes.find((n) => n.noteId === note.noteId)!;
+        expect(moved).toMatchObject({
+          lane: "day",
+          noteDate: wednesday,
+          tripNo: trip.tripNo,
+          courierTripId: null,
+          colour: "green",
+        });
+        const seq = (l: { lineId: number }) =>
+          after.cards.find((c) => c.salesOrderLineId === l.lineId)!.position!;
+        expect(seq(a!)).toBeLessThan(moved.position!);
+        expect(moved.position!).toBeLessThan(seq(b!));
+        expect(
+          (yield* tripRpc.getTrip({ tripNo: trip.tripNo })).lines.map((l) => l.salesOrderLineId),
+        ).toEqual([a!.lineId, b!.lineId]);
+
+        // The trip's Google Maps route calls at its planned lines (Trello card 82).
+        expect(after.trips.find((t) => t.tripNo === trip.tripNo)!.route).toHaveLength(2);
+
+        // Moved without an order (the Move dialog): at the top of a courier trip.
+        const courier = yield* board.saveCourierTrip({ date: wednesday });
+        yield* board.moveDeliveryNote({
+          noteId: note.noteId,
+          lane: "day",
+          date: wednesday,
+          courierTripId: courier.courierTripId,
+        });
+        expect(yield* noteNow(note.noteId)).toMatchObject({
+          tripNo: null,
+          courierTripId: courier.courierTripId,
+          position: null,
+        });
+
+        // Never in Unscheduled, nor on a trip of another day.
+        expect(
+          (yield* board
+            .moveDeliveryNote({ noteId: note.noteId, lane: "unscheduled" })
+            .pipe(Effect.flip))._tag,
+        ).toBe("ValidationFailed");
+        expect(
+          (yield* board
+            .moveDeliveryNote({
+              noteId: note.noteId,
+              lane: "day",
+              date: monday,
+              tripNo: trip.tripNo,
+            })
+            .pipe(Effect.flip))._tag,
+        ).toBe("ValidationFailed");
+
+        // A courier trip deleted leaves its notes on the day.
+        yield* board.deleteCourierTrip({ courierTripId: courier.courierTripId });
+        expect(yield* noteNow(note.noteId)).toMatchObject({
+          lane: "day",
+          noteDate: wednesday,
+          courierTripId: null,
+        });
+      }),
+    ),
+  );
+
   it.effect("keeps the order staff drag cards into, in a lane and on a trip", () =>
     rolledBack(
       Effect.gen(function* () {

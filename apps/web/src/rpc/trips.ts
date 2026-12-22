@@ -57,6 +57,7 @@ export const deliveryTagsAtom = RlOneClient.query("listDeliveryTags", undefined,
 export const saveDeliveryTagMutation = RlOneClient.mutation("saveDeliveryTag");
 export const deleteDeliveryTagMutation = RlOneClient.mutation("deleteDeliveryTag");
 export const saveDeliveryNoteMutation = RlOneClient.mutation("saveDeliveryNote");
+export const moveDeliveryNoteMutation = RlOneClient.mutation("moveDeliveryNote");
 export const deleteDeliveryNoteMutation = RlOneClient.mutation("deleteDeliveryNote");
 
 /** Stops on the board that are not deliveries (docs/transport.md, "Board stops"). */

@@ -96,7 +96,13 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   settings, the trip its return time and kilometres, and a stop that will miss its delivery
   window shows how late. A stop whose ship-to is not on the map is off the clock.
 - **Google Maps.** The trip opens in Google Maps from the plant through its stops and back,
-  in legs of at most nine waypoints. A stop not on the map goes by its address.
+  in legs of at most nine waypoints. A stop not on the map goes by its address. The route
+  (`tripRoute`, `routeLinks` in the domain) is its BOLs with the stops that are not drops
+  among them, then the order lines planned onto it that have not shipped (`TripLine.location`
+  is the ship-to's pin), then stops placed after the last drop. Planned lines were left out at
+  first, so a trip planned on the delivery board, with no BOLs yet, opened as the plant alone
+  (Trello card 82). Two calls in a row at one place are one stop; a stop with neither pin nor
+  address is listed as skipped.
 - **Status.** Planned: its truck, driver and stops can change. Out (`dispatched`): the truck
   has left and the trip is locked; it goes back to planned to change it. Done: back at the
   plant. A trip with no stops can't leave, and only a planned trip can be deleted.
@@ -233,7 +239,7 @@ spot and its cards top first; `moveDeliveryCard` takes the same list as `order` 
 go among a lane's cards. Either way the listed cards take the places they held, rearranged
 (`lanePositions`), so cards a filter hides keep theirs among them. A card moved without an
 order goes last (in Unscheduled, back among the unordered); one that stays put keeps its place.
-Items carry a `kind` (`delivery` only, for now) so other kinds of card can join a lane's order.
+Items carry a `kind` (`delivery`, `stop` or `note`), so stops and notes share a lane's order.
 
 **Stock filter** (Trello card 74): the board's Stock filter (All / Ready (enough stock) /
 Short) is the table's `stock` search parameter, applied in the browser on each card's
@@ -246,9 +252,23 @@ trip's order; dragging a card onto another in a trip column reorders the trip as
 under the tallest lane, and shows two synced copies, pinned under the app's top bar and at the
 bottom of the screen (`PinnedScrollStrip`). The Trips tab's columns scroll the same way.
 
-Notes (`delivery_board_notes`, `saveDeliveryNote`, `deleteDeliveryNote`) are short free text in
-Hold, Customer pick-up / courier or on a day; they drag like cards. Moving needs
-`despatch.edit`; the board, `despatch.view`. Stops that are not deliveries (quick pick-ups and
+Notes (`delivery_board_notes`, `saveDeliveryNote`, `moveDeliveryNote`, `deleteDeliveryNote`)
+are short free text in Hold, Customer pick-up / courier, on a day, or on one of the day's trips
+or courier trips (`trip_no`, `courier_trip_id`; a deleted trip leaves the note on its day).
+Since Trello card 81 they are cards in the lane's order: `sort_order` shares the numbers of the
+cards and stops where they sit (on a trip, `trip_order_lines.seq`, so a trip's lines and notes
+are one order), order items carry `kind: "note"`, and `moveDeliveryNote` takes an `order` as
+`moveDeliveryCard` does. A note nobody has put in order (`position` null: a new one, one moved
+without an order, or one from before) sits at the top, and on a day with trips heads the day.
+A trip that has left takes notes but not a new order. Each note has a colour from a fixed
+palette (`DeliveryNoteColour`: yellow, the default, green, blue, pink, purple, grey), set when
+it is added or from its menu. Moving needs `despatch.edit`; the board, `despatch.view`.
+
+**Send to Google Maps** (Trello card 82): each trip on the Board and Trips tabs has a map
+button with its directions, built in the browser from `DeliveryBoardTrip.route` (the trip's
+`tripRoute`, so its planned lines in the board's order, then its stops) and each courier trip's
+from `DeliveryBoard.courierRoutes` (its deliveries' ship-tos in its order, ending at the last).
+Stops with no address are listed as skipped. Stops that are not deliveries (quick pick-ups and
 drop-offs, PO pickups) are cards too: see "Board stops" below.
 
 **Tags** (Trello card 78): staff keep the list (`delivery_board_tags`: name, colour, and

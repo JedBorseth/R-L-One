@@ -52,6 +52,11 @@ export const DeliveryBoardHandlers = DeliveryBoardRpcs.toLayer(
           const user = yield* CurrentUser;
           return yield* service.saveNote(input, user.id);
         }),
+      moveDeliveryNote: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return yield* service.moveNote(input, user.id);
+        }),
       deleteDeliveryNote: ({ noteId }) => service.deleteNote(noteId),
       saveQuickStop: (input) =>
         Effect.gen(function* () {

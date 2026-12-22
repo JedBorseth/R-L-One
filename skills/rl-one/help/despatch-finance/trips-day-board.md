@@ -41,7 +41,9 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
   ([collection stop on a delivery trip](collection-stops.md)).
 - **Planned, not shipped yet (n)**: order lines planned on the trip, with **Ship …** per
   customer ([ship a trip's drops](despatch-a-trips-drops.md)).
-- **Open in Google Maps** (or one link per leg of up to nine stops), **Pick list**, **Drop
+- **Open in Google Maps** (or one link per leg of up to nine stops): directions from the plant
+  through the trip's BOLs and stops, then its planned order lines not shipped yet, and back. A
+  stop with no address is listed under the buttons as not in Google Maps. **Pick list**, **Drop
   list** and **Driver view**.
 - Status buttons: **Send out**, **Mark done**, **Back to planned**, **Reopen**; edit and delete.
 

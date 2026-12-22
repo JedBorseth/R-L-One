@@ -14,7 +14,7 @@ import { ScheduleRow } from "./DeliverySchedule.ts";
 import { GeoPoint } from "./Geo.ts";
 import { PurchaseOrderType } from "./Purchasing.ts";
 import { TimeOfDay } from "./Transport.ts";
-import { TripNo, TripPickupKind, TripStatus } from "./Trip.ts";
+import { RouteStop, TripNo, TripPickupKind, TripStatus } from "./Trip.ts";
 
 /**
  * The delivery board (Trello card 62; docs/transport.md, "Delivery board"): the delivery
@@ -154,6 +154,8 @@ export const DeliveryBoardTrip = Schema.Struct({
   /** Pallet spaces taken where it is fullest, and what the truck holds. */
   spotsUsed: Schema.Int,
   spots: Schema.Int,
+  /** The places it calls at, in order, for its Google Maps directions (Trello card 82). */
+  route: Schema.Array(RouteStop),
 });
 export type DeliveryBoardTrip = typeof DeliveryBoardTrip.Type;
 
@@ -176,12 +178,46 @@ export type CourierTrip = typeof CourierTrip.Type;
 export const dayTripName = (trip: { readonly dayNo: number; readonly courierTripId?: number }) =>
   `${trip.courierTripId === undefined ? "Trip" : "Courier"} ${trip.dayNo}`;
 
-/** A free-text card staff keep in a lane, such as "pickup 10am ish" on a day. */
+/** The colours a note can take (Trello card 81); yellow, a sticky note's, to start. */
+export const DeliveryNoteColour = Schema.Literals([
+  "yellow",
+  "green",
+  "blue",
+  "pink",
+  "purple",
+  "grey",
+]);
+export type DeliveryNoteColour = typeof DeliveryNoteColour.Type;
+
+export const DELIVERY_NOTE_COLOURS: Record<DeliveryNoteColour, string> = {
+  yellow: "Yellow",
+  green: "Green",
+  blue: "Blue",
+  pink: "Pink",
+  purple: "Purple",
+  grey: "Grey",
+};
+
+/**
+ * A free-text card staff keep in a lane, such as "pickup 10am ish" on a day. It sits among the
+ * cards where staff drag it (Trello card 81): in a holding lane, on a day, or on one of the
+ * day's trips or courier trips.
+ */
 export const DeliveryNote = Schema.Struct({
   noteId: RowId,
   lane: DeliveryNoteLane,
   /** Its day; null in Hold or Customer pick-up / courier. */
   noteDate: Schema.NullOr(IsoDate),
+  /** The trip of ours on its day it sits on; null for none. */
+  tripNo: Schema.NullOr(TripNo),
+  /** The courier trip on its day it sits on; null for none. */
+  courierTripId: Schema.NullOr(RowId),
+  /**
+   * Its place among the cards where it sits, in the same numbers as a card's `position` (on a
+   * trip, among the trip's order lines). Null when nobody has put it in order: at the top.
+   */
+  position: Schema.NullOr(Schema.Int),
+  colour: DeliveryNoteColour,
   body: Schema.String,
   updatedAt: Schema.Date,
 });
@@ -282,6 +318,10 @@ export const DeliveryBoard = Schema.Struct({
   stops: Schema.Array(BoardStop),
   /** Every tag, in order. */
   tags: Schema.Array(DeliveryTag),
+  /** Each courier trip's deliveries in its order, for Google Maps directions (card 82). */
+  courierRoutes: Schema.Array(
+    Schema.Struct({ courierTripId: RowId, stops: Schema.Array(RouteStop) }),
+  ),
 });
 export type DeliveryBoard = typeof DeliveryBoard.Type;
 
@@ -310,13 +350,14 @@ const Spot = {
 };
 
 /**
- * A card in a lane's order (Trello card 75): a delivery, or a stop that is not one (Trello card
- * 77; docs/transport.md, "Board stops"). On a trip the order is the trip's delivery lines only:
- * its stops keep the trip's order of stops.
+ * A card in a lane's order (Trello card 75): a delivery, a stop that is not one (Trello card
+ * 77; docs/transport.md, "Board stops"), or a note (Trello card 81). On a trip the order is the
+ * trip's delivery lines and its notes: its stops keep the trip's order of stops.
  */
 export const DeliveryBoardItem = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("delivery"), ...CardKey }),
   Schema.Struct({ kind: Schema.Literal("stop"), stopId: RowId }),
+  Schema.Struct({ kind: Schema.Literal("note"), noteId: RowId }),
 ]);
 export type DeliveryBoardItem = typeof DeliveryBoardItem.Type;
 
@@ -374,15 +415,36 @@ export type SetDeliveryCardAppointmentPayload = typeof SetDeliveryCardAppointmen
 
 export const DELIVERY_NOTE_MAX = 500;
 
-/** Add a note (no `noteId`) or change one: its words, or where it sits. */
+/**
+ * Add a note (no `noteId`) or change one: its words, its colour, or where it sits. On a day it
+ * may go on `tripNo` (one of our trips that day) or `courierTripId` (a courier trip that day).
+ * A new note, or one put somewhere else, goes at the top there; one that stays keeps its place.
+ * Without `colour` a new note is yellow and a changed one keeps its colour.
+ */
 export const SaveDeliveryNotePayload = Schema.Struct({
   noteId: Schema.optionalKey(RowId),
   lane: DeliveryNoteLane,
   /** Its day, for a note in the `day` lane. */
   date: Schema.optionalKey(IsoDate),
+  tripNo: Schema.optionalKey(Schema.NullOr(TripNo)),
+  courierTripId: Schema.optionalKey(Schema.NullOr(RowId)),
+  colour: Schema.optionalKey(DeliveryNoteColour),
   body: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(DELIVERY_NOTE_MAX)),
 });
 export type SaveDeliveryNotePayload = typeof SaveDeliveryNotePayload.Type;
+
+/**
+ * Put a note somewhere on the board (Trello card 81), as `MoveDeliveryCardPayload` puts a
+ * delivery: a holding lane but Unscheduled, a day, or a trip or courier trip of the day.
+ * `order`: the cards where it goes as wanted, this one where it was dropped; without it, it goes
+ * at the top. On a trip of ours the order is the trip's, so a trip that has left takes none.
+ */
+export const MoveDeliveryNotePayload = Schema.Struct({
+  noteId: RowId,
+  ...Spot,
+  order: Schema.optionalKey(LaneOrder),
+});
+export type MoveDeliveryNotePayload = typeof MoveDeliveryNotePayload.Type;
 
 /** Where a stop goes, as `MoveDeliveryCardPayload` puts a delivery. */
 const StopPlace = {
@@ -486,6 +548,10 @@ export class DeliveryBoardRpcs extends RpcGroup.make(
     payload: SaveDeliveryNotePayload,
     success: DeliveryNote,
     error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  Rpc.make("moveDeliveryNote", {
+    payload: MoveDeliveryNotePayload,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("deleteDeliveryNote", {
     payload: { noteId: RowId },
