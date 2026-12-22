@@ -31,6 +31,8 @@ export const DriverHandlers = DriverRpcs.toLayer(
           );
         }),
       recordDelivery: (input) => visible(drivers.record(input)),
+      markQuickStopDone: ({ tripNo, pickupId, done }) =>
+        visible(drivers.markQuickStopDone(tripNo, pickupId, done)),
       markStopCalled: ({ tripNo, despatchNo, called }) =>
         visible(drivers.markCalled(tripNo, despatchNo, called)),
     };

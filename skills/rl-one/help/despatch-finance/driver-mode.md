@@ -29,6 +29,11 @@ Manager and Admin but not Purchasing / Stores.
   the note and a tick for "called".
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone) and
   **Deliver**.
+- In their place among the stops: **collection stops** at a supplier
+  ([collections](driver-collections.md)), and **quick stops** the office added on the
+  [delivery board](delivery-board.md): a **Pick up** or **Drop off** tag, what it is ("6 empty
+  pallets"), the address, who to ask for, **Navigate**, **Call** and **Done**. Tap **Done**
+  once it's made (**Not done after all** takes it back); like a collection, this needs signal.
 - After the delivery trips, any **collection trips** for the day
   ([collections](driver-collections.md)).
 
@@ -47,6 +52,7 @@ Manager and Admin but not Purchasing / Stores.
 - "This account is not set up as a driver" means the office hasn't put this email on a driver
   in [Transport setup](set-up-a-driver.md).
 - The call-ahead tick is the same one the office sees on the trip card.
+- A trip is done once every stop is delivered, collected or done.
 - The day's stops are kept on the phone, so the list opens without signal
   ([no signal](driver-mode-offline.md)).
 

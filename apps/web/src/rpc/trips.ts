@@ -47,3 +47,10 @@ export const moveDeliveryCardMutation = RlOneClient.mutation("moveDeliveryCard")
 export const setDeliveryCardLabelsMutation = RlOneClient.mutation("setDeliveryCardLabels");
 export const saveDeliveryNoteMutation = RlOneClient.mutation("saveDeliveryNote");
 export const deleteDeliveryNoteMutation = RlOneClient.mutation("deleteDeliveryNote");
+
+/** Stops on the board that are not deliveries (docs/transport.md, "Board stops"). */
+export const saveQuickStopMutation = RlOneClient.mutation("saveQuickStop");
+export const addPoPickupMutation = RlOneClient.mutation("addPoPickup");
+export const moveBoardStopMutation = RlOneClient.mutation("moveBoardStop");
+export const deleteBoardStopMutation = RlOneClient.mutation("deleteBoardStop");
+export const setBoardStopDoneMutation = RlOneClient.mutation("setBoardStopDone");

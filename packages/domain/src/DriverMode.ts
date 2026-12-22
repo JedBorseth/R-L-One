@@ -100,6 +100,16 @@ export class DriverRpcs extends RpcGroup.make(
     success: CollectionTrip,
     error: NotFound,
   }),
+  /**
+   * A quick stop on a delivery trip (docs/transport.md, "Board stops") ticked done, or not
+   * done after all, from the driver's phone. Like a delivery, the first puts a planned trip on
+   * the road and the last of its stops makes it done.
+   */
+  Rpc.make("markQuickStopDone", {
+    payload: { tripNo: TripNo, pickupId: RowId, done: Schema.Boolean },
+    success: Trip,
+    error: NotFound,
+  }),
   /** The call-ahead tick, from the driver's phone. */
   Rpc.make("markStopCalled", {
     payload: { tripNo: TripNo, despatchNo: RowId, called: Schema.Boolean },

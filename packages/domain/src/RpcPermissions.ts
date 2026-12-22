@@ -629,12 +629,18 @@ export const RPC_PERMISSIONS = {
   setDeliveryCardLabels: "despatch.edit",
   saveDeliveryNote: "despatch.edit",
   deleteDeliveryNote: "despatch.edit",
+  saveQuickStop: "despatch.edit",
+  addPoPickup: "despatch.edit",
+  moveBoardStop: "despatch.edit",
+  deleteBoardStop: "despatch.edit",
+  setBoardStopDone: "despatch.edit",
   // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
   // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
   getDriverDay: "signedIn",
   recordDelivery: "signedIn",
   markStopCalled: "signedIn",
   confirmCollection: "signedIn",
+  markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",

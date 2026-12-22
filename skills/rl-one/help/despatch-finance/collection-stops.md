@@ -58,6 +58,10 @@ The stop shows in the trip's stops marked **Collection stop**, with its PO lines
   planned.
 - A truck whose delivery trip has a collection stop is not "out collecting" in **Plan the
   day**; the planner leaves that trip as it is.
+- You can also put PO lines on a trip from the [delivery board](delivery-board.md): **Add
+  stop** → **Pick up a PO…**. That makes the same collection stop. Quick pick-ups and
+  drop-offs added there show on the trip card as **Pick up** / **Drop off** stops; **Take
+  off** sends one back to the trip's day on the board, and you change it on the board.
 
 ## Coming from the old system
 
@@ -69,3 +73,4 @@ new RL One feature; collection trips work as before.
 - [Collection trips](collection-trips.md)
 - [Collect from a supplier in driver mode](driver-collections.md)
 - [Trips day board](trips-day-board.md)
+- [Delivery board](delivery-board.md)

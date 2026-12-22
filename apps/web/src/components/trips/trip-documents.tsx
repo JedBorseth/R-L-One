@@ -41,6 +41,15 @@ function PickupLines({ pickup }: { readonly pickup: TripPickup }) {
 }
 
 const PICKUP_MARK = "PICK-UP";
+const DROPOFF_MARK = "DROP-OFF";
+
+/** A quick stop's mark (docs/transport.md, "Board stops"): PICK-UP or DROP-OFF. */
+const markOf = (p: TripPickup) => (p.kind === "dropoff" ? DROPOFF_MARK : PICKUP_MARK);
+
+const whereOnTrip = (p: TripPickup) =>
+  p.afterStops === 0 ? "before the first drop" : `after drop ${p.afterStops}`;
+
+const palletText = (n: number) => `${n} pallet${n === 1 ? "" : "s"}`;
 
 export type TripDocumentKind = "pick" | "drop";
 
@@ -133,15 +142,28 @@ export function PickListDocument({ sheet }: { readonly sheet: TripSheet }) {
           {[...tripRows(trip)].reverse().flatMap((row) => {
             if (row.kind === "pickup") {
               const p = row.pickup;
-              // Not loaded here: keep room for it.
+              // A quick drop-off is loaded here; anything picked up on the way needs room.
+              if (p.kind === "dropoff")
+                return [
+                  <tr key={`pickup-${p.pickupId}`} className="break-inside-avoid">
+                    <Td />
+                    <Td className="font-semibold">{DROPOFF_MARK}</Td>
+                    <Td colSpan={5}>
+                      Load for a drop-off {whereOnTrip(p)}: {p.description}
+                      {p.pallets > 0 && ` (${palletText(p.pallets)})`}.
+                      {p.notes && <div className="text-muted-foreground">{p.notes}</div>}
+                    </Td>
+                    <Td />
+                  </tr>,
+                ];
               return [
                 <tr key={`pickup-${p.pickupId}`} className="break-inside-avoid">
                   <Td />
                   <Td className="font-semibold">{PICKUP_MARK}</Td>
                   <Td colSpan={5}>
-                    Collected on the way,{" "}
-                    {p.afterStops === 0 ? "before the first drop" : `after drop ${p.afterStops}`}:{" "}
-                    {p.supplierName}. Leave room for {p.pallets} pallet{p.pallets === 1 ? "" : "s"}.
+                    {p.kind === "collect" ? "Collected" : "Picked up"} on the way, {whereOnTrip(p)}:{" "}
+                    {p.kind === "collect" ? p.supplierName : p.description}.
+                    {p.pallets > 0 && ` Leave room for ${palletText(p.pallets)}.`}
                     <div className="text-muted-foreground">
                       <PickupLines pickup={p} />
                     </div>
@@ -263,10 +285,14 @@ export function DropListDocument({ sheet }: { readonly sheet: TripSheet }) {
               const p = row.pickup;
               return (
                 <tr key={`pickup-${p.pickupId}`} className="break-inside-avoid">
-                  <Td className="font-semibold">{PICKUP_MARK}</Td>
+                  <Td className="font-semibold">{markOf(p)}</Td>
                   <Td className="tabular">{p.arriveAt ?? "not est."}</Td>
                   <Td>
-                    <div className="font-semibold">Collect from {p.supplierName}</div>
+                    <div className="font-semibold">
+                      {p.kind === "collect"
+                        ? `Collect from ${p.supplierName}`
+                        : `${p.kind === "dropoff" ? "Drop off" : "Pick up"}: ${p.description}`}
+                    </div>
                     <AddressBlock address={p.collectFrom} />
                   </Td>
                   <Td>
@@ -274,7 +300,9 @@ export function DropListDocument({ sheet }: { readonly sheet: TripSheet }) {
                     {p.notes && <div className="text-muted-foreground">{p.notes}</div>}
                   </Td>
                   <Td />
-                  <Td className="tabular text-right">+{p.pallets}</Td>
+                  <Td className="tabular text-right">
+                    {p.pallets === 0 ? "" : `${p.kind === "dropoff" ? "−" : "+"}${p.pallets}`}
+                  </Td>
                   <Td />
                   <Td />
                 </tr>
