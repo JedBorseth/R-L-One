@@ -474,7 +474,7 @@ them), and off a trip it waits on its lane or day. A stop on a trip that has lef
 
 Code: `packages/domain/src/DeliveryBoard.ts` (`BoardStop`), `CollectionTripService.addPoPickups`,
 `placePickup` and `deletePickup`, `DeliveryBoardService` (quick stops),
-`apps/web/src/components/trips/board-stops.tsx`, migration `20270205100000_board_stops.sql`.
+`apps/web/src/components/trips/board-stops.tsx`, migration `20270205110000_board_stops.sql`.
 
 ## Decisions still open
 
