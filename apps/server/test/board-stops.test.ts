@@ -89,7 +89,7 @@ layer(
         const monday = testMonday();
         const tuesday = plusDays(monday, 1);
         const thursday = plusDays(monday, 3);
-        const stopOf = (b: { stops: ReadonlyArray<{ stopId: number }> }, id: number) =>
+        const stopOf = <S extends { stopId: number }>(b: { stops: ReadonlyArray<S> }, id: number) =>
           b.stops.find((s) => s.stopId === id);
 
         // In Hold: it shows whatever the week.
