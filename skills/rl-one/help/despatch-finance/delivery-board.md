@@ -132,7 +132,7 @@ tab too, and its columns scroll sideways with the same pinned scroll bars as the
   Put the trip back to planned on the trips board first.
 - With Rep, Starred only or Stock on, the cards they hide keep their places when you reorder
   the ones you see.
-- The order of a trip's BOLs (stops already despatched) is set on the trips board; the board
+- The order of a trip's BOLs (stops already shipped) is set on the trips board; the board
   orders the planned lines.
 - Planning a card onto a trip is the same as picking the trip in the table's Trip column: it
   counts in the trip's load and pick list
