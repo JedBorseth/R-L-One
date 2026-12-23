@@ -49,8 +49,9 @@ Changing a job's due date never moves days that are already planned.
 
 ## Good to know
 
-- You can't plan on a closed day. Give the machine hours that day in the
-  [production calendar](production-calendar.md).
+- A job planned on a closed day goes on the machine's next working day, and the board and the
+  "planned on" message show that day. To run it on the closed day, give the machine hours that
+  day in the [production calendar](production-calendar.md).
 - A catch-up day (Monday) takes work dropped by hand; suggested days skip it.
 - If the sheet doesn't fit the machine, RL One warns and names the machines it fits.
 - A step with bookings can't move to another machine.
