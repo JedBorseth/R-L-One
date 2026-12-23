@@ -17,7 +17,7 @@ import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CardMenu, hours, LoadBar, useBoard, useDraggedItem, weekdayOf } from "./board";
+import { CardMenu, focusRing, hours, LoadBar, useBoard, useDraggedItem, weekdayOf } from "./board";
 import { CrewSummary } from "./crew";
 import type { DragData, DropData } from "./dnd";
 import {
@@ -231,9 +231,15 @@ function LaneCard({ item, lane }: { readonly item: PlanItem; readonly lane: Lane
   });
   const dragging = drag.active !== null;
   const showLine = before.isOver && !drag.isDragging;
+  const highlighted = board.focus?.woNo === item.woNo;
 
   return (
-    <div ref={before.setNodeRef} className="group/card relative" data-operation={item.operationId}>
+    <div
+      ref={before.setNodeRef}
+      className={cn("group/card relative", highlighted && focusRing, highlighted && "rounded-lg")}
+      data-operation={item.operationId}
+      data-highlighted={highlighted ? "" : undefined}
+    >
       {showLine && (
         <span aria-hidden className="bg-brand absolute inset-x-1 -top-[5px] h-[3px] rounded-full" />
       )}

@@ -37,8 +37,20 @@ import {
 } from "./model";
 import { BoardCard, CardDetails } from "./op-card";
 
+/** A job picked out from its page (Open in Planning), and the step's machine and day. */
+export interface PlanningFocus {
+  readonly woNo: number;
+  readonly machineCode: string | null;
+  readonly day: string | null;
+}
+
+/** Marks a card of the job picked out: a ring, and `data-highlighted` to scroll to it. */
+export const focusRing = "ring-brand ring-offset-background rounded-md ring-2 ring-offset-1";
+
 /** What every cell and card on the board needs, without threading props through each. */
 export interface BoardContextValue {
+  /** The job picked out, if any. */
+  readonly focus?: PlanningFocus | null;
   readonly today: string;
   readonly byCode: ReadonlyMap<string, Machine>;
   /** Null when the user can't take an operation off the plan (`unplanOperation`). */
@@ -310,8 +322,13 @@ function DayCell({
   readonly cell: BoardCell;
   readonly check: DropCheck | null;
 }) {
-  const { today } = useBoard();
+  const { today, focus } = useBoard();
   const closed = cell.capacityHours <= 0;
+  const focused =
+    focus != null &&
+    focus.day === cell.day &&
+    focus.machineCode !== null &&
+    (row.code === focus.machineCode || row.machines.some((m) => m.code === focus.machineCode));
   const { setNodeRef, over, active } = useDroppableCell(row.code, cell.day);
   const overData = over?.data.current as DropData | undefined;
   const overHere =
@@ -328,9 +345,11 @@ function DayCell({
       ref={setNodeRef}
       data-day={cell.day}
       data-catch-up={cell.catchUp ? "" : undefined}
+      data-focused={focused ? "" : undefined}
       className={cn(
         "h-20 border-b p-1.5 align-top transition-colors",
         isToday && "bg-brand-soft/25",
+        focused && "bg-brand-soft/40 ring-brand/60 ring-2 ring-inset",
         cell.catchUp && !closed && !isToday && "bg-muted/40",
         closed &&
           "bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_1px,transparent_1px_7px)]",
@@ -425,9 +444,15 @@ function DraggableCard({
   });
   const dragging = drag.active !== null;
   const showLine = before.isOver && !drag.isDragging;
+  const highlighted = board.focus?.woNo === item.woNo;
 
   return (
-    <div ref={before.setNodeRef} className="group/card relative" data-operation={item.operationId}>
+    <div
+      ref={before.setNodeRef}
+      className={cn("group/card relative", highlighted && focusRing)}
+      data-operation={item.operationId}
+      data-highlighted={highlighted ? "" : undefined}
+    >
       {showLine && (
         <span aria-hidden className="bg-brand absolute inset-x-0 -top-[3px] h-[2px] rounded-full" />
       )}

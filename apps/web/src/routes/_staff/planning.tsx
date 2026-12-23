@@ -48,7 +48,7 @@ import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, code, literal, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -77,6 +77,11 @@ const planningSearch = searchParams({
   hideWaiting: boolean,
   /** `calendar`: machines by days, a week at a time; omitted = the lanes (a column per machine). */
   layout: literal(["calendar"]),
+  /** A job to pick out on the board and in the drawer (Open in Planning on the job page). */
+  job: number,
+  /** With `day`: the machine and day of the step opened from the job page, scrolled to. */
+  machine: code,
+  day: string,
 });
 
 export const Route = createFileRoute("/_staff/planning")({
@@ -426,8 +431,55 @@ function PlanningView() {
     return <PlanningSkeleton />;
   }
 
+  const focus =
+    search.job === undefined
+      ? null
+      : { woNo: search.job, machineCode: search.machine ?? null, day: search.day ?? null };
+
   return (
     <div className="flex flex-col gap-4">
+      {focus !== null && (
+        <div
+          role="status"
+          aria-label="Job picked out"
+          className="bg-brand-soft/60 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm"
+        >
+          <span>
+            <span className="font-semibold">Job {focus.woNo}</span> is picked out
+            {focus.machineCode !== null && focus.day !== null
+              ? ` on ${focus.machineCode}, ${formatDate(focus.day)}.`
+              : focus.machineCode !== null
+                ? ` (${focus.machineCode}).`
+                : "."}
+          </span>
+          <span className="flex items-center gap-3 font-medium">
+            <Link
+              to="/production/$woNo"
+              params={{ woNo: String(focus.woNo) }}
+              className="underline-offset-4 hover:underline"
+            >
+              Back to job {focus.woNo}
+            </Link>
+            <button
+              type="button"
+              className="underline-offset-4 hover:underline"
+              onClick={() =>
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    job: undefined,
+                    machine: undefined,
+                    day: undefined,
+                  }),
+                  replace: true,
+                })
+              }
+            >
+              Clear
+            </button>
+          </span>
+        </div>
+      )}
       {whatIf !== null && (
         <div
           role="status"
@@ -477,6 +529,7 @@ function PlanningView() {
         weeks={weeks}
         layout={layout}
         hiddenJobs={hiddenJobs}
+        focus={focus}
         notice={
           hideWaiting
             ? (hidden) => (
@@ -549,6 +602,7 @@ function HiddenNotice({
       </span>
       <span className="flex items-center gap-3 font-medium">
         <Link
+          from="/planning"
           to="/planning"
           search={(prev) => ({ ...prev, view: "on-order" as const })}
           className="underline-offset-4 hover:underline"
