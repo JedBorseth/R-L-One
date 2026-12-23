@@ -15,7 +15,6 @@ import type {
   PlanSuggestion,
   WorksOrder,
 } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -26,7 +25,6 @@ import {
   CheckIcon,
   FactoryIcon,
   GripVerticalIcon,
-  LockIcon,
   MoreHorizontalIcon,
   PackageCheckIcon,
   PackageOpenIcon,
@@ -37,7 +35,6 @@ import {
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
-import { mondayOf } from "@/components/planning/model";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -68,6 +65,7 @@ import { BoardRequirement } from "./issue-material-dialog";
 import { StepLine } from "./job-step";
 import { stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
+import { PlannedDateCell } from "./planned-date-picker";
 import { firstMovable, isOperationEditable, isRouteEditable, useStepOrder } from "./route-editor";
 
 type OpState = "done" | "running" | "planned" | "unplanned" | "outside";
@@ -145,6 +143,8 @@ export function JobStatusTable({
   const canRaisePo = canCall("raiseOutworkOrder");
   /** Suggested days are only offered to staff who can plan on them. */
   const canPlan = open && canCall("acceptPlanSuggestions");
+  /** Staff who can plan pick each step's day from its Planned cell. */
+  const canPlanDates = open && canCall("planOperation");
   const canReorder = isRouteEditable(job) && canCall("reorderJobOperations");
   const movableFrom = canReorder ? firstMovable(ops, outwork) : ops.length;
   const canEdit =
@@ -279,21 +279,12 @@ export function JobStatusTable({
                     {outside ? (
                       <span className="text-muted-foreground">—</span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 tabular">
-                        {op.plannedOn ? (
-                          <Link
-                            to="/planning"
-                            search={{ week: mondayOf(op.plannedOn), layout: "calendar" }}
-                            className="underline-offset-4 hover:underline"
-                            aria-label={`Step ${op.seq} on the planning board`}
-                          >
-                            {formatDate(op.plannedOn)}
-                          </Link>
-                        ) : (
-                          <span className="text-muted-foreground">No date yet</span>
-                        )}
-                        {op.dateLocked && <LockIcon className="size-3" aria-label="Date locked" />}
-                      </span>
+                      <PlannedDateCell
+                        job={job}
+                        op={op}
+                        ops={ops}
+                        canPlan={canPlanDates && !done}
+                      />
                     )}
                     {suggestion && (
                       <div
