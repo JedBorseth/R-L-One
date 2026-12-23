@@ -107,7 +107,7 @@ import {
   WORKS_ORDER_JOINS,
 } from "./rows.ts";
 import { requireNoTimer } from "./runningTimers.ts";
-import { JOB_STEP_JSON, PREVIOUS_OPERATION_JOIN } from "./stepSql.ts";
+import { JOB_STEP_JSON, NEXT_PLACE, PREVIOUS_OPERATION_JOIN } from "./stepSql.ts";
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
 const decodeJsonOperations = decodeJsonRows(JobOperation);
@@ -596,6 +596,9 @@ export class WorksOrderRepo extends Context.Service<
           where.push(sql`EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no
                          AND o.machine_code = ${input.machineCode} AND o.completed_at IS NULL
                          AND o.outside_process_code IS NULL)`);
+        }
+        if (input.currentMachineCode !== undefined) {
+          where.push(sql`${sql.literal(NEXT_PLACE)} = ${input.currentMachineCode}`);
         }
         if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
         if (input.dueTo !== undefined) where.push(sql`w.due_on <= ${input.dueTo}::date`);

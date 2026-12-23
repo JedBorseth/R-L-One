@@ -20,15 +20,20 @@ Production → **Production plan** (also a button on Production). Needs `product
 1. **Due from**: leave blank for everything outstanding, late jobs included.
 2. **Due by**: starts two weeks from today.
 3. **Board**: All jobs, **Board in stock** (can run now) or **Board short** (waiting).
-4. **Rep** and **Starred only**: one rep's customers, or the orders you starred
+4. **Current machine**: only the jobs now on one machine, or **Outwork** for jobs at a supplier.
+5. **Rep** and **Starred only**: one rep's customers, or the orders you starred
    ([Follow orders](../sales/follow-orders.md)).
-5. Press a job number to open it. **Download CSV** or **Print** the list.
+6. Press a job number to open it. **Download CSV** or **Print** the list.
 
 ## The columns
 
 Planned, Job, Order (PO and order/line, or Stock), Customer, Item, Customer ref, Description,
 Printed (job sheet), Closure, Board, Board in (Yes / Short), Supplier, Board PO, Board due,
-Sheets, Board inventory, Where, Route, Next (machine), Pallets.
+Sheets, Board inventory, Where, Route, Current machine, Pallets.
+
+**Current machine** is where the job is now: the machine of its first step not done. A job not
+started yet shows its first machine, a supplier's step shows **Outwork**, and it is blank once
+every step is done.
 
 ## Good to know
 

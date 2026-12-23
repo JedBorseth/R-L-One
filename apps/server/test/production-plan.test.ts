@@ -247,4 +247,47 @@ layer(TestLive)("production plan", (it) => {
       expect(summary).toMatchObject({ customerPo: "ZZ-PO-7", customerRef: "ZZ-REF-1" });
     }),
   );
+
+  it.effect("filters the plan and the job list on each job's current machine", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const plan = yield* RpcTest.makeClient(ProductionPlanRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const job = yield* boardJob({ stockSheet: true, machines: 2 });
+      const [first, second] = job.machines as [string, string];
+      const planned = (currentMachineCode: string) =>
+        plan
+          .productionPlan({
+            dueTo: addDays(today, 30) as IsoDate,
+            currentMachineCode: currentMachineCode as never,
+          })
+          .pipe(Effect.map((rows) => rows.map((r) => [r.woNo, r.nextMachineCode])));
+      const listed = (currentMachineCode: string) =>
+        production
+          .listWorksOrders({ currentMachineCode: currentMachineCode as never })
+          .pipe(Effect.map((rows) => rows.map((r) => [r.woNo, r.nextMachineCode])));
+
+      // Not started: the first step's machine is its current one.
+      expect(yield* planned(first)).toEqual([[job.woNo, first]]);
+      expect(yield* listed(first)).toEqual([[job.woNo, first]]);
+      expect(yield* planned(second)).toEqual([]);
+      expect(yield* listed(second)).toEqual([]);
+
+      // The first step done: the job moves on to the second machine.
+      yield* sql`
+        UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo} AND seq = 10
+      `.pipe(Effect.orDie);
+      expect(yield* planned(second)).toEqual([[job.woNo, second]]);
+      expect(yield* listed(second)).toEqual([[job.woNo, second]]);
+      expect(yield* listed(first)).toEqual([]);
+
+      // Every step done: no current machine.
+      yield* sql`
+        UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo}
+      `.pipe(Effect.orDie);
+      const [done] = yield* production.listWorksOrders({ customerCode: job.customerCode as never });
+      expect(done?.nextMachineCode).toBeNull();
+      expect(yield* listed(second)).toEqual([]);
+    }),
+  );
 });

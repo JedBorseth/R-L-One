@@ -23,11 +23,14 @@ Production → **Production**. Needs `production.view`.
 - A search box: type a job number, order, customer, or part.
 - A **Show** list: Outstanding (the default, earliest due first), Job sheets to print, To book to
   stock, Late, Open, In progress, Complete, Cancelled, All jobs.
+- A **Current machine** list: only the jobs now on one machine, or **Outwork** for jobs at a
+  supplier.
 - **Rep** (one rep's customers, or **My customers**) and **Starred only**
   ([Follow orders to delivery](../sales/follow-orders.md)).
 - A **star** at the start of each row, to follow the job's order; on a stock job, the job itself.
-- The table: job, customer (with "For stock" or **Sample 1** when there is no order), item, quantity, status, next machine, how much is
-  booked to stock, and whether the job sheet is printed.
+- The table: job, customer (with "For stock" or **Sample 1** when there is no order), item, quantity, status, current machine, how
+  much is booked to stock, and whether the job sheet is printed. Press a column heading to sort
+  the jobs shown by it.
 - Buttons: **Production plan**, **Planning board**, and **New stock job** (if you can raise jobs).
 
 Press a row to open the job.
@@ -50,6 +53,10 @@ Press a row to open the job.
 - A job stays on the list until it is complete or cancelled. A job whose order has shipped in
   full but is still open says so on its page: complete it so it leaves Production and Planning.
 
+- **Current machine** is where the job is now: the machine of its first step not done. A job not
+  started yet shows its first machine; a supplier's step shows **Outwork**; a job with every step
+  done shows a dash. A step booked in full counts as done before it is ticked, so the job shows
+  the next machine as soon as that one can run.
 - A sample's job says **Not for stock** and never shows under **To book to stock**.
 
 ## Coming from the old system
