@@ -9,7 +9,8 @@ test.describe.configure({ timeout: 180_000 });
 /**
  * The Ship button on the planning views (Trello card 83): the trips day page, the delivery
  * schedule's table and the delivery board ship an order line in a dialog over the view, then
- * open its BOL there. Every record is a made-up ZZ one.
+ * open its BOL there. Truck has left warns first while a trip has no stops or lines not shipped
+ * (Trello card uzbqB2qN). Every record is a made-up ZZ one.
  */
 
 type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number; dueOn: string };
@@ -81,6 +82,68 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
     // The status button says what it means.
     await expect(trip.getByRole("button", { name: "Send out" })).toHaveCount(0);
     await expect(trip.getByRole("button", { name: "Truck has left" })).toBeVisible();
+  } finally {
+    await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
+  }
+});
+
+test("warns before Truck has left while a trip has no stops or lines not shipped", async ({
+  page,
+}) => {
+  const { code, line, ref } = await readyLine(page, 600);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(page.request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 20,
+    maxWeightLb: 40_000,
+  });
+  try {
+    const today = businessToday();
+    const { tripNo } = await rpc<{ tripNo: number }>(page.request, "createTrip", {
+      tripDate: today,
+      truckCode,
+    });
+    await rpc(page.request, "planOrderLines", {
+      tripNo,
+      salesOrderLineIds: [line.salesOrderLineId],
+    });
+
+    await page.goto(`/trips?date=${today}&trip=${tripNo}`);
+    const trip = page.getByRole("article", { name: `RT-${tripNo}` });
+
+    // No stops yet: the warning lists the planned line, and the truck can't leave.
+    await trip.getByRole("button", { name: "Truck has left" }).click();
+    const warning = page.getByRole("alertdialog", { name: `RT-${tripNo} has no stops` });
+    const lines = warning.getByRole("table", { name: `Lines not shipped on RT-${tripNo}` });
+    const row = lines.getByRole("row").filter({ hasText: ref });
+    await expect(row).toContainText(code);
+    await expect(row).toContainText("1,000");
+    await expect(warning.getByRole("button", { name: "Truck has left anyway" })).toHaveCount(0);
+    await warning.getByRole("button", { name: "Go back" }).click();
+    await expect(warning).toBeHidden();
+    await expect(trip).toContainText("Planned");
+
+    // Ship part of it from the warning: the BOL becomes the trip's stop.
+    await trip.getByRole("button", { name: "Truck has left" }).click();
+    await row.getByRole("button", { name: `Ship order ${ref}` }).click();
+    await expect(warning).toBeHidden();
+    const dialog = page.getByRole("dialog", { name: "Create BOL" });
+    await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
+    await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(trip.getByText("Shipped", { exact: true })).toBeVisible();
+
+    // The rest is still not shipped: the warning says so, and the truck can leave anyway.
+    await trip.getByRole("button", { name: "Truck has left" }).click();
+    const rest = page.getByRole("alertdialog", { name: `RT-${tripNo} has lines not shipped` });
+    await expect(rest.getByRole("row").filter({ hasText: ref })).toContainText("600");
+    await rest.getByRole("button", { name: "Truck has left anyway" }).click();
+    await expect(rest).toBeHidden();
+    await expect(trip).toContainText("Out");
+    await expect(trip.getByRole("button", { name: "Truck is back" })).toBeVisible();
   } finally {
     await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
   }
