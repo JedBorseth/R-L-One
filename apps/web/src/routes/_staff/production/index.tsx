@@ -6,11 +6,11 @@ import { type JobListView, JobsSkeleton, JobsView } from "@/components/productio
 import { NewStockJobDialog } from "@/components/production/new-stock-job-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, code, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
 /**
- * `list` picks which jobs show (outstanding by default) and `q` searches them, both on the
- * server. `late` is the dashboard's older link to the late jobs.
+ * `list` picks which jobs show (outstanding by default), `q` searches them and `machine` keeps
+ * the jobs on one current machine, all on the server. `late` is the dashboard's older link to the late jobs.
  */
 const productionSearch = searchParams({
   list: literal([
@@ -24,7 +24,10 @@ const productionSearch = searchParams({
     "cancelled",
     "all",
   ] satisfies ReadonlyArray<JobListView>),
-  q: string,
+  // A job or order number typed into the address arrives as a number: still a search.
+  q: code,
+  /** Only jobs whose current machine is this one (a code may be all digits). */
+  machine: code,
   late: boolean,
   view: string,
   ...followSearch,
@@ -50,6 +53,7 @@ function ProductionPage() {
   const state = {
     view: search.list ?? (search.late ? "late" : "outstanding"),
     search: search.q ?? "",
+    machine: search.machine,
     follow: { rep: search.rep, starred: search.starred },
   } as const;
   return (
@@ -91,6 +95,7 @@ function ProductionPage() {
               search: {
                 ...(next.view === "outstanding" ? {} : { list: next.view }),
                 ...(next.search ? { q: next.search } : {}),
+                ...(next.machine ? { machine: next.machine } : {}),
                 ...(next.follow.rep ? { rep: next.follow.rep } : {}),
                 ...(next.follow.starred ? { starred: true } : {}),
               },
