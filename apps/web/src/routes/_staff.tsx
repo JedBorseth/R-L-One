@@ -91,8 +91,11 @@ function StaffShell() {
 
   if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
 
-  // A machine's tablet shows its jobs and clock on the whole screen; so does a driver's phone.
-  if ((pathname === "/floor" || pathname === "/driver") && allowed) {
+  // A machine's tablet shows its jobs and clock on the whole screen; so do a driver's phone and
+  // the forklift drivers' tablet.
+  const fullScreen =
+    pathname === "/floor" || pathname === "/driver" || pathname === "/expected-deliveries/forklift";
+  if (fullScreen && allowed) {
     return (
       <>
         {user.previewRole && <PreviewBanner role={user.previewRole} />}

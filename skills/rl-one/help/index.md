@@ -204,6 +204,7 @@ README: what the area is for, its screens and its words.
 - [Decide where a job's board comes from (Board decisions)](purchasing-stock/decide-where-board-comes-from.md): Send a job for a board decision, choose stock sheets or an order, and process the decision into a board PO or a job sheet.
 - [Delete board orders](purchasing-stock/delete-board-orders.md): Clear out old board order lines nothing needs any more, for a range of customers, ordered before a date.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
+- [Expected deliveries](purchasing-stock/expected-deliveries.md): What is still to arrive on POs, by day, with an ETA (and AM/PM) kept apart from the due date; change ETAs one line or many at once, see the calendar, and the forklift tablet view.
 - [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, and read a goods received note.
 - [Inventory](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 - [Inventory audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.

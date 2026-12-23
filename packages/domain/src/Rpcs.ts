@@ -15,6 +15,7 @@ import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { DriverRpcs } from "./DriverMode.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
+import { ExpectedDeliveryRpcs } from "./ExpectedDelivery.ts";
 import { FinanceRpcs } from "./Finance.ts";
 import { FloorRpcs } from "./Floor.ts";
 import { FreightRpcs } from "./Freight.ts";
@@ -86,6 +87,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   PurchasingRpcs,
   SupplierReturnRpcs,
   PurchaseInvoiceRpcs,
+  ExpectedDeliveryRpcs,
   StockRpcs,
   StockBoardRpcs,
   RollStockRpcs,

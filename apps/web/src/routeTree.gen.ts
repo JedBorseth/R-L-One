@@ -48,6 +48,8 @@ import { Route as StaffDespatchHistoryRouteImport } from './routes/_staff/despat
 import { Route as StaffDespatchRequirementsRouteImport } from './routes/_staff/despatch/requirements'
 import { Route as StaffDespatchesIndexRouteImport } from './routes/_staff/despatches/index'
 import { Route as StaffDespatchesDespatchNoRouteImport } from './routes/_staff/despatches/$despatchNo'
+import { Route as StaffExpectedDeliveriesIndexRouteImport } from './routes/_staff/expected-deliveries/index'
+import { Route as StaffExpectedDeliveriesForkliftRouteImport } from './routes/_staff/expected-deliveries/forklift'
 import { Route as StaffFinanceCalendarRouteImport } from './routes/_staff/finance/calendar'
 import { Route as StaffFinanceCreditOverridesRouteImport } from './routes/_staff/finance/credit-overrides'
 import { Route as StaffFinanceExportRouteImport } from './routes/_staff/finance/export'
@@ -371,6 +373,18 @@ const StaffDespatchesDespatchNoRoute =
   StaffDespatchesDespatchNoRouteImport.update({
     id: '/despatches/$despatchNo',
     path: '/despatches/$despatchNo',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffExpectedDeliveriesIndexRoute =
+  StaffExpectedDeliveriesIndexRouteImport.update({
+    id: '/expected-deliveries/',
+    path: '/expected-deliveries/',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffExpectedDeliveriesForkliftRoute =
+  StaffExpectedDeliveriesForkliftRouteImport.update({
+    id: '/expected-deliveries/forklift',
+    path: '/expected-deliveries/forklift',
     getParentRoute: () => StaffRoute,
   } as any)
 const StaffFinanceCalendarRoute = StaffFinanceCalendarRouteImport.update({
@@ -1083,6 +1097,7 @@ export interface FileRoutesByFullPath {
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
+  '/expected-deliveries/forklift': typeof StaffExpectedDeliveriesForkliftRoute
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
@@ -1174,6 +1189,7 @@ export interface FileRoutesByFullPath {
   '/customers/': typeof StaffCustomersIndexRoute
   '/despatch/': typeof StaffDespatchIndexRoute
   '/despatches/': typeof StaffDespatchesIndexRoute
+  '/expected-deliveries/': typeof StaffExpectedDeliveriesIndexRoute
   '/goods-in/': typeof StaffGoodsInIndexRoute
   '/invoices/': typeof StaffInvoicesIndexRoute
   '/jobs/': typeof StaffJobsIndexRoute
@@ -1249,6 +1265,7 @@ export interface FileRoutesByTo {
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
+  '/expected-deliveries/forklift': typeof StaffExpectedDeliveriesForkliftRoute
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/finance/export': typeof StaffFinanceExportRoute
@@ -1340,6 +1357,7 @@ export interface FileRoutesByTo {
   '/customers': typeof StaffCustomersIndexRoute
   '/despatch': typeof StaffDespatchIndexRoute
   '/despatches': typeof StaffDespatchesIndexRoute
+  '/expected-deliveries': typeof StaffExpectedDeliveriesIndexRoute
   '/goods-in': typeof StaffGoodsInIndexRoute
   '/invoices': typeof StaffInvoicesIndexRoute
   '/jobs': typeof StaffJobsIndexRoute
@@ -1417,6 +1435,7 @@ export interface FileRoutesById {
   '/_staff/despatch/history': typeof StaffDespatchHistoryRoute
   '/_staff/despatch/requirements': typeof StaffDespatchRequirementsRoute
   '/_staff/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
+  '/_staff/expected-deliveries/forklift': typeof StaffExpectedDeliveriesForkliftRoute
   '/_staff/finance/calendar': typeof StaffFinanceCalendarRoute
   '/_staff/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
   '/_staff/finance/export': typeof StaffFinanceExportRoute
@@ -1508,6 +1527,7 @@ export interface FileRoutesById {
   '/_staff/customers/': typeof StaffCustomersIndexRoute
   '/_staff/despatch/': typeof StaffDespatchIndexRoute
   '/_staff/despatches/': typeof StaffDespatchesIndexRoute
+  '/_staff/expected-deliveries/': typeof StaffExpectedDeliveriesIndexRoute
   '/_staff/goods-in/': typeof StaffGoodsInIndexRoute
   '/_staff/invoices/': typeof StaffInvoicesIndexRoute
   '/_staff/jobs/': typeof StaffJobsIndexRoute
@@ -1585,6 +1605,7 @@ export interface FileRouteTypes {
     | '/despatch/history'
     | '/despatch/requirements'
     | '/despatches/$despatchNo'
+    | '/expected-deliveries/forklift'
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
@@ -1676,6 +1697,7 @@ export interface FileRouteTypes {
     | '/customers/'
     | '/despatch/'
     | '/despatches/'
+    | '/expected-deliveries/'
     | '/goods-in/'
     | '/invoices/'
     | '/jobs/'
@@ -1751,6 +1773,7 @@ export interface FileRouteTypes {
     | '/despatch/history'
     | '/despatch/requirements'
     | '/despatches/$despatchNo'
+    | '/expected-deliveries/forklift'
     | '/finance/calendar'
     | '/finance/credit-overrides'
     | '/finance/export'
@@ -1842,6 +1865,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/despatch'
     | '/despatches'
+    | '/expected-deliveries'
     | '/goods-in'
     | '/invoices'
     | '/jobs'
@@ -1918,6 +1942,7 @@ export interface FileRouteTypes {
     | '/_staff/despatch/history'
     | '/_staff/despatch/requirements'
     | '/_staff/despatches/$despatchNo'
+    | '/_staff/expected-deliveries/forklift'
     | '/_staff/finance/calendar'
     | '/_staff/finance/credit-overrides'
     | '/_staff/finance/export'
@@ -2009,6 +2034,7 @@ export interface FileRouteTypes {
     | '/_staff/customers/'
     | '/_staff/despatch/'
     | '/_staff/despatches/'
+    | '/_staff/expected-deliveries/'
     | '/_staff/goods-in/'
     | '/_staff/invoices/'
     | '/_staff/jobs/'
@@ -2340,6 +2366,20 @@ declare module '@tanstack/react-router' {
       path: '/despatches/$despatchNo'
       fullPath: '/despatches/$despatchNo'
       preLoaderRoute: typeof StaffDespatchesDespatchNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/expected-deliveries/': {
+      id: '/_staff/expected-deliveries/'
+      path: '/expected-deliveries'
+      fullPath: '/expected-deliveries/'
+      preLoaderRoute: typeof StaffExpectedDeliveriesIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/expected-deliveries/forklift': {
+      id: '/_staff/expected-deliveries/forklift'
+      path: '/expected-deliveries/forklift'
+      fullPath: '/expected-deliveries/forklift'
+      preLoaderRoute: typeof StaffExpectedDeliveriesForkliftRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/finance/calendar': {
@@ -3251,6 +3291,7 @@ interface StaffRouteChildren {
   StaffDespatchHistoryRoute: typeof StaffDespatchHistoryRoute
   StaffDespatchRequirementsRoute: typeof StaffDespatchRequirementsRoute
   StaffDespatchesDespatchNoRoute: typeof StaffDespatchesDespatchNoRoute
+  StaffExpectedDeliveriesForkliftRoute: typeof StaffExpectedDeliveriesForkliftRoute
   StaffFinanceCalendarRoute: typeof StaffFinanceCalendarRoute
   StaffFinanceCreditOverridesRoute: typeof StaffFinanceCreditOverridesRoute
   StaffFinanceExportRoute: typeof StaffFinanceExportRoute
@@ -3340,6 +3381,7 @@ interface StaffRouteChildren {
   StaffCustomersIndexRoute: typeof StaffCustomersIndexRoute
   StaffDespatchIndexRoute: typeof StaffDespatchIndexRoute
   StaffDespatchesIndexRoute: typeof StaffDespatchesIndexRoute
+  StaffExpectedDeliveriesIndexRoute: typeof StaffExpectedDeliveriesIndexRoute
   StaffGoodsInIndexRoute: typeof StaffGoodsInIndexRoute
   StaffInvoicesIndexRoute: typeof StaffInvoicesIndexRoute
   StaffJobsIndexRoute: typeof StaffJobsIndexRoute
@@ -3405,6 +3447,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffDespatchHistoryRoute: StaffDespatchHistoryRoute,
   StaffDespatchRequirementsRoute: StaffDespatchRequirementsRoute,
   StaffDespatchesDespatchNoRoute: StaffDespatchesDespatchNoRoute,
+  StaffExpectedDeliveriesForkliftRoute: StaffExpectedDeliveriesForkliftRoute,
   StaffFinanceCalendarRoute: StaffFinanceCalendarRoute,
   StaffFinanceCreditOverridesRoute: StaffFinanceCreditOverridesRoute,
   StaffFinanceExportRoute: StaffFinanceExportRoute,
@@ -3501,6 +3544,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffCustomersIndexRoute: StaffCustomersIndexRoute,
   StaffDespatchIndexRoute: StaffDespatchIndexRoute,
   StaffDespatchesIndexRoute: StaffDespatchesIndexRoute,
+  StaffExpectedDeliveriesIndexRoute: StaffExpectedDeliveriesIndexRoute,
   StaffGoodsInIndexRoute: StaffGoodsInIndexRoute,
   StaffInvoicesIndexRoute: StaffInvoicesIndexRoute,
   StaffJobsIndexRoute: StaffJobsIndexRoute,

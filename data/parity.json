@@ -3262,16 +3262,23 @@
         "pagePurchaseOrderLines",
         "setCollectionStatuses",
         "planCollections",
-        "listCollectionTrips"
+        "listCollectionTrips",
+        "listExpectedDeliveries",
+        "setExpectedDeliveryEta",
+        "setExpectedDeliveryDetails",
+        "listExpectedDeliveryChanges"
       ],
       "gaps": [],
-      "notes": "The collection schedule is a filter of PO lines. Each line has a collection status (On order, Ready, Collected, Late) the schedule filters on and records with Update statuses (UpdateStatus), and the collection trip and trip date it is on; a line goes on a planned collection trip (PCKm031) from its row. The schedule shows the zone the collection address's post code maps to (PCKm020), sorts and groups by it, and highlights a row in its post code's colour.",
+      "notes": "The collection schedule is a filter of PO lines. Each line has a collection status (On order, Ready, Collected, Late) the schedule filters on and records with Update statuses (UpdateStatus), and the collection trip and trip date it is on; a line goes on a planned collection trip (PCKm031) from its row. The schedule shows the zone the collection address's post code maps to (PCKm020), sorts and groups by it, and highlights a row in its post code's colour. Purchasing → Expected deliveries (Trello card gzqTGmMy, beyond the old system) shows the same lines still to come by the day the office expects them: an ETA with AM or PM kept apart from the line's due date (locked once the PO is sent), set one line at a time or several together, or by dragging a supplier's delivery on the week or month calendar, each change recorded with who, when and a note; status (not confirmed, confirmed, late, part received), a warning when the ETA is after the job's planned run day, unload spot (staging or a machine), our pickups marked, sheets by default and other kinds behind a filter, print and CSV. The forklift drivers (Shop floor) see it, and a tablet view of today and tomorrow, but only `purchasing.edit` changes it.",
       "screens": [
-        "apps/web/src/routes/_staff/collection-schedule.tsx"
+        "apps/web/src/routes/_staff/collection-schedule.tsx",
+        "apps/web/src/routes/_staff/expected-deliveries/index.tsx",
+        "apps/web/src/routes/_staff/expected-deliveries/forklift.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/purchasing-parity.spec.ts",
-        "apps/e2e/tests/collection-trips.spec.ts"
+        "apps/e2e/tests/collection-trips.spec.ts",
+        "apps/e2e/tests/expected-deliveries.spec.ts"
       ]
     },
     "PCKm031": {
