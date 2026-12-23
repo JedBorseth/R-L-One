@@ -5,12 +5,12 @@ import { Authentication } from "./Auth.ts";
 import { AccountCode, FollowFilters, IsoDate, Paging, ValidationFailed } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
-import { WorksOrderStatus } from "./Production.ts";
+import { CurrentMachineFilter, WorksOrderStatus } from "./Production.ts";
 import { JobSample } from "./Spec.ts";
 
 /**
  * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due in
- * a date range with its order line, its route and next machine, and its board: grade,
+ * a date range with its order line, its route and current machine, and its board: grade,
  * supplier, board PO and when it is due, and the board in stock. Filtering on the board gives
  * the material availability view (`Avail`): the jobs whose board is here, or those short of it.
  */
@@ -25,6 +25,8 @@ export const ProductionPlanInput = Schema.Struct({
   /** Jobs due on or before this day. */
   dueTo: IsoDate,
   customerCode: Schema.optionalKey(AccountCode),
+  /** Jobs whose current machine (`nextMachineCode`) is this one. */
+  currentMachineCode: Schema.optionalKey(CurrentMachineFilter),
   /** Default `all`. Jobs whose spec names no board count as in stock. */
   board: Schema.optionalKey(ProductionPlanBoardFilter),
   /** Completed jobs too (default: open and in progress only). */
@@ -63,7 +65,10 @@ export class ProductionPlanRow extends Schema.Class<ProductionPlanRow>("Producti
   plannedOn: Schema.NullOr(IsoDate),
   /** The job's machines in route order, e.g. "JLP GL1"; a supplier's step shows as "outwork". */
   route: Schema.String,
-  /** Machine of the first operation still to do ("outwork" when a supplier does it). */
+  /**
+   * The job's current machine: of its first operation still to do ("outwork" when a supplier
+   * does it); null once every step is done.
+   */
   nextMachineCode: Schema.NullOr(Schema.String),
   /** Pallets the quantity fills at the spec's pallet quantity; null when the spec has none. */
   pallets: Schema.NullOr(Schema.Int),

@@ -124,6 +124,11 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   await dialog.getByRole("button", { name: /^Plan on / }).click();
   await expect(page.getByText(`Job ${first} planned on ${machineCode}`)).toBeVisible();
   await expect.poll(() => jobsIn(lane)).toEqual([String(first)]);
+  // Read the day once the board holds the server's plan, not the move it showed at once.
+  await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
   const days = lane.locator("[data-lane-day]");
   await expect(days).toHaveCount(1);
   const day = await days.getAttribute("data-lane-day");

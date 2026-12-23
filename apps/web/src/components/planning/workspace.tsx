@@ -49,7 +49,7 @@ import {
   setMachineCrewAtom,
   unplanOperationAtom,
 } from "@/rpc/production";
-import { BoardContext, type BoardContextValue, PlanningBoard } from "./board";
+import { BoardContext, type BoardContextValue, PlanningBoard, type PlanningFocus } from "./board";
 import { DayDialog, type DayRequest } from "./day-dialog";
 import {
   type DragData,
@@ -123,6 +123,7 @@ export function PlanningWorkspace({
   whatIf = null,
   hiddenJobs = noJobs,
   notice,
+  focus = null,
 }: {
   readonly weekOf: string;
   readonly today: string;
@@ -154,6 +155,8 @@ export function PlanningWorkspace({
   readonly hiddenJobs?: ReadonlySet<number>;
   /** Says above the board what is left out, given how much that is. */
   readonly notice?: ((hidden: HiddenWork) => React.ReactNode) | undefined;
+  /** A job to pick out, and the machine and day to scroll to (Open in Planning). */
+  readonly focus?: PlanningFocus | null;
 }) {
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
@@ -181,6 +184,21 @@ export function PlanningWorkspace({
       return new Map([...prev].filter(([, p]) => !p.settled));
     });
   }, [schedule, unplanned]);
+
+  // Open in Planning: scroll the step's card (else its day, else any card of the job) into view,
+  // once for each job, machine and day asked for.
+  const focusKey = focus === null ? null : `${focus.woNo}|${focus.machineCode}|${focus.day}`;
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusKey === null || scrolledTo.current === focusKey) return;
+    const target =
+      document.querySelector("[data-focused] [data-highlighted]") ??
+      document.querySelector("[data-focused]") ??
+      document.querySelector("[data-highlighted]");
+    if (target === null) return;
+    scrolledTo.current = focusKey;
+    target.scrollIntoView({ block: "center", inline: "center" });
+  });
 
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
   const board = useMemo(
@@ -214,28 +232,39 @@ export function PlanningWorkspace({
   );
 
   /** Show a move at once, send it, and undo it on screen if the server refuses. */
-  const send = async (
+  const send = async <A,>(
     next: PendingMove,
-    request: () => Promise<Exit.Exit<unknown, unknown>>,
-    success: string,
+    request: () => Promise<Exit.Exit<A, unknown>>,
+    success: string | ((plannedOn: string | null) => string),
+    /** The day the reply says the job is planned on, when it says. */
+    landedOn?: (reply: A) => string | null | undefined,
   ) => {
     const id = next.operationId;
     const dropped = version.current;
     setPending((prev) => new Map(prev).set(id, { ...next, settled: false, version: dropped }));
     const exit = await request();
+    // The server moves a job planned on a closed day on to the machine's next working day:
+    // show the day it landed on until fresh data arrives, not the day it was dropped on.
+    const landed = Exit.isSuccess(exit) && landedOn ? landedOn(exit.value) : undefined;
+    const plannedOn = landed === undefined ? next.plannedOn : landed;
     setPending((prev) => {
       const entry = prev.get(id);
       if (!entry) return prev;
       const map = new Map(prev);
       if (Exit.isSuccess(exit) && version.current === entry.version) {
-        map.set(id, { ...entry, settled: true });
+        // Its place was in the day it was dropped on: on another day it goes last.
+        const position = plannedOn === entry.plannedOn ? entry.position : undefined;
+        map.set(id, { ...entry, plannedOn, position, settled: true });
       } else {
         map.delete(id);
       }
       return map;
     });
-    if (Exit.isSuccess(exit)) toast.success(success);
-    else toast.error("Couldn't move the job", { description: describeExit(exit) ?? undefined });
+    if (Exit.isSuccess(exit)) {
+      toast.success(typeof success === "string" ? success : success(plannedOn));
+    } else {
+      toast.error("Couldn't move the job", { description: describeExit(exit) ?? undefined });
+    }
   };
 
   const unplanItem = (item: PlanItem) =>
@@ -452,7 +481,8 @@ export function PlanningWorkspace({
           },
           reactivityKeys: [productionKey],
         }),
-      `Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(day)}`,
+      (landed) => `Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(landed ?? day)}`,
+      (operations) => operations.find((o) => o.id === item.operationId)?.plannedOn,
     );
   };
 
@@ -519,6 +549,7 @@ export function PlanningWorkspace({
   };
 
   const context: BoardContextValue = {
+    focus,
     today,
     byCode,
     onUnplan: canCall("unplanOperation") ? (item) => void unplanItem(item) : null,

@@ -3,6 +3,7 @@ import { Link, rootRouteId, useLoaderData, useRouterState } from "@tanstack/reac
 import {
   BellIcon,
   ChevronRightIcon,
+  ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   EyeIcon,
   LogOutIcon,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -47,6 +49,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { setPreviewRole } from "@/lib/access";
 import { useCompactView } from "@/lib/compact-view";
 import { initials } from "@/lib/format";
@@ -63,7 +66,17 @@ import {
   navRows,
   visibleNavSections,
 } from "./nav";
-import { readNavFolds, rememberNavFold } from "./nav-folds";
+import {
+  anyFoldOpen,
+  isFoldOpen,
+  type NavFolds,
+  navFolds,
+  readNavFolds,
+  rememberNavFolds,
+  sectionFolds,
+  setAllFolds,
+  subGroupFoldKey,
+} from "./nav-folds";
 import {
   type NavPins,
   pinnable,
@@ -104,6 +117,17 @@ export const AppSidebar = memo(function AppSidebar({
     setPins(next);
     rememberNavPins(next);
   };
+  const sections = withPins(visibleNavSections(user), pins);
+  // Held here rather than in each group, so one button can fold or open them all.
+  const [folds, setFolds] = useState(readNavFolds);
+  const changeFolds = (next: NavFolds) => {
+    setFolds(next);
+    rememberNavFolds(next);
+  };
+  const onFold = (key: string, open: boolean) => changeFolds({ ...folds, [key]: open });
+  const allFolds = navFolds(sections);
+  const anyOpen = anyFoldOpen(folds, allFolds);
+  const foldAllLabel = anyOpen ? "Collapse all sections" : "Expand all sections";
 
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -127,29 +151,49 @@ export const AppSidebar = memo(function AppSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
         <SidebarMenu>
-          <SidebarMenuItem>
+          <SidebarMenuItem className="flex items-center gap-1">
             <SidebarMenuButton
               onClick={onSearch}
               tooltip="Search"
-              className="bg-background text-muted-foreground shadow-card hover:bg-background hover:text-foreground h-8"
+              className="bg-background text-muted-foreground shadow-card hover:bg-background hover:text-foreground h-8 min-w-0 flex-1"
             >
               <SearchIcon />
               <span>Search…</span>
               <Kbd className="ml-auto group-data-[collapsible=icon]:hidden">⌘K</Kbd>
             </SidebarMenuButton>
+            {/* Not on the icon strip, where the sections don't fold. */}
+            {allFolds.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={foldAllLabel}
+                    onClick={() => changeFolds(setAllFolds(folds, allFolds, !anyOpen))}
+                    className="text-muted-foreground hover:text-foreground size-8 shrink-0 group-data-[collapsible=icon]:hidden"
+                  >
+                    {anyOpen ? <ChevronsDownUpIcon /> : <ChevronsUpDownIcon />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{foldAllLabel}</TooltipContent>
+              </Tooltip>
+            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
 
       <SidebarContent className="gap-0">
         <nav aria-label="Main">
-          {withPins(visibleNavSections(user), pins).map((section) => (
+          {sections.map((section) => (
             <NavSectionGroup
               key={section.label}
               section={section}
               activeTo={active?.to}
               pins={pins}
               onTogglePin={onTogglePin}
+              folds={folds}
+              onFold={onFold}
             />
           ))}
         </nav>
@@ -260,22 +304,22 @@ function NavSectionGroup({
   activeTo,
   pins,
   onTogglePin,
+  folds,
+  onFold,
 }: {
   readonly section: NavSection;
   readonly activeTo: string | undefined;
   readonly pins: NavPins;
   readonly onTogglePin: (to: string) => void;
+  readonly folds: NavFolds;
+  readonly onFold: (key: string, open: boolean) => void;
 }) {
-  const foldable = section.label !== "Overview";
-  const [open, setOpen] = useState(
-    () => !foldable || (readNavFolds()[section.label] ?? !section.startsFolded),
-  );
+  const foldable = sectionFolds(section);
+  const open =
+    !foldable || isFoldOpen(folds, { key: section.label, startsOpen: !section.startsFolded });
   // Folded, a group still shows the screen you are on.
   const items = open ? section.items : section.items.filter((item) => item.to === activeTo);
-  const toggle = () => {
-    setOpen(!open);
-    rememberNavFold(section.label, !open);
-  };
+  const toggle = () => onFold(section.label, !open);
   return (
     <SidebarGroup className="compact:py-0.5 py-1.5">
       {foldable && (
@@ -312,6 +356,8 @@ function NavSectionGroup({
                 activeTo={activeTo}
                 pins={pins}
                 onTogglePin={onTogglePin}
+                folds={folds}
+                onFold={onFold}
               />
             ),
           )}
@@ -369,6 +415,8 @@ function NavSubGroup({
   activeTo,
   pins,
   onTogglePin,
+  folds,
+  onFold,
 }: {
   readonly section: string;
   readonly group: NavGroup;
@@ -376,15 +424,14 @@ function NavSubGroup({
   readonly activeTo: string | undefined;
   readonly pins: NavPins;
   readonly onTogglePin: (to: string) => void;
+  readonly folds: NavFolds;
+  readonly onFold: (key: string, open: boolean) => void;
 }) {
   const { state, isMobile } = useSidebar();
-  const foldKey = `${section} › ${group.label}`;
-  const [open, setOpen] = useState(() => readNavFolds()[foldKey] ?? false);
+  const foldKey = subGroupFoldKey(section, group.label);
+  const open = isFoldOpen(folds, { key: foldKey, startsOpen: false });
   const holdsActive = items.some((item) => item.to === activeTo);
-  const toggle = () => {
-    setOpen(!open);
-    rememberNavFold(foldKey, !open);
-  };
+  const toggle = () => onFold(foldKey, !open);
 
   if (state === "collapsed" && !isMobile) {
     return (
