@@ -71,7 +71,7 @@ export function AppointmentButton({ card }: { readonly card: DeliveryCard }) {
         size="sm"
         aria-label={`Appointment: order ${orderText(card)}`}
         title="Appointment or delivery window"
-        className="text-muted-foreground h-6 gap-1 px-1.5 text-[11px]"
+        className="text-muted-foreground h-6 gap-1 px-1.5 text-[11px] has-[>svg]:px-1.5"
         onClick={() => setOpen(true)}
       >
         <ClockIcon className="size-3" />

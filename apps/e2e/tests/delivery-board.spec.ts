@@ -291,6 +291,27 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   await expect(card.getByRole("button", { name: `Reprint BOL: order ${order}` })).toBeVisible();
   await expect(card).toContainText(/BOL D\d+ printed \d\d\/\d\d\/\d\d/);
 
+  // Every button fits inside the card, Reprint BOL and Ship side by side (Trello card 84).
+  await expect(card.getByRole("button", { name: `Ship order ${order}` })).toBeVisible();
+  const fit = await card.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const actions = el.querySelector("[data-card-actions]");
+    const buttons = [...(actions?.querySelectorAll("button") ?? [])].map((b) => ({
+      name: b.getAttribute("aria-label") ?? b.textContent ?? "",
+      rect: b.getBoundingClientRect(),
+    }));
+    const bol = buttons.find((b) => b.name.startsWith("Reprint BOL"))?.rect;
+    const ship = buttons.find((b) => b.name.startsWith("Ship order"))?.rect;
+    return {
+      outside: buttons
+        .filter((b) => b.rect.left < box.left - 0.5 || b.rect.right > box.right + 0.5)
+        .map((b) => b.name),
+      sideBySide: bol !== undefined && ship !== undefined && Math.abs(bol.top - ship.top) < 1,
+      overflowing: actions !== null && actions.scrollWidth > actions.clientWidth + 0.5,
+    };
+  });
+  expect(fit).toEqual({ outside: [], sideBySide: true, overflowing: false });
+
   // Reprint, then Back without printing: the same board again.
   await card.getByRole("button", { name: `Reprint BOL: order ${order}` }).click();
   await expect(page).toHaveURL(/\/despatches\/drafts\/\d+\/print/);
