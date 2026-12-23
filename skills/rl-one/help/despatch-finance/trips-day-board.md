@@ -47,7 +47,8 @@ Delivery and invoicing → Trucks and drivers → **Trips**. Needs `despatch.vie
   list** and **Driver view**.
 - Status buttons, which say where the truck is: **Truck has left** (the trip goes Out),
   **Truck is back** (Done), **Back to planned** and **Not back yet**; edit and delete. They
-  don't ship anything: each line's **Ship** does that.
+  don't ship anything: each line's **Ship** does that. **Truck has left** warns first when the
+  trip has no stops or lines not shipped ([details](trip-status.md)).
 
 ## Good to know
 
