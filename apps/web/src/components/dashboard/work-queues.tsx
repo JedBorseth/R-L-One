@@ -154,7 +154,20 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     label: "Tooling POs not sent",
     detail: "dies and plates not sent to the maker",
     icon: SendIcon,
-    link: { to: "/purchasing", search: { f: "type:tooling;status:open" } },
+    link: {
+      to: "/purchasing",
+      search: { f: "type:tooling;status:open,part_received;sent:not_sent" },
+    },
+  },
+  {
+    key: "sundryPosNotSent",
+    label: "Sundry POs not sent",
+    detail: "raised, not marked as sent",
+    icon: SendIcon,
+    link: {
+      to: "/purchasing",
+      search: { f: "type:sundry;status:open,part_received;sent:not_sent" },
+    },
   },
   {
     key: "latePurchaseOrderLines",
