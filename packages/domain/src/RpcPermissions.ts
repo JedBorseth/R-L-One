@@ -311,6 +311,14 @@ export const RPC_PERMISSIONS = {
   createTooling: "production.edit",
   updateTooling: "production.edit",
   retireTooling: "production.edit",
+  // Naming a die or plate on an item changes the item's current version, as receiving a
+  // tooling PO line does; the tooling register's editors may do it.
+  linkToolingSpec: "production.edit",
+  // Die types (Setup > Die types): the die form and tooling PO lines pick from them.
+  listDieTypes: "signedIn",
+  saveDieType: "setup.edit",
+  setDieTypeRetired: "setup.edit",
+  reorderDieTypes: "setup.edit",
   // Tooling to order: the buyer's list. Its charges are null without `costs.view`.
   listToolingNeeds: "purchasing.view",
   dismissToolingNeed: "purchasing.edit",

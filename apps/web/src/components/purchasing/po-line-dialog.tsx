@@ -30,6 +30,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
+import { useDieTypeOptions } from "@/components/tooling/die-types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -68,6 +69,7 @@ import {
 } from "@/rpc/purchasing";
 import { partsOfKindAtom, unitCodesAtom } from "@/rpc/stock";
 import { toolingListAtom } from "@/rpc/tooling";
+import { withMillScoresLabel } from "./mill-scores";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
@@ -106,8 +108,6 @@ const toolChoiceLabels: Record<ToolChoice, string> = {
   replace_die: "Replacement or spare die",
   replace_plate: "Replacement or spare plates",
 };
-
-const DIE_TYPES = { flatbed: "Flatbed", rotary: "Rotary", jumbo: "Jumbo" } as const;
 
 /** Comma- or space-separated words, trimmed, blanks dropped. */
 const listOf = (text: string, split: RegExp) =>
@@ -351,6 +351,7 @@ function LineForm({
     pack: useId(),
     ref: useId(),
     older: useId(),
+    millScores: useId(),
     tool: useId(),
     toolRecord: useId(),
     toolNumber: useId(),
@@ -382,6 +383,9 @@ function LineForm({
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
   const onOrderPrice = useCallback((price: number | null) => setOrderPrice(price), []);
   const [acceptOlder, setAcceptOlder] = useState(false);
+  /** A board line for a job whose item has mill scores: order with them, or plain. */
+  const millScores = line?.millScores16ths ?? [];
+  const [withMillScores, setWithMillScores] = useState(line?.withMillScores ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -419,7 +423,7 @@ function LineForm({
             toolingId: replacing ? Number(draft.toolingId) : null,
             ...(replacing ? {} : { number: draft.toolNumber.trim() }),
             ...(toolKind === "die"
-              ? { dieType: draft.dieType === "" ? null : (draft.dieType as keyof typeof DIE_TYPES) }
+              ? { dieType: draft.dieType === "" ? null : draft.dieType }
               : { colours }),
             specNos: listOf(draft.specNos, /[\s,;]+/).map((s) => s.toUpperCase()),
             needIds: line?.tooling?.needIds ?? [],
@@ -488,6 +492,9 @@ function LineForm({
             ...(product && !draft.packSize.trim() && line.packSize !== null
               ? { packSize: null }
               : {}),
+            ...(millScores.length > 0 && withMillScores !== line.withMillScores
+              ? { withMillScores }
+              : {}),
           },
           reactivityKeys: [purchasingKey],
         })
@@ -550,6 +557,22 @@ function LineForm({
         ) : (
           <PartPicker supplierCode={order.supplierCode} selected={part} onPick={pick} />
         ))}
+      {millScores.length > 0 && (
+        <div className="grid gap-1 text-sm">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={ids.millScores}
+              checked={withMillScores}
+              onCheckedChange={(c) => setWithMillScores(c === true)}
+            />
+            <label htmlFor={ids.millScores}>{withMillScoresLabel(millScores)}</label>
+          </div>
+          <p className="text-muted-foreground pl-6 text-xs">
+            The item's mill scores, printed on the PO. Untick to order plain sheets: the PO then
+            says "No mill scores".
+          </p>
+        </div>
+      )}
       {older && (
         <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5 text-sm">
           <div className="flex items-start gap-2">
@@ -790,6 +813,7 @@ function ToolingFields({
     useAtomValue(toolingListAtom({ kind })),
     () => [] as ReadonlyArray<Tooling>,
   );
+  const dieTypes = useDieTypeOptions(line?.tooling?.dieType);
   if (fixed && line?.tooling) {
     const t = line.tooling;
     return (
@@ -867,9 +891,9 @@ function ToolingFields({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Not set</SelectItem>
-              {(Object.keys(DIE_TYPES) as Array<keyof typeof DIE_TYPES>).map((t) => (
-                <SelectItem key={t} value={t}>
-                  {DIE_TYPES[t]}
+              {dieTypes.map((t) => (
+                <SelectItem key={t.value} value={t.value}>
+                  {t.label}
                 </SelectItem>
               ))}
             </SelectContent>

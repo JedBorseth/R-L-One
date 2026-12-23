@@ -32,7 +32,7 @@ README: what the area is for, its screens and its words.
 - [Document numbers](general/document-numbers.md): See the next number each document series will hand out, and raise a series to carry on from another system.
 - [Export a list to CSV](general/export-a-list-to-csv.md): Download any list as a CSV file for Excel with its Export CSV button; it holds exactly the rows your search and filters show.
 - [Exports](general/exports.md): Download items, customer contacts, a marketing mailing list and supplier contacts as CSV files for Excel.
-- [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers and BOLs.
+- [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers, BOLs, dies and plates.
 - [Find your way around](general/find-your-way-around.md): The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, compact view, and RL One on a phone.
 - [Getting more access](general/getting-access.md): Who to ask for a role or a screen you can't open, and what to tell them.
 - [Give someone a role](general/give-someone-a-role.md): Let a new member of staff into RL One, or change what someone can do, by ticking their roles.
@@ -154,7 +154,8 @@ README: what the area is for, its screens and its words.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
 - [Daily tasks](production/morning-plan.md): The day's sheet of who does what, staff and temps, with each line's jobs (job, item, due, routing, qty), jobs due soon to drag in, jobs to keep on track and room to write in.
-- [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set, where it is kept and its condition, and add or edit one in the tooling register.
+- [Die types](production/die-types.md): Keep the list of die types (Flatbed, 66" Rotary, Pioneer) the die form offers: add, rename, reorder and retire them.
+- [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set, where it is kept and its condition, add or edit one, keep its CAD and PDF files, and link it to items.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
@@ -212,6 +213,7 @@ README: what the area is for, its screens and its words.
 - [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
 - [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, with split receipts, price differences and charges, then mark it posted.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
+- [Order board with or without mill scores](purchasing-stock/order-board-with-or-without-mill-scores.md): Choose whether a job's board sheets come from the mill scored with the item's mill scores (the default) or plain, and change it on the PO line before it is printed.
 - [Order bought-in order lines and kit parts](purchasing-stock/order-bought-in-and-kit-parts.md): Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
 - [Order chipboard rolls](purchasing-stock/order-chipboard-rolls.md): Raise a PO for chipboard rolls for stock, bought by weight and priced per ton.
 - [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file, send the CADs and artwork with it, receive it into the register, and compare its cost with the customer's charge.

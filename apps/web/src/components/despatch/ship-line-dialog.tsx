@@ -139,7 +139,7 @@ export function ShipButton({
       type="button"
       variant="outline"
       size="sm"
-      className={cn(compact ? "h-6 gap-1 px-1.5 text-[11px]" : "h-8", className)}
+      className={cn(compact ? "h-7 gap-1 px-2 text-xs has-[>svg]:px-2" : "h-8", className)}
       aria-label={`Ship order ${orderText(target)}`}
       title={
         onDraft
@@ -148,7 +148,7 @@ export function ShipButton({
       }
       onClick={() => open(target)}
     >
-      <TruckIcon className={compact ? "size-3" : undefined} />
+      <TruckIcon className={compact ? "size-3.5" : undefined} />
       Ship
     </Button>
   );

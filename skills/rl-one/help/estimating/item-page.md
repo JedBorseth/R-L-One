@@ -87,7 +87,11 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Documents**: links to artwork, drawings and instructions kept elsewhere (a web address or a
   `\\server\share` path), each with notes and **Remind on job sheet** / **Remind on
   acknowledgement** (**Add document**); and under them the item's uploaded
-  [files](../general/files-on-records.md) (artwork, PDFs). The tab counts both.
+  [files](../general/files-on-records.md) (artwork, PDFs). The tab counts both. Below them,
+  **Die … files** and **Plate … files**: the CAD drawings, PDFs and photos kept with the die
+  and plate the item names ([Dies and printing plates](../production/dies-and-plates.md)),
+  for staff with `production.view`. Upload there and the file is kept with the die or plate,
+  so every item that uses it shows it.
 - **Comments**: the [conversation about the item](../general/comments-and-notifications.md).
 - **History**: copies, moves, archiving and AI checks, then every change, with who and when.
 - **Notes**: job notes and special requirements (both printed on every job sheet: keep them

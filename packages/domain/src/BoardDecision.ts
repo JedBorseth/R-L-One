@@ -132,6 +132,11 @@ export class BoardDecision extends Schema.Class<BoardDecision>("BoardDecision")(
   pricePerMsf: Schema.NullOr(Schema.Number),
   /** Order: when the board is wanted. */
   dueOn: Schema.NullOr(IsoDate),
+  /**
+   * Order: the sheets are ordered with the item's mill scores (the default) or plain. Means
+   * nothing when the item has none, or on a stock decision.
+   */
+  withMillScores: Schema.Boolean,
   decisionNote: Schema.String,
   decidedAt: Schema.NullOr(Schema.Date),
   decidedByName: Schema.NullOr(Schema.String),
@@ -284,6 +289,8 @@ export const DecideBoardSourcingInput = Schema.Struct({
   pricePerMsf: Schema.optionalKey(NonNegative),
   /** Order: defaults to the job's board required date. */
   dueOn: Schema.optionalKey(IsoDate),
+  /** Order, when the item has mill scores: order the sheets with them (the default) or plain. */
+  withMillScores: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
 });
 export type DecideBoardSourcingInput = typeof DecideBoardSourcingInput.Type;

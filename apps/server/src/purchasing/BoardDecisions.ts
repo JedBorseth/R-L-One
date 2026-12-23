@@ -109,6 +109,7 @@ export const decisionSummary = (d: BoardDecision): string => {
       `Order ${count(d.sheets ?? 0)} sheets of ${d.grade}` +
       `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths)?.replace(/^/, ", ") ?? ""}` +
       ` from ${d.supplierName ?? d.supplierCode}` +
+      `${d.withMillScores ? "" : ", without mill scores"}` +
       `${d.dueOn ? `, due ${dateText(d.dueOn)}` : ""}`
     );
   }
@@ -189,6 +190,7 @@ export class BoardDecisions extends Context.Service<
                d.sheets, d.number_up AS "numberUp",
                d.sheet_deckle_16ths AS "sheetDeckle16ths", d.sheet_chop_16ths AS "sheetChop16ths",
                d.price_per_msf::float8 AS "pricePerMsf", d.due_on::text AS "dueOn",
+               d.with_mill_scores AS "withMillScores",
                d.decision_note AS "decisionNote", d.decided_at AS "decidedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = d.decided_by) AS "decidedByName",
                d.return_note AS "returnNote", d.returned_at AS "returnedAt",
@@ -352,7 +354,8 @@ export class BoardDecisions extends Context.Service<
                   send_note = ${note}, choice = NULL, stock_part_id = NULL,
                   supplier_code = NULL, sheets = NULL, number_up = NULL,
                   sheet_deckle_16ths = NULL, sheet_chop_16ths = NULL, price_per_msf = NULL,
-                  due_on = NULL, decision_note = '', decided_by = NULL, decided_at = NULL
+                  due_on = NULL, with_mill_scores = true, decision_note = '', decided_by = NULL,
+                  decided_at = NULL
               WHERE id = ${open.id}
             `.pipe(Effect.orDie);
             yield* event(open.id, "resent", { note });
@@ -457,8 +460,8 @@ export class BoardDecisions extends Context.Service<
                   supplier_code = NULL, sheets = ${input.sheets},
                   number_up = ${fit.up > 0 ? fit.up : null},
                   sheet_deckle_16ths = ${part.deckle16ths}, sheet_chop_16ths = ${part.chop16ths},
-                  price_per_msf = NULL, due_on = NULL, decision_note = ${note},
-                  decided_by = ${by}, decided_at = now()
+                  price_per_msf = NULL, due_on = NULL, with_mill_scores = true,
+                  decision_note = ${note}, decided_by = ${by}, decided_at = now()
               WHERE id = ${row.id}
             `.pipe(Effect.orDie);
           } else {
@@ -494,6 +497,10 @@ export class BoardDecisions extends Context.Service<
                   sheet_chop_16ths = ${proposal.sheetChop16ths || null},
                   price_per_msf = ${input.pricePerMsf ?? null},
                   due_on = ${input.dueOn ?? proposal.requiredBy}::date,
+                  -- Plain sheets only when the item has mill scores to leave off.
+                  with_mill_scores = ${
+                    proposal.millScores16ths.length === 0 || (input.withMillScores ?? true)
+                  },
                   decision_note = ${note}, decided_by = ${by}, decided_at = now()
               WHERE id = ${row.id}
             `.pipe(Effect.orDie);
@@ -545,6 +552,7 @@ export class BoardDecisions extends Context.Service<
                   quantity: decision.sheets!,
                   ...(decision.pricePerMsf !== null ? { pricePerMsf: decision.pricePerMsf } : {}),
                   ...(decision.dueOn !== null ? { dueOn: decision.dueOn } : {}),
+                  withMillScores: decision.withMillScores,
                 },
               ],
               ...(decision.decisionNote.trim() ? { notes: decision.decisionNote.trim() } : {}),

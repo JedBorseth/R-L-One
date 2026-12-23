@@ -202,6 +202,8 @@ export class PurchaseOrderLineTooling extends Schema.Class<PurchaseOrderLineTool
   number: Schema.String,
   /** Dies only. */
   dieType: Schema.NullOr(DieType),
+  /** The die type's name, e.g. "66\" Rotary" (Setup > Die types); null without a type. */
+  dieTypeName: Schema.NullOr(Schema.String),
   /** Plates only: the ink colours. */
   colours: Schema.Array(Schema.String),
   /** The items the tool is for. */
@@ -283,6 +285,18 @@ const purchaseOrderLineFields = {
    * board grade's; null when neither has one, and on every other line.
    */
   boardCombination: Schema.NullOr(BoardCombination),
+  /**
+   * Board lines for a job: the item's mill scores across the sheet, in sixteenths (as
+   * `Spec.millScores16ths`), kept on the line when it was raised; empty when the item has
+   * none, and on every other line.
+   */
+  millScores16ths: Schema.Array(Schema.Int),
+  /**
+   * Whether the sheets are ordered with those mill scores (OrderlineBOX's "Scores?" tick on
+   * the board order); true by default. The PO prints the scores only when it is; a line
+   * without them prints "No mill scores". Means nothing when `millScores16ths` is empty.
+   */
+  withMillScores: Schema.Boolean,
   /** Tooling lines: the die or plates bought; null on every other line. */
   tooling: Schema.NullOr(PurchaseOrderLineTooling),
 };
@@ -603,6 +617,11 @@ export const NewPurchaseOrderLine = Schema.Struct({
   acceptOlderVersion: Schema.optionalKey(Schema.Boolean),
   /** Tooling lines only, and required on them: the die or plates. */
   tooling: Schema.optionalKey(ToolingLineInput),
+  /**
+   * Board lines for a job whose item has mill scores: order the sheets with them (the
+   * default) or plain. Ignored on a line with no mill scores.
+   */
+  withMillScores: Schema.optionalKey(Schema.Boolean),
 });
 export type NewPurchaseOrderLine = typeof NewPurchaseOrderLine.Type;
 
@@ -877,6 +896,12 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
   sheetFt2: Schema.Number,
+  /**
+   * The mill scores the sheet can be ordered with, in sixteenths: the item's for its first
+   * component, its second component's for the second; empty for an inner sleeve, or when the
+   * item records none. Board to order offers "With mill scores" (ticked) only when there are.
+   */
+  millScores16ths: Schema.Array(Schema.Int),
   /** The board part of this grade and size, if there is one; raising the PO adds it if not. */
   boardPartId: Schema.NullOr(RowId),
   boardPartNo: Schema.NullOr(Schema.String),
@@ -1001,6 +1026,11 @@ export const ConfirmedBoardLine = Schema.Struct({
   pricePerMsf: Schema.optionalKey(NonNegative),
   /** Defaults to the proposal's required-by date. */
   dueOn: Schema.optionalKey(IsoDate),
+  /**
+   * A proposal with mill scores: order the sheets with them (the default) or plain. Ignored
+   * when the proposal has none.
+   */
+  withMillScores: Schema.optionalKey(Schema.Boolean),
 });
 export type ConfirmedBoardLine = typeof ConfirmedBoardLine.Type;
 
@@ -1265,6 +1295,8 @@ export class PurchasingRpcs extends RpcGroup.make(
       reopen: Schema.optionalKey(Schema.Boolean),
       /** Tooling lines only: replaces the die or plate details while nothing is received. */
       tooling: Schema.optionalKey(ToolingLineInput),
+      /** Board lines with mill scores only: order the sheets with them, or plain. */
+      withMillScores: Schema.optionalKey(Schema.Boolean),
     },
     success: PurchaseOrderLine,
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),

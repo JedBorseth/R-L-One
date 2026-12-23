@@ -173,6 +173,36 @@ layer(TestLive)("board sourcing decisions", (it) => {
     }),
   );
 
+  it.effect("orders plain sheets when the decider leaves off the item's mill scores", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const c = yield* clients;
+      const s = yield* setup;
+      yield* sql`
+        UPDATE spec_versions v SET mill_scores_16ths = '{94,70,94}'::int[]
+        FROM works_orders w JOIN parts p ON p.id = w.part_id
+        WHERE w.wo_no = ${s.woNo} AND v.id = p.spec_version_id
+      `.pipe(Effect.orDie);
+      const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
+      const options = yield* c.decisions.getBoardDecisionOptions({ id: sent.id });
+      expect(options.proposal?.millScores16ths).toEqual([94, 70, 94]);
+      expect(options.decision.withMillScores).toBe(true);
+
+      const decided = yield* c.decisions.decideBoardSourcing({
+        id: sent.id,
+        choice: "order",
+        supplierCode: s.supplier,
+        sheets: 350,
+        withMillScores: false,
+      });
+      expect(decided.withMillScores).toBe(false);
+      const { purchaseOrder } = yield* c.decisions.processBoardDecision({ id: sent.id });
+      expect(purchaseOrder!.lines).toEqual([
+        expect.objectContaining({ millScores16ths: [94, 70, 94], withMillScores: false }),
+      ]);
+    }),
+  );
+
   it.effect("raises the board PO from an order decision, and never orders twice", () =>
     Effect.gen(function* () {
       const c = yield* clients;

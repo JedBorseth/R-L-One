@@ -105,7 +105,10 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   address is listed as skipped.
 - **Status.** Planned: its truck, driver and stops can change. Out (`dispatched`): the truck
   has left and the trip is locked; it goes back to planned to change it. Done: back at the
-  plant. A trip with no stops can't leave, and only a planned trip can be deleted.
+  plant. A trip with no stops can't leave, and only a planned trip can be deleted. Truck has
+  left on a trip with no stops or with planned order lines not shipped warns first, listing
+  those lines with their Ship buttons; staff go back or let the truck leave without them (a
+  trip with no stops can only go back).
 - **Call ahead.** A stop whose despatch says to call ahead has a tick for when the customer
   was rung.
 - **Delivery restrictions.** Each stop and planned line carries its ship-to's restrictions

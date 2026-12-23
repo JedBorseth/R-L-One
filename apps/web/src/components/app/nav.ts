@@ -948,6 +948,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: FactoryIcon,
       },
       {
+        title: "Die types",
+        group: plantSetup,
+        to: "/setup/die-types",
+        requires: "setup.view",
+        icon: ScissorsIcon,
+        keywords: ["dies", "flatbed", "rotary", "pioneer", "forme types", "tooling"],
+      },
+      {
         title: "Transport",
         group: deliverySetup,
         to: "/setup/transport",

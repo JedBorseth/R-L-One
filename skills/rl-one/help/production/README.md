@@ -66,7 +66,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - [Running timers in the office](running-timers.md): stop, correct or discard a forgotten timer.
 - [Bookings](bookings.md) and [batch bookings](batch-bookings.md).
 - [Dies and printing plates](dies-and-plates.md), [retire a die or plate](retire-a-die-or-plate.md).
-- Setup: [machines](machines.md), [production calendar](production-calendar.md).
+- Setup: [machines](machines.md), [die types](die-types.md), [production calendar](production-calendar.md).
 - Reports: [how they work](production-reports.md), [production report](report-production.md),
   [efficiency](report-production-efficiency.md), [downtime](report-downtime.md),
   [OEE](report-oee.md), [waste](report-waste.md), [valuation](report-production-valuation.md).
