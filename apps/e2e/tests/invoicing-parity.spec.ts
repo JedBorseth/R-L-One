@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { chooseInvoiceCustomer, pickInvoiceLineItem } from "./invoice-helpers.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -48,14 +49,10 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "New manual invoice" }).click();
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name: new RegExp(code) }).click();
+  await chooseInvoiceCustomer(page, dialog, code);
 
   // Pick the part, then the quantity: the price comes from the spec's 500 break.
-  await dialog.getByRole("combobox", { name: "Part or charge, line 1" }).click();
-  await page.getByPlaceholder("Search part no., charge or description…").fill(partNo);
-  await page.getByRole("option", { name: new RegExp(partNo.replace(".", "\\.")) }).click();
+  await pickInvoiceLineItem(page, dialog, partNo);
   await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ parity carton");
   await dialog.getByLabel("Quantity, line 1").fill("500");
   await dialog.getByLabel("Quantity, line 1").blur();
@@ -115,12 +112,8 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "New manual invoice" }).click();
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name: new RegExp(code) }).click();
-  await dialog.getByRole("combobox", { name: "Part or charge, line 1" }).click();
-  await page.getByPlaceholder("Search part no., charge or description…").fill(partNo);
-  await page.getByRole("option", { name: new RegExp(partNo.replace(".", "\\.")) }).click();
+  await chooseInvoiceCustomer(page, dialog, code);
+  await pickInvoiceLineItem(page, dialog, partNo);
   await dialog.getByLabel("Quantity, line 1").fill("500");
   await dialog.getByLabel("Quantity, line 1").blur();
   await expect(dialog.getByLabel("Price, line 1")).toHaveValue("2.25");

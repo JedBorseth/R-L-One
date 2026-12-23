@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { chooseInvoiceCustomer, pickInvoiceLineItem } from "./invoice-helpers.ts";
 import { rpc } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -46,13 +47,9 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "New manual invoice" }).click();
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(customer);
-  await page.getByRole("option", { name: new RegExp(customer) }).click();
+  await chooseInvoiceCustomer(page, dialog, customer);
 
-  await dialog.getByRole("combobox", { name: "Part or charge, line 1" }).click();
-  await page.getByPlaceholder("Search part no., charge or description…").fill(chargeCode);
-  await page.getByRole("option", { name: new RegExp(chargeCode) }).click();
+  await pickInvoiceLineItem(page, dialog, chargeCode);
   await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ tariff charge");
   await expect(dialog.getByLabel("Price, line 1")).toHaveValue("12.5");
   await expect(dialog.getByRole("combobox", { name: "Income account, line 1" })).toContainText(
