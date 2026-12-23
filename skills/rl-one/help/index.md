@@ -212,7 +212,7 @@ README: what the area is for, its screens and its words.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 - [Order bought-in order lines and kit parts](purchasing-stock/order-bought-in-and-kit-parts.md): Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
 - [Order chipboard rolls](purchasing-stock/order-chipboard-rolls.md): Raise a PO for chipboard rolls for stock, bought by weight and priced per ton.
-- [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Raise a tooling PO for the new dies and print plates won quotes need, send the CADs and artwork with it, receive it into the register, and compare its cost with the customer's charge.
+- [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file, send the CADs and artwork with it, receive it into the register, and compare its cost with the customer's charge.
 - [Pallets](purchasing-stock/pallets.md): Every pallet by part, job and location, including board held for jobs and waiting to be issued.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.

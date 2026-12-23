@@ -184,6 +184,44 @@ test("a sidebar sub-group starts folded, shows the open screen and stays open", 
   await expect(nav.getByRole("link", { name: "OEE by machine" })).toBeVisible();
 });
 
+test("one button folds every sidebar section and sub-group, then opens them all", async ({
+  page,
+}) => {
+  await page.goto("/reports/waste");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const section = (name: string) => nav.getByRole("button", { name, exact: true });
+  const group = section("Production reports");
+  // The sidebar is server-rendered: retry until the click lands after hydration.
+  await expect(async () => {
+    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+  }).toPass();
+
+  await page.getByRole("button", { name: "Collapse all sections" }).click();
+  for (const name of ["Sales", "Production", "Reports"]) {
+    await expect(section(name)).toHaveAttribute("aria-expanded", "false");
+  }
+  // The screen you are on stays in sight; the rest of its sub-group folds away.
+  await expect(nav.getByRole("link", { name: "Waste" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Downtime" })).toBeHidden();
+  await expect(nav.getByRole("link", { name: "Sales orders" })).toBeHidden();
+  // Overview never folds.
+  await expect(nav.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
+
+  // Remembered, like folding one section.
+  await page.reload();
+  await expect(section("Sales")).toHaveAttribute("aria-expanded", "false");
+  const expandAll = page.getByRole("button", { name: "Expand all sections" });
+  await expect(async () => {
+    if (await expandAll.isVisible()) await expandAll.click();
+    await expect(section("Setup")).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+  }).toPass();
+  await expect(section("Sales")).toHaveAttribute("aria-expanded", "true");
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(nav.getByRole("link", { name: "Downtime" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Collapse all sections" })).toBeVisible();
+});
+
 test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });
@@ -195,6 +233,8 @@ test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({
     }
     await expect(sidebar).toHaveAttribute("data-state", "collapsed", { timeout: 1000 });
   }).toPass();
+  // Nothing folds on the strip, so neither does the button that folds everything.
+  await expect(page.getByRole("button", { name: "Collapse all sections" })).toBeHidden();
   await nav.getByRole("button", { name: "Inventory reports" }).click();
   await page.getByRole("menuitem", { name: "Minimum stock list" }).click();
   await expect(page).toHaveURL(/\/reports\/minimum-stock$/);
