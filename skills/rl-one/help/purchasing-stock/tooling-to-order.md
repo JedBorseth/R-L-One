@@ -1,6 +1,6 @@
 ---
 title: Order dies and plates (Tooling to order and tooling POs)
-summary: Raise a tooling PO for the new dies and print plates won quotes need, send the CADs and artwork with it, receive it into the register, and compare its cost with the customer's charge.
+summary: Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file, send the CADs and artwork with it, receive it into the register, and compare its cost with the customer's charge.
 screens: ["/tooling/to-order"]
 roles: [purchasing, manager, admin, estimating, accounts, readonly]
 ---
@@ -30,18 +30,32 @@ Tabs: **To order**, **On order** (with the **PO**, whether it was sent and when 
 
 ## Raise a tooling PO
 
-1. Tick the dies and plates one maker makes (**Pick all** ticks every row).
-2. Press **Raise tooling PO**.
-3. Pick the **Supplier** (the die maker or plate supplier) and optionally a **Due** date.
-4. Press **Raise PO**. The PO opens, with one line per die or plate set, each for its item.
-5. On each line (**Actions** → **Edit**) type the maker's **Number** for a new die or plate set
-   once you have it, and the **Price**.
-6. Attach the CADs and artwork under **Files** on the PO, then
+For one die or plate set, press **Create PO** on its row. For several one maker makes, tick
+them (**Pick all** ticks every row) and press **Raise tooling PO**. Either way:
+
+1. Check the **Supplier** (the die maker or plate supplier). It starts as the supplier on file:
+   whoever made this item's last die (or plates), else whoever made the last die (or plates) on
+   any item, shown as "Last bought from …". When there is none, or the ticked rows have
+   different ones, pick it.
+2. Type each line's **Price** if the supplier has quoted (optional; it is in the supplier's
+   currency), and optionally a **Due** date. With `costs.view` the quote's **Charged** shows
+   next to each price.
+3. Press **Raise PO**. The PO opens, with one line per die or plate set, each for its item. The
+   rows move to **On order**.
+4. On each line (**Actions** → **Edit**) type the maker's **Number** for a new die or plate set
+   once you have it, and the **Price** if you left it blank.
+5. Attach the CADs and artwork under **Files** on the PO, then
    [print or send it](send-a-purchase-order.md). The printed PO lists the files that go with it.
 
-A tooling PO can also be raised by hand: **New PO**, type **Tooling (steel dies and print
-plates)** ([Raise a purchase order](raise-a-purchase-order.md)). Use it for a replacement or
-spare: pick **Replacement or spare die** (or plates) and the tool from the register.
+**Create PO**, **Raise tooling PO** and **New tooling PO** show only to people who can raise
+POs (`purchasing.edit`).
+
+## A die or plate no quote proposed
+
+Press **New tooling PO** at the top of the screen (it is there even when the list is empty). It
+opens **New PO** with type **Tooling (steel dies and print plates)** already picked
+([Raise a purchase order](raise-a-purchase-order.md)). Use it for a replacement or spare: pick
+**Replacement or spare die** (or plates) and the tool from the register.
 
 ## Dismiss one
 
