@@ -14,6 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
+import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import {
   jobTooling,
@@ -63,6 +64,7 @@ const decodeCounts = Schema.decodeUnknownEffect(
       supplierInvoicesToPost: Schema.Int,
       toolingToOrder: Schema.Int,
       toolingPosNotSent: Schema.Int,
+      sundryPosNotSent: Schema.Int,
     }),
   ),
 );
@@ -248,7 +250,10 @@ export class QueueRepo extends Context.Service<
               AS "toolingToOrder",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(TOOLING_POS_NOT_SENT_WHERE)})
-              AS "toolingPosNotSent"
+              AS "toolingPosNotSent",
+            (SELECT count(*)::int FROM purchase_orders po
+             WHERE ${sql.literal(SUNDRY_POS_NOT_SENT_WHERE)})
+              AS "sundryPosNotSent"
         `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
         return row!;
       });

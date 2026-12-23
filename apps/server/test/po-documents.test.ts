@@ -240,6 +240,62 @@ layer(TestLive)("po documents", (it) => {
     }),
   );
 
+  it.effect("counts sundry POs not sent and lists them, until each is marked sent", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const queues = yield* RpcTest.makeClient(QueueRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const count = queues
+        .workQueues({ asOf: day("2026-12-21") })
+        .pipe(Effect.map((q) => q.sundryPosNotSent ?? -1));
+      const before = yield* count;
+
+      const supplierCode = yield* fixtures.supplier();
+      const sundry = (description: string) =>
+        client.createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: [{ description, quantity: 2 }],
+        });
+      const first = yield* sundry("ZZ tape");
+      const second = yield* sundry("ZZ stretch wrap");
+      const imported = yield* sundry("ZZ strapping");
+      // Brought over from the old system: sent from there, so never counted.
+      yield* sql`
+        UPDATE purchase_orders SET created_by = 'orderline-import' WHERE po_no = ${imported.poNo}
+      `;
+      // Not sundry: tooling has its own queue, board its own.
+      yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [{ partId: yield* boardFor(supplierCode), quantity: 10, price: 100 }],
+      });
+      expect(yield* count).toBe(before + 2);
+
+      const notSent = () =>
+        client
+          .pagePurchaseOrders({ supplierCode, types: ["sundry"], sendStates: ["not_sent"] })
+          .pipe(Effect.map((page) => page.rows.map((po) => [po.poNo, po.sendState])));
+      expect(yield* notSent()).toEqual([
+        [second.poNo, "not_sent"],
+        [first.poNo, "not_sent"],
+      ]);
+
+      yield* client.recordPurchaseOrderSent({ poNo: first.poNo, method: "email" });
+      expect(yield* count).toBe(before + 1);
+      expect(yield* notSent()).toEqual([[second.poNo, "not_sent"]]);
+      const sent = yield* client.pagePurchaseOrders({ supplierCode, sendStates: ["sent"] });
+      expect(sent.rows.map((po) => po.poNo)).toEqual([first.poNo]);
+      expect(sent.rows[0]!.lastSentAt).not.toBeNull();
+      const all = yield* client.pagePurchaseOrders({ supplierCode, types: ["sundry"] });
+      expect(all.rows.find((po) => po.poNo === imported.poNo)?.sendState).toBeNull();
+
+      // Unlocked after sending, it still went to the supplier.
+      yield* client.unlockPurchaseOrder({ poNo: first.poNo });
+      expect(yield* count).toBe(before + 1);
+    }),
+  );
+
   it.effect("lists old board orders nothing needs and cancels them together", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
