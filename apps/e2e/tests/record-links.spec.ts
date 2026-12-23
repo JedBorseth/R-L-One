@@ -126,7 +126,15 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
     "href",
     `/despatches/${job.despatchNo}`,
   );
-  await expect(link(page, /on the planning board$/)).toHaveAttribute("href", /\/planning\?week=/);
+  // The planned date opens its calendar, whose Open in Planning goes to that day's week.
+  await page
+    .getByRole("button", { name: /^Planned date for step / })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("dialog").getByRole("link", { name: "Open in Planning" }),
+  ).toHaveAttribute("href", /\/planning\?.*week=/);
+  await page.keyboard.press("Escape");
 
   // Open item goes to the item, which lists the job.
   await page.getByRole("button", { name: "More actions" }).click();

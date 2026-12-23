@@ -331,3 +331,47 @@ test("the shipping list shows a customer on stop before anyone ships", async ({
   await expect(row).toContainText("On stop", { timeout: 30_000 });
   await expect(row.getByRole("checkbox", { name: /Select line/ })).toBeDisabled();
 });
+
+test("sundry POs not sent open from the dashboard and drop off once marked sent", async ({
+  page,
+  request,
+}) => {
+  const supplierCode = testCode();
+  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Sundries ${supplierCode}` });
+  const po = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    type: "sundry",
+    supplierCode,
+    lines: [{ description: "ZZ packing tape", quantity: 12, unitCode: "EAC", price: 1 }],
+  });
+
+  await rpc(request, "setMyDashboard", { dashboard: "purchasing", panels: null });
+  await page.goto("/?dashboard=purchasing");
+  const queues = page.getByRole("list", { name: "Waiting on you" });
+  await queues
+    .getByRole("link", { name: /^Sundry POs not sent: [1-9]/ })
+    .click({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/purchasing\?.*not_sent/);
+  const listUrl = page.url();
+  await page.getByRole("textbox", { name: "Search" }).fill(String(po.poNo));
+  const row = page.getByRole("row").filter({ hasText: String(po.poNo) });
+  await expect(row).toContainText("Sundry", { timeout: 30_000 });
+  await expect(row).toContainText("Not sent");
+
+  // Marked as sent from its page, it leaves the list.
+  await row.click();
+  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
+    "Not sent",
+    { timeout: 30_000 },
+  );
+  await page.getByRole("button", { name: "Mark as sent" }).click();
+  const dialog = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
+  await dialog.getByRole("button", { name: "Mark as sent" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${po.poNo}`) })).toContainText(
+    "Sent",
+  );
+
+  await page.goto(listUrl);
+  await page.getByRole("textbox", { name: "Search" }).fill(String(po.poNo));
+  await expect(page.getByText("No matching purchase orders")).toBeVisible({ timeout: 30_000 });
+});

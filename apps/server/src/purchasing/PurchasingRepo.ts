@@ -73,6 +73,7 @@ import {
 } from "../tooling/toolingLines.ts";
 import { toCollectSql } from "../transport/collectionSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
+import { PO_SEND_STATE } from "./sendState.ts";
 
 type Page = { readonly limit?: number; readonly offset?: number };
 
@@ -629,7 +630,10 @@ export class PurchasingRepo extends Context.Service<
                po.printed_at AS "printedAt",
                (SELECT u.name FROM auth_user u WHERE u.id = po.printed_by) AS "printedByName",
                po.unlocked_at AS "unlockedAt",
-               (SELECT u.name FROM auth_user u WHERE u.id = po.unlocked_by) AS "unlockedByName"
+               (SELECT u.name FROM auth_user u WHERE u.id = po.unlocked_by) AS "unlockedByName",
+               ${sql.literal(PO_SEND_STATE)} AS "sendState",
+               (SELECT max(ps.sent_at) FROM purchase_order_sends ps WHERE ps.po_no = po.po_no)
+                 AS "lastSentAt"
         FROM purchase_orders po
         JOIN suppliers s ON s.code = po.supplier_code
         CROSS JOIN LATERAL (
@@ -758,7 +762,13 @@ export class PurchasingRepo extends Context.Service<
             const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
             const followUps = yield* decodeJsonFollowUps(row.followUps);
             const sends = yield* decodeJsonSends(row.sends);
-            const { lineCount: _lineCount, outstanding: _outstanding, ...header } = summaries[i]!;
+            const {
+              lineCount: _lineCount,
+              outstanding: _outstanding,
+              sendState: _sendState,
+              lastSentAt: _lastSentAt,
+              ...header
+            } = summaries[i]!;
             return new PurchaseOrder({ ...header, lines, receipts, followUps, sends });
           }),
         );
@@ -822,6 +832,9 @@ export class PurchasingRepo extends Context.Service<
           ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
           ...(input.types?.length ? [sql`po.type IN ${sql.in(input.types)}`] : []),
           ...(statusConditions.length > 0 ? [sql.or(statusConditions)] : []),
+          ...(input.sendStates?.length
+            ? [sql`${sql.literal(PO_SEND_STATE)} IN ${sql.in(input.sendStates)}`]
+            : []),
           ...(input.outstandingOnly ? [sql`t.outstanding`] : []),
           ...(search
             ? [

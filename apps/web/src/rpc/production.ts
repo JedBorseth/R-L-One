@@ -51,6 +51,14 @@ export const machineScheduleQuery = (from: IsoDate, to: IsoDate) =>
     { reactivityKeys: [productionKey, calendarKey, machinesKey] },
   );
 
+/** One machine's days between two dates: its hours, what is planned, and its operations. */
+export const machineDaysQuery = (machineCode: string, from: IsoDate, to: IsoDate) =>
+  RlOneClient.query(
+    "machineSchedule",
+    { machineCode, from, to },
+    { reactivityKeys: [productionKey, calendarKey, machinesKey] },
+  );
+
 /** Active machines, for names and board order on the schedule and for a job's route. */
 export const machinesAtom = RlOneClient.query(
   "listMachines",
