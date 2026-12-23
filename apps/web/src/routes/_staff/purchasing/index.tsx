@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type PurchaseOrderBookLine,
   type PurchaseOrderListStatus,
+  type PurchaseOrderSendState,
   type PurchaseOrderType,
   purchaseOrderSorts,
 } from "@rl-one/domain";
@@ -209,11 +210,12 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
   const today = todayIso();
   const query = useServerListQuery({ columnFilters: startFilters, sorting: [] });
   const payload = useMemo((): PagedPayload<"pagePurchaseOrders"> => {
-    const { type, status } = query.filters;
+    const { type, status, sent } = query.filters;
     return {
       ...(query.search ? { search: query.search } : {}),
       ...(type ? { types: type as ReadonlyArray<PurchaseOrderType> } : {}),
       ...(status ? { statuses: status as ReadonlyArray<PurchaseOrderListStatus> } : {}),
+      ...(sent ? { sendStates: sent as ReadonlyArray<PurchaseOrderSendState> } : {}),
       ...(query.sort && serverSorts.includes(query.sort.by)
         ? { sort: query.sort as { by: (typeof purchaseOrderSorts)[number]; desc: boolean } }
         : {}),

@@ -9,7 +9,7 @@ import {
   SearchIcon,
   UsersIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { ConfirmButton } from "@/components/confirm";
 import { sampleText } from "@/components/production/job-sample";
 import { stepSentence } from "@/components/production/job-step-text";
@@ -25,6 +25,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { addDays, formatDate, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { BoardContext, focusRing } from "./board";
 import { operatorName } from "./crew";
 import type { DragData, DropData } from "./dnd";
 import { type PlanItem, resourceOf } from "./model";
@@ -319,8 +320,13 @@ function DraggableDrawerCard({
     data: { kind: "op", item } satisfies DragData,
     disabled: !canMove,
   });
+  const highlighted = useContext(BoardContext)?.focus?.woNo === item.woNo;
   return (
-    <div data-operation={item.operationId}>
+    <div
+      data-operation={item.operationId}
+      data-highlighted={highlighted ? "" : undefined}
+      className={cn(highlighted && focusRing, highlighted && "rounded-lg")}
+    >
       <div className="group/drawer relative">
         <button
           type="button"

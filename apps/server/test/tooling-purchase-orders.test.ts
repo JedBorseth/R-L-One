@@ -291,4 +291,28 @@ layer(TestLive)("tooling purchase orders", (it) => {
       expect(buyer.map((n) => n.charge)).toEqual([120]);
     }),
   );
+
+  it.effect("a proposal suggests the supplier its item's last die or plate came from", () =>
+    Effect.gen(function* () {
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const tooling = yield* RpcTest.makeClient(ToolingRpcs);
+      const plateMaker = yield* fixtures.supplier();
+      const { spec, needId } = yield* proposal("plate", 90, ["Black"]);
+
+      yield* purchasing.createPurchaseOrder({
+        type: "tooling",
+        supplierCode: plateMaker as never,
+        lines: [{ quantity: 1, tooling: { kind: "plate", needIds: [needId], colours: ["Black"] } }],
+      });
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO tooling_needs (kind, spec_id, colours, charge)
+        VALUES ('plate', ${spec.specId}, ${["Red"]}, 80)
+      `.pipe(Effect.orDie);
+
+      const [next] = yield* tooling.listToolingNeeds({ specNo: spec.specNo });
+      expect(next).toMatchObject({ kind: "plate", suggestedSupplierCode: plateMaker });
+      expect(next!.suggestedSupplierName).toEqual(expect.any(String));
+    }),
+  );
 });

@@ -37,6 +37,12 @@ and the screen itself in the middle.
 
   Not sure where a screen is? Press ⌘K and type its name: the [command menu](command-menu.md)
   finds every screen, folded or not.
+- **Collapse all.** The button with two arrows pointing together, next to **Search…**, folds
+  every section and sub-group at once, so the sidebar shows little more than the section
+  headings. The screen you are on stays in sight, and Overview (the dashboard and your pinned
+  screens) stays open. Once everything is folded the button turns into **Expand all**, which
+  opens every section and sub-group. Your browser remembers the result, as it does when you fold
+  one section. The button is hidden while the sidebar is shrunk to icons.
 - **Hide the sidebar** with the button at the left of the top bar, or ⌘B (Ctrl+B). It shrinks
   to a strip of icons; hover an icon for its name. A sub-group's icon opens a menu of its
   screens.
