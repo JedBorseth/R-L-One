@@ -76,20 +76,31 @@ export const bankRateHint = (fx: FxRate) => `Bank of Canada, ${date(fx.rateDate)
 export function NewPurchaseOrderDialog({
   open,
   onOpenChange,
+  initialType = "sundry",
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** The type picked when it opens, e.g. tooling from Tooling to order. */
+  readonly initialType?: EnteredPoType;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        {open && <NewPurchaseOrderBody onDone={() => onOpenChange(false)} />}
+        {open && (
+          <NewPurchaseOrderBody initialType={initialType} onDone={() => onOpenChange(false)} />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function NewPurchaseOrderBody({ onDone }: { readonly onDone: () => void }) {
+function NewPurchaseOrderBody({
+  initialType,
+  onDone,
+}: {
+  readonly initialType: EnteredPoType;
+  readonly onDone: () => void;
+}) {
   const navigate = useNavigate();
   const ids = {
     type: useId(),
@@ -106,8 +117,8 @@ function NewPurchaseOrderBody({ onDone }: { readonly onDone: () => void }) {
   )
     .filter((s) => !s.inactive)
     .toSorted((a, b) => a.name.localeCompare(b.name));
-  const [type, setType] = useState<EnteredPoType>("sundry");
-  const [category, setCategory] = useState<PurchaseOrderCategory>("sundries");
+  const [type, setType] = useState<EnteredPoType>(initialType);
+  const [category, setCategory] = useState<PurchaseOrderCategory>(defaultCategory[initialType]);
   const [supplierCode, setSupplierCode] = useState("");
   const [addressId, setAddressId] = useState(OWN_ADDRESS);
   // Null until typed in: a US$ supplier's rate then shows the bank's latest.
