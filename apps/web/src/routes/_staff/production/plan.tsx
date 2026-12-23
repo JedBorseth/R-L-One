@@ -21,7 +21,7 @@ import {
 } from "@/components/report/report";
 import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
-import { followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { code, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
@@ -38,8 +38,8 @@ const planSearch = searchParams({
   /** Due on or before; omitted, two weeks from today. */
   to: string,
   board: literal(boardFilters),
-  /** Only jobs whose current machine is this one ("outwork": at a supplier). */
-  machine: string,
+  /** Only jobs whose current machine is this one ("outwork": at a supplier); may be all digits. */
+  machine: code,
   ...followSearch,
 });
 

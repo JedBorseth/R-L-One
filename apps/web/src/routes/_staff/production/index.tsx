@@ -6,7 +6,7 @@ import { type JobListView, JobsSkeleton, JobsView } from "@/components/productio
 import { NewStockJobDialog } from "@/components/production/new-stock-job-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, code, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
 /**
  * `list` picks which jobs show (outstanding by default), `q` searches them and `machine` keeps
@@ -24,9 +24,10 @@ const productionSearch = searchParams({
     "cancelled",
     "all",
   ] satisfies ReadonlyArray<JobListView>),
-  q: string,
-  /** Only jobs whose current machine is this one. */
-  machine: string,
+  // A job or order number typed into the address arrives as a number: still a search.
+  q: code,
+  /** Only jobs whose current machine is this one (a code may be all digits). */
+  machine: code,
   late: boolean,
   view: string,
   ...followSearch,
