@@ -12,8 +12,11 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { OutworkHandlers } from "../src/outwork/handlers.ts";
+import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../src/purchasing/boardOrderKind.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { SUNDRY_POS_NOT_SENT_WHERE } from "../src/purchasing/sendState.ts";
 import { SupplierRequestHandlers } from "../src/purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
@@ -39,6 +42,21 @@ const TestLive = testLayer(
 
 const day = (s: string) => s as IsoDate;
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/**
+ * How many of the supplier's POs a queue's rule (`where`, on `po`) picks. The dashboard's
+ * counts span every PO, which other test files add and print while this one runs, so a test
+ * checks the rule exactly on its own supplier and only that the count includes its POs.
+ */
+const queuedFor = (supplierCode: string, where: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly n: number }>`
+      SELECT count(*)::int AS n FROM purchase_orders po
+      WHERE po.supplier_code = ${supplierCode} AND ${sql.literal(where)}
+    `;
+    return row!.n;
+  });
 
 /** A board part the supplier sells, for board PO lines. */
 const boardFor = (supplierCode: string) =>
@@ -164,7 +182,6 @@ layer(TestLive)("po documents", (it) => {
       const counts = queues
         .workQueues({ asOf })
         .pipe(Effect.map((q) => [q.stockBoardOrdersToPrint ?? -1, q.jobBoardOrdersToPrint ?? -1]));
-      const [stockBefore, jobBefore] = yield* counts;
 
       const supplierCode = yield* fixtures.supplier();
       const board = yield* boardFor(supplierCode);
@@ -193,7 +210,15 @@ layer(TestLive)("po documents", (it) => {
         supplierCode,
         lines: [{ description: "ZZ tape", quantity: 2 }],
       });
-      expect(yield* counts).toEqual([stockBefore! + 1, jobBefore! + 1]);
+      expect(
+        yield* queuedFor(supplierCode, `${BOARD_ORDER_TO_PRINT} AND NOT ${BOARD_ORDER_IS_JOB}`),
+      ).toBe(1);
+      expect(
+        yield* queuedFor(supplierCode, `${BOARD_ORDER_TO_PRINT} AND ${BOARD_ORDER_IS_JOB}`),
+      ).toBe(1);
+      const [stockCount, jobCount] = yield* counts;
+      expect(stockCount).toBeGreaterThan(0);
+      expect(jobCount).toBeGreaterThan(0);
 
       const mine = <R extends { readonly supplierCode: string }>(rows: ReadonlyArray<R>) =>
         rows.filter((r) => r.supplierCode === supplierCode);
@@ -230,7 +255,7 @@ layer(TestLive)("po documents", (it) => {
       const printed = mine(yield* client.listBoardOrdersToPrint({ kind: "stock", printed: true }));
       expect(printed.map((r) => r.poNo)).toEqual([stock.poNo]);
       expect(printed[0]!.printedByName).toBe(testUser.name);
-      expect(yield* counts).toEqual([stockBefore, jobBefore]);
+      expect(yield* queuedFor(supplierCode, BOARD_ORDER_TO_PRINT)).toBe(0);
 
       // Buyers see the counts; staff who cannot mark orders printed do not.
       const viewer = yield* queues.workQueues({ asOf }).pipe(asRoles(["readonly"]));
@@ -245,12 +270,8 @@ layer(TestLive)("po documents", (it) => {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const queues = yield* RpcTest.makeClient(QueueRpcs);
       const sql = yield* SqlClient.SqlClient;
-      const count = queues
-        .workQueues({ asOf: day("2026-12-21") })
-        .pipe(Effect.map((q) => q.sundryPosNotSent ?? -1));
-      const before = yield* count;
-
       const supplierCode = yield* fixtures.supplier();
+      const queued = queuedFor(supplierCode, SUNDRY_POS_NOT_SENT_WHERE);
       const sundry = (description: string) =>
         client.createPurchaseOrder({
           type: "sundry",
@@ -262,7 +283,12 @@ layer(TestLive)("po documents", (it) => {
       const imported = yield* sundry("ZZ strapping");
       // Brought over from the old system: sent from there, so never counted.
       yield* sql`
-        UPDATE purchase_orders SET created_by = 'orderline-import' WHERE po_no = ${imported.poNo}
+        INSERT INTO auth_user (id, name, email, email_verified)
+        VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
+        ON CONFLICT (id) DO NOTHING
+      `;
+      yield* sql`
+        UPDATE purchase_orders SET created_by = ${IMPORT_USER.id} WHERE po_no = ${imported.poNo}
       `;
       // Not sundry: tooling has its own queue, board its own.
       yield* client.createPurchaseOrder({
@@ -270,7 +296,12 @@ layer(TestLive)("po documents", (it) => {
         supplierCode,
         lines: [{ partId: yield* boardFor(supplierCode), quantity: 10, price: 100 }],
       });
-      expect(yield* count).toBe(before + 2);
+      expect(yield* queued).toBe(2);
+      const counts = yield* queues.workQueues({ asOf: day("2026-12-21") });
+      expect(counts.sundryPosNotSent).toBeGreaterThanOrEqual(2);
+      expect(
+        yield* queues.workQueues({ asOf: day("2026-12-21") }).pipe(asRoles(["sales"])),
+      ).toMatchObject({ sundryPosNotSent: null });
 
       const notSent = () =>
         client
@@ -282,7 +313,7 @@ layer(TestLive)("po documents", (it) => {
       ]);
 
       yield* client.recordPurchaseOrderSent({ poNo: first.poNo, method: "email" });
-      expect(yield* count).toBe(before + 1);
+      expect(yield* queued).toBe(1);
       expect(yield* notSent()).toEqual([[second.poNo, "not_sent"]]);
       const sent = yield* client.pagePurchaseOrders({ supplierCode, sendStates: ["sent"] });
       expect(sent.rows.map((po) => po.poNo)).toEqual([first.poNo]);
@@ -292,7 +323,7 @@ layer(TestLive)("po documents", (it) => {
 
       // Unlocked after sending, it still went to the supplier.
       yield* client.unlockPurchaseOrder({ poNo: first.poNo });
-      expect(yield* count).toBe(before + 1);
+      expect(yield* queued).toBe(1);
     }),
   );
 
