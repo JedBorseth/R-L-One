@@ -32,7 +32,9 @@ The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing
 - Board lines print the grade and sheet size in inches, width × length, and the **MSF**
   ordered, with the order's total MSF at the foot. No millimetres, part numbers or square feet
   a sheet go on the PO.
-- Printing alone records nothing.
+- Printing alone records nothing. Until a sundry or tooling PO is marked sent, it counts on
+  the Purchasing dashboard's **Sundry POs not sent** or **Tooling POs not sent**
+  ([Waiting on you](../general/waiting-on-you.md)).
 - A PO can be sent again after a change (**Mark as sent again**); each send is kept.
 - A cancelled PO can't be printed.
 

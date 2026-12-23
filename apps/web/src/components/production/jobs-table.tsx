@@ -120,18 +120,21 @@ const columns = columnHelper.columns([
     ),
     meta: { label: "Status" },
   }),
+  // Where the job is now: the machine of its first step not done, even before it starts.
   columnHelper.accessor((row) => row.nextMachineCode ?? "", {
     id: "machine",
-    header: "Next machine",
+    header: "Current machine",
     cell: (info) =>
-      info.getValue() ? (
+      info.getValue() === "outwork" ? (
+        <span className="text-xs">Outwork</span>
+      ) : info.getValue() ? (
         <span className="bg-muted text-foreground inline-flex h-[22px] items-center rounded-md px-1.5 font-mono text-[11.5px] font-medium">
           {info.getValue()}
         </span>
       ) : (
         <span className="text-muted-foreground">—</span>
       ),
-    meta: { label: "Machine" },
+    meta: { label: "Current machine" },
   }),
   columnHelper.accessor((row) => (row.quantity > 0 ? row.bookedToStockQty / row.quantity : 0), {
     id: "progress",
