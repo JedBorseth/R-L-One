@@ -14,6 +14,7 @@ import { date, formatMoney, label, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom } from "@/rpc/tooling";
 import { kindName, RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
+import { ToolingFilesButton, ToolingFilesDialog } from "./tooling-files";
 
 export interface ToolingSearch {
   readonly q?: string | undefined;
@@ -106,6 +107,8 @@ export function ToolingPage({
   const name = kindName(kind);
   const [editing, setEditing] = useState<{ readonly tool: Tooling | null } | null>(null);
   const [retiring, setRetiring] = useState<Tooling | null>(null);
+  /** The tool whose Files dialog is open, by id so it shows the list's latest copy. */
+  const [filesOf, setFilesOf] = useState<number | null>(null);
   const canEdit = useAccess().canCall("updateTooling");
 
   const listAtom = toolingListAtom({
@@ -117,9 +120,9 @@ export function ToolingPage({
 
   const columns: ReadonlyArray<Column<Tooling>> = [
     { header: "Number", cell: (t) => <Code>{t.number}</Code> },
-    { header: "Description", cell: (t) => text(t.description) },
+    { header: "Description", cell: (t) => text(t.description), wrap: true },
     isDie
-      ? { header: "Type", cell: (t) => label(t.dieType) }
+      ? { header: "Type", cell: (t) => t.dieTypeName ?? label(t.dieType) }
       : {
           header: "Colours",
           cell: (t) => (t.colours.length > 0 ? t.colours.join(", ") : "—"),
@@ -161,6 +164,11 @@ export function ToolingPage({
       className: "whitespace-nowrap",
     },
     { header: "Items", cell: (t) => <SpecList specs={t.specs} /> },
+    {
+      header: "Files",
+      cell: (t) => <ToolingFilesButton tool={t} onOpen={() => setFilesOf(t.id)} />,
+      keep: true,
+    },
     {
       header: "Bought",
       cell: (t) => <Bought tool={t} />,
@@ -226,17 +234,25 @@ export function ToolingPage({
         </FilterBar>
         <QueryView atom={listAtom}>
           {(rows) => (
-            <DataTable
-              rows={rows}
-              columns={shownColumns}
-              rowKey={(t) => t.id}
-              onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
-              empty={
-                search.q || search.condition
-                  ? `No ${name}s match.`
-                  : `No ${name}s yet. Add the first with “New ${name}”.`
-              }
-            />
+            <>
+              <DataTable
+                rows={rows}
+                columns={shownColumns}
+                rowKey={(t) => t.id}
+                onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
+                empty={
+                  search.q || search.condition
+                    ? `No ${name}s match.`
+                    : `No ${name}s yet. Add the first with “New ${name}”.`
+                }
+              />
+              <ToolingFilesDialog
+                tool={rows.find((t) => t.id === filesOf) ?? null}
+                onOpenChange={(open) => {
+                  if (!open) setFilesOf(null);
+                }}
+              />
+            </>
           )}
         </QueryView>
       </Panel>

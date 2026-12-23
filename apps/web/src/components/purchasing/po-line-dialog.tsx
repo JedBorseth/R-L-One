@@ -30,6 +30,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
+import { useDieTypeOptions } from "@/components/tooling/die-types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -106,8 +107,6 @@ const toolChoiceLabels: Record<ToolChoice, string> = {
   replace_die: "Replacement or spare die",
   replace_plate: "Replacement or spare plates",
 };
-
-const DIE_TYPES = { flatbed: "Flatbed", rotary: "Rotary", jumbo: "Jumbo" } as const;
 
 /** Comma- or space-separated words, trimmed, blanks dropped. */
 const listOf = (text: string, split: RegExp) =>
@@ -419,7 +418,7 @@ function LineForm({
             toolingId: replacing ? Number(draft.toolingId) : null,
             ...(replacing ? {} : { number: draft.toolNumber.trim() }),
             ...(toolKind === "die"
-              ? { dieType: draft.dieType === "" ? null : (draft.dieType as keyof typeof DIE_TYPES) }
+              ? { dieType: draft.dieType === "" ? null : draft.dieType }
               : { colours }),
             specNos: listOf(draft.specNos, /[\s,;]+/).map((s) => s.toUpperCase()),
             needIds: line?.tooling?.needIds ?? [],
@@ -790,6 +789,7 @@ function ToolingFields({
     useAtomValue(toolingListAtom({ kind })),
     () => [] as ReadonlyArray<Tooling>,
   );
+  const dieTypes = useDieTypeOptions(line?.tooling?.dieType);
   if (fixed && line?.tooling) {
     const t = line.tooling;
     return (
@@ -867,9 +867,9 @@ function ToolingFields({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Not set</SelectItem>
-              {(Object.keys(DIE_TYPES) as Array<keyof typeof DIE_TYPES>).map((t) => (
-                <SelectItem key={t} value={t}>
-                  {DIE_TYPES[t]}
+              {dieTypes.map((t) => (
+                <SelectItem key={t.value} value={t.value}>
+                  {t.label}
                 </SelectItem>
               ))}
             </SelectContent>

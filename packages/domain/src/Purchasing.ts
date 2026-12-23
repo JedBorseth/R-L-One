@@ -202,6 +202,8 @@ export class PurchaseOrderLineTooling extends Schema.Class<PurchaseOrderLineTool
   number: Schema.String,
   /** Dies only. */
   dieType: Schema.NullOr(DieType),
+  /** The die type's name, e.g. "66\" Rotary" (Setup > Die types); null without a type. */
+  dieTypeName: Schema.NullOr(Schema.String),
   /** Plates only: the ink colours. */
   colours: Schema.Array(Schema.String),
   /** The items the tool is for. */

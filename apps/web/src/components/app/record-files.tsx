@@ -24,7 +24,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { type DragEvent, type FormEvent, useRef, useState } from "react";
+import { type DragEvent, type FormEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
@@ -65,11 +65,17 @@ export function RecordFiles({
   recordKey,
   className,
   onUploaded,
+  title,
+  description,
 }: {
   readonly kind: AttachmentKind;
   /** The key the record's page address has: a code, an item number or a document number. */
   readonly recordKey: string;
   readonly className?: string;
+  /** The panel's heading; "Files" when left out. */
+  readonly title?: ReactNode;
+  /** What the panel keeps; a line naming the kind of record when left out. */
+  readonly description?: ReactNode;
   /** Called once files are saved: an upload isn't an RPC, so it refreshes no other query. */
   readonly onUploaded?: (() => void) | undefined;
 }) {
@@ -82,6 +88,8 @@ export function RecordFiles({
       canEdit={canEditAttachments(kind, can)}
       className={className}
       onUploaded={onUploaded}
+      title={title}
+      description={description}
     />
   );
 }
@@ -109,12 +117,16 @@ function FilesPanel({
   canEdit,
   className,
   onUploaded,
+  title,
+  description,
 }: {
   readonly kind: AttachmentKind;
   readonly recordKey: string;
   readonly canEdit: boolean;
   readonly className?: string | undefined;
   readonly onUploaded?: (() => void) | undefined;
+  readonly title?: ReactNode;
+  readonly description?: ReactNode;
 }) {
   const files = attachmentsQuery(kind, recordKey);
   const refresh = useAtomRefresh(files);
@@ -184,8 +196,10 @@ function FilesPanel({
   return (
     <div {...dropProps} className={cn("relative rounded-xl", className)}>
       <Panel
-        title="Files"
-        description={`Drawings, artwork, POs, photos and other files kept with this ${label}`}
+        title={title ?? "Files"}
+        description={
+          description ?? `Drawings, artwork, POs, photos and other files kept with this ${label}`
+        }
         action={
           canEdit && (
             <Button

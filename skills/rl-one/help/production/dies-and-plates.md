@@ -1,6 +1,6 @@
 ---
 title: Dies and printing plates
-summary: Find a cutting die or printing plate set, where it is kept and its condition, and add or edit one in the tooling register.
+summary: Find a cutting die or printing plate set, where it is kept and its condition, add or edit one, keep its CAD and PDF files, and link it to items.
 screens: ["/tooling/dies", "/tooling/plates"]
 roles: [production, shopfloor, manager, admin, readonly]
 ---
@@ -23,13 +23,15 @@ Production → Dies and plates → **Dies**, or Production → Dies and plates �
 
 Columns: Number, Description, Type (dies) or Colours (plates), Size, Location, Condition,
 Last used, Items, **Bought** (the tooling PO it was last bought on, "on order" until it
-arrives, and, if you see costs, what it cost against what customers were charged).
+arrives, and, if you see costs, what it cost against what customers were charged), and
+**Files** (a paperclip with how many files it has).
 
 ## Add a die or plate
 
 1. Press **New die** (or **New plate**).
 2. **Die number** / **Plate number**: the number marked on it, e.g. ZZ-0310.
-3. Dies: **Die type** (Flatbed, Rotary, Jumbo). Plates: **Colours**, separated by commas (up to 6).
+3. Dies: **Die type** (Flatbed, 66" Rotary, Pioneer, or whatever [Die types](die-types.md)
+   lists). Plates: **Colours**, separated by commas (up to 6).
 4. **Description**, **Length (in)**, **Width (in)** (e.g. 48.5), **Number up**.
 5. **Location** (e.g. "Shelf 12 B"), **Made by**.
 6. **Condition** and a **Condition note** (e.g. "Nicks on the rule").
@@ -39,6 +41,31 @@ arrives, and, if you see costs, what it cost against what customers were charged
 
 Press **Edit** on the row, change it, press **Save**. Use this to record a move or a change in
 condition.
+
+## Files: CAD drawings, PDFs and photos
+
+Press the paperclip in the **Files** column to open the die's or plate's files.
+
+1. Press **Upload files**, or drop files on the panel. CAD drawings (DXF, DWG, ArtiosCAD ARD,
+   CFF2, AI, EPS), PDFs and pictures (JPG, PNG) are all fine, up to 90 MB each.
+2. The eye opens a PDF or picture in place; the arrow downloads any file. The pencil renames a
+   file or adds a note, the bin deletes it (RL One asks first).
+
+Anyone with `production.view` sees and downloads the files; `production.edit` (Production /
+Planning, Manager, Admin) uploads, renames and deletes them. The files belong to that one die
+or plate set: a retired die keeps its own, and a new die given the old number starts with none.
+Every item that names the die or plate shows its files on the item's **Documents** tab.
+
+## Link it to an item
+
+The same window lists **Items that use it**: every item whose die reference (or print
+reference, for a plate) is this number.
+
+- **Link an item**: type the item number and press **Link item**. The item's current version
+  gets this number as its die or print reference, replacing what it had.
+- **Unlink** takes it off that item (clears its reference).
+
+Both need `production.edit`. A retired die or plate can't be linked; put it back in use first.
 
 ## Bought on a tooling PO
 
@@ -65,5 +92,7 @@ item; RL One keeps one per physical tool, so a die used on three items is one en
 ## Related
 
 - [Retire a die or plate](retire-a-die-or-plate.md)
+- [Die types](die-types.md)
+- [Files on records](../general/files-on-records.md)
 - [Print job sheets](print-job-sheets.md)
 - [Tooling to order and tooling POs](../purchasing-stock/tooling-to-order.md)

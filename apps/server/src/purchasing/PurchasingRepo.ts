@@ -569,7 +569,9 @@ export class PurchasingRepo extends Context.Service<
         'kind', l.tooling_kind, 'toolingId', l.tooling_id,
         'number', coalesce((SELECT tt.number FROM tooling tt WHERE tt.id = l.tooling_id),
                            l.tooling_number),
-        'dieType', l.tooling_die_type, 'colours', to_json(l.tooling_colours),
+        'dieType', l.tooling_die_type,
+        'dieTypeName', (SELECT dt.name FROM die_types dt WHERE dt.code = l.tooling_die_type),
+        'colours', to_json(l.tooling_colours),
         'specNos', coalesce((SELECT json_agg(ts.item_no ORDER BY ts.item_no) FROM specs ts
                              WHERE ts.id = ANY (l.tooling_spec_ids)), '[]'::json),
         'needIds', coalesce((SELECT json_agg(tn.id ORDER BY tn.id) FROM tooling_needs tn

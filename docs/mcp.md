@@ -189,6 +189,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listOutwork` | `production.view` | work with suppliers, and what is still to order |
 | `productionReport`, `productionDowntime`, `productionWaste`, `productionOee` | `production.view` | what was made; down hours; scrap; OEE |
 | `listTooling` / `getTooling` | `production.view` | dies and plates |
+| `listDieTypes` | signed in | the die types a die can be (Setup > Die types) |
 | **Purchasing** (`purchasing.ts`) | | |
 | `listSuppliers` / `listSupplierContacts` | `purchasing.view` | suppliers; a supplier's people |
 | `supplierOnTime` | `purchasing.view` | suppliers' deliveries against their due dates, this month and last |
@@ -237,6 +238,7 @@ They need `rlone:write`.
 | `replanWorksOrder`, `rescheduleArrears`, `acceptPlanSuggestions` | `production.edit` | re-plans a job from a day; moves late steps to one day; plans steps on their suggested days |
 | `updateWorksOrder` | `production.edit` | a job's quantity, due date and notes |
 | `createTooling` / `updateTooling` / `retireTooling` | `production.edit` | adds, changes or retires a die or plate |
+| `linkToolingSpec` | `production.edit` | names a die or plate on an item, or takes it off |
 | `setPurchaseOrderLineDueDate` | `updatePurchaseOrderLine` (`purchasing.edit`), `only` the date | a PO line's due date; refused while the PO is locked (printed or sent) |
 | `setPurchaseOrderLineAcknowledged` | `purchasing.edit` | records or clears the supplier's acknowledgement |
 | `clearPurchaseFollowUp` | `purchasing.edit` | clears a supplier follow-up; can't be undone |

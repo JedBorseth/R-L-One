@@ -64,6 +64,7 @@ import {
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { SpecStatusActions } from "@/components/specs/spec-status-actions";
 import { SpecTooling } from "@/components/specs/spec-tooling";
+import { SpecToolingFiles } from "@/components/tooling/tooling-files";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -379,7 +380,12 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         kind="spec"
         recordKey={spec.specNo}
         tabs={[{ value: "details", label: "Details", content: details }]}
-        documents={<SpecDocuments specNo={spec.specNo} />}
+        documents={
+          <>
+            <SpecDocuments specNo={spec.specNo} />
+            <SpecToolingFiles specNo={spec.specNo} />
+          </>
+        }
         history={<SpecHistory specNo={spec.specNo} />}
         notes={{
           count: notes.length,
