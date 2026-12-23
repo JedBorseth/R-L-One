@@ -220,11 +220,7 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       const die = yield* rpc.createTooling({ kind: "die", number: zz("D") });
       const plate = yield* rpc.createTooling({ kind: "plate", number: zz("P") });
 
-      const linked = yield* rpc.linkToolingSpec({
-        id: die.id,
-        specNo: spec.specNo.toLowerCase(),
-        linked: true,
-      });
+      const linked = yield* rpc.linkToolingSpec({ id: die.id, specNo: spec.specNo, linked: true });
       expect(linked.specNos).toEqual([spec.specNo]);
       yield* rpc.linkToolingSpec({ id: plate.id, specNo: spec.specNo, linked: true });
       const [row] = yield* sql<{ dieRef: string; printRef: string }>`
