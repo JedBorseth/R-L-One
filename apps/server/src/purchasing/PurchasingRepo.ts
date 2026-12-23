@@ -135,6 +135,11 @@ export interface ListPurchaseOrdersToPrintInput {
 
 /** A line as the server raises it: a subcontract line also names the job step it pays for. */
 export interface PurchaseOrderLineToRaise extends NewPurchaseOrderLine {
+  /**
+   * Board lines for a job: the mill scores the sheets can be ordered with, when the caller
+   * knows them (Board to order knows the component); else the item's (`itemMillScores`).
+   */
+  readonly millScores16ths?: ReadonlyArray<number>;
   readonly jobOperation?: {
     readonly id: number;
     /** How much of the step one unit of the line covers. */
@@ -184,6 +189,7 @@ export interface UpdatePurchaseOrderLineInput {
   readonly supplierRef?: string;
   readonly reopen?: boolean;
   readonly tooling?: ToolingLineInput;
+  readonly withMillScores?: boolean;
 }
 
 export interface ReceiveGoodsInput {
@@ -342,6 +348,7 @@ const LineLockRow = Schema.Struct({
   jobOperationId: Schema.NullOr(Schema.Int),
   stepQtyEach: Schema.Number,
   printedAt: Schema.NullOr(Schema.String),
+  millScores16ths: Schema.Array(Schema.Int),
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
 const NumberRow = Schema.Struct({ value: Schema.Int });
@@ -385,6 +392,7 @@ const decodeSalesOrderLines = rowsOf(SalesOrderLineRow);
 const decodeHeaderLocks = rowsOf(HeaderLockRow);
 const decodeLineLocks = rowsOf(LineLockRow);
 const decodeIds = rowsOf(IdRow);
+const decodeMillScores = rowsOf(Schema.Struct({ scores: Schema.Array(Schema.Int) }));
 const decodeNumbers = rowsOf(NumberRow);
 const decodeBoardOrdersToPrint = rowsOf(BoardOrderToPrint);
 const decodeGrnKeys = rowsOf(GrnKeyRow);
@@ -599,6 +607,7 @@ export class PurchasingRepo extends Context.Service<
         l.expense_department AS "expenseDepartment", l.expense_cost_centre AS "expenseCostCentre",
         l.expense_nominal AS "expenseNominal", l.pack_size::float8 AS "packSize",
         l.supplier_ref AS "supplierRef", ${boardCombinationOfLine} AS "boardCombination",
+        l.mill_scores_16ths AS "millScores16ths", l.with_mill_scores AS "withMillScores",
         ${toolingOfLine} AS tooling
       `;
       // `xr` is the line's PO, for its exchange rate.
@@ -1050,6 +1059,36 @@ export class PurchasingRepo extends Context.Service<
         }
       });
 
+      /**
+       * The mill scores a board line for job `woNo` buying board part `partId` is ordered
+       * with, when the caller does not say: the job's item's, when the part is the item's own
+       * mill grade at the sheet width the item is ordered on (its first component's sheet, as
+       * Board to order works it out). Empty otherwise, so a second component, an inner sleeve
+       * or another board takes none.
+       */
+      const itemMillScores = Effect.fn("PurchasingRepo.itemMillScores")(function* (
+        partId: number,
+        woNo: number,
+      ) {
+        const [row] = yield* sql`
+          SELECT v.mill_scores_16ths AS scores
+          FROM works_orders w
+          JOIN parts fp ON fp.id = w.part_id
+          JOIN spec_versions v ON v.id = fp.spec_version_id
+          JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+          JOIN parts bp ON bp.id = ${partId}
+          WHERE w.wo_no = ${woNo}
+            AND bp.kind = 'board'
+            AND bp.material_id = sm.material_id
+            AND bp.deckle_16ths = (CASE
+              WHEN coalesce(v.sheet_deckle_16ths, 0) > 0 AND coalesce(v.sheet_chop_16ths, 0) > 0
+                THEN v.sheet_deckle_16ths
+              ELSE coalesce(v.blank_width_16ths, 0) * greatest(coalesce(v.number_out_deckle, 1), 1)
+                   + coalesce(v.trim_deckle_16ths, 0) END)
+        `.pipe(Effect.flatMap(decodeMillScores), Effect.orDie);
+        return row?.scores ?? [];
+      });
+
       const checkSalesOrder = Effect.fn("PurchasingRepo.checkSalesOrder")(function* (
         orderNo: number | null | undefined,
       ) {
@@ -1183,6 +1222,7 @@ export class PurchasingRepo extends Context.Service<
 
         let priceBasis: PurchasePriceBasis = line.priceBasis ?? "per_unit";
         let sheetFt2: number | null = null;
+        let millScores16ths: ReadonlyArray<number> = [];
         let defaultPrice = 0;
         let defaultUnit: string | undefined;
         let packSize = line.packSize ?? null;
@@ -1252,6 +1292,10 @@ export class PurchasingRepo extends Context.Service<
               }
             }
             sheetFt2 = line.sheetFt2 ?? part.sheetFt2;
+            if (line.worksOrderNo !== undefined) {
+              millScores16ths =
+                line.millScores16ths ?? (yield* itemMillScores(part.id, line.worksOrderNo));
+            }
             if (line.price === undefined && part.materialId !== null && sheetFt2 !== null) {
               defaultPrice = yield* supplierBoardPrice(
                 supplierCode,
@@ -1401,6 +1445,8 @@ export class PurchasingRepo extends Context.Service<
             supplier_ref: supplierRef.trim(),
             job_operation_id: line.jobOperation?.id ?? null,
             step_qty_each: line.jobOperation?.qtyEach ?? 1,
+            mill_scores_16ths: [...millScores16ths],
+            with_mill_scores: line.withMillScores ?? true,
           },
         };
       });
@@ -1438,7 +1484,8 @@ export class PurchasingRepo extends Context.Service<
                  su.board_tolerance_pct::float8 AS "tolerancePct",
                  l.unit_code AS "unitCode",
                  l.job_operation_id AS "jobOperationId", l.step_qty_each::float8 AS "stepQtyEach",
-                 to_char(po.printed_at, 'YYYY-MM-DD') AS "printedAt"
+                 to_char(po.printed_at, 'YYYY-MM-DD') AS "printedAt",
+                 l.mill_scores_16ths AS "millScores16ths"
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no
           JOIN suppliers su ON su.code = po.supplier_code
@@ -1758,6 +1805,29 @@ export class PurchasingRepo extends Context.Service<
           if (input.price !== undefined) patch.price = input.price;
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (input.worksOrderNo !== undefined) patch.works_order_no = input.worksOrderNo;
+          // A board line moved to another job takes that job's item's mill scores.
+          let millScores: ReadonlyArray<number> = line.millScores16ths;
+          if (
+            input.worksOrderNo !== undefined &&
+            input.worksOrderNo !== line.worksOrderNo &&
+            line.priceBasis === "per_msf" &&
+            line.partId !== null
+          ) {
+            millScores =
+              input.worksOrderNo === null
+                ? []
+                : yield* itemMillScores(line.partId, input.worksOrderNo);
+            patch.mill_scores_16ths = [...millScores];
+          }
+          if (input.withMillScores !== undefined) {
+            if (millScores.length === 0) {
+              return yield* new ValidationFailed({
+                message:
+                  "This line's sheets have no mill scores to order with: only a board line for a job whose item has mill scores does",
+              });
+            }
+            patch.with_mill_scores = input.withMillScores;
+          }
           if (input.tooling !== undefined) {
             if (line.poType !== "tooling") {
               return yield* new ValidationFailed({

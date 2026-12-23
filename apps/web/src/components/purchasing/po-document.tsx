@@ -23,6 +23,7 @@ import {
 import { formatDate, formatNumber } from "@/lib/format";
 import { describePartNo, parseBoardPartNo } from "@/lib/units";
 import { supplierAddressesAtom, supplierAtom } from "@/rpc/suppliers";
+import { millScoresText } from "./mill-scores";
 import { formatAmount } from "./po-meta";
 import { EnclosedFiles, toolingLineText } from "./tooling-po";
 
@@ -37,6 +38,9 @@ import { EnclosedFiles, toolingLineText } from "./tooling-po";
  * the part number, whose zero-padded sixteenths ("ECT 32 B-0768x1280") read as millimetres,
  * nor the square feet of a sheet. Each board line prints the MSF it orders, and the order
  * its total MSF.
+ *
+ * A board line for a job whose item has mill scores prints them in inches when the sheets are
+ * ordered with them, and "No mill scores" when ordered plain (Trello card 86).
  */
 
 /** Where the order goes: the PO's order address, else the supplier's own. */
@@ -225,6 +229,11 @@ export function PurchaseOrderDocument({
                     <div className="text-[11px]" data-testid="po-line-combination">
                       <span className="font-semibold">Linerboard combination:</span>{" "}
                       {combinationText(l.boardCombination)}
+                    </div>
+                  )}
+                  {millScoresText(l) !== null && (
+                    <div className="text-[11px] font-semibold" data-testid="po-line-mill-scores">
+                      {millScoresText(l)}
                     </div>
                   )}
                 </td>

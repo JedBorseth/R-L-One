@@ -17,7 +17,6 @@ import {
   innerSleeveOf,
   isShortBeyondTolerance,
   JobWithoutBoard,
-  type NewPurchaseOrderLine,
   type NotFound,
   type PurchaseOrder,
   RECEIPT_TOLERANCE_PCT,
@@ -39,7 +38,7 @@ import {
 } from "../production/pieces.ts";
 import { DECIDED_STOCK_PART } from "../queues/boardSql.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
-import { PurchasingRepo } from "./PurchasingRepo.ts";
+import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
 
 /** Jobs due in a range: either end may be left open. */
 export interface DueRange {
@@ -80,6 +79,8 @@ const JobRow = Schema.Struct({
   depth16ths: Schema.Int,
   millScores16ths: Schema.Array(Schema.Int),
   crossScores16ths: Schema.Array(Schema.Int),
+  /** The second component's mill scores; empty when it has none. */
+  component2MillScores16ths: Schema.Array(Schema.Int),
   /** The sleeve's own blank and cross scores; 0 and empty when it is the outer's size. */
   innerBlankWidth16ths: Schema.Int,
   innerBlankLength16ths: Schema.Int,
@@ -214,6 +215,8 @@ interface ComponentNeed {
   readonly chop16ths: number;
   readonly neededSheets: number;
   readonly cover: Cover;
+  /** The mill scores the sheet can be ordered with; empty for none (an inner sleeve). */
+  readonly millScores16ths: ReadonlyArray<number>;
 }
 
 /**
@@ -282,6 +285,7 @@ const sleeveOf = (job: JobRow) => {
     chop16ths: chop,
     neededSheets,
     cover,
+    millScores16ths: [],
   };
   return {
     need,
@@ -341,6 +345,7 @@ const outerOf = (
     deckle16ths: deckle,
     chop16ths: chop,
     neededSheets,
+    millScores16ths: job.millScores16ths,
   };
   if (!(job.blank2Width16ths > 0 && job.blank2Length16ths > 0)) {
     return [{ ...first, cover: all }];
@@ -368,6 +373,7 @@ const outerOf = (
       chop16ths: chop2,
       neededSheets: Math.ceil((job.jobQuantity * Math.max(1, job.pieces2PerBox)) / numberUp2),
       cover: sameSheet ? coverLess(all, firstCover) : cover2,
+      millScores16ths: job.component2MillScores16ths,
     },
   ];
 };
@@ -533,6 +539,7 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(v.depth_16ths, 0) AS "depth16ths",
                  coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
                  coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
+                 coalesce(v.component2_mill_scores_16ths, '{}') AS "component2MillScores16ths",
                  coalesce(v.inner_blank_width_16ths, 0) AS "innerBlankWidth16ths",
                  coalesce(v.inner_blank_length_16ths, 0) AS "innerBlankLength16ths",
                  coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths",
@@ -717,6 +724,7 @@ export class BoardPurchasing extends Context.Service<
               materialId: c.materialId,
               grade: c.grade,
               fluteCode: c.fluteCode,
+              millScores16ths: c.millScores16ths,
               blankW: c.blankWidth16ths / 16,
               blankL: c.blankLength16ths / 16,
               rotate: c.rotate,
@@ -867,7 +875,11 @@ export class BoardPurchasing extends Context.Service<
 
           const groups = new Map<
             string,
-            { lines: Array<NewPurchaseOrderLine>; jobs: Array<number>; orders: Set<number | null> }
+            {
+              lines: Array<PurchaseOrderLineToRaise>;
+              jobs: Array<number>;
+              orders: Set<number | null>;
+            }
           >();
           const tolerance = new Map<string, number>();
           for (const line of input.lines) {
@@ -914,6 +926,9 @@ export class BoardPurchasing extends Context.Service<
               priceBasis: "per_msf",
               worksOrderNo: line.worksOrderNo,
               dueOn: line.dueOn ?? proposal.requiredBy,
+              // The component's own scores: the second component's, none for a sleeve.
+              millScores16ths: proposal.millScores16ths,
+              withMillScores: line.withMillScores ?? true,
             });
             if (!group.jobs.includes(line.worksOrderNo)) group.jobs.push(line.worksOrderNo);
             group.orders.add(proposal.salesOrderNo);

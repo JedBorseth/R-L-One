@@ -26,6 +26,8 @@ board** needs `purchasing.decide`.
 - **Needs N sheets** (and what is already on order, held or issued).
 - Editable: **Supplier** (the item's supplier is marked "(item's supplier)"), **Sheets**,
   **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
+- **With mill scores (…)**, ticked, when the sheet has the item's mill scores: untick it to
+  order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
 - **Hints**, never applied by themselves: under the supplier's board minimum, a few more sheets
   reaching a cheaper price break, a cheaper supplier (**Switch**), a stock sheet on hand that
   works out cheaper, and the supplier's shipping tolerance. A hint with a quantity has an
@@ -63,7 +65,8 @@ item's first component's line offers it.
 ## Good to know
 
 - Each PO line prints the board's [linerboard combination](../estimating/linerboard-combination.md)
-  under the grade and sheet size: the job item's own, else the grade's.
+  under the grade and sheet size: the job item's own, else the grade's. A line ordered with
+  mill scores prints them in inches; one ordered plain prints "No mill scores".
 - The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
   allowance. The supplier is the item's board supplier, else the cheapest that sells the grade.
 - A [laminated](../estimating/add-an-inner-sleeve.md) job whose sleeve board is a mill grade

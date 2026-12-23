@@ -636,6 +636,57 @@ layer(TestLive)("job board proposals", (it) => {
     }),
   );
 
+  it.effect("orders a job's sheets with the item's mill scores unless the buyer says plain", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const a = yield* fixtures.supplier();
+      const { supplierMaterialIds } = yield* grade([{ supplierCode: a, bands: [[0, 99999, 90]] }]);
+      /** Gives the job's item mill scores of 5 7/8", 4 3/8", 5 7/8". */
+      const scored = (woNo: number) =>
+        sql`
+          UPDATE spec_versions v SET mill_scores_16ths = '{94,70,94}'::int[]
+          FROM works_orders w JOIN parts p ON p.id = w.part_id
+          WHERE w.wo_no = ${woNo} AND v.id = p.spec_version_id
+        `.pipe(Effect.orDie);
+      const withScores = yield* job(supplierMaterialIds[a]!, 700);
+      const plain = yield* job(supplierMaterialIds[a]!, 700);
+      const none = yield* job(supplierMaterialIds[a]!, 700);
+      yield* scored(withScores.woNo);
+      yield* scored(plain.woNo);
+
+      expect((yield* proposalFor(withScores.woNo))!.millScores16ths).toEqual([94, 70, 94]);
+      expect((yield* proposalFor(none.woNo))!.millScores16ths).toEqual([]);
+
+      const [po] = yield* client.raiseJobBoardPurchaseOrders({
+        lines: [
+          { worksOrderNo: withScores.woNo, supplierCode: a, quantity: 350 },
+          { worksOrderNo: plain.woNo, supplierCode: a, quantity: 350, withMillScores: false },
+          { worksOrderNo: none.woNo, supplierCode: a, quantity: 350 },
+        ],
+      });
+      const [l1, l2, l3] = po!.lines;
+      expect([l1!.millScores16ths, l1!.withMillScores]).toEqual([[94, 70, 94], true]);
+      expect([l2!.millScores16ths, l2!.withMillScores]).toEqual([[94, 70, 94], false]);
+      expect(l3!.millScores16ths).toEqual([]);
+
+      // Changed on the line while the PO is unprinted; a line with no scores has no choice.
+      const changed = yield* client.updatePurchaseOrderLine({ id: l2!.id, withMillScores: true });
+      expect(changed.withMillScores).toBe(true);
+      const noScores = yield* client
+        .updatePurchaseOrderLine({ id: l3!.id, withMillScores: false })
+        .pipe(Effect.flip);
+      expect(noScores._tag).toBe("ValidationFailed");
+
+      // A board line added by hand for the job, on its own sheet, takes the item's scores.
+      const added = yield* client.addPurchaseOrderLine({
+        poNo: po!.poNo,
+        line: { partId: l1!.partId!, quantity: 50, worksOrderNo: withScores.woNo },
+      });
+      expect([added.millScores16ths, added.withMillScores]).toEqual([[94, 70, 94], true]);
+    }),
+  );
+
   it.effect("flags a job it cannot work out the sheet for, and skips jobs with board", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

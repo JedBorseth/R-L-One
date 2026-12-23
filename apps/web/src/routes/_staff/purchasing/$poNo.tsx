@@ -34,6 +34,7 @@ import { CustomerLink, OrderLink, SpecLink } from "@/components/links";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
+import { millScoresText } from "@/components/purchasing/mill-scores";
 import {
   CancelPoDialog,
   CancelReceiptDialog,
@@ -684,6 +685,11 @@ function LinesTable({
                     {line.discountPct > 0 && <span>{formatNumber(line.discountPct)}% off</span>}
                     {line.supplierRef && <span>Ref {line.supplierRef}</span>}
                     {line.packSize !== null && <span>Packs of {formatNumber(line.packSize)}</span>}
+                    {millScoresText(line) !== null && (
+                      <span data-testid={`line-mill-scores-${line.lineNo}`}>
+                        {millScoresText(line)}
+                      </span>
+                    )}
                   </div>
                   <ToolingLineDetail line={line} />
                   {(line.expenseDepartment || line.expenseCostCentre || line.expenseNominal) && (
