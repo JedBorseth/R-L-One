@@ -26,8 +26,8 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   request,
 }) => {
   test.setTimeout(150_000);
-  const code = testCode(8);
-  const supplierCode = testCode(8);
+  const code = testCode();
+  const supplierCode = testCode("S");
   const supplierName = `ZZ Ink supplier ${supplierCode}`;
   await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
   const colour = `ZZ Blue ${code}`;
