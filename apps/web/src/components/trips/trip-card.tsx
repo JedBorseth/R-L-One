@@ -42,6 +42,7 @@ import {
   pickupPlaces,
   tripRows,
 } from "@/components/trips/collection-stop";
+import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -209,6 +210,16 @@ export function TripCard({
         payload: { tripNo: trip.tripNo, stops },
         reactivityKeys: [tripsKey],
       }),
+    );
+
+  const [leaveCheck, setLeaveCheck] = useState(false);
+  const changeStatus = async (n: { readonly status: TripStatus; readonly label: string }) =>
+    report(
+      await setStatus({
+        payload: { tripNo: trip.tripNo, status: n.status },
+        reactivityKeys: [tripsKey],
+      }),
+      `${label}: ${n.label.toLowerCase()}`,
     );
 
   const keep = (s: TripStop) => ({ despatchNo: s.despatchNo });
@@ -559,15 +570,12 @@ export function TripCard({
               size="sm"
               variant={n.status === "planned" ? "ghost" : "default"}
               title={n.hint}
-              onClick={async () =>
-                report(
-                  await setStatus({
-                    payload: { tripNo: trip.tripNo, status: n.status },
-                    reactivityKeys: [tripsKey],
-                  }),
-                  `${label}: ${n.label.toLowerCase()}`,
-                )
-              }
+              onClick={() => {
+                // Truck has left on a trip with no stops or unshipped lines asks first.
+                if (n.status === "dispatched" && trip.status === "planned" && leaveProblems(trip))
+                  setLeaveCheck(true);
+                else void changeStatus(n);
+              }}
             >
               {n.label}
             </Button>
@@ -589,6 +597,12 @@ export function TripCard({
           </Button>
         )}
       </footer>
+      <TripLeaveCheck
+        trip={trip}
+        open={leaveCheck}
+        onOpenChange={setLeaveCheck}
+        onLeave={() => void changeStatus(NEXT.planned[0]!)}
+      />
       {route.skipped.length > 0 && (
         <p className="text-muted-foreground text-xs" data-maps-skipped>
           Not in Google Maps (no address): {route.skipped.join(", ")}

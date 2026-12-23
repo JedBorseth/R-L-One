@@ -18,6 +18,11 @@ The trip's card on **Trips**. Needs `despatch.edit`.
 
 1. When the truck leaves, click **Truck has left**. The trip goes **Out** and is locked: no
    stops, truck or driver changes.
+   - If the trip has no stops, or order lines planned on it that haven't shipped, a warning
+     lists those lines first (order, customer code, item and quantity still to ship). Click a
+     line's **Ship** to ship it (the warning closes; press **Truck has left** again after),
+     **Go back** to fix the trip, or **Truck has left anyway** to send it without them.
+   - A trip with no stops can't leave, so its warning only has **Go back**.
 2. When it is back, click **Truck is back**. The trip is **Done**.
 
 Other buttons: **Back to planned** (an Out trip, to change it) and **Not back yet** (a Done trip
@@ -37,7 +42,9 @@ You may not need to touch the status at all:
 
 ## Good to know
 
-- A trip with no stops can't leave: **Truck has left** is refused.
+- A trip with no stops can't leave: **Truck has left** warns and offers only **Go back**.
+- Lines left unshipped when the truck leaves stay planned on the trip until it is back, then go
+  back to unplanned. Shipping one after the truck has left doesn't put it on the trip.
 - Marking a trip done (or deleting it) puts order lines planned on it that didn't ship back to
   unplanned. A planned line stays on a trip that has left.
 

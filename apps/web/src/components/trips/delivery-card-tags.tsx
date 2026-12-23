@@ -116,7 +116,7 @@ export function CardTagsMenu({
           size="sm"
           aria-label={`Tags: order ${orderText(card)}`}
           title="Tags"
-          className="text-muted-foreground h-6 gap-1 px-1.5 text-[11px]"
+          className="text-muted-foreground h-6 gap-1 px-1.5 text-[11px] has-[>svg]:px-1.5"
         >
           <TagIcon className="size-3" />
           Tag

@@ -37,7 +37,8 @@ order.) The job shows **Waiting for a decision**.
    - **Use stock sheets**: pick a sheet in the [stock board picker](#the-stock-board-picker),
      and check **Sheets to use**.
    - **Order board**: **Supplier**, **Sheets**, price and **Due**, prefilled from Board to
-     order's proposal.
+     order's proposal. When the item has mill scores, **With mill scores** is ticked: untick
+     it to order plain sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
 4. Optionally a **Note for the office**, then **Use stock sheets** or **Order board**.
 
 The job moves to **Decided, to process**. **Change decision** changes it until it is processed.

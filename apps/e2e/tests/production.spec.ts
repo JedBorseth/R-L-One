@@ -260,16 +260,26 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   const route = page.getByRole("table", { name: "Job status" });
   const step = (code: string) =>
     route.locator('tr[data-row="step"]').filter({ has: page.getByText(code, { exact: true }) });
-  /** The machines down the route, as the page shows them. */
-  const order = async () => {
-    const tops = await Promise.all(
-      [machineCode, gluer, cutter].map(async (code) => ({
-        code,
-        top: (await step(code).boundingBox())?.y ?? 0,
-      })),
+  /**
+   * The machines down the route, as the page shows them: top to bottom on screen (a dragged
+   * row moves before the list does), read all at once, since a banner above the table can
+   * still be pushing it down. Check it with `expect.poll`.
+   */
+  const order = () =>
+    route.locator('tr[data-row="step"]').evaluateAll(
+      (rows, codes) =>
+        rows
+          .map((row) => ({
+            code: codes.find((code) =>
+              [...row.querySelectorAll("*")].some((el) => el.textContent?.trim() === code),
+            ),
+            top: row.getBoundingClientRect().top,
+          }))
+          .filter((r) => r.code !== undefined)
+          .sort((a, b) => a.top - b.top)
+          .map((r) => r.code),
+      [machineCode, gluer, cutter],
     );
-    return tops.sort((a, b) => a.top - b.top).map((t) => t.code);
-  };
 
   // Added after the gluer by mistake.
   await page.getByRole("button", { name: "Add step" }).click();
@@ -279,7 +289,7 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   await add.getByRole("button", { name: "Add to route" }).click();
   await expect(add).toBeHidden();
   await expect(step(cutter)).toBeVisible();
-  expect(await order()).toEqual([machineCode, gluer, cutter]);
+  await expect.poll(order).toEqual([machineCode, gluer, cutter]);
 
   // Up one from its menu, with the keyboard.
   await step(cutter)
@@ -306,7 +316,7 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   // The server has it, and the first step is the one to run.
   await page.reload();
   await expect(step(cutter)).toContainText("Current step");
-  expect(await order()).toEqual([cutter, machineCode, gluer]);
+  await expect.poll(order).toEqual([cutter, machineCode, gluer]);
 
   // A finished step stays where it is, and nothing can go ahead of it.
   const job = await rpc<{ operations: ReadonlyArray<{ id: number; machineCode: string }> }>(

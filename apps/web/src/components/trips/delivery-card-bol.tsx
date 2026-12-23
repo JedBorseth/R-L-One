@@ -89,11 +89,11 @@ export function CardBolButton({
         type="button"
         variant={printed ? "ghost" : "outline"}
         size="sm"
-        className="ml-auto h-6 gap-1 px-1.5 text-[11px]"
+        className="h-7 min-w-0 flex-1 gap-1 px-2 text-xs has-[>svg]:px-2"
         aria-label={`${printed ? "Reprint" : "Print"} BOL: order ${orderText(card)}`}
         onClick={() => (draftNo === null ? setAsked(true) : print(draftNo))}
       >
-        <PrinterIcon className="size-3" />
+        <PrinterIcon className="size-3.5" />
         {printed ? "Reprint BOL" : "Print BOL"}
       </Button>
       {draftNo === null && (
@@ -120,7 +120,7 @@ export function CardBolButton({
 }
 
 /**
- * The card's Ship button (Trello card 83), beside Print BOL: on a draft, it confirms that draft;
+ * The card's Ship button (Trello card 83), beside Print BOL and as wide: on a draft, it confirms that draft;
  * otherwise the cards going with it (as for Print BOL) start ticked on the new BOL.
  */
 export function CardShipButton({
@@ -133,6 +133,7 @@ export function CardShipButton({
   return (
     <ShipButton
       compact
+      className="min-w-0 flex-1"
       target={{
         customerCode: card.customerCode,
         orderNo: card.orderNo,
@@ -150,13 +151,13 @@ export function CardShipButton({
   );
 }
 
-/** Under the card's buttons: which BOL it is on, and when that was printed. */
+/** Beside Tag and Appt (under them when there is no room): which BOL it is on, and when printed. */
 export function CardBolHint({ card }: { readonly card: DeliveryCard }) {
   if (card.bolDraftNo === null) return null;
   const label = `BOL ${draftLabel(card.bolDraftNo)}`;
   return (
     <span
-      className="text-muted-foreground block px-1 text-[10.5px]"
+      className="text-muted-foreground ml-auto px-1 text-right text-[10.5px]"
       title={
         card.bolPrintedAt
           ? `Printed ${card.bolPrintedAt.toLocaleString()}${card.bolPrintedBy ? ` by ${card.bolPrintedBy}` : ""}`

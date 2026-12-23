@@ -54,8 +54,9 @@ short, Board to order / on order / late. Along the top: its **tags** (such as **
 doesn't usually take our truck. A lock means it is on a trip that has left. A card planned for a
 day not shown says when.
 
-Under each card: **Tag**, **Appt**, **Print BOL** (or **Reprint BOL**) and **Ship**, and once it
-has one, which BOL it is on ("BOL D7 printed 12/22/26", or "not printed").
+Under each card, two rows of buttons that always fit inside the card: **Tag** and **Appt**, with
+which BOL it is on once it has one ("BOL D7 printed 12/22/26", or "not printed"); then **Print
+BOL** (or **Reprint BOL**) and **Ship** side by side across the bottom, each half the card wide.
 
 Cards sit in each lane in the order staff dragged them into, the same for everyone; cards
 nobody has put in order come after, by due date. On a trip the order is the trip's own: the
@@ -134,7 +135,7 @@ the dialog says so and a new window starts from it.
 
 **Reprint BOL** opens the same BOL to print again.
 
-**Ship:** click **Ship** under the card to make its BOL (or, on a printed BOL, confirm it with
+**Ship:** click **Ship** at the bottom right of the card to make its BOL (or, on a printed BOL, confirm it with
 what was loaded) in a dialog over the board, with the deliveries going with it ticked. The new
 BOL opens in a panel; the board stays on the same week and scroll position
 ([ship from the planning views](ship-from-planning.md)).

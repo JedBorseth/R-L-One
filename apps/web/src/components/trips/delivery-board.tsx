@@ -1843,22 +1843,32 @@ export function DeliveryCardView({
   );
 }
 
-/** Under a card: its tags and appointment to change, its BOL to print and Ship (cards 78, 80, 83). */
+/**
+ * Under a card: its tags and appointment to change, its BOL to print and Ship (cards 78, 80, 83).
+ * Two rows, so they fit a lane's width (Trello card 84): Tag, Appt and which BOL it is on, then
+ * Print BOL and Ship side by side across the card, each half its width. A row with nothing in it
+ * (staff who may only look) takes no room; the strip itself still closes the card.
+ */
 function CardFooter({ card }: { readonly card: DeliveryCard }) {
   const board = useBoard();
   return (
-    <div className="bg-card -mt-px rounded-b-lg border px-1 pt-0.5 pb-1">
-      <div className="flex items-center gap-0.5">
+    <div
+      className="bg-card -mt-px grid gap-1 rounded-b-lg border px-1 pt-0.5 pb-1"
+      data-card-actions
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 empty:hidden">
         {board.canEdit && (
           <>
             <CardTagsMenu card={card} tags={board.tags} onManage={board.onManageTags} />
             <AppointmentButton card={card} />
           </>
         )}
+        <CardBolHint card={card} />
+      </div>
+      <div className="flex min-w-0 gap-1 empty:hidden">
         <CardBolButton card={card} cards={board.cards} tags={board.tags} today={board.today} />
         <CardShipButton card={card} cards={board.cards} />
       </div>
-      <CardBolHint card={card} />
     </div>
   );
 }

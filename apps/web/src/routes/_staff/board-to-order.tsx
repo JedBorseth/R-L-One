@@ -37,6 +37,7 @@ import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/
 import { BoardDecisionStatusBadge, decisionText } from "@/components/purchasing/board-decisions";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
+import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
   ChosenStockSheet,
   type StockBoardJob,
@@ -115,6 +116,8 @@ interface Draft {
   /** A price per MSF typed over the supplier's; undefined = the supplier's for the area. */
   readonly price: number | undefined;
   readonly dueOn: string;
+  /** A sheet with mill scores: order it with them (the default) or plain. */
+  readonly withMillScores: boolean;
 }
 
 /**
@@ -143,6 +146,7 @@ const draftOf = (p: BoardProposal): Draft => ({
   sheets: p.sheets,
   price: undefined,
   dueOn: p.requiredBy,
+  withMillScores: true,
 });
 
 function BoardToOrderPage() {
@@ -438,6 +442,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
         quantity: sheets,
         ...(l.draft.price === undefined ? {} : { pricePerMsf: l.draft.price }),
         ...(l.draft.dueOn ? { dueOn: toIsoDate(l.draft.dueOn) } : {}),
+        ...(p.millScores16ths.length > 0 ? { withMillScores: l.draft.withMillScores } : {}),
       });
     }
     if (payload.length === 0) return setError("Tick the lines to order.");
@@ -855,6 +860,25 @@ function ProposalCard({
                 </span>
               </div>
             </div>
+
+            {p.millScores16ths.length > 0 && (
+              <div className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  id={`${id}-mill-scores`}
+                  checked={d.withMillScores}
+                  aria-label={`With mill scores for ${name}`}
+                  onCheckedChange={(v) => onChange({ withMillScores: v === true })}
+                />
+                <label htmlFor={`${id}-mill-scores`}>
+                  {withMillScoresLabel(p.millScores16ths)}
+                </label>
+                {!d.withMillScores && (
+                  <span className="text-muted-foreground">
+                    · plain sheets: the PO says "No mill scores"
+                  </span>
+                )}
+              </div>
+            )}
 
             {hints.length > 0 && (
               <ul className="grid gap-1.5 text-sm" aria-label={`Hints for ${name}`}>
