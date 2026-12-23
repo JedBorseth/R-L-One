@@ -48,6 +48,12 @@ import { JobSample, SpecRoutePiece } from "./Spec.ts";
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 const JobMachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
 
+/**
+ * A job's current machine, to filter on: a machine code, or "outwork" for a job whose current
+ * step a supplier does (`nextMachineCode`).
+ */
+export const CurrentMachineFilter = Schema.Union([JobMachineCode, Schema.Literal("outwork")]);
+
 export const WorksOrderStatus = Schema.Literals(["open", "in_progress", "complete", "cancelled"]);
 export type WorksOrderStatus = typeof WorksOrderStatus.Type;
 
@@ -1141,6 +1147,8 @@ const worksOrderFilters = {
   customerCode: Schema.optionalKey(AccountCode),
   /** Jobs with an incomplete operation on this machine. */
   machineCode: Schema.optionalKey(JobMachineCode),
+  /** Jobs whose current machine (`nextMachineCode`) is this one. */
+  currentMachineCode: Schema.optionalKey(CurrentMachineFilter),
   dueFrom: Schema.optionalKey(IsoDate),
   dueTo: Schema.optionalKey(IsoDate),
   /** Jobs making this item (any version), sample jobs included. */

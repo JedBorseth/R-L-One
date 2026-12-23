@@ -24,6 +24,8 @@ Manager, Admin).
 2. **Type**: **Sundries (non-stocked items)**, **Stocked products (bought-in items)**,
    **Board (stock sheets)** or **Tooling (steel dies and print plates)**. The **Category**
    follows (Sundries, Bought-in, Raw material; Sundries for tooling); change it if needed.
+   **New tooling PO** on [Tooling to order](tooling-to-order.md) opens this with Tooling
+   already picked.
 3. **Supplier**, then **Order address** (the supplier's own address, or one of its order
    addresses).
 4. For a supplier in another currency: optionally an **Exchange rate** (CAD per the supplier's

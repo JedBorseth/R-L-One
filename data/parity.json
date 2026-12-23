@@ -902,7 +902,7 @@
         "apps/e2e/tests/tooling.spec.ts",
         "apps/e2e/tests/tooling-po.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed."
     },
     "PCKe022": {
       "area": "estimating",
@@ -928,7 +928,7 @@
         "apps/e2e/tests/tooling-po.spec.ts",
         "apps/e2e/tests/ink.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Each colour of a plate set links to an ink (Inks on Printing plates), so a job knows the inks its item prints with and planning, the job page and the tablet show \"Ink to order\" or \"Ink on order\" until it is in (docs/ink.md)."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed. Each colour of a plate set links to an ink (Inks on Printing plates), so a job knows the inks its item prints with and planning, the job page and the tablet show \"Ink to order\" or \"Ink on order\" until it is in (docs/ink.md)."
     },
     "PCKe023": {
       "area": "estimating",
@@ -1354,7 +1354,8 @@
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/production-plan.spec.ts"
+        "apps/e2e/tests/production-plan.spec.ts",
+        "apps/e2e/tests/current-machine.spec.ts"
       ]
     },
     "PCKe012": {
@@ -1472,7 +1473,8 @@
         "apps/e2e/tests/machine-limits.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts",
         "apps/e2e/tests/production-batch.spec.ts",
-        "apps/e2e/tests/board-to-order.spec.ts"
+        "apps/e2e/tests/board-to-order.spec.ts",
+        "apps/e2e/tests/current-machine.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/departures.md (\"Booking rules\"). The spec's documents marked \"remind on job sheet\" (PCKt001g) are listed on the job sheet on one line under the notes, so it still fits its page. Cancelling a job frees the board held for it and asks whether to cancel or keep board on order for it, as cancelling its order line does; kit assembly puts the kits on the pallets staff enter, full pallets and a part pallet by default (docs/departures.md, \"Completing and reopening jobs\"). A second component's blank (the old system `dimwidth2`, `nodecal2`) prints on the job sheet as a Component 2 band: its blank, number out, sheet, pieces to make and sheets. The job's board (sheets needed, the Production Plan's sheets) counts both components' sheets; Board to order proposes the second component's sheet as its own line with its own cover (board of that sheet size), and the stock screen counts it as demand on the board part of the stock sheet's grade and that size (PCKe009)."
     },

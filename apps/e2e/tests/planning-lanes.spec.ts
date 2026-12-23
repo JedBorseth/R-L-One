@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { addDays, businessDaysFromToday } from "./dates.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -97,8 +97,9 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   const machineCode = await createTestMachine(request, { description: "ZZ lanes press" });
   const first = await newJob(request, machineCode);
   const second = await newJob(request, machineCode);
-  const day = businessDaysFromToday(3);
-  const later = businessDaysFromToday(5);
+  // The day asked for may be one the line is closed (a weekend, a holiday): the job then goes
+  // on the line's next working day, so the day it landed on is read back from the lane.
+  const asked = businessDaysFromToday(3);
 
   // The lanes are the planning page's default layout.
   await page.goto("/planning");
@@ -119,10 +120,17 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   );
   const dialog = page.getByRole("dialog", { name: `Plan job ${first} on ${machineCode}` });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Day").fill(day);
+  await dialog.getByLabel("Day").fill(asked);
   await dialog.getByRole("button", { name: /^Plan on / }).click();
   await expect(page.getByText(`Job ${first} planned on ${machineCode}`)).toBeVisible();
   await expect.poll(() => jobsIn(lane)).toEqual([String(first)]);
+  const days = lane.locator("[data-lane-day]");
+  await expect(days).toHaveCount(1);
+  const day = await days.getAttribute("data-lane-day");
+  if (!day || day < asked)
+    throw new Error(`job ${first} landed on ${day}, not on or after ${asked}`);
+  // Two days on from it: if that day is closed too, the job only moves later still.
+  const later = addDays(day, 2);
 
   // Dropped on a card: its day is suggested, and it runs before that card.
   await search.fill(String(second));
@@ -145,7 +153,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   await change.getByLabel("Day").fill(later);
   await change.getByRole("button", { name: /^Plan on / }).click();
   await expect.poll(() => jobsIn(lane)).toEqual([String(first), String(second)]);
-  await expect(lane.locator("[data-lane-day]")).toHaveCount(2);
+  await expect(days).toHaveCount(2);
 
   // A lane grows with its cards rather than scrolling inside itself.
   const laneScrolls = await lane.evaluate(
