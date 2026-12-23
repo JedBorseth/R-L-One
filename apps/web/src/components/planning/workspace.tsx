@@ -214,28 +214,39 @@ export function PlanningWorkspace({
   );
 
   /** Show a move at once, send it, and undo it on screen if the server refuses. */
-  const send = async (
+  const send = async <A,>(
     next: PendingMove,
-    request: () => Promise<Exit.Exit<unknown, unknown>>,
-    success: string,
+    request: () => Promise<Exit.Exit<A, unknown>>,
+    success: string | ((plannedOn: string | null) => string),
+    /** The day the reply says the job is planned on, when it says. */
+    landedOn?: (reply: A) => string | null | undefined,
   ) => {
     const id = next.operationId;
     const dropped = version.current;
     setPending((prev) => new Map(prev).set(id, { ...next, settled: false, version: dropped }));
     const exit = await request();
+    // The server moves a job planned on a closed day on to the machine's next working day:
+    // show the day it landed on until fresh data arrives, not the day it was dropped on.
+    const landed = Exit.isSuccess(exit) && landedOn ? landedOn(exit.value) : undefined;
+    const plannedOn = landed === undefined ? next.plannedOn : landed;
     setPending((prev) => {
       const entry = prev.get(id);
       if (!entry) return prev;
       const map = new Map(prev);
       if (Exit.isSuccess(exit) && version.current === entry.version) {
-        map.set(id, { ...entry, settled: true });
+        // Its place was in the day it was dropped on: on another day it goes last.
+        const position = plannedOn === entry.plannedOn ? entry.position : undefined;
+        map.set(id, { ...entry, plannedOn, position, settled: true });
       } else {
         map.delete(id);
       }
       return map;
     });
-    if (Exit.isSuccess(exit)) toast.success(success);
-    else toast.error("Couldn't move the job", { description: describeExit(exit) ?? undefined });
+    if (Exit.isSuccess(exit)) {
+      toast.success(typeof success === "string" ? success : success(plannedOn));
+    } else {
+      toast.error("Couldn't move the job", { description: describeExit(exit) ?? undefined });
+    }
   };
 
   const unplanItem = (item: PlanItem) =>
@@ -452,7 +463,8 @@ export function PlanningWorkspace({
           },
           reactivityKeys: [productionKey],
         }),
-      `Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(day)}`,
+      (landed) => `Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(landed ?? day)}`,
+      (operations) => operations.find((o) => o.id === item.operationId)?.plannedOn,
     );
   };
 
