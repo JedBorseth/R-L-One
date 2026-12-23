@@ -114,7 +114,9 @@
         "setRollSupplierRule",
         "rollStock",
         "rollJobDemand",
-        "rollStockToOrder"
+        "rollStockToOrder",
+        "listInks",
+        "upsertInk"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
@@ -123,7 +125,8 @@
         "apps/web/src/routes/_staff/stock/board.tsx",
         "apps/web/src/routes/_staff/stock/rolls.tsx",
         "apps/web/src/routes/_staff/stock/rolls-to-order.tsx",
-        "apps/web/src/routes/_staff/setup/roll-grades.tsx"
+        "apps/web/src/routes/_staff/setup/roll-grades.tsx",
+        "apps/web/src/routes/_staff/stock/ink.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
@@ -135,9 +138,10 @@
         "apps/e2e/tests/house-account.spec.ts",
         "apps/e2e/tests/board-stock-reorder.spec.ts",
         "apps/e2e/tests/board-stock-standard-order.spec.ts",
-        "apps/e2e/tests/roll-stock.spec.ts"
+        "apps/e2e/tests/roll-stock.spec.ts",
+        "apps/e2e/tests/ink.spec.ts"
       ],
-      "notes": "Stock (/stock) is split into the stock team's types as tabs: Stock sheets, Finish stock (the house account's items, RL's own generic boxes), Rolls, Trim (board offcuts, a board part flagged is_trim, added in New part as Trim (offcut)), Overrun (a closed-out job's leftovers sent to stock), Custom sheets (board bought for one job), Finish customer's product (boxes made to one customer's spec) and Other; Trim and Overrun are RL One's own (docs/departures.md, \"Stock is split by the stock team's types, with Trim and Overrun\"). Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/departures.md, \"Bulk price changes and recosts\"). Board inventory (/stock/board; staff renamed it from Board stock, Trello card 65) is the Maintain Stock Board list: stock sheet sizes apart from finished goods and other items, by grade with ECT, width × length in inches, on hand, allocated, on order, required and available against the minimum and re-order level, filtered to sizes on hand or due a re-order, or with custom sheets added; trim is never listed. Sizes below their minimum (free plus on order for stock) or at their re-order level are ticked and re-ordered as board POs from the supplier last ordered from, else the cheapest that sells the grade. Re-ordering also shows each size's usage (sheets issued a week over 4, 13 and 52 weeks), weeks of cover, a quantity suggested from usage (supplier lead time plus target weeks, rounded to a bundle), minimum and re-order levels suggested from usage, and the price tier, next break and supplier minimum per PO, worked out on the server (reviewStockBoardOrder) so a board PO's line form and the connector agree; RL One's own (docs/departures.md, \"Stock sheets are re-ordered from usage\"). Roll stock (Trello card 72, /stock/rolls) holds Masonite and chipboard rolls by weight, one roll per pallet: per grade and width it shows rolls, tons, linear and square feet against a minimum on hand and open job demand (each job's best stocked width, both ways round unless the grade is directional, with its waste), and a roll is used on a job in linear feet as a material issue. Setup, Roll grades keeps each grade's basis weight, caliper, supplier and widths, and each roll supplier's full truck (22 rolls by default, with a maximum count or weight); Roll stock to order (/stock/rolls-to-order) proposes a full truck per supplier, shortages first then the most-used widths, raised as one roll PO."
+      "notes": "Stock (/stock) is split into the stock team's types as tabs: Stock sheets, Finish stock (the house account's items, RL's own generic boxes), Rolls, Trim (board offcuts, a board part flagged is_trim, added in New part as Trim (offcut)), Overrun (a closed-out job's leftovers sent to stock), Custom sheets (board bought for one job), Finish customer's product (boxes made to one customer's spec) and Other; Trim and Overrun are RL One's own (docs/departures.md, \"Stock is split by the stock team's types, with Trim and Overrun\"). Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/departures.md, \"Bulk price changes and recosts\"). Board inventory (/stock/board; staff renamed it from Board stock, Trello card 65) is the Maintain Stock Board list: stock sheet sizes apart from finished goods and other items, by grade with ECT, width × length in inches, on hand, allocated, on order, required and available against the minimum and re-order level, filtered to sizes on hand or due a re-order, or with custom sheets added; trim is never listed. Sizes below their minimum (free plus on order for stock) or at their re-order level are ticked and re-ordered as board POs from the supplier last ordered from, else the cheapest that sells the grade. Re-ordering also shows each size's usage (sheets issued a week over 4, 13 and 52 weeks), weeks of cover, a quantity suggested from usage (supplier lead time plus target weeks, rounded to a bundle), minimum and re-order levels suggested from usage, and the price tier, next break and supplier minimum per PO, worked out on the server (reviewStockBoardOrder) so a board PO's line form and the connector agree; RL One's own (docs/departures.md, \"Stock sheets are re-ordered from usage\"). Roll stock (Trello card 72, /stock/rolls) holds Masonite and chipboard rolls by weight, one roll per pallet: per grade and width it shows rolls, tons, linear and square feet against a minimum on hand and open job demand (each job's best stocked width, both ways round unless the grade is directional, with its waste), and a roll is used on a job in linear feet as a material issue. Setup, Roll grades keeps each grade's basis weight, caliper, supplier and widths, and each roll supplier's full truck (22 rolls by default, with a maximum count or weight); Roll stock to order (/stock/rolls-to-order) proposes a full truck per supplier, shortages first then the most-used widths, raised as one roll PO. Ink (Trello card \"Ink: stock tracking and ordering\", docs/ink.md): each ink colour is a stocked part (kind other, with an ink_parts row) under Stock, Ink and its own Ink tab, as stock ink kept above a minimum or customer ink bought as jobs need it; the old system bought ink on sundry POs and never stocked it (docs/departures.md, \"Ink is stocked\")."
     },
     "PCKm013": {
       "area": "purchasing",
@@ -911,7 +915,9 @@
         "retireTooling",
         "listToolingNeeds",
         "dismissToolingNeed",
-        "restoreToolingNeed"
+        "restoreToolingNeed",
+        "listPlateInks",
+        "setPlateInks"
       ],
       "screens": [
         "apps/web/src/routes/_staff/tooling/plates.tsx",
@@ -919,9 +925,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/tooling.spec.ts",
-        "apps/e2e/tests/tooling-po.spec.ts"
+        "apps/e2e/tests/tooling-po.spec.ts",
+        "apps/e2e/tests/ink.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Each colour of a plate set links to an ink (Inks on Printing plates), so a job knows the inks its item prints with and planning, the job page and the tablet show \"Ink to order\" or \"Ink on order\" until it is in (docs/ink.md)."
     },
     "PCKe023": {
       "area": "estimating",
@@ -1518,7 +1525,8 @@
       "rpcs": [
         "issueMaterial",
         "reverseMaterialIssue",
-        "allocatePallet"
+        "allocatePallet",
+        "jobInks"
       ],
       "gaps": [],
       "screens": [
@@ -1532,9 +1540,10 @@
         "apps/e2e/tests/job-lifecycle.spec.ts",
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/sample-board.spec.ts",
-        "apps/e2e/tests/shop-floor-loading.spec.ts"
+        "apps/e2e/tests/shop-floor-loading.spec.ts",
+        "apps/e2e/tests/ink.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with. Owner, 2026-12-16: issue by board, not pallet (\"it all one stock\"), sizes in inches, several boards in one issue, and a substitute that does something. The dialog takes lines of board and sheets; the server takes them off the job's own pallets first, then free pallets oldest first (docs/departures.md, \"Board is issued from its stock as one\"). Board other than the spec's goes as a substitute, marked on its line. The board issued costs the job: its finished stock goes in at the cost price adjusted by what the board issued cost a sheet against the planned cost, shown on the job page (docs/departures.md, \"Board issued costs the job\"). Mike, 2026-12-17: stock board is issued with 5% more sheets than needed by default (Setup > Company), added once over part issues, with a choice of none, the standard or up to 10% that the job remembers; every board shows its number out and % of the sheet used; board bought for the job gets none (docs/departures.md, \"Stock board is issued with an overage\")."
+      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with. Owner, 2026-12-16: issue by board, not pallet (\"it all one stock\"), sizes in inches, several boards in one issue, and a substitute that does something. The dialog takes lines of board and sheets; the server takes them off the job's own pallets first, then free pallets oldest first (docs/departures.md, \"Board is issued from its stock as one\"). Board other than the spec's goes as a substitute, marked on its line. The board issued costs the job: its finished stock goes in at the cost price adjusted by what the board issued cost a sheet against the planned cost, shown on the job page (docs/departures.md, \"Board issued costs the job\"). Mike, 2026-12-17: stock board is issued with 5% more sheets than needed by default (Setup > Company), added once over part issues, with a choice of none, the standard or up to 10% that the job remembers; every board shows its number out and % of the sheet used; board bought for the job gets none (docs/departures.md, \"Stock board is issued with an overage\"). Ink used is booked against the job from its page or the tablet (\"Book ink used\"), as a material issue: stock comes down and it is in the job's Material cost (docs/ink.md)."
     },
     "PCKt003": {
       "area": "production",
@@ -2106,12 +2115,15 @@
         "recordOutworkSend",
         "cancelPurchaseOrder",
         "recordPurchaseOrderSent",
-        "unlockPurchaseOrder"
+        "unlockPurchaseOrder",
+        "inkToOrder",
+        "raiseInkOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx",
+        "apps/web/src/routes/_staff/stock/ink-to-order.tsx"
       ],
       "gaps": [
         "RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent."
@@ -2121,9 +2133,10 @@
         "apps/e2e/tests/po-entry.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/ink.spec.ts"
       ],
-      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step."
+      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file."
     },
     "PCKt029": {
       "area": "purchasing",

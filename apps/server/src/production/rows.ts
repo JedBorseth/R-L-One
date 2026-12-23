@@ -276,7 +276,8 @@ export const WORKS_ORDER_COLUMNS = `
   coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
     AS "bookedToStockQty",
   ${MADE_QTY} AS "madeQty",
-  coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no), 0)::float8
+  coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no
+            AND NOT EXISTS (SELECT 1 FROM ink_parts ik WHERE ik.part_id = i.part_id)), 0)::float8
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
   ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",

@@ -81,6 +81,7 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Inventory](stock.md) and a part's page, [add or edit a stock part](add-or-edit-a-stock-part.md).
 - [Board inventory and re-ordering stock sheets](reorder-stock-sheets.md), [set minimums](set-minimum-stock.md).
 - [Roll stock](roll-stock.md), [Roll stock to order](roll-stock-to-order.md) (a full truck of rolls) and [Roll grades](roll-grades.md).
+- [Ink](ink.md) (each ink colour as stock) and [Ink to order](ink-to-order.md) (inks short for jobs or below minimum, raised as one ink PO).
 - [Adjust stock](adjust-stock.md), [transfer and allocate](transfer-and-allocate-stock.md).
 - [Pallets](pallets.md), [inventory by location](stock-by-location.md), [customer location inventory](customer-location-stock.md).
 - [Inventory audit](stock-audit.md), [Valuation and minimums](valuation-and-minimums.md).

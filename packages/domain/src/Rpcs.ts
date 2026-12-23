@@ -18,6 +18,7 @@ import { EstimatingRpcs } from "./Estimating.ts";
 import { FinanceRpcs } from "./Finance.ts";
 import { FloorRpcs } from "./Floor.ts";
 import { FreightRpcs } from "./Freight.ts";
+import { InkRpcs } from "./Ink.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
 import { ItemFlagRpcs } from "./ItemFlag.ts";
 import { KitRpcs } from "./Kit.ts";
@@ -89,6 +90,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   StockRpcs,
   StockBoardRpcs,
   RollStockRpcs,
+  InkRpcs,
   StocktakeRpcs,
   StockReportRpcs,
   DespatchRpcs,

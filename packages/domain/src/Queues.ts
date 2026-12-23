@@ -67,6 +67,10 @@ export const WorkQueues = Schema.Struct({
    * hand and on order (`purchasing.edit`): Roll stock to order.
    */
   rollStockToOrder: Schema.NullOr(Schema.Int),
+  /** Inks whose free stock plus on order does not cover open jobs (`purchasing.edit`): Ink to order. */
+  inkToOrder: Schema.NullOr(Schema.Int),
+  /** Stock inks below their minimum or at their re-order level (`purchasing.edit`). */
+  inkBelowMinimum: Schema.NullOr(Schema.Int),
   /** Open stock-board POs not printed or sent yet (`purchasing.edit`). */
   stockBoardOrdersToPrint: Schema.NullOr(Schema.Int),
   /** Open board POs for jobs not printed or sent yet (`purchasing.edit`). */
@@ -134,6 +138,8 @@ export const QUEUE_PERMISSIONS = {
   boughtInToOrder: "purchasing.edit",
   stockBoardToReorder: "purchasing.edit",
   rollStockToOrder: "purchasing.edit",
+  inkToOrder: "purchasing.edit",
+  inkBelowMinimum: "purchasing.edit",
   stockBoardOrdersToPrint: "purchasing.edit",
   jobBoardOrdersToPrint: "purchasing.edit",
   latePurchaseOrderLines: "purchasing.edit",
@@ -172,6 +178,19 @@ export const JobToolingStatus = Schema.Struct({
 });
 export type JobToolingStatus = typeof JobToolingStatus.Type;
 
+/**
+ * An ink a job prints with that is not in yet (docs/ink.md): not enough on hand or on order
+ * for its open jobs (`to_order`), or covered only by what is on order (`on_order`, `late` once
+ * due before today). Planning should not run the job before it is in.
+ */
+export const JobInkStatus = Schema.Struct({
+  colour: Schema.String,
+  state: Schema.Literals(["to_order", "on_order", "late"]),
+  poNo: Schema.NullOr(Schema.Int),
+  dueOn: Schema.NullOr(IsoDate),
+});
+export type JobInkStatus = typeof JobInkStatus.Type;
+
 export const JobBoardStatus = Schema.Struct({
   woNo: Schema.Int,
   state: JobBoardState,
@@ -190,6 +209,8 @@ export const JobBoardStatus = Schema.Struct({
    * sales order (or item) with no PO, and open tooling PO lines for its item.
    */
   tooling: Schema.Array(JobToolingStatus),
+  /** Inks the job's item prints with that are not in yet: to order, or on order. */
+  ink: Schema.Array(JobInkStatus),
 });
 export type JobBoardStatus = typeof JobBoardStatus.Type;
 

@@ -1072,6 +1072,30 @@ the register update (the tool is there, or the receipt would not have been booke
 charge is what the converted quote billed, so a tool bought without a quote shows no charge.
 Migration `20270204160000_tooling_purchase_orders.sql`; `apps/server/src/tooling/toolingLines.ts`.
 
+## Ink is stocked
+
+**The old system** buys ink on a sundries PO by description ("PART NOT STOCKED"), with nothing
+tying it to the stereos or jobs that print with it, so a shortage is found at the press. Specs
+carry colour names for costing only.
+
+**RL One** stocks each ink colour as a part (kind other, with an `ink_parts` row): **stock ink**,
+kept above a minimum (GCMI 90 Black, GCMI 74 Red, GCMI 25 Green, Reflex Blue and Grey are added
+with no minimum, price or supplier), or **customer ink**, bought for one customer's items as their
+jobs need it. Each colour of a print plate links to an ink, so every job knows its inks. An ink
+whose free stock and what is on order do not cover the open jobs still to print with it is on
+**Ink to order** and flagged on the job ("Ink to order", or "Ink on order" until it is in) in
+planning, the jobs list, the job page and the tablet; stock ink below its minimum is on Ink to
+order and the minimum stock list. Ink to order raises a sundry PO at the supplier's price on file
+(a sundry line for any stocked part now takes the price on file); goods in puts it in stock; ink
+used is booked against the job (a material issue), so stock comes down and the job's Material
+cost includes it. Ink is weighed: pounds unless the ink is set to kilograms or litres.
+
+Why: the owner asked for it (Trello card "Ink: stock tracking and ordering"). Choices made where
+the card left it open: ink POs are sundry POs (how ink is bought today) rather than a new PO type;
+a job needs an ink until some of it is booked against the job; and without a usual amount per job
+any ink on hand covers a job, so the shortage check works before anyone knows how much a job
+takes. Migration `20270206100000_ink_stock.sql`; `apps/server/src/stock/inkSql.ts`, `InkRepo`.
+
 ## Chipboard rolls are bought by weight
 
 **The old system** buys board as sheets: a board PO line is a board size priced per 1000 ft²

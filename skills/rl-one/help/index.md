@@ -205,6 +205,8 @@ README: what the area is for, its screens and its words.
 - [Delete board orders](purchasing-stock/delete-board-orders.md): Clear out old board order lines nothing needs any more, for a range of customers, ordered before a date.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
 - [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, and read a goods received note.
+- [Ink](purchasing-stock/ink.md): Every ink colour as stock: on hand, on order, used, what open jobs need, minimum, supplier and price.
+- [Ink to order](purchasing-stock/ink-to-order.md): Inks short for open jobs and stock ink below its minimum, by supplier, raised as one ink PO.
 - [Inventory](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 - [Inventory audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
 - [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.

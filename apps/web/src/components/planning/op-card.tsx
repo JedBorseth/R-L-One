@@ -5,6 +5,7 @@ import { ItemFlags } from "@/components/item-flags";
 import {
   BoardStatusLine,
   boardStatusText,
+  inkStatusText,
   toolingStatusText,
   useBoardStatus,
 } from "@/components/production/board-status";
@@ -256,6 +257,13 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
     rows.push(
       <div key={`tooling-${i}`} className="opacity-90">
         {toolingStatusText(t)}
+      </div>,
+    );
+  }
+  for (const [i, ink] of (board?.ink ?? []).entries()) {
+    rows.push(
+      <div key={`ink-${i}`} className="opacity-90">
+        {inkStatusText(ink)}
       </div>,
     );
   }
