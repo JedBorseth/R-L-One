@@ -1,6 +1,7 @@
 import type {
   PurchaseOrderBookLine,
   PurchaseOrderCategory,
+  PurchaseOrderSendState,
   PurchaseOrderSummary,
   PurchaseOrderType,
 } from "@rl-one/domain";
@@ -17,6 +18,8 @@ import {
   type PoDisplayStatus,
   PoStatusBadge,
   poCategoryLabels,
+  poSendStateLabels,
+  poSendStateOptions,
   poStatusOptions,
   poTypeLabels,
   poTypeOptions,
@@ -41,6 +44,10 @@ export interface PoRow {
   readonly currencyCode: string;
   /** Supplier follow-ups not yet cleared. */
   readonly openFollowUps: number;
+  /** `null`: brought over from the old system, which kept no record of sending it. */
+  readonly sendState: PurchaseOrderSendState | null;
+  readonly lastSentAt: Date | null;
+  readonly printedAt: Date | null;
 }
 
 export const buildPoRows = (
@@ -71,6 +78,9 @@ export const buildPoRows = (
       outstandingValue: f?.outstandingValue ?? 0,
       currencyCode: po.currencyCode,
       openFollowUps: po.openFollowUps,
+      sendState: po.sendState,
+      lastSentAt: po.lastSentAt,
+      printedAt: po.printedAt,
     };
   });
 };
@@ -151,6 +161,13 @@ const baseColumns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: poStatusOptions } },
   }),
+  columnHelper.accessor((r) => r.sendState ?? "", {
+    id: "sent",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Sent" />,
+    cell: (info) => <SentCell row={info.row.original} />,
+    filterFn: "oneOf",
+    meta: { priority: 2, label: "Sent", facet: { options: poSendStateOptions } },
+  }),
   columnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
     cell: (info) => {
@@ -181,3 +198,22 @@ const baseColumns = columnHelper.columns([
 /** Purchase order list columns; the value column only for staff who can see costs. */
 export const poColumns = (showCosts: boolean) =>
   showCosts ? baseColumns : baseColumns.filter((c) => c.id !== "totalValue");
+
+/** Sent and when, printed and when, or not sent (amber while the PO is still open). */
+function SentCell({ row }: { readonly row: PoRow }) {
+  if (row.sendState === null) return <span className="text-muted-foreground">—</span>;
+  if (row.sendState === "not_sent") {
+    return (
+      <span className={row.status === "cancelled" ? "text-muted-foreground" : "text-warning-ink"}>
+        {poSendStateLabels.not_sent}
+      </span>
+    );
+  }
+  const at = row.sendState === "sent" ? row.lastSentAt : row.printedAt;
+  return (
+    <span className="text-muted-foreground tabular">
+      {poSendStateLabels[row.sendState]}
+      {at && ` ${formatDate(at)}`}
+    </span>
+  );
+}

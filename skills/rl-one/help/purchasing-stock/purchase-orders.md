@@ -22,10 +22,15 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
   week, Next week, In 2–4 weeks, Later, No date) and **On order by supplier** (largest balances).
 - [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds the
   tiles and charts away.
-- The table: **PO**, **Supplier**, **Type**, **Ordered**, **Due**, **Lines**, **Value** (costs
-  only), **Status**. **Account** (the supplier code) can be switched on.
+- The table: **PO**, **Supplier**, **Type**, **Ordered**, **Due**, **Status**, **Sent**,
+  **Lines**, **Value** (costs only). **Account** (the supplier code) can be switched on.
+- **Sent** shows **Sent** and the date it was last marked sent, **Printed** and the date (marked
+  printed from [Print board orders](print-board-orders.md), never marked sent), or **Not sent**.
+  A PO brought over from the old system and not sent again from RL One shows a dash: it went
+  from the old system, which kept no record of it.
 - It opens on **Open** and **Part received** orders. Use the Status filter for **Complete** or
-  **Cancelled**, and the Type filter for Board, Sundry, Stocked product or Back-to-back.
+  **Cancelled**, the Type filter for Board, Sundry, Stocked product, Back-to-back or Tooling,
+  and the Sent filter for **Not sent**, **Printed** or **Sent**.
 - Search by PO number or supplier. Click a row to open the [PO's page](purchase-order-page.md).
 
 ## Buttons
@@ -43,6 +48,9 @@ New PO and New roll PO need `purchasing.edit`; Back-to-back order also needs `or
 - Board for a job is not raised here: use [Board to order](board-to-order.md) or a
   [board decision](decide-where-board-comes-from.md).
 - A status of **Part received** means an open PO with some goods in.
+- The dashboard's **Sundry POs not sent** and **Tooling POs not sent** open this list filtered to
+  open POs of that type that are **Not sent**. A PO drops off once it is
+  [marked as sent](send-a-purchase-order.md).
 - A **Follow up** flag on a PO means something to take up with the supplier
   ([Supplier follow-ups](supplier-follow-ups.md)).
 

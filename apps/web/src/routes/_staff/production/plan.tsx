@@ -6,6 +6,10 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import {
+  currentMachineText,
+  useCurrentMachineOptions,
+} from "@/components/production/current-machine";
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { sampleText } from "@/components/production/job-sample";
 import { QueryView } from "@/components/query-view";
@@ -17,7 +21,7 @@ import {
 } from "@/components/report/report";
 import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
-import { followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { code, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
@@ -34,6 +38,8 @@ const planSearch = searchParams({
   /** Due on or before; omitted, two weeks from today. */
   to: string,
   board: literal(boardFilters),
+  /** Only jobs whose current machine is this one ("outwork": at a supplier); may be all digits. */
+  machine: code,
   ...followSearch,
 });
 
@@ -142,7 +148,8 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     className: "max-w-40 truncate",
   },
   { header: "Route", priority: 1, value: (r) => r.route },
-  { header: "Next", value: (r) => r.nextMachineCode ?? "" },
+  // Where the job is now: its first step not done, before it starts too; blank once all are.
+  { header: "Current machine", value: (r) => currentMachineText(r.nextMachineCode) },
   { header: "Pallets", priority: 2, value: (r) => r.pallets, numeric: true, format: formatInteger },
 ];
 
@@ -161,6 +168,7 @@ function ProductionPlanPage() {
     dueTo: to,
     ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
     ...(search.board ? { board: search.board } : {}),
+    ...(search.machine ? { currentMachineCode: search.machine } : {}),
     ...followPayload(search),
   });
 
@@ -180,6 +188,9 @@ function ProductionPlanPage() {
         facts={[
           ["Due", search.from ? `${date(search.from)} to ${date(to)}` : `by ${date(to)}`],
           ["Board", search.board ? boardLabel[search.board] : "All"],
+          ...(search.machine
+            ? ([["Current machine", currentMachineText(search.machine)]] as const)
+            : []),
           ["Rep", <RepName key="rep" rep={search.rep} />],
           ...(search.starred ? ([["Starred", "Only"]] as const) : []),
         ]}
@@ -200,6 +211,21 @@ function ProductionPlanPage() {
               allLabel="All jobs"
               onChange={(board) => setSearch({ board })}
             />
+            <ClientOnly
+              fallback={
+                <SelectFilter
+                  label="Current machine"
+                  value={undefined}
+                  options={[]}
+                  onChange={() => {}}
+                />
+              }
+            >
+              <CurrentMachineFilter
+                value={search.machine}
+                onChange={(machine) => setSearch({ machine })}
+              />
+            </ClientOnly>
             <FollowFilterFields search={search} onChange={setSearch} />
           </FilterBar>
         </ListHead>
@@ -216,6 +242,24 @@ function ProductionPlanPage() {
         </QueryView>
       </Panel>
     </Page>
+  );
+}
+
+function CurrentMachineFilter({
+  value,
+  onChange,
+}: {
+  readonly value: string | undefined;
+  readonly onChange: (value: string | undefined) => void;
+}) {
+  return (
+    <SelectFilter
+      label="Current machine"
+      value={value}
+      options={useCurrentMachineOptions(value)}
+      allLabel="Any machine"
+      onChange={onChange}
+    />
   );
 }
 
