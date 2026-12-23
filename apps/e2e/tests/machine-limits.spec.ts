@@ -121,7 +121,11 @@ test("re-plans a job's dates and cancels it from the job screen", async ({ page,
   await dialog.getByRole("button", { name: "Re-plan" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(`Job ${woNo} re-planned`)).toBeVisible();
-  await expect(page.getByRole("link", { name: /on the planning board$/ }).first()).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: /^Planned date for step \d+ \(\w+\): \d\d\/\d\d\/\d\d$/ })
+      .first(),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Cancel job" }).click();

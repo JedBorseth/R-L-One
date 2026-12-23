@@ -108,6 +108,10 @@ drop in a lane does), **Lock date** / **Unlock date**, or **Unschedule**.
   Machines ([Machines](machines.md)).
 - In a shared lane or row, each card shows the machine it runs on (e.g. **JMP**).
 - The board updates by itself when someone else plans or books.
+- **Open in Planning** on a job's page opens the board with that job **picked out**: a note at
+  the top says so, its cards are ringed, and the step's machine and day are shaded and scrolled
+  into view. **Back to job 123** returns to the job; **Clear** stops picking it out. See
+  [Plan a step's day](job-page.md#plan-a-steps-day).
 - A laminated box can show two current steps: the outer and the inner sleeve are made side by
   side until the step that joins them.
 - If step 2 is finished but step 1 was never booked or ticked, step 1 stays the current step.
