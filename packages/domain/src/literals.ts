@@ -153,6 +153,8 @@ export const stockMovementTypes = [
   "allocation",
   "stocktake",
   "customer_return",
+  /** Stock taken for RL's own warehouse team to use (`recordWarehouseUse`): never shipped. */
+  "warehouse_use",
 ] as const;
 
 /**

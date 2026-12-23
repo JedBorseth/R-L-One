@@ -7,8 +7,8 @@ roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating,
 
 # Inventory audit
 
-Every stock movement, newest first: goods in, production, shipping, issues, adjustments and
-transfers. Use it to find out why a part's stock is what it is.
+Every stock movement, newest first: goods in, production, shipping, issues, adjustments,
+warehouse use and transfers. Use it to find out why a part's stock is what it is.
 
 ## Where
 
@@ -26,7 +26,10 @@ The audit only shows movements. To correct a quantity, click **Adjust stock** at
 Filter by **Type**, **From** / **To** dates and part.
 
 Columns: **When**, **Part**, **Type**, **Quantity**, **Unit cost** (costs only), **Reference**,
-**Reason**, **Stock after**.
+**Reason**, **By** (who made the movement; blank for imported history), **Stock after**.
+
+Stock our own warehouse team used is a **Warehouse use** movement, not an **Adjustment**: see
+[Used in warehouse](used-in-warehouse.md).
 
 ## Movement types
 

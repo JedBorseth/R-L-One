@@ -3457,7 +3457,8 @@
         "pageParts",
         "getPart",
         "allocatePallet",
-        "adjustPalletStock"
+        "adjustPalletStock",
+        "recordWarehouseUse"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
@@ -3472,9 +3473,10 @@
         "apps/e2e/tests/stock-actions.spec.ts",
         "apps/e2e/tests/stock-parity.spec.ts",
         "apps/e2e/tests/adjust-stock-entry.spec.ts",
-        "apps/e2e/tests/purchasing-access.spec.ts"
+        "apps/e2e/tests/purchasing-access.spec.ts",
+        "apps/e2e/tests/warehouse-use.spec.ts"
       ],
-      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Pallets, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27)."
+      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Pallets, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\")."
     },
     "PCKt012": {
       "area": "stock",

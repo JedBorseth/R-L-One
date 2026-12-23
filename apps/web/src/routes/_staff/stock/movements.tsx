@@ -44,6 +44,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
     cell: (m) => text([m.reasonCode, m.reasonText].filter(Boolean).join(" — ")),
     className: "max-w-xs whitespace-normal",
   },
+  { header: "By", priority: 2, cell: (m) => text(m.createdByName) },
   { header: "Stock after", cell: (m) => qty(m.stockAfter), numeric: true },
 ];
 
@@ -68,7 +69,7 @@ function MovementsPage() {
   return (
     <Page
       title="Inventory audit"
-      description="Every stock movement, newest first: goods in, production, shipping, issues, adjustments and transfers. This screen only shows them: to correct a quantity, use Adjust stock."
+      description="Every stock movement, newest first: goods in, production, shipping, issues, adjustments, warehouse use and transfers. This screen only shows them: to correct a quantity, use Adjust stock."
       actions={<AdjustStockAction />}
     >
       <Section title="Movements">

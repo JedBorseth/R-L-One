@@ -28,6 +28,7 @@ Tabs above the list show one type at a time, each with its count. **All** shows 
 | **Custom sheets** | Board bought for one job (not a stock size). |
 | **Finish customer's product** | Boxes made to one customer's spec. |
 | **Other** | Tape, pallets, sundries and kit parts. |
+| **Warehouse use** | Parts ticked **Used in our warehouse** on **Edit part**, whatever their type: stock our own warehouse team uses ([Used in warehouse](used-in-warehouse.md)). A part here is on its own type's tab too. |
 
 The tab is in the page's link (`/stock?type=overrun`), so a link opens on that tab. The search,
 filters and sort stay as you switch tabs.
@@ -51,7 +52,9 @@ even when it is allocated to a new job. The part's sheet shows the whole part, w
   and **Value**. Rolls show tons, pounds, MSF and linear feet.
 - Search parts; filter by Type, Customer and Status.
 - Click a row to open the part's sheet: its figures (**On hand**, **Allocated**, **Free**, **On
-  order**, **Minimum**, Value), **Pallets** and **Recent movements**, with **Open full page**.
+  order**, **Minimum**, Value), **Pallets** and **Recent movements** (with who made each), with
+  **Open full page**, **Adjust stock**, **Used in warehouse** (Finish stock and parts used in our
+  warehouse), **Transfer**, **Allocate** and **Edit part**.
 
 Buttons: **Board inventory**, **New part** (`stock.edit`), **Adjust stock** (`stock.adjust`).
 
@@ -59,18 +62,19 @@ Buttons: **Board inventory**, **New part** (`stock.edit`), **Adjust stock** (`st
 
 - **Stock**: on hand, **Allocated to jobs**, free, **On order**.
 - **Part**: description, unit, cost, sheet size and area for board (width × length), roll width
-  and basis weight for rolls, **Type** (the tab it is under), **Overrun** when some of its stock
-  is, **Sheet cost** (costs only).
+  and basis weight for rolls, **Type** (the tab it is under), **Used in our warehouse**,
+  **Overrun** when some of its stock is, **Sheet cost** (costs only).
 - **Open pallets**: **Location**, **Type**, **Reference**, quantity, **Unit cost** (costs only),
   **Job** (or Free), **Created**. **All pallets of this part** opens [Pallets](pallets.md).
-- **Recent movements**: **When**, **Type**, **Quantity**, **Reference**, **Reason**, **Stock
-  after**. **Full stock audit** opens the [Inventory audit](stock-audit.md).
+- **Recent movements**: **When**, **Type**, **Quantity**, **Reference**, **Reason**, **By**
+  (who made it), **Stock after**. **Full stock audit** opens the [Inventory audit](stock-audit.md).
 
 Buttons, each shown only to those allowed:
 
 | Button | See |
 | --- | --- |
 | **Adjust stock** | [Adjust stock](adjust-stock.md) (`stock.adjust`) |
+| **Used in warehouse** | [Used in warehouse](used-in-warehouse.md): Finish stock and parts used in our warehouse (`stock.adjust`, free stock only) |
 | **Transfer** | [Transfer and allocate](transfer-and-allocate-stock.md) (`stock.edit`, free stock only) |
 | **Allocate** | [Transfer and allocate](transfer-and-allocate-stock.md) (`stock.edit`) |
 | **Edit part** | [Add or edit a stock part](add-or-edit-a-stock-part.md) (`stock.edit`) |

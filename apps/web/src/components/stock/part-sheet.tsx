@@ -9,6 +9,7 @@ import {
   LinkIcon,
   PencilIcon,
   SlidersHorizontalIcon,
+  WarehouseIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
@@ -28,10 +29,13 @@ import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
 import { categoryLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
 import { isRoll, RollQuantity, type RollSpec } from "./roll-figures";
+import { offersWarehouseUse } from "./warehouse-use-dialog";
 
 /** What can be done to the part from its sheet; a missing action hides its button. */
 export interface PartActions {
   readonly onAdjust?: (row: StockRow) => void;
+  /** Used in warehouse; shown only on stock boxes and parts used in our warehouse. */
+  readonly onWarehouseUse?: (row: StockRow) => void;
   readonly onTransfer?: (row: StockRow) => void;
   readonly onAllocate?: (row: StockRow) => void;
   readonly onEdit?: (row: StockRow) => void;
@@ -69,13 +73,14 @@ function PartSheetBody({
   const roll = isRoll(row.part) ? row.part : null;
   const amount = (value: number) =>
     roll ? <RollQuantity lbs={value} spec={roll} /> : formatNumber(value);
-  const { onAdjust, onTransfer, onAllocate, onEdit } = actions;
+  const { onAdjust, onWarehouseUse, onTransfer, onAllocate, onEdit } = actions;
   const showCosts = useAccess().can("costs.view");
   return (
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
         <div className="flex flex-wrap items-center gap-2 pr-8">
           <StatusBadge tone="neutral">{categoryLabels[row.part.category]}</StatusBadge>
+          {row.part.warehouseUse && <StatusBadge tone="info">Used in our warehouse</StatusBadge>}
           {row.part.overrun > 0 && (
             <StatusBadge tone="info">{amount(row.part.overrun)} overrun</StatusBadge>
           )}
@@ -106,6 +111,17 @@ function PartSheetBody({
             <Button size="sm" variant="outline" onClick={() => onAdjust(row)}>
               <SlidersHorizontalIcon />
               Adjust stock
+            </Button>
+          )}
+          {onWarehouseUse && offersWarehouseUse(row.part) && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onWarehouseUse(row)}
+              disabled={row.part.free <= 0}
+            >
+              <WarehouseIcon />
+              Used in warehouse
             </Button>
           )}
           {onTransfer && (
@@ -345,7 +361,9 @@ function MovementItem({
   readonly last: boolean;
 }) {
   const inbound = m.quantityDelta > 0;
-  const note = [m.reasonCode, m.reasonText || m.reference].filter(Boolean).join(" · ");
+  const note = [m.reasonCode, m.reasonText || m.reference, m.createdByName]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <li className="relative flex gap-3 pb-4">
       {!last && <span className="bg-border absolute top-4 bottom-0 left-[5px] w-px" aria-hidden />}

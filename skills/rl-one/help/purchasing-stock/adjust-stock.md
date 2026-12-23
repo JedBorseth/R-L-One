@@ -8,7 +8,8 @@ roles: [purchasing, manager, admin]
 # Adjust stock
 
 Correct what the book says when it doesn't match the floor: a miscount, damage written off,
-stock found. Every adjustment and its reason go into the [Inventory audit](stock-audit.md). For a
+stock found. Stock boxes our own warehouse team used go out with
+[Used in warehouse](used-in-warehouse.md) instead, so they aren't counted as corrections. Every adjustment and its reason go into the [Inventory audit](stock-audit.md). For a
 full count, run a [stocktake](run-a-stocktake.md) instead.
 
 ## Where
@@ -64,3 +65,4 @@ Replaces Adjust Pallet Stock (`PCKt010`).
 
 - [Inventory audit](stock-audit.md)
 - [Transfer and allocate stock](transfer-and-allocate-stock.md)
+- [Used in warehouse](used-in-warehouse.md)

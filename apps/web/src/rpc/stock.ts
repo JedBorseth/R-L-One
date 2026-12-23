@@ -61,6 +61,7 @@ export const allocatableJobsAtom = RlOneClient.query(
 
 export const adjustStockAtom = RlOneClient.mutation("adjustStock");
 export const adjustPalletStockAtom = RlOneClient.mutation("adjustPalletStock");
+export const recordWarehouseUseAtom = RlOneClient.mutation("recordWarehouseUse");
 export const transferStockAtom = RlOneClient.mutation("transferStock");
 export const allocatePalletAtom = RlOneClient.mutation("allocatePallet");
 export const createPartAtom = RlOneClient.mutation("createPart");

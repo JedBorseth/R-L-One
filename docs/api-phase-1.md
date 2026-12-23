@@ -418,9 +418,10 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `listPallets` | Pallets by part, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
 | `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference and a job. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
 | `adjustPalletStock` | Adjust Pallet Stock (`PCKt010`): new quantities for several of a part's pallets and new pallets (number × quantity, location, reference, job, cost), with one reason, all or nothing. |
+| `recordWarehouseUse` | Used in warehouse: take stock out for RL's own warehouse team, from a chosen free pallet or free pallets oldest first (never a job's), as `warehouse_use` movements with an optional note. Parts are marked with `updatePart` `warehouseUse` and listed with `listParts` `warehouseUseOnly`. |
 | `transferStock` | Move stock from one part to another (e.g. to a new spec version), onto a new pallet at a chosen location and warehouse. |
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
-| `listStockMovements` | The stock audit. |
+| `listStockMovements` | The stock audit, with who made each movement. |
 | `stockValuation` | Quantity and value per part as at a date. |
 | `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
 | `listStockBoard` | Board stock (`PCKm007`): each stock sheet size (and job board, if asked) with grade, ECT, width × length, on hand, allocated, on order for stock, required, available, minimum and re-order level, usage a week over 4, 13 and 52 weeks, weeks of cover, the quantity and levels suggested from usage, the last price paid, whether it is below its minimum or due a re-order, the sheets that bring it back up, and the suppliers that sell its grade priced for them. Costs and prices are blank without `costs.view`. |

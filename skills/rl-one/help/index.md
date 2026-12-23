@@ -236,6 +236,7 @@ README: what the area is for, its screens and its words.
 - [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
+- [Used in warehouse](purchasing-stock/used-in-warehouse.md): Take stock boxes our own warehouse team used out of stock, recorded as warehouse use, and list the parts the warehouse uses together.
 - [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, by part, and the parts below their minimum.
 
 ## Delivery, invoicing and finance
