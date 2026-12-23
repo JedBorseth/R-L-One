@@ -39,6 +39,7 @@ import { addDays, formatInteger, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { jobListPaging, worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
 import { BoardStatusProvider } from "./board-status";
+import { CurrentMachineSelect } from "./current-machine";
 import { MAX_JOB_SHEETS } from "./job-sheet-search";
 import { JobsTable } from "./jobs-table";
 
@@ -93,6 +94,8 @@ const viewFilter = (view: JobListView, today: string): PagedPayload<"pageWorksOr
 export interface JobListState {
   readonly view: JobListView;
   readonly search: string;
+  /** Only jobs whose current machine is this one ("outwork": at a supplier). */
+  readonly machine?: string | undefined;
   readonly follow: FollowSearch;
 }
 
@@ -163,6 +166,10 @@ function JobListToolbar({
           ))}
         </SelectContent>
       </Select>
+      <CurrentMachineSelect
+        value={state.machine}
+        onChange={(machine) => onChange({ ...state, machine })}
+      />
       <FollowFilterControls
         search={state.follow}
         onChange={(patch) => onChange({ ...state, follow: { ...state.follow, ...patch } })}
@@ -186,9 +193,10 @@ function JobPage({
     () => ({
       ...viewFilter(state.view, today),
       ...(state.search ? { search: state.search } : {}),
+      ...(state.machine ? { currentMachineCode: state.machine } : {}),
       ...followPayload({ rep: state.follow.rep, starred: state.follow.starred }),
     }),
-    [state.view, state.search, state.follow.rep, state.follow.starred, today],
+    [state.view, state.search, state.machine, state.follow.rep, state.follow.starred, today],
   );
   const list = useInfiniteList("pageWorksOrders", payload, jobListPaging);
   return AsyncResult.builder(list.result)
@@ -254,7 +262,7 @@ function JobPage({
             <JobsTable
               rows={shown}
               emptyTitle={
-                state.search || isFollowing(state.follow)
+                state.search || state.machine || isFollowing(state.follow)
                   ? "No jobs match"
                   : `No jobs: ${viewLabel[state.view]}`
               }

@@ -345,7 +345,10 @@ export class ToolingRepo extends Context.Service<
                v.description AS "itemDescription", s.customer_code AS "customerCode",
                c.name AS "customerName", n.sales_order_no AS "salesOrderNo",
                q.quote_no AS "quoteNo", q.reference AS "quoteReference", n.colours,
-               n.charge::float8 AS charge, nl.po_no AS "poNo", nl.id AS "poLineId",
+               n.charge::float8 AS charge,
+               sug.supplier_code AS "suggestedSupplierCode",
+               sug.supplier_name AS "suggestedSupplierName",
+               nl.po_no AS "poNo", nl.id AS "poLineId",
                nl.due_on::text AS "poDueOn",
                coalesce(npo.printed_at,
                         (SELECT min(ps.sent_at) FROM purchase_order_sends ps
@@ -360,6 +363,16 @@ export class ToolingRepo extends Context.Service<
         LEFT JOIN quotes q ON q.id = n.quote_id
         LEFT JOIN purchase_order_lines nl ON nl.id = n.po_line_id AND nl.status <> 'cancelled'
         LEFT JOIN purchase_orders npo ON npo.po_no = nl.po_no
+        LEFT JOIN LATERAL (
+          SELECT su.code AS supplier_code, su.name AS supplier_name
+          FROM purchase_order_lines tl
+          JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
+          JOIN suppliers su ON su.code = tpo.supplier_code AND NOT su.inactive
+          WHERE tl.tooling_kind = n.kind AND tl.status <> 'cancelled'
+          ORDER BY (n.spec_id = ANY (tl.tooling_spec_ids)) DESC, tpo.order_date DESC,
+                   tl.id DESC
+          LIMIT 1
+        ) sug ON true
       `;
 
       const getNeed = Effect.fn("ToolingRepo.getNeed")(function* (id: number) {
