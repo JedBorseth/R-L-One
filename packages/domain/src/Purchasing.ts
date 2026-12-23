@@ -445,6 +445,15 @@ const purchaseOrderHeaderFields = {
   unlockedByName: Schema.NullOr(Schema.String),
 };
 
+/**
+ * Whether a purchase order has gone to the supplier: `sent` once marked as sent (even if
+ * unlocked since), `printed` when marked printed from a batch print but never marked as sent,
+ * `not_sent` otherwise. The purchase order list's **Sent** column and filter, and the
+ * dashboard's "not sent" queues, go by it.
+ */
+export const PurchaseOrderSendState = Schema.Literals(["not_sent", "printed", "sent"]);
+export type PurchaseOrderSendState = typeof PurchaseOrderSendState.Type;
+
 export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
   "PurchaseOrderSummary",
 )({
@@ -452,6 +461,13 @@ export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
   lineCount: Schema.Int,
   /** True while any line is open or part received. */
   outstanding: Schema.Boolean,
+  /**
+   * `null` for an order brought over from the old system and never printed or marked sent in
+   * RL One: it was sent from the old system, which did not record it.
+   */
+  sendState: Schema.NullOr(PurchaseOrderSendState),
+  /** The last time it was marked as sent; `null` if never. */
+  lastSentAt: Schema.NullOr(Schema.Date),
 }) {}
 
 /** A receipt booked by mistake and cancelled: it counts for nothing, but is kept. */
@@ -1112,6 +1128,8 @@ export const PagePurchaseOrdersInput = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
   types: Schema.optionalKey(Schema.Array(PurchaseOrderType)),
   statuses: Schema.optionalKey(Schema.Array(PurchaseOrderListStatus)),
+  /** Only POs in one of these send states (orders from the old system match none). */
+  sendStates: Schema.optionalKey(Schema.Array(PurchaseOrderSendState)),
   /** Only POs with an open or part-received line. */
   outstandingOnly: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(purchaseOrderSorts)),

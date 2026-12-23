@@ -34,7 +34,9 @@ The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing
   a sheet go on the PO.
 - A job's board line whose item has mill scores prints **Mill scores …** in inches, or **No mill
   scores** when ordered plain ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
-- Printing alone records nothing.
+- Printing alone records nothing. Until a sundry or tooling PO is marked sent, it counts on
+  the Purchasing dashboard's **Sundry POs not sent** or **Tooling POs not sent**
+  ([Waiting on you](../general/waiting-on-you.md)).
 - A PO can be sent again after a change (**Mark as sent again**); each send is kept.
 - A cancelled PO can't be printed.
 

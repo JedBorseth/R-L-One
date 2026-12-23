@@ -145,6 +145,13 @@ export class ToolingNeed extends Schema.Class<ToolingNeed>("ToolingNeed")({
   colours: Schema.Array(Schema.String),
   /** The quote's die or plate charge, home currency; `null` without `costs.view`. */
   charge: Schema.NullOr(Schema.Number),
+  /**
+   * Who to buy it from, as on file: the active supplier of the latest tooling PO line (not
+   * cancelled) for the same kind of tool on this item, else for that kind on any item. Raising
+   * its PO starts with this supplier picked. Null when no die or plate was bought yet.
+   */
+  suggestedSupplierCode: Schema.NullOr(Schema.String),
+  suggestedSupplierName: Schema.NullOr(Schema.String),
   /** The tooling PO line it is on, with that line's due date and status. */
   poNo: Schema.NullOr(Schema.Int),
   poLineId: Schema.NullOr(RowId),

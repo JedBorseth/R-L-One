@@ -2,6 +2,7 @@ import type {
   PurchaseOrderBookLine,
   PurchaseOrderCategory,
   PurchaseOrderLineStatus,
+  PurchaseOrderSendState,
   PurchaseOrderStatus,
   PurchaseOrderType,
 } from "@rl-one/domain";
@@ -48,6 +49,17 @@ export const poStatusOptions: ReadonlyArray<FacetOption> = (
 export const poTypeOptions: ReadonlyArray<FacetOption> = (
   Object.keys(poTypeLabels) as Array<PurchaseOrderType>
 ).map((value) => ({ value, label: poTypeLabels[value] }));
+
+/** Whether a PO has gone to the supplier, as the list's **Sent** column and filter say it. */
+export const poSendStateLabels: Record<PurchaseOrderSendState, string> = {
+  not_sent: "Not sent",
+  printed: "Printed",
+  sent: "Sent",
+};
+
+export const poSendStateOptions: ReadonlyArray<FacetOption> = (
+  Object.keys(poSendStateLabels) as Array<PurchaseOrderSendState>
+).map((value) => ({ value, label: poSendStateLabels[value] }));
 
 export function PoStatusBadge({ status }: { readonly status: PoDisplayStatus }) {
   const s = poStatus[status];
