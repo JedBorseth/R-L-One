@@ -13,6 +13,7 @@ import { useAccess } from "@/lib/access";
 import { date, formatMoney, label, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom } from "@/rpc/tooling";
+import { PlateInksDialog } from "./plate-inks-dialog";
 import { kindName, RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
 import { ToolingFilesButton, ToolingFilesDialog } from "./tooling-files";
 
@@ -107,6 +108,7 @@ export function ToolingPage({
   const name = kindName(kind);
   const [editing, setEditing] = useState<{ readonly tool: Tooling | null } | null>(null);
   const [retiring, setRetiring] = useState<Tooling | null>(null);
+  const [inking, setInking] = useState<Tooling | null>(null);
   /** The tool whose Files dialog is open, by id so it shows the list's latest copy. */
   const [filesOf, setFilesOf] = useState<number | null>(null);
   const canEdit = useAccess().canCall("updateTooling");
@@ -182,6 +184,11 @@ export function ToolingPage({
         <Button variant="ghost" size="sm" onClick={() => setEditing({ tool: t })}>
           Edit
         </Button>
+        {!isDie && t.condition !== "retired" && (
+          <Button variant="ghost" size="sm" onClick={() => setInking(t)}>
+            Inks
+          </Button>
+        )}
         {t.condition !== "retired" && (
           <Button variant="ghost" size="sm" onClick={() => setRetiring(t)}>
             Retire
@@ -262,6 +269,12 @@ export function ToolingPage({
         tool={editing?.tool ?? null}
         onOpenChange={(open) => {
           if (!open) setEditing(null);
+        }}
+      />
+      <PlateInksDialog
+        plate={inking}
+        onOpenChange={(open) => {
+          if (!open) setInking(null);
         }}
       />
       <RetireToolingDialog

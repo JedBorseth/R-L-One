@@ -19,6 +19,7 @@ import {
   CoinsIcon,
   CylinderIcon,
   DiamondIcon,
+  DropletIcon,
   FactoryIcon,
   FileCheckIcon,
   FileClockIcon,
@@ -498,6 +499,20 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "stock.view",
         icon: CylinderIcon,
         keywords: ["roll po", "truckload", "full truck", "rolls to order"],
+      },
+      {
+        title: "Ink",
+        to: "/stock/ink",
+        requires: "stock.view",
+        icon: DropletIcon,
+        keywords: ["inks", "colours", "colors", "gcmi", "reflex blue", "customer ink"],
+      },
+      {
+        title: "Ink to order",
+        to: "/stock/ink-to-order",
+        requires: "stock.view",
+        icon: DropletIcon,
+        keywords: ["ink po", "ink below minimum", "order ink"],
       },
       { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
       {

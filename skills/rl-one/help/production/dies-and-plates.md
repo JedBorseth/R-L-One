@@ -42,6 +42,15 @@ arrives, and, if you see costs, what it cost against what customers were charged
 Press **Edit** on the row, change it, press **Save**. Use this to record a move or a change in
 condition.
 
+## Link a plate's colours to inks
+
+Press **Inks** on a plate's row. For each colour, pick the [ink](../purchasing-stock/ink.md) it
+prints with (a colour not linked yet suggests the ink of the same name), then press **Save inks**.
+Linking needs `production.edit`. Jobs for items on the plate then show whether their ink is in:
+**Ink to order** or **Ink on order** on planning cards, the jobs list, the job page and the tablet,
+and [Ink to order](../purchasing-stock/ink-to-order.md) proposes what they need. Add the colours
+to the plate first (Edit) if it lists none.
+
 ## Files: CAD drawings, PDFs and photos
 
 Press the paperclip in the **Files** column to open the die's or plate's files.
@@ -96,3 +105,4 @@ item; RL One keeps one per physical tool, so a die used on three items is one en
 - [Files on records](../general/files-on-records.md)
 - [Print job sheets](print-job-sheets.md)
 - [Tooling to order and tooling POs](../purchasing-stock/tooling-to-order.md)
+- [Ink](../purchasing-stock/ink.md)

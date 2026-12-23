@@ -73,6 +73,7 @@ import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
 import { OrderStatusHandlers, StatusLinkHandlers } from "./status-links/handlers.ts";
 import { StockHandlers, StockReportHandlers, StocktakeHandlers } from "./stock/handlers.ts";
+import { InkHandlers } from "./stock/inkHandlers.ts";
 import { RollStockHandlers } from "./stock/rollStockHandlers.ts";
 import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
@@ -121,6 +122,7 @@ const SeedHandlers = Layer.mergeAll(
   StockBoardHandlers,
   ExpectedDeliveryHandlers,
   RollStockHandlers,
+  InkHandlers,
   StocktakeHandlers,
   StockReportHandlers,
   DespatchHandlers,

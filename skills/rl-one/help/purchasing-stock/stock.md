@@ -27,6 +27,7 @@ Tabs above the list show one type at a time, each with its count. **All** shows 
 | **Overrun** | Finished goods a job made beyond its order, sent to stock when the job was closed out. |
 | **Custom sheets** | Board bought for one job (not a stock size). |
 | **Finish customer's product** | Boxes made to one customer's spec. |
+| **Ink** | Ink colours, stock and customer ink; see [Ink](ink.md). |
 | **Other** | Tape, pallets, sundries and kit parts. |
 
 The tab is in the page's link (`/stock?type=overrun`), so a link opens on that tab. The search,

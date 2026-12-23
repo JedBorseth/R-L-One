@@ -553,6 +553,16 @@ export const RPC_PERMISSIONS = {
   rollJobDemand: "stock.view",
   rollStockToOrder: "stock.view",
   raiseRollStockOrder: "purchasing.edit",
+  // Ink (docs/ink.md): the inks and what jobs need are stock; adding or changing an ink is
+  // editing a part; linking a plate's colours is editing the plate; raising the ink PO is
+  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`).
+  listInks: "stock.view",
+  upsertInk: "stock.edit",
+  listPlateInks: "production.view",
+  setPlateInks: "production.edit",
+  jobInks: "production.view",
+  inkToOrder: "stock.view",
+  raiseInkOrder: "purchasing.edit",
   locationStock: "stock.view",
   customerLocationStock: "stock.view",
   locatedStock: "stock.view",

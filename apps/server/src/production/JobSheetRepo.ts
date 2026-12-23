@@ -211,7 +211,10 @@ export class JobSheetRepo extends Context.Service<
                    'shrinkWrap', coalesce(v.shrink_wrap, false),
                    'shroud', coalesce(v.shroud, 'none')) AS packing,
                  coalesce(v.hand_holes, 'none') AS "handHoles",
-                 coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no),
+                 coalesce((SELECT sum(i.quantity) FROM material_issues i
+                           WHERE i.wo_no = w.wo_no
+                             AND NOT EXISTS (SELECT 1 FROM ink_parts ik
+                                             WHERE ik.part_id = i.part_id)),
                           0)::float8 AS "issuedQty",
                  ${sql.literal(BOARD_OVERAGE_PCT)}::float8 AS "boardOveragePct",
                  w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",

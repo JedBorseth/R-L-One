@@ -68,6 +68,7 @@ import {
   PalletsTable,
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
+import { JobInksPanel } from "@/components/production/job-inks";
 import {
   EditBookingDialog,
   EditJobDialog,
@@ -712,6 +713,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )}
         </Panel>
         <JobBoardPanel woNo={job.woNo} />
+        <JobInksPanel woNo={job.woNo} status={job.status} />
         {job.costs !== null && (
           <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />
         )}

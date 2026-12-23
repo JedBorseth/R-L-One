@@ -50,6 +50,7 @@ export const categoryLabels: Record<StockCategory, string> = {
   trim: "Trim",
   overrun: "Overrun",
   customSheets: "Custom sheets",
+  ink: "Ink",
   other: "Other",
 };
 

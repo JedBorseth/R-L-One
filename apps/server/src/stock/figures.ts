@@ -6,6 +6,7 @@ import {
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
 } from "../production/pieces.ts";
+import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
 
 /**
  * SQL for a part `p`'s stock figures, shared by the stock lists and reports:
@@ -17,7 +18,8 @@ import {
  * job quantity, times the blanks a box takes (two for a two-piece box), at the spec's number
  * out, less sheets of the part already issued to the job). A job on a stock sheet counts
  * against that sheet; its spec's second component, if any, counts against the board part of
- * the stock sheet's grade at the second component's sheet size (blank times number out).
+ * the stock sheet's grade at the second component's sheet size (blank times number out). For
+ * an ink it is what open jobs still to print with it usually take (docs/ink.md).
  */
 export const partFigures = (sql: SqlClient.SqlClient) => sql`
   CROSS JOIN LATERAL (
@@ -58,6 +60,11 @@ export const partFigures = (sql: SqlClient.SqlClient) => sql`
         ) c2
         WHERE (v.stock_board_part_id = p.id OR c2.on_part)
           AND w.status IN ('open', 'in_progress')
+      ), 0)
+      WHEN p.kind = 'other' THEN coalesce((
+        SELECT i.job_qty * (SELECT count(*) FROM ${sql.literal(INK_JOBS_FROM)}
+                            WHERE ${sql.literal(INK_JOB_WHERE)})
+        FROM ink_parts i WHERE i.part_id = p.id
       ), 0)
       ELSE 0
     END AS required

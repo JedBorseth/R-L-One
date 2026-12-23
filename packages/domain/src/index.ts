@@ -31,6 +31,7 @@ export * from "./Floor.ts";
 export * from "./Freight.ts";
 export * from "./Geo.ts";
 export * from "./Inches.ts";
+export * from "./Ink.ts";
 export * from "./Invoice.ts";
 export * from "./ItemFlag.ts";
 export * from "./ItemNumber.ts";

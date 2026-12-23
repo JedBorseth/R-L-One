@@ -20,8 +20,9 @@ Production → **Production**, then press a job. Or type the job number in the s
   ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
   each board PO for the job (**Board PO 123**, a link to the PO), a tooling badge when a new
   die or plate set is still to order or on order ("Die to order", "Die on order, due
-  12/18/26", "Plates late") with each **Tooling PO** for the job's item, and the customer and
-  item:
+  12/18/26", "Plates late") with each **Tooling PO** for the job's item, an ink badge for each
+  ink not in yet ("Ink to order: Reflex Blue", "Ink on order: Grey, due 03/14/27", "Ink late"),
+  and the customer and item:
   the customer opens their page and the item number opens the item at the version the job was
   made to. A job that makes a sample is marked **Sample 1** (its number on the item).
 - **Notices**: what needs doing before the job can go on, such as board not issued yet. A
@@ -64,6 +65,11 @@ On **Details**:
   and a total when they are all one grade. These are the job sheet's figures: before the board
   is decided, the sheet ordered for the job, the same MSF Board to order proposes; once it is
   decided onto stock sheets, the stock sheets chosen.
+- **Ink** (a job whose item names a plate in the register): each ink the plate's colours link
+  to, and whether it is **In stock**, **On order** (with its PO), **Ink to order**, or already
+  used on the job. **Book ink used** takes ink out of stock against the job, so it is in the
+  job's material cost; return it from **Material issued**. Needs `production.book`. See
+  [Ink](../purchasing-stock/ink.md).
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
 - **Outwork**: work suppliers do for this job.
