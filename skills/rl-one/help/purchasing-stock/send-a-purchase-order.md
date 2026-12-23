@@ -32,6 +32,8 @@ The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing
 - Board lines print the grade and sheet size in inches, width × length, and the **MSF**
   ordered, with the order's total MSF at the foot. No millimetres, part numbers or square feet
   a sheet go on the PO.
+- A job's board line whose item has mill scores prints **Mill scores …** in inches, or **No mill
+  scores** when ordered plain ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
 - Printing alone records nothing.
 - A PO can be sent again after a change (**Mark as sent again**); each send is kept.
 - A cancelled PO can't be printed.

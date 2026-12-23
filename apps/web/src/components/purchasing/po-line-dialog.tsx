@@ -68,6 +68,7 @@ import {
 } from "@/rpc/purchasing";
 import { partsOfKindAtom, unitCodesAtom } from "@/rpc/stock";
 import { toolingListAtom } from "@/rpc/tooling";
+import { withMillScoresLabel } from "./mill-scores";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
@@ -351,6 +352,7 @@ function LineForm({
     pack: useId(),
     ref: useId(),
     older: useId(),
+    millScores: useId(),
     tool: useId(),
     toolRecord: useId(),
     toolNumber: useId(),
@@ -382,6 +384,9 @@ function LineForm({
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
   const onOrderPrice = useCallback((price: number | null) => setOrderPrice(price), []);
   const [acceptOlder, setAcceptOlder] = useState(false);
+  /** A board line for a job whose item has mill scores: order with them, or plain. */
+  const millScores = line?.millScores16ths ?? [];
+  const [withMillScores, setWithMillScores] = useState(line?.withMillScores ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -488,6 +493,9 @@ function LineForm({
             ...(product && !draft.packSize.trim() && line.packSize !== null
               ? { packSize: null }
               : {}),
+            ...(millScores.length > 0 && withMillScores !== line.withMillScores
+              ? { withMillScores }
+              : {}),
           },
           reactivityKeys: [purchasingKey],
         })
@@ -550,6 +558,22 @@ function LineForm({
         ) : (
           <PartPicker supplierCode={order.supplierCode} selected={part} onPick={pick} />
         ))}
+      {millScores.length > 0 && (
+        <div className="grid gap-1 text-sm">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={ids.millScores}
+              checked={withMillScores}
+              onCheckedChange={(c) => setWithMillScores(c === true)}
+            />
+            <label htmlFor={ids.millScores}>{withMillScoresLabel(millScores)}</label>
+          </div>
+          <p className="text-muted-foreground pl-6 text-xs">
+            The item's mill scores, printed on the PO. Untick to order plain sheets: the PO then
+            says "No mill scores".
+          </p>
+        </div>
+      )}
       {older && (
         <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5 text-sm">
           <div className="flex items-start gap-2">

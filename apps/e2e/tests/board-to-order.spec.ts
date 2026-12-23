@@ -147,6 +147,58 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
 });
 
+test("orders a job's sheets with the item's mill scores or plain, and the PO prints which", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  // Trello card 86: the item's mill scores are 5 7/8", 4 3/8", 5 7/8"; ordering with them is
+  // the default.
+  const { woNo, millA } = await jobNeedingBoard(request, { millScores16ths: [94, 70, 94] });
+  const scores = "5.875 – 4.375 – 5.875″";
+
+  await page.goto("/board-to-order");
+  const line = card(page, woNo);
+  await expect(line).toBeVisible({ timeout: 30_000 });
+  const withScores = line.getByRole("checkbox", { name: `With mill scores for job ${woNo}` });
+  await expect(withScores).toBeChecked();
+  await expect(line).toContainText(`With mill scores (${scores})`);
+
+  // The buyer orders plain sheets this time.
+  await withScores.click();
+  await expect(withScores).not.toBeChecked();
+  await expect(line).toContainText('the PO says "No mill scores"');
+  await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
+  await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
+  await page.getByRole("button", { name: "Raise board PO" }).click();
+  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
+  await expect(raised).toBeVisible({ timeout: 30_000 });
+  await raised.getByRole("link", { name: /^PO \d+$/ }).click();
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
+  const poNo = Number(new URL(page.url()).pathname.split("/").pop());
+  await expect(page.getByTestId("line-mill-scores-1")).toHaveText("No mill scores", {
+    timeout: 30_000,
+  });
+
+  // Still unprinted, so the line can go back to ordering with the scores.
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit line 1" });
+  const tick = dialog.getByRole("checkbox", { name: `With mill scores (${scores})` });
+  await expect(tick).not.toBeChecked();
+  await tick.click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("line-mill-scores-1")).toHaveText(`Mill scores ${scores}`);
+
+  // The printed PO shows the scores the supplier is to put on the sheets.
+  await page.goto(`/purchasing/${poNo}/print`);
+  await expect(page.getByTestId("po-line-mill-scores").first()).toHaveText(
+    `Mill scores ${scores}`,
+    { timeout: 30_000 },
+  );
+});
+
 test("proposes a second component's sheet as its own line and orders it", async ({
   page,
   request,

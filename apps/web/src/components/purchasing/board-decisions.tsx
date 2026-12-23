@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { describeFailure } from "@/components/production/status";
+import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
   ChosenStockSheet,
   type StockBoardJob,
@@ -41,6 +42,7 @@ import {
   type StockSheetUse,
 } from "@/components/purchasing/stock-board-picker";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -121,8 +123,8 @@ export const decisionText = (d: BoardDecision): string => {
   }
   if (d.choice === "order") {
     return `Order ${qty(d.sheets)} sheets${size ? ` of ${size},` : ""} from ${d.supplierName ?? d.supplierCode}${
-      d.dueOn ? `, due ${date(d.dueOn)}` : ""
-    }${d.pricePerMsf !== null ? ` at ${formatMoney(d.pricePerMsf)}/MSF` : ""}`;
+      d.withMillScores ? "" : ", without mill scores"
+    }${d.dueOn ? `, due ${date(d.dueOn)}` : ""}${d.pricePerMsf !== null ? ` at ${formatMoney(d.pricePerMsf)}/MSF` : ""}`;
   }
   return "";
 };
@@ -650,6 +652,7 @@ function DecideForm({
   );
   const [price, setPrice] = useState<number | undefined>(d.pricePerMsf ?? undefined);
   const [dueOn, setDueOn] = useState<string>(d.dueOn ?? p?.requiredBy ?? "");
+  const [withMillScores, setWithMillScores] = useState(d.withMillScores);
   const [note, setNote] = useState(d.decisionNote);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -707,6 +710,7 @@ function DecideForm({
         ...(choice === "order" ? { supplierCode } : {}),
         ...(choice === "order" && price !== undefined ? { pricePerMsf: price } : {}),
         ...(choice === "order" && dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
+        ...(choice === "order" && p.millScores16ths.length > 0 ? { withMillScores } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
       reactivityKeys: boardDecisionKeys,
@@ -887,6 +891,21 @@ function DecideForm({
             {formatNumber(boardMsf(orderSheets ?? 0, p.sheetFt2))} MSF
             {seeCosts && value !== null ? ` · ${formatMoney(value)}` : ""}
           </p>
+          {p.millScores16ths.length > 0 && (
+            <div className="flex items-center gap-2 text-sm">
+              <Checkbox
+                id={`${id}-mill-scores`}
+                checked={withMillScores}
+                onCheckedChange={(v) => setWithMillScores(v === true)}
+              />
+              <label htmlFor={`${id}-mill-scores`}>{withMillScoresLabel(p.millScores16ths)}</label>
+              {!withMillScores && (
+                <span className="text-muted-foreground">
+                  · plain sheets: the PO says "No mill scores"
+                </span>
+              )}
+            </div>
+          )}
           {hints.length > 0 && (
             <ul className="grid gap-1.5 text-sm" aria-label="Hints">
               {hints.map((h) => (

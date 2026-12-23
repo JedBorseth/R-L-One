@@ -21,7 +21,9 @@ under the field: click **Use it** to fill it in.
 ## Change a line
 
 1. Open the line's menu (**Line actions**) and choose **Edit**.
-2. Change the quantity, price, discount, due date or other fields, and **Save**.
+2. Change the quantity, price, discount, due date or other fields, and **Save**. A board line
+   for a job whose item has mill scores has **With mill scores**: untick it to order plain
+   sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
 
 Saving a complete line keeps it complete, unless you raise its quantity above what was
 received, which reopens it.
