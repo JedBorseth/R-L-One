@@ -59,6 +59,7 @@ const PartFormSchema = Schema.Struct({
   minStock: optionalAmount,
   reorderLevel: optionalAmount,
   active: Schema.Boolean,
+  warehouseUse: Schema.Boolean,
 });
 
 /** What the form adds: board sheets, trim (board offcuts), a roll or another item. */
@@ -80,6 +81,8 @@ interface PartFormValues {
   minStock: number | undefined;
   reorderLevel: number | undefined;
   active: boolean;
+  /** Used in our warehouse: the warehouse team uses this stock (Used in warehouse). */
+  warehouseUse: boolean;
 }
 
 /** A sheet size typed in inches ("48 1/2", "48.5") as sixteenths; null when unreadable. */
@@ -151,6 +154,7 @@ function PartFormBody({
     minStock: editing?.minStock,
     reorderLevel: editing?.reorderLevel,
     active: editing?.active ?? true,
+    warehouseUse: editing?.warehouseUse ?? false,
   };
 
   const form = usePartForm(defaultValues, async (value) => {
@@ -170,6 +174,9 @@ function PartFormBody({
           description: value.description.trim(),
           ...(editing.isTrim ? {} : { isStockBoard: value.isStockBoard }),
           active: value.active,
+          ...(value.warehouseUse !== editing.warehouseUse
+            ? { warehouseUse: value.warehouseUse }
+            : {}),
           ...(editing.kind === "roll" && value.lbPerMsf && value.lbPerMsf !== editing.lbPerMsf
             ? { lbPerMsf: value.lbPerMsf }
             : {}),
@@ -243,8 +250,8 @@ function PartFormBody({
         <DialogDescription>
           {editing ? (
             <>
-              <span className="font-mono">{editing.partNo}</span>: description, unit, cost and the
-              stock levels that drive re-ordering.
+              <span className="font-mono">{editing.partNo}</span>: description, unit, cost, the
+              stock levels that drive re-ordering, and whether our warehouse uses it.
             </>
           ) : (
             "A board size, trim (offcuts kept to use again), a chipboard roll or a stocked item. Finished parts are added when their item is ordered."
@@ -418,6 +425,19 @@ function PartFormBody({
               ) : null
             }
           </form.Subscribe>
+          {editing && (
+            <form.Field name="warehouseUse">
+              {(field) => (
+                <CheckRow
+                  id="part-warehouse-use"
+                  label="Used in our warehouse"
+                  hint="Our own warehouse team uses this stock. It lists under Warehouse use, and Used in warehouse takes it out of stock."
+                  checked={field.state.value}
+                  onChange={field.handleChange}
+                />
+              )}
+            </form.Field>
+          )}
           {editing && (
             <form.Field name="active">
               {(field) => (

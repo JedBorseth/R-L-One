@@ -41,8 +41,10 @@ Inventory → **New part**; Inventory → Board inventory → **New sheet size**
 ## Edit a part
 
 Click **Edit part**, change the description, unit, cost, minimum, re-order level, **Stock
-sheet** (not on trim) or **Active**, and click **Save part**. An inactive part drops out of the stock list and
-pickers.
+sheet** (not on trim), **Used in our warehouse** or **Active**, and click **Save part**. An
+inactive part drops out of the stock list and pickers. A part ticked **Used in our warehouse**
+lists under Inventory's **Warehouse use** tab and gets the **Used in warehouse** button
+([Used in warehouse](used-in-warehouse.md)).
 
 ## Good to know
 

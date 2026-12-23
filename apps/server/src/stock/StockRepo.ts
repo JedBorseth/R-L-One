@@ -1,7 +1,7 @@
 import {
   AlreadyExists,
   type CurrentUser,
-  type InsufficientStock,
+  InsufficientStock,
   InvalidState,
   type IsoDate,
   inchesText,
@@ -47,6 +47,7 @@ export interface ListPartsInput {
   readonly includeInactive?: boolean;
   readonly inStockOnly?: boolean;
   readonly stockBoardOnly?: boolean;
+  readonly warehouseUseOnly?: boolean;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -80,6 +81,7 @@ export interface UpdatePartInput {
   readonly reorderLevel?: number;
   readonly active?: boolean;
   readonly lbPerMsf?: number;
+  readonly warehouseUse?: boolean;
 }
 
 export interface ListPalletsInput {
@@ -115,6 +117,13 @@ export interface AdjustPalletStockInput {
   readonly reasonCode?: string;
   readonly reasonText: string;
   readonly confirmSharedStock?: boolean;
+}
+
+export interface WarehouseUseInput {
+  readonly partId: number;
+  readonly quantity: number;
+  readonly palletId?: number;
+  readonly note?: string;
 }
 
 export interface TransferStockInput {
@@ -229,6 +238,13 @@ export class StockRepo extends Context.Service<
       NotFound | UnknownReference | ValidationFailed | InsufficientStock | InvalidState,
       CurrentUser
     >;
+    readonly recordWarehouseUse: (
+      input: WarehouseUseInput,
+    ) => Effect.Effect<
+      StockPartDetail,
+      NotFound | ValidationFailed | InsufficientStock | InvalidState,
+      CurrentUser
+    >;
     readonly transferStock: (
       input: TransferStockInput,
     ) => Effect.Effect<
@@ -287,6 +303,7 @@ export class StockRepo extends Context.Service<
                p.roll_width_in::float8 AS "rollWidthIn", p.lb_per_msf::float8 AS "lbPerMsf",
                p.unit_code AS "unitCode", p.is_stock_board AS "isStockBoard",
                p.is_trim AS "isTrim", ${sql.literal(PART_CATEGORY)} AS category,
+               p.warehouse_use AS "warehouseUse",
                p.sheet_cost::float8 AS "sheetCost", p.min_stock::float8 AS "minStock",
                p.reorder_level::float8 AS "reorderLevel", p.active, p.created_at AS "createdAt",
                s.physical::float8 AS physical, s.allocated::float8 AS allocated,
@@ -384,6 +401,7 @@ export class StockRepo extends Context.Service<
           ...(input.materialId ? [sql`p.material_id = ${input.materialId}`] : []),
           ...(input.inStockOnly ? [sql`s.physical > 0`] : []),
           ...(input.stockBoardOnly ? [sql`p.is_stock_board`, sql`p.kind = 'board'`] : []),
+          ...(input.warehouseUseOnly ? [sql`p.warehouse_use`] : []),
           ...(input.search
             ? [
                 sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`})`,
@@ -546,6 +564,7 @@ export class StockRepo extends Context.Service<
         if (input.minStock !== undefined) patch.min_stock = input.minStock;
         if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
         if (input.active !== undefined) patch.active = input.active;
+        if (input.warehouseUse !== undefined) patch.warehouse_use = input.warehouseUse;
         if (Object.keys(patch).length > 0) {
           yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
             Effect.orDie,
@@ -730,6 +749,72 @@ export class StockRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * Used in warehouse: stock taken for RL's own warehouse team, as `warehouse_use`
+       * movements (their own type, with who and when), from one pallet or from free pallets
+       * oldest first. Stock allocated to a job is left alone.
+       */
+      const recordWarehouseUse = Effect.fn("StockRepo.recordWarehouseUse")(
+        function* (input: WarehouseUseInput) {
+          const quantity = Math.round(input.quantity * 100) / 100;
+          if (quantity <= 0) {
+            return yield* new ValidationFailed({ message: "Enter a quantity of more than 0" });
+          }
+          const part = yield* findPart(input.partId);
+          const note = {
+            reference: "Warehouse use",
+            reasonText: input.note?.trim() ?? "",
+          };
+          if (input.palletId !== undefined) {
+            const pallet = yield* ledger.lockPallet(input.palletId);
+            if (pallet.partId !== part.id) {
+              return yield* new ValidationFailed({
+                message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+              });
+            }
+            if (pallet.worksOrderNo !== null) {
+              return yield* new InvalidState({
+                entity: "Pallet",
+                key: String(pallet.id),
+                message: `Allocated to job ${pallet.worksOrderNo}; free it first or pick another pallet`,
+              });
+            }
+            yield* ledger.take({ ...note, type: "warehouse_use", palletId: pallet.id, quantity });
+            return yield* getPart(part.id);
+          }
+          // Free pallets, oldest first, locked in that one order so two takes cannot deadlock.
+          const free = yield* sql<{ id: number; quantity: number }>`
+            SELECT id, quantity::float8 AS quantity FROM pallets
+            WHERE part_id = ${part.id} AND quantity > 0 AND works_order_no IS NULL
+            ORDER BY created_at, id
+            FOR UPDATE
+          `.pipe(Effect.orDie);
+          const available = Math.round(free.reduce((sum, p) => sum + p.quantity, 0) * 100) / 100;
+          if (available < quantity) {
+            return yield* new InsufficientStock({
+              partNo: part.partNo,
+              requested: quantity,
+              available,
+            });
+          }
+          let left = quantity;
+          for (const pallet of free) {
+            if (left <= 0) break;
+            const take = Math.min(left, pallet.quantity);
+            yield* ledger.take({
+              ...note,
+              type: "warehouse_use",
+              palletId: pallet.id,
+              quantity: take,
+            });
+            left = Math.round((left - take) * 100) / 100;
+          }
+          return yield* getPart(part.id);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       const transferStock = Effect.fn("StockRepo.transferStock")(
         function* (input: TransferStockInput) {
           yield* references.checkAll([
@@ -846,8 +931,9 @@ export class StockRepo extends Context.Service<
                  sm.type, sm.quantity_delta::float8 AS "quantityDelta",
                  sm.unit_cost::float8 AS "unitCost", sm.reference, sm.reason_code AS "reasonCode",
                  sm.reason_text AS "reasonText", sm.stock_after::float8 AS "stockAfter",
-                 sm.occurred_at AS "occurredAt"
+                 sm.occurred_at AS "occurredAt", u.name AS "createdByName"
           FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
+          LEFT JOIN auth_user u ON u.id = sm.created_by
           WHERE ${sql.and(where)}
           ORDER BY sm.occurred_at DESC, sm.id DESC LIMIT ${limit} OFFSET ${offset}
         `.pipe(Effect.flatMap(decodeMovements), Effect.orDie);
@@ -965,6 +1051,7 @@ export class StockRepo extends Context.Service<
         listPallets,
         adjustStock,
         adjustPalletStock,
+        recordWarehouseUse,
         transferStock,
         allocatePallet,
         listMovements,

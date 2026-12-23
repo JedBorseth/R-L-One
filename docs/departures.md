@@ -3633,3 +3633,24 @@ Why: the owner asked for a flag of the item's type throughout the app, set up pe
 several flags allowed and colours shared (Trello card 70). Migration
 `20270204120000_item_flags.sql` (SQL functions `spec_item_type` and `item_flag_ids`);
 `ItemFlagService`, `apps/web/src/components/item-flags.tsx`.
+
+## Warehouse use is its own stock movement
+
+**The old system** has no way to record stock RL's own warehouse team uses: stock boxes they
+pack with never ship on a BOL, so someone writes them off with Adjust Pallet Stock (`PCKt010`),
+or the count goes wrong.
+
+**RL One** has **Used in warehouse** on Finish stock parts and on any part ticked **Used in our
+warehouse** (`parts.warehouse_use`, set on Edit part). It takes the quantity from free stock,
+oldest pallet first or from a chosen pallet, never from stock allocated to a job, and writes a
+`warehouse_use` movement for each pallet, reference "Warehouse use", with an optional note, who
+and when. The parts used in our warehouse list together under Inventory's **Warehouse use** tab.
+It needs `stock.adjust`, like an adjustment. The stock valuation drops by each pallet's own unit
+cost; like adjustments, nothing posts to QuickBooks.
+
+The audit now names who made each movement (`stock_movements.created_by`, the **By** column).
+
+Why: staff asked for it on the Trello board ("Stock boxes: Used in warehouse button",
+https://trello.com/c/ujTEnorx), so warehouse use stays apart from count corrections and customer
+shipments. Migration `20270206100000_warehouse_use.sql`; `StockRepo.recordWarehouseUse`,
+`apps/web/src/components/stock/warehouse-use-dialog.tsx`.

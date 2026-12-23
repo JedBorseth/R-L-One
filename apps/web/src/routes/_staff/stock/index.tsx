@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { StockCategory } from "@rl-one/domain";
 import { stockCategories } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -54,6 +53,7 @@ import { PartNo } from "@/components/stock/part-no";
 import { PartSheet } from "@/components/stock/part-sheet";
 import { isRoll, RollQuantity } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
+import { WarehouseUseDialog } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -76,8 +76,17 @@ import {
   stockValuationAtom,
 } from "@/rpc/stock";
 
-/** `type`: the tab, one kind of stock (`stockCategories`); none = every kind. */
-const typeSearch = searchParams({ type: literal(stockCategories) });
+/**
+ * The tabs: every kind of stock, each kind in the stock team's order, then the parts used in
+ * our warehouse (any kind, marked on the part).
+ */
+const tabs = ["all", ...stockCategories, "warehouseUse"] as const;
+type Tab = (typeof tabs)[number];
+const tabLabel = (tab: Tab) =>
+  tab === "all" ? "All" : tab === "warehouseUse" ? "Warehouse use" : categoryLabels[tab];
+
+/** `type`: the tab, one kind of stock (`stockCategories`) or `warehouseUse`; none = all. */
+const typeSearch = searchParams({ type: literal([...stockCategories, "warehouseUse"] as const) });
 
 export const Route = createFileRoute("/_staff/stock/")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -86,11 +95,6 @@ export const Route = createFileRoute("/_staff/stock/")({
   }),
   component: StockPage,
 });
-
-/** The tabs: every kind of stock, then each in the stock team's order. */
-const tabs = ["all", ...stockCategories] as const;
-type Tab = (typeof tabs)[number];
-const tabLabel = (tab: Tab) => (tab === "all" ? "All" : categoryLabels[tab]);
 
 function StockPage() {
   return (
@@ -111,7 +115,7 @@ function Header({
   return (
     <PageHeader
       title="Inventory"
-      description="Everything on every open pallet, by type: stock sheets, finish stock (RL's own generic boxes), rolls, trim, overrun, custom sheets, customers' own product and other items. Board inventory re-orders stock sheets by size."
+      description="Everything on every open pallet, by type: stock sheets, finish stock (RL's own generic boxes), rolls, trim, overrun, custom sheets, customers' own product and other items, plus the parts used in our own warehouse. Board inventory re-orders stock sheets by size."
       actions={
         <>
           <Button variant="outline" asChild>
@@ -341,11 +345,17 @@ function StockScreen() {
     for (const r of rows ?? []) {
       c.all += 1;
       c[r.category] += 1;
+      if (r.part.warehouseUse && r.category !== "overrun") c.warehouseUse += 1;
     }
     return c;
   }, [rows]);
   const visible = useMemo(
-    () => (tab === "all" ? rows : rows?.filter((r) => r.category === tab)),
+    () =>
+      tab === "all"
+        ? rows
+        : tab === "warehouseUse"
+          ? rows?.filter((r) => r.part.warehouseUse && r.category !== "overrun")
+          : rows?.filter((r) => r.category === tab),
     [rows, tab],
   );
 
@@ -361,6 +371,7 @@ function StockScreen() {
 
   const [openPartId, setOpenPartId] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState<{ part: StockRow | null } | null>(null);
+  const [usingInWarehouse, setUsingInWarehouse] = useState<StockRow | null>(null);
   const [transferring, setTransferring] = useState<StockRow | null>(null);
   const [allocating, setAllocating] = useState<StockRow | null>(null);
   const [partForm, setPartForm] = useState<PartFormMode | null>(null);
@@ -407,7 +418,7 @@ function StockScreen() {
                         navigate({
                           search: (prev) => ({
                             ...keepTableFilters(prev),
-                            ...(v === "all" ? {} : { type: v as StockCategory }),
+                            ...(v === "all" ? {} : { type: v as Exclude<Tab, "all"> }),
                           }),
                           replace: true,
                         })
@@ -463,6 +474,7 @@ function StockScreen() {
         onOpenChange={(open) => !open && setOpenPartId(null)}
         actions={{
           ...(canCall("adjustStock") ? { onAdjust: (row) => setAdjusting({ part: row }) } : {}),
+          ...(canCall("recordWarehouseUse") ? { onWarehouseUse: setUsingInWarehouse } : {}),
           ...(canCall("transferStock") ? { onTransfer: setTransferring } : {}),
           ...(canCall("allocatePallet") ? { onAllocate: setAllocating } : {}),
           ...(canCall("updatePart")
@@ -475,6 +487,10 @@ function StockScreen() {
         onOpenChange={(open) => !open && setAdjusting(null)}
         rows={partRows ?? []}
         part={adjusting?.part ?? null}
+      />
+      <WarehouseUseDialog
+        part={usingInWarehouse && { ...usingInWarehouse, free: usingInWarehouse.part.free }}
+        onOpenChange={(open) => !open && setUsingInWarehouse(null)}
       />
       <TransferStockDialog
         part={transferring}

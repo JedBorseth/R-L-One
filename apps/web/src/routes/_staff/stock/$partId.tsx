@@ -12,6 +12,7 @@ import {
   PencilIcon,
   RefreshCwIcon,
   SlidersHorizontalIcon,
+  WarehouseIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
@@ -36,6 +37,7 @@ import {
   rollQuantityText,
 } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
+import { offersWarehouseUse, WarehouseUseDialog } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, money, price, qty, text } from "@/lib/format";
@@ -83,6 +85,7 @@ const movementColumns: ReadonlyArray<Column<StockMovement>> = [
   },
   { header: "Reference", cell: (m) => text(m.reference) },
   { header: "Reason", cell: (m) => text([m.reasonCode, m.reasonText].filter(Boolean).join(" — ")) },
+  { header: "By", priority: 2, cell: (m) => text(m.createdByName) },
   { header: "Stock after", cell: (m) => qty(m.stockAfter), numeric: true },
 ];
 
@@ -185,6 +188,7 @@ function PartDetail({ id }: { id: number }) {
                   ["Sheet area", part.sheetFt2 == null ? "—" : `${qty(part.sheetFt2)} ft²`],
                   ["Unit", part.unitCode],
                   ["Type", categoryLabels[part.category]],
+                  ["Used in our warehouse", part.warehouseUse ? "Yes" : "No"],
                   ...(part.overrun > 0
                     ? [
                         [
@@ -258,7 +262,9 @@ function PartDetail({ id }: { id: number }) {
  */
 function PartActions({ part }: { readonly part: StockPartDetail }) {
   const { canCall } = useAccess();
-  const [open, setOpen] = useState<"adjust" | "transfer" | "allocate" | "edit" | null>(null);
+  const [open, setOpen] = useState<
+    "adjust" | "warehouseUse" | "transfer" | "allocate" | "edit" | null
+  >(null);
   const close = (isOpen: boolean) => !isOpen && setOpen(null);
   return (
     <>
@@ -269,6 +275,12 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
         </Button>
       ) : (
         <AdjustStockNotAllowed />
+      )}
+      {canCall("recordWarehouseUse") && offersWarehouseUse(part) && (
+        <Button variant="outline" onClick={() => setOpen("warehouseUse")} disabled={part.free <= 0}>
+          <WarehouseIcon />
+          Used in warehouse
+        </Button>
       )}
       {canCall("transferStock") && (
         <Button variant="outline" onClick={() => setOpen("transfer")} disabled={part.free <= 0}>
@@ -303,6 +315,7 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
         </Button>
       )}
       <AdjustPalletsDialog part={open === "adjust" ? part : null} onOpenChange={close} />
+      <WarehouseUseDialog part={open === "warehouseUse" ? part : null} onOpenChange={close} />
       <TransferStockDialog part={open === "transfer" ? part : null} onOpenChange={close} />
       <AllocatePalletDialog part={open === "allocate" ? part : null} onOpenChange={close} />
       <PartFormDialog mode={open === "edit" ? { kind: "edit", part } : null} onOpenChange={close} />

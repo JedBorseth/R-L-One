@@ -95,6 +95,11 @@ const stockPartFields = {
   isTrim: Schema.Boolean,
   /** The part's stock category; never `overrun`, which is some of its pallets (`overrun`). */
   category: StockCategory,
+  /**
+   * Used in our warehouse: stock RL's own warehouse team uses (e.g. stock boxes they pack
+   * with). Such parts list together and take stock out with `recordWarehouseUse`.
+   */
+  warehouseUse: Schema.Boolean,
   /** Cost of one unit; `null` for staff without `costs.view`. */
   sheetCost: Schema.NullOr(Schema.Number),
   minStock: Schema.Number,
@@ -165,6 +170,8 @@ export class StockMovement extends Schema.Class<StockMovement>("StockMovement")(
   /** The part's physical stock after the movement. */
   stockAfter: Schema.Number,
   occurredAt: Schema.Date,
+  /** Who made the movement; `null` for imported history and system work. */
+  createdByName: Schema.NullOr(Schema.String),
 }) {}
 
 export class StockValuationLine extends Schema.Class<StockValuationLine>("StockValuationLine")({
@@ -335,6 +342,8 @@ const partFilters = {
   inStockOnly: Schema.optionalKey(Schema.Boolean),
   /** Only stock-board sizes, leaving out board bought for one job. */
   stockBoardOnly: Schema.optionalKey(Schema.Boolean),
+  /** Only parts marked as used in our warehouse. */
+  warehouseUseOnly: Schema.optionalKey(Schema.Boolean),
 };
 
 export class StockRpcs extends RpcGroup.make(
@@ -393,6 +402,8 @@ export class StockRpcs extends RpcGroup.make(
       active: Schema.optionalKey(Schema.Boolean),
       /** Roll parts only: a corrected basis weight, lb per MSF. */
       lbPerMsf: Schema.optionalKey(Positive),
+      /** Used in our warehouse (`StockPart.warehouseUse`). */
+      warehouseUse: Schema.optionalKey(Schema.Boolean),
     },
     success: StockPart,
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
@@ -469,6 +480,24 @@ export class StockRpcs extends RpcGroup.make(
       InsufficientStock,
       InvalidState,
     ]),
+  }),
+  /**
+   * Used in warehouse: take stock out for RL's own warehouse team to use. It is recorded as
+   * warehouse use (its own movement type, with who and when), apart from count corrections and
+   * customer shipments. Takes from `palletId`, or from free pallets oldest first; never from
+   * stock allocated to a job. Returns the part with its open pallets.
+   */
+  Rpc.make("recordWarehouseUse", {
+    payload: {
+      partId: RowId,
+      quantity: Positive,
+      /** The pallet to take it from; omit to take free stock oldest pallet first. */
+      palletId: Schema.optionalKey(RowId),
+      /** Optional note for the stock audit, e.g. "Packing bench". */
+      note: Schema.optionalKey(Schema.String),
+    },
+    success: StockPartDetail,
+    error: Schema.Union([NotFound, ValidationFailed, InsufficientStock, InvalidState]),
   }),
   Rpc.make("transferStock", {
     payload: {

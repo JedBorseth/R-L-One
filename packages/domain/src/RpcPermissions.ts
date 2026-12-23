@@ -515,6 +515,8 @@ export const RPC_PERMISSIONS = {
   listPallets: "stock.view",
   adjustStock: "stock.adjust",
   adjustPalletStock: "stock.adjust",
+  // Taking stock out for the warehouse's own use moves the book like an adjustment.
+  recordWarehouseUse: "stock.adjust",
   transferStock: "stock.edit",
   allocatePallet: "stock.edit",
   listStockMovements: "stock.view",
