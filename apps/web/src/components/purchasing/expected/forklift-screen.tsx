@@ -1,0 +1,194 @@
+import { useAtomValue } from "@effect/atom-react";
+import { DELIVERY_KIND_LABELS, type ExpectedDelivery, type IsoDate } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
+import { useMemo } from "react";
+import { StatusBadge } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
+import { addDays, date, formatNumber, todayIso } from "@/lib/format";
+import { expectedDeliveriesAtom } from "@/rpc/expected-deliveries";
+import {
+  arrange,
+  groupTitle,
+  PART_LABELS,
+  STATUS_TONES,
+  statusLabel,
+  totalsText,
+  unloadText,
+  whatText,
+} from "./model";
+import { ReceiveButton } from "./receive-button";
+
+/**
+ * Expected deliveries on a tablet for the forklift drivers: today (with anything late) and
+ * tomorrow, in large text, with no prices. Whoever may book goods in gets a Receive button on
+ * each line; nobody changes an ETA here.
+ */
+export function ForkliftScreen() {
+  const access = useAccess();
+  const canReceive = access.canCall("receiveGoods") && access.canCall("getPurchaseOrder");
+  const today = todayIso();
+  const tomorrow = addDays(today, 1);
+  const result = useAtomValue(expectedDeliveriesAtom({ to: tomorrow as IsoDate }));
+  const rows = AsyncResult.isSuccess(result) ? result.value : null;
+  const { todays, tomorrows } = useMemo(() => {
+    const list = rows ? arrange(rows, today, "eta") : [];
+    return {
+      todays: list.filter((d) => d.etaOn !== null && d.etaOn <= today),
+      tomorrows: list.filter((d) => d.etaOn === tomorrow),
+    };
+  }, [rows, today, tomorrow]);
+
+  return (
+    <main className="bg-background min-h-dvh p-4 text-lg sm:p-6">
+      <header className="mb-4 flex flex-wrap items-center gap-3">
+        <Button variant="outline" size="lg" asChild>
+          <Link to="/expected-deliveries">
+            <ArrowLeftIcon />
+            Back
+          </Link>
+        </Button>
+        <h1 className="text-2xl font-semibold sm:text-3xl">Deliveries coming in</h1>
+        <span className="text-muted-foreground ml-auto">{date(today)}</span>
+      </header>
+      {rows === null ? (
+        <Skeleton className="h-[60dvh] rounded-xl" />
+      ) : (
+        <div className="space-y-8">
+          <DaySection
+            title={`Today · ${date(today)}`}
+            rows={todays}
+            today={today}
+            canReceive={canReceive}
+          />
+          <DaySection
+            title={groupTitle(tomorrow, today, tomorrow)}
+            rows={tomorrows}
+            today={today}
+            canReceive={canReceive}
+          />
+        </div>
+      )}
+    </main>
+  );
+}
+
+function DaySection({
+  title,
+  rows,
+  today,
+  canReceive,
+}: {
+  readonly title: string;
+  readonly rows: ReadonlyArray<ExpectedDelivery>;
+  readonly today: string;
+  readonly canReceive: boolean;
+}) {
+  return (
+    <section aria-label={title}>
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-4">
+        <h2 className="text-xl font-semibold sm:text-2xl">{title}</h2>
+        <span className="text-muted-foreground text-base">
+          {rows.length === 0 ? "Nothing expected" : totalsText(rows)}
+        </span>
+      </div>
+      {rows.length > 0 && (
+        <div className="overflow-hidden rounded-xl border">
+          <table className="w-full text-left">
+            <thead className="bg-muted/50 text-muted-foreground text-sm">
+              <tr>
+                <th className="px-3 py-2 font-medium">When</th>
+                <th className="px-3 py-2 font-medium">From</th>
+                <th className="px-3 py-2 font-medium">What</th>
+                <th className="px-3 py-2 text-right font-medium">How many</th>
+                <th className="px-3 py-2 text-right font-medium">Pallets</th>
+                <th className="hidden px-3 py-2 font-medium md:table-cell">Unload to</th>
+                <th className="hidden px-3 py-2 font-medium lg:table-cell">For job</th>
+                {canReceive && <th className="px-3 py-2" />}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((d) => (
+                <tr key={d.poLineId} className="border-t align-middle">
+                  <td className="px-3 py-3 font-semibold whitespace-nowrap">
+                    {d.etaOn !== null && d.etaOn < today ? (
+                      <span className="text-critical-ink">Late · {date(d.etaOn)}</span>
+                    ) : d.etaPart ? (
+                      PART_LABELS[d.etaPart]
+                    ) : (
+                      "Any time"
+                    )}
+                    <div className="mt-1">
+                      <StatusBadge tone={STATUS_TONES[d.status]}>
+                        {statusLabel(d.status)}
+                      </StatusBadge>
+                    </div>
+                  </td>
+                  <td className="px-3 py-3">
+                    <div className="font-semibold">{d.supplierName}</div>
+                    <div className="text-muted-foreground text-base">
+                      PO {d.poNo}/{d.lineNo}
+                      {d.ourPickup ? " · our pickup" : ""}
+                    </div>
+                  </td>
+                  <td className="px-3 py-3">
+                    <div className="font-semibold">{whatText(d)}</div>
+                    {d.kind !== "sheets" && (
+                      <div className="text-muted-foreground text-base">
+                        {DELIVERY_KIND_LABELS[d.kind]}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-right font-semibold tabular whitespace-nowrap">
+                    {formatNumber(d.outstandingQty)}{" "}
+                    <span className="text-muted-foreground text-base font-normal">
+                      {d.unitCode}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3 text-right font-semibold tabular">
+                    {d.pallets === null ? "—" : d.palletsSet ? d.pallets : `~${d.pallets}`}
+                  </td>
+                  <td className="hidden px-3 py-3 md:table-cell">
+                    {unloadText(d) || (
+                      <span className="text-muted-foreground">
+                        {d.jobMachineCode ? `${d.jobMachineCode}?` : "—"}
+                      </span>
+                    )}
+                  </td>
+                  <td className="hidden px-3 py-3 lg:table-cell">
+                    {d.worksOrderNo === null ? (
+                      "—"
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        {d.worksOrderNo}
+                        {d.jobRunOn && (
+                          <span className="text-muted-foreground text-base">
+                            runs {date(d.jobRunOn)}
+                          </span>
+                        )}
+                        {d.afterJobRun && (
+                          <TriangleAlertIcon
+                            className="text-warning-ink size-5"
+                            aria-label="After the job's run date"
+                          />
+                        )}
+                      </span>
+                    )}
+                  </td>
+                  {canReceive && (
+                    <td className="px-3 py-3 text-right">
+                      <ReceiveButton poNo={d.poNo} size="lg" />
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

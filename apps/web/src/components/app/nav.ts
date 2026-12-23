@@ -380,6 +380,23 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["po lines"],
       },
       {
+        title: "Expected deliveries",
+        to: "/expected-deliveries",
+        // The forklift drivers (Shop floor) see what is coming; only the office changes ETAs.
+        requires: "stock.view",
+        icon: CalendarClockIcon,
+        keywords: [
+          "eta",
+          "arrivals",
+          "incoming",
+          "due in",
+          "deliveries calendar",
+          "forklift",
+          "sheets coming",
+          "receiving",
+        ],
+      },
+      {
         title: "Goods received",
         to: "/goods-in",
         requires: "purchasing.view",

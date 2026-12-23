@@ -450,6 +450,12 @@ export const RPC_PERMISSIONS = {
   listSupplierPartPrices: "purchasing.view",
   upsertSupplierPartPrice: "purchasing.edit",
   deleteSupplierPartPrice: "purchasing.edit",
+  // Expected deliveries: the stores and forklift drivers (Shop floor) see what is coming;
+  // only the office (`purchasing.edit`) changes an ETA, its unload spot or pallets.
+  listExpectedDeliveries: "stock.view",
+  listExpectedDeliveryChanges: "stock.view",
+  setExpectedDeliveryEta: "purchasing.edit",
+  setExpectedDeliveryDetails: "purchasing.edit",
   receiveGoods: "purchasing.edit",
   receiveSupplierDelivery: "purchasing.edit",
   // Makes a sales order too: the handler also needs `orders.edit`.

@@ -1,0 +1,332 @@
+import type { ExpectedDelivery } from "@rl-one/domain";
+import {
+  CalendarClockIcon,
+  HistoryIcon,
+  MoreHorizontalIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { StatusBadge } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import { CustomerLink, JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { addDays, date, formatNumber, todayIso } from "@/lib/format";
+import { DetailsDialog, EtaDialog, EtaHistoryDialog } from "./dialogs";
+import {
+  arrange,
+  etaText,
+  groupKey,
+  groupTitle,
+  lateText,
+  type Sort,
+  STATUS_TONES,
+  statusLabel,
+  totalsText,
+  unloadText,
+  whatText,
+} from "./model";
+
+/**
+ * Expected deliveries as a table: one row per PO line still to come, under a heading per day
+ * with late ones at the top. The office ticks lines to move them together, or clicks a line's
+ * ETA to change it; everyone else sees the same table without the controls.
+ */
+export function DeliveriesList({
+  rows,
+  sort,
+  canEdit,
+}: {
+  readonly rows: ReadonlyArray<ExpectedDelivery>;
+  readonly sort: Sort;
+  readonly canEdit: boolean;
+}) {
+  const today = todayIso();
+  const tomorrow = addDays(today, 1);
+  const arranged = useMemo(() => arrange(rows, today, sort), [rows, today, sort]);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [moving, setMoving] = useState<ReadonlyArray<ExpectedDelivery>>([]);
+  const [history, setHistory] = useState<ExpectedDelivery | null>(null);
+  const [details, setDetails] = useState<ExpectedDelivery | null>(null);
+
+  // Lines that have arrived since they were ticked drop out of the selection.
+  const shownIds = new Set(rows.map((r) => r.poLineId));
+  const picked = arranged.filter((r) => selected.has(r.poLineId));
+  const toggle = (ids: ReadonlyArray<number>, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set([...prev].filter((id) => shownIds.has(id)));
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+
+  const columns: ReadonlyArray<Column<ExpectedDelivery>> = [
+    ...(canEdit
+      ? [
+          {
+            header: "",
+            cell: (d: ExpectedDelivery) => (
+              <Checkbox
+                aria-label={`Select PO ${d.poNo}/${d.lineNo}`}
+                checked={selected.has(d.poLineId)}
+                onCheckedChange={(on) => toggle([d.poLineId], on === true)}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      header: "ETA",
+      cell: (d) =>
+        canEdit ? (
+          <Button
+            variant="link"
+            className="h-auto p-0 font-medium"
+            aria-label={`Change ETA of PO ${d.poNo}/${d.lineNo}, now ${etaText(d)}`}
+            onClick={() => setMoving([d])}
+          >
+            {etaText(d)}
+          </Button>
+        ) : (
+          <span className="font-medium">{etaText(d)}</span>
+        ),
+    },
+    {
+      header: "Status",
+      cell: (d) => <StatusBadge tone={STATUS_TONES[d.status]}>{statusLabel(d.status)}</StatusBadge>,
+    },
+    {
+      header: "Supplier",
+      wrap: true,
+      cell: (d) => (
+        <span>
+          <SupplierLink code={d.supplierCode} />{" "}
+          <span className="text-muted-foreground">{d.supplierName}</span>
+          {d.ourPickup && (
+            <StatusBadge tone="brand" className="ml-1">
+              Our pickup
+            </StatusBadge>
+          )}
+        </span>
+      ),
+    },
+    {
+      header: "PO",
+      cell: (d) => (
+        <PurchaseOrderLink poNo={d.poNo}>
+          {d.poNo}/{d.lineNo}
+        </PurchaseOrderLink>
+      ),
+    },
+    {
+      // Board: the sheet's width × length in inches and the grade; else the line's description.
+      header: "Size / grade or item",
+      wrap: true,
+      className: "max-w-xs",
+      cell: (d) => <span title={d.description}>{whatText(d) || d.partNo || "—"}</span>,
+    },
+    {
+      header: "To come",
+      numeric: true,
+      cell: (d) => (
+        <span>
+          {formatNumber(d.outstandingQty)}{" "}
+          <span className="text-muted-foreground text-xs">{d.unitCode}</span>
+        </span>
+      ),
+    },
+    {
+      header: "Pallets",
+      numeric: true,
+      cell: (d) =>
+        d.pallets === null ? (
+          "—"
+        ) : (
+          <span title={d.palletsSet ? "As entered" : "Estimated"}>
+            {d.palletsSet ? d.pallets : `~${d.pallets}`}
+          </span>
+        ),
+    },
+    {
+      header: "Customer",
+      priority: 1,
+      wrap: true,
+      cell: (d) =>
+        d.customerCode ? (
+          <span>
+            <CustomerLink code={d.customerCode} />{" "}
+            <span className="text-muted-foreground">{d.customerName}</span>
+          </span>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      header: "Job / runs",
+      cell: (d) =>
+        d.worksOrderNo === null ? (
+          "—"
+        ) : (
+          <span className="inline-flex items-center gap-1">
+            <JobLink woNo={d.worksOrderNo} />
+            <span className="text-muted-foreground">
+              {d.jobRunOn ? date(d.jobRunOn) : "not planned"}
+            </span>
+            {d.afterJobRun && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <TriangleAlertIcon
+                    className="text-warning-ink size-4"
+                    aria-label="Expected after the job is planned to run"
+                  />
+                </TooltipTrigger>
+                <TooltipContent>Expected after the job is planned to run</TooltipContent>
+              </Tooltip>
+            )}
+          </span>
+        ),
+    },
+    {
+      header: "Due",
+      priority: 2,
+      cell: (d) => (
+        <span>
+          {date(d.dueOn)}
+          {d.daysLate !== null && d.daysLate !== 0 && (
+            <span
+              className={
+                d.daysLate > 0
+                  ? "text-critical-ink ml-1 text-xs"
+                  : "text-muted-foreground ml-1 text-xs"
+              }
+            >
+              {lateText(d.daysLate)}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      header: "Unload",
+      priority: 2,
+      cell: (d) =>
+        unloadText(d) || (
+          <span className="text-muted-foreground">
+            {d.jobMachineCode ? `${d.jobMachineCode}?` : "—"}
+          </span>
+        ),
+    },
+    {
+      header: "Last change",
+      priority: 3,
+      wrap: true,
+      cell: (d) =>
+        d.changedAt === null ? (
+          "—"
+        ) : (
+          <span className="text-muted-foreground text-xs">
+            {d.lastNote ? `"${d.lastNote}" · ` : ""}
+            {d.changedByName ?? "System"}, {date(d.changedAt.toISOString().slice(0, 10))}
+          </span>
+        ),
+    },
+    {
+      header: "",
+      cell: (d) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={`More for PO ${d.poNo}/${d.lineNo}`}>
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {canEdit && (
+              <DropdownMenuItem onSelect={() => setMoving([d])}>
+                <CalendarClockIcon />
+                Change ETA
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <DropdownMenuItem onSelect={() => setDetails(d)}>Unload and pallets</DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => setHistory(d)}>
+              <HistoryIcon />
+              ETA history{d.changeCount > 0 ? ` (${d.changeCount})` : ""}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
+
+  const allIds = arranged.map((r) => r.poLineId);
+  const allPicked = picked.length > 0 && picked.length === arranged.length;
+
+  return (
+    <div className="space-y-3">
+      {canEdit && arranged.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 print:hidden">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="select-all-deliveries"
+              checked={allPicked ? true : picked.length > 0 ? "indeterminate" : false}
+              onCheckedChange={(on) => toggle(allIds, on === true)}
+            />
+            <label htmlFor="select-all-deliveries" className="text-sm">
+              {picked.length > 0 ? `${picked.length} selected` : "Select all"}
+            </label>
+          </div>
+          <Button size="sm" disabled={picked.length === 0} onClick={() => setMoving(picked)}>
+            <CalendarClockIcon />
+            Move selected{picked.length > 0 ? ` (${picked.length})` : ""}
+          </Button>
+          {picked.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+      <DataTable
+        rows={arranged}
+        columns={columns}
+        rowKey={(d) => d.poLineId}
+        empty="Nothing is expected. Try other kinds or another supplier."
+        rowProps={(d) => (d.status === "late" ? { className: "bg-critical-soft/40" } : {})}
+        groupBy={{
+          key: (d) => groupKey(d, today),
+          label: (group) => {
+            const first = group[0];
+            const key = first ? groupKey(first, today) : "none";
+            return (
+              <span className="flex flex-wrap items-baseline gap-x-3">
+                <span className={key === "late" ? "text-critical-ink" : undefined}>
+                  {groupTitle(key, today, tomorrow)}
+                </span>
+                <span className="text-muted-foreground text-xs font-normal">
+                  {totalsText(group)}
+                </span>
+              </span>
+            );
+          },
+        }}
+      />
+      <EtaDialog
+        lines={moving}
+        onClose={() => setMoving([])}
+        onSaved={() => setSelected(new Set())}
+      />
+      <EtaHistoryDialog line={history} onClose={() => setHistory(null)} />
+      <DetailsDialog line={details} onClose={() => setDetails(null)} />
+    </div>
+  );
+}

@@ -327,6 +327,19 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
+### Expected deliveries: `ExpectedDeliveryRpcs`
+
+No old-system program (Trello card gzqTGmMy): when the office expects each PO line still to
+come, kept apart from its due date, which locks once the PO is sent. Reading needs
+`stock.view`, so the forklift drivers (Shop floor) see it; changing needs `purchasing.edit`.
+
+| RPC | What |
+| --- | --- |
+| `listExpectedDeliveries` | Every PO line still to come (not drop-shipped to a customer), by kind (sheets, rolls, bought-in boxes, dies and plates, other) and supplier, up to a day: its ETA (the office's, else its collection trip's day, else its due date) with morning or afternoon, status (not confirmed, confirmed, late, part received), days after the due date, sheet size and grade, quantity and pallets still to come, the customer and job it is for, the day the job is planned to run (and whether the ETA is after it), where it is unloaded and the last change. |
+| `setExpectedDeliveryEta` | Sets the ETA of up to 200 lines at once, with morning or afternoon, confirmation and a short note, each change recorded with who and when. |
+| `setExpectedDeliveryDetails` | A line's unload spot (staging or a machine) and the pallets coming, when the office knows better than the estimate. |
+| `listExpectedDeliveryChanges` | Every ETA change of a line, newest first. |
+
 ### Board sourcing decisions: `BoardDecisionRpcs`
 
 No old-system program: the office sends a job for a board decision, whoever holds
