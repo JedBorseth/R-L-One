@@ -39,7 +39,8 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 | Job board orders to print | raised, not printed or sent | Print board orders, Job orders tab | Purchasing | Purchasing |
 | Bought-in lines to order | order lines bought from suppliers | Board to order, bought-in | Overview, Purchasing | Purchasing |
 | Tooling to order | new dies and plates won quotes need | Tooling to order | Overview, Purchasing | Purchasing |
-| Tooling POs not sent | dies and plates not sent to the maker | Purchase orders, open tooling POs | Purchasing | Purchasing |
+| Tooling POs not sent | dies and plates not sent to the maker | Purchase orders, open tooling POs not sent | Purchasing | Purchasing |
+| Sundry POs not sent | raised, not marked as sent | Purchase orders, open sundry POs not sent | Purchasing | Purchasing |
 | Goods due in today | PO lines due today | PO order book, today | Purchasing | Purchasing |
 | PO lines overdue | due date passed, not received | PO order book, overdue | Overview, Purchasing | Purchasing |
 | Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Purchasing |
@@ -57,6 +58,9 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 - You only see a queue if you can do the work that clears it. A production planner sees
   **Board decisions** only if they also hold Purchasing / Stores. Read-only users act on
   nothing, so they don't get the panel; admins and managers see every queue on Overview.
+- **Sundry POs not sent** counts open sundry POs no one has marked as sent (or printed). A PO
+  drops off once it is [marked as sent](../purchasing-stock/send-a-purchase-order.md). POs
+  brought over from the old system are left out: they were sent from there.
 - The panel is hidden when none of its queues apply to you.
 - Counts update by themselves as work moves on.
 

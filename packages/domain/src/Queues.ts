@@ -116,6 +116,11 @@ export const WorkQueues = Schema.Struct({
   toolingToOrder: Schema.NullOr(Schema.Int),
   /** Open tooling POs not yet printed or sent to the supplier (`purchasing.edit`). */
   toolingPosNotSent: Schema.NullOr(Schema.Int),
+  /**
+   * Open sundry POs not yet marked as sent (or printed) to the supplier, leaving out orders
+   * brought over from the old system (`purchasing.edit`).
+   */
+  sundryPosNotSent: Schema.NullOr(Schema.Int),
 });
 export type WorkQueues = typeof WorkQueues.Type;
 
@@ -161,6 +166,7 @@ export const QUEUE_PERMISSIONS = {
   supplierInvoicesToPost: "invoices.issue",
   toolingToOrder: "purchasing.edit",
   toolingPosNotSent: "purchasing.edit",
+  sundryPosNotSent: "purchasing.edit",
 } as const satisfies { readonly [K in keyof WorkQueues]: Permission };
 
 // ---------------------------------------------------------------------------

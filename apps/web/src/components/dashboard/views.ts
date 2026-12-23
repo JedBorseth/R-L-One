@@ -183,6 +183,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "boughtInToOrder",
       "toolingToOrder",
       "toolingPosNotSent",
+      "sundryPosNotSent",
       "goodsDueToday",
       "latePurchaseOrderLines",
       "supplierFollowUps",

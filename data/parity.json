@@ -1208,7 +1208,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts",
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ]
     },
     "PCKe009": {
@@ -2136,7 +2137,8 @@
         "apps/e2e/tests/outwork.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/po-documents.spec.ts",
-        "apps/e2e/tests/ink.spec.ts"
+        "apps/e2e/tests/ink.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file."
     },
