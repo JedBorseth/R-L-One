@@ -109,6 +109,7 @@ import { Route as StaffSetupBoardPricesRouteImport } from './routes/_staff/setup
 import { Route as StaffSetupCalendarRouteImport } from './routes/_staff/setup/calendar'
 import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes'
 import { Route as StaffSetupCompanyRouteImport } from './routes/_staff/setup/company'
+import { Route as StaffSetupDieTypesRouteImport } from './routes/_staff/setup/die-types'
 import { Route as StaffSetupFlutesRouteImport } from './routes/_staff/setup/flutes'
 import { Route as StaffSetupFreightRouteImport } from './routes/_staff/setup/freight'
 import { Route as StaffSetupItemFlagsRouteImport } from './routes/_staff/setup/item-flags'
@@ -698,6 +699,11 @@ const StaffSetupCompanyRoute = StaffSetupCompanyRouteImport.update({
   path: '/setup/company',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupDieTypesRoute = StaffSetupDieTypesRouteImport.update({
+  id: '/setup/die-types',
+  path: '/setup/die-types',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupFlutesRoute = StaffSetupFlutesRouteImport.update({
   id: '/setup/flutes',
   path: '/setup/flutes',
@@ -1134,6 +1140,7 @@ export interface FileRoutesByFullPath {
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/company': typeof StaffSetupCompanyRoute
+  '/setup/die-types': typeof StaffSetupDieTypesRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/item-flags': typeof StaffSetupItemFlagsRoute
@@ -1300,6 +1307,7 @@ export interface FileRoutesByTo {
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/company': typeof StaffSetupCompanyRoute
+  '/setup/die-types': typeof StaffSetupDieTypesRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/item-flags': typeof StaffSetupItemFlagsRoute
@@ -1468,6 +1476,7 @@ export interface FileRoutesById {
   '/_staff/setup/calendar': typeof StaffSetupCalendarRoute
   '/_staff/setup/codes': typeof StaffSetupCodesRoute
   '/_staff/setup/company': typeof StaffSetupCompanyRoute
+  '/_staff/setup/die-types': typeof StaffSetupDieTypesRoute
   '/_staff/setup/flutes': typeof StaffSetupFlutesRoute
   '/_staff/setup/freight': typeof StaffSetupFreightRoute
   '/_staff/setup/item-flags': typeof StaffSetupItemFlagsRoute
@@ -1636,6 +1645,7 @@ export interface FileRouteTypes {
     | '/setup/calendar'
     | '/setup/codes'
     | '/setup/company'
+    | '/setup/die-types'
     | '/setup/flutes'
     | '/setup/freight'
     | '/setup/item-flags'
@@ -1802,6 +1812,7 @@ export interface FileRouteTypes {
     | '/setup/calendar'
     | '/setup/codes'
     | '/setup/company'
+    | '/setup/die-types'
     | '/setup/flutes'
     | '/setup/freight'
     | '/setup/item-flags'
@@ -1969,6 +1980,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/calendar'
     | '/_staff/setup/codes'
     | '/_staff/setup/company'
+    | '/_staff/setup/die-types'
     | '/_staff/setup/flutes'
     | '/_staff/setup/freight'
     | '/_staff/setup/item-flags'
@@ -2769,6 +2781,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupCompanyRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/die-types': {
+      id: '/_staff/setup/die-types'
+      path: '/setup/die-types'
+      fullPath: '/setup/die-types'
+      preLoaderRoute: typeof StaffSetupDieTypesRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/flutes': {
       id: '/_staff/setup/flutes'
       path: '/setup/flutes'
@@ -3302,6 +3321,7 @@ interface StaffRouteChildren {
   StaffSetupCalendarRoute: typeof StaffSetupCalendarRoute
   StaffSetupCodesRoute: typeof StaffSetupCodesRoute
   StaffSetupCompanyRoute: typeof StaffSetupCompanyRoute
+  StaffSetupDieTypesRoute: typeof StaffSetupDieTypesRoute
   StaffSetupFlutesRoute: typeof StaffSetupFlutesRoute
   StaffSetupFreightRoute: typeof StaffSetupFreightRoute
   StaffSetupItemFlagsRoute: typeof StaffSetupItemFlagsRoute
@@ -3463,6 +3483,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupCalendarRoute: StaffSetupCalendarRoute,
   StaffSetupCodesRoute: StaffSetupCodesRoute,
   StaffSetupCompanyRoute: StaffSetupCompanyRoute,
+  StaffSetupDieTypesRoute: StaffSetupDieTypesRoute,
   StaffSetupFlutesRoute: StaffSetupFlutesRoute,
   StaffSetupFreightRoute: StaffSetupFreightRoute,
   StaffSetupItemFlagsRoute: StaffSetupItemFlagsRoute,

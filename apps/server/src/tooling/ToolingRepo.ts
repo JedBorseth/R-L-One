@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
+import { checkDieType } from "./DieTypeRepo.ts";
 import { NEED_LIVE, NEED_STATE } from "./toolingSql.ts";
 
 /**
@@ -64,6 +65,11 @@ export class ToolingRepo extends Context.Service<
       readonly id: number;
       readonly note?: string;
     }) => Effect.Effect<Tooling, NotFound>;
+    readonly linkSpec: (input: {
+      readonly id: number;
+      readonly specNo: string;
+      readonly linked: boolean;
+    }) => Effect.Effect<Tooling, NotFound | InvalidState>;
     readonly listNeeds: (query: ListToolingNeedsQuery) => Effect.Effect<ReadonlyArray<ToolingNeed>>;
     readonly dismissNeed: (input: {
       readonly id: number;
@@ -93,7 +99,9 @@ export class ToolingRepo extends Context.Service<
 
       // The specs whose current version names the tool, and when a job last ran with it.
       const toolingSelect = sql`
-        SELECT t.id, t.kind, t.number, t.description, t.die_type AS "dieType", t.colours,
+        SELECT t.id, t.kind, t.number, t.description, t.die_type AS "dieType",
+               (SELECT d.name FROM die_types d WHERE d.code = t.die_type) AS "dieTypeName",
+               t.colours,
                t.length_16ths AS "length16ths", t.width_16ths AS "width16ths",
                t.number_up AS "numberUp", t.maker, t.location, t.condition,
                t.condition_note AS "conditionNote", to_char(t.retired_on, 'YYYY-MM-DD') AS "retiredOn",
@@ -101,7 +109,8 @@ export class ToolingRepo extends Context.Service<
                COALESCE(u.specs, '[]'::json) AS specs,
                to_char(j.last_used, 'YYYY-MM-DD') AS "lastUsedOn",
                COALESCE(pu.purchases, '[]'::json) AS purchases,
-               pu.cost::float8 AS cost, pu.charge::float8 AS charge
+               pu.cost::float8 AS cost, pu.charge::float8 AS charge,
+               (SELECT count(*)::int FROM attachments f WHERE f.tooling_id = t.id) AS "fileCount"
         FROM tooling t
         LEFT JOIN LATERAL (
           SELECT array_agg(s.item_no ORDER BY s.id DESC) AS spec_nos,
@@ -167,6 +176,13 @@ export class ToolingRepo extends Context.Service<
             : sql`(t.number ILIKE ${like} OR t.description ILIKE ${like}
                    OR t.location ILIKE ${like} OR t.maker ILIKE ${like}
                    OR t.condition_note ILIKE ${like})`,
+          query.specNo === undefined
+            ? sql`true`
+            : sql`EXISTS (
+                SELECT 1 FROM specs s
+                JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                WHERE s.item_no = upper(${query.specNo}) AND ${names}
+              )`,
         ]);
         return yield* decodeTooling(
           sql`${toolingSelect} WHERE ${where} ORDER BY t.kind, upper(t.number), t.id DESC`,
@@ -218,6 +234,7 @@ export class ToolingRepo extends Context.Service<
 
       const create = Effect.fn("ToolingRepo.create")(function* (input: CreateToolingInput) {
         yield* checkKindFields(input.kind, input);
+        yield* checkDieType(sql, input.dieType);
         return yield* transaction(
           Effect.gen(function* () {
             yield* sql`LOCK TABLE tooling IN SHARE ROW EXCLUSIVE MODE`.pipe(Effect.orDie);
@@ -235,6 +252,7 @@ export class ToolingRepo extends Context.Service<
       const update = Effect.fn("ToolingRepo.update")(function* (input: UpdateToolingInput) {
         const current = yield* get(input.id);
         yield* checkKindFields(current.kind, input);
+        yield* checkDieType(sql, input.dieType, current.dieType);
         yield* transaction(
           Effect.gen(function* () {
             const reinstating = current.condition === "retired" && input.condition !== undefined;
@@ -278,6 +296,47 @@ export class ToolingRepo extends Context.Service<
           `.pipe(Effect.orDie);
         }
         return yield* get(input.id);
+      });
+
+      const decodeSpecIds = decodeRows(
+        Schema.Struct({ id: Schema.Int, ref: Schema.String, versionNo: Schema.Int }),
+      );
+
+      const linkSpec = Effect.fn("ToolingRepo.linkSpec")(function* (input: {
+        readonly id: number;
+        readonly specNo: string;
+        readonly linked: boolean;
+      }) {
+        const tool = yield* get(input.id);
+        const ref = sql.literal(tool.kind === "die" ? "die_ref" : "print_ref");
+        const [spec] = yield* decodeSpecIds(sql`
+          SELECT v.id, coalesce(v.${ref}, '') AS ref, v.version_no AS "versionNo"
+          FROM specs s
+          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          WHERE s.item_no = upper(${input.specNo.trim()})
+        `);
+        if (!spec) return yield* new NotFound({ entity: "Item", key: input.specNo });
+        const alreadyNamed = spec.ref.trim().toUpperCase() === tool.number.toUpperCase();
+        if (input.linked) {
+          if (tool.condition === "retired") {
+            return yield* new InvalidState({
+              entity: "Tooling",
+              key: tool.number,
+              message: `${tool.number} is retired: put it back in use before naming it on an item`,
+            });
+          }
+          if (!alreadyNamed) {
+            yield* sql`
+              UPDATE spec_versions SET ${ref} = ${tool.number}, updated_at = now()
+              WHERE id = ${spec.id}
+            `.pipe(Effect.orDie);
+          }
+        } else if (alreadyNamed) {
+          yield* sql`
+            UPDATE spec_versions SET ${ref} = '', updated_at = now() WHERE id = ${spec.id}
+          `.pipe(Effect.orDie);
+        }
+        return yield* get(input.id).pipe(Effect.orDie);
       });
 
       const decodeNeeds = decodeRows(ToolingNeed);
@@ -377,6 +436,7 @@ export class ToolingRepo extends Context.Service<
         create,
         update,
         retire,
+        linkSpec,
         listNeeds,
         dismissNeed,
         restoreNeed,

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { DieType, InUseCondition, Tooling, ToolingKind } from "@rl-one/domain";
+import type { InUseCondition, Tooling, ToolingKind } from "@rl-one/domain";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -20,16 +20,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
+import { useDieTypeOptions } from "./die-types";
 import { ToolingPurchases } from "./tooling-purchases";
 
 /** What staff call a kind of tool. */
 export const kindName = (kind: ToolingKind) => (kind === "die" ? "die" : "printing plate");
-
-export const dieTypeOptions: ReadonlyArray<{ readonly value: DieType; readonly label: string }> = [
-  { value: "flatbed", label: "Flatbed" },
-  { value: "rotary", label: "Rotary" },
-  { value: "jumbo", label: "Jumbo" },
-];
 
 export const conditionOptions: ReadonlyArray<{
   readonly value: InUseCondition;
@@ -127,6 +122,7 @@ function ToolingFormBody({
   const [serverError, setServerError] = useState<string | null>(null);
   const isDie = kind === "die";
   const name = kindName(kind);
+  const dieTypeOptions = useDieTypeOptions(tool?.dieType);
 
   const form = useAppForm({
     defaultValues: {
@@ -157,7 +153,7 @@ function ToolingFormBody({
         ...(value.condition === RETIRED ? {} : { condition: value.condition as InUseCondition }),
         ...(isDie
           ? {
-              dieType: value.dieType === NONE ? null : (value.dieType as DieType),
+              dieType: value.dieType === NONE ? null : value.dieType,
               numberUp: value.numberUp ?? 0,
             }
           : { colours: splitColours(value.colours) }),

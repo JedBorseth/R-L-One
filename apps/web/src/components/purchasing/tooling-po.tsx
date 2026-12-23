@@ -42,7 +42,7 @@ export function ToolingLineDetail({ line }: { readonly line: PurchaseOrderLine }
           </>
         )}
       </span>
-      {t.dieType && <span className="capitalize">{t.dieType}</span>}
+      {t.dieType && <span>{t.dieTypeName ?? t.dieType}</span>}
       {t.colours.length > 0 && <span>{t.colours.join(", ")}</span>}
       {t.specNos.length > 0 && (
         <span>
@@ -163,7 +163,7 @@ export function ToolingFiles({ order }: { readonly order: PurchaseOrder }) {
   return <RecordFiles kind="purchaseOrder" recordKey={String(order.poNo)} />;
 }
 
-/** A tooling line on the printed PO: "Die no. RL-0310 · flatbed · for items ZZ0001". */
+/** A tooling line on the printed PO: "Die no. RL-0310 · Flatbed · for items ZZ0001". */
 export const toolingLineText = (line: PurchaseOrderLine): string | null => {
   const t = line.tooling;
   if (!t) return null;
@@ -171,7 +171,7 @@ export const toolingLineText = (line: PurchaseOrderLine): string | null => {
     t.number
       ? `${t.kind === "die" ? "Die" : "Plate"} no. ${t.number}`
       : `New ${t.kind === "die" ? "die" : "plates"}: number to be confirmed`,
-    t.dieType,
+    t.dieTypeName ?? t.dieType,
     t.colours.length > 0 ? `Colours: ${t.colours.join(", ")}` : null,
     t.specNos.length > 0 ? `For our items ${t.specNos.join(", ")}` : null,
   ]

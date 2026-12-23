@@ -29,9 +29,29 @@ const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualT
 export const ToolingKind = Schema.Literals(["die", "plate"]);
 export type ToolingKind = typeof ToolingKind.Type;
 
-/** How a die cuts: on a flatbed die cutter, a rotary die cutter, or the Jumbo. */
-export const DieType = Schema.Literals(["flatbed", "rotary", "jumbo"]);
+/**
+ * A die's type: the code of one of the die types Setup > Die types keeps (Trello card 88), e.g.
+ * "flatbed" or "rotary". The code never changes; the type's name ("66\" Rotary") can.
+ */
+export const DieType = Schema.String.check(Schema.isPattern(/^[a-z0-9_]{1,30}$/));
 export type DieType = typeof DieType.Type;
+
+/** A die type's name as staff see it: 1-40 characters, trimmed. */
+export const DieTypeName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40));
+
+/**
+ * A type of cutting die (Setup > Die types): Flatbed, 66" Rotary, Pioneer and the rest. A
+ * retired type stays on the dies that have it but can't be picked again.
+ */
+export class DieTypeSetup extends Schema.Class<DieTypeSetup>("DieTypeSetup")({
+  code: DieType,
+  name: Schema.String,
+  /** Its place in pickers and lists, from 1. */
+  sortOrder: Schema.Int,
+  retired: Schema.Boolean,
+  /** Dies in use (not retired) of this type. */
+  dieCount: Schema.Int,
+}) {}
 
 /** A tool still in use is good, worn or damaged; a retired one is kept for the record only. */
 export const ToolingCondition = Schema.Literals(toolingConditions);
@@ -82,6 +102,8 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
   description: Schema.String,
   /** Dies only. */
   dieType: Schema.NullOr(DieType),
+  /** The die type's name, e.g. "66\" Rotary"; null without a type. */
+  dieTypeName: Schema.NullOr(Schema.String),
   /** Plates only: the ink colours the plate set prints. */
   colours: Schema.Array(Schema.String),
   /** Sheet (die) or plate size; 0 when not recorded. */
@@ -115,6 +137,8 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
   cost: Schema.NullOr(Schema.Number),
   /** What customers were charged for it on those lines; `null` as `cost`. */
   charge: Schema.NullOr(Schema.Number),
+  /** How many files (CAD drawings, PDFs, photos) are kept with it (Trello card 85). */
+  fileCount: NonNegativeInt,
 }) {}
 
 /**
@@ -209,6 +233,8 @@ export const ListToolingQuery = Schema.Struct({
   condition: Schema.optionalKey(ToolingCondition),
   /** Include retired tools (always included when `condition` is retired). */
   includeRetired: Schema.optionalKey(Schema.Boolean),
+  /** Only the tools this item's current version names (its die and plate references). */
+  specNo: Schema.optionalKey(ItemNo),
 });
 export type ListToolingQuery = typeof ListToolingQuery.Type;
 
@@ -240,6 +266,37 @@ export class ToolingRpcs extends RpcGroup.make(
     },
     success: Tooling,
     error: NotFound,
+  }),
+  /**
+   * Names the tool on an item (`linked`), or takes it off: sets the current version's die or
+   * print reference to the tool's number, or clears it when it names this tool.
+   */
+  Rpc.make("linkToolingSpec", {
+    payload: { id: RowId, specNo: ItemNo, linked: Schema.Boolean },
+    success: Tooling,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Every die type, in order, retired ones included. */
+  Rpc.make("listDieTypes", {
+    success: Schema.Array(DieTypeSetup),
+  }),
+  /** Adds a die type (no `code`), or renames one. Names are unique, ignoring case. */
+  Rpc.make("saveDieType", {
+    payload: { code: Schema.optionalKey(DieType), name: DieTypeName },
+    success: DieTypeSetup,
+    error: Schema.Union([NotFound, AlreadyExists]),
+  }),
+  /** Retires a die type (it can't be picked for a die again) or brings it back. */
+  Rpc.make("setDieTypeRetired", {
+    payload: { code: DieType, retired: Schema.Boolean },
+    success: DieTypeSetup,
+    error: NotFound,
+  }),
+  /** Puts the die types in this order; every type, each once. */
+  Rpc.make("reorderDieTypes", {
+    payload: { codes: Schema.Array(DieType) },
+    success: Schema.Array(DieTypeSetup),
+    error: ValidationFailed,
   }),
   Rpc.make("listToolingNeeds", {
     payload: ListToolingNeedsQuery,

@@ -3,7 +3,9 @@
 Staff attach files to records: artwork, dielines and drawings, customer POs, letters, photos
 and PDFs. Every customer, quote, item (spec), sales order, job, purchase order, supplier and
 despatch (BOL) page has a **Files** panel: on the record's Documents tab
-([ui.md](ui.md#record-pages)), and at the bottom of a quote. Staff can:
+([ui.md](ui.md#record-pages)), and at the bottom of a quote. Dies and printing plates have no
+page: their Files panel opens from the paperclip in the Dies or Printing plates list, and an
+item's Documents tab shows the panels of the die and plate it names (Trello card 85). Staff can:
 
 - **Upload** files with the Upload files button (several at once) or by dropping them on the
   panel.
@@ -34,6 +36,7 @@ can't see the files, and its buttons from staff who can't change them.
 | Purchase order | `purchasing.view` | `purchasing.edit` |
 | Supplier | `purchasing.view` | `purchasing.edit` |
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
+| Die or plate | `production.view` | `production.edit` |
 
 A file from a customer can carry addresses, contacts and prices, and a file can't be blanked
 the way a screen hides a field. So files on customers, quotes, orders and despatches also need
@@ -53,7 +56,8 @@ content out of the database, its backups and its restore history.
 **Rows.** Files are listed in one `attachments` table
 (`apps/server/migrations/20270102300000_attachments.sql`). Each row names exactly one record
 through its own foreign key (`customer_code`, `quote_id`, `spec_id`, `order_no`, `wo_no`,
-`po_no`, `supplier_code`, `despatch_no`; a CHECK allows one). A renamed customer or supplier
+`po_no`, `supplier_code`, `despatch_no`, `tooling_id`; a CHECK allows one). A die or plate is
+keyed by its row id, not its number, because a retired tool frees its number for a new one. A renamed customer or supplier
 code carries its files along, and a deleted record takes its files with it. `storage_key` names
 the object in the bucket (`attachments/<uuid>`, `proofs/<uuid>`); a new upload always gets a
 new key, so an object never changes once written.

@@ -2,6 +2,7 @@ import { InvalidState, NotFound, type ToolingLineInput, ValidationFailed } from 
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { checkDieType } from "./DieTypeRepo.ts";
 import { NEED_STATE } from "./toolingSql.ts";
 
 /**
@@ -32,6 +33,7 @@ const decodeNeeds = decode(
   }),
 );
 const decodeIds = decode(Schema.Struct({ id: Schema.Int }));
+const decodeDieTypes = decode(Schema.Struct({ dieType: Schema.NullOr(Schema.String) }));
 const decodeLines = decode(
   Schema.Struct({
     id: Schema.Int,
@@ -82,6 +84,16 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   if (kind === "die" && colours.length > 0) return yield* refuse("A die has no colours");
   if (kind === "plate" && (input.dieType ?? null) !== null) {
     return yield* refuse("A print plate has no die type");
+  }
+  if (kind === "die" && input.dieType) {
+    // A line saved before its type was retired may keep it.
+    const [saved] =
+      lineId === null
+        ? []
+        : yield* sql`
+            SELECT tooling_die_type AS "dieType" FROM purchase_order_lines WHERE id = ${lineId}
+          `.pipe(Effect.flatMap(decodeDieTypes), Effect.orDie);
+    yield* checkDieType(sql, input.dieType, saved?.dieType ?? null);
   }
 
   const toolingId: number | null = input.toolingId ?? null;

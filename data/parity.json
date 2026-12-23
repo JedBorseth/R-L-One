@@ -886,19 +886,26 @@
         "createTooling",
         "updateTooling",
         "retireTooling",
+        "linkToolingSpec",
+        "listDieTypes",
+        "saveDieType",
+        "setDieTypeRetired",
+        "reorderDieTypes",
         "listToolingNeeds",
         "dismissToolingNeed",
         "restoreToolingNeed"
       ],
       "screens": [
         "apps/web/src/routes/_staff/tooling/dies.tsx",
+        "apps/web/src/routes/_staff/setup/die-types.tsx",
         "apps/web/src/routes/_staff/tooling/to-order.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/tooling.spec.ts",
-        "apps/e2e/tests/tooling-po.spec.ts"
+        "apps/e2e/tests/tooling-po.spec.ts",
+        "apps/e2e/tests/tooling-files.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed. Trello card 85: each die and plate keeps its own files (CAD, PDF, pictures; attachments kind tooling), can be linked to or unlinked from an item from its Files window (linkToolingSpec), and an item shows its die's and plate's files on its Documents tab. Trello card 88: die types are a setup table (Setup > Die types: Flatbed, 66\" Rotary, Pioneer; Jumbo retired)."
     },
     "PCKe022": {
       "area": "estimating",
@@ -909,6 +916,7 @@
         "createTooling",
         "updateTooling",
         "retireTooling",
+        "linkToolingSpec",
         "listToolingNeeds",
         "dismissToolingNeed",
         "restoreToolingNeed"
@@ -919,9 +927,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/tooling.spec.ts",
-        "apps/e2e/tests/tooling-po.spec.ts"
+        "apps/e2e/tests/tooling-po.spec.ts",
+        "apps/e2e/tests/tooling-files.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed. Trello card 85: each die and plate keeps its own files (CAD, PDF, pictures; attachments kind tooling), can be linked to or unlinked from an item from its Files window (linkToolingSpec), and an item shows its die's and plate's files on its Documents tab. Trello card 88: die types are a setup table (Setup > Die types: Flatbed, 66\" Rotary, Pioneer; Jumbo retired)."
     },
     "PCKe023": {
       "area": "estimating",

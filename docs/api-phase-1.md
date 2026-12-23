@@ -699,6 +699,8 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `listTooling`, `getTooling` | Dies and plates by kind, search, condition; retired ones on request. |
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
+| `linkToolingSpec` | Name a tool on an item (sets the current version's die or print reference) or take it off. |
+| `listDieTypes`, `saveDieType`, `setDieTypeRetired`, `reorderDieTypes` | Setup > Die types: add, rename, retire and order the types a die can be. |
 | `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 
