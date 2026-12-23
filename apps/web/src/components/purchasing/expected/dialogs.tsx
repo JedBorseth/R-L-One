@@ -49,6 +49,7 @@ export function EtaDialog({
   lines,
   day,
   onClose,
+  onSaved,
 }: {
   /** The lines to move; the dialog is open while there are any. */
   readonly lines: ReadonlyArray<ExpectedDelivery>;
