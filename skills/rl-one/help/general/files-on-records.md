@@ -1,6 +1,6 @@
 ---
 title: Files on a record
-summary: Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers and BOLs.
+summary: Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers, BOLs, dies and plates.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -14,7 +14,10 @@ customer POs, letters, photos and PDFs.
 
 The **Documents** tab on a customer, item, quote, sales order, job, purchase order, supplier or BOL, under
 the record's header. It is tinted and shows how many documents there are, so you know without
-opening it ([A record's tabs](record-tabs.md)).
+opening it ([A record's tabs](record-tabs.md)). A die or printing plate keeps its files behind
+the paperclip in the **Files** column of the Dies or Printing plates list
+([Dies and printing plates](../production/dies-and-plates.md)), and the items that use it show
+them on their Documents tab.
 
 ## Steps
 
@@ -36,8 +39,9 @@ opening it ([A record's tabs](record-tabs.md)).
   the machine. Files on customers, quotes, orders and BOLs can carry addresses and prices, so
   they also need the right to see contact details: Shop floor users don't see them.
 - Who changes them: whoever can edit that kind of record (sales for customers, quoting for
-  quotes and items, orders for orders, production for jobs, purchasing for POs and suppliers,
-  shipping for BOLs).
+  quotes and items, orders for orders, production for jobs, dies and plates, purchasing for POs
+  and suppliers, shipping for BOLs). Files on dies and plates need only `production.view` to
+  see.
 - The signed proof of delivery has its own panel on the BOL.
 - An item's link documents ("remind on job sheet") are on the same tab, above its files, and count
   on it too. They point at a copy kept elsewhere; a file here is the copy itself.

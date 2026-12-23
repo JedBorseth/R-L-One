@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DocketDrawings } from "@/components/production/docket-drawings";
+import { JobInksPanel } from "@/components/production/job-inks";
 import { specFacts } from "@/components/production/spec-facts";
 import { dueTone, Meter } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
@@ -151,6 +152,7 @@ export function JobView({
       )}
 
       <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
+      {job.printRef !== "" && <JobInksPanel woNo={job.woNo} status={job.jobStatus} floor />}
 
       {notes.length > 0 && (
         <section

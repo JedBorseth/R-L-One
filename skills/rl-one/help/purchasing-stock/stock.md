@@ -27,6 +27,7 @@ Tabs above the list show one type at a time, each with its count. **All** shows 
 | **Overrun** | Finished goods a job made beyond its order, sent to stock when the job was closed out. |
 | **Custom sheets** | Board bought for one job (not a stock size). |
 | **Finish customer's product** | Boxes made to one customer's spec. |
+| **Ink** | Ink colours, stock and customer ink; see [Ink](ink.md). |
 | **Other** | Tape, pallets, sundries and kit parts. |
 | **Warehouse use** | Parts ticked **Used in our warehouse** on **Edit part**, whatever their type: stock our own warehouse team uses ([Used in warehouse](used-in-warehouse.md)). A part here is on its own type's tab too. |
 

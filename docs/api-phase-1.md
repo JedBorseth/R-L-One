@@ -327,6 +327,19 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
+### Expected deliveries: `ExpectedDeliveryRpcs`
+
+No old-system program (Trello card gzqTGmMy): when the office expects each PO line still to
+come, kept apart from its due date, which locks once the PO is sent. Reading needs
+`stock.view`, so the forklift drivers (Shop floor) see it; changing needs `purchasing.edit`.
+
+| RPC | What |
+| --- | --- |
+| `listExpectedDeliveries` | Every PO line still to come (not drop-shipped to a customer), by kind (sheets, rolls, bought-in boxes, dies and plates, other) and supplier, up to a day: its ETA (the office's, else its collection trip's day, else its due date) with morning or afternoon, status (not confirmed, confirmed, late, part received), days after the due date, sheet size and grade, quantity and pallets still to come, the customer and job it is for, the day the job is planned to run (and whether the ETA is after it), where it is unloaded and the last change. |
+| `setExpectedDeliveryEta` | Sets the ETA of up to 200 lines at once, with morning or afternoon, confirmation and a short note, each change recorded with who and when. |
+| `setExpectedDeliveryDetails` | A line's unload spot (staging or a machine) and the pallets coming, when the office knows better than the estimate. |
+| `listExpectedDeliveryChanges` | Every ETA change of a line, newest first. |
+
 ### Board sourcing decisions: `BoardDecisionRpcs`
 
 No old-system program: the office sends a job for a board decision, whoever holds
@@ -437,6 +450,13 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `rollJobDemand` | Open jobs sheeted off a roll grade: the stocked width that fits the sheet best (both ways round unless the grade is directional), the linear feet and square feet the job takes with its waste, and what is still to come off the roll after issues. |
 | `rollStockToOrder` | Roll stock to order: for each roll supplier, each width's on hand, on order, open demand and minimum, the rolls it is short, and a full truck proposed (shortages first, then the most-used widths up to the truck's minimum, within its maximum). |
 | `raiseRollStockOrder` | One roll PO for a supplier's truck as edited: each width's rolls in pounds at a price per ton, to general stock, adding a roll part where none exists. |
+| `listInks` | Ink (docs/ink.md): every ink colour, stock or customer ink, with its customer, supplier and price on file (blank without `costs.view`), unit, minimum and re-order level, the amount a job usually takes and the least to order, on hand, free, on order and used in the last 90 days, the open jobs still to print with it and what they need, the plates linked to it, and whether it is below its minimum, short for jobs or waiting on a PO. |
+| `upsertInk` | Add an ink (a new stocked part, kind other) or change one: colour, type, customer, supplier, the supplier's price per unit on file (`costs.view`), unit, minimum, re-order level, amount per job, least to order, in use. |
+| `listPlateInks` | A print plate set's colours and the ink each is linked to. |
+| `setPlateInks` | Link or unlink a plate set's colours to inks; links for colours no longer on the plate go. |
+| `jobInks` | The inks a job prints with, from its item's plate: each with free stock, on order, booked against the job, and whether it is in, on order (or late), to order, or already booked; and the plate colours not linked to an ink. |
+| `inkToOrder` | Ink to order: inks whose free stock plus on order does not cover their open jobs, and stock ink below its minimum, by supplier, each with the jobs waiting and the quantity proposed (at least the least to order). |
+| `raiseInkOrder` | One sundry PO to a supplier for the inks given, in each ink's unit at the price on file unless one is typed; receiving it puts the ink in stock. |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 | `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
 | `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |
@@ -700,6 +720,8 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `listTooling`, `getTooling` | Dies and plates by kind, search, condition; retired ones on request. |
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
+| `linkToolingSpec` | Name a tool on an item (sets the current version's die or print reference) or take it off. |
+| `listDieTypes`, `saveDieType`, `setDieTypeRetired`, `reorderDieTypes` | Setup > Die types: add, rename, retire and order the types a die can be. |
 | `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 

@@ -99,6 +99,11 @@ const RECORDS: {
     numbered: true,
     lookup: "SELECT despatch_no AS value FROM despatch_notes WHERE despatch_no = $1",
   },
+  tooling: {
+    column: "tooling_id",
+    numbered: true,
+    lookup: "SELECT id AS value FROM tooling WHERE id = $1",
+  },
 };
 
 /** The kind of record a row belongs to, from whichever of its record columns is set. */
@@ -110,12 +115,13 @@ const KIND_SQL = `CASE
   WHEN a.wo_no IS NOT NULL THEN 'job'
   WHEN a.po_no IS NOT NULL THEN 'purchaseOrder'
   WHEN a.supplier_code IS NOT NULL THEN 'supplier'
+  WHEN a.tooling_id IS NOT NULL THEN 'tooling'
   ELSE 'despatch' END`;
 
 const COLUMNS = `
   a.id, ${KIND_SQL} AS kind,
   COALESCE(a.customer_code, q.quote_no::text, s.item_no, a.order_no::text, a.wo_no::text,
-           a.po_no::text, a.supplier_code, a.despatch_no::text) AS key,
+           a.po_no::text, a.supplier_code, a.despatch_no::text, a.tooling_id::text) AS key,
   a.file_name AS "fileName", a.content_type AS "contentType", a.size_bytes AS "sizeBytes",
   a.note, up.name AS "uploadedBy", a.uploaded_at AS "uploadedAt",
   ed.name AS "updatedBy", a.updated_at AS "updatedAt"`;

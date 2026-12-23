@@ -24,3 +24,18 @@ export const toolingNeedsAtom = (query: ListToolingNeedsQuery) =>
 
 export const dismissToolingNeedAtom = RlOneClient.mutation("dismissToolingNeed");
 export const restoreToolingNeedAtom = RlOneClient.mutation("restoreToolingNeed");
+
+/** Names a die or plate on an item, or takes it off. */
+export const linkToolingSpecAtom = RlOneClient.mutation("linkToolingSpec");
+
+/**
+ * Die types (Setup > Die types; Trello card 88): the die form and tooling PO lines pick from
+ * them, retired ones only shown on the dies that have them.
+ */
+export const dieTypesKey = "dieTypes";
+export const dieTypesAtom = RlOneClient.query("listDieTypes", undefined, {
+  reactivityKeys: [dieTypesKey],
+});
+export const saveDieTypeAtom = RlOneClient.mutation("saveDieType");
+export const setDieTypeRetiredAtom = RlOneClient.mutation("setDieTypeRetired");
+export const reorderDieTypesAtom = RlOneClient.mutation("reorderDieTypes");

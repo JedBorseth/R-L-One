@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { JobBoardState, JobBoardStatus, JobToolingStatus } from "@rl-one/domain";
+import type { JobBoardState, JobBoardStatus, JobInkStatus, JobToolingStatus } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
@@ -68,13 +68,49 @@ export const toolingStateTone: Record<JobToolingStatus["state"], Tone> = {
   late: "critical",
 };
 
-/** One badge for each die or plate set the job waits for. */
+/**
+ * An ink the job waits for (docs/ink.md): "Ink to order: Reflex Blue", "Ink on order: Grey, due
+ * 03/14/27". Planning should not run the job before it is in.
+ */
+export const inkStatusText = (ink: JobInkStatus): string => {
+  const due = ink.dueOn ? `, due ${formatDate(ink.dueOn)}` : "";
+  switch (ink.state) {
+    case "to_order":
+      return `Ink to order: ${ink.colour}`;
+    case "on_order":
+      return `Ink on order: ${ink.colour}${due}`;
+    case "late":
+      return `Ink late: ${ink.colour}${due}`;
+  }
+};
+
+export const inkStateTone: Record<JobInkStatus["state"], Tone> = {
+  to_order: "critical",
+  on_order: "info",
+  late: "critical",
+};
+
+/** What the board status says about a job's die, plates and inks, as text and tone. */
+const waitsFor = (status: JobBoardStatus) => [
+  ...status.tooling.map((t, i) => ({
+    key: `${t.kind}-${t.poNo ?? "new"}-${i}`,
+    text: toolingStatusText(t),
+    tone: toolingStateTone[t.state],
+  })),
+  ...status.ink.map((ink, i) => ({
+    key: `ink-${ink.colour}-${i}`,
+    text: inkStatusText(ink),
+    tone: inkStateTone[ink.state],
+  })),
+];
+
+/** One badge for each die, plate set or ink the job waits for. */
 export function ToolingStatusBadges({ status }: { readonly status: JobBoardStatus }) {
   return (
     <>
-      {status.tooling.map((t, i) => (
-        <StatusBadge key={`${t.kind}-${t.poNo ?? "new"}-${i}`} tone={toolingStateTone[t.state]}>
-          {toolingStatusText(t)}
+      {waitsFor(status).map((w) => (
+        <StatusBadge key={w.key} tone={w.tone}>
+          {w.text}
         </StatusBadge>
       ))}
     </>
@@ -119,19 +155,16 @@ export function BoardStatusLine({
           {boardStatusText(status)}
         </span>
       )}
-      {status.tooling.map((t, i) => (
-        <span
-          key={`${t.kind}-${t.poNo ?? "new"}-${i}`}
-          className={cn("block truncate", ink[toolingStateTone[t.state]], className)}
-        >
-          {toolingStatusText(t)}
+      {waitsFor(status).map((w) => (
+        <span key={w.key} className={cn("block truncate", ink[w.tone], className)}>
+          {w.text}
         </span>
       ))}
     </>
   );
 }
 
-/** The dies and plates a job waits for, as small lines (the jobs list); nothing when none. */
+/** The dies, plates and inks a job waits for, as small lines (the jobs list); nothing when none. */
 export function JobToolingLines({
   woNo,
   className,
@@ -140,19 +173,20 @@ export function JobToolingLines({
   readonly className?: string;
 }) {
   const status = useBoardStatus(woNo);
-  if (!status || status.tooling.length === 0) return null;
+  const lines = status ? waitsFor(status) : [];
+  if (lines.length === 0) return null;
   return (
     <span className="mt-0.5 block text-xs" data-testid="job-tooling">
-      {status.tooling.map((t, i) => (
+      {lines.map((w) => (
         <span
-          key={`${t.kind}-${t.poNo ?? "new"}-${i}`}
+          key={w.key}
           className={cn(
             "block truncate",
-            toolingStateTone[t.state] === "critical" ? "text-critical-ink" : "text-info-ink",
+            w.tone === "critical" ? "text-critical-ink" : "text-info-ink",
             className,
           )}
         >
-          {toolingStatusText(t)}
+          {w.text}
         </span>
       ))}
     </span>
@@ -226,10 +260,12 @@ function LoadedBoardStatusProvider({ children }: { readonly children: ReactNode 
 
 /**
  * Where the board is for an outstanding job, from the nearest `BoardStatusProvider`; undefined
- * while loading, or for a job with nothing to watch (no board needed and no die or plates
+ * while loading, or for a job with nothing to watch (no board needed and no die, plates or ink
  * awaited). A job with no board but a die on order still comes back, state `not_needed`.
  */
 export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
   const status = useContext(BoardStatusContext).get(woNo);
-  return status?.state === "not_needed" && status.tooling.length === 0 ? undefined : status;
+  return status?.state === "not_needed" && status.tooling.length === 0 && status.ink.length === 0
+    ? undefined
+    : status;
 };

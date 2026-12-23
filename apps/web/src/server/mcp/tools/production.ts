@@ -311,12 +311,19 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     title: "Get a die or plate",
     description: "One cutting die or print plate by its id (from listTooling).",
   }),
+  readTool("listDieTypes", {
+    title: "List die types",
+    description:
+      'The types a cutting die can be (Setup > Die types), e.g. Flatbed, 66" Rotary, Pioneer: ' +
+      "each type's code (what createTooling's dieType takes), name, order, whether it is " +
+      "retired (no longer picked for a die) and how many dies in use have it.",
+  }),
   writeTool("createTooling", {
     title: "Add a die or plate",
     description:
       "Adds a cutting die (kind die) or print plate set (kind plate) to the tooling register. " +
       "number is the number marked on the tool (1-30 characters, unique per kind). Dies take " +
-      "dieType (flatbed, rotary or jumbo) and numberUp (blanks per sheet); plates take colours " +
+      "dieType (a die type code from listDieTypes, e.g. flatbed; not a retired one) and numberUp (blanks per sheet); plates take colours " +
       "(up to 6 ink colours). length16ths and width16ths are the sheet or plate size in " +
       "sixteenths of an inch (0 = not recorded). location is where it is kept, e.g. " +
       '"Shelf 12 B". condition is good (default), worn or damaged, with conditionNote. ' +
@@ -324,6 +331,16 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       CONFIRM,
     destructive: false,
     idempotent: false,
+  }),
+  writeTool("linkToolingSpec", {
+    title: "Name a die or plate on an item",
+    description:
+      "Names the die or plate (id, from listTooling) on an item (specNo) with linked true: the " +
+      "item's current version's die reference (or print reference, for a plate) becomes the " +
+      "tool's number. With linked false it clears that reference, if it names this tool." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
   }),
   writeTool("updateTooling", {
     title: "Change a die or plate",

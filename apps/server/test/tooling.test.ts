@@ -210,4 +210,103 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       expect(listed?.lastUsedOn).toBe("2033-03-05");
     }),
   );
+
+  it.effect("names a tool on an item and takes it off, and finds an item's tools", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customer);
+      const die = yield* rpc.createTooling({ kind: "die", number: zz("D") });
+      const plate = yield* rpc.createTooling({ kind: "plate", number: zz("P") });
+
+      const linked = yield* rpc.linkToolingSpec({ id: die.id, specNo: spec.specNo, linked: true });
+      expect(linked.specNos).toEqual([spec.specNo]);
+      yield* rpc.linkToolingSpec({ id: plate.id, specNo: spec.specNo, linked: true });
+      const [row] = yield* sql<{ dieRef: string; printRef: string }>`
+        SELECT die_ref AS "dieRef", print_ref AS "printRef" FROM spec_versions
+        WHERE id = ${spec.specVersionId}
+      `.pipe(Effect.orDie);
+      expect(row).toEqual({ dieRef: die.number, printRef: plate.number });
+
+      const tools = yield* rpc.listTooling({ specNo: spec.specNo });
+      expect(tools.map((t) => t.id).sort()).toEqual([die.id, plate.id].sort());
+
+      // Unlinking another tool leaves the item's reference alone.
+      const other = yield* rpc.createTooling({ kind: "die", number: zz("D") });
+      yield* rpc.linkToolingSpec({ id: other.id, specNo: spec.specNo, linked: false });
+      expect((yield* rpc.getTooling({ id: die.id })).specNos).toEqual([spec.specNo]);
+
+      const unlinked = yield* rpc.linkToolingSpec({
+        id: die.id,
+        specNo: spec.specNo,
+        linked: false,
+      });
+      expect(unlinked.specNos).toEqual([]);
+      expect(yield* rpc.listTooling({ specNo: spec.specNo })).toHaveLength(1);
+
+      const missing = yield* rpc
+        .linkToolingSpec({ id: die.id, specNo: "ZZ999999", linked: true })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+      yield* rpc.retireTooling({ id: die.id });
+      const retired = yield* rpc
+        .linkToolingSpec({ id: die.id, specNo: spec.specNo, linked: true })
+        .pipe(Effect.flip);
+      expect(retired._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("keeps die types: seeded, added, renamed, reordered and retired", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const seeded = yield* rpc.listDieTypes();
+      expect(seeded.find((t) => t.code === "rotary")).toMatchObject({
+        name: '66" Rotary',
+        retired: false,
+      });
+      expect(seeded.find((t) => t.code === "pioneer")?.retired).toBe(false);
+      expect(seeded.find((t) => t.code === "jumbo")?.retired).toBe(true);
+
+      const name = `ZZ Type ${zz("T")}`;
+      const added = yield* rpc.saveDieType({ name });
+      expect(added).toMatchObject({ name, retired: false, dieCount: 0 });
+      const clash = yield* rpc.saveDieType({ name: name.toLowerCase() }).pipe(Effect.flip);
+      expect(clash._tag).toBe("AlreadyExists");
+      const renamed = yield* rpc.saveDieType({ code: added.code, name: `${name} B` });
+      expect(renamed).toMatchObject({ code: added.code, name: `${name} B` });
+
+      const die = yield* rpc.createTooling({ kind: "die", number: zz("D"), dieType: added.code });
+      expect(die).toMatchObject({ dieType: added.code, dieTypeName: `${name} B` });
+      expect((yield* rpc.listDieTypes()).find((t) => t.code === added.code)?.dieCount).toBe(1);
+
+      const all = (yield* rpc.listDieTypes()).map((t) => t.code);
+      const first = [added.code, ...all.filter((c) => c !== added.code)];
+      const reordered = yield* rpc.reorderDieTypes({ codes: first });
+      expect(reordered[0]?.code).toBe(added.code);
+      const partial = yield* rpc.reorderDieTypes({ codes: [added.code] }).pipe(Effect.flip);
+      expect(partial._tag).toBe("ValidationFailed");
+      yield* rpc.reorderDieTypes({ codes: all });
+
+      yield* rpc.setDieTypeRetired({ code: added.code, retired: true });
+      // A die keeps a retired type, but no die can be given it.
+      const kept = yield* rpc.updateTooling({ id: die.id, dieType: added.code, location: "ZZ" });
+      expect(kept.dieType).toBe(added.code);
+      const refused = yield* rpc
+        .createTooling({ kind: "die", number: zz("D"), dieType: added.code })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+      const jumbo = yield* rpc
+        .createTooling({ kind: "die", number: zz("D"), dieType: "jumbo" })
+        .pipe(Effect.flip);
+      expect(jumbo._tag).toBe("ValidationFailed");
+      const unknown = yield* rpc
+        .createTooling({ kind: "die", number: zz("D"), dieType: "zz_no_such_type" })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("ValidationFailed");
+      const back = yield* rpc.setDieTypeRetired({ code: added.code, retired: false });
+      expect(back.retired).toBe(false);
+      yield* rpc.setDieTypeRetired({ code: added.code, retired: true });
+    }),
+  );
 });

@@ -16,6 +16,7 @@ import { IN_HOUSE } from "../production/outworkSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
+import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
   jobTooling,
   NEEDS_TO_ORDER_WHERE,
@@ -44,6 +45,8 @@ const decodeCounts = Schema.decodeUnknownEffect(
       boardDecisionsReturned: Schema.Int,
       boughtInToOrder: Schema.Int,
       stockBoardToReorder: Schema.Int,
+      inkToOrder: Schema.Int,
+      inkBelowMinimum: Schema.Int,
       stockBoardOrdersToPrint: Schema.Int,
       jobBoardOrdersToPrint: Schema.Int,
       latePurchaseOrderLines: Schema.Int,
@@ -245,6 +248,8 @@ export class QueueRepo extends Context.Service<
               AS "invoicesToPost",
             (SELECT count(*)::int FROM purchase_invoices pi WHERE pi.status = 'entered')
               AS "supplierInvoicesToPost",
+            ${sql.literal(INK_TO_ORDER_COUNT)} AS "inkToOrder",
+            ${sql.literal(INK_BELOW_MIN_COUNT)} AS "inkBelowMinimum",
             (SELECT count(*)::int FROM tooling_needs n
              WHERE ${sql.literal(NEEDS_TO_ORDER_WHERE)})
               AS "toolingToOrder",
@@ -267,7 +272,8 @@ export class QueueRepo extends Context.Service<
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "dueOn",
                  b.on_order AS "onOrderQty", b.held AS "heldQty", b.issued AS "issuedQty",
                  ${sql.literal(BOARD_PO_NOS)} AS "poNos",
-                 ${sql.literal(jobTooling("today.d"))} AS tooling
+                 ${sql.literal(jobTooling("today.d"))} AS tooling,
+                 ${sql.literal(jobInk("today.d"))} AS ink
           FROM (SELECT ${input.asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
           WHERE ${
             input.woNo === undefined

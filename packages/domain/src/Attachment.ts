@@ -8,7 +8,7 @@ import type { Permission } from "./Permissions.ts";
 /**
  * Files attached to records (docs/attachments.md): artwork, drawings, customer POs, photos and
  * PDFs that staff upload against a customer, quote, spec, sales order, job, purchase order,
- * supplier or despatch. The file is kept in object storage, capped at `ATTACHMENT_MAX_BYTES`,
+ * supplier, despatch, or die or printing plate. The file is kept in object storage, capped at `ATTACHMENT_MAX_BYTES`,
  * and must be one of `ATTACHMENT_FILE_TYPES`. Its content travels over plain HTTP
  * (`attachmentUploadUrl`, `attachmentUrl`), streamed rather than inside an RPC.
  */
@@ -23,6 +23,7 @@ export const ATTACHMENT_KINDS = [
   "purchaseOrder",
   "supplier",
   "despatch",
+  "tooling",
 ] as const;
 
 export const AttachmentKind = Schema.Literals(ATTACHMENT_KINDS);
@@ -44,6 +45,7 @@ export interface AttachmentKindAccess {
 
 /**
  * Who may see and change the files of each kind of record: the area's `view` and `edit`.
+ * A die's or plate's CAD drawings and proofs are the tooling register's (production).
  * Files from customers (POs, letters, signed paperwork) can carry addresses, contacts and
  * prices, so those on customers, quotes, sales orders and despatches also need
  * `contacts.view`, which the shop floor does not hold. Artwork and drawings on specs and jobs
@@ -63,6 +65,7 @@ export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: Attach
   purchaseOrder: { label: "purchase order", view: ["purchasing.view"], edit: "purchasing.edit" },
   supplier: { label: "supplier", view: ["purchasing.view"], edit: "purchasing.edit" },
   despatch: { label: "BOL", view: ["despatch.view", "contacts.view"], edit: "despatch.edit" },
+  tooling: { label: "die or plate", view: ["production.view"], edit: "production.edit" },
 };
 
 /** True when someone holding `permissions` may see the files of `kind`. */
@@ -174,7 +177,7 @@ const Note = Schema.String.check(Schema.isMaxLength(500));
 /**
  * The record a file belongs to: its kind and the key staff know it by, as the record's page
  * address has it (a customer or supplier code, an item number, or a quote, order, job, PO or
- * BOL number).
+ * BOL number). A die or plate is named by its row id, as its number can be reused.
  */
 export const AttachmentRecord = {
   kind: AttachmentKind,

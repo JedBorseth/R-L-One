@@ -19,6 +19,7 @@ import {
   CoinsIcon,
   CylinderIcon,
   DiamondIcon,
+  DropletIcon,
   FactoryIcon,
   FileCheckIcon,
   FileClockIcon,
@@ -380,6 +381,23 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["po lines"],
       },
       {
+        title: "Expected deliveries",
+        to: "/expected-deliveries",
+        // The forklift drivers (Shop floor) see what is coming; only the office changes ETAs.
+        requires: "stock.view",
+        icon: CalendarClockIcon,
+        keywords: [
+          "eta",
+          "arrivals",
+          "incoming",
+          "due in",
+          "deliveries calendar",
+          "forklift",
+          "sheets coming",
+          "receiving",
+        ],
+      },
+      {
         title: "Goods received",
         to: "/goods-in",
         requires: "purchasing.view",
@@ -481,6 +499,20 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "stock.view",
         icon: CylinderIcon,
         keywords: ["roll po", "truckload", "full truck", "rolls to order"],
+      },
+      {
+        title: "Ink",
+        to: "/stock/ink",
+        requires: "stock.view",
+        icon: DropletIcon,
+        keywords: ["inks", "colours", "colors", "gcmi", "reflex blue", "customer ink"],
+      },
+      {
+        title: "Ink to order",
+        to: "/stock/ink-to-order",
+        requires: "stock.view",
+        icon: DropletIcon,
+        keywords: ["ink po", "ink below minimum", "order ink"],
       },
       { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
       {
@@ -931,6 +963,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/setup/machines",
         requires: "setup.view",
         icon: FactoryIcon,
+      },
+      {
+        title: "Die types",
+        group: plantSetup,
+        to: "/setup/die-types",
+        requires: "setup.view",
+        icon: ScissorsIcon,
+        keywords: ["dies", "flatbed", "rotary", "pioneer", "forme types", "tooling"],
       },
       {
         title: "Transport",

@@ -25,7 +25,9 @@ pallets. Two sidebar sections hold it: **Purchasing** and **Inventory**, plus a 
 4. **Send it.** [Print or mark the PO as sent](send-a-purchase-order.md); a printed or sent PO
    locks against changes.
 5. **Chase it.** The [PO chase list](chase-late-purchase-orders.md) and
-   [Collection schedule](collection-schedule.md) show what is late or due.
+   [Collection schedule](collection-schedule.md) show what is late or due;
+   [Expected deliveries](expected-deliveries.md) keeps the day each line is really expected
+   (its ETA), apart from the due date.
 6. **Goods in.** [Receive goods](receive-goods.md) against the PO, or a whole delivery note
    [by supplier](receive-by-supplier.md). Board bought for a job is held (allocated) for that job.
 7. **Issue.** Production issues the board to the job from the job's page (**Issue material**);
@@ -54,7 +56,7 @@ adjustments, transfers and stocktakes all move pallets, and every move is writte
 | Accounts | Sees it all with costs; marks supplier invoices posted. |
 | Quoting | Sees it, with costs (so Board to order and Supplier invoices open). |
 | Sales / CSR, Read-only | Can look at suppliers, POs and stock, without costs; changes nothing here. |
-| Shop floor | Stock screens only, no costs. |
+| Shop floor | Stock screens and Expected deliveries (to see what is coming, not change it), no costs. |
 | Manager, Admin | Everything. |
 
 Money (prices, PO values, stock values) shows only to people with **costs.view** (Purchasing,
@@ -72,6 +74,7 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Board to order](board-to-order.md), [Board decisions](decide-where-board-comes-from.md).
 - [Send a PO](send-a-purchase-order.md), [Print board orders](print-board-orders.md).
 - [PO order book](po-order-book.md), [PO chase list](chase-late-purchase-orders.md), [Collection schedule](collection-schedule.md).
+- [Expected deliveries](expected-deliveries.md): what is still to arrive, by day, with ETAs, a calendar and the forklift tablet view.
 - [Receive goods](receive-goods.md), [Receive by supplier](receive-by-supplier.md), [Goods received](goods-received.md), [Cancel a goods receipt](cancel-a-goods-receipt.md), [Supplier follow-ups](supplier-follow-ups.md).
 - [Return goods to a supplier](return-goods-to-supplier.md), [Match a supplier invoice](match-a-supplier-invoice.md).
 - [Supplier quote requests](supplier-quote-requests.md), [Delete board orders](delete-board-orders.md).
@@ -81,6 +84,7 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Inventory](stock.md) and a part's page, [add or edit a stock part](add-or-edit-a-stock-part.md).
 - [Board inventory and re-ordering stock sheets](reorder-stock-sheets.md), [set minimums](set-minimum-stock.md).
 - [Roll stock](roll-stock.md), [Roll stock to order](roll-stock-to-order.md) (a full truck of rolls) and [Roll grades](roll-grades.md).
+- [Ink](ink.md) (each ink colour as stock) and [Ink to order](ink-to-order.md) (inks short for jobs or below minimum, raised as one ink PO).
 - [Adjust stock](adjust-stock.md), [used in warehouse](used-in-warehouse.md), [transfer and allocate](transfer-and-allocate-stock.md).
 - [Pallets](pallets.md), [inventory by location](stock-by-location.md), [customer location inventory](customer-location-stock.md).
 - [Inventory audit](stock-audit.md), [Valuation and minimums](valuation-and-minimums.md).

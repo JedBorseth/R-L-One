@@ -174,6 +174,7 @@ export const stockPartKinds = ["finished", "board", "other", "roll"] as const;
  * - `trim`: reusable board offcuts (`board`, `is_trim`).
  * - `customSheets`: board bought for one job (`board`, neither stock nor trim).
  * - `finished`: a customer's own product, made to their spec.
+ * - `ink`: ink colours, stock and customer ink (`other` parts with an `ink_parts` row).
  * - `other`: tape, pallets, sundries and kit parts.
  */
 export const stockCategories = [
@@ -184,6 +185,7 @@ export const stockCategories = [
   "overrun",
   "customSheets",
   "finished",
+  "ink",
   "other",
 ] as const;
 

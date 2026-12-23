@@ -292,7 +292,7 @@ const WorksOrderSummaryFields = {
   bookedToStockQty: Schema.Number,
   /** Good quantity booked on the job's last operation: what it has made. 0 with no route. */
   madeQty: Schema.Number,
-  /** Material issued to the job, net of returns (all parts). */
+  /** Material issued to the job, net of returns (every part but ink, which is weighed). */
   issuedQty: Schema.Number,
   /** A kit component's job: the kit job it makes the component for. */
   kitWoNo: Schema.NullOr(Schema.Int),
@@ -724,7 +724,7 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
       crossScores16ths: Schema.Array(Schema.Int),
     }),
   ),
-  /** Board and material issued to the job so far, net of returns. */
+  /** Board and material issued to the job so far, net of returns (not ink). */
   issuedQty: Schema.Number,
   operations: Schema.Array(JobSheetOperation),
   jobNotes: Schema.String,

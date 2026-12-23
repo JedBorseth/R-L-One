@@ -56,8 +56,8 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 47 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
-| `PCKe021` | Forme List | `phase-1` | `done` | 8 |  |
-| `PCKe022` | Stereo List | `phase-1` | `done` | 8 |  |
+| `PCKe021` | Forme List | `phase-1` | `done` | 13 |  |
+| `PCKe022` | Stereo List | `phase-1` | `done` | 11 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 5 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 26 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
@@ -91,7 +91,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 20 |  |
-| `PCKt011` | Issue Material | `phase-1` | `done` | 3 |  |
+| `PCKt011` | Issue Material | `phase-1` | `done` | 4 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
@@ -111,7 +111,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 20 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `done` | 20 |  |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 14 |  |
-| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 14 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent. |
+| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 16 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 9 |  |
 | `PCKt006` | Receive Orders | `phase-1` | `done` | 10 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 8 |  |
@@ -120,7 +120,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 2 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent. |
 | `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
-| `PCKe019` | Collection Schedule | `phase-1` | `done` | 5 |  |
+| `PCKe019` | Collection Schedule | `phase-1` | `done` | 9 |  |
 | `PCKs003` | Delete Board Orders | `phase-1` | `e2e` | 2 | The range is by customer code only: the old system also takes a customer ledger range. |
 | `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 3 |  |
 
@@ -128,7 +128,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 19 |  |
+| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 21 |  |
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |

@@ -578,7 +578,9 @@ export class PurchasingRepo extends Context.Service<
         'kind', l.tooling_kind, 'toolingId', l.tooling_id,
         'number', coalesce((SELECT tt.number FROM tooling tt WHERE tt.id = l.tooling_id),
                            l.tooling_number),
-        'dieType', l.tooling_die_type, 'colours', to_json(l.tooling_colours),
+        'dieType', l.tooling_die_type,
+        'dieTypeName', (SELECT dt.name FROM die_types dt WHERE dt.code = l.tooling_die_type),
+        'colours', to_json(l.tooling_colours),
         'specNos', coalesce((SELECT json_agg(ts.item_no ORDER BY ts.item_no) FROM specs ts
                              WHERE ts.id = ANY (l.tooling_spec_ids)), '[]'::json),
         'needIds', coalesce((SELECT json_agg(tn.id ORDER BY tn.id) FROM tooling_needs tn
@@ -1228,7 +1230,10 @@ export class PurchasingRepo extends Context.Service<
         let packSize = line.packSize ?? null;
         let supplierRef = line.supplierRef ?? "";
         let expenseNominal = line.expenseNominal;
-        /** Defaults from the supplier's price on file for a bought-in part (`supplier_part_prices`). */
+        /**
+         * Defaults from the supplier's price on file for a bought-in or stocked sundry part
+         * (`supplier_part_prices`).
+         */
         const fromPriceOnFile = (partId: number) =>
           sql`
             SELECT price::float8 AS price, unit_code AS "unitCode",
@@ -1395,6 +1400,9 @@ export class PurchasingRepo extends Context.Service<
             if (!part && (line.description ?? "").trim() === "") {
               return yield* refuse("A non-stocked line needs a description");
             }
+            // A stocked part (ink, say) takes the supplier's price and unit on file. Sundry
+            // lines carry no pack size or supplier ref.
+            if (part) ({ defaultPrice, defaultUnit } = yield* fromPriceOnFile(part.id));
             if (expenseNominal === undefined) {
               const [supplier] = yield* sql`
                 SELECT default_nominal AS "defaultNominal" FROM suppliers

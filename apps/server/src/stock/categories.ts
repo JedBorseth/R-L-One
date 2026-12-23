@@ -14,6 +14,7 @@ export const PART_CATEGORY = `(CASE
     WHEN p.kind = 'roll' THEN 'rolls'
     WHEN p.kind = 'finished' AND ${isHouseAccount("p.customer_code")} THEN 'finishedStock'
     WHEN p.kind = 'finished' THEN 'finished'
+    WHEN EXISTS (SELECT 1 FROM ink_parts ik WHERE ik.part_id = p.id) THEN 'ink'
     ELSE 'other' END)`;
 
 /** Pallet `pl` holds overrun: a completed job's leftover finished goods released to stock. */

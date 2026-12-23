@@ -201,7 +201,7 @@ function ToolingCard({ id, onBack }: { readonly id: number; readonly onBack: () 
             <div>
               <p className="text-muted-foreground text-base">
                 {tool.kind === "die" ? "Die" : "Printing plate"}
-                {tool.dieType && ` · ${tool.dieType}`}
+                {tool.dieType && ` · ${tool.dieTypeName ?? tool.dieType}`}
               </p>
               <h3 className="font-mono text-4xl font-semibold">{tool.number}</h3>
               {tool.description && <p className="text-xl">{tool.description}</p>}
