@@ -123,16 +123,18 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
 
   await page.goto("/tooling/to-order");
   await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
+  // The list renders in the browser only: once its row shows, the page is interactive.
+  const row = page.getByRole("row").filter({ hasText: specNo });
+  await expect(row).toContainText("New cutting die", { timeout: 30_000 });
 
   // New tooling PO opens the new PO dialog with Tooling picked.
   await page.getByRole("button", { name: "New tooling PO" }).click();
   const blank = page.getByRole("dialog", { name: "New purchase order" });
-  await expect(blank.getByRole("combobox", { name: "Type" })).toContainText("Tooling");
+  await expect(blank).toBeVisible();
+  await expect(blank.getByLabel("Type")).toContainText("Tooling (steel dies and print plates)");
   await blank.getByRole("button", { name: "Cancel" }).click();
   await expect(blank).toBeHidden();
 
-  const row = page.getByRole("row").filter({ hasText: specNo });
-  await expect(row).toContainText("New cutting die", { timeout: 30_000 });
   await row.getByRole("button", { name: `Create PO for New cutting die for ${specNo}` }).click();
   const raise = page.getByRole("dialog", { name: "Raise tooling PO" });
   await expect(raise.getByRole("combobox", { name: "Supplier" })).toContainText(supplierName);

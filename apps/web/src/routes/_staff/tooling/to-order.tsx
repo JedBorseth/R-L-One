@@ -6,7 +6,7 @@ import {
   type ToolingNeed,
   type ToolingNeedState,
 } from "@rl-one/domain";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, Loader2Icon, PlusIcon, ScissorsIcon } from "lucide-react";
@@ -339,11 +339,13 @@ function ToolingToOrderPage() {
       />
       <DismissDialog need={dismissing} onClose={() => setDismissing(null)} />
       {canRaise && (
-        <NewPurchaseOrderDialog
-          open={newPoOpen}
-          onOpenChange={setNewPoOpen}
-          initialType="tooling"
-        />
+        <ClientOnly>
+          <NewPurchaseOrderDialog
+            open={newPoOpen}
+            onOpenChange={setNewPoOpen}
+            initialType="tooling"
+          />
+        </ClientOnly>
       )}
     </Page>
   );
