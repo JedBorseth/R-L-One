@@ -215,7 +215,7 @@ function PlanForm({
   const to = addDays(first, 44) as IsoDate;
   const loadResult = useAtomValue(machineDaysQuery(op.machineCode, from, to));
   const loads = AsyncResult.isSuccess(loadResult) ? loadResult.value.days : [];
-  const loadOf = new Map(loads.map((d) => [d.day, d]));
+  const loadOf = new Map<string, (typeof loads)[number]>(loads.map((d) => [d.day, d]));
   const closed = loads.filter((d) => d.capacityHours <= 0).map((d) => toLocal(d.day));
   const full = loads
     .filter((d) => d.capacityHours > 0 && d.plannedHours >= d.capacityHours)

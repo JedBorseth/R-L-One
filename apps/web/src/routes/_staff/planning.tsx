@@ -602,6 +602,7 @@ function HiddenNotice({
       </span>
       <span className="flex items-center gap-3 font-medium">
         <Link
+          from="/planning"
           to="/planning"
           search={(prev) => ({ ...prev, view: "on-order" as const })}
           className="underline-offset-4 hover:underline"
