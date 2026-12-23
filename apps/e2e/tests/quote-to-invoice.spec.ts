@@ -343,7 +343,9 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     });
     await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
     // Each step of the route went on its suggested day when the job was made.
-    await expect(page.getByRole("link", { name: /on the planning board$/ })).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: /^Planned date for step \d+ \(\w+\): \d\d\/\d\d\/\d\d$/ }),
+    ).toHaveCount(2);
     await expect(page.getByRole("button", { name: "Plan on suggested days" })).toHaveCount(0);
 
     // The board that came in for the job is offered first.

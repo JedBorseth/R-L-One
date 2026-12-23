@@ -49,8 +49,8 @@ On **Details**:
   - **Material in**: the board needed and issued ("500 needed + 5% = 525 sheets · 200 issued ·
     325 to issue"), with **Issue**.
   - **Each machine step**, in order: Seq, Machine, Step (the machine's name, its speed, setup
-    and crew, and the hours to go), Planned (the day, a link to that week on the planning board;
-    a lock means the day is locked), Planned qty, Issued / loaded (what has reached the step, and
+    and crew, and the hours to go), Planned (the day, or "No date yet"; a lock means the day is locked.
+    Press it to plan the step: see [Plan a step's day](#plan-a-steps-day) below), Planned qty, Issued / loaded (what has reached the step, and
     whether it is bookable), Good booked, Scrap, Status (Complete, Running, Planned, Not planned,
     Outwork; "Behind plan" or "After due date" when late) and **Done**, a tick box. On a job of
     several steps, **▶ 2/3 Current step** marks the one to run now and "3/3 After step 2, ZZM1"
@@ -91,9 +91,38 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Send for board decision, in the note about its board | Asks purchasing where the board comes from | [Decide where board comes from](../purchasing-stock/decide-where-board-comes-from.md) |
 | Complete job (under More until the order has shipped in full) / Close out / Reopen job | Finish or reopen it | [Complete a job](complete-a-job.md) |
 | Book, Issue, Book to stock on a row | The same as the buttons at the top, for that step | [Book production](book-production.md) |
+| A step's Planned date | Pick, type, lock or clear the step's day; **Open in Planning** | [Plan a step's day](#plan-a-steps-day) |
 | Done tick on a step | Ticks the step complete, or back; the last step completes the job | [Change a job's route](change-a-job-route.md) |
 | Add step, a step's … menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
+
+## Plan a step's day
+
+Needs `production.edit` (Production / Planning, Manager, Admin). Anyone else sees the date as a
+link to the planning board.
+
+1. In **Job status**, press the step's **Planned** date (or **No date yet**). A small calendar
+   opens. Closed days are struck through; days already full are red.
+2. Press a day, or type it in the box as MM/DD/YY.
+3. Tick **Lock this date** to keep it where it is when an earlier step moves.
+4. Press **Save**. The planning board has the new day at once, and a day changed on the board
+   shows here at once too.
+
+**Clear date** takes the step off the plan, back to the planning board's drawer (it unlocks it
+too). **Open in Planning** opens the planning board at the step's machine and day (its week, in
+the calendar) with the job's cards ringed; a step with no date opens it with the job ringed in
+the drawer.
+
+What it tells you, without stopping you:
+
+- the machine is **closed** that day (the step goes on its next working day), or **full** (the
+  hours planned with this step are more than the machine's hours);
+- the day has passed, or is **after the job is due**;
+- the **board** isn't ordered yet, is late, or isn't due in until after that day.
+
+If a later step is planned before the new day, it asks **Move later steps?**: **Move later
+steps** puts each one on its machine's next working day after the step before; **Only this
+step** leaves them where they are. Locked days never move, and it says so.
 
 ## Good to know
 

@@ -49,7 +49,7 @@ import {
   setMachineCrewAtom,
   unplanOperationAtom,
 } from "@/rpc/production";
-import { BoardContext, type BoardContextValue, PlanningBoard } from "./board";
+import { BoardContext, type BoardContextValue, PlanningBoard, type PlanningFocus } from "./board";
 import { DayDialog, type DayRequest } from "./day-dialog";
 import {
   type DragData,
@@ -123,6 +123,7 @@ export function PlanningWorkspace({
   whatIf = null,
   hiddenJobs = noJobs,
   notice,
+  focus = null,
 }: {
   readonly weekOf: string;
   readonly today: string;
@@ -154,6 +155,8 @@ export function PlanningWorkspace({
   readonly hiddenJobs?: ReadonlySet<number>;
   /** Says above the board what is left out, given how much that is. */
   readonly notice?: ((hidden: HiddenWork) => React.ReactNode) | undefined;
+  /** A job to pick out, and the machine and day to scroll to (Open in Planning). */
+  readonly focus?: PlanningFocus | null;
 }) {
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
@@ -181,6 +184,21 @@ export function PlanningWorkspace({
       return new Map([...prev].filter(([, p]) => !p.settled));
     });
   }, [schedule, unplanned]);
+
+  // Open in Planning: scroll the step's card (else its day, else any card of the job) into view,
+  // once for each job, machine and day asked for.
+  const focusKey = focus === null ? null : `${focus.woNo}|${focus.machineCode}|${focus.day}`;
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusKey === null || scrolledTo.current === focusKey) return;
+    const target =
+      document.querySelector("[data-focused] [data-highlighted]") ??
+      document.querySelector("[data-focused]") ??
+      document.querySelector("[data-highlighted]");
+    if (target === null) return;
+    scrolledTo.current = focusKey;
+    target.scrollIntoView({ block: "center", inline: "center" });
+  });
 
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
   const board = useMemo(
@@ -519,6 +537,7 @@ export function PlanningWorkspace({
   };
 
   const context: BoardContextValue = {
+    focus,
     today,
     byCode,
     onUnplan: canCall("unplanOperation") ? (item) => void unplanItem(item) : null,
