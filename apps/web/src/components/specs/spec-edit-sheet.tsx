@@ -1,14 +1,22 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  CustomerCode,
-  SpecBoughtInType,
-  SpecClosure,
-  SpecDetail,
-  SpecHandHoles,
-  SpecJoint,
-  SpecPrintMethod,
-  SpecShroud,
-  StyleComponent,
+import {
+  type CustomerCode,
+  type DieCutType,
+  dieCutTypeLabel,
+  dieFromPressSheet,
+  type SpecBoughtInType,
+  type SpecClosure,
+  type SpecDetail,
+  type SpecHandHoles,
+  type SpecJoint,
+  type SpecPrintMethod,
+  type SpecShroud,
+  type StyleComponent,
+  startingTrimSides,
+  type TrimSides,
+  trimFor,
+  trimSidesLabel,
+  trimSidesOf,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { QUOTE_ENGINES, type SpecBlankCalc, specBlankOf } from "@rl-one/domain/quoting";
@@ -30,10 +38,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
+import { queryIf } from "@/rpc/allowed";
 import { contactsAtom, deliveryAddressesAtom } from "@/rpc/customers";
-import { styleAtom, stylesAtom } from "@/rpc/estimating";
+import { styleAtom, stylesAtom, supplierMaterialsAtom } from "@/rpc/estimating";
 import {
   classificationsAtom,
   palletTypesAtom,
@@ -41,6 +51,7 @@ import {
   updateSpecVersionMutation,
 } from "@/rpc/specs";
 import { unitCodesAtom } from "@/rpc/stock";
+import { toolingListAtom } from "@/rpc/tooling";
 import {
   combinationPatch,
   SpecBoardCombination,
@@ -49,6 +60,7 @@ import {
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
 import { formatSixteenths, InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
+import { OrderSheetPanel, useSheetSizeSetup } from "./spec-order-sheet";
 import { ProductionSheetPlanner } from "./spec-production-sheet";
 import {
   BlankDrawing,
@@ -101,9 +113,15 @@ const SpecDesignForm = Schema.Struct({
   numberOutChop: WholeNumber(1, "At least 1"),
   trimDeckle: InchesField,
   trimChop: InchesField,
+  dieWidth: InchesField,
+  dieLength: InchesField,
   sheetDeckle: InchesField,
   sheetChop: InchesField,
   sheetCustom: Schema.Boolean,
+  orderAcross: WholeNumber(1, "At least 1"),
+  orderAlong: WholeNumber(1, "At least 1"),
+  orderTrimWidth: InchesField,
+  orderTrimLength: InchesField,
   blankManual: Schema.NullOr(Schema.Boolean),
   scoresManual: Schema.NullOr(Schema.Boolean),
   sheetManual: Schema.NullOr(Schema.Boolean),
@@ -129,7 +147,7 @@ const SpecDesignForm = Schema.Struct({
       v.split(",").filter((c) => c.trim()).length > 6 ? "At most 6 colours" : undefined,
     ),
   ),
-  dieCut: Schema.Boolean,
+  dieCutType: Schema.String,
   dieRef: Schema.String,
   handHoles: Schema.String,
   palletTypeCode: Schema.String,
@@ -152,6 +170,46 @@ const SpecDesignForm = Schema.Struct({
 });
 
 const sixteenths = (text: string) => parseSixteenths(text) ?? 0;
+
+/** The Die cut select's value for an item that is not die cut. */
+const NOT_DIE_CUT = "none";
+const NO_TRIM = { width16ths: 0, length16ths: 0 } as const;
+
+/** Full and partial die cuts run on the die size plus trim; a box with features on its blank. */
+const cutsFromDie = (type: string) => type === "full" || type === "partial";
+
+/** Which sides of the press sheet carry trim (a die cut's): sets the width and length trim. */
+function TrimSidesPicker({
+  value,
+  onChange,
+}: {
+  readonly value: TrimSides;
+  readonly onChange: (sides: TrimSides) => void;
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-sm font-medium" id="trim-sides-label">
+        Trim on
+      </span>
+      <div role="radiogroup" aria-labelledby="trim-sides-label" className="flex flex-wrap gap-1.5">
+        {(Object.keys(trimSidesLabel) as Array<TrimSides>).map((sides) => (
+          <Button
+            key={sides}
+            type="button"
+            size="sm"
+            role="radio"
+            aria-checked={value === sides}
+            variant={value === sides ? "secondary" : "outline"}
+            className="h-7"
+            onClick={() => onChange(sides)}
+          >
+            {trimSidesLabel[sides]}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * "Edit" on a spec: the design of a pending or unapproved latest version, in a side sheet.
@@ -267,9 +325,15 @@ function SpecDesignFields({
       numberOutChop: spec.numberOutChop as number | undefined,
       trimDeckle: sixteenthsText(spec.trimDeckle16ths),
       trimChop: sixteenthsText(spec.trimChop16ths),
+      dieWidth: sixteenthsText(spec.dieWidth16ths),
+      dieLength: sixteenthsText(spec.dieLength16ths),
       sheetDeckle: sixteenthsText(spec.sheetDeckle16ths),
       sheetChop: sixteenthsText(spec.sheetChop16ths),
       sheetCustom: spec.sheetCustom,
+      orderAcross: spec.orderAcross as number | undefined,
+      orderAlong: spec.orderAlong as number | undefined,
+      orderTrimWidth: sixteenthsText(spec.orderTrimWidth16ths),
+      orderTrimLength: sixteenthsText(spec.orderTrimLength16ths),
       blankManual: spec.blankManual,
       scoresManual: spec.scoresManual,
       sheetManual: spec.sheetManual,
@@ -295,7 +359,8 @@ function SpecDesignFields({
       printMethod: spec.printMethod ?? NONE,
       printRef: spec.printRef,
       colours: spec.colours.join(", "),
-      dieCut: spec.dieCut,
+      // A die-cut item saved before Trello card 101 counts as a full die cut.
+      dieCutType: (spec.dieCut ? (spec.dieCutType ?? "full") : NOT_DIE_CUT) as string,
       dieRef: spec.dieRef,
       handHoles: spec.handHoles as string,
       palletTypeCode: spec.palletTypeCode ?? NONE,
@@ -335,9 +400,17 @@ function SpecDesignFields({
       const sheetDeckle = sixteenths(value.sheetDeckle);
       const sheetChop = sixteenths(value.sheetChop);
       if ((sheetDeckle === 0) !== (sheetChop === 0)) {
-        setFormError("Give the ordered sheet both a width and a length, or leave both blank.");
+        setFormError("Give the press sheet both a width and a length, or leave both blank.");
         return;
       }
+      const dieWidth = sixteenths(value.dieWidth);
+      const dieLength = sixteenths(value.dieLength);
+      if ((dieWidth === 0) !== (dieLength === 0)) {
+        setFormError("Give the die size both a width and a length, or leave both blank.");
+        return;
+      }
+      // An item cut from stock board runs on the stock sheet: it has no order sheet of its own.
+      const ownOrderSheet = value.boardSource !== "stock";
       const millScores = parseScores(value.millScores) ?? [];
       const crossScores = parseScores(value.crossScores) ?? [];
       const blankWidth = sixteenths(value.blankWidth);
@@ -407,6 +480,12 @@ function SpecDesignFields({
           sheetDeckle16ths: sheetDeckle,
           sheetChop16ths: sheetChop,
           sheetCustom: sheetDeckle > 0 && value.sheetCustom,
+          dieWidth16ths: dieWidth,
+          dieLength16ths: dieLength,
+          orderAcross: ownOrderSheet ? Math.max(1, value.orderAcross ?? 1) : 1,
+          orderAlong: ownOrderSheet ? Math.max(1, value.orderAlong ?? 1) : 1,
+          orderTrimWidth16ths: ownOrderSheet ? sixteenths(value.orderTrimWidth) : 0,
+          orderTrimLength16ths: ownOrderSheet ? sixteenths(value.orderTrimLength) : 0,
           millScores16ths: millScores,
           crossScores16ths: crossScores,
           crossReverseScores: reverseLinesWithin(value.crossReverseScores, value.crossScores),
@@ -438,7 +517,8 @@ function SpecDesignFields({
             .split(",")
             .map((c) => c.trim())
             .filter(Boolean),
-          dieCut: value.dieCut,
+          dieCut: value.dieCutType !== NOT_DIE_CUT,
+          dieCutType: value.dieCutType === NOT_DIE_CUT ? null : (value.dieCutType as DieCutType),
           dieRef: value.dieRef.trim(),
           handHoles: value.handHoles as SpecHandHoles,
           palletTypeCode: value.palletTypeCode === NONE ? null : value.palletTypeCode,
@@ -469,6 +549,84 @@ function SpecDesignFields({
       setFormError(describeExit(exit));
     },
   });
+
+  // Sheet sizes (Trello card 101): the die register fills in a named die's size and number up;
+  // the board's supplier is checked against Setup > Supplier sheet limits.
+  const { canCall } = useAccess();
+  const sheetSetup = useSheetSizeSetup();
+  const dieTrim16ths = sheetSetup?.dieTrim16ths ?? 16;
+  const dies = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("listTooling"), () => toolingListAtom({ kind: "die" }))),
+    () => null,
+  );
+  const grades = AsyncResult.getOrElse(
+    useAtomValue(queryIf(canCall("listSupplierMaterials"), () => supplierMaterialsAtom({}))),
+    () => null,
+  );
+  const supplierOf = (supplierMaterialId: number | null) =>
+    supplierMaterialId === null
+      ? undefined
+      : grades?.find((g) => g.id === supplierMaterialId)?.supplierCode;
+  const quiet = { dontRunListeners: true } as const;
+  const setTrim = (trim: { readonly width16ths: number; readonly length16ths: number }) => {
+    form.setFieldValue("trimDeckle", sixteenthsText(trim.width16ths), quiet);
+    form.setFieldValue("trimChop", sixteenthsText(trim.length16ths), quiet);
+  };
+  const currentTrim = () => ({
+    width16ths: sixteenths(form.getFieldValue("trimDeckle")),
+    length16ths: sixteenths(form.getFieldValue("trimChop")),
+  });
+  /** A die-cut type sets the starting trim; the press sheet then follows the die or blank. */
+  const applyDieCutType = (type: string) => {
+    if (type === NOT_DIE_CUT) return;
+    const sides = startingTrimSides(type as DieCutType);
+    setTrim(trimFor(sides, sides === "both" ? currentTrim() : NO_TRIM, dieTrim16ths));
+    form.setFieldValue("sheetManual", false, quiet);
+  };
+  const applyTrimSides = (sides: TrimSides) => {
+    setTrim(trimFor(sides, currentTrim(), dieTrim16ths));
+  };
+  /** A die-cut item's press sheet typed in: the die size is the press sheet less trim. */
+  const pressSheetTyped = () => {
+    if (!cutsFromDie(form.getFieldValue("dieCutType"))) {
+      form.setFieldValue("sheetManual", true);
+      return;
+    }
+    const die = dieFromPressSheet(
+      {
+        width16ths: sixteenths(form.getFieldValue("sheetDeckle")),
+        length16ths: sixteenths(form.getFieldValue("sheetChop")),
+      },
+      currentTrim(),
+    );
+    if (die === null) {
+      form.setFieldValue("sheetManual", true);
+      return;
+    }
+    form.setFieldValue("dieWidth", sixteenthsText(die.width16ths), quiet);
+    form.setFieldValue("dieLength", sixteenthsText(die.length16ths), quiet);
+    form.setFieldValue("sheetManual", false, quiet);
+  };
+  /** A die number that names a die in the register takes its die size and number up. */
+  const fillFromDie = (number: string) => {
+    const key = number.trim().toUpperCase();
+    if (key === "" || dies === null) return;
+    const die = dies.find((d) => d.number.toUpperCase() === key && d.condition !== "retired");
+    if (!die) return;
+    if (die.width16ths > 0 && die.length16ths > 0) {
+      form.setFieldValue("dieWidth", sixteenthsText(die.width16ths), quiet);
+      form.setFieldValue("dieLength", sixteenthsText(die.length16ths), quiet);
+      if (cutsFromDie(form.getFieldValue("dieCutType"))) {
+        form.setFieldValue("sheetManual", false, quiet);
+      }
+    }
+    const up =
+      (form.getFieldValue("numberOutDeckle") ?? 1) * (form.getFieldValue("numberOutChop") ?? 1);
+    if (die.numberUp > 0 && die.numberUp !== up) {
+      form.setFieldValue("numberOutDeckle", die.numberUp, quiet);
+      form.setFieldValue("numberOutChop", 1, quiet);
+    }
+  };
 
   const styleOptions = [
     { value: NONE, label: "No style" },
@@ -798,7 +956,62 @@ function SpecDesignFields({
           </div>
         </Section>
 
-        <Section title="Sheet">
+        <Section title="Sheet sizes">
+          <p className="text-muted-foreground -mt-2 text-xs">
+            Blank: one flat piece. Die size: the die's overall cut size, every piece included. Press
+            sheet: the die size plus trim, the sheet the machine runs. Order sheet: what is bought,
+            one or more press sheets.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField
+              name="dieCutType"
+              listeners={{ onChange: ({ value }) => applyDieCutType(value) }}
+            >
+              {(f) => (
+                <f.SelectField
+                  label="Die cut"
+                  options={[
+                    { value: NOT_DIE_CUT, label: "Not die cut" },
+                    ...Object.entries(dieCutTypeLabel).map(([value, label]) => ({
+                      value,
+                      label,
+                    })),
+                  ]}
+                />
+              )}
+            </form.AppField>
+            <form.AppField
+              name="dieRef"
+              listeners={{ onChange: ({ value }) => fillFromDie(value) }}
+            >
+              {(f) => <f.TextField label="Die number" />}
+            </form.AppField>
+          </div>
+          <form.Subscribe selector={(st) => st.values.dieCutType}>
+            {(type) =>
+              cutsFromDie(type) && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <form.AppField
+                    name="dieWidth"
+                    listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
+                  >
+                    {(f) => (
+                      <f.TextField
+                        label="Die size width (in)"
+                        description="The die's overall cut size, never the blank times the number up."
+                      />
+                    )}
+                  </form.AppField>
+                  <form.AppField
+                    name="dieLength"
+                    listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
+                  >
+                    {(f) => <f.TextField label="Die size length (in)" />}
+                  </form.AppField>
+                </div>
+              )
+            }
+          </form.Subscribe>
           <div className="grid gap-4 sm:grid-cols-2">
             <form.AppField name="numberOutDeckle">
               {(f) => <f.NumberField label="Number out across" min={1} step={1} />}
@@ -806,6 +1019,25 @@ function SpecDesignFields({
             <form.AppField name="numberOutChop">
               {(f) => <f.NumberField label="Number out along" min={1} step={1} />}
             </form.AppField>
+          </div>
+          <form.Subscribe
+            selector={(st) =>
+              [st.values.dieCutType, st.values.trimDeckle, st.values.trimChop] as const
+            }
+          >
+            {([type, width, length]) =>
+              cutsFromDie(type) && (
+                <TrimSidesPicker
+                  value={trimSidesOf({
+                    width16ths: sixteenths(width),
+                    length16ths: sixteenths(length),
+                  })}
+                  onChange={applyTrimSides}
+                />
+              )
+            }
+          </form.Subscribe>
+          <div className="grid gap-4 sm:grid-cols-2">
             <form.AppField name="trimDeckle">
               {(f) => <f.TextField label="Width trim (in)" />}
             </form.AppField>
@@ -818,10 +1050,10 @@ function SpecDesignFields({
               const calc = sheetCalcOf(values);
               return (
                 <CalcState
-                  what="Ordered sheet"
+                  what="Press sheet"
                   manual={values.sheetManual === true}
                   available={calc.kind !== "none"}
-                  note="Worked out once the blank has a size."
+                  note="Worked out once the blank or the die has a size."
                   onRecalculate={() =>
                     form.setFieldValue("sheetManual", false, { dontRunListeners: true })
                   }
@@ -830,17 +1062,11 @@ function SpecDesignFields({
             }}
           </form.Subscribe>
           <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField
-              name="sheetDeckle"
-              listeners={{ onChange: () => form.setFieldValue("sheetManual", true) }}
-            >
-              {(f) => <f.TextField label="Ordered sheet width (in)" />}
+            <form.AppField name="sheetDeckle" listeners={{ onChange: () => pressSheetTyped() }}>
+              {(f) => <f.TextField label="Press sheet width (in)" />}
             </form.AppField>
-            <form.AppField
-              name="sheetChop"
-              listeners={{ onChange: () => form.setFieldValue("sheetManual", true) }}
-            >
-              {(f) => <f.TextField label="Ordered sheet length (in)" />}
+            <form.AppField name="sheetChop" listeners={{ onChange: () => pressSheetTyped() }}>
+              {(f) => <f.TextField label="Press sheet length (in)" />}
             </form.AppField>
           </div>
           <form.Subscribe selector={(st) => st.values}>
@@ -903,6 +1129,67 @@ function SpecDesignFields({
               />
             )}
           </form.AppField>
+          <form.Subscribe selector={(st) => st.values}>
+            {(values) => {
+              if (values.boardSource === "stock") return null;
+              const typed = {
+                width16ths: sixteenths(values.sheetDeckle),
+                length16ths: sixteenths(values.sheetChop),
+              };
+              const calc = sheetCalcOf(values);
+              const press =
+                typed.width16ths > 0 && typed.length16ths > 0
+                  ? typed
+                  : calc.kind === "blank"
+                    ? { width16ths: calc.deckle16ths, length16ths: calc.chop16ths }
+                    : null;
+              return (
+                <div className="grid gap-3">
+                  <div className="grid gap-4 sm:grid-cols-4">
+                    <form.AppField name="orderAcross">
+                      {(f) => (
+                        <f.NumberField label="Press sheets across" min={1} max={20} step={1} />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="orderAlong">
+                      {(f) => (
+                        <f.NumberField label="Press sheets along" min={1} max={20} step={1} />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="orderTrimWidth">
+                      {(f) => <f.TextField label="Cut-down trim, width (in)" />}
+                    </form.AppField>
+                    <form.AppField name="orderTrimLength">
+                      {(f) => <f.TextField label="Cut-down trim, length (in)" />}
+                    </form.AppField>
+                  </div>
+                  <OrderSheetPanel
+                    press={press}
+                    layout={{
+                      across: Math.max(1, values.orderAcross ?? 1),
+                      along: Math.max(1, values.orderAlong ?? 1),
+                      trimWidth16ths: sixteenths(values.orderTrimWidth),
+                      trimLength16ths: sixteenths(values.orderTrimLength),
+                    }}
+                    onLayout={({ across, along }) => {
+                      form.setFieldValue("orderAcross", across);
+                      form.setFieldValue("orderAlong", along);
+                    }}
+                    numberUp={Math.max(
+                      1,
+                      (values.numberOutDeckle ?? 1) * (values.numberOutChop ?? 1),
+                    )}
+                    quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
+                    supplierCode={
+                      values.boardSource === "mill"
+                        ? (supplierOf(values.supplierMaterialId) ?? null)
+                        : null
+                    }
+                  />
+                </div>
+              );
+            }}
+          </form.Subscribe>
         </Section>
 
         <form.Subscribe selector={(s) => s.values.styleId}>
@@ -1080,12 +1367,6 @@ function SpecDesignFields({
               />
             )}
           </form.AppField>
-          <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-end">
-            <form.AppField name="dieCut">
-              {(f) => <f.CheckboxField label="Die cut" className="sm:mb-2.5" />}
-            </form.AppField>
-            <form.AppField name="dieRef">{(f) => <f.TextField label="Die number" />}</form.AppField>
-          </div>
           <form.AppField name="handHoles">
             {(f) => (
               <f.SelectField
@@ -1310,6 +1591,9 @@ interface BlankValues extends BlankInputs {
   readonly numberOutChop: number | undefined;
   readonly trimDeckle: string;
   readonly trimChop: string;
+  readonly dieCutType: string;
+  readonly dieWidth: string;
+  readonly dieLength: string;
   readonly sheetDeckle: string;
   readonly sheetChop: string;
   readonly boardSource: string;
@@ -1330,9 +1614,10 @@ type Settable =
   | "sheetManual";
 
 /**
- * The ordered sheet worked out as the job sheet does without one: the blank times the number
- * out plus trim. An item cut from stock board runs on the stock board's sheet (its sizes left
- * blank).
+ * The press sheet worked out: a full or partial die cut with a die size runs on the die size
+ * plus trim (Trello card 101); otherwise, as the job sheet does without one, the blank times
+ * the number out plus trim (a box with die-cut features has no trim, so runs on its blank). An
+ * item cut from stock board runs on the stock board's sheet (its sizes left blank).
  */
 type SheetCalc =
   | { readonly kind: "stock" }
@@ -1341,6 +1626,15 @@ type SheetCalc =
 
 const sheetCalcOf = (v: BlankValues): SheetCalc => {
   if (v.boardSource === "stock") return { kind: "stock" };
+  const dieW = sixteenths(v.dieWidth);
+  const dieL = sixteenths(v.dieLength);
+  if (cutsFromDie(v.dieCutType) && dieW > 0 && dieL > 0) {
+    return {
+      kind: "blank",
+      deckle16ths: dieW + sixteenths(v.trimDeckle),
+      chop16ths: dieL + sixteenths(v.trimChop),
+    };
+  }
   const w = sixteenths(v.blankWidth);
   const l = sixteenths(v.blankLength);
   if (!(w > 0 && l > 0)) return { kind: "none" };
@@ -1359,7 +1653,7 @@ const sameScores = (rows: ReadonlyArray<string>, parts: ReadonlyArray<number>) =
 };
 
 /**
- * Keeps the blank, scores and ordered sheet in step with the box: each that is not typed over
+ * Keeps the blank, scores and press sheet in step with the box: each that is not typed over
  * (its `…Manual` flag false) takes the calculation whenever the style, a size, the glue flap,
  * the number out or the trim changes. A flag still null (saved before RL One kept it) is set
  * from the stored value once the calculation can run: manual where it differs, so an existing
@@ -1416,13 +1710,21 @@ function BlankSync({
     }
     const deckle = sixteenths(values.sheetDeckle);
     const chop = sixteenths(values.sheetChop);
-    // No sheet recorded: the job already runs on the worked-out one, so nothing is written.
+    // No sheet recorded: the job already runs on the worked-out one, so nothing is written,
+    // except a die cut's press sheet, which the job sheet could not work out the same way: the
+    // die size plus trim, or a box with die-cut features' blank (Trello card 101).
     const none = deckle === 0 && chop === 0;
     if (sheet.kind === "none") return;
+    const write =
+      (cutsFromDie(values.dieCutType) &&
+        sixteenths(values.dieWidth) > 0 &&
+        sixteenths(values.dieLength) > 0) ||
+      values.dieCutType === "features";
     const want = sheet.kind === "blank" ? sheet : { deckle16ths: 0, chop16ths: 0 };
-    const same = none || (deckle === want.deckle16ths && chop === want.chop16ths);
+    const matches = deckle === want.deckle16ths && chop === want.chop16ths;
+    const same = (none && !write) || matches;
     if (values.sheetManual === null) {
-      set("sheetManual", !same);
+      set("sheetManual", !(none || matches));
       return;
     }
     if (values.sheetManual === false && !same) {
@@ -1433,7 +1735,7 @@ function BlankSync({
   return null;
 }
 
-/** With no ordered sheet recorded: the sheet the job runs on. */
+/** With no press sheet recorded: the sheet the job runs on. */
 function SheetFollows({ values }: { readonly values: BlankValues }) {
   const sheet = useMemo(() => sheetCalcOf(values), [values]);
   if (sixteenths(values.sheetDeckle) > 0 || sixteenths(values.sheetChop) > 0) return null;
@@ -1442,7 +1744,7 @@ function SheetFollows({ values }: { readonly values: BlankValues }) {
     <p className="text-muted-foreground text-xs" data-testid="sheet-follows">
       {sheet.kind === "stock"
         ? "No sheet recorded: the job runs on the stock board's sheet."
-        : `No sheet recorded: the job runs on ${formatSixteenths(sheet.deckle16ths)} × ${formatSixteenths(sheet.chop16ths)}, the blank times the number out plus trim.`}
+        : `No sheet recorded: the job runs on ${formatSixteenths(sheet.deckle16ths)} × ${formatSixteenths(sheet.chop16ths)}, ${cutsFromDie(values.dieCutType) && sixteenths(values.dieWidth) > 0 ? "the die size plus trim" : "the blank times the number out plus trim"}.`}
     </p>
   );
 }

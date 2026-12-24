@@ -227,19 +227,34 @@ function ToolingFormBody({
         <form.AppField name="description">
           {(f) => <f.TextField label="Description" autoComplete="off" />}
         </form.AppField>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <form.AppField name="length">
-            {(f) => <f.TextField label="Length (in)" autoComplete="off" />}
-          </form.AppField>
-          <form.AppField name="width">
-            {(f) => <f.TextField label="Width (in)" autoComplete="off" />}
-          </form.AppField>
-          {isDie && (
-            <form.AppField name="numberUp">
-              {(f) => <f.NumberField label="Number up" min={0} step={1} />}
+        {isDie ? (
+          <div className="grid gap-2">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <form.AppField name="width">
+                {(f) => <f.TextField label="Die size width (in)" autoComplete="off" />}
+              </form.AppField>
+              <form.AppField name="length">
+                {(f) => <f.TextField label="Die size length (in)" autoComplete="off" />}
+              </form.AppField>
+              <form.AppField name="numberUp">
+                {(f) => <f.NumberField label="Number up" min={0} step={1} />}
+              </form.AppField>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              The die's overall cut size, every piece included: not the sheet it runs on. Naming
+              this die on an item fills in the item's die size and number up.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <form.AppField name="length">
+              {(f) => <f.TextField label="Length (in)" autoComplete="off" />}
             </form.AppField>
-          )}
-        </div>
+            <form.AppField name="width">
+              {(f) => <f.TextField label="Width (in)" autoComplete="off" />}
+            </form.AppField>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <form.AppField name="location">
             {(f) => (

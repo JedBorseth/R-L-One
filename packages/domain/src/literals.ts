@@ -130,6 +130,9 @@ export const referenceCodeKinds = [
 
 export const salesOrderStatuses = ["open", "complete", "cancelled"] as const;
 
+/** How an item is die cut (Trello card 101): full, partial, or a box with die-cut features. */
+export const dieCutTypes = ["full", "partial", "features"] as const;
+
 export const specSampleStatuses = ["pending", "approved", "rejected"] as const;
 
 export const specSampleMakings = ["to_make", "being_made", "made"] as const;

@@ -778,13 +778,34 @@ function BoardBlock({
             ? (board.partNo ?? "—")
             : (board.supplierName ?? board.supplierCode ?? "—")}
         </Row>
-        <Row label="Sheet (W × L)">{board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}</Row>
-        <Row label="Sheets needed">
+        <Row label={board.orderSheet ? "Press sheet (W × L)" : "Sheet (W × L)"}>
+          {board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}
+        </Row>
+        <Row label={board.orderSheet ? "Press sheets" : "Sheets needed"}>
           {formatInteger(board.sheetsRequired)}
           {board.numberUp > 1 && (
             <span className="text-muted-foreground font-normal"> ({board.numberUp} out)</span>
           )}
         </Row>
+        {board.orderSheet && (
+          <>
+            <Row label="Order sheet (W × L)">
+              <span data-testid="job-sheet-order-sheet">
+                {sizeInches([board.orderSheet.sheetDeckle16ths, board.orderSheet.sheetChop16ths])}
+              </span>
+              <span className="text-muted-foreground font-normal">
+                {" "}
+                ({board.orderSheet.across} × {board.orderSheet.along} press sheets)
+              </span>
+            </Row>
+            <Row label="Order sheets">
+              <span data-testid="job-sheet-order-sheets">
+                {formatInteger(board.orderSheet.sheets)}
+              </span>
+              <span className="text-muted-foreground font-normal">, cut down first</span>
+            </Row>
+          </>
+        )}
         <Row label="MSF">
           <span data-testid="job-sheet-msf">{msfText(board.msf)}</span>
         </Row>

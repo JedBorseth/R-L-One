@@ -725,6 +725,17 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 
+### Supplier sheet limits: `SheetSizeRpcs`
+
+Trello card 101 ([sheet-sizes.md](sheet-sizes.md)). Edit item checks an item's order sheet against
+these and suggests how many press sheets to put on one.
+
+| RPC | Notes |
+| --- | --- |
+| `getSheetSizeSetup` | Each board supplier's smallest and largest sheet (width, length), the order sheet to aim for (40 x 48) and the trim a full die cut starts with (1"). Anyone signed in. |
+| `saveSupplierSheetLimit`, `removeSupplierSheetLimit` | Add or change a supplier's limits (recording who and when), or take the supplier off. `setup.edit`. |
+| `saveSheetSizeSettings` | Change the target order sheet or the starting die trim. `setup.edit`. |
+
 ### Kits: `KitRpcs`
 
 A product sold as one item and made of several components: a box with its partitions and

@@ -29,6 +29,7 @@ import { ItemNo } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { specSampleMakings, specSampleStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
+import { DieCutType } from "./SheetSize.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
 export { SPEC_SIZE_TOLERANCE_16THS } from "./literals.ts";
@@ -75,6 +76,12 @@ export const SpecRoutePiece = Schema.Literals(["outer", "inner"]);
 export type SpecRoutePiece = typeof SpecRoutePiece.Type;
 export type SpecBoughtInType = typeof SpecBoughtInType.Type;
 
+/** Press sheets across or along one order sheet (Trello card 101). */
+const OrderLayoutCount = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(1),
+  Schema.isLessThanOrEqualTo(20),
+);
+
 /** Hand holes in the blank (OrderlineBOX `handholes`). */
 export const SpecHandHoles = Schema.Literals(["none", "full_cut", "cut_and_creased", "slits"]);
 export type SpecHandHoles = typeof SpecHandHoles.Type;
@@ -114,16 +121,40 @@ const SpecDesignFields = {
   numberOutDeckle: PositiveInt,
   numberOutChop: PositiveInt,
   dieCut: Schema.Boolean,
+  /**
+   * How a die-cut item is cut, which sets its starting trim (Trello card 101): `full` trims
+   * both ways, `partial` none, one or both sides, `features` (hand holes, vents) none, the
+   * press sheet then being the blank. Null when not die cut, or saved before RL One kept it
+   * (counts as `full`).
+   */
+  dieCutType: Schema.NullOr(DieCutType),
   dieRef: Schema.String,
+  /**
+   * The die size, sixteenths: the die's overall cut size, all pieces included, across (width)
+   * and along (length). Typed in or taken from the die record, never worked out from the blank
+   * (a nested die is not a multiple of it). 0 when not recorded.
+   */
+  dieWidth16ths: Sixteenths,
+  dieLength16ths: Sixteenths,
+  /** Width and length trim, each 0 or more: the press sheet is the die size plus this. */
   trimDeckle16ths: Sixteenths,
   trimChop16ths: Sixteenths,
   /**
-   * The sheet ordered for the job, sixteenths: its deckle (across, the way the blank's width
-   * runs) and chop. 0 when none is recorded: the job sheet then takes the stock board's size,
-   * else the blank times the number out plus trim. Carried from the quote (rl-erp `toJob`).
+   * The press sheet, sixteenths: the sheet the machine runs, its width (across, the way the
+   * blank's width runs) and length. 0 when none is recorded: the job sheet then takes the
+   * stock board's size, else the blank times the number out plus trim. Carried from the quote
+   * (rl-erp `toJob`). An item saved before Trello card 101 orders this sheet as it is.
    */
   sheetDeckle16ths: Sixteenths,
   sheetChop16ths: Sixteenths,
+  /**
+   * The order sheet, the sheet bought: this many press sheets across its width and along its
+   * length (1 × 1 orders the press sheet), plus an extra trim for cutting it down.
+   */
+  orderAcross: OrderLayoutCount,
+  orderAlong: OrderLayoutCount,
+  orderTrimWidth16ths: Sixteenths,
+  orderTrimLength16ths: Sixteenths,
   /** The ordered sheet is a custom size (cut to fit, no trim, or set by hand), not a stock size. */
   sheetCustom: Schema.Boolean,
   /** Board from a mill: a grade from one supplier. */

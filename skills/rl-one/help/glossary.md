@@ -91,6 +91,8 @@ People who used the old system may use its words. RL One says:
 - **Delivery terms**: method, window, freight terms and call-ahead, copied onto each BOL.
 - **Deliver-to price**: a price list for one of a customer's delivery addresses.
 - **Die / plate**: a cutting die and a printing plate set, each kept in a register.
+- **Die size**: a die's overall cut size, every piece included, with its number up; never the
+  blank times the number up.
 - **Downtime**: time a machine was down while on a job, with a reason.
 - **Draft note** (D1, D2…): a BOL prepared for picking; nothing moves until it's confirmed.
 - **Driver / driver mode**: a driver's setup record, and the phone screen they work from.
@@ -129,6 +131,7 @@ People who used the old system may use its words. RL One says:
 - **Minimum order value**: the least an order line may be worth.
 - **MSF**: 1,000 square feet of board.
 - **Number up** (number out): blanks per sheet. Sheets = quantity ÷ number up, no overs.
+- **Order sheet**: the sheet bought; one or more press sheets across and along.
 - **OEE**: availability × performance × quality, per machine.
 - **On hand / free / allocated / on order / required**: stock on pallets; not held; held for
   a job; still to come on POs; needed by open work.
@@ -145,6 +148,7 @@ People who used the old system may use its words. RL One says:
 - **Pick list / drop list**: a trip's loading list and its stops list.
 - **Planning buffer**: working days a suggested plan finishes before the due date.
 - **PO**: purchase order (Board, Sundry, Stocked product, Back-to-back).
+- **Press sheet**: the sheet the machine runs: die size plus trim (once called the ordered sheet).
 - **Preview as role**: an admin seeing RL One as a role sees it.
 - **Price break**: a quantity and its price; an order takes the highest break at or below it.
 - **Price book**: a board supplier's price list, used for quoting.
@@ -176,6 +180,7 @@ People who used the old system may use its words. RL One says:
 - **Stock item**: an item of the house account, one of RL's own generic boxes that any customer
   can order; marked **Stock item** in order entry.
 - **Stock sheet**: a sheet size kept in stock for any job.
+- **Supplier sheet limits**: each board supplier's smallest and largest sheet, on Setup.
 - **Stocktake**: a frozen count list, counted live and posted in one step.
 - **Stop / drop**: one BOL on a trip, in driving order.
 - **Style**: the box design family, numbered as FEFCO (0201 RSC).

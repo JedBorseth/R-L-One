@@ -129,11 +129,18 @@ export function ToolingPage({
           header: "Colours",
           cell: (t) => (t.colours.length > 0 ? t.colours.join(", ") : "—"),
         },
-    {
-      header: "Size",
-      cell: (t) => sizeInches([t.length16ths, t.width16ths]) || "—",
-      className: "whitespace-nowrap",
-    },
+    isDie
+      ? {
+          // The die's overall cut size (Trello card 101), width × length as on the item.
+          header: "Die size (W × L)",
+          cell: (t) => sizeInches([t.width16ths, t.length16ths]) || "—",
+          className: "whitespace-nowrap",
+        }
+      : {
+          header: "Size",
+          cell: (t) => sizeInches([t.length16ths, t.width16ths]) || "—",
+          className: "whitespace-nowrap",
+        },
     ...(isDie
       ? [
           {

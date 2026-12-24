@@ -121,6 +121,7 @@ import { Route as StaffSetupQuickbooksRouteImport } from './routes/_staff/setup/
 import { Route as StaffSetupQuotingRatesRouteImport } from './routes/_staff/setup/quoting-rates'
 import { Route as StaffSetupRollGradesRouteImport } from './routes/_staff/setup/roll-grades'
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
+import { Route as StaffSetupSheetLimitsRouteImport } from './routes/_staff/setup/sheet-limits'
 import { Route as StaffSetupSupplierPricesRouteImport } from './routes/_staff/setup/supplier-prices'
 import { Route as StaffSetupTransportRouteImport } from './routes/_staff/setup/transport'
 import { Route as StaffSetupUsersRouteImport } from './routes/_staff/setup/users'
@@ -765,6 +766,11 @@ const StaffSetupSequencesRoute = StaffSetupSequencesRouteImport.update({
   path: '/setup/sequences',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupSheetLimitsRoute = StaffSetupSheetLimitsRouteImport.update({
+  id: '/setup/sheet-limits',
+  path: '/setup/sheet-limits',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupSupplierPricesRoute =
   StaffSetupSupplierPricesRouteImport.update({
     id: '/setup/supplier-prices',
@@ -1177,6 +1183,7 @@ export interface FileRoutesByFullPath {
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
@@ -1348,6 +1355,7 @@ export interface FileRoutesByTo {
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
@@ -1521,6 +1529,7 @@ export interface FileRoutesById {
   '/_staff/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/_staff/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
+  '/_staff/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/_staff/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/_staff/setup/transport': typeof StaffSetupTransportRoute
   '/_staff/setup/users': typeof StaffSetupUsersRoute
@@ -1694,6 +1703,7 @@ export interface FileRouteTypes {
     | '/setup/quoting-rates'
     | '/setup/roll-grades'
     | '/setup/sequences'
+    | '/setup/sheet-limits'
     | '/setup/supplier-prices'
     | '/setup/transport'
     | '/setup/users'
@@ -1865,6 +1875,7 @@ export interface FileRouteTypes {
     | '/setup/quoting-rates'
     | '/setup/roll-grades'
     | '/setup/sequences'
+    | '/setup/sheet-limits'
     | '/setup/supplier-prices'
     | '/setup/transport'
     | '/setup/users'
@@ -2037,6 +2048,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/quoting-rates'
     | '/_staff/setup/roll-grades'
     | '/_staff/setup/sequences'
+    | '/_staff/setup/sheet-limits'
     | '/_staff/setup/supplier-prices'
     | '/_staff/setup/transport'
     | '/_staff/setup/users'
@@ -2915,6 +2927,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupSequencesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/sheet-limits': {
+      id: '/_staff/setup/sheet-limits'
+      path: '/setup/sheet-limits'
+      fullPath: '/setup/sheet-limits'
+      preLoaderRoute: typeof StaffSetupSheetLimitsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/supplier-prices': {
       id: '/_staff/setup/supplier-prices'
       path: '/setup/supplier-prices'
@@ -3410,6 +3429,7 @@ interface StaffRouteChildren {
   StaffSetupQuotingRatesRoute: typeof StaffSetupQuotingRatesRoute
   StaffSetupRollGradesRoute: typeof StaffSetupRollGradesRoute
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
+  StaffSetupSheetLimitsRoute: typeof StaffSetupSheetLimitsRoute
   StaffSetupSupplierPricesRoute: typeof StaffSetupSupplierPricesRoute
   StaffSetupTransportRoute: typeof StaffSetupTransportRoute
   StaffSetupUsersRoute: typeof StaffSetupUsersRoute
@@ -3576,6 +3596,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupQuotingRatesRoute: StaffSetupQuotingRatesRoute,
   StaffSetupRollGradesRoute: StaffSetupRollGradesRoute,
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
+  StaffSetupSheetLimitsRoute: StaffSetupSheetLimitsRoute,
   StaffSetupSupplierPricesRoute: StaffSetupSupplierPricesRoute,
   StaffSetupTransportRoute: StaffSetupTransportRoute,
   StaffSetupUsersRoute: StaffSetupUsersRoute,
