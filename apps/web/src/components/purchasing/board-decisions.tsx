@@ -624,13 +624,29 @@ function DecideForm({
   const firstStock = p
     ? p.stockSheets.map((s) => stockFit(p, blanks, s)).find((s) => s.up > 0)
     : undefined;
+  // Tracked trim at $0 that fits and covers the job is suggested before ordering full board.
+  const trimFit = p
+    ? p.stockSheets
+        .filter((s) => s.isTrim)
+        .map((s) => stockFit(p, blanks, s))
+        .find((s) => s.up > 0 && s.needed !== null && s.needed <= s.onHand)
+    : undefined;
+  const suggestTrim = d.choice === null && trimFit !== undefined;
   const [choice, setChoice] = useState<"stock" | "order">(
     d.choice ??
-      (p && (p.problem !== null || p.suppliers.length === 0) && firstStock ? "stock" : "order"),
+      (suggestTrim || (p && (p.problem !== null || p.suppliers.length === 0) && firstStock)
+        ? "stock"
+        : "order"),
   );
-  const [stockPartId, setStockPartId] = useState<number | null>(d.stockPartId ?? null);
+  const [stockPartId, setStockPartId] = useState<number | null>(
+    d.stockPartId ?? (suggestTrim ? (trimFit?.partId ?? null) : null),
+  );
   const [stockSheets, setStockSheets] = useState<number | undefined>(
-    d.choice === "stock" ? (d.sheets ?? undefined) : undefined,
+    d.choice === "stock"
+      ? (d.sheets ?? undefined)
+      : suggestTrim
+        ? (trimFit?.needed ?? undefined)
+        : undefined,
   );
   const [stockUse, setStockUse] = useState<StockSheetUse | undefined>(undefined);
   const pickerJob = useMemo<StockBoardJob | null>(
@@ -787,6 +803,12 @@ function DecideForm({
 
       {choice === "stock" ? (
         <div className="grid gap-3">
+          {suggestTrim && trimFit && stockPartId === trimFit.partId && (
+            <p className="bg-success-soft text-success-ink rounded-md px-3 py-2 text-sm">
+              Trim {trimFit.partNo} covers this job at $0, so it is picked. Quotes still priced the
+              job at full board cost.
+            </p>
+          )}
           {pickerJob && (
             <StockBoardPicker
               job={pickerJob}

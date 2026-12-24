@@ -83,6 +83,7 @@ const decodeSheets = Schema.decodeUnknownEffect(
       chop16ths: Schema.Int,
       free: Schema.Number,
       unitCost: Schema.Number,
+      isTrim: Schema.Boolean,
     }),
   ),
 );
@@ -604,8 +605,10 @@ export class BoardDecisions extends Context.Service<
           SELECT p.id AS "partId", p.part_no AS "partNo", coalesce(p.description, '') AS description,
                  m.grade, m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
                  p.chop_16ths AS "chop16ths", f.free::float8 AS free,
-                 (CASE WHEN f.free > 0 AND f.cost > 0 THEN f.cost / f.free
-                       ELSE coalesce(p.sheet_cost, 0) END)::float8 AS "unitCost"
+                 (CASE WHEN p.trim_tracked THEN 0
+                       WHEN f.free > 0 AND f.cost > 0 THEN f.cost / f.free
+                       ELSE coalesce(p.sheet_cost, 0) END)::float8 AS "unitCost",
+                 p.trim_tracked AS "isTrim"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           CROSS JOIN LATERAL (
@@ -614,9 +617,9 @@ export class BoardDecisions extends Context.Service<
             FROM pallets pl
             WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
           ) f
-          WHERE p.kind = 'board' AND p.is_stock_board AND p.active AND f.free > 0
-            AND p.deckle_16ths > 0 AND p.chop_16ths > 0
-          ORDER BY m.grade, p.part_no
+          WHERE p.kind = 'board' AND (p.is_stock_board OR p.trim_tracked) AND p.active
+            AND f.free > 0 AND p.deckle_16ths > 0 AND p.chop_16ths > 0
+          ORDER BY m.grade, p.trim_tracked DESC, p.part_no
         `.pipe(Effect.flatMap(decodeSheets), Effect.orDie);
         return rows.map((r) => {
           const parsed = parseStockGrade(r.grade, r.fluteCode);
@@ -633,6 +636,7 @@ export class BoardDecisions extends Context.Service<
             sheetL: r.chop16ths / 16,
             free: r.free,
             unitCost: Math.round(r.unitCost * 10000) / 10000,
+            isTrim: r.isTrim,
           });
         });
       });

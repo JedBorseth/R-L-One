@@ -64,6 +64,41 @@ const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
   },
 ];
 
+/**
+ * Pallets this BOL took only part of: the rest stays in stock on the same pallet, which then
+ * needs a new load tag with what is left (docs/departures.md, "Board is tracked by the sheet,
+ * by PO": finished pallets keep their load tags).
+ */
+function PartPallets({ lines }: { readonly lines: ReadonlyArray<DespatchLine> }) {
+  const part = lines.flatMap((l) =>
+    l.pallets
+      .filter((p) => (p.leftOnPallet ?? 0) > 0)
+      .map((p) => ({ ...p, woNo: l.woNo, partNo: l.partNo })),
+  );
+  if (part.length === 0) return null;
+  return (
+    <div className="mt-3 space-y-1 rounded-md border px-3 py-2 text-sm">
+      <p className="font-medium">Part pallets shipped</p>
+      {part.map((p) => (
+        <p key={p.palletId} className="text-muted-foreground">
+          Pallet <span className="font-mono">#{p.palletId}</span> ({p.partNo}): {qty(p.quantity)}{" "}
+          shipped, {qty(p.leftOnPallet ?? 0)} still on it in stock.{" "}
+          {p.woNo !== null && (
+            <Link
+              to="/production/$woNo/labels"
+              params={{ woNo: String(p.woNo) }}
+              search={{ pallets: String(p.palletId) }}
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              Print its new load tag
+            </Link>
+          )}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function DespatchNotePage() {
   const { despatchNo } = Route.useParams();
   const no = Number(despatchNo);
@@ -270,6 +305,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                           rowKey={(l) => l.id}
                           empty="No lines."
                         />
+                        {d.status !== "cancelled" && <PartPallets lines={d.lines} />}
                       </Section>
                       {seesReturns && returns.length > 0 && (
                         <Section

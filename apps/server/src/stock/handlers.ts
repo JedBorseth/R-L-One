@@ -37,6 +37,7 @@ export const StockHandlers = StockRpcs.toLayer(
       recordWarehouseUse: (input) =>
         repo.recordWarehouseUse(input).pipe(withCosts(blankPartDetail)),
       transferStock: (input) => repo.transferStock(input).pipe(withCosts(blankTransfer)),
+      splitPallet: (input) => repo.splitPallet(input).pipe(withCosts(blankTransfer)),
       allocatePallet: ({ palletId, worksOrderNo }) =>
         repo.allocatePallet(palletId, worksOrderNo).pipe(withCosts(blankPallet)),
       listStockMovements: (input) =>

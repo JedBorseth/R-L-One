@@ -83,6 +83,7 @@ import {
 } from "@/components/production/job-plan-dialogs";
 import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { JobStatusTable } from "@/components/production/job-status-table";
+import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
 import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import {
@@ -104,6 +105,7 @@ import {
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
+import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -215,6 +217,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const outwork = AsyncResult.isSuccess(outworkResult) ? outworkResult.value : [];
   const bought = outwork.find((i) => i.kind === "whole_item");
   const [sendingOutside, setSendingOutside] = useState<JobOperation | null>(null);
+  const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
   const updateOperation = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
   const completeOperation = useAtomSet(completeOperationAtom, { mode: "promiseExit" });
   const outstanding = isOutstanding(job.status);
@@ -714,6 +717,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         </Panel>
         <JobBoardPanel woNo={job.woNo} />
         <JobInksPanel woNo={job.woNo} status={job.status} />
+        {job.needsBoard && <JobTrimPanel job={job} />}
         {job.costs !== null && (
           <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />
         )}
@@ -775,7 +779,23 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )
         }
       >
-        <PalletsTable rows={job.pallets} leftovers={job.leftovers} empty="No pallets yet" />
+        <PalletsTable
+          rows={job.pallets}
+          leftovers={job.leftovers}
+          empty="No pallets yet"
+          onSplit={
+            canCall("splitPallet")
+              ? (p) =>
+                  setSplitting({
+                    id: p.palletId,
+                    partNo: job.partNo,
+                    quantity: p.quantity,
+                    jobNo: job.woNo,
+                  })
+              : undefined
+          }
+        />
+        <SplitPalletDialog pallet={splitting} onOpenChange={(o) => !o && setSplitting(null)} />
       </Panel>
 
       <ReconciliationsPanel woNo={job.woNo} />

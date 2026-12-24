@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { BoardLotRepo } from "../stock/BoardLotRepo.ts";
 import { BookingService } from "./BookingService.ts";
 import { isOwnBoard, numberUpOf, readJobCheckFacts } from "./checkFacts.ts";
 import { StockReceipts } from "./StockReceipts.ts";
@@ -125,6 +126,7 @@ export class JobCloseOutService extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const bookings = yield* BookingService;
       const receipts = yield* StockReceipts;
+      const boardLots = yield* BoardLotRepo;
 
       const facts = Effect.fn("JobCloseOut.facts")(function* (woNo: number) {
         const read = yield* readJobCheckFacts(sql, woNo).pipe(Effect.orDie);
@@ -273,8 +275,32 @@ export class JobCloseOutService extends Context.Service<
                 { closingOut: true },
               );
             } else if (delta < -EPSILON) {
-              yield* returnBoard(job.woNo, board.id, -delta);
+              // Leftovers moved to trim stay with the job (not a return), so its cost stands.
+              const toStock = round2(
+                -delta - (input.toTrim?.fromSheets ?? input.toTrim?.quantity ?? 0),
+              );
+              if (toStock > EPSILON) yield* returnBoard(job.woNo, board.id, toStock);
             }
+          }
+          if (input.toTrim !== undefined) {
+            yield* boardLots.moveToTrim({
+              source: "job",
+              woNo: job.woNo,
+              materialId: input.toTrim.materialId,
+              width16ths: input.toTrim.width16ths,
+              length16ths: input.toTrim.length16ths,
+              quantity: input.toTrim.quantity,
+              poRef: input.toTrim.poRef,
+              reason: note,
+              ...(input.toTrim.acceptBelowCutOff ? { acceptBelowCutOff: true } : {}),
+            });
+          }
+          if (input.rackTrim !== undefined) {
+            yield* boardLots.markRackTrim({
+              woNo: job.woNo,
+              poRef: input.rackTrim.poRef,
+              note,
+            });
           }
 
           // 2. Scrap on the steps, and good made on the last (a sample's count, or stock booked

@@ -1,0 +1,194 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+// The job and stock screens load several RPCs; a cold dev server can take a while.
+test.describe.configure({ timeout: 150_000 });
+
+/**
+ * Board by the sheet, by PO, and trim at $0 (Trello cards 98 and 100; docs/departures.md,
+ * "Board is tracked by the sheet, by PO" and "Trim is reused at $0"): a size on two POs is one
+ * total, issuing picks the PO, a PO traces to the jobs that used it, a job's leftovers move to
+ * trim at $0, rack trim is marked with its PO, and a finished pallet splits in two.
+ */
+
+interface Po {
+  readonly poNo: number;
+  readonly lines: ReadonlyArray<{ readonly id: number }>;
+}
+
+/**
+ * A ZZ 30" × 60" stock sheet with 300 sheets received on a board PO and 100 more of PO
+ * unknown (an adjustment).
+ */
+async function boardOnTwoPos(request: APIRequestContext) {
+  const supplierCode = testCode("M", 10);
+  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode()} B`,
+    description: "ZZ e2e trim board",
+  });
+  await rpc(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+  });
+  const part = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+    kind: "board",
+    materialId: grade.id,
+    deckle16ths: 480,
+    chop16ths: 960,
+    isStockBoard: true,
+  });
+  const po = await rpc<Po>(request, "createPurchaseOrder", {
+    type: "board",
+    supplierCode,
+    lines: [{ partId: part.id, quantity: 300 }],
+  });
+  await rpc(request, "receiveGoods", {
+    poNo: po.poNo,
+    lines: [{ poLineId: po.lines[0]!.id, quantity: 300 }],
+  });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: part.id,
+    quantityDelta: 100,
+    reasonText: "ZZ e2e board, PO unknown",
+  });
+  return { part, poNo: po.poNo };
+}
+
+async function openJob(page: Page, woNo: number) {
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+}
+
+test("issues board by PO, traces the PO to the job, and moves leftovers to trim at $0", async ({
+  page,
+  request,
+}) => {
+  const { part, poNo } = await boardOnTwoPos(request);
+  // 1,000 boxes two up: 500 sheets.
+  const { woNo, orderNo } = await newJob(request, {
+    stockBoardPartId: part.id,
+    numberOutDeckle: 2,
+  });
+
+  // The part page shows one total with the sheets per PO underneath.
+  await page.goto(`/stock/${part.id}`);
+  const lots = page.getByRole("table").filter({ hasText: `PO ${poNo}` });
+  await expect(lots).toContainText("PO unknown", { timeout: 30_000 });
+
+  // Issue 100 from PO unknown, then the rest oldest PO first.
+  await openJob(page, woNo);
+  await page.getByRole("button", { name: "Issue material" }).first().click();
+  let issue = page.getByRole("dialog", { name: "Issue material" });
+  await issue.getByRole("button", { name: "None", exact: true }).click();
+  await issue.getByRole("combobox", { name: "PO for line 1" }).click();
+  await page.getByRole("option", { name: /^PO unknown/ }).click();
+  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("100");
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden();
+
+  await page.getByRole("button", { name: "Issue material" }).first().click();
+  issue = page.getByRole("dialog", { name: "Issue material" });
+  await issue.getByRole("button", { name: "None", exact: true }).click();
+  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("250");
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden();
+
+  const issued = page.getByRole("table").filter({ hasText: part.partNo }).first();
+  await expect(issued).toContainText(`PO ${poNo}`);
+  await expect(issued).toContainText("PO unknown");
+  const panel = page.locator('[data-slot="panel"]').filter({ hasText: "Board POs and trim" });
+  await expect(panel).toContainText(`PO ${poNo}`);
+
+  // Move 60 leftover sheets to trim: the job keeps the board, the trim is $0.
+  await panel.getByRole("button", { name: "Move leftovers to trim" }).click();
+  const move = page.getByRole("dialog", { name: "Move to trim" });
+  await move.getByLabel("Width (in)").fill("20");
+  await move.getByLabel("Length (in)").fill("30");
+  await move.getByLabel("Trimmed sheets").fill("60");
+  await move.getByLabel("Original PO").click();
+  await page.getByRole("option", { name: `PO ${poNo}` }).click();
+  await move.getByRole("button", { name: "Move to trim" }).click();
+  await expect(move).toBeHidden();
+  await expect(panel).toContainText(/60 × TRIM/);
+
+  // Rack trim, with its PO: nothing is counted.
+  await panel.getByRole("button", { name: "Used rack trim" }).click();
+  const rack = page.getByRole("dialog", { name: "Used rack trim" });
+  await rack.getByLabel("PO on the load tag").fill(`PO ${poNo}`);
+  await rack.getByRole("button", { name: "Mark used rack trim" }).click();
+  await expect(rack).toBeHidden();
+  await expect(panel).toContainText("Used rack trim (not counted)");
+
+  // The trim is on the Trim screen at $0, with its PO.
+  await page.goto("/stock/trim");
+  await expect(page.getByRole("heading", { name: "Trim", level: 1 })).toBeVisible();
+  const trimRow = page
+    .getByRole("row")
+    .filter({ hasText: `PO ${poNo}` })
+    .first();
+  await expect(trimRow).toContainText("60", { timeout: 30_000 });
+  await expect(
+    page
+      .getByRole("row")
+      .filter({ hasText: String(woNo) })
+      .first(),
+  ).toBeVisible();
+
+  // Trace the PO from the load tag: the job, its order, as sheets and rack trim, and the trim.
+  await page.goto(`/stock/board-trace?po=${poNo}`);
+  const jobs = page.getByRole("row").filter({ hasText: String(woNo) });
+  await expect(jobs.first()).toBeVisible({ timeout: 30_000 });
+  await expect(jobs.filter({ hasText: String(orderNo) }).first()).toBeVisible();
+  await expect(jobs.filter({ hasText: "Rack trim" })).toHaveCount(1);
+  await expect(page.getByText("Moved to trim").first()).toBeVisible();
+});
+
+test("splits a finished pallet in two, keeping both in stock", async ({ page, request }) => {
+  const { woNo } = await newJob(request);
+  const job = await rpc<{ partId: number; partNo: string }>(request, "getWorksOrder", { woNo });
+  await rpc(request, "adjustStock", {
+    partId: job.partId,
+    quantityDelta: 100,
+    reasonText: "ZZ e2e pallet to split",
+  });
+
+  await page.goto(`/stock/${job.partId}`);
+  const split = page.getByRole("button", { name: /^Split pallet \d+$/ }).first();
+  await expect(split).toBeVisible({ timeout: 30_000 });
+  await split.click();
+  const dialog = page.getByRole("dialog", { name: /^Split pallet #\d+$/ });
+  await dialog.getByLabel("Boxes coming off").fill("100");
+  await dialog.getByRole("button", { name: "Split pallet" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("Boxes coming off").fill("40");
+  await dialog.getByRole("button", { name: "Split pallet" }).click();
+  const done = page.getByRole("dialog", { name: "Pallet split" });
+  await expect(done).toContainText("60 stay on pallet");
+  await expect(done).toContainText("40 are on new pallet");
+  await done.getByRole("button", { name: "Close" }).click();
+
+  const stock = await rpc<{ physical: number; pallets: ReadonlyArray<{ quantity: number }> }>(
+    request,
+    "getPart",
+    { id: job.partId },
+  );
+  expect(stock.physical).toBe(100);
+  expect(stock.pallets.map((p) => p.quantity).sort()).toEqual([40, 60]);
+  // The split is in the part's history.
+  await expect(
+    page
+      .getByRole("row")
+      .filter({ hasText: /Split pallet \d+/ })
+      .first(),
+  ).toBeVisible({
+    timeout: 30_000,
+  });
+});

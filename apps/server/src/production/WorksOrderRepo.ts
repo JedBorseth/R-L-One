@@ -182,7 +182,8 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT ${PALLET_COLUMNS}
      FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
-     JOIN job_receipts r ON r.id = pl.source_job_receipt_id
+     JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+     JOIN job_receipts r ON r.id = src.source_job_receipt_id
      WHERE r.wo_no = w.wo_no`,
     `x."palletId"`,
   )} AS pallets,

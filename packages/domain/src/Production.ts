@@ -225,6 +225,15 @@ export class MaterialIssue extends Schema.Class<MaterialIssue>("MaterialIssue")(
   notes: Schema.String,
   /** The board issued stands in for the board the job's spec names. */
   substitute: Schema.Boolean,
+  /**
+   * Board and trim: the PO the sheets came from (the PO number on the supplier's load tag; for
+   * trim, the PO they were first bought on). Null when it is not known.
+   */
+  poRef: Schema.NullOr(Schema.String),
+  /** The sheets were trim (issued at $0). */
+  trim: Schema.Boolean,
+  /** Board sheets (or trim), which are traced by PO. */
+  isBoard: Schema.Boolean,
 }) {}
 
 export const LeftoverDisposition = Schema.Literals(["waste", "stock"]);
@@ -1543,6 +1552,11 @@ export const IssueMaterialInput = Schema.Struct({
   partId: Schema.optionalKey(RowId),
   /** One pallet to issue from. */
   palletId: Schema.optionalKey(RowId),
+  /**
+   * With `partId`: the PO lot to issue from, as on the supplier's load tag (null = the PO
+   * unknown lot). Omit to take the job's held sheets, then free sheets oldest PO first.
+   */
+  fromPoRef: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Sheets issued to the job. */
   quantity: Positive,
   /** Of those, sheets found damaged (at most `quantity`). */

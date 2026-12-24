@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { StockCategory } from "@rl-one/domain";
+import { poRefText, type StockCategory, type StockPartKind } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
@@ -33,16 +33,18 @@ export interface WarehouseUsePart {
   readonly id: number;
   readonly partNo: string;
   readonly free: number;
+  /** Board (trim) is taken by PO lot, not by pallet. */
+  readonly kind?: StockPartKind;
 }
 
 /**
- * Who sees Used in warehouse on a part: stock boxes (Finish stock) and any part marked as used
- * in our warehouse.
+ * Who sees Used in warehouse on a part: stock boxes (Finish stock), trim (pallet bases and
+ * shrouding) and any part marked as used in our warehouse.
  */
 export const offersWarehouseUse = (part: {
   readonly category: StockCategory;
   readonly warehouseUse: boolean;
-}) => part.warehouseUse || part.category === "finishedStock";
+}) => part.warehouseUse || part.category === "finishedStock" || part.category === "trim";
 
 /** Take free stock from the oldest pallet first unless a pallet is chosen. */
 const OLDEST = "oldest";
@@ -159,10 +161,14 @@ function WarehouseUseBody({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={OLDEST}>Oldest pallets first</SelectItem>
+                <SelectItem value={OLDEST}>
+                  {part.kind === "board" ? "Oldest PO first" : "Oldest pallets first"}
+                </SelectItem>
                 {free.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
-                    Pallet #{p.id} · {p.locationCode} · {formatNumber(p.quantity)}
+                    {part.kind === "board"
+                      ? `${poRefText(p.poRef)} · ${formatNumber(p.quantity)} sheets`
+                      : `Pallet #${p.id} · ${p.locationCode} · ${formatNumber(p.quantity)}`}
                   </SelectItem>
                 ))}
               </SelectContent>

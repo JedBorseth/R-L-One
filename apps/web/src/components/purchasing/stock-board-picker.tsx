@@ -11,6 +11,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { CheckboxFilter, SelectFilter } from "@/components/filters";
 import { PartNo } from "@/components/stock/part-no";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatMoney, qty } from "@/lib/format";
@@ -232,6 +233,11 @@ function PickerLoaded({
                         length16ths={Math.round(s.sheetL * 16)}
                         inline
                       />
+                      {s.isTrim && (
+                        <Badge variant="outline" className="ml-1.5">
+                          Trim $0
+                        </Badge>
+                      )}
                     </td>
                     <td className="px-2 py-1.5">
                       <div>{s.grade}</div>

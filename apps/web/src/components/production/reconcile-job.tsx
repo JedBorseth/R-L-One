@@ -6,7 +6,11 @@ import {
   closeOutWarnings,
   type JobCheckFacts,
   type JobCloseOut,
+  normalisePoRef,
   palletsFor,
+  poRefText,
+  TrimSettings,
+  trimBelowCutOff,
   type WorksOrder,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -15,9 +19,11 @@ import { AlertCircleIcon, ScaleIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { inchesTo16ths } from "@/components/stock/move-to-trim-dialog";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -49,7 +55,8 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { closeOutJobAtom, jobCheckFactsQuery, jobCloseOutsQuery } from "@/rpc/close-out";
 import { operatorsAtom, productionKey } from "@/rpc/production";
-import { partsOfKindAtom, stockKey } from "@/rpc/stock";
+import { partsOfKindAtom, stockKey, trimSettingsAtom } from "@/rpc/stock";
+import { jobBoardPos } from "./job-trim-panel";
 import { CheckWarnings, LastOffCheck } from "./last-off-check";
 import { describeFailure } from "./status";
 
@@ -107,6 +114,8 @@ interface BoardOption extends PickablePart {
   readonly length16ths: number | null;
   readonly materialId: number | null;
 }
+
+const UNKNOWN_PO = "unknown";
 
 const toNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 const valid = (n: number) => Number.isFinite(n) && n >= 0;
@@ -173,6 +182,19 @@ function ReconcileForm({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Leftovers moved to trim (not a return) and uncounted rack trim the job ran on.
+  const trimSettings = AsyncResult.getOrElse(
+    useAtomValue(trimSettingsAtom),
+    () => new TrimSettings({ minSheets: 50, minWidth16ths: null, minLength16ths: null }),
+  );
+  const jobPos = jobBoardPos(job);
+  const [trimText, setTrimText] = useState("");
+  const [trimWidth, setTrimWidth] = useState("");
+  const [trimLength, setTrimLength] = useState("");
+  const [trimPo, setTrimPo] = useState(jobPos[0] ?? UNKNOWN_PO);
+  const [trimAnyway, setTrimAnyway] = useState(false);
+  const [usedRack, setUsedRack] = useState(false);
+  const [rackPo, setRackPo] = useState("");
 
   const chosen = options.find((o) => o.id === boardId);
   const issuedBoard = facts.boards.find((b) => b.partId === boardId);
@@ -225,7 +247,29 @@ function ReconcileForm({
     numbersOk &&
     ((facts.sample ? good !== facts.madeQty : good > facts.madeQty) || scrap !== facts.scrapQty);
 
-  const moves = numbersOk ? describeMoves(facts, { boardId, chosen, sheets, good, scrap }) : [];
+  const trimSheets = trimText.trim() === "" ? 0 : Number(trimText);
+  const trimW = inchesTo16ths(trimWidth);
+  const trimL = inchesTo16ths(trimLength);
+  const trimBelow =
+    trimSheets > 0 && Number.isInteger(trimSheets) && trimW !== null && trimL !== null
+      ? trimBelowCutOff(trimSettings, {
+          quantity: trimSheets,
+          width16ths: trimW,
+          length16ths: trimL,
+        })
+      : [];
+  const trimPoRef = trimPo === UNKNOWN_PO ? null : trimPo;
+  const rackPoRef = normalisePoRef(rackPo);
+
+  const moves = numbersOk
+    ? [...describeMoves(facts, { boardId, chosen, sheets, good, scrap, trimSheets })]
+    : [];
+  if (trimSheets > 0 && trimW !== null && trimL !== null) {
+    moves.push(
+      `Moves ${formatInteger(trimSheets)} leftover sheets to trim at $0 (${poRefText(trimPoRef)}), not counted as a return`,
+    );
+  }
+  if (usedRack) moves.push(`Marks the job as run on rack trim (${poRefText(rackPoRef)})`);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -236,6 +280,24 @@ function ReconcileForm({
     if (facts.needsBoard && boardId === null && (sheets > 0 || facts.boards.length > 0)) {
       setError("Choose the board the job ran on.");
       return;
+    }
+    if (trimText.trim() !== "") {
+      if (!Number.isInteger(trimSheets) || trimSheets <= 0) {
+        setError("Enter the leftover sheets moved to trim as a whole number.");
+        return;
+      }
+      if (trimW === null || trimL === null) {
+        setError("Enter the trimmed sheets' Width and Length in inches.");
+        return;
+      }
+      if (chosen?.materialId == null) {
+        setError("Choose the board the job ran on, so the trim gets its grade.");
+        return;
+      }
+      if (trimBelow.length > 0 && !trimAnyway) {
+        setError("The trim is under the cut-off: tick Track it anyway, or leave it off.");
+        return;
+      }
     }
     if (needsOperator && operatorCode === "") {
       setError("Nothing is booked on the last step yet: say who ran it.");
@@ -259,6 +321,19 @@ function ReconcileForm({
         ...(initials.trim() ? { lastOffInitials: initials.trim() } : {}),
         ...(needsOperator && operatorCode ? { operatorCode } : {}),
         ...(reason.trim() ? { reason: reason.trim() } : {}),
+        ...(trimSheets > 0 && trimW !== null && trimL !== null && chosen?.materialId != null
+          ? {
+              toTrim: {
+                materialId: chosen.materialId,
+                width16ths: trimW,
+                length16ths: trimL,
+                quantity: trimSheets,
+                poRef: trimPoRef,
+                ...(trimBelow.length > 0 ? { acceptBelowCutOff: true } : {}),
+              },
+            }
+          : {}),
+        ...(usedRack ? { rackTrim: { poRef: rackPoRef } } : {}),
       },
       reactivityKeys: [productionKey, stockKey],
     });
@@ -410,6 +485,91 @@ function ReconcileForm({
         </p>
       )}
 
+      {facts.needsBoard && (
+        <div className="grid gap-3 rounded-lg border p-3" data-testid="reconcile-trim">
+          <p className="text-sm font-medium">Trim</p>
+          <div className="grid gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))]">
+            <Field>
+              <FieldLabel htmlFor="reconcile-trim-sheets">Leftovers to trim</FieldLabel>
+              <Input
+                id="reconcile-trim-sheets"
+                inputMode="numeric"
+                placeholder="Sheets"
+                value={trimText}
+                onChange={(e) => setTrimText(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="reconcile-trim-width">Width (in)</FieldLabel>
+              <Input
+                id="reconcile-trim-width"
+                value={trimWidth}
+                onChange={(e) => setTrimWidth(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="reconcile-trim-length">Length (in)</FieldLabel>
+              <Input
+                id="reconcile-trim-length"
+                value={trimLength}
+                onChange={(e) => setTrimLength(e.target.value)}
+              />
+            </Field>
+          </div>
+          {trimText.trim() !== "" && jobPos.length > 1 && (
+            <Field>
+              <FieldLabel htmlFor="reconcile-trim-po">From PO</FieldLabel>
+              <Select value={trimPo} onValueChange={setTrimPo}>
+                <SelectTrigger id="reconcile-trim-po" className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {jobPos.map((po) => (
+                    <SelectItem key={po ?? UNKNOWN_PO} value={po ?? UNKNOWN_PO}>
+                      {poRefText(po)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          {trimBelow.length > 0 && (
+            <div className="text-warning-ink grid gap-1.5 text-sm">
+              <p>Under the cut-off: {trimBelow.join("; ")}. Usually this goes to the rack.</p>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="reconcile-trim-anyway"
+                  checked={trimAnyway}
+                  onCheckedChange={(v) => setTrimAnyway(v === true)}
+                />
+                <label htmlFor="reconcile-trim-anyway">Track it anyway</label>
+              </div>
+            </div>
+          )}
+          <p className="text-muted-foreground text-xs">
+            Moved to trim, leftovers are not a return: the job keeps the board's cost and the trim
+            goes into stock at $0 with its PO.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Checkbox
+              id="reconcile-rack"
+              checked={usedRack}
+              onCheckedChange={(v) => setUsedRack(v === true)}
+            />
+            <label htmlFor="reconcile-rack">Ran on rack trim</label>
+            {usedRack && (
+              <Input
+                aria-label="Rack trim PO"
+                className="h-8 w-44"
+                placeholder="PO, blank if unknown"
+                value={rackPo}
+                onChange={(e) => setRackPo(e.target.value)}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
       {moves.length > 0 && (
         <div className="grid gap-1 text-sm">
           <p className="font-medium">On save</p>
@@ -504,6 +664,8 @@ const describeMoves = (
     readonly sheets: number;
     readonly good: number;
     readonly scrap: number;
+    /** Leftovers moved to trim, which come off the return. */
+    readonly trimSheets: number;
   },
 ): ReadonlyArray<string> => {
   const moves: Array<string> = [];
@@ -517,7 +679,9 @@ const describeMoves = (
     const delta = input.sheets - issued;
     const partNo = input.chosen?.partNo ?? "the board";
     if (delta > 0) moves.push(`Issues ${formatNumber(delta)} more sheets of ${partNo}`);
-    if (delta < 0) moves.push(`Returns ${formatNumber(-delta)} unused sheets of ${partNo}`);
+    const back = -delta - (Number.isFinite(input.trimSheets) ? input.trimSheets : 0);
+    if (delta < 0 && back > 0)
+      moves.push(`Returns ${formatNumber(back)} unused sheets of ${partNo}`);
   }
   if (input.scrap !== facts.scrapQty) {
     moves.push(

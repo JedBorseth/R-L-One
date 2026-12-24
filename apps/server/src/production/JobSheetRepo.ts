@@ -386,7 +386,9 @@ export class JobSheetRepo extends Context.Service<
         const pallets = yield* sql`
           SELECT ${sql.literal(PALLET_COLUMNS)}
           FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
-          JOIN job_receipts r ON r.id = pl.source_job_receipt_id
+          -- A pallet split off one the job booked is the job's too.
+          JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+          JOIN job_receipts r ON r.id = src.source_job_receipt_id
           WHERE r.wo_no = ${woNo}
           ORDER BY pl.id
         `.pipe(Effect.orDie);

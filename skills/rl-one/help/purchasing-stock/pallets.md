@@ -7,8 +7,10 @@ roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating,
 
 # Pallets
 
-Every pallet by part, job and location. Stock is held on pallets: each is one part, one
-quantity, at one location, free or allocated to a job.
+Every pallet by part, job and location. Finished goods, rolls and other stock are held on
+pallets: each is one part, one quantity, at one location, free or allocated to a job. Board is
+kept by the sheet instead: each row of board is the sheets of one size from one PO (a lot), with
+no location.
 
 ## Where
 
@@ -25,8 +27,23 @@ Inventory → **Pallets**. Needs `stock.view`.
 
 ## Columns
 
-**Part**, **Description**, **Kind**, **Location**, **Type**, **Reference**, **Quantity**, **Job**
-(or Free), **Created**, **Closed**. With costs: **Unit cost** and **Value**.
+**Part**, **Description**, **Kind**, **PO** (board: the PO the sheets came in on, or PO
+unknown), **Location**, **Type**, **Reference**, **Quantity**, **Job** (or Free), **Created**,
+**Closed**. With costs: **Unit cost** and **Value**.
+
+## Split a pallet
+
+A finished-goods pallet can be split in two, for example to ship part of it or to fit a truck.
+Needs `stock.edit` (Purchasing / Stores, Manager, Admin).
+
+1. Press **Split** on the pallet (here, on the part's page or on the job page).
+2. **Boxes coming off**: how many go on the new pallet; the rest stays on this one.
+3. Press **Split pallet**. Then **Print both load tags**, so the counts on the tags are right.
+
+The new pallet keeps the job, location, type and cost. The part's movements show the split
+("Split pallet 123", out of one and into the other). Board can't be split: it is one total of
+sheets. Shipping part of a pallet on a BOL already leaves the rest on it; the BOL page then
+offers **Print its new load tag**.
 
 ## Good to know
 

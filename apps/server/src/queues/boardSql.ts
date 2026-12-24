@@ -1,4 +1,10 @@
-import { BOARD_ISSUED, BOARD_KINDS, DECIDED_STOCK_PART, NEEDS_BOARD } from "../production/rows.ts";
+import {
+  BOARD_ISSUED,
+  BOARD_KINDS,
+  DECIDED_STOCK_PART,
+  NEEDS_BOARD,
+  RACK_TRIM,
+} from "../production/rows.ts";
 
 export { DECIDED_STOCK_PART };
 
@@ -47,7 +53,7 @@ export const BOARD_PO_NOS = `coalesce((
  */
 export const boardState = (today: string) => `
   CASE WHEN NOT ${NEEDS_BOARD} THEN 'not_needed'
-       WHEN b.issued > 0 THEN 'issued'
+       WHEN b.issued > 0 OR ${RACK_TRIM} THEN 'issued'
        WHEN b.held > 0 THEN 'received'
        WHEN b.on_order > 0 AND b.due_on < ${today} THEN 'late'
        WHEN b.on_order > 0 THEN 'ordered'

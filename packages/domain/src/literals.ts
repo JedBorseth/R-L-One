@@ -155,6 +155,11 @@ export const stockMovementTypes = [
   "customer_return",
   /** Stock taken for RL's own warehouse team to use (`recordWarehouseUse`): never shipped. */
   "warehouse_use",
+  /**
+   * Trim (`moveToTrim`): sheets into trim stock at $0, or stock board taken out to be trimmed,
+   * its cost written off. Never a material return.
+   */
+  "trim",
 ] as const;
 
 /**

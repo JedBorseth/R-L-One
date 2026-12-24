@@ -8,7 +8,8 @@ roles: [purchasing, manager, admin]
 # Receive goods against a purchase order
 
 When a delivery or collection arrives, book it against its PO. RL One makes a goods received
-note (GRN) and puts stocked lines into stock on pallets.
+note (GRN) and puts stocked lines into stock: board as one total of sheets, other stock on
+pallets.
 
 ## Where
 
@@ -46,6 +47,12 @@ coming.
 The damaged quantity stays in the received quantity and in stock, and the line is flagged to
 ask the supplier for credit. To write the damaged goods off, [adjust stock](adjust-stock.md), or
 [return them to the supplier](return-goods-to-supplier.md).
+
+## Board
+
+Board is received as one number of sheets per line, with no pallets or location. The sheets keep
+the PO they came in on, so a size on two POs is one total in stock with the sheets per PO
+underneath, and [Trace a board PO](trace-a-board-po.md) finds every job that used them.
 
 ## Rolls
 

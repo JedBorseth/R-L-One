@@ -144,6 +144,13 @@ export class StockPallet extends Schema.Class<StockPallet>("StockPallet")({
   /** Overrun: a completed job's leftover finished goods released to stock on this pallet. */
   overrun: Schema.Boolean,
   sourceGrnLineId: Schema.NullOr(RowId),
+  /** Board and trim lots: the PO on the supplier's load tag; null = PO unknown. */
+  poRef: Schema.NullOr(Schema.String),
+  /**
+   * The job whose finished goods are on the pallet (the job it is held for, else the job that
+   * booked it): its load tags print from that job. Null for board and bought-in stock.
+   */
+  jobNo: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
   closedAt: Schema.NullOr(Schema.Date),
 }) {}
@@ -519,6 +526,17 @@ export class StockRpcs extends RpcGroup.make(
       InsufficientStock,
       UnknownReference,
     ]),
+  }),
+  /**
+   * Split a finished pallet: `quantity` comes off it onto a new pallet of the same part, job
+   * hold, location, warehouse and cost; the rest stays on the original. Both need a new load
+   * tag. The stock history shows the split as a transfer out of the one and into the other.
+   * Board is not split: it is kept by the sheet.
+   */
+  Rpc.make("splitPallet", {
+    payload: { palletId: RowId, quantity: Positive },
+    success: StockTransferResult,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, InsufficientStock]),
   }),
   Rpc.make("allocatePallet", {
     payload: {

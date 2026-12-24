@@ -231,6 +231,8 @@ export class StockBoardSheet extends Schema.Class<StockBoardSheet>("StockBoardSh
   free: Schema.Number,
   /** What a free sheet cost (pallet cost, else the part's sheet cost); 0 without `costs.view`. */
   unitCost: Schema.Number,
+  /** Tracked trim (`moveToTrim`): free at $0, so it is offered first. */
+  isTrim: Schema.Boolean,
 }) {}
 
 /** A board's grade text and flute code, as an item or a stock sheet names it. */

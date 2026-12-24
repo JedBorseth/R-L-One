@@ -425,6 +425,18 @@ export class JobCloseOut extends Schema.Class<JobCloseOut>("JobCloseOut")({
   createdAt: Schema.Date,
 }) {}
 
+/** Leftovers of a job moved to trim as it is reconciled. */
+export const CloseOutTrimInput = Schema.Struct({
+  materialId: RowId,
+  width16ths: PositiveInt,
+  length16ths: PositiveInt,
+  quantity: PositiveInt,
+  fromSheets: Schema.optionalKey(Positive),
+  poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))),
+  acceptBelowCutOff: Schema.optionalKey(Schema.Boolean),
+});
+export type CloseOutTrimInput = typeof CloseOutTrimInput.Type;
+
 export const CloseOutJobInput = Schema.Struct({
   woNo: PositiveInt,
   /** The board really run (a board part); null when the job needs none. */
@@ -447,6 +459,16 @@ export const CloseOutJobInput = Schema.Struct({
   operatorCode: Schema.optionalKey(Code),
   /** Why, when there are warnings (`closeOutWarnings`). Kept on the job's History. */
   reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  /**
+   * Leftover sheets moved to trim (`moveToTrim`, at $0): not returned, so the job keeps their
+   * cost. `fromSheets` (default `quantity`) is how many of the board run they were cut from;
+   * they come off what would otherwise go back to stock.
+   */
+  toTrim: Schema.optionalKey(CloseOutTrimInput),
+  /** The job ran (all or partly) on uncounted rack trim from this PO (null = unknown). */
+  rackTrim: Schema.optionalKey(
+    Schema.Struct({ poRef: Schema.NullOr(Schema.String.check(Schema.isMaxLength(40))) }),
+  ),
 });
 export type CloseOutJobInput = typeof CloseOutJobInput.Type;
 

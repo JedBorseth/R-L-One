@@ -24,6 +24,7 @@ import {
   PencilIcon,
   PlusIcon,
   PrinterIcon,
+  SearchCheckIcon,
   SendIcon,
   Undo2Icon,
 } from "lucide-react";
@@ -244,6 +245,14 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
                 <Link to="/purchasing/$poNo/print" params={{ poNo: String(order.poNo) }}>
                   <PrinterIcon />
                   Print
+                </Link>
+              </Button>
+            )}
+            {order.type === "board" && anyReceived && canCall("traceBoardPo") && (
+              <Button asChild variant="outline">
+                <Link to="/stock/board-trace" search={{ po: String(order.poNo) }}>
+                  <SearchCheckIcon />
+                  Trace this PO
                 </Link>
               </Button>
             )}

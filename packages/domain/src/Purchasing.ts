@@ -833,6 +833,8 @@ export class BoardStockOption extends Schema.Class<BoardStockOption>("BoardStock
   sheetL: Schema.Number,
   onHand: Schema.Number,
   unitCost: Schema.Number,
+  /** Tracked trim (`moveToTrim`) at $0, listed first so planning uses it before full board. */
+  isTrim: Schema.Boolean,
 }) {}
 
 /**

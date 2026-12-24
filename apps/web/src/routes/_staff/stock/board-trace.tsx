@@ -1,0 +1,184 @@
+import { type BoardLot, type BoardTraceJob, poRefText, type TrimMove } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import { SearchIcon } from "lucide-react";
+import { useState } from "react";
+import { Code, Page, PageHeader, Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import { CustomerLink, JobLink, OrderLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { dateTime, formatDate, qty, text } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
+import { traceBoardPoAtom } from "@/rpc/stock";
+
+/**
+ * Trace a board PO (Trello #98 and #100; docs/departures.md, "Board is tracked by the sheet, by
+ * PO"): for a recall, from the PO number on the supplier's load tag to every job and customer
+ * order that used its sheets, as sheets, as tracked trim or as rack trim, and what of it is
+ * still in stock.
+ */
+export const Route = createFileRoute("/_staff/stock/board-trace")({
+  validateSearch: searchParams({ po: string }),
+  component: BoardTracePage,
+});
+
+const useLabels: Record<BoardTraceJob["use"], string> = {
+  sheets: "Sheets",
+  trim: "Trim ($0)",
+  rack_trim: "Rack trim",
+};
+
+const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
+  { header: "Job", cell: (j) => <JobLink woNo={j.woNo} /> },
+  { header: "Used as", cell: (j) => useLabels[j.use] },
+  {
+    header: "Customer",
+    cell: (j) =>
+      j.customerCode === null ? (
+        "—"
+      ) : (
+        <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
+      ),
+    wrap: true,
+  },
+  {
+    header: "Order",
+    cell: (j) =>
+      j.salesOrderNo === null ? (
+        "Stock job"
+      ) : (
+        <OrderLink orderNo={j.salesOrderNo}>
+          {j.salesOrderNo}
+          {j.lineNo !== null ? `/${j.lineNo}` : ""}
+        </OrderLink>
+      ),
+  },
+  { header: "Customer PO", cell: (j) => text(j.customerPo), priority: 2 },
+  { header: "Item", cell: (j) => text(j.specNo), priority: 2 },
+  { header: "Description", cell: (j) => text(j.description), wrap: true, priority: 3 },
+  { header: "Board", cell: (j) => (j.partNo ? <Code>{j.partNo}</Code> : "—"), priority: 2 },
+  {
+    header: "Sheets",
+    cell: (j) => (j.sheets === null ? "Not counted" : qty(j.sheets)),
+    numeric: true,
+  },
+  { header: "First used", cell: (j) => formatDate(j.firstUsedAt) },
+];
+
+const stockColumns: ReadonlyArray<Column<BoardLot>> = [
+  {
+    header: "Board",
+    cell: (l) => (
+      <PartLink partId={l.partId}>
+        <Code>{l.partNo}</Code>
+      </PartLink>
+    ),
+  },
+  { header: "Kind", cell: (l) => (l.isTrim ? "Trim ($0)" : "Sheets") },
+  { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true },
+  {
+    header: "Held for",
+    cell: (l) => (l.worksOrderNo === null ? "Free" : <JobLink woNo={l.worksOrderNo} />),
+  },
+  { header: "Received", cell: (l) => formatDate(l.receivedAt) },
+];
+
+const trimColumns: ReadonlyArray<Column<TrimMove>> = [
+  { header: "When", cell: (m) => dateTime(m.createdAt) },
+  {
+    header: "From",
+    cell: (m) =>
+      m.fromWoNo !== null ? (
+        <span>
+          Job <JobLink woNo={m.fromWoNo} />
+        </span>
+      ) : (
+        <span>Stock board {text(m.fromPartNo)}</span>
+      ),
+  },
+  { header: "Trim", cell: (m) => <Code>{m.partNo}</Code> },
+  { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true },
+];
+
+function BoardTracePage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [typed, setTyped] = useState(search.po ?? "");
+  const po = search.po?.trim() ?? "";
+
+  return (
+    <Page>
+      <PageHeader
+        eyebrow="Board inventory"
+        title="Trace a board PO"
+        description="For a recall: the jobs and customer orders that used sheets from a board PO, as sheets, trim or rack trim, and what of it is still in stock. Use the PO number on the supplier's load tag."
+      />
+      <Panel>
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void navigate({ search: { po: typed.trim() || undefined }, replace: true });
+          }}
+        >
+          <label className="grid gap-1.5 text-sm" htmlFor="trace-po">
+            Board PO
+            <Input
+              id="trace-po"
+              className="w-48"
+              placeholder="e.g. 70012"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </label>
+          <Button type="submit">
+            <SearchIcon />
+            Trace
+          </Button>
+        </form>
+      </Panel>
+      {po !== "" && (
+        <QueryView atom={traceBoardPoAtom(po)}>
+          {(trace) => (
+            <>
+              <Panel
+                title={`Jobs that used ${poRefText(trace.poRef)}`}
+                description={
+                  trace.poNo !== null ? (
+                    <>
+                      <PurchaseOrderLink poNo={trace.poNo} /> from{" "}
+                      {trace.supplierName ?? trace.supplierCode}.
+                    </>
+                  ) : (
+                    "No PO with this number in RL One: showing trim and rack trim marked with it."
+                  )
+                }
+              >
+                <DataTable
+                  rows={trace.jobs}
+                  columns={jobColumns}
+                  rowKey={(j) => `${j.woNo}-${j.use}-${j.partNo ?? ""}`}
+                  empty="No job has used sheets from this PO."
+                />
+              </Panel>
+              <Panel title="Still in stock">
+                <DataTable
+                  rows={trace.inStock}
+                  columns={stockColumns}
+                  rowKey={(l) => `${l.partId}-${l.worksOrderNo ?? ""}`}
+                  empty="None of it is in stock."
+                />
+              </Panel>
+              {trace.movedToTrim.length > 0 && (
+                <Panel title="Moved to trim">
+                  <DataTable rows={trace.movedToTrim} columns={trimColumns} rowKey={(m) => m.id} />
+                </Panel>
+              )}
+            </>
+          )}
+        </QueryView>
+      )}
+    </Page>
+  );
+}

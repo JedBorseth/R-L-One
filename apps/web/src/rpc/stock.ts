@@ -96,3 +96,36 @@ export const stockBoardReviewAtom = (payload: {
   });
 
 export const setStockBoardSettingsAtom = RlOneClient.mutation("setStockBoardSettings");
+
+/** Split a finished pallet in two (both need a new load tag). */
+export const splitPalletAtom = RlOneClient.mutation("splitPallet");
+
+/**
+ * Board sheets per PO lot: one part's, the lots a job can be issued (free and held for it), or
+ * trim only. Built in render; identical payloads share one atom.
+ */
+export const boardLotsAtom = (payload: {
+  readonly partId?: number;
+  readonly woNo?: number;
+  readonly trimOnly?: boolean;
+}) => RlOneClient.query("listBoardLots", payload, keys);
+
+/** Recall tracing from a board PO number. */
+export const traceBoardPoAtom = (poRef: string) =>
+  RlOneClient.query("traceBoardPo", { poRef }, keys);
+
+/** The trim cut-off: sheets, and the smallest sheet worth tracking. */
+export const trimSettingsAtom = RlOneClient.query("getTrimSettings", {}, keys);
+export const setTrimSettingsAtom = RlOneClient.mutation("setTrimSettings");
+
+/** Trim moves, newest first (all, or one job's). */
+export const trimMovesAtom = (woNo?: number) =>
+  RlOneClient.query("listTrimMoves", woNo === undefined ? {} : { woNo }, keys);
+
+export const moveToTrimAtom = RlOneClient.mutation("moveToTrim");
+export const moveTrimToRackAtom = RlOneClient.mutation("moveTrimToRack");
+
+/** A job's rack trim and leftovers moved to trim. */
+export const jobTrimAtom = (woNo: number) => RlOneClient.query("getJobTrim", { woNo }, keys);
+export const markRackTrimAtom = RlOneClient.mutation("markRackTrim");
+export const unmarkRackTrimAtom = RlOneClient.mutation("unmarkRackTrim");

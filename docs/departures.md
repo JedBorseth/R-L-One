@@ -1427,10 +1427,11 @@ many pallets it sits on.
   from a list.
 - Each board shows as its sheet size in inches, width × length ("30 × 60 in"), with its grade;
   the part number is secondary.
-- The server takes the sheets off the board's pallets: those held for the job first, then free
-  pallets oldest first. Pallets held for another job or at a customer's location are not used.
-  Short of stock, the issue is refused with what there is. A pallet can still be named through
-  the API (the demo seed does).
+- The server takes the sheets off the board's lots (one per receipt, see "Board is tracked by
+  the sheet, by PO"): those held for the job first, then free lots oldest PO first, or only the
+  PO chosen on the line (a line can be split across two POs). Lots held for another job or at a
+  customer's location are not used. Short of stock, the issue is refused with what there is. A
+  lot can still be named through the API (the demo seed does).
 - A line whose board is not the job's is a substitute, marked on the line with what it means
   (the job is costed with it); there is no separate substitute switch or Replace Material step.
 - The issue is recorded per pallet it came off, so a return still goes back onto the pallet it
@@ -3230,7 +3231,10 @@ the stock team's name for what the code calls job board. Two types are new:
 - **Trim** is reusable offcuts: a board part with `parts.is_trim`, never a stock sheet. It is
   board everywhere else (issuing, booking, job costing), so nothing there changed; finding the
   board part for a grade and size to order or import skips trim, and Board stock's re-order list
-  leaves it out (it is never bought). Its number is `TRIM ` and the board number.
+  leaves it out (it is never bought). Its number is `TRIM ` and the board number. Since Move to
+  trim (see "Trim is reused at $0") new trim goes on tracked trim parts (`parts.trim_tracked`),
+  one per grade and size; any generic trim part already on file stays as it was but is never
+  offered for new trim.
 - **Overrun** is a job's leftover finished goods released to stock when it is closed out: the
   pallets `job_leftovers` names with disposition `stock` (`OVERRUN_PALLET`), not a column. A
   finished part with overrun is on two rows, its overrun pallets under Overrun and the rest
@@ -3654,3 +3658,63 @@ Why: staff asked for it on the Trello board ("Stock boxes: Used in warehouse but
 https://trello.com/c/ujTEnorx), so warehouse use stays apart from count corrections and customer
 shipments. Migration `20270206100000_warehouse_use.sql`; `StockRepo.recordWarehouseUse`,
 `apps/web/src/components/stock/warehouse-use-dialog.tsx`.
+
+## Board is tracked by the sheet, by PO
+
+**The old system** keeps board in stock bins (pallets) with locations, as it does finished goods:
+a board receipt (`PCKt016`) is broken into pallets, each with a bin and a location, and issuing
+(`PCKt011`) picks bins. Nothing ties a sheet back to the PO it was bought on once it is issued.
+
+**RL One** keeps sheet board as one total of sheets per size, with no pallets or locations:
+
+- A board receipt is one number per PO line (a pallet breakdown or a location on a board line
+  is refused). It becomes one lot (`pallets` row) that keeps the PO it came in on
+  (`pallets.po_ref`; NULL is "PO unknown"). Board already in stock kept its pallets as lots,
+  with no change to what is on hand: each took the PO of the receipt it came from where there is
+  one, else PO unknown (migration backfill).
+- A size on two POs shows as one total, with the sheets per PO underneath (the part page's
+  **Sheets by PO**). Issuing takes the oldest PO first; the issue dialog can pick another PO or
+  split a line across two. Each issue records the lot it came off, so the job page shows the PO,
+  and a return goes back to the same PO.
+- **Trace a board PO** (Stock › Trace a board PO, or **Trace this PO** on a board PO) lists every
+  job and customer order that used the PO's sheets, as sheets, tracked trim or rack trim, what is
+  left in stock and what went to trim: recall tracing from the PO on a load tag.
+- Held for jobs, minimums and re-order levels, the issue overage and Close out job work on the
+  totals as before. Rolls (one pallet record per roll) and finished-goods pallets are unchanged.
+- A finished pallet can be **split** (Pallets, the part page or the job page): some of its boxes
+  go on a new pallet with the same job, location and cost, with `transfer_out`/`transfer_in`
+  movements "Split pallet N" in its history, and both load tags print. Shipping part of a pallet
+  already leaves the rest on it; the despatch page then offers its new load tag.
+
+Why: board is bought and used by the sheet, and tracing a bad PO to the jobs that used it is
+what matters, not which pallet (Trello card 98, https://trello.com/c/omDgHnEF). Migration
+`20270207160000_board_by_sheet_and_trim.sql`; `BoardLotRepo`, `StockRepo.splitPallet`,
+`apps/web/src/routes/_staff/stock/board-trace.tsx`.
+
+## Trim is reused at $0
+
+**The old system** has no trim: offcuts big enough to use again are either thrown away or kept
+on a rack nobody counts, and a job that runs on them books nothing.
+
+**RL One** tracks trim worth keeping, at no cost:
+
+- **Move to trim** takes sheets into trim stock at $0, as a tracked trim part for the grade and
+  size (in inches), keeping the PO they were bought on. A job's leftovers (the job page, or
+  Reconcile job) stay costed to the job: they are not a return, so the job's cost does not
+  change. Stock board excess (Stock › Trim) is taken out of stock and its cost written off, with
+  a reason, shown on the move.
+- The **trim cut-off** (Stock › Trim › Settings; default 50 sheets, and an optional minimum
+  sheet Width and Length, blank for no check) warns before tracking less: under it, trim
+  normally goes to the rack, and moving it anyway needs a tick. A trim lot run down to a few
+  sheets is moved to the rack with **Move rest to rack**.
+- **Rack trim** is never counted. A job that ran on it is marked **Used rack trim** with the PO on
+  the load tag, or PO unknown: no stock moves, the job counts as having its board (it can be
+  booked, and is not shown short of board or on Board to order), and recall tracing finds it.
+- Planning (Board decisions, Board to order) offers tracked trim of the job's grade first, at
+  $0, and picks it when it covers the job. Quotes keep pricing board at full cost: trim is never
+  a quote's stock sheet.
+
+Why: the owner wants usable trim reused and traced like any board, with no cost because the job
+it came from already paid for it (Trello card 100, https://trello.com/c/vfuHOyVV). Migration
+`20270207160000_board_by_sheet_and_trim.sql` (`trim_moves`, `job_rack_trim`, company
+settings `trim_min_*`); `BoardLotRepo.moveToTrim`, `apps/web/src/routes/_staff/stock/trim.tsx`.
