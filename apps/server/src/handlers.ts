@@ -11,6 +11,7 @@ import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
+import { SheetRequestHandlers } from "./floor/sheetRequestHandlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
 import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
@@ -106,6 +107,7 @@ export const RpcHandlers = Layer.mergeAll(
   OutworkHandlers,
   OrderReportHandlers,
   FloorHandlers,
+  SheetRequestHandlers,
   QueueHandlers,
   BriefHandlers,
   SearchHandlers,

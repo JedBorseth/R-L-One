@@ -1513,13 +1513,23 @@
         "floorNotices",
         "sendFloorNotice",
         "withdrawFloorNotice",
-        "closeFloorNotice"
+        "closeFloorNotice",
+        "machineSheetRequests",
+        "requestSheets",
+        "cancelSheetRequest",
+        "forkliftBoard",
+        "takeSheetRequest",
+        "deliverSheetRequest",
+        "sheetRequestMachines",
+        "setSheetRequestsOn"
       ],
       "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/floor.tsx",
         "apps/web/src/routes/_staff/production/index.tsx",
-        "apps/web/src/routes/_staff/production/$woNo.tsx"
+        "apps/web/src/routes/_staff/production/$woNo.tsx",
+        "apps/web/src/routes/_staff/forklift.tsx",
+        "apps/web/src/routes/_staff/setup/machines.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/floor.spec.ts",
@@ -1529,9 +1539,10 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/production-plan.spec.ts",
         "apps/e2e/tests/job-steps.spec.ts",
-        "apps/e2e/tests/job-close-out.spec.ts"
+        "apps/e2e/tests/job-close-out.spec.ts",
+        "apps/e2e/tests/sheet-requests.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where the old system requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. Setup and run timers pause (paused time is not booked) and can be stopped for now without a booking, their time kept for the operation's next timer (production feedback, 2026-12). The office sees, corrects, stops and discards running timers on the planning and job screens. Each job says which of its steps the machine has and whether it is the current one (\"Current and later steps\"). A planning line is one tablet (the Jumbo's JSP with JMP and JLP, the AOPACK's AOL with AOS and SLI): its jobs are listed together, tagged with their machine, and one is timed at a time across the line, on the step's own machine (owner, 2026-12-18). The list shows sheet, board, die, plate and colours and the notes' first line; with no job open the tablet shows what the line booked today and the next days' work. The open job shows its item's and job's files (the CAD) full screen. Search on the tablet (its button or Ctrl+K) finds jobs, dies and plates only, and replaces typing a job number. The header's date opens the line's calendar, closed days greyed. Planning sends notices to every tablet or chosen ones: each pops up until closed there, and planning sees which tablets have (owner, 2026-12-18). See docs/departures.md (\"Shop-floor timers\")."
+      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where the old system requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. Setup and run timers pause (paused time is not booked) and can be stopped for now without a booking, their time kept for the operation's next timer (production feedback, 2026-12). The office sees, corrects, stops and discards running timers on the planning and job screens. Each job says which of its steps the machine has and whether it is the current one (\"Current and later steps\"). A planning line is one tablet (the Jumbo's JSP with JMP and JLP, the AOPACK's AOL with AOS and SLI): its jobs are listed together, tagged with their machine, and one is timed at a time across the line, on the step's own machine (owner, 2026-12-18). The list shows sheet, board, die, plate and colours and the notes' first line; with no job open the tablet shows what the line booked today and the next days' work. The open job shows its item's and job's files (the CAD) full screen. Search on the tablet (its button or Ctrl+K) finds jobs, dies and plates only, and replaces typing a job number. The header's date opens the line's calendar, closed days greyed. Planning sends notices to every tablet or chosen ones: each pops up until closed there, and planning sees which tablets have (owner, 2026-12-18). See docs/departures.md (\"Shop-floor timers\"). Sheet requests (Trello card 1mJYpwWj, Mike, 2026-12-23, beyond the old system): a manager turns a line on (Setup > Machines, off by default); its tablet then has Request sheets on the open job (need now, in 15 or 30 minutes; a later step asks for the work of the machine before; pallet pickup, empty pallets and scrap removal too), with each request's status and Cancel. The Forklift screen (/forklift) shows the requests most urgent first with Got it and Delivered, what each machine runs and its next jobs, sheets to stage and board not in yet with its ETA, item flags, large text and a chime, no prices or board locations (docs/sheet-requests.md)."
     },
     "PCKt011": {
       "area": "production",

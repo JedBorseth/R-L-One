@@ -92,9 +92,12 @@ function StaffShell() {
   if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
 
   // A machine's tablet shows its jobs and clock on the whole screen; so do a driver's phone and
-  // the forklift drivers' tablet.
+  // the forklift drivers' tablets.
   const fullScreen =
-    pathname === "/floor" || pathname === "/driver" || pathname === "/expected-deliveries/forklift";
+    pathname === "/floor" ||
+    pathname === "/driver" ||
+    pathname === "/forklift" ||
+    pathname === "/expected-deliveries/forklift";
   if (fullScreen && allowed) {
     return (
       <>

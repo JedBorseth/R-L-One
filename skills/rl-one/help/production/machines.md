@@ -52,6 +52,9 @@ Hourly rates show only to staff with `costs.view`.
   You can still use the machine.
 - **Recost** on a row (for staff who can) recosts the items that use the machine.
 - Use **Capability** and **Include inactive** to filter the list.
+- **Sheet requests** under the list turns on a machine's **Request sheets** button for the
+  forklift, one machine at a time (`setup.edit`). See
+  [Request sheets and the Forklift screen](forklift.md).
 
 ## Coming from the old system
 
@@ -60,4 +63,5 @@ Replaces Maintain Machines (`WIPm002`) and its alternates (`WIPm002a`).
 ## Related
 
 - [Production calendar](production-calendar.md)
+- [Request sheets and the Forklift screen](forklift.md)
 - [The planning board](planning-board.md)

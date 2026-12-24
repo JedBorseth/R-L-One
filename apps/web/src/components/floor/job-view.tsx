@@ -31,6 +31,7 @@ import { JobFiles } from "./job-files";
 import { JobFlags } from "./job-flags";
 import { lastKnown } from "./live";
 import { minutesText } from "./pace";
+import { RequestSheetsButton } from "./request-sheets";
 import { bigButton, card, FloorDialog, pressCard } from "./touch";
 
 /**
@@ -151,6 +152,7 @@ export function JobView({
         <JobFiles woNo={job.woNo} specNo={sheet?.specNo ?? null} />
       )}
 
+      <RequestSheetsButton job={job} />
       <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
       {job.printRef !== "" && <JobInksPanel woNo={job.woNo} status={job.jobStatus} floor />}
 

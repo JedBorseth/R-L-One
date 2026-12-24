@@ -1,0 +1,84 @@
+---
+title: Request sheets and the Forklift screen
+summary: Operators ask the forklift for sheets from the machine's tablet; the driver sees the requests, what each machine runs and what is next.
+screens: ["/forklift", "/floor", "/setup/machines"]
+roles: [shopfloor, production, purchasing, manager, admin]
+---
+
+# Request sheets and the Forklift screen
+
+Operators ask the forklift driver for the next load with one tap on the machine's tablet, so
+nobody stands waiting for sheets. The driver has the **Forklift** screen on a tablet on the
+forklift: the requests, what each machine is running and what is next.
+
+## Turn it on (managers)
+
+It is off for every machine until a manager turns it on, so it can start on one machine.
+
+1. Setup → **Machines**.
+2. Under **Sheet requests**, switch on the machine. A machine with sizes (the Jumbo, the
+   AOPACK) is one switch, for its tablet.
+
+Needs `setup.edit` (Manager, Admin). While a machine is off its tablet shows nothing new. The
+Forklift screen works either way and marks the machines that **Take requests**.
+
+## Ask for sheets (operators)
+
+1. Open the job on the machine's tablet.
+2. Press **Request sheets**. The job gives the sheet size, board grade and how many sheets:
+   nothing to type.
+3. Press when you need it: **Need now**, **In 15 min** or **In 30 min**.
+
+Under the button each request shows **Requested**, then **On the way** with the driver's name,
+then **Delivered**. Press **Cancel** to call one off before it is delivered.
+
+- **Part loads:** a big job can take several trips. Once a load is on the way, press the button
+  again for the next one. A second press while one still waits for a driver is refused.
+- **Later machines** (a step after another machine, such as a gluer after the press) ask for the
+  work from the machine before instead: the button says **Request work from GL1** and the
+  quantity is the pieces left to run.
+- **Something else:** the same window has **Pick up pallets**, **Empty pallets** and **Scrap
+  removal**. A job with no board shows **Call the forklift** with just these.
+- How many sheets is worked out from the counts booked so far: it is a guide.
+
+Needs `production.book` (Shop floor, Production / Planning).
+
+## The Forklift screen (drivers)
+
+Production → **Forklift**. Needs `production.view`. It fills the screen and has big text; use
+it only when the forklift is stopped.
+
+- **Requests** at the top, most urgent first, with how long each has waited and when it is
+  needed. Press **Got it** to take one: it shows **On the way** and your name, so a second
+  driver knows. Press **Delivered** when it is at the machine; the operator's tablet shows it at
+  once. Delivered and cancelled requests stay, faded, for two hours.
+- **Machines:** what each machine is running (setting up, running, down or paused, and who is
+  on it), about how much is left, and the next two jobs with sheet size and how many sheets.
+- **Stage next:** next jobs whose sheets are in but not yet delivered to the machine.
+- **Not in yet:** next jobs still waiting on board, with the date expected from
+  [Expected deliveries](../purchasing-stock/expected-deliveries.md) (AM or PM, confirmed or
+  not, and the PO), or **Not ordered**.
+- Each job shows its item's flags.
+- **Turn sound on** to chime when a new request comes in. The tablet remembers it.
+- **Deliveries coming in** opens the forklift view of Expected deliveries (with `stock.view`).
+
+Pressing **Got it** or **Delivered** needs `production.book` or `stock.edit` (Shop floor,
+Purchasing / Stores, Production / Planning).
+
+## Good to know
+
+- No prices and no board locations: drivers know where the board is.
+- What runs next follows the machine's run order on the planning board, as on the tablet.
+- Every time is kept (asked, taken, delivered), so the wait at each machine can be measured.
+- Screens update by themselves; nothing needs a refresh.
+
+## Coming from the old system
+
+New in RL One; the old system had nothing like it.
+
+## Related
+
+- [Set up a shop floor tablet](floor-tablet.md)
+- [Start a job on the tablet](floor-start-a-job.md)
+- [Machines](machines.md)
+- [Expected deliveries](../purchasing-stock/expected-deliveries.md)
