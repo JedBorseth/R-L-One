@@ -40,7 +40,7 @@ an order line already closed, stay as they are.
 ## Good to know
 
 - Booking the last step completes the job, as **Operation complete** starts ticked. Untick it for
-  a partial run and the job stays open. On the tablet, **Finished here** does the same.
+  a partial run and the job stays open. On the tablet, **Done: the last step** completes it and **Part done** leaves it open.
 - Stock can still be booked on a complete job.
 - Completing does not close the order line or touch its stock. The line closes once nothing is
   left to ship. Stock a line is still owed (call-offs) is not leftover.

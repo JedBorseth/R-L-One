@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  FlagIds,
   FollowFilters,
   InsufficientStock,
   InvalidState,
@@ -62,6 +63,8 @@ export const DespatchableLine = Schema.Struct({
   deliveryAddressCity: Schema.NullOr(Schema.String),
   partId: RowId,
   partNo: Schema.String,
+  /** The item's flags (Setup > Item flags): shown on the screens, never on the printed BOL. */
+  flagIds: Schema.optionalKey(FlagIds),
   description: Schema.String,
   dueOn: IsoDate,
   quantity: Schema.Number,
@@ -275,6 +278,8 @@ export const DespatchLine = Schema.Struct({
   customerPo: Schema.String,
   partId: RowId,
   partNo: Schema.String,
+  /** The item's flags (Setup > Item flags): shown on the screens, never on the printed BOL. */
+  flagIds: Schema.optionalKey(FlagIds),
   /** The item (spec) and version the part is made to; null for a part with no spec. */
   specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
@@ -502,6 +507,8 @@ export const DespatchHistoryLine = Schema.Struct({
   lineNo: RowId,
   customerPo: Schema.String,
   partNo: Schema.String,
+  /** The item's flags (Setup > Item flags): shown on the screens, never on the printed BOL. */
+  flagIds: Schema.optionalKey(FlagIds),
   customerRef: Schema.String,
   description: Schema.String,
   /** The box style of the item's spec; null when it has none. */
@@ -629,6 +636,8 @@ export const DraftDespatchLine = Schema.Struct({
   woNo: Schema.NullOr(RowId),
   customerPo: Schema.String,
   partNo: Schema.String,
+  /** The item's flags (Setup > Item flags): shown on the screens, never on the printed BOL. */
+  flagIds: Schema.optionalKey(FlagIds),
   customerRef: Schema.String,
   description: Schema.String,
   dueOn: IsoDate,

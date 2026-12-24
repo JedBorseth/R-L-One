@@ -8,6 +8,7 @@ import {
   SearchFilter,
   SelectFilter,
 } from "@/components/filters";
+import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderRef } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { useAccess } from "@/lib/access";
@@ -61,7 +62,10 @@ const baseColumns = (show: "value" | "weight"): ReadonlyArray<Column<DespatchHis
     header: "Item",
     cell: (l) => (
       <span className="flex flex-col">
-        <span className="font-mono text-xs">{l.partNo}</span>
+        <span className="flex items-center gap-1.5">
+          <span className="font-mono text-xs">{l.partNo}</span>
+          <ItemFlags ids={l.flagIds} />
+        </span>
         <span className="text-muted-foreground max-w-56 truncate text-xs">{l.description}</span>
       </span>
     ),

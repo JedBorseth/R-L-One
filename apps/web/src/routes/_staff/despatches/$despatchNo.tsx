@@ -14,6 +14,7 @@ import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
 import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
+import { ItemFlags } from "@/components/item-flags";
 import {
   CustomerLink,
   InvoiceLink,
@@ -48,9 +49,12 @@ const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
   {
     header: "Item",
     cell: (l) => (
-      <ItemLink specNo={l.specNo} versionNo={l.versionNo} partId={l.partId}>
-        {l.partNo}
-      </ItemLink>
+      <span className="inline-flex items-center gap-1.5">
+        <ItemLink specNo={l.specNo} versionNo={l.versionNo} partId={l.partId}>
+          {l.partNo}
+        </ItemLink>
+        <ItemFlags ids={l.flagIds} />
+      </span>
     ),
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },

@@ -49,3 +49,14 @@ export const floorNoticesAtom = RlOneClient.query("floorNotices", undefined, liv
 export const sendFloorNoticeAtom = RlOneClient.mutation("sendFloorNotice");
 export const withdrawFloorNoticeAtom = RlOneClient.mutation("withdrawFloorNotice");
 export const closeFloorNoticeAtom = RlOneClient.mutation("closeFloorNotice");
+
+/** The operator's own run order for today; the planning board shows it too. */
+export const reorderFloorJobsAtom = RlOneClient.mutation("reorderFloorJobs");
+
+/** Notes for next time on an item (Trello card 102). */
+export const itemRunNotesKey = "itemRunNotes";
+export const itemRunNotesQuery = (specNo: string) =>
+  RlOneClient.query("itemRunNotes", { specNo }, { reactivityKeys: [itemRunNotesKey] });
+export const addItemRunNoteAtom = RlOneClient.mutation("addItemRunNote");
+export const updateItemRunNoteAtom = RlOneClient.mutation("updateItemRunNote");
+export const deleteItemRunNoteAtom = RlOneClient.mutation("deleteItemRunNote");

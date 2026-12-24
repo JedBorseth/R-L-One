@@ -1,30 +1,91 @@
+import {
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import type { FloorJob, FloorLineMachine, FloorMachine } from "@rl-one/domain";
-import { ChevronRightIcon, ScanBarcodeIcon, StickyNoteIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  ArrowDownIcon,
+  ArrowDownToLineIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  GripVerticalIcon,
+  ScanBarcodeIcon,
+  StickyNoteIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { ItemFlags } from "@/components/item-flags";
 import { sheetText } from "@/components/planning/model";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
 import { shownStep } from "@/components/production/job-step-text";
 import { dueTone } from "@/components/production/status";
+import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { daysBetween, formatDue, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { JobFlags } from "./job-flags";
 import { kindSolid, timerLabel } from "./kinds";
 import { minutesText } from "./pace";
-import { card, pressCard } from "./touch";
+import { bigButton, card, pressCard } from "./touch";
 
-/** The machine's work: what is running, what to run now, and the next two weeks. */
+/**
+ * The machine's work: what is running, what to run now, and the next two weeks. The operator
+ * can put today's jobs in their own order (Trello card 102): sheets not in yet, or work that
+ * doesn't need a sharp blade before the blade is changed. Other days are planning's.
+ */
 export function JobQueue({
   machine,
   onOpen,
+  onSaveOrder,
 }: {
   readonly machine: FloorMachine;
   readonly onOpen: (job: FloorJob) => void;
+  /** Saves today's run order; true once saved. Absent, the order can't be changed here. */
+  readonly onSaveOrder?: (operationIds: ReadonlyArray<number>) => Promise<boolean>;
 }) {
   const { timer, timedJob, today } = machine;
-  const now = machine.jobs.filter((j) => j.operationId !== timer?.operationId);
-  const later = machine.upcoming.filter((j) => j.operationId !== timer?.operationId);
+  const timed = new Set(machine.timers.map((t) => t.operationId));
+  const now = machine.jobs.filter((j) => !timed.has(j.operationId));
+  const later = machine.upcoming.filter((j) => !timed.has(j.operationId));
   const sizeOf = lineSize(machine);
   const left = workLeft(now);
+  const canArrange = useAccess().canCall("reorderFloorJobs") && onSaveOrder !== undefined;
+  // The order being put together, by operation; null while not arranging.
+  const [arranging, setArranging] = useState<ReadonlyArray<number> | null>(null);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (arranging === null || !onSaveOrder) return;
+    setSaving(true);
+    const saved = await onSaveOrder(arranging);
+    setSaving(false);
+    if (saved) setArranging(null);
+  };
+  if (arranging !== null) {
+    const byId = new Map(now.map((j) => [j.operationId, j]));
+    // A job finished or moved meanwhile drops out; one added comes in at the end.
+    const order = [
+      ...arranging.filter((id) => byId.has(id)),
+      ...now.map((j) => j.operationId).filter((id) => !arranging.includes(id)),
+    ];
+    return (
+      <ArrangeList
+        jobs={order.map((id) => byId.get(id)!)}
+        today={today}
+        saving={saving}
+        onChange={(jobs) => setArranging(jobs.map((j) => j.operationId))}
+        onSave={() => void save()}
+        onCancel={() => setArranging(null)}
+      />
+    );
+  }
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
@@ -47,6 +108,16 @@ export function JobQueue({
             </span>
           </p>
         </div>
+        {canArrange && now.length > 1 && (
+          <Button
+            variant="outline"
+            className={cn(bigButton, "bg-card h-14 shrink-0 px-5")}
+            onClick={() => setArranging(now.map((j) => j.operationId))}
+          >
+            <ArrowUpDownIcon />
+            Change order
+          </Button>
+        )}
       </div>
 
       {timer && timedJob && (
@@ -246,6 +317,7 @@ function JobCard({
         <span className="flex flex-wrap items-baseline gap-x-3">
           <span className="font-mono text-2xl font-semibold">{job.woNo}</span>
           <span className="truncate text-xl font-medium">{job.customerName ?? "Stock job"}</span>
+          <ItemFlags ids={job.flagIds} className="gap-1 self-center [&>span]:size-4" />
           {size && (
             <span
               className="bg-info-soft text-info-ink self-center rounded-md px-2 py-0.5 text-base font-medium"
@@ -303,5 +375,173 @@ function JobCard({
       {/* The whole card opens the job: a phone drops the arrow to keep it on the screen. */}
       <ChevronRightIcon className="text-muted-foreground size-7 shrink-0 self-center max-sm:hidden" />
     </button>
+  );
+}
+
+/**
+ * Today's jobs in the order the operator wants them: drag a job by its handle, or press its
+ * arrows (easier in gloves); "Last" sends it to the end. Nothing changes until Save.
+ */
+function ArrangeList({
+  jobs,
+  today,
+  saving,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  readonly jobs: ReadonlyArray<FloorJob>;
+  readonly today: string;
+  readonly saving: boolean;
+  readonly onChange: (jobs: ReadonlyArray<FloorJob>) => void;
+  readonly onSave: () => void;
+  readonly onCancel: () => void;
+}) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 8 } }),
+    useSensor(KeyboardSensor),
+  );
+  const move = (from: number, to: number) => {
+    const target = Math.min(Math.max(to, 0), jobs.length - 1);
+    if (from === target) return;
+    const next = [...jobs];
+    const [job] = next.splice(from, 1);
+    next.splice(target, 0, job!);
+    onChange(next);
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over) return;
+    move(Number(active.id), Number(over.id));
+  };
+  return (
+    <section aria-label="Change today's order" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-2xl font-semibold tracking-[-0.02em]">Change today's order</h2>
+          <p className="text-muted-foreground text-base">
+            Drag a job by its handle, or use the arrows. The office sees the new order. Other days
+            are planning's.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            className={cn(bigButton, "bg-card h-14 px-5")}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button className={cn(bigButton, "h-14 px-5")} disabled={saving} onClick={onSave}>
+            <CheckIcon />
+            Save order
+          </Button>
+        </div>
+      </div>
+      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+        <ol className="grid grid-cols-1 gap-2">
+          {jobs.map((job, i) => (
+            <ArrangeRow
+              // The place is the row's identity while dragging.
+              key={job.operationId}
+              index={i}
+              job={job}
+              today={today}
+              last={i === jobs.length - 1}
+              onMove={(to) => move(i, to)}
+            />
+          ))}
+        </ol>
+      </DndContext>
+    </section>
+  );
+}
+
+function ArrangeRow({
+  index,
+  job,
+  today,
+  last,
+  onMove,
+}: {
+  readonly index: number;
+  readonly job: FloorJob;
+  readonly today: string;
+  readonly last: boolean;
+  readonly onMove: (to: number) => void;
+}) {
+  const drag = useDraggable({ id: String(index) });
+  const drop = useDroppable({ id: String(index) });
+  const style = drag.transform
+    ? { transform: `translate3d(0, ${drag.transform.y}px, 0)`, zIndex: 10 }
+    : undefined;
+  const arrow = "size-14 shrink-0 rounded-xl";
+  return (
+    <li
+      ref={(el) => {
+        drag.setNodeRef(el);
+        drop.setNodeRef(el);
+      }}
+      style={style}
+      data-testid="arrange-row"
+      className={cn(
+        card,
+        "flex items-center gap-3 p-2 pr-3",
+        drop.isOver && !drag.isDragging && "ring-primary ring-2",
+        drag.isDragging && "shadow-lg",
+      )}
+    >
+      <button
+        type="button"
+        aria-label={`Drag job ${job.woNo}`}
+        className="text-muted-foreground flex h-16 w-12 shrink-0 cursor-grab touch-none items-center justify-center rounded-xl"
+        {...drag.attributes}
+        {...drag.listeners}
+      >
+        <GripVerticalIcon className="size-7" />
+      </button>
+      <span className="bg-muted flex w-11 shrink-0 items-center justify-center self-stretch rounded-xl text-xl font-semibold tabular">
+        {index + 1}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-baseline gap-x-3">
+          <span className="font-mono text-2xl font-semibold">{job.woNo}</span>
+          <span className="truncate text-lg font-medium">{job.customerName ?? "Stock job"}</span>
+          <ItemFlags ids={job.flagIds} className="self-center" />
+        </span>
+        <span className="text-muted-foreground block truncate text-base">
+          {formatInteger(job.remainingQty)} to run · due {formatDue(job.jobDueOn, today)}
+          {job.dieRef && <> · die {job.dieRef}</>}
+        </span>
+      </span>
+      <Button
+        variant="outline"
+        className={arrow}
+        aria-label={`Move job ${job.woNo} up`}
+        disabled={index === 0}
+        onClick={() => onMove(index - 1)}
+      >
+        <ArrowUpIcon className="size-7" />
+      </Button>
+      <Button
+        variant="outline"
+        className={arrow}
+        aria-label={`Move job ${job.woNo} down`}
+        disabled={last}
+        onClick={() => onMove(index + 1)}
+      >
+        <ArrowDownIcon className="size-7" />
+      </Button>
+      <Button
+        variant="outline"
+        className={cn(arrow, "w-auto px-3 text-base")}
+        aria-label={`Move job ${job.woNo} to the end`}
+        disabled={last}
+        onClick={() => onMove(Number.MAX_SAFE_INTEGER)}
+      >
+        <ArrowDownToLineIcon className="size-6" />
+        Last
+      </Button>
+    </li>
   );
 }
