@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { JobOperation, ReferenceCode, WorksOrder } from "@rl-one/domain";
+import type { JobOperation, JobRollPlan, ReferenceCode, WorksOrder } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -8,6 +8,7 @@ import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +18,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber } from "@/lib/format";
+import { queryIf } from "@/rpc/allowed";
 import {
   bookProductionAtom,
   bookProductionToStockAtom,
@@ -26,6 +30,7 @@ import {
   productionKey,
   wasteReasonsAtom,
 } from "@/rpc/production";
+import { jobRollsAtom, rollStockKey } from "@/rpc/roll-stock";
 import { stockKey } from "@/rpc/stock";
 import {
   palletCount,
@@ -163,6 +168,15 @@ function BookProductionForm({
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const downtimeReasons = AsyncResult.getOrElse(useAtomValue(downtimeReasonsAtom), () => []);
   const wasteReasons = AsyncResult.getOrElse(useAtomValue(wasteReasonsAtom), () => []);
+  // The rolls planned for the job (card 99): booking takes their feet off, as typed here.
+  const canSeeRolls = useAccess().canCall("jobRolls");
+  const rollResult = useAtomValue(queryIf(canSeeRolls, () => jobRollsAtom(job.woNo)));
+  const rollPlans: ReadonlyArray<JobRollPlan> = AsyncResult.isSuccess(rollResult)
+    ? (rollResult.value?.plans ?? [])
+    : [];
+  const [rollFeet, setRollFeet] = useState<Readonly<Record<number, string>>>({});
+  const rollFeetRef = useRef({ rollPlans, rollFeet });
+  rollFeetRef.current = { rollPlans, rollFeet };
   const firstBookable = bookable[0];
   const initial =
     operationId !== null && bookable.some((op) => op.id === operationId)
@@ -202,9 +216,21 @@ function BookProductionForm({
         setServerError(stock.problem);
         return;
       }
+      const rollUsed: Array<{ planId: number; linFt: number }> = [];
+      for (const plan of rollFeetRef.current.rollPlans) {
+        const typed = rollFeetRef.current.rollFeet[plan.id];
+        if (typed === undefined) continue;
+        const ft = Number(typed.replace(/,/g, "").trim());
+        if (!(Number.isFinite(ft) && ft >= 0)) {
+          setServerError(`Enter the linear feet used off roll #${plan.palletId}, or 0`);
+          return;
+        }
+        rollUsed.push({ planId: plan.id, linFt: Math.round(ft * 10) / 10 });
+      }
       const booking = {
         operationId: Number(value.operationId),
         goodQty: good,
+        ...(rollUsed.length > 0 ? { rollUsed } : {}),
         operatorCode: value.operatorCode,
         idempotencyKey,
         ...(value.materialIssueComplete ? { materialIssueComplete: true } : {}),
@@ -229,7 +255,7 @@ function BookProductionForm({
             booking,
             stock: { ...stock.payload(), idempotencyKey: stockIdempotencyKey },
           },
-          reactivityKeys: [productionKey, stockKey],
+          reactivityKeys: [productionKey, stockKey, rollStockKey],
         });
         if (Exit.isFailure(both)) {
           setServerError(describeFailure(both));
@@ -242,7 +268,13 @@ function BookProductionForm({
         });
         return;
       }
-      const exit = await book({ payload: booking, reactivityKeys: [productionKey] });
+      const exit = await book({
+        payload: booking,
+        reactivityKeys:
+          rollFeetRef.current.rollPlans.length > 0
+            ? [productionKey, stockKey, rollStockKey]
+            : [productionKey],
+      });
       if (Exit.isSuccess(exit)) {
         toast.success(
           `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"}`,
@@ -497,6 +529,39 @@ function BookProductionForm({
               );
             }}
           </form.Subscribe>
+          {rollPlans.length > 0 && (
+            <section
+              aria-label="Roll used"
+              className="grid gap-3 rounded-lg border px-3 py-3"
+              data-testid="booking-roll"
+            >
+              <div>
+                <h3 className="text-sm font-medium">Roll used</h3>
+                <p className="text-muted-foreground text-xs">
+                  Book takes these feet off the roll planned for the job. Change them to what was
+                  actually used; 0 leaves the roll unused.
+                </p>
+              </div>
+              {rollPlans.map((plan) => (
+                <div key={plan.id} className="grid grid-cols-[1fr_9rem] items-center gap-3">
+                  <label htmlFor={`roll-used-${plan.id}`} className="text-sm">
+                    {formatRollWidth(plan.widthIn)} roll #{plan.palletId}
+                    <span className="text-muted-foreground block text-xs">
+                      Planned {formatLinFt(plan.linFt)}
+                    </span>
+                  </label>
+                  <Input
+                    id={`roll-used-${plan.id}`}
+                    aria-label={`Linear feet used off roll #${plan.palletId}`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={rollFeet[plan.id] ?? String(plan.linFt)}
+                    onChange={(e) => setRollFeet((was) => ({ ...was, [plan.id]: e.target.value }))}
+                  />
+                </div>
+              ))}
+            </section>
+          )}
           {boardToIssue && (
             <form.AppField name="materialIssueComplete">
               {(f) => (

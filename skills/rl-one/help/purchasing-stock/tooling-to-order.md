@@ -25,8 +25,17 @@ when it is converted, the way [Board to order](board-to-order.md) proposes board
 what is needed (**Tooling**), the **Item**, **Customer**, **Order** and **Quote**, what the
 quote **Charged** for it, and when it was **Won**. Nothing is ordered until someone raises the PO.
 
-Tabs: **To order**, **On order** (with the **PO**, whether it was sent and when it is due) and
-**Dismissed**.
+Tabs: **To order**, **On order** (with the **PO**, whether it was sent and when it is due),
+**Dismissed**, and **Repairs** (below).
+
+## Repairs
+
+**Repairs** lists each die or plate set flagged as needing repair that an open order or job
+needs: what is wrong, who flagged it and when, the orders and jobs waiting (soonest due first),
+and its **PO** once it is sent out for repair. Press **Create repair PO** to raise a tooling PO
+to repair it (pick the supplier, optionally a price and when it is **Due back**), or
+**Repaired** once it is fixed. See
+[Flag a die or plate for repair](../production/die-or-plate-repairs.md).
 
 ## Raise a tooling PO
 
@@ -71,7 +80,9 @@ line instead, and it comes back to **To order** by itself.
   supplier, in Good condition. If a tool already in use has that number, that one is renewed
   instead. A new one with no number yet is refused: add the number to the line first.
 - A **replacement or spare** renews the tool it names: back to Good, the supplier as its maker,
-  and the line's die type or colours.
+  and the line's die type or colours. It also clears the tool's repair flag.
+- A **repair** puts the tool it names back in Good condition, keeps its maker, and clears its
+  repair flag.
 - Its items are set to name the tool (their die or print reference), so the job sheet and the
   register find it.
 
@@ -87,8 +98,9 @@ set across every PO it was bought on.
 
 ## On the dashboard and jobs
 
-- **Waiting on you** counts **Tooling to order** and **Tooling POs not sent** (open tooling POs
-  not yet printed or sent) for purchasing ([Waiting on you](../general/waiting-on-you.md)).
+- **Waiting on you** counts **Tooling to order**, **Tooling POs not sent** (open tooling POs
+  not yet printed or sent) and **Tooling to repair** (dies and plates needing repair that orders
+  need, with no repair PO yet) for purchasing ([Waiting on you](../general/waiting-on-you.md)).
 - A job whose item waits on a new die or plates shows it: "Die to order", "Plates on order,
   due 01/09/27" or "Die late", on the job page, the jobs list and planning cards, with a link
   to the tooling PO.

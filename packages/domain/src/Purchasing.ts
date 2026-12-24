@@ -200,6 +200,11 @@ export class PurchaseOrderLineTooling extends Schema.Class<PurchaseOrderLineTool
   toolingId: Schema.NullOr(RowId),
   /** The record's number, else the new tool's number as typed ("" until it is known). */
   number: Schema.String,
+  /**
+   * The line sends the tool (`toolingId`) out for repair (Trello card 105) rather than buying a
+   * new one, a replacement or a spare. Receiving it clears the tool's repair flag.
+   */
+  repair: Schema.Boolean,
   /** Dies only. */
   dieType: Schema.NullOr(DieType),
   /** The die type's name, e.g. "66\" Rotary" (Setup > Die types); null without a type. */
@@ -223,6 +228,11 @@ export const ToolingLineInput = Schema.Struct({
   kind: ToolingKind,
   /** A replacement or spare: the register record it replaces or doubles. */
   toolingId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /**
+   * A repair of the tool `toolingId` names, not a new one (Trello card 105). Omitted when a line
+   * is changed, the line keeps what it was.
+   */
+  repair: Schema.optionalKey(Schema.Boolean),
   /** A new tool's number; blank while the maker has not given one. Ignored with `toolingId`. */
   number: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(30)))),
   dieType: Schema.optionalKey(Schema.NullOr(DieType)),

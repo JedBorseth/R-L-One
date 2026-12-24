@@ -33,6 +33,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
 import { SHEET_LENGTH, SHEET_WIDTH, WORKS_ORDER_JOINS } from "../production/rows.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { rollHolds } from "./jobRolls.ts";
 import { StockRepo } from "./StockRepo.ts";
 
 /**
@@ -402,8 +403,26 @@ export class RollStockRepo extends Context.Service<
           ORDER BY lower(coalesce(p.roll_grade, '')), p.roll_width_in, pl.created_at, pl.id
         `.pipe(Effect.flatMap(decodeRolls), Effect.orDie);
 
+      /** Feet held on rolls by open jobs' plans (card 99), per roll and per job. */
+      const holds = () =>
+        rollHolds(sql).pipe(
+          Effect.map((byPallet) => {
+            const byJob = new Map<number, { lbs: number; rolls: Array<string> }>();
+            for (const [palletId, list] of byPallet) {
+              for (const h of list) {
+                const job = byJob.get(h.woNo) ?? { lbs: 0, rolls: [] };
+                job.lbs += h.lbs;
+                job.rolls.push(`#${palletId} ${widthText(h.widthIn)}`);
+                byJob.set(h.woNo, job);
+              }
+            }
+            return { byPallet, byJob };
+          }),
+        );
+
       const jobDemand = Effect.fn("RollStockRepo.jobDemand")(function* () {
         const all = yield* grades();
+        const held = (yield* holds()).byJob;
         const byId = new Map(all.map((g) => [g.id, g]));
         const rows = yield* sql
           .unsafe(`
@@ -455,7 +474,10 @@ export class RollStockRepo extends Context.Service<
                   ? ("does_not_fit" as const)
                   : null;
           const lbs = fit ? linFtToLbs(fit.linFt, fit.widthIn, grade.lbPerMsf) : null;
-          const remainingLbs = lbs === null ? 0 : Math.max(0, lbs - row.issuedLbs);
+          // Feet held on a roll for the job count there, not again as demand.
+          const hold = held.get(row.woNo);
+          const heldLbs = hold?.lbs ?? 0;
+          const remainingLbs = lbs === null ? 0 : Math.max(0, lbs - row.issuedLbs - heldLbs);
           return new RollJobDemand({
             woNo: row.woNo,
             status: row.status,
@@ -476,6 +498,8 @@ export class RollStockRepo extends Context.Service<
             wastePct: fit ? r3(fit.wastePct) : null,
             lbs: lbs === null ? null : r1(lbs),
             issuedLbs: r1(row.issuedLbs),
+            heldLbs: r1(heldLbs),
+            plannedRolls: hold?.rolls ?? [],
             remainingLbs: r1(remainingLbs),
             remainingLinFt: fit
               ? r1(rollFigures(remainingLbs, fit.widthIn, grade.lbPerMsf).linFt)
@@ -487,11 +511,12 @@ export class RollStockRepo extends Context.Service<
 
       /** Every grade and width with stock, a roll part, a setup width or demand. */
       const widthFigures = Effect.fn("RollStockRepo.widthFigures")(function* () {
-        const [all, parts, rolls, demand] = yield* Effect.all([
+        const [all, parts, rolls, demand, held] = yield* Effect.all([
           grades(),
           rollParts(),
           rollsOnHand(),
           jobDemand(),
+          holds(),
         ]);
         const gradeOf = new Map(all.map((g) => [g.code.trim().toLowerCase(), g]));
         interface Acc {
@@ -503,6 +528,7 @@ export class RollStockRepo extends Context.Service<
           onOrderLbs: number;
           usedLbs: number;
           demandLbs: number;
+          heldLbs: number;
           minRolls: number;
           rollLbs: number | null;
           parts: Array<typeof PartRow.Type>;
@@ -522,6 +548,7 @@ export class RollStockRepo extends Context.Service<
               onOrderLbs: 0,
               usedLbs: 0,
               demandLbs: 0,
+              heldLbs: 0,
               minRolls: 0,
               rollLbs: null,
               parts: [],
@@ -548,30 +575,33 @@ export class RollStockRepo extends Context.Service<
           const a = entry(r.grade, r.widthIn, r.lbPerMsf);
           a.rolls += 1;
           a.lbs += r.lbs;
+          for (const h of held.byPallet.get(r.palletId) ?? []) a.heldLbs += Math.min(h.lbs, r.lbs);
         }
         for (const d of demand) {
           if (d.widthIn === null) continue;
           const g = gradeOf.get(d.grade.trim().toLowerCase())!;
           entry(g.code, d.widthIn, g.lbPerMsf).demandLbs += d.remainingLbs;
         }
-        return { all, gradeOf, rolls, entries: [...acc.values()] };
+        return { all, gradeOf, rolls, held: held.byPallet, entries: [...acc.values()] };
       });
 
+      /** Held feet are stock spoken for: they count once, against what is on hand. */
       const isShort = (a: {
         lbs: number;
         onOrderLbs: number;
         demandLbs: number;
+        heldLbs: number;
         minRolls: number;
         rollLbs: number | null;
       }) => {
         const cover = a.lbs + a.onOrderLbs;
         const belowMin = a.rollLbs !== null && cover + 1e-6 < a.minRolls * a.rollLbs;
-        const demandOverStock = a.demandLbs > cover + 1e-6;
+        const demandOverStock = a.demandLbs + a.heldLbs > cover + 1e-6;
         return { belowMin, demandOverStock };
       };
 
       const stock = Effect.fn("RollStockRepo.stock")(function* () {
-        const { gradeOf, rolls, entries } = yield* widthFigures();
+        const { gradeOf, rolls, held, entries } = yield* widthFigures();
         const widths = entries
           .filter((a) => a.rolls > 0 || a.onOrderLbs > 0 || a.demandLbs > 0 || a.rollLbs !== null)
           .sort(
@@ -582,6 +612,7 @@ export class RollStockRepo extends Context.Service<
             const g = gradeOf.get(a.grade.trim().toLowerCase());
             const f = rollFigures(a.lbs, a.widthIn, a.lbPerMsf);
             const d = rollFigures(a.demandLbs, a.widthIn, a.lbPerMsf);
+            const h = rollFigures(a.heldLbs, a.widthIn, a.lbPerMsf);
             return new RollWidthStock({
               grade: a.grade,
               gradeId: g?.id ?? null,
@@ -596,6 +627,8 @@ export class RollStockRepo extends Context.Service<
               onOrderLbs: r1(a.onOrderLbs),
               demandLbs: r1(a.demandLbs),
               demandLinFt: r1(d.linFt),
+              heldLbs: r1(a.heldLbs),
+              heldLinFt: r1(h.linFt),
               minRolls: a.minRolls,
               rollLbs: a.rollLbs,
               ...isShort(a),
@@ -605,8 +638,16 @@ export class RollStockRepo extends Context.Service<
           widths,
           rolls: rolls.map((r) => {
             const f = rollFigures(r.lbs, r.widthIn, r.lbPerMsf);
+            const on = held.get(r.palletId) ?? [];
             return new RollOnHand({
               ...r,
+              heldLinFt: r1(
+                Math.min(
+                  f.linFt,
+                  on.reduce((sum, x) => sum + x.linFt, 0),
+                ),
+              ),
+              heldFor: [...new Set(on.map((x) => x.woNo))],
               tons: r3(f.tons),
               linFt: r1(f.linFt),
               sqFt: r1(f.msf * 1000),
@@ -636,9 +677,11 @@ export class RollStockRepo extends Context.Service<
               rollLbs: a.rollLbs ?? 0,
               onHandLbs: a.lbs,
               onOrderLbs: a.onOrderLbs,
-              demandLbs: a.demandLbs,
+              // Feet held on rolls are spoken for: on hand still counts them, so they are
+              // demand too, once.
+              demandLbs: a.demandLbs + a.heldLbs,
               minRolls: a.minRolls,
-              usageLbs: Math.max(0, a.usedLbs) + a.demandLbs,
+              usageLbs: Math.max(0, a.usedLbs) + a.demandLbs + a.heldLbs,
             })),
             { minRolls: rule.minRolls, maxRolls: rule.maxRolls, maxLbs: rule.maxLbs },
           );
@@ -652,9 +695,9 @@ export class RollStockRepo extends Context.Service<
               rollLbs: a.rollLbs ?? 0,
               onHandLbs: r1(a.lbs),
               onOrderLbs: r1(a.onOrderLbs),
-              demandLbs: r1(a.demandLbs),
+              demandLbs: r1(a.demandLbs + a.heldLbs),
               minRolls: a.minRolls,
-              usageLbs: r1(Math.max(0, a.usedLbs) + a.demandLbs),
+              usageLbs: r1(Math.max(0, a.usedLbs) + a.demandLbs + a.heldLbs),
               shortLbs: r1(t.shortLbs),
               shortRolls: t.shortRolls,
               topUpRolls: t.topUpRolls,

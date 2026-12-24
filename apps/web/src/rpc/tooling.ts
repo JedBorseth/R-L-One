@@ -1,4 +1,10 @@
-import type { ListToolingNeedsQuery, ListToolingQuery } from "@rl-one/domain";
+import type {
+  ListToolingNeedsQuery,
+  ListToolingQuery,
+  ListToolingRepairsQuery,
+} from "@rl-one/domain";
+import { salesOrdersKey } from "@/rpc/orders";
+import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
@@ -24,6 +30,19 @@ export const toolingNeedsAtom = (query: ListToolingNeedsQuery) =>
 
 export const dismissToolingNeedAtom = RlOneClient.mutation("dismissToolingNeed");
 export const restoreToolingNeedAtom = RlOneClient.mutation("restoreToolingNeed");
+
+/**
+ * Dies and plates needing repair (Trello card 105): flag one, mark it repaired, and the ones
+ * open orders and jobs need. Receiving a repair or replacement PO line clears a flag, so the
+ * list refreshes with purchasing too; a new order or job can make a flagged die needed, so with
+ * orders and production as well.
+ */
+export const flagToolingRepairAtom = RlOneClient.mutation("flagToolingRepair");
+export const markToolingRepairedAtom = RlOneClient.mutation("markToolingRepaired");
+export const toolingRepairsAtom = (query: ListToolingRepairsQuery) =>
+  RlOneClient.query("listToolingRepairs", query, {
+    reactivityKeys: [toolingKey, purchasingKey, salesOrdersKey, productionKey],
+  });
 
 /** Names a die or plate on an item, or takes it off. */
 export const linkToolingSpecAtom = RlOneClient.mutation("linkToolingSpec");

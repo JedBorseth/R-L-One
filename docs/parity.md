@@ -56,8 +56,8 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 47 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
-| `PCKe021` | Forme List | `phase-1` | `done` | 13 |  |
-| `PCKe022` | Stereo List | `phase-1` | `done` | 11 |  |
+| `PCKe021` | Forme List | `phase-1` | `done` | 16 |  |
+| `PCKe022` | Stereo List | `phase-1` | `done` | 14 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 5 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 26 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
@@ -91,7 +91,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 20 |  |
-| `PCKt011` | Issue Material | `phase-1` | `done` | 7 |  |
+| `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |

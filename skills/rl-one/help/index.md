@@ -159,10 +159,12 @@ README: what the area is for, its screens and its words.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
+- [Flag a die or plate for repair](production/die-or-plate-repairs.md): Mark a die or plate set Needs repair with what is wrong, so every order and job that uses it warns about it, then clear it with Repaired or a repair PO.
 - [Issue board to a job](production/issue-board.md): Give a job its board from stock (one board or several, by sheets, not by pallet), with each board's number out and % of the sheet used, 5% extra on stock board unless you choose another percent up to 10, record damaged or short sheets, use a substitute, or return board to stock.
 - [Machines](production/machines.md): Set up a machine's speeds, crew, sheet sizes, rates, capabilities, alternates and where it sits on the planning board.
 - [OEE by machine](production/report-oee.md): Overall equipment effectiveness per machine, availability times performance times quality, and how each figure is worked out.
 - [Pause or stop the clock on the tablet](production/floor-pause-and-stop.md): Go from setup to run, book a count, pause for a break, stop for now, or stop and book the run's good and scrap.
+- [Pick the roll a job runs off](production/pick-a-jobs-roll.md): On a job sheeted from a roll, pick the roll in stock with the linear feet filled in from the sheet size and quantity; the feet are held and come off when the run is booked.
 - [Plan the week](production/plan-the-week.md): Check and adjust the plan new jobs arrive with, plan steps that have no date, set the run order, lock dates and unschedule.
 - [Print job sheets](production/print-job-sheets.md): Print the docket the floor works from, for one job or a batch, and mark it printed.
 - [Print pallet labels](production/pallet-labels.md): Print a label for each pallet a job made, blind or with an address, or print labels ahead of production.

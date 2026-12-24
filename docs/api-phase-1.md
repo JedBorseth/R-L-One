@@ -268,7 +268,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. A new job is planned on them as it is made. |
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
-| `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. |
+| `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. Takes the job's planned rolls off stock at the feet used (`rollUsed`, else the planned feet). |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. With `final`, it is checked first (close-out checks): any warning needs a reason, kept on the receipt. |
 | `bookProductionToStock` | Book production on a job's step and its finished goods to stock in one transaction (the office's booking dialog on the last step booked complete): both or neither, with every rule `bookProduction` and `bookToStock` apply. |
 | `jobCheckFacts` | What a job's close-out checks read: its board issued and what each sheet gives, the order and its over/under allowance, the item's packing, good and scrap booked, the last-off, and the yield tolerance. |
@@ -449,6 +449,10 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `setRollSupplierRule` | A roll supplier's full truck in rolls, and its maximum rolls and pounds. |
 | `rollStock` | Every roll in stock with its weight in tons, pounds, linear feet and square feet, and the totals per grade and width with what is on order, open job demand and the minimum on hand. |
 | `rollJobDemand` | Open jobs sheeted off a roll grade: the stocked width that fits the sheet best (both ways round unless the grade is directional), the linear feet and square feet the job takes with its waste, and what is still to come off the roll after issues. |
+| `jobRolls` | A job's rolls (Trello card 99): the rolls planned for it with the linear feet each holds (worked out from the sheet size and quantity unless typed, set-up waste on the first roll), sheets across, cuts and trim, whether a roll is too short; the rolls used when the run was booked; and the rolls of its grade in stock it could run off, the one that wastes least first. |
+| `planJobRoll` | Plan a roll for an open job, or change a plan's roll or feet; the feet are held on the roll until the run is booked. |
+| `removeJobRoll` | Take an unused roll off a job's plan, releasing its feet. |
+| `setJobRollWaste` | A job's set-up waste, linear feet added to its first roll. |
 | `rollStockToOrder` | Roll stock to order: for each roll supplier, each width's on hand, on order, open demand and minimum, the rolls it is short, and a full truck proposed (shortages first, then the most-used widths up to the truck's minimum, within its maximum). |
 | `raiseRollStockOrder` | One roll PO for a supplier's truck as edited: each width's rolls in pounds at a price per ton, to general stock, adding a roll part where none exists. |
 | `listInks` | Ink (docs/ink.md): every ink colour, stock or customer ink, with its customer, supplier and price on file (blank without `costs.view`), unit, minimum and re-order level, the amount a job usually takes and the least to order, on hand, free, on order and used in the last 90 days, the open jobs still to print with it and what they need, the plates linked to it, and whether it is below its minimum, short for jobs or waiting on a PO. |
@@ -742,6 +746,8 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `listDieTypes`, `saveDieType`, `setDieTypeRetired`, `reorderDieTypes` | Setup > Die types: add, rename, retire and order the types a die can be. |
 | `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
+| `flagToolingRepair`, `markToolingRepaired` | Mark a die or plate set as needing repair (with what is wrong), or clear the flag once it is fixed (Trello card 105). |
+| `listToolingRepairs` | Tooling to order > Repairs: flagged tools that open orders and jobs need, with the lines and jobs, and the repair history. |
 
 ### Kits: `KitRpcs`
 

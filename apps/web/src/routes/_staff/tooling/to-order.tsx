@@ -5,11 +5,12 @@ import {
   type Supplier,
   type ToolingNeed,
   type ToolingNeedState,
+  type ToolingRepairNeed,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon, Loader2Icon, PlusIcon, ScissorsIcon } from "lucide-react";
+import { CircleAlertIcon, Loader2Icon, PlusIcon, ScissorsIcon, WrenchIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
@@ -18,6 +19,12 @@ import { PurchaseOrderLink, SpecLink } from "@/components/links";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { QueryView } from "@/components/query-view";
+import {
+  RepairedDialog,
+  type RepairTarget,
+  ToolingRepairUseText,
+  toolName,
+} from "@/components/tooling/tooling-repair";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -42,15 +49,19 @@ import {
   restoreToolingNeedAtom,
   toolingKey,
   toolingNeedsAtom,
+  toolingRepairsAtom,
 } from "@/rpc/tooling";
 
 const STATES = ["to_order", "ordered", "dismissed"] as const;
+/** The tabs: the proposals' states, then dies and plates needing repair (Trello card 105). */
+const TABS = [...STATES, "repairs"] as const;
+type Tab = (typeof TABS)[number];
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const PRICE = /^\s*\d+(\.\d+)?\s*$/;
 
 const toOrderSearch = searchParams({
-  /** Which proposals: still to order (the default), on a PO, or dismissed. */
-  state: literal(STATES),
+  /** Which proposals: still to order (the default), on a PO, or dismissed; or repairs. */
+  state: literal(TABS),
 });
 
 export const Route = createFileRoute("/_staff/tooling/to-order")({
@@ -58,10 +69,11 @@ export const Route = createFileRoute("/_staff/tooling/to-order")({
   component: ToolingToOrderPage,
 });
 
-const stateLabels: Record<ToolingNeedState, string> = {
+const stateLabels: Record<Tab, string> = {
   to_order: "To order",
   ordered: "On order",
   dismissed: "Dismissed",
+  repairs: "Repairs",
 };
 
 const whatOf = (need: ToolingNeed) =>
@@ -74,12 +86,14 @@ const whatOf = (need: ToolingNeed) =>
  * proposed when each quote was converted, the way Board to order proposes board. Nothing is
  * ordered until someone raises a tooling PO: from a row's Create PO, or by ticking several one
  * supplier makes. One not to be bought after all is dismissed. New tooling PO raises one for a
- * die or plate no quote proposed (a replacement or a spare).
+ * die or plate no quote proposed (a replacement or a spare). Repairs lists the dies and plates
+ * flagged as needing repair that open orders and jobs need (Trello card 105).
  */
 function ToolingToOrderPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const state = search.state ?? "to_order";
+  const tab = search.state ?? "to_order";
+  const state: ToolingNeedState = tab === "repairs" ? "to_order" : tab;
   const { canCall } = useAccess();
   const canRaise = canCall("createPurchaseOrder");
   const canDismiss = canCall("dismissToolingNeed");
@@ -262,12 +276,13 @@ function ToolingToOrderPage() {
   ];
 
   const atom = toolingNeedsAtom({ state });
+  const canSeeRepairs = canCall("listToolingRepairs");
   return (
     <Page>
       <PageHeader
         eyebrow="Purchasing"
         title="Tooling to order"
-        description="New dies and print plates won quotes need. Create a PO from a row, or tick several one supplier makes; nothing is ordered until you do."
+        description="New dies and print plates won quotes need, and dies and plates needing repair that orders need. Create a PO from a row, or tick several one supplier makes; nothing is ordered until you do."
         actions={
           canRaise && (
             <Button variant="outline" onClick={() => setNewPoOpen(true)}>
@@ -278,58 +293,62 @@ function ToolingToOrderPage() {
         }
       />
       <Tabs
-        value={state}
+        value={tab}
         onValueChange={(v) => {
           setPicked(new Set());
           void navigate({
-            search: { state: v === "to_order" ? undefined : (v as ToolingNeedState) },
+            search: { state: v === "to_order" ? undefined : (v as Tab) },
             replace: true,
           });
         }}
       >
         <TabsList aria-label="Which tooling">
-          {STATES.map((s) => (
+          {TABS.filter((s) => s !== "repairs" || canSeeRepairs).map((s) => (
             <TabsTrigger key={s} value={s}>
               {stateLabels[s]}
             </TabsTrigger>
           ))}
         </TabsList>
       </Tabs>
-      <Panel contentClassName="space-y-4">
-        <QueryView atom={atom}>
-          {(rows) => {
-            const chosen = rows.filter((r) => picked.has(r.id));
-            return (
-              <>
-                {state === "to_order" && canRaise && rows.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button disabled={chosen.length === 0} onClick={() => setRaising(chosen)}>
-                      <ScissorsIcon />
-                      Raise tooling PO
-                      {chosen.length > 0 ? ` (${chosen.length})` : ""}
-                    </Button>
-                    <span className="text-muted-foreground text-sm">
-                      Tick the dies and plates one supplier makes.
-                    </span>
-                  </div>
-                )}
-                <DataTable
-                  rows={rows}
-                  columns={columns(rows)}
-                  rowKey={(n) => n.id}
-                  empty={
-                    state === "to_order"
-                      ? `No tooling to order. A won quote ticked “New die needed” or “New print plate needed” puts it here.${canRaise ? " For a replacement or spare, use New tooling PO." : ""}`
-                      : state === "ordered"
-                        ? "No tooling on order."
-                        : "Nothing dismissed."
-                  }
-                />
-              </>
-            );
-          }}
-        </QueryView>
-      </Panel>
+      {tab === "repairs" ? (
+        <RepairsPanel />
+      ) : (
+        <Panel contentClassName="space-y-4">
+          <QueryView atom={atom}>
+            {(rows) => {
+              const chosen = rows.filter((r) => picked.has(r.id));
+              return (
+                <>
+                  {state === "to_order" && canRaise && rows.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button disabled={chosen.length === 0} onClick={() => setRaising(chosen)}>
+                        <ScissorsIcon />
+                        Raise tooling PO
+                        {chosen.length > 0 ? ` (${chosen.length})` : ""}
+                      </Button>
+                      <span className="text-muted-foreground text-sm">
+                        Tick the dies and plates one supplier makes.
+                      </span>
+                    </div>
+                  )}
+                  <DataTable
+                    rows={rows}
+                    columns={columns(rows)}
+                    rowKey={(n) => n.id}
+                    empty={
+                      state === "to_order"
+                        ? `No tooling to order. A won quote ticked “New die needed” or “New print plate needed” puts it here.${canRaise ? " For a replacement or spare, use New tooling PO." : ""}`
+                        : state === "ordered"
+                          ? "No tooling on order."
+                          : "Nothing dismissed."
+                    }
+                  />
+                </>
+              );
+            }}
+          </QueryView>
+        </Panel>
+      )}
       <RaiseToolingPoDialog
         needs={raising}
         onClose={(raised) => {
@@ -579,5 +598,282 @@ function DismissDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Dies and plates flagged as needing repair that open order lines or jobs need (Trello card
+ * 105): what is wrong, the orders and jobs waiting, and the PO sending it for repair. Create
+ * repair PO raises a tooling PO line to repair it; Repaired clears the flag.
+ */
+function RepairsPanel() {
+  const { canCall } = useAccess();
+  const canRaise = canCall("createPurchaseOrder");
+  const canClear = canCall("markToolingRepaired");
+  const [raising, setRaising] = useState<ToolingRepairNeed | null>(null);
+  const [clearing, setClearing] = useState<RepairTarget | null>(null);
+  const columns: ReadonlyArray<Column<ToolingRepairNeed>> = [
+    {
+      header: "Tooling",
+      cell: (n) => (
+        <div className="leading-tight">
+          <span className="font-medium">{toolName(n)}</span>
+          {n.description && (
+            <div className="text-muted-foreground max-w-56 truncate text-xs">{n.description}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      header: "Needs repair",
+      cell: (n) => (
+        <div className="leading-tight">
+          <span className="text-critical-ink">{n.repair.note || "—"}</span>
+          <div className="text-muted-foreground text-xs">
+            {formatDate(n.repair.flaggedAt)}
+            {n.repair.flaggedBy && ` by ${n.repair.flaggedBy}`}
+          </div>
+        </div>
+      ),
+      wrap: true,
+    },
+    {
+      header: "Needed for",
+      cell: (n) => (
+        <ul className="space-y-0.5 text-sm leading-tight">
+          {n.uses.slice(0, 4).map((u) => (
+            <li key={`${u.salesOrderNo}-${u.lineNo}-${u.woNo}`}>
+              <ToolingRepairUseText use={u} showOrder />
+              {u.customerName && (
+                <span className="text-muted-foreground text-xs"> · {u.customerName}</span>
+              )}
+            </li>
+          ))}
+          {n.uses.length > 4 && (
+            <li className="text-muted-foreground text-xs">+{n.uses.length - 4} more</li>
+          )}
+        </ul>
+      ),
+      wrap: true,
+    },
+    {
+      header: "PO",
+      cell: (n) =>
+        n.poNo === null ? (
+          <span className="text-muted-foreground">None yet</span>
+        ) : (
+          <div className="leading-tight">
+            <PurchaseOrderLink poNo={n.poNo}>PO {n.poNo}</PurchaseOrderLink>
+            <div className="text-muted-foreground text-xs">
+              {n.poSentAt ? `Sent ${formatDate(n.poSentAt)}` : "Not sent"}
+              {n.poDueOn ? ` · due ${date(n.poDueOn)}` : ""}
+            </div>
+          </div>
+        ),
+      priority: 1,
+    },
+    ...(canRaise || canClear
+      ? [
+          {
+            header: "",
+            cell: (n: ToolingRepairNeed) => (
+              <div className="flex justify-end gap-1">
+                {canRaise && n.poNo === null && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Create repair PO for ${toolName(n)}`}
+                    onClick={() => setRaising(n)}
+                  >
+                    Create repair PO
+                  </Button>
+                )}
+                {canClear && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${n.number} repaired`}
+                    onClick={() =>
+                      setClearing({
+                        id: n.toolingId,
+                        kind: n.kind,
+                        number: n.number,
+                        repair: n.repair,
+                      })
+                    }
+                  >
+                    Repaired
+                  </Button>
+                )}
+              </div>
+            ),
+            className: "text-right",
+            keep: true,
+          } satisfies Column<ToolingRepairNeed>,
+        ]
+      : []),
+  ];
+  return (
+    <Panel contentClassName="space-y-4">
+      <QueryView atom={toolingRepairsAtom({})}>
+        {(rows) => (
+          <DataTable
+            rows={rows}
+            columns={columns}
+            rowKey={(n) => n.toolingId}
+            empty="No dies or plates needing repair are needed by an open order or job. Flag one with Needs repair on Tooling › Dies or Printing plates."
+          />
+        )}
+      </QueryView>
+      <RepairPoDialog need={raising} onClose={() => setRaising(null)} />
+      <RepairedDialog
+        tool={clearing}
+        onOpenChange={(open) => {
+          if (!open) setClearing(null);
+        }}
+      />
+    </Panel>
+  );
+}
+
+/** A tooling PO to repair one die or plate set, its line naming the tool and its items. */
+function RepairPoDialog({
+  need,
+  onClose,
+}: {
+  readonly need: ToolingRepairNeed | null;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open={need !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        {need && <RepairPoBody need={need} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RepairPoBody({
+  need,
+  onClose,
+}: {
+  readonly need: ToolingRepairNeed;
+  readonly onClose: () => void;
+}) {
+  const ids = { supplier: useId(), price: useId(), due: useId() };
+  const navigate = useNavigate();
+  const create = useAtomSet(createPurchaseOrderAtom, { mode: "promiseExit" });
+  const suppliers = AsyncResult.getOrElse(
+    useAtomValue(suppliersAtom),
+    () => [] as ReadonlyArray<Supplier>,
+  );
+  const [supplierCode, setSupplierCode] = useState(need.suggestedSupplierCode ?? "");
+  const [price, setPrice] = useState("");
+  const [dueOn, setDueOn] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const currency = suppliers.find((s) => s.code === supplierCode)?.currencyCode ?? HOME_CURRENCY;
+  const what = need.kind === "die" ? "cutting die" : "print plates";
+  const submit = async () => {
+    setError(null);
+    if (supplierCode === "") return setError("Choose who repairs it.");
+    if (price.trim() !== "" && !PRICE.test(price)) {
+      return setError("Enter the price as a number, like 250, or leave it blank.");
+    }
+    setBusy(true);
+    const exit = await create({
+      payload: {
+        type: "tooling",
+        supplierCode,
+        lines: [
+          {
+            quantity: 1,
+            description:
+              `Repair ${what} ${need.number}${need.repair.note ? `: ${need.repair.note}` : ""}`.slice(
+                0,
+                200,
+              ),
+            ...(price.trim() !== "" ? { price: Number(price) } : {}),
+            ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
+            tooling: {
+              kind: need.kind,
+              toolingId: need.toolingId,
+              repair: true,
+              specNos: [...new Set(need.uses.map((u) => u.specNo))].slice(0, 50),
+            },
+          },
+        ],
+      },
+      reactivityKeys: [purchasingKey, toolingKey],
+    });
+    setBusy(false);
+    if (exit._tag === "Success") {
+      toast.success(`Repair PO ${exit.value.poNo} raised`, {
+        description: "Print or send it with the die or plates.",
+      });
+      onClose();
+      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
+      return;
+    }
+    setError(describeExit(exit));
+  };
+  return (
+    <div className="grid min-w-0 gap-5">
+      <DialogHeader>
+        <DialogTitle>Repair PO for {toolName(need)}</DialogTitle>
+        <DialogDescription>
+          A tooling PO line to repair it{need.repair.note ? `: ${need.repair.note}` : ""}. When it
+          comes back and is received, its repair flag clears.
+        </DialogDescription>
+      </DialogHeader>
+      <Field>
+        <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
+        <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
+        {need.suggestedSupplierName !== null && (
+          <FieldDescription>
+            Last bought from {need.suggestedSupplierName}, as on file.
+          </FieldDescription>
+        )}
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor={ids.price}>Price ({currency})</FieldLabel>
+          <Input
+            id={ids.price}
+            inputMode="decimal"
+            autoComplete="off"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={ids.due}>Due back</FieldLabel>
+          <Input
+            id={ids.due}
+            type="date"
+            value={dueOn}
+            onChange={(e) => setDueOn(e.target.value)}
+          />
+        </Field>
+      </div>
+      {error && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="button" disabled={busy} onClick={submit}>
+          {busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
+          Raise repair PO
+        </Button>
+      </DialogFooter>
+    </div>
   );
 }

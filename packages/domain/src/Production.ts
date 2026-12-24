@@ -1369,6 +1369,12 @@ export const BookProductionInput = Schema.Struct({
    * omitted leaves it as it is.
    */
   materialIssueComplete: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The linear feet actually used off each roll planned for the job (card 99, `jobRolls`).
+   * Booking the job uses every roll planned and not yet used: at the feet given here, else at
+   * the planned feet. 0 takes the roll off the plan unused.
+   */
+  rollUsed: Schema.optionalKey(Schema.Array(Schema.Struct({ planId: RowId, linFt: NonNegative }))),
   bookedAt: Schema.optionalKey(Schema.Date),
   notes: Schema.optionalKey(Schema.String),
   /** A retried request with the same key returns the first booking. */
