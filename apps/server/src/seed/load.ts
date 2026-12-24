@@ -930,17 +930,20 @@ export const loadSeed = Effect.gen(function* () {
     { concurrency: ORDER_CONCURRENCY, discard: true },
   );
 
-  /** Receive a replenishment PO in full (or 70% first, the rest a few days later). */
+  /**
+   * Receive a replenishment PO in full (or 70% first, the rest a few days later), on pallets
+   * of `palletSize`; board (`palletSize` null) comes in as one total of sheets.
+   */
   const receive = Effect.fn("seed.receive")(function* (
     item: { pending: { poNo: number; lineId: number; quantity: number; receiveOn: string } | null },
-    palletSize: number,
+    palletSize: number | null,
     rng: Random,
   ) {
     const pending = item.pending!;
     const partial = pending.quantity >= 1000 && rng.chance(0.12);
     const quantity = partial ? roundUp(pending.quantity * 0.7, 50) : pending.quantity;
     const pallets: Array<{ quantity: number }> = [];
-    for (let left = quantity; left > 0; left -= palletSize) {
+    for (let left = quantity; palletSize !== null && left > 0; left -= palletSize) {
       pallets.push({ quantity: Math.min(palletSize, left) });
     }
     yield* stamped(
@@ -949,7 +952,7 @@ export const loadSeed = Effect.gen(function* () {
         poNo: pending.poNo,
         receivedOn: iso(pending.receiveOn),
         supplierAdviceNo: `ADV-${rng.int(100000, 999999)}`,
-        lines: [{ poLineId: pending.lineId, quantity, pallets }],
+        lines: [{ poLineId: pending.lineId, quantity, ...(pallets.length > 0 ? { pallets } : {}) }],
       }),
       () => byReference(`% / PO ${pending.poNo}`),
     );
@@ -977,7 +980,7 @@ export const loadSeed = Effect.gen(function* () {
   const flushReceipts = Effect.fn("seed.flushReceipts")(function* (day: string) {
     for (const board of boardParts) {
       while (board.pending && board.pending.receiveOn <= day && board.pending.receiveOn < today) {
-        yield* receive(board, 500, random);
+        yield* receive(board, null, random);
       }
     }
     yield* flushSundries(day, random);
@@ -1352,13 +1355,10 @@ export const loadSeed = Effect.gen(function* () {
     const pending = state.pending!;
     const partial = pending.quantity >= 1000 && stockRandom.chance(0.12);
     const quantity = partial ? roundUp(pending.quantity * 0.7, 50) : pending.quantity;
-    const pallets: Array<{ ref: string; quantity: number }> = [];
-    for (let left = quantity; left > 0; left -= 500) {
-      pallets.push({
-        ref: `receipt ${stockSteps.length} ${pallets.length}`,
-        quantity: Math.min(500, left),
-      });
-    }
+    // Board is received by the sheet: one lot a receipt, traced by its PO.
+    const pallets: Array<{ ref: string; quantity: number }> = [
+      { ref: `receipt ${stockSteps.length} 0`, quantity },
+    ];
     stockSteps.push({
       kind: "receive",
       board: index,
@@ -1464,7 +1464,6 @@ export const loadSeed = Effect.gen(function* () {
           {
             poLineId: po.lineId,
             quantity: step.quantity,
-            pallets: step.pallets.map((p) => ({ quantity: p.quantity })),
           },
         ],
       }),
