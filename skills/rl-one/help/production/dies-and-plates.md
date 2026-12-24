@@ -46,9 +46,10 @@ condition.
 
 ## Needs repair
 
-Press **Needs repair** on the row and say what is wrong. Every open order and job for an item
-that uses it then warns about it until someone presses **Repaired** on the row (or a repair PO
-for it is received). See [Flag a die or plate for repair](die-or-plate-repairs.md). **Edit**
+Press **Edit** on the row, then **Needs repair** at the bottom of the window, and say what is
+wrong. Every open order and job for an item that uses it then warns about it until someone
+presses **Repaired** under its red badge in the Condition column (or a repair PO for it is
+received). See [Flag a die or plate for repair](die-or-plate-repairs.md). **Edit**
 shows its **Repairs** history.
 
 ## Link a plate's colours to inks

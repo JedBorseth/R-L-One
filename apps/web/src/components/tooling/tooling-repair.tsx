@@ -43,8 +43,18 @@ export const toolName = (tool: { readonly kind: string; readonly number: string 
 export const needsRepairText = (need: ToolingRepairNeed) =>
   `${toolName(need)} need${need.kind === "die" ? "s" : ""} repair${need.repair.note ? `: ${need.repair.note}` : ""}`;
 
-/** The repair flag in the register's Condition column: badge, what is wrong, who and when. */
-export function RepairFlag({ tool }: { readonly tool: Tooling }) {
+/**
+ * The repair flag in the register's Condition column: badge, what is wrong, who and when, and
+ * Repaired for staff who may clear it. It sits in that cell, not with the row's buttons, so the
+ * list keeps its width (only flagged rows have it, and their note is wider anyway).
+ */
+export function RepairFlag({
+  tool,
+  onRepaired,
+}: {
+  readonly tool: Tooling;
+  readonly onRepaired?: (() => void) | undefined;
+}) {
   if (tool.repair === null) return null;
   return (
     <div className="space-y-0.5" data-testid="tooling-needs-repair">
@@ -58,6 +68,20 @@ export function RepairFlag({ tool }: { readonly tool: Tooling }) {
         {formatDate(tool.repair.flaggedAt)}
         {tool.repair.flaggedBy && ` by ${tool.repair.flaggedBy}`}
       </div>
+      {onRepaired && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-1 h-6 px-2 text-xs"
+          aria-label={`${tool.number} repaired`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRepaired();
+          }}
+        >
+          Repaired
+        </Button>
+      )}
     </div>
   );
 }

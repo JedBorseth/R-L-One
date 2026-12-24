@@ -20,7 +20,7 @@ the flag and the warnings.
 ## Flag it
 
 1. Find the die or plate set (type its number in **Search**).
-2. Press **Needs repair** on its row.
+2. Press **Edit** on its row, then **Needs repair** at the bottom left of the window.
 3. Under **What needs repairing**, say what is wrong (e.g. "Rule broken on the back panel").
 4. Press **Flag for repair**.
 
@@ -61,8 +61,9 @@ buys**, pick **Repair of a die** (or **Repair of plates**) and the tool.
 
 ## Clear it
 
-- **Repaired**: on the Dies or Printing plates row, or on Tooling to order → Repairs. Say what
-  was done (optional) and press **Repaired**. Every warning goes.
+- **Repaired**: under the red **Needs repair** badge in the Dies or Printing plates list, or on
+  Tooling to order → Repairs. Say what was done (optional) and press **Repaired**. Every warning
+  goes.
 - **A repair PO comes back**: [receiving](../purchasing-stock/receive-goods.md) its line clears
   the flag by itself, puts the tool back in **Good** condition and keeps its maker.
 - **A replacement comes in**: receiving a replacement PO line for it clears the flag too.
@@ -73,8 +74,8 @@ flagged, what was wrong, and when and how it was put right.
 
 ## Good to know
 
-- One flag per die or plate set. Pressing **Needs repair** again isn't offered while it is
-  flagged; clear it first.
+- One flag per die or plate set. **Needs repair** isn't offered while it is flagged; clear it
+  first.
 - A retired die or plate can't be flagged.
 - The flag is separate from **Condition** (Good, Worn, Damaged): a Damaged die isn't flagged
   unless someone flags it.

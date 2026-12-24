@@ -55,7 +55,9 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
   await page.getByLabel("Search").fill(dieNumber);
   const row = page.getByRole("row").filter({ hasText: dieNumber });
-  await row.getByRole("button", { name: `${dieNumber} needs repair` }).click({ timeout: 30_000 });
+  // Needs repair is in the die's Edit dialog, so the list keeps its width.
+  await row.getByRole("button", { name: "Edit" }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: `${dieNumber} needs repair` }).click();
   const flag = page.getByRole("dialog", { name: `Die ${dieNumber} needs repair` });
   await flag.getByLabel("What needs repairing").fill("Rule broken on the back panel");
   await flag.getByRole("button", { name: "Flag for repair" }).click();
@@ -113,8 +115,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   await page.goto("/tooling/dies");
   await page.getByLabel("Search").fill(dieNumber);
   const after = page.getByRole("row").filter({ hasText: dieNumber });
-  await expect(after.getByRole("button", { name: `${dieNumber} needs repair` })).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(after).toContainText("Good", { timeout: 30_000 });
   await expect(after.getByTestId("tooling-needs-repair")).toHaveCount(0);
+  await expect(after.getByRole("button", { name: `${dieNumber} repaired` })).toHaveCount(0);
 });

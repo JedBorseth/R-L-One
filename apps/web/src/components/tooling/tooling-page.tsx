@@ -157,7 +157,7 @@ export function ToolingPage({
       cell: (t) => (
         <div className="space-y-0.5">
           <StatusBadge status={t.condition} />
-          <RepairFlag tool={t} />
+          <RepairFlag tool={t} onRepaired={canFlag ? () => setRepairing(t) : undefined} />
           {t.retiredOn && (
             <div className="text-muted-foreground text-xs">on {date(t.retiredOn)}</div>
           )}
@@ -196,32 +196,6 @@ export function ToolingPage({
         {!isDie && t.condition !== "retired" && (
           <Button variant="ghost" size="sm" onClick={() => setInking(t)}>
             Inks
-          </Button>
-        )}
-        {canFlag && t.condition !== "retired" && t.repair === null && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`${t.number} needs repair`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setFlagging(t);
-            }}
-          >
-            Needs repair
-          </Button>
-        )}
-        {canFlag && t.repair !== null && (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`${t.number} repaired`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setRepairing(t);
-            }}
-          >
-            Repaired
           </Button>
         )}
         {t.condition !== "retired" && (
@@ -312,6 +286,7 @@ export function ToolingPage({
         onOpenChange={(open) => {
           if (!open) setEditing(null);
         }}
+        onFlagRepair={canFlag ? setFlagging : undefined}
       />
       <PlateInksDialog
         plate={inking}
