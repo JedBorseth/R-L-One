@@ -22,7 +22,7 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
   request,
 }) => {
   const code = testCode();
-  const dieNumber = `ZZ-${testCode(6)}`;
+  const dieNumber = `ZZ-${testCode("", 6)}`;
   await rpc(request, "createCustomer", { code, name: `ZZ Repair ${code}` });
   await rpc(request, "createTooling", {
     kind: "die",
