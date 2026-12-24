@@ -3748,6 +3748,6 @@ nothing is recalculated. The die record's two sizes are now labelled die size wi
 Why: blank × number up + trim is wrong for nested multi-up dies, partial dies that trim one
 edge, boxes with hand holes, and small items that need several press sheets on one order sheet
 to meet a corrugator's minimum (Mike's request, Trello card 101, Dec 23, 2026). Migration
-`20270207130000_die_cut_sheet_sizes.sql`; `packages/domain/src/SheetSize.ts`,
+`20270207145000_die_cut_sheet_sizes.sql`; `packages/domain/src/SheetSize.ts`,
 `SheetSizeRepo`, `apps/web/src/components/specs/spec-order-sheet.tsx`,
 `apps/web/src/routes/_staff/setup/sheet-limits.tsx`.
