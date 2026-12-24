@@ -501,8 +501,8 @@ export class FloorRpcs extends RpcGroup.make(
   }),
   /**
    * The operator's own run order for today (Trello card 102): the line's operations still to
-   * do planned for today or behind, in the order given. Behind ones move to today, since the
-   * tablet runs them today. Operations of the day left out keep their order after them; other
+   * do planned for today or behind, in the order given. Behind ones on the list move to today,
+   * since the tablet runs them today. Operations of the day left out keep their order after them; other
    * days are the planner's. The planning board shows the new order.
    */
   Rpc.make("reorderFloorJobs", {

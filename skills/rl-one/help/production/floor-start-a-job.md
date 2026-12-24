@@ -84,8 +84,7 @@ The list runs in the order planning set. To run them in another order:
 2. Drag a job by its handle, or use the up and down arrows; **Last** sends it to the end.
 3. Press **Save order**.
 
-The new order is saved, so the office and the other tablets see it too. A job from an earlier
-day that you move is planned for today. Only today's list can be changed: jobs for later days
+The new order is saved, so the office and the other tablets see it too. Jobs left from earlier days are planned for today when you save. Only today's list can be changed: jobs for later days
 stay where planning put them.
 
 On an open job, **Skip for now** sends it to the end of today's list (the order is saved the same

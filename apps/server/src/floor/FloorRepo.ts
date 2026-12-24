@@ -142,7 +142,7 @@ export class FloorRepo extends Context.Service<
     readonly runningOn: (line: FloorLine) => Effect.Effect<ReadonlyArray<ProductionTimer>>;
     /**
      * The operator's run order for today: `operationIds` first, in that order, then the rest of
-     * the day's list as it was. Behind ones given move to today.
+     * the day's list as it was. The whole list is planned for today, behind ones included.
      */
     readonly reorder: (
       machineCode: string,
@@ -369,12 +369,13 @@ export class FloorRepo extends Context.Service<
           }
           const given = new Set(operationIds);
           const order = [...operationIds, ...day.filter((r) => !given.has(r.id)).map((r) => r.id)];
+          // The list is sorted by day before its order, so the whole list is planned for today:
+          // otherwise a job left from an earlier day would jump back ahead of the order saved.
           for (const [i, id] of order.entries()) {
             const row = byId.get(id)!;
-            const plannedOn = given.has(id) ? today : row.plannedOn;
-            if (row.plannedOn === plannedOn && row.sequenceOnDay === i + 1) continue;
+            if (row.plannedOn === today && row.sequenceOnDay === i + 1) continue;
             yield* sql`
-              UPDATE job_operations SET planned_on = ${plannedOn}::date, sequence_on_day = ${i + 1}
+              UPDATE job_operations SET planned_on = ${today}::date, sequence_on_day = ${i + 1}
               WHERE id = ${id}
             `.pipe(Effect.orDie);
           }

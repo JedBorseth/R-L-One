@@ -132,14 +132,14 @@ import { Route as StaffStockIndexRouteImport } from './routes/_staff/stock/index
 import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$partId'
 import { Route as StaffStockBoardRouteImport } from './routes/_staff/stock/board'
 import { Route as StaffStockCustomerLocationsRouteImport } from './routes/_staff/stock/customer-locations'
+import { Route as StaffStockInkRouteImport } from './routes/_staff/stock/ink'
+import { Route as StaffStockInkToOrderRouteImport } from './routes/_staff/stock/ink-to-order'
 import { Route as StaffStockLocatedRouteImport } from './routes/_staff/stock/located'
 import { Route as StaffStockLocationsRouteImport } from './routes/_staff/stock/locations'
 import { Route as StaffStockMovementsRouteImport } from './routes/_staff/stock/movements'
 import { Route as StaffStockPalletsRouteImport } from './routes/_staff/stock/pallets'
 import { Route as StaffStockRollsRouteImport } from './routes/_staff/stock/rolls'
 import { Route as StaffStockRollsToOrderRouteImport } from './routes/_staff/stock/rolls-to-order'
-import { Route as StaffStockInkRouteImport } from './routes/_staff/stock/ink'
-import { Route as StaffStockInkToOrderRouteImport } from './routes/_staff/stock/ink-to-order'
 import { Route as StaffStockValuationRouteImport } from './routes/_staff/stock/valuation'
 import { Route as StaffSupplierInvoicesIndexRouteImport } from './routes/_staff/supplier-invoices/index'
 import { Route as StaffSupplierInvoicesIdRouteImport } from './routes/_staff/supplier-invoices/$id'
@@ -823,6 +823,16 @@ const StaffStockCustomerLocationsRoute =
     path: '/stock/customer-locations',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffStockInkRoute = StaffStockInkRouteImport.update({
+  id: '/stock/ink',
+  path: '/stock/ink',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffStockInkToOrderRoute = StaffStockInkToOrderRouteImport.update({
+  id: '/stock/ink-to-order',
+  path: '/stock/ink-to-order',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffStockLocatedRoute = StaffStockLocatedRouteImport.update({
   id: '/stock/located',
   path: '/stock/located',
@@ -851,16 +861,6 @@ const StaffStockRollsRoute = StaffStockRollsRouteImport.update({
 const StaffStockRollsToOrderRoute = StaffStockRollsToOrderRouteImport.update({
   id: '/stock/rolls-to-order',
   path: '/stock/rolls-to-order',
-  getParentRoute: () => StaffRoute,
-} as any)
-const StaffStockInkRoute = StaffStockInkRouteImport.update({
-  id: '/stock/ink',
-  path: '/stock/ink',
-  getParentRoute: () => StaffRoute,
-} as any)
-const StaffStockInkToOrderRoute = StaffStockInkToOrderRouteImport.update({
-  id: '/stock/ink-to-order',
-  path: '/stock/ink-to-order',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffStockValuationRoute = StaffStockValuationRouteImport.update({
@@ -1192,14 +1192,14 @@ export interface FileRoutesByFullPath {
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/board': typeof StaffStockBoardRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/ink': typeof StaffStockInkRoute
+  '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
   '/stock/pallets': typeof StaffStockPalletsRoute
   '/stock/rolls': typeof StaffStockRollsRoute
   '/stock/rolls-to-order': typeof StaffStockRollsToOrderRoute
-  '/stock/ink': typeof StaffStockInkRoute
-  '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/stock/valuation': typeof StaffStockValuationRoute
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
@@ -1364,14 +1364,14 @@ export interface FileRoutesByTo {
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/board': typeof StaffStockBoardRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/ink': typeof StaffStockInkRoute
+  '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
   '/stock/pallets': typeof StaffStockPalletsRoute
   '/stock/rolls': typeof StaffStockRollsRoute
   '/stock/rolls-to-order': typeof StaffStockRollsToOrderRoute
-  '/stock/ink': typeof StaffStockInkRoute
-  '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/stock/valuation': typeof StaffStockValuationRoute
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
@@ -1538,14 +1538,14 @@ export interface FileRoutesById {
   '/_staff/stock/$partId': typeof StaffStockPartIdRoute
   '/_staff/stock/board': typeof StaffStockBoardRoute
   '/_staff/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/_staff/stock/ink': typeof StaffStockInkRoute
+  '/_staff/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/_staff/stock/located': typeof StaffStockLocatedRoute
   '/_staff/stock/locations': typeof StaffStockLocationsRoute
   '/_staff/stock/movements': typeof StaffStockMovementsRoute
   '/_staff/stock/pallets': typeof StaffStockPalletsRoute
   '/_staff/stock/rolls': typeof StaffStockRollsRoute
   '/_staff/stock/rolls-to-order': typeof StaffStockRollsToOrderRoute
-  '/_staff/stock/ink': typeof StaffStockInkRoute
-  '/_staff/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/_staff/stock/valuation': typeof StaffStockValuationRoute
   '/_staff/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/_staff/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
@@ -1712,14 +1712,14 @@ export interface FileRouteTypes {
     | '/stock/$partId'
     | '/stock/board'
     | '/stock/customer-locations'
+    | '/stock/ink'
+    | '/stock/ink-to-order'
     | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
     | '/stock/pallets'
     | '/stock/rolls'
     | '/stock/rolls-to-order'
-    | '/stock/ink'
-    | '/stock/ink-to-order'
     | '/stock/valuation'
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
@@ -1884,14 +1884,14 @@ export interface FileRouteTypes {
     | '/stock/$partId'
     | '/stock/board'
     | '/stock/customer-locations'
+    | '/stock/ink'
+    | '/stock/ink-to-order'
     | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
     | '/stock/pallets'
     | '/stock/rolls'
     | '/stock/rolls-to-order'
-    | '/stock/ink'
-    | '/stock/ink-to-order'
     | '/stock/valuation'
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
@@ -2057,14 +2057,14 @@ export interface FileRouteTypes {
     | '/_staff/stock/$partId'
     | '/_staff/stock/board'
     | '/_staff/stock/customer-locations'
+    | '/_staff/stock/ink'
+    | '/_staff/stock/ink-to-order'
     | '/_staff/stock/located'
     | '/_staff/stock/locations'
     | '/_staff/stock/movements'
     | '/_staff/stock/pallets'
     | '/_staff/stock/rolls'
     | '/_staff/stock/rolls-to-order'
-    | '/_staff/stock/ink'
-    | '/_staff/stock/ink-to-order'
     | '/_staff/stock/valuation'
     | '/_staff/supplier-invoices/$id'
     | '/_staff/supplier-invoices/new'
@@ -3004,6 +3004,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStockCustomerLocationsRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/stock/ink': {
+      id: '/_staff/stock/ink'
+      path: '/stock/ink'
+      fullPath: '/stock/ink'
+      preLoaderRoute: typeof StaffStockInkRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/stock/ink-to-order': {
+      id: '/_staff/stock/ink-to-order'
+      path: '/stock/ink-to-order'
+      fullPath: '/stock/ink-to-order'
+      preLoaderRoute: typeof StaffStockInkToOrderRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/stock/located': {
       id: '/_staff/stock/located'
       path: '/stock/located'
@@ -3044,20 +3058,6 @@ declare module '@tanstack/react-router' {
       path: '/stock/rolls-to-order'
       fullPath: '/stock/rolls-to-order'
       preLoaderRoute: typeof StaffStockRollsToOrderRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/stock/ink': {
-      id: '/_staff/stock/ink'
-      path: '/stock/ink'
-      fullPath: '/stock/ink'
-      preLoaderRoute: typeof StaffStockInkRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/stock/ink-to-order': {
-      id: '/_staff/stock/ink-to-order'
-      path: '/stock/ink-to-order'
-      fullPath: '/stock/ink-to-order'
-      preLoaderRoute: typeof StaffStockInkToOrderRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/stock/valuation': {
@@ -3438,14 +3438,14 @@ interface StaffRouteChildren {
   StaffStockPartIdRoute: typeof StaffStockPartIdRoute
   StaffStockBoardRoute: typeof StaffStockBoardRoute
   StaffStockCustomerLocationsRoute: typeof StaffStockCustomerLocationsRoute
+  StaffStockInkRoute: typeof StaffStockInkRoute
+  StaffStockInkToOrderRoute: typeof StaffStockInkToOrderRoute
   StaffStockLocatedRoute: typeof StaffStockLocatedRoute
   StaffStockLocationsRoute: typeof StaffStockLocationsRoute
   StaffStockMovementsRoute: typeof StaffStockMovementsRoute
   StaffStockPalletsRoute: typeof StaffStockPalletsRoute
   StaffStockRollsRoute: typeof StaffStockRollsRoute
   StaffStockRollsToOrderRoute: typeof StaffStockRollsToOrderRoute
-  StaffStockInkRoute: typeof StaffStockInkRoute
-  StaffStockInkToOrderRoute: typeof StaffStockInkToOrderRoute
   StaffStockValuationRoute: typeof StaffStockValuationRoute
   StaffSupplierInvoicesIdRoute: typeof StaffSupplierInvoicesIdRoute
   StaffSupplierInvoicesNewRoute: typeof StaffSupplierInvoicesNewRoute
@@ -3605,14 +3605,14 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffStockPartIdRoute: StaffStockPartIdRoute,
   StaffStockBoardRoute: StaffStockBoardRoute,
   StaffStockCustomerLocationsRoute: StaffStockCustomerLocationsRoute,
+  StaffStockInkRoute: StaffStockInkRoute,
+  StaffStockInkToOrderRoute: StaffStockInkToOrderRoute,
   StaffStockLocatedRoute: StaffStockLocatedRoute,
   StaffStockLocationsRoute: StaffStockLocationsRoute,
   StaffStockMovementsRoute: StaffStockMovementsRoute,
   StaffStockPalletsRoute: StaffStockPalletsRoute,
   StaffStockRollsRoute: StaffStockRollsRoute,
   StaffStockRollsToOrderRoute: StaffStockRollsToOrderRoute,
-  StaffStockInkRoute: StaffStockInkRoute,
-  StaffStockInkToOrderRoute: StaffStockInkToOrderRoute,
   StaffStockValuationRoute: StaffStockValuationRoute,
   StaffSupplierInvoicesIdRoute: StaffSupplierInvoicesIdRoute,
   StaffSupplierInvoicesNewRoute: StaffSupplierInvoicesNewRoute,

@@ -1626,7 +1626,7 @@ sheet is printed in the office.
 - The operator may change the order of **today's** list on the tablet (drag, or move up and
   down), and "Skip for now" sends the open job to the end of it. The order is saved as the
   operations' order on the day (`sequence_on_day`), so the planning board and the other tablets
-  see it; a job from an earlier day that is moved is planned for today. Later days stay as
+  see it; jobs left from earlier days are planned for today when the order is saved. Later days stay as
   planning set them. No reason is asked and planning is not warned of a job that will be late;
   planner locks are not built.
 - "Can't start" always gives a reason and who sorts it out (the office, purchasing, planning,
