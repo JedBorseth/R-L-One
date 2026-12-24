@@ -22,6 +22,7 @@ import { describeExit } from "@/lib/errors";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
 import { useDieTypeOptions } from "./die-types";
 import { ToolingPurchases } from "./tooling-purchases";
+import { ToolingRepairHistory } from "./tooling-repair";
 
 /** What staff call a kind of tool. */
 export const kindName = (kind: ToolingKind) => (kind === "die" ? "die" : "printing plate");
@@ -273,6 +274,7 @@ function ToolingFormBody({
         </form.AppField>
       </div>
 
+      {tool && <ToolingRepairHistory tool={tool} />}
       {tool && <ToolingPurchases tool={tool} />}
 
       <ServerError message={serverError} />

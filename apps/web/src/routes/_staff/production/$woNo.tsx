@@ -104,6 +104,7 @@ import {
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
+import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -551,6 +552,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       {job.salesOrderLineId !== null && outstanding && (
         <OutdatedVersionNotices filter={{ woNo: job.woNo }} />
       )}
+      <ToolingRepairNotices filter={{ woNo: job.woNo }} />
 
       {job.sample && (
         <div

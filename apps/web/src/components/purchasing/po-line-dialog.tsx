@@ -99,15 +99,29 @@ const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine): LineKind =>
           ? "sundry"
           : "product";
 
-/** What a tooling line buys: a new die, new plates, or a replacement or spare for one. */
-type ToolChoice = "new_die" | "new_plate" | "replace_die" | "replace_plate";
+/**
+ * What a tooling line buys: a new die, new plates, a replacement or spare for one, or a repair
+ * of one (Trello card 105).
+ */
+type ToolChoice =
+  | "new_die"
+  | "new_plate"
+  | "replace_die"
+  | "replace_plate"
+  | "repair_die"
+  | "repair_plate";
 
 const toolChoiceLabels: Record<ToolChoice, string> = {
   new_die: "New cutting die",
   new_plate: "New print plates",
   replace_die: "Replacement or spare die",
   replace_plate: "Replacement or spare plates",
+  repair_die: "Repair of a die",
+  repair_plate: "Repair of plates",
 };
+
+/** A choice that names a tool in the register: a replacement, spare or repair. */
+const namesTool = (c: ToolChoice) => c.startsWith("replace") || c.startsWith("repair");
 
 /** Comma- or space-separated words, trimmed, blanks dropped. */
 const listOf = (text: string, split: RegExp) =>
@@ -152,7 +166,7 @@ const draftOf = (line?: PurchaseOrderLine): Draft => ({
   supplierRef: line?.supplierRef ?? "",
   toolChoice: !line?.tooling
     ? "new_die"
-    : `${line.tooling.toolingId !== null ? "replace" : "new"}_${line.tooling.kind}`,
+    : `${line.tooling.repair ? "repair" : line.tooling.toolingId !== null ? "replace" : "new"}_${line.tooling.kind}`,
   toolingId:
     line?.tooling?.toolingId === null || !line?.tooling ? "" : String(line.tooling.toolingId),
   toolNumber: line?.tooling?.number ?? "",
@@ -408,11 +422,14 @@ function LineForm({
     if (!line && kind === "board" && !board) return setError("Choose the board.");
     if (sundry && draft.description.trim() === "") return setError("Describe the item.");
     const toolKind = draft.toolChoice.endsWith("die") ? "die" : "plate";
-    const replacing = draft.toolChoice.startsWith("replace");
+    const replacing = namesTool(draft.toolChoice);
+    const repairing = draft.toolChoice.startsWith("repair");
     const colours = listOf(draft.colours, /[,;]/);
     if (tooling && !toolFixed) {
       if (replacing && draft.toolingId === "") {
-        return setError(`Choose the ${toolKind === "die" ? "die" : "plates"} it replaces.`);
+        return setError(
+          `Choose the ${toolKind === "die" ? "die" : "plates"} it ${repairing ? "repairs" : "replaces"}.`,
+        );
       }
       if (colours.length > 6) return setError("A plate set has at most six colours.");
     }
@@ -421,6 +438,7 @@ function LineForm({
         ? {
             kind: toolKind,
             toolingId: replacing ? Number(draft.toolingId) : null,
+            repair: repairing,
             ...(replacing ? {} : { number: draft.toolNumber.trim() }),
             ...(toolKind === "die"
               ? { dieType: draft.dieType === "" ? null : draft.dieType }
@@ -808,7 +826,7 @@ function ToolingFields({
   readonly line: PurchaseOrderLine | undefined;
 }) {
   const kind = draft.toolChoice.endsWith("die") ? "die" : "plate";
-  const replacing = draft.toolChoice.startsWith("replace");
+  const replacing = namesTool(draft.toolChoice);
   const tools = AsyncResult.getOrElse(
     useAtomValue(toolingListAtom({ kind })),
     () => [] as ReadonlyArray<Tooling>,

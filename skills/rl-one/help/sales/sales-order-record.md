@@ -57,6 +57,10 @@ Above the lines, notices when something needs deciding:
   version** moves the line and its unstarted job to it; a grey notice with a lock says why the
   line stays (its job has started, or part has shipped). See
   [Change an order line's item or version](change-a-line-item.md).
+- **Die ZZ-101 needs repair: Rule broken** (red, open orders): a line's item uses a die or plate
+  set flagged as needing repair. It lists the lines and jobs that need it and, once there is
+  one, the PO it went out for repair on. It goes when the die is marked repaired. See
+  [Flag a die or plate for repair](../production/die-or-plate-repairs.md).
 
 Then the panels:
 
