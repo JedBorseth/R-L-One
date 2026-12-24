@@ -33,6 +33,11 @@ To print a batch (several job sheets, the day's invoices, POs), use the area's p
   documents record that they were printed, and a reprint can be marked "Copy" when asked.
 - **Print immediately**: an admin can set your preferences so the print dialog opens by itself
   as soon as a document is ready ([Your preferences](your-preferences.md)).
+- **This device's printer**: on the job sheet and production tag pages, **Set this device's
+  printer** remembers which printer this device should use (on a shop floor tablet, say), and
+  the button then reminds you to pick it. Chrome started with `--kiosk-printing` skips the
+  dialog and prints straight to the default printer. See
+  [Print job sheets](../production/print-job-sheets.md#from-the-shop-floor-tablet).
 - RL One sends no email. Save as PDF and attach it to your own email.
 - Prices print only for staff who can see them.
 

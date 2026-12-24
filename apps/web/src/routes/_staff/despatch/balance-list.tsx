@@ -8,6 +8,7 @@ import { type ReactNode, useId, useMemo, useState } from "react";
 import { ListHead, TableFrame } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
 import { DateFilter, FilterBar } from "@/components/filters";
+import { ItemFlags } from "@/components/item-flags";
 import {
   FactList,
   Letterhead,
@@ -268,7 +269,8 @@ function BalanceLines({
                   <td>{l.customerPo || "—"}</td>
                   <td className="max-w-40 truncate">{deliverToLabel(l)}</td>
                   <td>
-                    <span className="font-mono text-xs">{l.partNo}</span>
+                    <span className="font-mono text-xs">{l.partNo}</span>{" "}
+                    <ItemFlags ids={l.flagIds} />
                     <p className="text-muted-foreground max-w-56 truncate text-xs">
                       {l.customerRef || l.description}
                     </p>

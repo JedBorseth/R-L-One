@@ -12,9 +12,10 @@ roles: [shopfloor, production, manager, admin]
 The left side shows today's jobs for this machine in run order, with how many there are and
 how much is left to run. Late work is first. The next two weeks are underneath, by day.
 
-Each job shows the customer, the item, how many to run and about how long, when it is due, the
-sheet size, the board and where it is, the die, the plate and its colours, and the first line
-of its notes. On a machine with sizes (the Jumbo), a blue tag says which size it runs on.
+Each job shows the customer, the item and its [item flags](../estimating/item-flags.md), how
+many to run and about how long, when it is due, the sheet size, the board and where it is, the
+die, the plate and its colours, and the first line of its notes. On a machine with sizes (the
+Jumbo), a blue tag says which size it runs on.
 
 A job that runs on several machines says which step yours is:
 
@@ -33,27 +34,75 @@ Open a job one of three ways:
 
 ## Read the job
 
-The job shows, most needed first:
+Every job shows the same five things in the same place at the top: **Job** number, **Item**
+number, **Customer PO**, **Customer** and **Due** date (MM/DD/YY). Beside the item's name are its
+[item flags](../estimating/item-flags.md), with their names. Then, most needed first:
 
 - How many **to run**.
-- **CAD and drawings**: the files on the item and the job. Press a PDF or picture to open it on
-  the whole screen (pinch to zoom; **Close** to go back). DXF and ArtiosCAD files can't be shown
-  on a tablet: download them or open them on a PC. The office attaches them on the item's or
-  job's **Files**.
+- **Where the job goes**: **Came from** (the machine before yours, or "First step: the board"),
+  **You are here**, and **Goes to** (the next machine, outwork, or "Last step: book to stock").
+- The job's buttons: **Print job sheet**, **Print production tag** and **Skip for now** (below).
+- **CAD and drawings**: the files on the item, the job, and its die and plates. When there is a
+  CAD, a blue band says **This job has a CAD. Follow the CAD above all else.** and **Open the
+  CAD** opens it. The CAD comes first in the list. If the item's CAD looks older than the item
+  version the job runs (it names an older revision, or was added before the version was made),
+  the band turns red: **Stop and ask the office before you run**. Press a PDF or picture to open
+  it on the whole screen; DXF and ArtiosCAD files can't be shown on a tablet: download them or
+  open them on a PC. The office attaches them on the item's, job's, die's or plate's **Files**.
+- **Die and plates**: the die number and the plate number, each with where it is kept. "Where it
+  is kept is not recorded: ask the office" when nobody has recorded it.
+- **Ink**: only on a job that prints.
 - Any notes (read them).
-- **What to make**: the drawing and its sizes in inches. Press the drawing to make it big.
+- **Notes for next time** (below).
+- **What to make**: the drawing and its sizes in inches. Zoom it with **+** and **−** (or pinch
+  with two fingers, and drag with one), **Fit** to see it all again, and **Enlarge the drawing**
+  for the whole screen, where it zooms the same way.
 - **Board**: sheet size (W × L), grade, sheets needed, and where the board is.
 - **Packing**: how many on a pallet, bundles.
-- **Route**: where the job has been and goes next. "This machine" is yours;
-  "runs before this machine" is the step you wait for.
+- **Route**: every step of the job. "This machine" is yours; "runs before this machine" is the
+  step you wait for.
 - **Booked here**: what is already booked, so you don't count it twice.
+- **Up next: get them ready**: the next jobs on today's list, so their die, plates and board can
+  be got ready. Press one to open it.
+
+## Notes for next time
+
+Something to remember the next time this item runs ("feed print side up", "slow down on the
+last 200")? Press **Add a note**, type it, pick **ZZM1 only** (this machine) or **Every
+machine**, and press **Save note**. The note shows on the job screen every time the item runs,
+with who wrote it, the operator, the job and the date. Notes for other machines are behind a
+button.
+
+You can change or remove your own notes (the pencil button). The office (Production / Planning,
+Manager, Admin) can change or remove anyone's.
+
+## Change the order of today's jobs
+
+The list runs in the order planning set. To run them in another order:
+
+1. Press **Change order** (above today's jobs).
+2. Drag a job by its handle, or use the up and down arrows; **Last** sends it to the end.
+3. Press **Save order**.
+
+The new order is saved, so the office and the other tablets see it too. Jobs left from earlier days are planned for today when you save. Only today's list can be changed: jobs for later days
+stay where planning put them.
+
+On an open job, **Skip for now** sends it to the end of today's list (the order is saved the same
+way) and opens the job list again.
 
 ## Start
 
 On the right (or at the bottom) it says **Ready to start**, or **Not its turn yet** when another
-step runs first (you can still start it). If the job sheet has not been printed, or nothing has
-reached your step yet, an amber note above the buttons says so, for example "Job sheet not
-printed: start anyway?". The buttons still work. Press one:
+step runs first (you can still start it).
+
+**Can't start this job** always says why and who sorts it out, for example "The board for this
+job is not in yet, due 12/28/26. See purchasing." or "Time on this step is entered by hand, not
+timed. The office books it on the job's page."
+
+An amber note above the buttons says when something is not right but you can still start: the
+job sheet has not been printed ("See planning."), nothing has reached your step yet from the
+machine before ("See the ZZM1 operator, or the office."), or a die, plate or ink is still to come
+("See purchasing."). The buttons still work. Press one:
 
 - **Start setup**
 - **Start run**
@@ -86,5 +135,7 @@ The clock starts. Its colour tells you what it is timing.
 
 ## Related
 
+- [Production tags](production-tags.md)
+- [Print job sheets](print-job-sheets.md)
 - [Pause or stop the clock](floor-pause-and-stop.md)
 - [Record downtime](floor-downtime.md)

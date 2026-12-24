@@ -1,14 +1,16 @@
 import type { FloorJob, TimerKind } from "@rl-one/domain";
 import { ArrowRightIcon, PauseIcon, PlayIcon, WrenchIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useBoardStatus } from "@/components/production/board-status";
 import { stepSentence, stepWaits } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
-import { BookingWarningNote, blockedBy } from "./job-flags";
+import { BookingWarningNote } from "./job-flags";
 import { kindSolid } from "./kinds";
 import { minutesText } from "./pace";
 import { BookedHours, Rail, RailButtons } from "./rail";
+import { startProblems } from "./start-checks";
 import { bigButton, ControlButton, card } from "./touch";
 
 /** The controls while no timer runs: start one on the open job, or open the next job. */
@@ -33,6 +35,8 @@ export function IdleRail({
   readonly onStart: (job: FloorJob, kind: TimerKind) => void;
 }) {
   const { canCall } = useAccess();
+  // Hooks before the early return: the board status of the open job, if any.
+  const board = useBoardStatus(job?.woNo ?? 0);
   if (job === null) {
     return (
       <Rail>
@@ -72,9 +76,17 @@ export function IdleRail({
       </Rail>
     );
   }
-  const blocked = canCall("startTimer")
-    ? blockedBy(job, canCall("issueMaterial"))
-    : "You can look at jobs here, but your account can't book production. Ask an admin for the Shop floor role.";
+  // Every reason, with who puts it right (Trello card 102); some only warn.
+  const problems = startProblems(job, {
+    board,
+    canBook: canCall("startTimer"),
+    canIssue: canCall("issueMaterial"),
+  });
+  const stops = problems.filter((p) => p.stops);
+  const blocked = stops.length > 0;
+  // The booking warning has its own line; the rest (tooling, ink) are listed under it.
+  const warnings = problems.filter((p) => !p.stops && p.key !== "sheet" && p.key !== "previous");
+  const bookingWho = problems.find((p) => p.key === "sheet" || p.key === "previous")?.who;
   // Its job has an earlier step to run first. The planner's order is a guide, so it can start.
   const waits = job.step?.state === "later" ? job.step : null;
   const runMinutes = job.runSpeed > 0 ? (job.remainingQty / job.runSpeed) * 60 : null;
@@ -89,7 +101,21 @@ export function IdleRail({
             Job <span className="font-mono">{job.woNo}</span>
             {!blocked && waits && `. ${stepWaits(waits)} You can still start it.`}
           </p>
-          {!blocked && <BookingWarningNote job={job} what="start" className="mt-2" />}
+          {!blocked && (
+            <BookingWarningNote job={job} what="start" who={bookingWho} className="mt-2" />
+          )}
+          {!blocked && warnings.length > 0 && (
+            <ul data-testid="start-warnings" className="mt-2 space-y-1.5">
+              {warnings.map((w) => (
+                <li
+                  key={w.key}
+                  className="bg-warning-soft text-warning-ink rounded-lg px-3 py-1.5 text-base font-medium"
+                >
+                  {w.text} {w.who}
+                </li>
+              ))}
+            </ul>
+          )}
           {job.heldSetupSeconds + job.heldRunSeconds > 0 && (
             <p className="mt-2 text-lg font-medium">
               {minutesText((job.heldSetupSeconds + job.heldRunSeconds) / 60)} stopped for now
@@ -100,12 +126,17 @@ export function IdleRail({
         <BookedHours job={job} />
       </section>
       {blocked ? (
-        <p
+        <div
           role="status"
-          className="bg-critical-soft text-critical-ink rounded-2xl p-5 text-xl font-medium"
+          data-testid="cant-start"
+          className="bg-critical-soft text-critical-ink space-y-3 rounded-2xl p-5 text-xl font-medium"
         >
-          {blocked}
-        </p>
+          {stops.map((p) => (
+            <p key={p.key}>
+              {p.text} <span className="font-semibold">{p.who}</span>
+            </p>
+          ))}
+        </div>
       ) : (
         <RailButtons className="wide:max-h-128 wide:min-h-72 wide:flex-[3] wide:grid-rows-[1fr_1fr_auto]">
           <ControlButton

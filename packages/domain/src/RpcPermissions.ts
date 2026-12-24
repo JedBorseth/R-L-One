@@ -413,6 +413,13 @@ export const RPC_PERMISSIONS = {
   holdTimer: "production.book",
   updateTimer: "production.edit",
   discardTimer: "production.book",
+  // The floor's own run order for the day, and notes for next time on an item. Changing or
+  // removing someone else's note is the office's (the handler checks `production.edit`).
+  reorderFloorJobs: "production.book",
+  itemRunNotes: "production.view",
+  addItemRunNote: "production.book",
+  updateItemRunNote: "production.book",
+  deleteItemRunNote: "production.book",
   // Sheet requests and the Forklift screen (docs/sheet-requests.md): operators ask from the
   // tablet; the forklift drivers (Shop floor, or Stores) take and deliver; managers turn a
   // line on.

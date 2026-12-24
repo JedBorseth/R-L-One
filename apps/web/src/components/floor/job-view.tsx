@@ -1,15 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { FloorJob, FloorLineMachine, JobSheet, JobSheetOperation } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
+  ArrowRightIcon,
   CheckIcon,
+  ChevronRightIcon,
   MapPinIcon,
-  Maximize2Icon,
+  SkipForwardIcon,
   StickyNoteIcon,
   TruckIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { ItemFlags } from "@/components/item-flags";
 import { DocketDrawings } from "@/components/production/docket-drawings";
 import { JobInksPanel } from "@/components/production/job-inks";
 import { specFacts } from "@/components/production/spec-facts";
@@ -29,23 +33,37 @@ import {
 import { FloorJobActions } from "./job-actions";
 import { JobFiles } from "./job-files";
 import { JobFlags } from "./job-flags";
+import { PrintJobSheetButton, PrintTagButton } from "./job-print";
+import { JobFacts } from "./job-queue";
 import { lastKnown } from "./live";
 import { minutesText } from "./pace";
 import { RequestSheetsButton } from "./request-sheets";
+import { RunNotes } from "./run-notes";
 import { bigButton, card, FloorDialog, pressCard } from "./touch";
+import { ZoomPane } from "./zoom";
 
 /**
- * Everything on the job sheet that the machine is set up from, most needed first: how many,
- * the notes, the drawing and its sizes, the board, packing, the route, and what has been
- * booked here. What `floorMachine` already knows shows at once; the rest follows.
+ * Everything on the job sheet that the machine is set up from, most needed first (Trello card
+ * 102): the job, item, PO, customer and due date; where the job came from and goes next; the
+ * CAD; the die and plates and where they are kept; how many; the notes, this item's notes for
+ * next time; the drawing and its sizes, the board, packing, the route, and what has been booked
+ * here; then the next jobs, so their tooling and board can be got ready. What `floorMachine`
+ * already knows shows at once; the rest follows.
+ *
+ * Buttons for the job go in its toolbar (`JobToolbar`): pass more as `actions`.
  */
 export function JobView({
   job,
   today,
   size,
   runningWoNo,
+  upNext = [],
+  operatorCode = null,
+  actions,
   onBack,
   onShowRunning,
+  onOpen,
+  onSkip,
 }: {
   readonly job: FloorJob;
   readonly today: string;
@@ -53,8 +71,17 @@ export function JobView({
   readonly size: FloorLineMachine | null;
   /** Another job's timer is running, so this one is only being looked at. */
   readonly runningWoNo: number | null;
+  /** The next jobs on the machine after this one, to get ready. */
+  readonly upNext?: ReadonlyArray<FloorJob>;
+  /** The operator picked on the tablet, for notes. */
+  readonly operatorCode?: string | null;
+  /** More buttons for the job's toolbar. */
+  readonly actions?: ReactNode;
   readonly onBack: () => void;
   readonly onShowRunning: () => void;
+  readonly onOpen?: (job: FloorJob) => void;
+  /** Moves the job to the end of today's list; absent when it is not on it. */
+  readonly onSkip?: (() => void) | undefined;
 }) {
   const result = useAtomValue(jobSheetQuery(job.woNo));
   const sheet = lastKnown(result)?.value ?? null;
@@ -91,7 +118,7 @@ export function JobView({
           >
             <ArrowLeftIcon className="size-7" />
           </Button>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <h2 className="flex flex-wrap items-center gap-x-3 text-3xl font-semibold tracking-[-0.02em]">
               <span>
                 Job <span className="font-mono">{job.woNo}</span>
@@ -103,27 +130,45 @@ export function JobView({
                 </span>
               )}
             </h2>
-            <p className="truncate text-xl font-medium">{job.customerName ?? "Stock job"}</p>
-            <p className="text-muted-foreground text-lg">
-              <span className="text-foreground font-mono">{job.partNo}</span>
-              {job.description && <> · {job.description}</>}
-              {sheet?.customerPo && <> · PO {sheet.customerPo}</>}
-              {sheet?.customerRef && <> · {sheet.customerRef}</>}
-            </p>
+            {job.description && (
+              <p className="text-muted-foreground truncate text-lg">{job.description}</p>
+            )}
+            <ItemFlags ids={job.flagIds ?? sheet?.flagIds} variant="touch" />
           </div>
-          <div className="shrink-0 text-right">
-            <p className="text-muted-foreground text-base">Due {formatDate(job.jobDueOn)}</p>
-            <p
+        </div>
+        {/* Always the same five, in the same place (Trello card 102). */}
+        <dl
+          aria-label="Job details"
+          className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5"
+        >
+          <Detail label="Job">
+            <span className="font-mono">{job.woNo}</span>
+          </Detail>
+          <Detail label="Item">
+            <span className="font-mono">
+              {sheet?.specNo ? itemNumber(sheet.specNo, sheet.versionNo) : job.partNo}
+            </span>
+          </Detail>
+          <Detail label="Customer PO">
+            {sheet ? sheet.customerPo || "—" : <Skeleton className="h-7 w-24" />}
+          </Detail>
+          <Detail label="Customer" wide>
+            {job.customerName ?? "Stock job"}
+          </Detail>
+          <Detail label="Due">
+            <span
               className={cn(
-                "text-xl font-semibold",
                 tone === "critical" && "text-critical-ink",
                 tone === "warning" && "text-warning-ink",
               )}
             >
+              {formatDate(job.jobDueOn)}
+            </span>
+            <span className="text-muted-foreground block text-base font-normal">
               {formatDue(job.jobDueOn, today)}
-            </p>
-          </div>
-        </div>
+            </span>
+          </Detail>
+        </dl>
         <JobFlags job={job} today={today} />
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
           <p className="leading-none">
@@ -147,14 +192,48 @@ export function JobView({
         </div>
       </header>
 
+      <RouteStrip job={job} sheet={sheet} />
+
+      <JobToolbar>
+        <PrintJobSheetButton job={job} />
+        <PrintTagButton job={job} />
+        {onSkip && (
+          <Button
+            variant="outline"
+            className={cn(bigButton, "bg-card h-auto min-h-16 flex-col items-start gap-0 py-2")}
+            onClick={onSkip}
+          >
+            <span className="flex items-center gap-2">
+              <SkipForwardIcon />
+              Skip for now
+            </span>
+            <span className="text-muted-foreground text-sm font-normal">
+              To the end of today's list
+            </span>
+          </Button>
+        )}
+        {actions}
+      </JobToolbar>
+
       {/* The CAD comes before everything else the machine is set up from. */}
       {(sheet !== null || AsyncResult.isFailure(result)) && (
-        <JobFiles woNo={job.woNo} specNo={sheet?.specNo ?? null} />
+        <JobFiles
+          woNo={job.woNo}
+          specNo={sheet?.specNo ?? null}
+          versionNo={sheet?.versionNo ?? null}
+          versionCreatedAt={sheet?.versionCreatedAt ?? null}
+          dieToolingId={sheet?.dieToolingId ?? null}
+          plateToolingId={sheet?.plateToolingId ?? null}
+        />
       )}
+      {sheet && <ToolingCard sheet={sheet} />}
 
       <RequestSheetsButton job={job} />
       <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
-      {job.printRef !== "" && <JobInksPanel woNo={job.woNo} status={job.jobStatus} floor />}
+      {/* Ink only for a job that prints (Trello card 102). */}
+      {(job.printRef !== "" || job.colours.length > 0) && (
+        <JobInksPanel woNo={job.woNo} status={job.jobStatus} floor />
+      )}
 
       {notes.length > 0 && (
         <section
@@ -172,6 +251,15 @@ export function JobView({
         </section>
       )}
 
+      {(sheet?.specNo ?? job.specNo) && (
+        <RunNotes
+          specNo={(sheet?.specNo ?? job.specNo)!}
+          machineCode={job.machineCode}
+          woNo={job.woNo}
+          operatorCode={operatorCode}
+        />
+      )}
+
       {sheet ? (
         <JobSheetCards job={job} sheet={sheet} />
       ) : AsyncResult.isFailure(result) ? (
@@ -186,7 +274,215 @@ export function JobView({
         </>
       )}
       <Booked operationId={job.operationId} />
+      {upNext.length > 0 && <UpNext jobs={upNext} onOpen={onOpen} />}
     </article>
+  );
+}
+
+/**
+ * The job's buttons, side by side, wrapping on a narrow screen: print, skip, and whatever else
+ * a job needs (pass it to `JobView` as `actions`).
+ */
+export function JobToolbar({ children }: { readonly children: ReactNode }) {
+  return (
+    <div
+      role="toolbar"
+      aria-label="Job"
+      className="grid grid-cols-1 gap-3 empty:hidden sm:grid-cols-2 xl:grid-cols-4 [&>*]:w-full"
+    >
+      {children}
+    </div>
+  );
+}
+
+function Detail({
+  label,
+  wide = false,
+  children,
+}: {
+  readonly label: string;
+  readonly wide?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className={cn("min-w-0", wide && "col-span-2 sm:col-span-1")}>
+      <dt className="text-muted-foreground text-base">{label}</dt>
+      <dd className="truncate text-2xl leading-tight font-semibold">{children}</dd>
+    </div>
+  );
+}
+
+/** A step of the route as the strip names it. */
+const stepPlace = (op: JobSheetOperation | undefined) =>
+  op === undefined
+    ? null
+    : op.outsideProcess !== null
+      ? { code: "Outwork", description: op.outsideProcess }
+      : { code: op.machineCode, description: op.machineDescription };
+
+/**
+ * Came from > you are here > goes to (Trello card 102), so the operator knows where the job's
+ * work is coming from and where to send it. The full route is further down.
+ */
+function RouteStrip({ job, sheet }: { readonly job: FloorJob; readonly sheet: JobSheet | null }) {
+  const ops = sheet?.operations ?? [];
+  const at = ops.findIndex((o) => o.seq === job.seq);
+  const before = at > 0 ? ops[at - 1] : undefined;
+  const after = at >= 0 ? ops[at + 1] : undefined;
+  const from =
+    sheet === null
+      ? job.previousMachineCode && { code: job.previousMachineCode, description: "" }
+      : stepPlace(before);
+  const next =
+    sheet === null
+      ? job.nextMachineCode !== undefined
+        ? job.nextMachineCode === null
+          ? null
+          : {
+              code: job.nextMachineCode === "outwork" ? "Outwork" : job.nextMachineCode,
+              description: "",
+            }
+        : undefined
+      : stepPlace(after);
+  return (
+    <nav
+      aria-label="Where the job goes"
+      className={cn(card, "grid grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch gap-2 p-3")}
+    >
+      <Place
+        label="Came from"
+        place={from || null}
+        empty="First step: the board"
+        detail={
+          before
+            ? before.completedAt !== null
+              ? "Done"
+              : `${formatInteger(before.bookedQty)} of ${formatInteger(before.plannedQty)} booked`
+            : undefined
+        }
+      />
+      <ArrowRightIcon className="text-muted-foreground size-7 self-center" aria-hidden />
+      <Place
+        label="You are here"
+        place={{ code: job.machineCode, description: "" }}
+        here
+        detail={`${formatInteger(job.bookedQty)} of ${formatInteger(job.plannedQty)} booked`}
+      />
+      <ArrowRightIcon className="text-muted-foreground size-7 self-center" aria-hidden />
+      <Place
+        label="Goes to"
+        place={next === undefined ? null : next}
+        empty={next === undefined ? "…" : "Last step: book to stock"}
+        detail={after?.plannedOn ? `Planned ${formatDate(after.plannedOn)}` : undefined}
+      />
+    </nav>
+  );
+}
+
+function Place({
+  label,
+  place,
+  empty = "—",
+  detail,
+  here = false,
+}: {
+  readonly label: string;
+  readonly place: { readonly code: string; readonly description: string } | null;
+  readonly empty?: string;
+  readonly detail?: string | undefined;
+  readonly here?: boolean;
+}) {
+  return (
+    <div
+      data-testid={`route-${label.toLowerCase().replaceAll(" ", "-")}`}
+      className={cn("min-w-0 rounded-xl px-3 py-2", here && "bg-primary text-primary-foreground")}
+    >
+      <p className={cn("text-base", here ? "opacity-85" : "text-muted-foreground")}>{label}</p>
+      {place ? (
+        <p className="truncate text-2xl font-semibold">
+          <span className="font-mono">{place.code}</span>
+          {place.description && <span className="text-lg font-medium"> {place.description}</span>}
+        </p>
+      ) : (
+        <p className="truncate text-lg font-medium">{empty}</p>
+      )}
+      {detail && (
+        <p className={cn("truncate text-base", here ? "opacity-85" : "text-muted-foreground")}>
+          {detail}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The die and plates the job runs with, and where each is kept (Trello card 102). */
+function ToolingCard({ sheet }: { readonly sheet: JobSheet }) {
+  const tools = [
+    ...(sheet.dieCut && sheet.dieRef
+      ? [{ kind: "Die", number: sheet.dieRef, location: sheet.dieLocation }]
+      : []),
+    ...(sheet.printRef
+      ? [{ kind: "Print plate", number: sheet.printRef, location: sheet.plateLocation }]
+      : []),
+  ];
+  if (tools.length === 0) return null;
+  return (
+    <section aria-label="Die and plates" className={cn(card, "grid gap-4 p-5 sm:grid-cols-2")}>
+      {tools.map((t) => (
+        <div key={t.kind} className="min-w-0">
+          <p className="text-muted-foreground text-base">{t.kind}</p>
+          <p className="truncate font-mono text-3xl font-semibold">{t.number}</p>
+          <p
+            className={cn(
+              "mt-1 flex items-center gap-2 text-xl font-medium",
+              t.location === null && "text-warning-ink",
+            )}
+          >
+            <MapPinIcon className="size-6 shrink-0" />
+            {t.location ?? "Where it is kept is not recorded: ask the office"}
+          </p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** The next jobs on the machine, so their die, plates and board can be got ready. */
+function UpNext({
+  jobs,
+  onOpen,
+}: {
+  readonly jobs: ReadonlyArray<FloorJob>;
+  readonly onOpen: ((job: FloorJob) => void) | undefined;
+}) {
+  return (
+    <section aria-label="Up next" className={cn(card, "space-y-2 p-5")}>
+      <h3 className="text-xl font-semibold">Up next: get them ready</h3>
+      <ol className="space-y-2">
+        {jobs.map((j) => (
+          <li key={j.operationId}>
+            <button
+              type="button"
+              disabled={onOpen === undefined}
+              onClick={() => onOpen?.(j)}
+              className={cn(pressCard, "bg-muted/40 flex w-full items-center gap-3 p-3")}
+            >
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="flex flex-wrap items-center gap-x-3">
+                  <span className="font-mono text-xl font-semibold">{j.woNo}</span>
+                  <span className="truncate text-lg font-medium">
+                    {j.customerName ?? "Stock job"}
+                  </span>
+                  <ItemFlags ids={j.flagIds} />
+                </span>
+                <JobFacts job={j} />
+              </span>
+              <ChevronRightIcon className="text-muted-foreground size-6 shrink-0" />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -245,7 +541,10 @@ function Fact({
   );
 }
 
-/** The drawing and the numbers the machine is set to. Press the drawing to fill the screen. */
+/**
+ * The drawing and the numbers the machine is set to. The drawing zooms where it is and over
+ * the whole screen (Trello card 102).
+ */
 function MakeCard({ sheet }: { readonly sheet: JobSheet }) {
   const [enlarged, setEnlarged] = useState(false);
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
@@ -255,20 +554,13 @@ function MakeCard({ sheet }: { readonly sheet: JobSheet }) {
       title="What to make"
       aside={[style, sheet.fluteCode && `${sheet.fluteCode} flute`].filter(Boolean).join(" · ")}
     >
-      <button
-        type="button"
-        aria-label="Enlarge the drawing"
-        onClick={() => setEnlarged(true)}
-        className={cn(
-          pressCard,
-          "relative block w-full bg-white p-3 pr-18 active:bg-white [&_figcaption]:text-[13px] [&_figure>svg]:max-h-72",
-        )}
+      <ZoomPane
+        label="drawing"
+        onFullScreen={() => setEnlarged(true)}
+        className="shadow-card max-h-[28rem] overflow-hidden rounded-xl [&_figcaption]:text-[13px] [&_figure>svg]:max-h-72"
       >
-        {drawings}
-        <span className="absolute top-2 right-2 flex size-12 items-center justify-center rounded-xl bg-black/70 text-white">
-          <Maximize2Icon className="size-6" />
-        </span>
-      </button>
+        <div className="p-3 pr-18">{drawings}</div>
+      </ZoomPane>
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 xl:grid-cols-3">
         {specFacts(sheet).map((fact) => (
           <Fact key={fact.key} label={fact.label} detail={fact.detail}>
@@ -284,9 +576,11 @@ function MakeCard({ sheet }: { readonly sheet: JobSheet }) {
           className="h-[calc(100dvh-2rem)] grid-rows-[auto_1fr] sm:max-w-[calc(100%-2rem)]"
         >
           {/* Upright, the drawings stand one above the other so each gets the full width. */}
-          <div className="flex min-h-0 items-center justify-center overflow-hidden rounded-xl bg-white p-4 [&>div]:w-full [&_figcaption]:text-lg [&_figure>svg]:max-h-[calc(100dvh-14rem)] portrait:[&>div]:flex-col portrait:[&>div]:items-stretch portrait:[&_figure]:flex-none! portrait:[&_figure>svg]:max-h-[22dvh]">
-            {drawings}
-          </div>
+          <ZoomPane label="drawing" className="h-full min-h-0">
+            <div className="flex min-h-full items-center justify-center p-4 pr-18 [&>div]:w-full [&_figcaption]:text-lg [&_figure>svg]:max-h-[calc(100dvh-14rem)] portrait:[&>div]:flex-col portrait:[&>div]:items-stretch portrait:[&_figure]:flex-none! portrait:[&_figure>svg]:max-h-[22dvh]">
+              {drawings}
+            </div>
+          </ZoomPane>
         </FloorDialog>
       )}
     </Card>

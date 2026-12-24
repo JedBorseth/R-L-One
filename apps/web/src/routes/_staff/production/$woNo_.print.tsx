@@ -6,22 +6,26 @@ import { isDocketType } from "@/components/production/job-sheet-search";
 
 /**
  * One job's job sheet, ready to print. The `_` keeps it out of the job page's layout so it
- * prints on its own; `?docket=` picks another docket layout.
+ * prints on its own; `?docket=` picks another docket layout. `?from=floor` comes from the shop
+ * floor's Print job sheet button: it prints at once and goes back to the machine.
  */
 
 interface JobSheetSearch {
   readonly docket?: DocketType;
+  readonly from?: "floor";
 }
 
 export const Route = createFileRoute("/_staff/production/$woNo_/print")({
-  validateSearch: (search: Record<string, unknown>): JobSheetSearch =>
-    isDocketType(search.docket) ? { docket: search.docket } : {},
+  validateSearch: (search: Record<string, unknown>): JobSheetSearch => ({
+    ...(isDocketType(search.docket) ? { docket: search.docket } : {}),
+    ...(search.from === "floor" ? { from: "floor" as const } : {}),
+  }),
   component: JobSheetPrintPage,
 });
 
 function JobSheetPrintPage() {
   const { woNo } = Route.useParams();
-  const { docket } = Route.useSearch();
+  const { docket, from } = Route.useSearch();
   const navigate = Route.useNavigate();
   const no = Number(woNo);
   if (!Number.isInteger(no) || no <= 0) {
@@ -42,8 +46,12 @@ function JobSheetPrintPage() {
       <JobSheetsPrint
         woNos={[no]}
         docket={docket}
+        floor={from === "floor"}
         onDocketChange={(next) =>
-          void navigate({ search: next ? { docket: next } : {}, replace: true })
+          void navigate({
+            search: { ...(next ? { docket: next } : {}), ...(from ? { from } : {}) },
+            replace: true,
+          })
         }
       />
     </ClientOnly>

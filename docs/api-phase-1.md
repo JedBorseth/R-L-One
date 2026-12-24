@@ -417,6 +417,9 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 | `floorNotices` | Planning's notices still showing on the floor (sent in the last 7 days, not withdrawn), newest first, with which tablets closed each, who and when. |
 | `sendFloorNotice`, `withdrawFloorNotice` | Send a notice to every tablet or to chosen machines (a machine with sizes is one tablet), and take it off every tablet. |
 | `closeFloorNotice` | A tablet closes a notice; `floorMachine` returns the notices that tablet has still to close. |
+| `reorderFloorJobs` | The operator's own run order for today (Trello card 102): the operations given first, in that order, then the rest of the day's list; behind ones given move to today. The planning board shows the new order; other days are planning's. |
+| `itemRunNotes`, `addItemRunNote` | Notes for next time on an item (Trello card 102), for one machine or the whole item, with who wrote each and when; the floor adds them from the job screen. |
+| `updateItemRunNote`, `deleteItemRunNote` | Put a note right or remove it: who wrote it, or the office (`production.edit`). |
 
 ### Sheet requests and the Forklift screen: `SheetRequestRpcs`
 

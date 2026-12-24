@@ -172,6 +172,7 @@ README: what the area is for, its screens and its words.
 - [Production efficiency](production/report-production-efficiency.md): Standard setup and run time from each job's route against the time booked, and how much of each machine's working hours were used.
 - [Production plan](production/production-plan.md): Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board.
 - [Production report](production/report-production.md): Quantities and hours booked, by day, operator, machine and job, with good per run hour and square feet.
+- [Production tags](production/production-tags.md): Print a large work-in-process tag for each pallet a step made, saying which job it is, which pallet, and where it goes next.
 - [Production valuation](production/report-production-valuation.md): The standard labour and fixed overhead value of what was made, by machine or by job.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.

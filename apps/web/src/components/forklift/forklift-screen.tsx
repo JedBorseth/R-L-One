@@ -136,7 +136,7 @@ function JobLine({
       </span>
       <span className="truncate">{customerName ?? "Stock job"}</span>
       {partNo && <span className="text-muted-foreground font-mono">{partNo}</span>}
-      <ItemFlags ids={flagIds} labelled className="[&>span]:text-base" />
+      <ItemFlags ids={flagIds} variant="touch" />
     </span>
   );
 }

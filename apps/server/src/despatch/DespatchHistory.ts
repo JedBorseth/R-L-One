@@ -56,6 +56,7 @@ export class DespatchHistory extends Context.Service<
                  sol.order_no AS "orderNo", sol.line_no AS "lineNo",
                  coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                  p.part_no AS "partNo", coalesce(v.customer_ref, '') AS "customerRef",
+                 item_flag_ids(v.spec_id) AS "flagIds",
                  coalesce(nullif(sol.description, ''), p.description) AS description,
                  st.style_no AS "styleNo", coalesce(v.bought_in, false) AS "boughtIn",
                  ${sql.literal(DUE_ON)}::text AS "dueOn",

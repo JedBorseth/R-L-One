@@ -164,6 +164,7 @@ import { Route as StaffOrdersOrderNoAddLinesRouteImport } from './routes/_staff/
 import { Route as StaffPriceIncreasesIdLettersRouteImport } from './routes/_staff/price-increases/$id_.letters'
 import { Route as StaffProductionWoNoLabelsRouteImport } from './routes/_staff/production/$woNo_.labels'
 import { Route as StaffProductionWoNoPrintRouteImport } from './routes/_staff/production/$woNo_.print'
+import { Route as StaffProductionWoNoTagRouteImport } from './routes/_staff/production/$woNo_.tag'
 import { Route as StaffPurchasingPoNoPrintRouteImport } from './routes/_staff/purchasing/$poNo_.print'
 import { Route as StaffPurchasingSupplierRequestsIndexRouteImport } from './routes/_staff/purchasing/supplier-requests/index'
 import { Route as StaffPurchasingSupplierRequestsRequestNoRouteImport } from './routes/_staff/purchasing/supplier-requests/$requestNo'
@@ -993,6 +994,11 @@ const StaffProductionWoNoPrintRoute =
     path: '/production/$woNo/print',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffProductionWoNoTagRoute = StaffProductionWoNoTagRouteImport.update({
+  id: '/production/$woNo_/tag',
+  path: '/production/$woNo/tag',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffPurchasingPoNoPrintRoute =
   StaffPurchasingPoNoPrintRouteImport.update({
     id: '/purchasing/$poNo_/print',
@@ -1241,6 +1247,7 @@ export interface FileRoutesByFullPath {
   '/price-increases/$id/letters': typeof StaffPriceIncreasesIdLettersRoute
   '/production/$woNo/labels': typeof StaffProductionWoNoLabelsRoute
   '/production/$woNo/print': typeof StaffProductionWoNoPrintRoute
+  '/production/$woNo/tag': typeof StaffProductionWoNoTagRoute
   '/purchasing/$poNo/print': typeof StaffPurchasingPoNoPrintRoute
   '/purchasing/supplier-requests/$requestNo': typeof StaffPurchasingSupplierRequestsRequestNoRoute
   '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
@@ -1413,6 +1420,7 @@ export interface FileRoutesByTo {
   '/price-increases/$id/letters': typeof StaffPriceIncreasesIdLettersRoute
   '/production/$woNo/labels': typeof StaffProductionWoNoLabelsRoute
   '/production/$woNo/print': typeof StaffProductionWoNoPrintRoute
+  '/production/$woNo/tag': typeof StaffProductionWoNoTagRoute
   '/purchasing/$poNo/print': typeof StaffPurchasingPoNoPrintRoute
   '/purchasing/supplier-requests/$requestNo': typeof StaffPurchasingSupplierRequestsRequestNoRoute
   '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
@@ -1587,6 +1595,7 @@ export interface FileRoutesById {
   '/_staff/price-increases/$id_/letters': typeof StaffPriceIncreasesIdLettersRoute
   '/_staff/production/$woNo_/labels': typeof StaffProductionWoNoLabelsRoute
   '/_staff/production/$woNo_/print': typeof StaffProductionWoNoPrintRoute
+  '/_staff/production/$woNo_/tag': typeof StaffProductionWoNoTagRoute
   '/_staff/purchasing/$poNo_/print': typeof StaffPurchasingPoNoPrintRoute
   '/_staff/purchasing/supplier-requests/$requestNo': typeof StaffPurchasingSupplierRequestsRequestNoRoute
   '/_staff/quotes/$quoteNo_/print': typeof StaffQuotesQuoteNoPrintRoute
@@ -1761,6 +1770,7 @@ export interface FileRouteTypes {
     | '/price-increases/$id/letters'
     | '/production/$woNo/labels'
     | '/production/$woNo/print'
+    | '/production/$woNo/tag'
     | '/purchasing/$poNo/print'
     | '/purchasing/supplier-requests/$requestNo'
     | '/quotes/$quoteNo/print'
@@ -1933,6 +1943,7 @@ export interface FileRouteTypes {
     | '/price-increases/$id/letters'
     | '/production/$woNo/labels'
     | '/production/$woNo/print'
+    | '/production/$woNo/tag'
     | '/purchasing/$poNo/print'
     | '/purchasing/supplier-requests/$requestNo'
     | '/quotes/$quoteNo/print'
@@ -2106,6 +2117,7 @@ export interface FileRouteTypes {
     | '/_staff/price-increases/$id_/letters'
     | '/_staff/production/$woNo_/labels'
     | '/_staff/production/$woNo_/print'
+    | '/_staff/production/$woNo_/tag'
     | '/_staff/purchasing/$poNo_/print'
     | '/_staff/purchasing/supplier-requests/$requestNo'
     | '/_staff/quotes/$quoteNo_/print'
@@ -3228,6 +3240,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffProductionWoNoPrintRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/production/$woNo_/tag': {
+      id: '/_staff/production/$woNo_/tag'
+      path: '/production/$woNo/tag'
+      fullPath: '/production/$woNo/tag'
+      preLoaderRoute: typeof StaffProductionWoNoTagRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/purchasing/$poNo_/print': {
       id: '/_staff/purchasing/$poNo_/print'
       path: '/purchasing/$poNo/print'
@@ -3485,6 +3504,7 @@ interface StaffRouteChildren {
   StaffPriceIncreasesIdLettersRoute: typeof StaffPriceIncreasesIdLettersRoute
   StaffProductionWoNoLabelsRoute: typeof StaffProductionWoNoLabelsRoute
   StaffProductionWoNoPrintRoute: typeof StaffProductionWoNoPrintRoute
+  StaffProductionWoNoTagRoute: typeof StaffProductionWoNoTagRoute
   StaffPurchasingPoNoPrintRoute: typeof StaffPurchasingPoNoPrintRoute
   StaffPurchasingSupplierRequestsRequestNoRoute: typeof StaffPurchasingSupplierRequestsRequestNoRoute
   StaffQuotesQuoteNoPrintRoute: typeof StaffQuotesQuoteNoPrintRoute
@@ -3653,6 +3673,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffPriceIncreasesIdLettersRoute: StaffPriceIncreasesIdLettersRoute,
   StaffProductionWoNoLabelsRoute: StaffProductionWoNoLabelsRoute,
   StaffProductionWoNoPrintRoute: StaffProductionWoNoPrintRoute,
+  StaffProductionWoNoTagRoute: StaffProductionWoNoTagRoute,
   StaffPurchasingPoNoPrintRoute: StaffPurchasingPoNoPrintRoute,
   StaffPurchasingSupplierRequestsRequestNoRoute:
     StaffPurchasingSupplierRequestsRequestNoRoute,

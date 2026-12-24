@@ -68,7 +68,8 @@ Purchasing / Stores, Production / Planning).
 ## Good to know
 
 - No prices and no board locations: drivers know where the board is.
-- What runs next follows the machine's run order on the planning board, as on the tablet.
+- What runs next follows the machine's run order, as on the tablet: when an operator drags their
+  list into another order, the Forklift screen follows it.
 - Every time is kept (asked, taken, delivered), so the wait at each machine can be measured.
 - Screens update by themselves; nothing needs a refresh.
 

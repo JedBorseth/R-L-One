@@ -9,6 +9,7 @@ import {
 import { itemNumber } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
+import { ItemFlags } from "@/components/item-flags";
 import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
 import {
   boardLiner,
@@ -354,6 +355,8 @@ function DocketHeader({
             {sheet.sample && ` · ${sampleText(sheet.sample)}`}
           </div>
           {subtitle && <div className="text-muted-foreground text-xs">{subtitle}</div>}
+          {/* The item's flags with their names: the sheet may print in black and white. */}
+          <ItemFlags ids={sheet.flagIds} variant="print" className="text-sm" />
         </div>
         <Barcode value={String(sheet.woNo)} showText={false} className="h-11 w-72 shrink-0" />
       </header>

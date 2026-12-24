@@ -43,7 +43,9 @@ It shows:
   earliest needed, then the longest waiting);
 - each active planning line with something running or planned in the next two weeks, or that
   takes requests: its running timers with the job and what is left, and its next steps in the
-  tablet's run order (day, then run order), up to five, of which the screen shows two;
+  tablet's run order (day, then run order), up to five, of which the screen shows two. An
+  operator who drags their list into another order (`reorderFloorJobs`) changes that run order,
+  so the Forklift screen follows it;
 - **Stage next**: next first steps whose board is in (`JobBoard.inStock`) and that have had no
   delivered load;
 - **Not in yet**: next first steps whose board is not in, with the ETA of the board still on
@@ -63,6 +65,4 @@ after a tap, which the **Turn sound on** button is).
 
 ## Not built yet
 
-- The run order the operator sets on the tablet (Trello card 102) is not followed until it lands;
-  the planning board's run order is used, as the tablet uses it today.
 - A report of the waits per machine.

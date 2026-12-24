@@ -1,9 +1,10 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   Code,
+  FlagIds,
   InvalidState,
   IsoDate,
   NonNegative,
@@ -14,6 +15,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { JobStep, ProductionBooking, WorksOrderStatus } from "./Production.ts";
 import { JobSample } from "./Spec.ts";
@@ -116,6 +118,15 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   /** The job's earlier operation still to do, if any. */
   previousMachineCode: Schema.NullOr(Schema.String),
+  /**
+   * Where the job goes after this step: the next step's machine, "outwork" when a supplier
+   * does it, null on the last step.
+   */
+  nextMachineCode: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** The item the job makes (its notes for next time and files hang on it); null for none. */
+  specNo: Schema.optionalKey(Schema.NullOr(ItemNo)),
+  /** The item's flags (Setup > Item flags). */
+  flagIds: Schema.optionalKey(FlagIds),
   /** Its place in the job's route, and whether it is the one to run. */
   step: Schema.optionalKey(JobStep),
   sheetWidth16ths: Schema.NullOr(Schema.Int),
@@ -166,6 +177,35 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   heldRunSeconds: Schema.Number,
   /** The job's board, its stock and where it is; null when its spec names no board. */
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
+}) {}
+
+/** A note for next time: what the operator wants to remember on the item, up to 1,000 characters. */
+export const RunNoteText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1000));
+
+/**
+ * A note an operator left on an item for the next time it runs (Trello card 102): on one
+ * machine of the item's route, or on the item as a whole when `machineCode` is null. The
+ * floor writes them; who wrote one, or the office (`production.edit`), puts it right or
+ * removes it.
+ */
+export class ItemRunNote extends Schema.Class<ItemRunNote>("ItemRunNote")({
+  id: RowId,
+  specNo: Schema.String,
+  /** The machine it is for; null for every machine. */
+  machineCode: Schema.NullOr(Schema.String),
+  note: Schema.String,
+  /** The job it was written on, if any. */
+  woNo: Schema.NullOr(Schema.Int),
+  /** The operator picked on the tablet when it was written, if any. */
+  operatorName: Schema.NullOr(Schema.String),
+  /** The name of the account that wrote it. */
+  writtenBy: Schema.String,
+  writtenAt: Schema.Date,
+  /** The last change, and who made it; null when never changed. */
+  updatedBy: Schema.NullOr(Schema.String),
+  updatedAt: Schema.NullOr(Schema.Date),
+  /** The signed-in user may change or remove it: they wrote it, or they are the office. */
+  canChange: Schema.Boolean,
 }) {}
 
 /** How many days a notice shows on the tablets that have not closed it. */
@@ -458,5 +498,49 @@ export class FloorRpcs extends RpcGroup.make(
     payload: { timerId: RowId },
     success: ProductionTimer,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * The operator's own run order for today (Trello card 102): the line's operations still to
+   * do planned for today or behind, in the order given. Behind ones on the list move to today,
+   * since the tablet runs them today. Operations of the day left out keep their order after them; other
+   * days are the planner's. The planning board shows the new order.
+   */
+  Rpc.make("reorderFloorJobs", {
+    payload: {
+      machineCode: FloorMachineCode,
+      operationIds: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+    },
+    success: Schema.Void,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Notes for next time on an item, this machine's and the whole item's, newest first. */
+  Rpc.make("itemRunNotes", {
+    payload: { specNo: ItemNo },
+    success: Schema.Array(ItemRunNote),
+    error: NotFound,
+  }),
+  Rpc.make("addItemRunNote", {
+    payload: {
+      specNo: ItemNo,
+      /** Omit for a note on the whole item. */
+      machineCode: Schema.optionalKey(FloorMachineCode),
+      note: RunNoteText,
+      woNo: Schema.optionalKey(PositiveInt),
+      /** The operator picked on the tablet, when the account is linked to none. */
+      operatorCode: Schema.optionalKey(Code),
+    },
+    success: ItemRunNote,
+    error: Schema.Union([NotFound, UnknownReference]),
+  }),
+  /** Put a note right: who wrote it, or the office. */
+  Rpc.make("updateItemRunNote", {
+    payload: { id: RowId, note: RunNoteText },
+    success: ItemRunNote,
+    error: Schema.Union([NotFound, Forbidden]),
+  }),
+  Rpc.make("deleteItemRunNote", {
+    payload: { id: RowId },
+    success: Schema.Void,
+    error: Schema.Union([NotFound, Forbidden]),
   }),
 ).middleware(Authentication) {}
