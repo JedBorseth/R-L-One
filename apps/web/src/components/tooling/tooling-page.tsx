@@ -16,11 +16,14 @@ import { toolingListAtom } from "@/rpc/tooling";
 import { PlateInksDialog } from "./plate-inks-dialog";
 import { kindName, RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
 import { ToolingFilesButton, ToolingFilesDialog } from "./tooling-files";
+import { FlagRepairDialog, RepairedDialog, RepairFlag } from "./tooling-repair";
 
 export interface ToolingSearch {
   readonly q?: string | undefined;
   readonly condition?: ToolingCondition | undefined;
   readonly retired?: boolean | undefined;
+  /** Only tools flagged as needing repair. */
+  readonly repair?: boolean | undefined;
 }
 
 const conditionFilter: ReadonlyArray<readonly [ToolingCondition, string]> = [
@@ -109,15 +112,20 @@ export function ToolingPage({
   const [editing, setEditing] = useState<{ readonly tool: Tooling | null } | null>(null);
   const [retiring, setRetiring] = useState<Tooling | null>(null);
   const [inking, setInking] = useState<Tooling | null>(null);
+  const [flagging, setFlagging] = useState<Tooling | null>(null);
+  const [repairing, setRepairing] = useState<Tooling | null>(null);
   /** The tool whose Files dialog is open, by id so it shows the list's latest copy. */
   const [filesOf, setFilesOf] = useState<number | null>(null);
-  const canEdit = useAccess().canCall("updateTooling");
+  const { canCall } = useAccess();
+  const canEdit = canCall("updateTooling");
+  const canFlag = canCall("flagToolingRepair");
 
   const listAtom = toolingListAtom({
     kind,
     ...(search.q ? { search: search.q } : {}),
     ...(search.condition ? { condition: search.condition } : {}),
     ...(search.retired ? { includeRetired: true } : {}),
+    ...(search.repair ? { needsRepair: true } : {}),
   });
 
   const columns: ReadonlyArray<Column<Tooling>> = [
@@ -149,6 +157,7 @@ export function ToolingPage({
       cell: (t) => (
         <div className="space-y-0.5">
           <StatusBadge status={t.condition} />
+          <RepairFlag tool={t} onRepaired={canFlag ? () => setRepairing(t) : undefined} />
           {t.retiredOn && (
             <div className="text-muted-foreground text-xs">on {date(t.retiredOn)}</div>
           )}
@@ -234,6 +243,11 @@ export function ToolingPage({
             onChange={(condition) => setSearch({ condition })}
           />
           <CheckboxFilter
+            label="Needs repair"
+            checked={search.repair ?? false}
+            onChange={(repair) => setSearch({ repair: repair || undefined })}
+          />
+          <CheckboxFilter
             label="Include retired"
             checked={search.retired ?? false}
             onChange={(retired) => setSearch({ retired: retired || undefined })}
@@ -248,9 +262,11 @@ export function ToolingPage({
                 rowKey={(t) => t.id}
                 onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
                 empty={
-                  search.q || search.condition
-                    ? `No ${name}s match.`
-                    : `No ${name}s yet. Add the first with “New ${name}”.`
+                  search.repair && !search.q && !search.condition
+                    ? `No ${name}s need repair.`
+                    : search.q || search.condition || search.repair
+                      ? `No ${name}s match.`
+                      : `No ${name}s yet. Add the first with “New ${name}”.`
                 }
               />
               <ToolingFilesDialog
@@ -270,11 +286,24 @@ export function ToolingPage({
         onOpenChange={(open) => {
           if (!open) setEditing(null);
         }}
+        onFlagRepair={canFlag ? setFlagging : undefined}
       />
       <PlateInksDialog
         plate={inking}
         onOpenChange={(open) => {
           if (!open) setInking(null);
+        }}
+      />
+      <FlagRepairDialog
+        tool={flagging}
+        onOpenChange={(open) => {
+          if (!open) setFlagging(null);
+        }}
+      />
+      <RepairedDialog
+        tool={repairing}
+        onOpenChange={(open) => {
+          if (!open) setRepairing(null);
         }}
       />
       <RetireToolingDialog

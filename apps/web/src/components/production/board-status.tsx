@@ -47,7 +47,8 @@ export const boardStatusText = (status: Pick<JobBoardStatus, "state" | "dueOn">)
 
 /**
  * A die or plate set the job waits for (Trello card 69): "Die to order", "Plates on order, due
- * 03/14/27", "Die late, due 03/01/27". Planning should not run the job before it is in.
+ * 03/14/27", "Die late, due 03/01/27", or "Die ZZ-101 needs repair: Rule broken" (Trello card
+ * 105). Planning should not run the job before it is in, or repaired.
  */
 export const toolingStatusText = (t: JobToolingStatus): string => {
   const what = t.kind === "die" ? "Die" : "Plates";
@@ -59,6 +60,8 @@ export const toolingStatusText = (t: JobToolingStatus): string => {
       return `${what} on order${due}`;
     case "late":
       return `${what} late${due}`;
+    case "repair":
+      return `${what}${t.number ? ` ${t.number}` : ""} need${t.kind === "die" ? "s" : ""} repair${t.note ? `: ${t.note}` : ""}`;
   }
 };
 
@@ -66,6 +69,7 @@ export const toolingStateTone: Record<JobToolingStatus["state"], Tone> = {
   to_order: "critical",
   on_order: "info",
   late: "critical",
+  repair: "critical",
 };
 
 /**

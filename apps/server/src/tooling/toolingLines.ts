@@ -34,6 +34,7 @@ const decodeNeeds = decode(
 );
 const decodeIds = decode(Schema.Struct({ id: Schema.Int }));
 const decodeDieTypes = decode(Schema.Struct({ dieType: Schema.NullOr(Schema.String) }));
+const decodeRepairFlags = decode(Schema.Struct({ repair: Schema.Boolean }));
 const decodeLines = decode(
   Schema.Struct({
     id: Schema.Int,
@@ -42,6 +43,7 @@ const decodeLines = decode(
     description: Schema.String,
     kind: Schema.Literals(["die", "plate"]),
     toolingId: Schema.NullOr(Schema.Int),
+    repair: Schema.Boolean,
     number: Schema.String,
     dieType: Schema.NullOr(Schema.String),
     colours: Schema.Array(Schema.String),
@@ -59,6 +61,7 @@ export interface ResolvedToolingLine {
   readonly columns: {
     readonly tooling_kind: "die" | "plate";
     readonly tooling_id: number | null;
+    readonly tooling_repair: boolean;
     readonly tooling_number: string;
     readonly tooling_die_type: string | null;
     readonly tooling_colours: ReadonlyArray<string>;
@@ -97,7 +100,19 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   }
 
   const toolingId: number | null = input.toolingId ?? null;
+  // A repair names the tool it repairs. A line changed without saying keeps what it was.
+  let repair = input.repair ?? false;
+  if (input.repair === undefined && lineId !== null && toolingId !== null) {
+    const [saved] = yield* sql`
+      SELECT tooling_repair AS repair FROM purchase_order_lines WHERE id = ${lineId}
+    `.pipe(Effect.flatMap(decodeRepairFlags), Effect.orDie);
+    repair = saved?.repair ?? false;
+  }
+  if (repair && toolingId === null) {
+    return yield* refuse(`Choose the ${label(kind)} to repair from the register`);
+  }
   let number = (input.number ?? "").trim();
+  let toolNumber = "";
   if (toolingId !== null) {
     const [tool] = yield* sql`
       SELECT id, kind, number, condition FROM tooling WHERE id = ${toolingId}
@@ -106,6 +121,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
     if (tool.kind !== kind) {
       return yield* refuse(`${tool.number} is a ${label(tool.kind)}, not a ${label(kind)}`);
     }
+    toolNumber = tool.number;
     number = "";
   } else if (number !== "") {
     const [inUse] = yield* sql`
@@ -131,6 +147,9 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   }
 
   const needIds = [...new Set(input.needIds ?? [])];
+  if (repair && needIds.length > 0) {
+    return yield* refuse("A repair buys no new tooling: it fills nothing on Tooling to order");
+  }
   const allColours = [...colours];
   if (needIds.length > 0) {
     const needs = yield* sql`
@@ -165,8 +184,9 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   if (allColours.length > 6) return yield* refuse("A plate set has at most six colours");
 
   const what = kind === "die" ? "cutting die" : "print plates";
-  const description =
-    toolingId !== null
+  const description = repair
+    ? `Repair ${what} ${toolNumber}`
+    : toolingId !== null
       ? `Replacement ${what}`
       : [
           `New ${what}`,
@@ -180,9 +200,11 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
     columns: {
       tooling_kind: kind,
       tooling_id: toolingId,
+      tooling_repair: repair,
       tooling_number: number,
-      tooling_die_type: kind === "die" ? (input.dieType ?? null) : null,
-      tooling_colours: allColours,
+      // A repair changes neither a die's type nor a plate set's colours.
+      tooling_die_type: kind === "die" && !repair ? (input.dieType ?? null) : null,
+      tooling_colours: repair ? [] : allColours,
       tooling_spec_ids: specIds,
     },
     needIds,
@@ -233,15 +255,19 @@ export const lockToolingNumber = (sql: SqlClient.SqlClient, kind: string, number
  * tool is renewed); a replacement or spare renews the tool it names: back in good condition,
  * the supplier as its maker, and the line's die type or colours. Each item on the line then
  * names the tool (its latest version's die or plate reference). A new tool needs its number:
- * without one the receipt is refused.
+ * without one the receipt is refused. A repair (Trello card 105) only puts the tool back in good
+ * condition. Whatever renews a tool clears its repair flag, recorded against the line and
+ * `userId`, who received it.
  */
 export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
   sql: SqlClient.SqlClient,
   lineId: number,
+  userId: string | null = null,
 ) {
   const [line] = yield* sql`
     SELECT l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.description,
-           l.tooling_kind AS kind, l.tooling_id AS "toolingId", l.tooling_number AS number,
+           l.tooling_kind AS kind, l.tooling_id AS "toolingId", l.tooling_repair AS repair,
+           l.tooling_number AS number,
            l.tooling_die_type AS "dieType", l.tooling_colours AS colours,
            l.tooling_spec_ids AS "specIds", s.name AS "supplierName"
     FROM purchase_order_lines l
@@ -250,7 +276,9 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
     WHERE l.id = ${lineId} AND l.tooling_kind IS NOT NULL
   `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
   if (!line) return;
-  const note = `From PO ${line.poNo} line ${line.lineNo}`;
+  const note = line.repair
+    ? `Repaired on PO ${line.poNo} line ${line.lineNo}`
+    : `From PO ${line.poNo} line ${line.lineNo}`;
 
   let toolingId = line.toolingId;
   if (toolingId === null) {
@@ -291,7 +319,8 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
 
   // Renew the tool. A retired one comes back into use only if nothing else carries its number.
   const patch: Record<string, unknown> = {
-    maker: line.supplierName,
+    // Whoever repairs a tool did not make it.
+    ...(line.repair ? {} : { maker: line.supplierName }),
     condition_note: note,
     updated_at: new Date(),
   };
@@ -304,6 +333,14 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
       AND NOT EXISTS (SELECT 1 FROM tooling o
                       WHERE o.kind = t.kind AND upper(o.number) = upper(t.number)
                         AND o.condition <> 'retired' AND o.id <> t.id)
+  `.pipe(Effect.orDie);
+
+  // Repaired, or replaced: it needs repair no more.
+  yield* sql`
+    UPDATE tooling_repairs
+    SET repaired_at = now(), repaired_by = ${userId}, po_line_id = ${line.id},
+        repaired_note = ${line.repair ? `Back from PO ${line.poNo} line ${line.lineNo}` : `Replaced on PO ${line.poNo} line ${line.lineNo}`}
+    WHERE tooling_id = ${toolingId} AND repaired_at IS NULL
   `.pipe(Effect.orDie);
 
   // Name it on the line's items.

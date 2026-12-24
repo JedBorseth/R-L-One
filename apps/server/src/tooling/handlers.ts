@@ -38,6 +38,9 @@ export const ToolingHandlers = ToolingRpcs.toLayer(
       listToolingNeeds: (query) => repo.listNeeds(query).pipe(withCosts(eachOf(blankNeed))),
       dismissToolingNeed: (input) => repo.dismissNeed(input).pipe(withCosts(blankNeed)),
       restoreToolingNeed: ({ id }) => repo.restoreNeed(id).pipe(withCosts(blankNeed)),
+      flagToolingRepair: (input) => repo.flagRepair(input).pipe(withCosts(blankTooling)),
+      markToolingRepaired: (input) => repo.markRepaired(input).pipe(withCosts(blankTooling)),
+      listToolingRepairs: (query) => repo.listRepairs(query),
     };
   }),
 ).pipe(Layer.provide([ToolingRepo.layer, DieTypeRepo.layer]));

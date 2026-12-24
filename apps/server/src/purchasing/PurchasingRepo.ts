@@ -3,7 +3,7 @@ import {
   BoardOrderToPrint,
   bandPrice,
   type CollectionStatus,
-  type CurrentUser,
+  CurrentUser,
   GoodsReceipt,
   GoodsReceiptLine,
   GoodsReceiptSummary,
@@ -575,7 +575,7 @@ export class PurchasingRepo extends Context.Service<
 
       /** A tooling line's die or plates (`PurchaseOrderLineTooling`); null on other lines. */
       const toolingOfLine = sql`(CASE WHEN l.tooling_kind IS NOT NULL THEN json_build_object(
-        'kind', l.tooling_kind, 'toolingId', l.tooling_id,
+        'kind', l.tooling_kind, 'toolingId', l.tooling_id, 'repair', l.tooling_repair,
         'number', coalesce((SELECT tt.number FROM tooling tt WHERE tt.id = l.tooling_id),
                            l.tooling_number),
         'dieType', l.tooling_die_type,
@@ -2201,7 +2201,7 @@ export class PurchasingRepo extends Context.Service<
           yield* passOnReturn(line, { good: request.quantity - damaged, damaged, complete });
           // A die or plates that arrived go in the tooling register and onto their items.
           if (line.poType === "tooling" && request.quantity > damaged) {
-            yield* receiveToolingLine(sql, line.id);
+            yield* receiveToolingLine(sql, line.id, (yield* CurrentUser).id);
           }
         }
         yield* refreshStatus(input.poNo);

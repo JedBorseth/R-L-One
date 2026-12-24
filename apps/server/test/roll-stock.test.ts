@@ -5,10 +5,12 @@ import {
   linFtToLbs,
   ProductionRpcs,
   PurchasingRpcs,
+  planJobRolls,
   proposeTruck,
   QueueRpcs,
   RollStockRpcs,
   rollFigures,
+  rollFitAt,
   StockRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -45,17 +47,27 @@ const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
  * An open job for `quantity` boxes cut one up from a `widthIn` x `lengthIn` sheet of board grade
  * `grade`, bought from `supplierCode`.
  */
-const rollJob = (grade: string, supplierCode: string, widthIn: number, lengthIn: number) =>
+const rollJob = (
+  grade: string,
+  supplierCode: string,
+  widthIn: number,
+  lengthIn: number,
+  quantity = 100,
+) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const customerCode = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const materialId = yield* firstId(sql`
-      INSERT INTO materials (grade) VALUES (${grade}) RETURNING id
+      INSERT INTO materials (grade) VALUES (${grade})
+      ON CONFLICT (grade) DO UPDATE SET grade = EXCLUDED.grade
+      RETURNING id
     `);
     const supplierMaterialId = yield* firstId(sql`
       INSERT INTO supplier_materials (material_id, supplier_code)
-      VALUES (${materialId}, ${supplierCode}) RETURNING id
+      VALUES (${materialId}, ${supplierCode})
+      ON CONFLICT (material_id, supplier_code) DO UPDATE SET supplier_code = EXCLUDED.supplier_code
+      RETURNING id
     `);
     yield* sql`
       UPDATE spec_versions
@@ -66,7 +78,7 @@ const rollJob = (grade: string, supplierCode: string, widthIn: number, lengthIn:
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     return yield* firstId(sql`
       INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-      VALUES (next_number('sales_order'), ${partId}, 100, current_date + 14)
+      VALUES (next_number('sales_order'), ${partId}, ${quantity}, current_date + 14)
       RETURNING wo_no AS id
     `);
   });
@@ -411,6 +423,244 @@ layer(TestLive)("roll stock", (it) => {
         })
         .pipe(Effect.flip);
       expect(wrong._tag).toBe("ValidationFailed");
+    }),
+  );
+  it('fills in a job\'s linear feet off a roll: Mike\'s 1,000 sheets 24" x 30" off a 48" roll', () => {
+    // 24" across: 2 across, 500 cuts x 30" = 1,250 lin ft, no trim.
+    const [best] = planJobRolls({
+      sheetWidthIn: 24,
+      sheetLengthIn: 30,
+      sheets: 1000,
+      directional: false,
+      wasteLinFt: 0,
+      rolls: [{ widthIn: 48, availableLinFt: 5000, linFt: null }],
+    }).rolls;
+    expect([best!.across, best!.turned, best!.cuts, best!.cutIn, best!.trimIn]).toEqual([
+      2,
+      false,
+      500,
+      30,
+      0,
+    ]);
+    expect(best!.linFt).toBe(1250);
+    // 30" across: 1 across, 1,000 cuts x 24" = 2,000 lin ft, 18" trim: what a directional grade
+    // whose sheet runs 30" across the roll gets.
+    const across30 = rollFitAt({
+      sheetWidthIn: 30,
+      sheetLengthIn: 24,
+      sheets: 1000,
+      widthIn: 48,
+      directional: true,
+    })!;
+    expect([across30.across, across30.rows, across30.linFt, across30.trimIn]).toEqual([
+      1, 1000, 2000, 18,
+    ]);
+    // Not directional, the same sheet turns to come off at 1,250.
+    expect(
+      rollFitAt({
+        sheetWidthIn: 30,
+        sheetLengthIn: 24,
+        sheets: 1000,
+        widthIn: 48,
+        directional: false,
+      })!.linFt,
+    ).toBe(1250);
+
+    // Set-up waste goes on the first roll; a roll too short gives what it has and the next roll
+    // takes the rest.
+    const two = planJobRolls({
+      sheetWidthIn: 24,
+      sheetLengthIn: 30,
+      sheets: 1000,
+      directional: false,
+      wasteLinFt: 50,
+      rolls: [
+        { widthIn: 48, availableLinFt: 800, linFt: null },
+        { widthIn: 48, availableLinFt: 4000, linFt: null },
+      ],
+    });
+    expect(two.rolls.map((r) => [r.linFt, r.sheets, r.short])).toEqual([
+      [800, 600, false],
+      [500, 400, false],
+    ]);
+    expect(two.shortSheets).toBe(0);
+    // One roll alone is short of the feet, and feet typed short leave sheets uncovered.
+    const one = planJobRolls({
+      sheetWidthIn: 24,
+      sheetLengthIn: 30,
+      sheets: 1000,
+      directional: false,
+      wasteLinFt: 0,
+      rolls: [{ widthIn: 48, availableLinFt: 800, linFt: null }],
+    });
+    expect([one.rolls[0]!.linFt, one.rolls[0]!.short]).toEqual([1250, true]);
+    const typed = planJobRolls({
+      sheetWidthIn: 24,
+      sheetLengthIn: 30,
+      sheets: 1000,
+      directional: false,
+      wasteLinFt: 0,
+      rolls: [{ widthIn: 48, availableLinFt: 4000, linFt: 1000 }],
+    });
+    expect(typed.shortSheets).toBe(200);
+  });
+
+  it.effect("plans a job's roll, holds its feet, and uses them when the run is booked", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rolls = yield* RpcTest.makeClient(RollStockRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const code = zz("G");
+      yield* rolls.upsertRollGrade({
+        code,
+        lbPerMsf: 125,
+        supplierCode,
+        widths: [
+          { widthIn: 42, minRolls: 0, rollLbs: 2000 },
+          { widthIn: 48, minRolls: 0, rollLbs: 2000 },
+        ],
+      });
+      // Two 48" rolls (2,000 lb = 4,000 lin ft and 400 lb = 800 lin ft) and a 42" roll.
+      const po = yield* rolls.raiseRollStockOrder({
+        supplierCode,
+        lines: [
+          { grade: code, widthIn: 48, rolls: 2 },
+          { grade: code, widthIn: 42, rolls: 1 },
+        ],
+        pricePerTon: 800,
+      });
+      const line48 = po.lines.find((l) => l.partNo === `ROLL ${code} 48"`)!;
+      const line42 = po.lines.find((l) => l.partNo === `ROLL ${code} 42"`)!;
+      yield* purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [
+          {
+            poLineId: line48.id,
+            quantity: 2400,
+            markComplete: true,
+            pallets: [{ quantity: 2000 }, { quantity: 400 }],
+          },
+          {
+            poLineId: line42.id,
+            quantity: 2000,
+            markComplete: true,
+            pallets: [{ quantity: 2000 }],
+          },
+        ],
+      });
+      const onHand = (yield* rolls.rollStock()).rolls.filter((r) => r.grade === code);
+      const big = onHand.find((r) => r.widthIn === 48 && r.lbs === 2000)!;
+      const small = onHand.find((r) => r.widthIn === 48 && r.lbs === 400)!;
+      expect([big.linFt, small.linFt]).toEqual([4000, 800]);
+
+      // Mike's job: 1,000 sheets 24" x 30". The 48" wastes least; the big roll has the feet.
+      const woNo = yield* rollJob(code, supplierCode, 24, 30, 1000);
+      const machine = yield* fixtures.machine();
+      yield* sql`
+        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
+        VALUES (${woNo}, 10, ${machine}, 1000)
+      `.pipe(Effect.orDie);
+      const before = yield* rolls.jobRolls({ woNo });
+      expect([before.onRoll, before.grade, before.sheets, before.problem]).toEqual([
+        true,
+        code,
+        1000,
+        null,
+      ]);
+      expect(before.suggestedPalletId).toBe(big.palletId);
+      expect(before.choices[0]!.linFt).toBe(1250);
+
+      // Planned on the big roll: 1,250 lin ft filled in, held on the roll, not job demand.
+      const planned = yield* rolls.planJobRoll({ woNo, palletId: big.palletId });
+      const [plan] = planned.plans;
+      expect([plan!.palletId, plan!.linFt, plan!.typed, plan!.across, plan!.cuts]).toEqual([
+        big.palletId,
+        1250,
+        false,
+        2,
+        500,
+      ]);
+      const held = (yield* rolls.rollStock()).rolls.find((r) => r.palletId === big.palletId)!;
+      expect([held.heldLinFt, held.heldFor]).toEqual([1250, [woNo]]);
+      const demand = (yield* rolls.rollJobDemand()).find((d) => d.woNo === woNo)!;
+      expect(demand.remainingLinFt).toBe(0);
+      expect(demand.plannedRolls).toEqual([`#${big.palletId} 48"`]);
+      const width48 = (yield* rolls.rollStock()).widths.find(
+        (w) => w.grade === code && w.widthIn === 48,
+      )!;
+      expect([width48.heldLinFt, width48.demandLinFt]).toEqual([1250, 0]);
+
+      // Set-up waste adds on; a bigger quantity recalculates; feet typed are kept.
+      expect((yield* rolls.setJobRollWaste({ woNo, wasteLinFt: 50 })).plans[0]!.linFt).toBe(1300);
+      yield* sql`UPDATE works_orders SET quantity = 1200 WHERE wo_no = ${woNo}`.pipe(Effect.orDie);
+      expect((yield* rolls.jobRolls({ woNo })).plans[0]!.linFt).toBe(1550);
+      const typed = yield* rolls.planJobRoll({
+        woNo,
+        palletId: big.palletId,
+        planId: plan!.id,
+        linFt: 1400,
+      });
+      expect([
+        typed.plans[0]!.linFt,
+        typed.plans[0]!.typed,
+        typed.plans[0]!.calculatedLinFt,
+      ]).toEqual([1400, true, 1550]);
+      expect(typed.shortSheets).toBe(120);
+      yield* sql`UPDATE works_orders SET quantity = 1000 WHERE wo_no = ${woNo}`.pipe(Effect.orDie);
+      yield* rolls.planJobRoll({ woNo, palletId: big.palletId, planId: plan!.id, linFt: null });
+
+      // Moved onto the short roll it is too short; a second roll takes the rest.
+      const moved = yield* rolls.planJobRoll({ woNo, palletId: small.palletId, planId: plan!.id });
+      expect([moved.plans[0]!.linFt, moved.plans[0]!.short]).toEqual([1300, true]);
+      const both = yield* rolls.planJobRoll({ woNo, palletId: big.palletId });
+      expect(both.plans.map((p) => [p.palletId, p.linFt, p.sheets, p.short])).toEqual([
+        [small.palletId, 800, 600, false],
+        [big.palletId, 500, 400, false],
+      ]);
+      const back = yield* rolls.removeJobRoll({ planId: both.plans[0]!.id });
+      expect(back.plans.map((p) => [p.palletId, p.linFt])).toEqual([[big.palletId, 1300]]);
+
+      // Another grade's roll, or a job not on a roll, is refused.
+      const otherGrade = zz("G");
+      const elsewhere = yield* rollJob(otherGrade, supplierCode, 24, 30, 10);
+      expect((yield* rolls.jobRolls({ woNo: elsewhere })).onRoll).toBe(false);
+      const refused = yield* rolls
+        .planJobRoll({ woNo: elsewhere, palletId: big.palletId })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+
+      // A cancelled job's hold is released.
+      const second = yield* rollJob(code, supplierCode, 24, 30, 100);
+      yield* rolls.planJobRoll({ woNo: second, palletId: big.palletId });
+      const twoHolds = (yield* rolls.rollStock()).rolls.find((r) => r.palletId === big.palletId)!;
+      expect([...twoHolds.heldFor].sort()).toEqual([woNo, second].sort());
+      yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${second}`.pipe(
+        Effect.orDie,
+      );
+      const oneHold = (yield* rolls.rollStock()).rolls.find((r) => r.palletId === big.palletId)!;
+      expect(oneHold.heldFor).toEqual([woNo]);
+
+      // Booking the run takes the feet actually used off the roll: no entry on Roll stock.
+      const job = yield* production.getWorksOrder({ woNo });
+      const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
+      yield* production.bookProduction({
+        operationId: job.operations[0]!.id,
+        goodQty: 500,
+        operatorCode,
+        rollUsed: [{ planId: back.plans[0]!.id, linFt: 1280 }],
+      });
+      const after = yield* rolls.jobRolls({ woNo });
+      expect(after.plans).toEqual([]);
+      expect(after.used.map((u) => [u.palletId, u.usedLinFt])).toEqual([[big.palletId, 1280]]);
+      const used = (yield* rolls.rollStock()).rolls.find((r) => r.palletId === big.palletId)!;
+      expect(used.lbs).toBeCloseTo(2000 - linFtToLbs(1280, 48, 125), 2);
+      expect(used.linFt).toBe(4000 - 1280);
+      expect(used.heldLinFt).toBe(0);
+      // A used roll can't be taken off the plan.
+      const late = yield* rolls.removeJobRoll({ planId: after.used[0]!.id }).pipe(Effect.flip);
+      expect(late._tag).toBe("InvalidState");
     }),
   );
 });
