@@ -80,7 +80,11 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
 
   // The part page shows one total with the sheets per PO underneath.
   await page.goto(`/stock/${part.id}`);
-  const lots = page.getByRole("table").filter({ hasText: `PO ${poNo}` });
+  // The lots table (the stock history table below also names the PO).
+  const lots = page
+    .getByRole("table")
+    .filter({ hasText: `PO ${poNo}` })
+    .filter({ hasText: "Cost / sheet" });
   await expect(lots).toContainText("PO unknown", { timeout: 30_000 });
 
   // Issue 100 from PO unknown, then the rest oldest PO first.
@@ -173,7 +177,8 @@ test("splits a finished pallet in two, keeping both in stock", async ({ page, re
   const done = page.getByRole("dialog", { name: "Pallet split" });
   await expect(done).toContainText("60 stay on pallet");
   await expect(done).toContainText("40 are on new pallet");
-  await done.getByRole("button", { name: "Close" }).click();
+  // The footer button, not the corner X (both are named Close).
+  await done.getByRole("button", { name: "Close" }).first().click();
 
   const stock = await rpc<{ physical: number; pallets: ReadonlyArray<{ quantity: number }> }>(
     request,
