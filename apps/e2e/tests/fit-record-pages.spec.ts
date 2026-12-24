@@ -1,9 +1,9 @@
 import { STAFF_STATE } from "./auth.ts";
-import { type Finding, finish, recordPages, sweep, test } from "./sideways.ts";
+import { recordPages, sweepAll, test } from "./sideways.ts";
 
 /**
- * The main record pages, each with every one of its tabs, fit the screen (`sideways.ts`). A file
- * of their own, apart from `no-sideways-scroll.spec.ts`, so CI's shards share the work.
+ * The main record pages, each with every one of its tabs, fit the screen (`sideways.ts`). The
+ * file's name puts it in CI's second shard.
  */
 test.use({ storageState: STAFF_STATE });
 for (const [i, half] of [
@@ -16,8 +16,6 @@ for (const [i, half] of [
   }) => {
     const paths = recordPages(records).slice(...half);
     test.setTimeout(paths.length * 90_000);
-    const findings: Array<Finding> = [];
-    for (const path of paths) await test.step(path, () => sweep(page, path, findings));
-    finish(`records ${i + 1}`, findings);
+    await sweepAll(page, `records ${i + 1}`, paths);
   });
 }
