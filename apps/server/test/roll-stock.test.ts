@@ -65,7 +65,9 @@ const rollJob = (
     `);
     const supplierMaterialId = yield* firstId(sql`
       INSERT INTO supplier_materials (material_id, supplier_code)
-      VALUES (${materialId}, ${supplierCode}) RETURNING id
+      VALUES (${materialId}, ${supplierCode})
+      ON CONFLICT (material_id, supplier_code) DO UPDATE SET supplier_code = EXCLUDED.supplier_code
+      RETURNING id
     `);
     yield* sql`
       UPDATE spec_versions
