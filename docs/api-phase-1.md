@@ -418,6 +418,19 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 | `sendFloorNotice`, `withdrawFloorNotice` | Send a notice to every tablet or to chosen machines (a machine with sizes is one tablet), and take it off every tablet. |
 | `closeFloorNotice` | A tablet closes a notice; `floorMachine` returns the notices that tablet has still to close. |
 
+### Sheet requests and the Forklift screen: `SheetRequestRpcs`
+
+Beyond the old system (Trello card 1mJYpwWj; [sheet-requests.md](sheet-requests.md)).
+
+| RPC | What |
+| --- | --- |
+| `machineSheetRequests` | A machine's tablet: whether its planning line takes requests, and its open requests and those of today. |
+| `requestSheets` | Ask the forklift for the next load for a step (sheets on its first step, the work of the machine before on a later one), now or in 15 or 30 minutes, or for a pallet pickup, empty pallets or scrap removal. Refused while the line is off and while the same request for the step still waits for a driver. |
+| `cancelSheetRequest` | The operator calls a request off before it is delivered. |
+| `forkliftBoard` | The Forklift screen: open and recent requests, each line's running job and next steps with sheet size, sheets, board and its ETA. |
+| `takeSheetRequest`, `deliverSheetRequest` | A driver's Got it (on the way, with who took it) and Delivered. |
+| `sheetRequestMachines`, `setSheetRequestsOn` | Which planning lines take requests, and turning one on or off (Setup › Machines). |
+
 ### Stock: `StockRpcs`
 
 Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`, `PCKp048`,
