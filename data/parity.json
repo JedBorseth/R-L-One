@@ -189,7 +189,7 @@
         "apps/e2e/tests/data-table.spec.ts",
         "apps/e2e/tests/list-paging.spec.ts",
         "apps/e2e/tests/list-scroll.spec.ts",
-        "apps/e2e/tests/no-sideways-scroll.spec.ts",
+        "apps/e2e/tests/dialogs-fit-screen.spec.ts",
         "apps/e2e/tests/fit-record-pages.spec.ts"
       ]
     },
