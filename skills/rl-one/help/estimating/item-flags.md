@@ -64,8 +64,8 @@ The dots appear, with each flag's name when you hover over it:
   flag's name, since a tablet has no mouse to hover with), and **Up next**;
 - the printed **job sheet** and the **production tag**: names with their dots, so they read in
   black and white;
-- shipping screens: the **Despatch** screen's ready lines, **Delivery requirements**, the
-  **Balance list** (on screen, not when printed), a **draft despatch note**, a **BOL's page** and
+- shipping screens: the **Shipping** screen's ready lines, **Delivery requirements**, the
+  **Balance list** (on screen, not when printed), a **draft BOL**, a **BOL's page** and
   shipped lines. The printed BOL that goes to the customer does not show them.
 
 An item with no flags shows nothing: no dot and no gap.
