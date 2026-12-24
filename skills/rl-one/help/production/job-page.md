@@ -20,12 +20,15 @@ Production → **Production**, then press a job. Or type the job number in the s
   ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
   each board PO for the job (**Board PO 123**, a link to the PO), a tooling badge when a new
   die or plate set is still to order or on order ("Die to order", "Die on order, due
-  12/18/26", "Plates late") with each **Tooling PO** for the job's item, an ink badge for each
+  12/18/26", "Plates late") or its die or plates need repair ("Die ZZ-101 needs repair: Rule
+  broken") with each **Tooling PO** for the job's item, an ink badge for each
   ink not in yet ("Ink to order: Reflex Blue", "Ink on order: Grey, due 03/14/27", "Ink late"),
   and the customer and item:
   the customer opens their page and the item number opens the item at the version the job was
   made to. A job that makes a sample is marked **Sample 1** (its number on the item).
-- **Notices**: what needs doing before the job can go on, such as board not issued yet. A
+- **Notices**: what needs doing before the job can go on, such as board not issued yet, or a
+  red **Die ZZ-101 needs repair** warning when the die or plates its item uses are flagged for
+  repair ([Flag a die or plate for repair](die-or-plate-repairs.md)). A
   sample's job shows the request's notes, and **See the request** opens Samples.
   - **Reprint needed — earlier copy void** (red): the job moved to a corrected version of its
     item after its sheet was printed. Press **Print job sheet** and take the old copy off the

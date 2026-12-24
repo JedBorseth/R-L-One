@@ -247,7 +247,7 @@ layer(TestLive)("tooling purchase orders", (it) => {
       const statusOf = () =>
         queues.jobBoardStatus({ asOf: today, woNo: woNo as never }).pipe(Effect.map((r) => r[0]!));
       expect((yield* statusOf()).tooling).toEqual([
-        { kind: "die", state: "to_order", poNo: null, dueOn: null },
+        { kind: "die", state: "to_order", poNo: null, dueOn: null, number: null, note: null },
       ]);
       const po = yield* purchasing.createPurchaseOrder({
         type: "tooling",
@@ -261,7 +261,14 @@ layer(TestLive)("tooling purchase orders", (it) => {
         ],
       });
       expect((yield* statusOf()).tooling).toEqual([
-        { kind: "die", state: "on_order", poNo: po.poNo, dueOn: "2099-01-31" },
+        {
+          kind: "die",
+          state: "on_order",
+          poNo: po.poNo,
+          dueOn: "2099-01-31",
+          number: null,
+          note: null,
+        },
       ]);
     }),
   );

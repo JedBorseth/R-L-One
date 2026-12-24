@@ -21,6 +21,7 @@ import {
   jobTooling,
   NEEDS_TO_ORDER_WHERE,
   TOOLING_POS_NOT_SENT_WHERE,
+  TOOLS_TO_REPAIR_COUNT,
 } from "../tooling/toolingSql.ts";
 import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
@@ -67,6 +68,7 @@ const decodeCounts = Schema.decodeUnknownEffect(
       supplierInvoicesToPost: Schema.Int,
       toolingToOrder: Schema.Int,
       toolingPosNotSent: Schema.Int,
+      toolingToRepair: Schema.Int,
       sundryPosNotSent: Schema.Int,
     }),
   ),
@@ -256,6 +258,7 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(TOOLING_POS_NOT_SENT_WHERE)})
               AS "toolingPosNotSent",
+            ${sql.literal(TOOLS_TO_REPAIR_COUNT)} AS "toolingToRepair",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(SUNDRY_POS_NOT_SENT_WHERE)})
               AS "sundryPosNotSent"

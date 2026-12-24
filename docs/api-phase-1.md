@@ -724,6 +724,8 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `listDieTypes`, `saveDieType`, `setDieTypeRetired`, `reorderDieTypes` | Setup > Die types: add, rename, retire and order the types a die can be. |
 | `listToolingNeeds` | Tooling to order: dies and plates a converted quote said it needs, with the quote's charge, the item and order; open, dismissed or ordered. |
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
+| `flagToolingRepair`, `markToolingRepaired` | Mark a die or plate set as needing repair (with what is wrong), or clear the flag once it is fixed (Trello card 105). |
+| `listToolingRepairs` | Tooling to order > Repairs: flagged tools that open orders and jobs need, with the lines and jobs, and the repair history. |
 
 ### Kits: `KitRpcs`
 

@@ -323,6 +323,12 @@ export const RPC_PERMISSIONS = {
   listToolingNeeds: "purchasing.view",
   dismissToolingNeed: "purchasing.edit",
   restoreToolingNeed: "purchasing.edit",
+  // Dies and plates needing repair (Trello card 105): the register's editors flag them and
+  // mark them repaired. Order, job and purchasing screens each warn about the ones they need;
+  // every role that sees those screens holds the register's `production.view`.
+  flagToolingRepair: "production.edit",
+  markToolingRepaired: "production.edit",
+  listToolingRepairs: "production.view",
   getWorksOrder: "production.view",
   createStockWorksOrder: "production.edit",
   updateWorksOrder: "production.edit",

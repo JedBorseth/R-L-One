@@ -7,6 +7,7 @@ const toolingSearch = searchParams({
   q: string,
   condition: literal(toolingConditions),
   retired: boolean,
+  repair: boolean,
 });
 
 export const Route = createFileRoute("/_staff/tooling/plates")({

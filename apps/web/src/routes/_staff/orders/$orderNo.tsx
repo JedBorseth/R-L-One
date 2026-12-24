@@ -87,6 +87,7 @@ import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { PoLineStatusBadge } from "@/components/purchasing/po-meta";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
+import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -365,6 +366,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
       <PriceChangeNotices order={order} />
       {order.status === "open" && <OutdatedVersionNotices filter={{ orderNo: order.orderNo }} />}
+      {order.status === "open" && <ToolingRepairNotices filter={{ salesOrderNo: order.orderNo }} />}
 
       <OrderLineJobsProvider orderNo={order.orderNo}>
         <LinesPanel
