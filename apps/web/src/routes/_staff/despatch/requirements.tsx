@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliverToLabel } from "@/components/despatch/model";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderRef } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -200,7 +201,10 @@ function DeliveryRequirementsPage() {
       header: "Item",
       cell: (l) => (
         <span className="flex flex-col">
-          <span className="font-mono text-xs">{l.partNo}</span>
+          <span className="flex items-center gap-1.5">
+            <span className="font-mono text-xs">{l.partNo}</span>
+            <ItemFlags ids={l.flagIds} />
+          </span>
           <span className="text-muted-foreground max-w-56 truncate text-xs">{l.description}</span>
         </span>
       ),

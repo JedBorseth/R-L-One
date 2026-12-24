@@ -28,9 +28,15 @@ roles: [shopfloor, production, manager, admin]
    - **Pallet of 300** adds one full pallet.
 3. Scrap? Pick **Why was it scrapped?** (you can skip it).
 4. Pick one:
-   - **Finished here**: the machine is done with the job.
-   - **More to run**: it stays on your list.
+   - **Done, send to ZZM2** (it names the next machine, or outwork): the machine is done with
+     the job and it goes on to the next step. On the job's last step it says **Done: the last
+     step**.
+   - **Part done**: more to run here; it stays on your list, and the next machine can start on
+     what you booked.
 5. Press **Stop and book**. Or **Keep running** to go back.
+
+When the run made good boxes, the tablet then offers **Print tag** for 15 seconds: press it to
+print [production tags](production-tags.md) for the pallets you just made.
 
 If the count looks far too big, the tablet asks again. Check you did not scan a job number into
 the count.

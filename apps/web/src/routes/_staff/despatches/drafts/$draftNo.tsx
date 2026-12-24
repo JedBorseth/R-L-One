@@ -9,6 +9,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { ConfirmDraftDialog } from "@/components/despatch/confirm-draft-dialog";
 import { draftLabel } from "@/components/despatch/model";
 import { DetailList } from "@/components/detail-list";
+import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -53,7 +54,15 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
     ),
   },
   { header: "Customer PO", cell: (l) => text(l.customerPo) },
-  { header: "Item", cell: (l) => <span className="font-mono text-xs">{l.partNo}</span> },
+  {
+    header: "Item",
+    cell: (l) => (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="font-mono text-xs">{l.partNo}</span>
+        <ItemFlags ids={l.flagIds} />
+      </span>
+    ),
+  },
   {
     header: "Description",
     cell: (l) => (

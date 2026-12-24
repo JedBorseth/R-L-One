@@ -230,6 +230,7 @@ export class DraftDespatches extends Context.Service<
                  CASE WHEN wo.status <> 'cancelled' THEN wo.wo_no END AS "woNo",
                  coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                  p.part_no AS "partNo", coalesce(v.customer_ref, '') AS "customerRef",
+                 item_flag_ids(v.spec_id) AS "flagIds",
                  coalesce(nullif(sol.description, ''), p.description) AS description,
                  coalesce(co.due_on, sol.due_on)::text AS "dueOn",
                  ddl.call_off_id AS "callOffId", co.seq AS "callOffSeq",

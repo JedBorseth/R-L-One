@@ -1,92 +1,213 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type Attachment, attachmentPreview, attachmentUrl } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { DownloadIcon, FileIcon, FileImageIcon, FileTextIcon, XIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  FileIcon,
+  FileImageIcon,
+  FileTextIcon,
+  OctagonAlertIcon,
+  RulerIcon,
+  XIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { attachmentsQuery } from "@/rpc/attachments";
+import { cadMismatch, isCad } from "./cad";
 import { lastKnown } from "./live";
 import { card, pressCard } from "./touch";
+import { ZoomPane } from "./zoom";
 
 const extension = (fileName: string) => fileName.split(".").pop()?.toUpperCase() ?? "";
 
+/** Where a file hangs: the item, the job, the die or the plate set. */
+type Source = "item" | "job" | "die" | "plate";
+const SOURCE_LABEL: Record<Source, string> = {
+  item: "Item file",
+  job: "Job file",
+  die: "Die file",
+  plate: "Plate file",
+};
+
 /**
- * The CAD and other drawings for the job: the files on its item, then on the job. A PDF or a
- * picture opens over the whole screen; other files (DXF, ArtiosCAD) can't be shown on a
- * tablet, so they only download. Nothing shows while neither has a file.
+ * The CAD and other drawings for the job (Trello card 102): the files on its item, on the job,
+ * and on its die and plate set. A CAD is said loud at the top: it is followed above all else.
+ * An item CAD older than the item version the job makes, or naming another revision, tells the
+ * operator to stop and ask, so an old CAD isn't followed. A PDF or a picture opens over the
+ * whole screen; other files (DXF, ArtiosCAD) can't be shown on a tablet, so they only download.
+ * Nothing shows while there is no file.
  */
 export function JobFiles({
   woNo,
   specNo,
+  versionNo = null,
+  versionCreatedAt = null,
+  dieToolingId = null,
+  plateToolingId = null,
 }: {
   readonly woNo: number;
   readonly specNo: string | null;
+  readonly versionNo?: number | null;
+  readonly versionCreatedAt?: Date | null;
+  readonly dieToolingId?: number | null;
+  readonly plateToolingId?: number | null;
 }) {
   const specAtom = useMemo(
     () => (specNo === null ? null : attachmentsQuery("spec", specNo)),
     [specNo],
   );
   const jobAtom = useMemo(() => attachmentsQuery("job", String(woNo)), [woNo]);
+  const dieAtom = useMemo(
+    () => (dieToolingId === null ? null : attachmentsQuery("tooling", String(dieToolingId))),
+    [dieToolingId],
+  );
+  const plateAtom = useMemo(
+    () => (plateToolingId === null ? null : attachmentsQuery("tooling", String(plateToolingId))),
+    [plateToolingId],
+  );
   const specFiles = useFiles(specAtom);
   const jobFiles = useFiles(jobAtom);
+  const dieFiles = useFiles(dieAtom);
+  const plateFiles = useFiles(plateAtom);
   const [viewing, setViewing] = useState<Attachment | null>(null);
-  if (specFiles === undefined || jobFiles === undefined) {
+  if (
+    specFiles === undefined ||
+    jobFiles === undefined ||
+    dieFiles === undefined ||
+    plateFiles === undefined
+  ) {
     return <Skeleton className="h-28 rounded-2xl" />;
   }
-  // Drawings first: what the browser shows, then the rest.
-  const files = [...specFiles, ...jobFiles].sort(
-    (a, b) =>
-      Number(attachmentPreview(b.contentType) !== null) -
-      Number(attachmentPreview(a.contentType) !== null),
-  );
+  const tagged = (files: ReadonlyArray<Attachment>, source: Source) =>
+    files.map((file) => ({ file, source }));
+  // CADs first, then drawings the browser shows, then the rest.
+  const rank = (file: Attachment) =>
+    (isCad(file) ? 2 : 0) + (attachmentPreview(file.contentType) !== null ? 1 : 0);
+  const files = [
+    ...tagged(specFiles, "item"),
+    ...tagged(jobFiles, "job"),
+    ...tagged(dieFiles, "die"),
+    ...tagged(plateFiles, "plate"),
+  ].sort((a, b) => rank(b.file) - rank(a.file));
   if (files.length === 0) return null;
+  const item = { versionNo, versionCreatedAt };
+  const cads = files.filter((f) => isCad(f.file));
+  // Only the item's CAD follows its versions; a die's or a plate's is the tool's own.
+  const mismatched = cads
+    .filter((f) => f.source === "item")
+    .map((f) => ({ ...f, why: cadMismatch(f.file, item) }))
+    .filter((f) => f.why !== null);
+  const openable = cads.find((f) => attachmentPreview(f.file.contentType) !== null);
   return (
-    <section aria-label="CAD and drawings" className={cn(card, "p-5")}>
-      <h3 className="mb-3 text-xl font-semibold">CAD and drawings</h3>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {files.map((file) => {
-          const preview = attachmentPreview(file.contentType);
-          const Icon =
-            preview === "image" ? FileImageIcon : preview === "pdf" ? FileTextIcon : FileIcon;
-          return (
-            <li key={file.id}>
-              {preview !== null ? (
-                <button
-                  type="button"
-                  onClick={() => setViewing(file)}
-                  className={cn(pressCard, "bg-info-soft flex w-full items-center gap-3 p-4")}
-                >
-                  <Icon className="text-info-ink size-8 shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-lg font-semibold">{file.fileName}</span>
-                    <span className="text-muted-foreground block truncate text-base">
-                      {file.note || `${file.kind === "spec" ? "Item" : "Job"} file · press to open`}
+    <section aria-label="CAD and drawings" className={cn(card, "space-y-4 p-5")}>
+      {cads.length > 0 && (
+        <div
+          role="note"
+          data-testid="cad-banner"
+          className={cn(
+            "flex flex-wrap items-center gap-4 rounded-xl p-4",
+            mismatched.length > 0
+              ? "bg-critical-soft text-critical-ink"
+              : "bg-info-soft text-info-ink",
+          )}
+        >
+          {mismatched.length > 0 ? (
+            <OctagonAlertIcon className="size-9 shrink-0" />
+          ) : (
+            <RulerIcon className="size-9 shrink-0" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-2xl font-semibold">
+              This job has a CAD. Follow the CAD above all else.
+            </p>
+            {mismatched.length > 0 ? (
+              mismatched.map((f) => (
+                <p key={f.file.id} className="text-lg font-medium">
+                  Stop and ask the office before you run: {f.file.fileName} may be an old CAD.{" "}
+                  {f.why}
+                </p>
+              ))
+            ) : (
+              <p className="text-lg">
+                {cads.length === 1
+                  ? `${SOURCE_LABEL[cads[0]!.source]}: ${cads[0]!.file.fileName}`
+                  : `${cads.length} CAD files below.`}
+                {versionNo !== null && ` · Item version ${versionNo}`}
+              </p>
+            )}
+          </div>
+          {openable && (
+            <button
+              type="button"
+              onClick={() => setViewing(openable.file)}
+              className="bg-card text-foreground h-14 shrink-0 rounded-xl border px-5 text-lg font-semibold active:scale-[0.98]"
+            >
+              Open the CAD
+            </button>
+          )}
+        </div>
+      )}
+      <div>
+        <h3 className="mb-3 text-xl font-semibold">CAD and drawings</h3>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {files.map(({ file, source }) => {
+            const preview = attachmentPreview(file.contentType);
+            const cad = isCad(file);
+            const Icon =
+              preview === "image" ? FileImageIcon : preview === "pdf" ? FileTextIcon : FileIcon;
+            const detail = [
+              cad ? `CAD · ${SOURCE_LABEL[source].toLowerCase()}` : SOURCE_LABEL[source],
+              file.note,
+              `added ${formatDate(file.uploadedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <li key={file.id}>
+                {preview !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => setViewing(file)}
+                    className={cn(
+                      pressCard,
+                      "bg-info-soft flex w-full items-center gap-3 p-4",
+                      cad && "ring-info-ink ring-2",
+                    )}
+                  >
+                    <Icon className="text-info-ink size-8 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-lg font-semibold">{file.fileName}</span>
+                      <span className="text-muted-foreground block truncate text-base">
+                        {detail} · press to open
+                      </span>
                     </span>
-                  </span>
-                </button>
-              ) : (
-                <a
-                  href={attachmentUrl(file.id, { download: true })}
-                  download={file.fileName}
-                  className={cn(pressCard, "flex w-full items-center gap-3 p-4")}
-                >
-                  <Icon className="text-muted-foreground size-8 shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-lg font-semibold">{file.fileName}</span>
-                    <span className="text-muted-foreground block text-base">
-                      {extension(file.fileName)} can't be shown here: download, or open on a PC
+                  </button>
+                ) : (
+                  <a
+                    href={attachmentUrl(file.id, { download: true })}
+                    download={file.fileName}
+                    className={cn(pressCard, "flex w-full items-center gap-3 p-4")}
+                  >
+                    <Icon className="text-muted-foreground size-8 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-lg font-semibold">{file.fileName}</span>
+                      <span className="text-muted-foreground block text-base">
+                        {detail}. {extension(file.fileName)} can't be shown here: download, or open
+                        on a PC
+                      </span>
                     </span>
-                  </span>
-                  <DownloadIcon className="text-muted-foreground size-6 shrink-0" />
-                </a>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                    <DownloadIcon className="text-muted-foreground size-6 shrink-0" />
+                  </a>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       {viewing && <FileScreen file={viewing} onClose={() => setViewing(null)} />}
     </section>
   );
@@ -104,7 +225,7 @@ const useFiles = (atom: ReturnType<typeof attachmentsQuery> | null) => {
 
 const noFiles = attachmentsQuery("job", "0");
 
-/** A PDF or picture over the whole screen, to read at the machine; pinch to zoom. */
+/** A PDF or picture over the whole screen, to read at the machine, zoomed as far as needed. */
 function FileScreen({
   file,
   onClose,
@@ -141,9 +262,12 @@ function FileScreen({
         {attachmentPreview(file.contentType) === "pdf" ? (
           <iframe title={file.fileName} src={url} className="min-h-0 w-full flex-1" />
         ) : (
-          <div className="min-h-0 flex-1 overflow-auto bg-black/90">
+          <ZoomPane
+            label="picture"
+            className="min-h-0 flex-1 [&>[data-testid=zoom-pane]]:rounded-none"
+          >
             <img src={url} alt={file.fileName} className="mx-auto h-full w-auto object-contain" />
-          </div>
+          </ZoomPane>
         )}
       </DialogContent>
     </Dialog>

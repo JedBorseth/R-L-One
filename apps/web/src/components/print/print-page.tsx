@@ -147,6 +147,7 @@ export function PrintButton({
   onPrinted,
   label = "Print",
   printOnOpen = true,
+  autoPrint = false,
 }: {
   readonly disabled?: boolean;
   readonly onPrint?: () => void | Promise<void>;
@@ -154,9 +155,15 @@ export function PrintButton({
   readonly onPrinted?: (() => void) | undefined;
   readonly label?: string;
   readonly printOnOpen?: boolean;
+  /**
+   * Press itself once enabled whatever the user's preference: the shop floor's one-tap print
+   * (Trello card 102) opens the page to print it.
+   */
+  readonly autoPrint?: boolean;
 }) {
   const preferences = useAtomValue(myPreferencesAtom);
-  const printImmediately = AsyncResult.isSuccess(preferences) && preferences.value.printImmediately;
+  const printImmediately =
+    autoPrint || (AsyncResult.isSuccess(preferences) && preferences.value.printImmediately);
   const print = async () => {
     await onPrint?.();
     window.print();

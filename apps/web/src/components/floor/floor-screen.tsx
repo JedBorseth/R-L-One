@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalendarDaysIcon, SearchIcon, UserIcon, WifiOffIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
@@ -21,18 +22,21 @@ import { parseJobNumber } from "@/lib/scan";
 import { cn } from "@/lib/utils";
 import {
   findFloorJobAtom,
+  floorKey,
   floorMachineQuery,
   floorOperatorAtom,
+  reorderFloorJobsAtom,
   startTimerAtom,
   timerKeys,
 } from "@/rpc/floor";
-import { operatorsAtom } from "@/rpc/production";
+import { operatorsAtom, productionKey } from "@/rpc/production";
 import { rememberedMachine, rememberedOperator, rememberMachine, rememberOperator } from "./device";
 import { FinishedJob } from "./finished-job";
 import { FloorCalendar } from "./floor-calendar";
 import { FloorMenu } from "./floor-menu";
 import { FloorSearch } from "./floor-search";
 import { IdleRail } from "./idle-rail";
+import { TagDialog } from "./job-print";
 import { JobQueue, lineSize } from "./job-queue";
 import { JobView } from "./job-view";
 import { lastKnown, usePolling, useScanner, useScreenAwake } from "./live";
@@ -359,6 +363,7 @@ function MachineBody({
 }) {
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
+  const reorder = useAtomSet(reorderFloorJobsAtom, { mode: "promiseExit" });
   // What the left pane shows: the jobs, whichever job is on the clock, or one that was opened.
   const [pane, setPane] = useState<"queue" | "running" | FloorJob | NothingToRun>(() =>
     machine.timer ? "running" : "queue",
@@ -367,6 +372,8 @@ function MachineBody({
   const [focusId, setFocusId] = useState<number | null>(null);
   const [starting, setStarting] = useState<TimerKind | null>(null);
   const [downtime, setDowntime] = useState<FloorJob | null>(null);
+  // Production tags offered after a count was booked (Trello card 103).
+  const [tagOffer, setTagOffer] = useState<{ job: FloorJob; quantity: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After an action the screen still shows the old state until it has been fetched again.
@@ -477,6 +484,46 @@ function MachineBody({
     setChangedAt(Date.now());
   };
 
+  /**
+   * Saves the operator's run order for today (Trello card 102): the planning board shows it
+   * too. True once saved.
+   */
+  const saveOrder = async (operationIds: ReadonlyArray<number>): Promise<boolean> => {
+    if (operationIds.length === 0) return true;
+    setError(null);
+    const exit = await reorder({
+      payload: { machineCode: machine.machineCode, operationIds: [...operationIds] },
+      reactivityKeys: [floorKey, productionKey],
+    });
+    if (Exit.isFailure(exit)) {
+      setError(describeFailure(exit));
+      return false;
+    }
+    return true;
+  };
+  // Today's list without the job on the clock: what the operator puts in order.
+  const timedIds = new Set(timers.map((t) => t.operationId));
+  const todays = machine.jobs.filter((j) => !timedIds.has(j.operationId));
+  const ahead = [...todays, ...machine.upcoming.filter((j) => !timedIds.has(j.operationId))];
+  /** Sends a job of today's to the end of the list: sheets not in, a blade to change. */
+  const skip = (target: FloorJob) => async () => {
+    const order = [
+      ...todays.filter((j) => j.operationId !== target.operationId).map((j) => j.operationId),
+      target.operationId,
+    ];
+    if (await saveOrder(order)) {
+      setPane("queue");
+      toast.success(`Job ${target.woNo} moved to the end of today's list`, {
+        position: "top-center",
+        className: "!text-lg !py-4",
+      });
+    }
+  };
+  const upNextOf = (target: FloorJob) => {
+    const at = ahead.findIndex((j) => j.operationId === target.operationId);
+    return at >= 0 ? ahead.slice(at + 1, at + 4) : ahead.slice(0, 3);
+  };
+
   const onStart = (target: FloorJob, kind: TimerKind, code = operator.code) => {
     setError(null);
     if (code === null) operator.ask((picked) => onStart(target, kind, picked));
@@ -515,8 +562,16 @@ function MachineBody({
               runningWoNo={
                 timer && timer.operationId !== job.operationId && !startsBeside ? timer.woNo : null
               }
+              upNext={upNextOf(job)}
+              operatorCode={operator.code}
               onBack={() => setPane("queue")}
               onShowRunning={() => setPane("running")}
+              onOpen={openJob}
+              onSkip={
+                todays.length > 1 && todays.some((j) => j.operationId === job.operationId)
+                  ? skip(job)
+                  : undefined
+              }
             />
           ) : done ? (
             <FinishedJob
@@ -526,7 +581,7 @@ function MachineBody({
               onBack={() => setPane("queue")}
             />
           ) : (
-            <JobQueue machine={machine} onOpen={openJob} />
+            <JobQueue machine={machine} onOpen={openJob} onSaveOrder={saveOrder} />
           )}
         </div>
         {timer && !startsBeside ? (
@@ -549,6 +604,9 @@ function MachineBody({
               setChangedAt(Date.now());
               setError(null);
             }}
+            onOfferTag={
+              timedJob ? (quantity) => setTagOffer({ job: timedJob, quantity }) : undefined
+            }
           />
         ) : (
           <IdleRail
@@ -567,6 +625,13 @@ function MachineBody({
           />
         )}
         {searching && <FloorSearch onClose={onSearched} onOpenJob={openNumber} />}
+        {tagOffer && (
+          <TagDialog
+            job={tagOffer.job}
+            quantity={tagOffer.quantity}
+            onClose={() => setTagOffer(null)}
+          />
+        )}
         {downtime && (
           <DowntimeDialog
             timer={null}

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { ItemFlags } from "@/components/item-flags";
 import { InvoiceLink, OrderRef } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -278,7 +279,10 @@ function DespatchDetailView({
                         />
                       </td>
                       <td>
-                        <Code>{l.partNo}</Code>
+                        <span className="flex items-center gap-1.5">
+                          <Code>{l.partNo}</Code>
+                          <ItemFlags ids={l.flagIds} />
+                        </span>
                         <p className="text-muted-foreground max-w-64 truncate text-xs">
                           {l.description}
                         </p>

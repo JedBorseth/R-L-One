@@ -59,7 +59,16 @@ The dots appear, with each flag's name when you hover over it:
 - a **sales order**'s lines and the **Order schedule**;
 - the **Production** jobs list and the **job page** heading;
 - the **planning board** cards and their hover cards;
-- the dashboard's **Most overdue jobs** and **Most overdue order lines**.
+- the dashboard's **Most overdue jobs** and **Most overdue order lines**;
+- the **shop floor tablet**: the machine's job list (dots) and the open job (larger, with each
+  flag's name, since a tablet has no mouse to hover with), and **Up next**;
+- the printed **job sheet** and the **production tag**: names with their dots, so they read in
+  black and white;
+- shipping screens: the **Shipping** screen's ready lines, **Delivery requirements**, the
+  **Balance list** (on screen, not when printed), a **draft BOL**, a **BOL's page** and
+  shipped lines. The printed BOL that goes to the customer does not show them.
+
+An item with no flags shows nothing: no dot and no gap.
 
 ## Coming from the old system
 

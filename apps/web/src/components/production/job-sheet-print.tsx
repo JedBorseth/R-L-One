@@ -14,6 +14,7 @@ import {
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
+import { PrinterReminder } from "@/components/print/printer-reminder";
 import { productShape } from "@/components/production/docket-drawings";
 import {
   docketLabel,
@@ -63,19 +64,38 @@ export function BackToJob({ woNo }: { readonly woNo: number | null }) {
   );
 }
 
+/** Back to the machine's tablet, for a page the shop floor opened. */
+export function BackToFloor() {
+  return (
+    <Link
+      to="/floor"
+      className="text-muted-foreground hover:text-foreground inline-flex min-h-10 items-center gap-1 text-base"
+    >
+      <ArrowLeftIcon className="size-4" />
+      Back to the machine
+    </Link>
+  );
+}
+
 export function JobSheetsPrint({
   woNos,
   docket,
+  floor = false,
   onDocketChange,
 }: {
   readonly woNos: ReadonlyArray<number>;
+  /**
+   * Opened from the shop floor (Trello card 102): prints at once, goes back to the machine,
+   * and prints only a job already released, unless the user may release it.
+   */
+  readonly floor?: boolean;
   /** Override every sheet's docket layout; omit to use each job's own. */
   readonly docket: DocketType | undefined;
   readonly onDocketChange: (docket: DocketType | undefined) => void;
 }) {
   const single = woNos.length === 1 ? (woNos[0] ?? null) : null;
   const title = single !== null ? `Job sheet ${single}` : `${woNos.length} job sheets`;
-  const back = <BackToJob woNo={single} />;
+  const back = floor ? <BackToFloor /> : <BackToJob woNo={single} />;
   const key = woNos.join(",");
   const atom = useMemo(() => {
     const list = key === "" ? [] : key.split(",").map(Number);
@@ -107,6 +127,23 @@ export function JobSheetsPrint({
   const sheets = results.map((r) => (r.result as AsyncResult.Success<JobSheet, unknown>).value);
   const cancelled = sheets.filter((s) => s.status === "cancelled");
   const printable = sheets.filter((s) => s.status !== "cancelled");
+  // The first print releases a job to the floor, which only planning may do (Trello card 89):
+  // the floor reprints a released job and nothing else.
+  const unreleased =
+    floor && !canMarkPrinted ? printable.filter((s) => s.jobSheetPrintedAt === null) : [];
+  if (unreleased.length > 0) {
+    return (
+      <PrintShell title={title} back={back}>
+        <PrintNotice
+          title="Not released to the floor yet"
+          reasons={unreleased.map(
+            (s) =>
+              `Job ${s.woNo}'s sheet has not been printed yet. Its first print releases the job, which Production / Planning, a manager or an admin does: ask planning.`,
+          )}
+        />
+      </PrintShell>
+    );
+  }
   const drawsProduct = printable.some((s) => {
     const shape = productShape(s, docket ?? s.docketType);
     return shape === "box" || shape === "tray";
@@ -171,7 +208,8 @@ export function JobSheetsPrint({
                 SEE CAD instead of the box drawing
               </Label>
             )}
-            <PrintButton onPrint={recordPrint} />
+            <PrinterReminder use="jobSheet" />
+            <PrintButton onPrint={recordPrint} autoPrint={floor} />
           </>
         )
       }
