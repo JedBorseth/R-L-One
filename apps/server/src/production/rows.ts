@@ -146,7 +146,9 @@ export const ISSUE_COLUMNS = `
                                     WHERE r.reversal_of = i.id), 0)
         ELSE 0 END)::float8 AS "returnableQty",
   i.damaged_qty::float8 AS "damagedQty", i.short_qty::float8 AS "shortQty", i.notes,
-  i.substitute`;
+  i.substitute,
+  (SELECT pa.po_ref FROM pallets pa WHERE pa.id = i.pallet_id) AS "poRef",
+  ip.is_trim AS "trim", ip.kind = 'board' AS "isBoard"`;
 
 /** Select list for `job_leftovers jl JOIN parts lp ON lp.id = jl.part_id`. */
 export const LEFTOVER_COLUMNS = `
@@ -164,6 +166,12 @@ export const NEEDS_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
    AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
    AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
    AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}')`;
+
+/**
+ * Job `w` ran (all or partly) on rack trim: uncounted offcuts, marked on the job with the PO
+ * on their load tag. It counts as having its board, so it is not waiting for board or short.
+ */
+export const RACK_TRIM = `EXISTS (SELECT 1 FROM job_rack_trim rt WHERE rt.wo_no = w.wo_no)`;
 
 /** Board and roll issued to job `w`, net of returns. */
 export const BOARD_ISSUED = `coalesce((

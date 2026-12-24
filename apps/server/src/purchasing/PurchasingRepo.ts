@@ -349,6 +349,8 @@ const LineLockRow = Schema.Struct({
   stepQtyEach: Schema.Number,
   printedAt: Schema.NullOr(Schema.String),
   millScores16ths: Schema.Array(Schema.Int),
+  /** The part's kind: board is received as one lot of sheets per receipt. */
+  partKind: Schema.NullOr(Schema.String),
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
 const NumberRow = Schema.Struct({ value: Schema.Int });
@@ -1493,7 +1495,8 @@ export class PurchasingRepo extends Context.Service<
                  l.unit_code AS "unitCode",
                  l.job_operation_id AS "jobOperationId", l.step_qty_each::float8 AS "stepQtyEach",
                  to_char(po.printed_at, 'YYYY-MM-DD') AS "printedAt",
-                 l.mill_scores_16ths AS "millScores16ths"
+                 l.mill_scores_16ths AS "millScores16ths",
+                 (SELECT lp.kind FROM parts lp WHERE lp.id = l.part_id) AS "partKind"
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no
           JOIN suppliers su ON su.code = po.supplier_code
@@ -2103,6 +2106,17 @@ export class PurchasingRepo extends Context.Service<
                 message: `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
               });
             }
+            // Board is received by the sheet: one total per receipt, no pallets or locations
+            // (docs/departures.md, "Board is tracked by the sheet, by PO").
+            if (
+              line.partKind === "board" &&
+              (request.pallets.length > 1 ||
+                request.pallets.some((p) => p.locationCode !== undefined))
+            ) {
+              return yield* new ValidationFailed({
+                message: `Line ${line.lineNo} is board: receive it as one total of sheets, with no pallets or location`,
+              });
+            }
             yield* references.checkAll(
               request.pallets.flatMap((pallet) => [
                 ["locationCode", "location", pallet.locationCode] as const,
@@ -2153,6 +2167,8 @@ export class PurchasingRepo extends Context.Service<
                 sourceGrnLineId: grnLine!.id,
                 reference,
                 palletReference: `PO ${line.poNo}/${line.lineNo}`,
+                // Board is traced by the PO on its load tag.
+                poRef: line.partKind === "board" ? String(line.poNo) : null,
               });
             }
           }

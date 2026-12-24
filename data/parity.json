@@ -1287,18 +1287,21 @@
         "getPart",
         "listPallets",
         "listStockMovements",
-        "locationStock"
+        "locationStock",
+        "traceBoardPo"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/pallets.tsx",
         "apps/web/src/routes/_staff/stock/index.tsx",
-        "apps/web/src/routes/_staff/stock/locations.tsx"
+        "apps/web/src/routes/_staff/stock/locations.tsx",
+        "apps/web/src/routes/_staff/stock/board-trace.tsx"
       ],
       "gaps": [],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
         "apps/e2e/tests/stock-parity.spec.ts",
-        "apps/e2e/tests/stock-categories.spec.ts"
+        "apps/e2e/tests/stock-categories.spec.ts",
+        "apps/e2e/tests/board-trim.spec.ts"
       ]
     },
     "PCKe008d": {
@@ -1574,6 +1577,9 @@
         "reverseMaterialIssue",
         "allocatePallet",
         "jobInks",
+        "getJobTrim",
+        "markRackTrim",
+        "unmarkRackTrim",
         "jobRolls",
         "planJobRoll",
         "removeJobRoll",
@@ -1593,6 +1599,7 @@
         "apps/e2e/tests/sample-board.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts",
         "apps/e2e/tests/ink.spec.ts",
+        "apps/e2e/tests/board-trim.spec.ts",
         "apps/e2e/tests/job-roll.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with. Owner, 2026-12-16: issue by board, not pallet (\"it all one stock\"), sizes in inches, several boards in one issue, and a substitute that does something. The dialog takes lines of board and sheets; the server takes them off the job's own pallets first, then free pallets oldest first (docs/departures.md, \"Board is issued from its stock as one\"). Board other than the spec's goes as a substitute, marked on its line. The board issued costs the job: its finished stock goes in at the cost price adjusted by what the board issued cost a sheet against the planned cost, shown on the job page (docs/departures.md, \"Board issued costs the job\"). Mike, 2026-12-17: stock board is issued with 5% more sheets than needed by default (Setup > Company), added once over part issues, with a choice of none, the standard or up to 10% that the job remembers; every board shows its number out and % of the sheet used; board bought for the job gets none (docs/departures.md, \"Stock board is issued with an overage\"). Ink used is booked against the job from its page or the tablet (\"Book ink used\"), as a material issue: stock comes down and it is in the job's Material cost (docs/ink.md). Mike, 2026-12-23 (Trello card 99): a job sheeted off a roll picks its roll when planned, on the job page's Roll panel, with the linear feet filled in from the sheet size and quantity (both ways across unless the grade is directional) plus an editable set-up waste; the feet are held on the roll and come off when the run is booked, at the feet confirmed in the booking (docs/roll-stock.md, \"Planning a job's roll\")."
@@ -3532,7 +3539,13 @@
         "getPart",
         "allocatePallet",
         "adjustPalletStock",
-        "recordWarehouseUse"
+        "recordWarehouseUse",
+        "listBoardLots",
+        "getTrimSettings",
+        "setTrimSettings",
+        "moveToTrim",
+        "moveTrimToRack",
+        "listTrimMoves"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
@@ -3540,7 +3553,8 @@
         "apps/web/src/routes/_staff/stock/movements.tsx",
         "apps/web/src/routes/_staff/stock/pallets.tsx",
         "apps/web/src/routes/_staff/stock/locations.tsx",
-        "apps/web/src/routes/_staff/stock/board.tsx"
+        "apps/web/src/routes/_staff/stock/board.tsx",
+        "apps/web/src/routes/_staff/stock/trim.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
@@ -3548,7 +3562,8 @@
         "apps/e2e/tests/stock-parity.spec.ts",
         "apps/e2e/tests/adjust-stock-entry.spec.ts",
         "apps/e2e/tests/purchasing-access.spec.ts",
-        "apps/e2e/tests/warehouse-use.spec.ts"
+        "apps/e2e/tests/warehouse-use.spec.ts",
+        "apps/e2e/tests/board-trim.spec.ts"
       ],
       "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Pallets, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\")."
     },
@@ -3556,7 +3571,8 @@
       "area": "stock",
       "plan": "phase-1",
       "rpcs": [
-        "transferStock"
+        "transferStock",
+        "splitPallet"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
@@ -3564,7 +3580,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/stock-actions.spec.ts",
-        "apps/e2e/tests/stock-parity.spec.ts"
+        "apps/e2e/tests/stock-parity.spec.ts",
+        "apps/e2e/tests/board-trim.spec.ts"
       ],
       "gaps": []
     },

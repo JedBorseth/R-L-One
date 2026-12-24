@@ -278,7 +278,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `bookProductionBatch` | Batch production bookings (`PCKt033`): up to 100 bookings in one call, each through `bookProduction`'s rules; each line is booked or refused with the reason. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
-| `issueMaterial`, `reverseMaterialIssue` | Issue board to a job from its stock as a whole (the job's own pallets first, then free ones oldest first; one issue row per pallet it came off) or from one named pallet; or return an issue to its pallet. |
+| `issueMaterial`, `reverseMaterialIssue` | Issue board to a job from its stock as a whole (the job's own sheets first, then free ones oldest PO first; one issue row per lot it came off, each with its PO), from one PO lot (`fromPoRef`, as on the load tag) or from one named pallet; or return an issue to the lot (and PO) it came from. |
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
 
 ### Production plan: `ProductionPlanRpcs`
@@ -449,6 +449,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `adjustPalletStock` | Adjust Pallet Stock (`PCKt010`): new quantities for several of a part's pallets and new pallets (number × quantity, location, reference, job, cost), with one reason, all or nothing. |
 | `recordWarehouseUse` | Used in warehouse: take stock out for RL's own warehouse team, from a chosen free pallet or free pallets oldest first (never a job's), as `warehouse_use` movements with an optional note. Parts are marked with `updatePart` `warehouseUse` and listed with `listParts` `warehouseUseOnly`. |
 | `transferStock` | Move stock from one part to another (e.g. to a new spec version), onto a new pallet at a chosen location and warehouse. |
+| `splitPallet` | Split a finished pallet: so many boxes onto a new pallet with the same part, job hold, location, warehouse and cost; the rest stays on the original. Both then need a new load tag; the stock audit shows the split as a transfer out and in. Board is not split. |
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
 | `listStockMovements` | The stock audit, with who made each movement. |
 | `stockValuation` | Quantity and value per part as at a date. |
@@ -486,6 +487,23 @@ A customer location is a stock location (`location` code) whose attributes name 
 site of the customer's own where RL keeps that customer's finished stock. How it counts for
 despatch, invoicing and the valuation is in [departures.md](departures.md),
 "Customer locations are RL's stock at the customer".
+
+### Board by the sheet and trim: `BoardLotRpcs`
+
+Board is received, held and issued as sheets, with the sheets left per PO (the PO on the
+supplier's load tag) behind each size's total; trim is reused at $0 (docs/departures.md,
+"Board is tracked by the sheet, by PO" and "Trim is reused at $0").
+
+| RPC | What |
+| --- | --- |
+| `listBoardLots` | Board sheets per PO lot (free, or held per job), oldest first: one part's, what a job can be issued, or trim only. Cost a sheet blank without `costs.view`. |
+| `traceBoardPo` | Recall tracing from a board PO number: every job and customer order that used its sheets as sheets, tracked trim or rack trim, what is still in stock, and what was moved to trim. |
+| `getTrimSettings`, `setTrimSettings` | The trim cut-off: the sheets of one size and grade from which a lot is tracked (50 to start) and the smallest sheet worth tracking (blank = none). |
+| `moveToTrim` | Move to trim: sheets into trim stock at $0 by size and grade with their original PO. A job's leftovers keep their cost on the job (not a return); stock board is taken out and written off with a reason (`stock.adjust`). Under the cut-off it needs `acceptBelowCutOff`. |
+| `moveTrimToRack` | A trim lot run down below the cut-off: what is left goes to the trim rack and the count is cleared. |
+| `listTrimMoves` | Moves to trim, newest first, with the write-off value of stock board (blank without `costs.view`). |
+| `getJobTrim` | A job's rack trim and leftovers moved to trim. |
+| `markRackTrim`, `unmarkRackTrim` | Used rack trim: the job ran on uncounted rack trim from a PO (or unknown); no stock moves, and the job no longer waits for board. |
 
 ### Stocktakes: `StocktakeRpcs`
 

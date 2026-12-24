@@ -162,12 +162,13 @@ layer(TestLive)("purchasing RPCs", (it) => {
         supplierAdviceNo: "ADV1",
         idempotencyKey: key,
         lines: [
-          { poLineId: first!.id, quantity: 12, pallets: [{ quantity: 6 }, { quantity: 6 }] },
+          { poLineId: first!.id, quantity: 12 },
           { poLineId: second!.id, quantity: 40 },
         ],
       });
       expect(grn.poNo).toBe(po.poNo);
-      expect(grn.lines.map((l) => l.palletIds.length)).toEqual([2, 1]);
+      // Board comes in as one lot of sheets per line, traced by its PO.
+      expect(grn.lines.map((l) => l.palletIds.length)).toEqual([1, 1]);
 
       const again = yield* client.receiveGoods({
         poNo: po.poNo,
@@ -186,7 +187,8 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const stockBoardPart = yield* stock.getPart({ id: stockBoard });
       expect(stockBoardPart.physical).toBe(12);
       expect(stockBoardPart.free).toBe(12);
-      expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.6667, 2.6667]);
+      expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.6667]);
+      expect(stockBoardPart.pallets.map((p) => p.poRef)).toEqual([String(po.poNo)]);
       const jobBoardPart = yield* stock.getPart({ id: jobBoard });
       expect(jobBoardPart.allocated).toBe(40);
       expect(jobBoardPart.free).toBe(0);

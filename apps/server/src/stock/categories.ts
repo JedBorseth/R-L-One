@@ -17,6 +17,9 @@ export const PART_CATEGORY = `(CASE
     WHEN EXISTS (SELECT 1 FROM ink_parts ik WHERE ik.part_id = p.id) THEN 'ink'
     ELSE 'other' END)`;
 
-/** Pallet `pl` holds overrun: a completed job's leftover finished goods released to stock. */
+/**
+ * Pallet `pl` holds overrun: a completed job's leftover finished goods released to stock, or
+ * part of such a pallet split off it.
+ */
 export const OVERRUN_PALLET = `EXISTS (SELECT 1 FROM job_leftovers jl
-    WHERE jl.pallet_id = pl.id AND jl.disposition = 'stock')`;
+    WHERE jl.pallet_id IN (pl.id, pl.split_from) AND jl.disposition = 'stock')`;

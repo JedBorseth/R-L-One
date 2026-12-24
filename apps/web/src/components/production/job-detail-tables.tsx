@@ -1,11 +1,12 @@
-import type {
-  JobLeftover,
-  JobReceipt,
-  MaterialIssue,
-  ProductionBooking,
-  WorksOrderPallet,
+import {
+  type JobLeftover,
+  type JobReceipt,
+  type MaterialIssue,
+  type ProductionBooking,
+  poRefText,
+  type WorksOrderPallet,
 } from "@rl-one/domain";
-import { CornerDownRightIcon, PencilIcon, Undo2Icon } from "lucide-react";
+import { CornerDownRightIcon, PencilIcon, ScissorsIcon, Undo2Icon } from "lucide-react";
 import { createContext, useContext, useMemo, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
@@ -254,9 +255,17 @@ const issueColumns = issueHelper.columns([
       <span className="inline-flex items-center gap-1.5">
         <PartNo partNo={row.original.partNo} inline />
         {row.original.substitute && <StatusBadge tone="warning">Substitute</StatusBadge>}
+        {row.original.trim && <StatusBadge tone="info">Trim $0</StatusBadge>}
       </span>
     ),
     meta: { label: "Material" },
+  }),
+  issueHelper.accessor((r) => r.poRef ?? "", {
+    id: "poRef",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
+    // Board is traced by the PO on its load tag (docs/departures.md).
+    cell: ({ row }) => (row.original.isBoard ? poRefText(row.original.poRef) : "—"),
+    meta: { label: "PO" },
   }),
   issueHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
@@ -366,16 +375,48 @@ const palletColumns = palletHelper.columns([
   }),
 ]);
 
+const SplitPalletContext = createContext<((row: PalletRow) => void) | null>(null);
+
+function SplitPalletButton({ row }: { readonly row: PalletRow }) {
+  const onSplit = useContext(SplitPalletContext);
+  if (onSplit === null || row.quantity <= 1) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-7 whitespace-nowrap"
+      onClick={() => onSplit(row)}
+      aria-label={`Split pallet ${row.palletId}`}
+    >
+      <ScissorsIcon />
+      Split
+    </Button>
+  );
+}
+
+const palletColumnsWithSplit = [
+  ...palletColumns,
+  palletHelper.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row }) => <SplitPalletButton row={row.original} />,
+    meta: { align: "right" },
+  }),
+];
+
 export function PalletsTable({
   rows,
   leftovers = [],
   empty,
+  onSplit,
 }: {
   readonly rows: ReadonlyArray<WorksOrderPallet>;
   /** Said on one line when there are none. */
   readonly empty?: string;
   /** Marks pallets cleared when the job closed. */
   readonly leftovers?: ReadonlyArray<JobLeftover>;
+  /** Offers Split on each pallet with more than one box on it. */
+  readonly onSplit?: ((pallet: { palletId: number; quantity: number }) => void) | undefined;
 }) {
   const disposition = new Map(leftovers.map((l) => [l.palletId, l.disposition]));
   const data: ReadonlyArray<PalletRow> = rows.map((r) => ({
@@ -385,11 +426,15 @@ export function PalletsTable({
   }));
   const table = useDataTable({
     data,
-    columns: palletColumns,
+    columns: onSplit ? palletColumnsWithSplit : palletColumns,
     pageSize: 100,
     getRowId: (r) => String(r.palletId),
   });
-  return <DataTable table={table} dense emptyState={empty} compactEmpty={empty !== undefined} />;
+  return (
+    <SplitPalletContext.Provider value={onSplit ?? null}>
+      <DataTable table={table} dense emptyState={empty} compactEmpty={empty !== undefined} />
+    </SplitPalletContext.Provider>
+  );
 }
 
 /* Stock received ----------------------------------------------------------------------------- */

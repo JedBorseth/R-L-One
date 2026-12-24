@@ -1,6 +1,8 @@
-import type { Code, StockPallet } from "@rl-one/domain";
+import { type Code, poRefText, type StockPallet } from "@rl-one/domain";
 import { stockClasses } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ScissorsIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
@@ -8,6 +10,8 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
+import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
+import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, money, price, qty, text } from "@/lib/format";
 import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
@@ -50,6 +54,12 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   },
   { header: "Type", cell: (p) => text(p.palletTypeCode) },
   { header: "Reference", cell: (p) => text(p.reference) },
+  {
+    header: "PO",
+    priority: 2,
+    // Board is a lot of sheets from one PO; finished pallets carry none.
+    cell: (p) => (p.partKind === "board" ? poRefText(p.poRef) : "—"),
+  },
   { header: "Quantity", cell: (p) => qty(p.quantity), numeric: true },
   { header: "Unit cost", cell: (p) => price(p.unitCost), numeric: true },
   {
@@ -70,8 +80,30 @@ const positiveInt = (value: string) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
+/** Split, on an open finished pallet's row. */
+const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<StockPallet> => ({
+  header: "",
+  keep: true,
+  cell: (p) =>
+    p.partKind === "finished" && p.quantity > 1 && p.closedAt === null ? (
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-label={`Split pallet ${p.id}`}
+        onClick={() =>
+          onSplit({ id: p.id, partNo: p.partNo, quantity: p.quantity, jobNo: p.jobNo })
+        }
+      >
+        <ScissorsIcon />
+        Split
+      </Button>
+    ) : null,
+});
+
 function PalletsPage() {
-  const showCosts = useAccess().can("costs.view");
+  const { can, canCall } = useAccess();
+  const showCosts = can("costs.view");
+  const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -91,7 +123,7 @@ function PalletsPage() {
   return (
     <Page
       title="Pallets"
-      description="Every pallet by part, job and location."
+      description="Every pallet by part, job and location. Board is kept by the sheet: its rows are lots of one PO."
       actions={
         <>
           <Link
@@ -148,13 +180,20 @@ function PalletsPage() {
             {(pallets) => (
               <DataTable
                 rows={pallets}
-                columns={showCosts ? columns : columnsWithoutCosts}
+                columns={[
+                  ...(showCosts ? columns : columnsWithoutCosts),
+                  ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
+                ]}
                 rowKey={(p) => p.id}
                 limit={LIMIT}
                 empty="No pallets match."
               />
             )}
           </QueryView>
+          <SplitPalletDialog
+            pallet={splitting}
+            onOpenChange={(open) => !open && setSplitting(null)}
+          />
         </div>
       </Section>
     </Page>

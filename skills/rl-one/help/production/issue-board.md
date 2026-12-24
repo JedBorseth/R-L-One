@@ -8,8 +8,8 @@ roles: [production, shopfloor, manager, admin]
 # Issue board to a job
 
 Before a machine can book anything, the job's board must be issued to it: taken out of stock
-and given to the job. You pick the board and the number of sheets; RL One works out which
-pallets they come off.
+and given to the job. You pick the board and the number of sheets; RL One takes them from the
+oldest PO first, or the PO you choose, and records the PO on the issue for recall tracing.
 
 ## Where
 
@@ -33,7 +33,10 @@ Admin).
 4. For any other board in stock, press **Add board** and pick it from the list (search by
    grade or size). The list shows the number out and % used of every board. The sheets filled
    in are what the job still needs of the board you pick.
-5. On each line, enter the **Sheets** you took.
+5. On each line, enter the **Sheets** you took. When the board in stock came on more than one
+   PO, a **PO** choice shows under the line: **Oldest PO first** (the default), one PO, or **PO
+   unknown**. **Split across another PO** adds a second line of the same board, to take some
+   sheets from each.
 6. **Damaged** and **Short**: sheets that were bad or missing (for the record).
 7. **Issue date**: today, or the day it really went out.
 8. **Notes**: what was damaged or short, or why the board was swapped.
@@ -67,8 +70,8 @@ dialog.
 ## Return board to stock
 
 On the job, under **Material issued**, press **Return** on the issue. Enter the sheets
-returned (up to what is left of that issue) and press **Return to stock**. They go back onto
-the pallet they came off.
+returned (up to what is left of that issue) and press **Return to stock**. They go back to the
+same PO they came from.
 
 ## Good to know
 
@@ -100,9 +103,11 @@ the pallet they came off.
 - The extra sheets are costed to the job's material, like the rest of its board. The cost a
   sheet used for its finished stock doesn't change.
 - The job sheet prints the exact sheets needed, with "To issue 420 (+5% at issue)" under it.
-- RL One takes the sheets off the job's own pallets first, then free pallets, oldest first. It
-  never takes board held for another job or stock at a customer's location. If there isn't
-  enough, it refuses and says how much is available.
+- RL One takes the sheets from board held for the job first, then free stock, oldest PO first
+  (or only the PO chosen). It never takes board held for another job or stock at a customer's
+  location. If there isn't enough, it refuses and says how much is available.
+- **Material issued** on the job shows the **PO** of each issue. Trim shows a **Trim $0** badge:
+  it costs the job nothing ([Trim](../purchasing-stock/trim.md)).
 - A line whose board isn't the item's is highlighted and marked **Substitute**: the job is
   costed with the board actually issued.
 - Several boards can go in one issue. If an issue fails partway, the lines that went through

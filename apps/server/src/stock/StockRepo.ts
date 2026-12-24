@@ -135,6 +135,11 @@ export interface TransferStockInput {
   readonly warehouseCode?: string;
 }
 
+export interface SplitPalletInput {
+  readonly palletId: number;
+  readonly quantity: number;
+}
+
 export interface LocationStockInput {
   readonly stockClass?: StockClass;
   readonly locationCode?: string;
@@ -252,6 +257,13 @@ export class StockRepo extends Context.Service<
       NotFound | InvalidState | ValidationFailed | InsufficientStock | UnknownReference,
       CurrentUser
     >;
+    readonly splitPallet: (
+      input: SplitPalletInput,
+    ) => Effect.Effect<
+      StockTransferResult,
+      NotFound | InvalidState | ValidationFailed | InsufficientStock,
+      CurrentUser
+    >;
     readonly allocatePallet: (
       palletId: number,
       worksOrderNo: number | null,
@@ -318,7 +330,12 @@ export class StockRepo extends Context.Service<
                pl.warehouse_code AS "warehouseCode", pl.pallet_type_code AS "palletTypeCode",
                pl.reference, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                pl.works_order_no AS "worksOrderNo", ${sql.literal(OVERRUN_PALLET)} AS overrun,
-               pl.source_grn_line_id AS "sourceGrnLineId",
+               pl.source_grn_line_id AS "sourceGrnLineId", pl.po_ref AS "poRef",
+               (CASE WHEN p.kind = 'finished' THEN coalesce(pl.works_order_no,
+                  (SELECT jr.wo_no FROM pallets src
+                   JOIN job_receipts jr ON jr.id = src.source_job_receipt_id
+                   WHERE src.id = coalesce(pl.split_from, pl.id)))
+                END) AS "jobNo",
                pl.created_at AS "createdAt", pl.closed_at AS "closedAt"
         FROM pallets pl JOIN parts p ON p.id = pl.part_id
         LEFT JOIN spec_versions pv ON pv.id = p.spec_version_id
@@ -871,6 +888,55 @@ export class StockRepo extends Context.Service<
             palletTypeCode: pallet.palletTypeCode,
             reference: `FROM ${from.partNo}`,
             palletReference: input.reference ?? `FROM ${from.partNo}`,
+            poRef: pallet.poRef,
+          });
+          return new StockTransferResult({
+            from: yield* findPallet(pallet.id),
+            to: yield* findPallet(newPalletId),
+          });
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const splitPallet = Effect.fn("StockRepo.splitPallet")(
+        function* (input: SplitPalletInput) {
+          const locked = yield* ledger.lockPallet(input.palletId);
+          const pallet = yield* findPallet(locked.id);
+          const quantity = Math.round(input.quantity * 100) / 100;
+          if (pallet.partKind !== "finished") {
+            return yield* new InvalidState({
+              entity: "Pallet",
+              key: String(pallet.id),
+              message: "Only finished-goods pallets are split: board is kept by the sheet",
+            });
+          }
+          if (quantity <= 0 || quantity >= pallet.quantity) {
+            return yield* new ValidationFailed({
+              message: `Split off more than 0 and less than the ${pallet.quantity} on pallet ${pallet.id}`,
+            });
+          }
+          const [root] = yield* sql<{ root: number }>`
+            SELECT coalesce(split_from, id) AS root FROM pallets WHERE id = ${pallet.id}
+          `.pipe(Effect.orDie);
+          yield* ledger.take({
+            type: "transfer_out",
+            palletId: pallet.id,
+            quantity,
+            reference: `Split pallet ${pallet.id}`,
+          });
+          const newPalletId = yield* ledger.receive({
+            type: "transfer_in",
+            partId: pallet.partId,
+            quantity,
+            unitCost: locked.unitCost,
+            locationCode: pallet.locationCode,
+            warehouseCode: pallet.warehouseCode,
+            palletTypeCode: pallet.palletTypeCode,
+            worksOrderNo: pallet.worksOrderNo,
+            reference: `Split from pallet ${pallet.id}`,
+            palletReference: pallet.reference,
+            splitFrom: root?.root ?? pallet.id,
           });
           return new StockTransferResult({
             from: yield* findPallet(pallet.id),
@@ -1053,6 +1119,7 @@ export class StockRepo extends Context.Service<
         adjustPalletStock,
         recordWarehouseUse,
         transferStock,
+        splitPallet,
         allocatePallet,
         listMovements,
         valuation,

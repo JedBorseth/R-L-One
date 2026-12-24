@@ -15,7 +15,9 @@ export type InboundType =
   | "transfer_in"
   | "stocktake"
   /** Goods a customer sent back against a despatch, restocked (`recordCustomerReturn`). */
-  | "customer_return";
+  | "customer_return"
+  /** Sheets moved into trim stock at $0 (`moveToTrim`). */
+  | "trim";
 
 /**
  * Movement types that remove stock (`take`). `goods_receipt` here takes back a receipt that
@@ -32,7 +34,9 @@ export type OutboundType =
   /** A job receipt reversed: its stock taken back off the pallets it made. */
   | "production_receipt"
   /** Stock RL's own warehouse team used (`recordWarehouseUse`). */
-  | "warehouse_use";
+  | "warehouse_use"
+  /** Stock board taken out to be trimmed, its cost written off (`moveToTrim`). */
+  | "trim";
 
 export interface MovementNote {
   /** Free text shown in the stock audit, e.g. "GRN 12 / PO 70001" or "Despatch 500004". */
@@ -57,6 +61,10 @@ export interface ReceiveInput extends MovementNote {
   readonly sourceJobReceiptId?: number | null | undefined;
   /** Written to the pallet's reference; defaults to `reference`. */
   readonly palletReference?: string | undefined;
+  /** Board and trim lots: the PO on the supplier's load tag; null = PO unknown. */
+  readonly poRef?: string | null | undefined;
+  /** A finished pallet split off another: the pallet first split. */
+  readonly splitFrom?: number | null | undefined;
 }
 
 export interface TakeInput extends MovementNote {
@@ -183,6 +191,8 @@ export class StockLedger extends Context.Service<
             works_order_no: input.worksOrderNo ?? null,
             source_grn_line_id: input.sourceGrnLineId ?? null,
             source_job_receipt_id: input.sourceJobReceiptId ?? null,
+            po_ref: input.poRef ?? null,
+            split_from: input.splitFrom ?? null,
           })}
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);

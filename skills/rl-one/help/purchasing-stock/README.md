@@ -87,6 +87,7 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Ink](ink.md) (each ink colour as stock) and [Ink to order](ink-to-order.md) (inks short for jobs or below minimum, raised as one ink PO).
 - [Adjust stock](adjust-stock.md), [used in warehouse](used-in-warehouse.md), [transfer and allocate](transfer-and-allocate-stock.md).
 - [Pallets](pallets.md), [inventory by location](stock-by-location.md), [customer location inventory](customer-location-stock.md).
+- [Trim](trim.md) and [trace a board PO](trace-a-board-po.md): offcuts reused at $0, and recall tracing from a board PO.
 - [Inventory audit](stock-audit.md), [Valuation and minimums](valuation-and-minimums.md).
 - [Run a stocktake](run-a-stocktake.md), [count on a phone or tablet](count-a-stocktake.md).
 

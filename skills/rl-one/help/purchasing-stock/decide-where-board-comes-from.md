@@ -82,6 +82,11 @@ On **Sent back**, read the question and click **Send again** with an **Answer or
 
 ## Good to know
 
+- **Trim** of the job's grade with free sheets is listed first in the stock board picker, with a
+  **Trim $0** badge. When one trim size covers the whole job, it is picked to start with ("Trim
+  … covers this job at $0"). Quotes still price the job at full board cost. See
+  [Trim](trim.md).
+
 - Each step is kept with who and when; **History** on a card, and the job's page, show it.
 - A job on a stock decision leaves Board to order at once and shows as from stock.
 - Board to order's **Use stock board** decides stock sheets the same way, in one step (see

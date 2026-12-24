@@ -259,7 +259,13 @@ export type CreateDespatchPayload = typeof CreateDespatchPayload.Type;
 
 export const DespatchPallet = Schema.Struct({
   palletId: RowId,
+  /** Taken off the pallet for this line. */
   quantity: Schema.Number,
+  /**
+   * What is on the pallet now: a pallet partly shipped keeps the rest in stock and needs a new
+   * load tag with that count.
+   */
+  leftOnPallet: Schema.optionalKey(Schema.Number),
 });
 
 export const DespatchLine = Schema.Struct({

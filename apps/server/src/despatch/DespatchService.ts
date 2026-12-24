@@ -117,9 +117,11 @@ const LINE_SELECT = `
                                      'reference', co.reference)
          END AS "callOff",
          coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
-                                                     'quantity', dp.quantity::float8)
+                                                     'quantity', dp.quantity::float8,
+                                                     'leftOnPallet', dpl.quantity::float8)
                                    ORDER BY dp.pallet_id)
-                   FROM despatch_pallets dp WHERE dp.despatch_line_id = dl.id),
+                   FROM despatch_pallets dp JOIN pallets dpl ON dpl.id = dp.pallet_id
+                   WHERE dp.despatch_line_id = dl.id),
                   '[]'::json) AS pallets,
          dl.pallet_count AS "palletCount", dl.drop_ship AS "dropShip"
   FROM despatch_lines dl

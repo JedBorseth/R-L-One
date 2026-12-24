@@ -4,6 +4,7 @@ import {
   boardUse,
   jobSheetsOf,
   MAX_BOARD_OVERAGE_PCT,
+  poRefText,
   type StockPartKind,
   sheetsOfBoard,
   type WorksOrder,
@@ -29,6 +30,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber, todayIso } from "@/lib/format";
@@ -36,7 +44,7 @@ import { boardSizeOf, describePartNo, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { issueMaterialAtom, jobPalletsQuery, productionKey } from "@/rpc/production";
-import { partsOfKindAtom, stockKey } from "@/rpc/stock";
+import { boardLotsAtom, partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { SampleBoardChooser, SampleBoardNotInStock } from "./sample-board-chooser";
 import { describeFailure } from "./status";
 
@@ -152,7 +160,9 @@ export function BoardRequirement({
 
 /**
  * "Issue material" on a job: one or more boards, each from its stock as a whole. The server
- * picks the pallets (the job's own first, then the oldest free ones); staff never choose one.
+ * takes the job's held sheets first, then the oldest PO first; staff never choose a pallet. A
+ * board with sheets from more than one PO can be issued from the PO on the load tag, or split
+ * across two (docs/departures.md, "Board is tracked by the sheet, by PO").
  */
 export function IssueMaterialDialog({
   job,
@@ -289,14 +299,30 @@ interface Line {
   readonly quantity: number | undefined;
   /** Someone typed the quantity: it is no longer worked out for them. */
   readonly typed: boolean;
+  /**
+   * The PO lot to issue from, as on the load tag (null = PO unknown); undefined takes the job's
+   * held sheets, then the oldest PO first.
+   */
+  readonly fromPoRef?: string | null | undefined;
 }
 
-const newLine = (partId: number | null, quantity: number | undefined): Line => ({
+const newLine = (
+  partId: number | null,
+  quantity: number | undefined,
+  fromPoRef?: string | null,
+): Line => ({
   key: crypto.randomUUID(),
   partId,
   quantity,
   typed: false,
+  ...(fromPoRef !== undefined ? { fromPoRef } : {}),
 });
+
+/** A select value for a PO lot: the oldest first, a PO, or the PO unknown lot. */
+const OLDEST_PO = "oldest";
+const UNKNOWN_PO = "unknown";
+const poValue = (poRef: string | null | undefined) =>
+  poRef === undefined ? OLDEST_PO : poRef === null ? UNKNOWN_PO : poRef;
 
 /** The overage typed, percent to two places; null when it is not 0 to 10. */
 const parseOverage = (text: string): number | null => {
@@ -366,6 +392,25 @@ function IssueMaterialForm({
   const need = boardRequirement(job, overagePct);
   const toIssue = need?.toIssue ?? 0;
   const { choices, loaded } = useBoardChoices(job);
+  // The sheets left per PO of each board: free, and held for this job.
+  const lots =
+    AsyncResult.getOrElse(
+      useAtomValue(queryIf(canCall("listBoardLots"), () => boardLotsAtom({ woNo: job.woNo }))),
+      () => null,
+    ) ?? [];
+  const lotsOf = (partId: number | null) => {
+    const byPo = new Map<string | null, { poRef: string | null; sheets: number; held: number }>();
+    for (const lot of lots) {
+      if (lot.partId !== partId) continue;
+      const prev = byPo.get(lot.poRef) ?? { poRef: lot.poRef, sheets: 0, held: 0 };
+      byPo.set(lot.poRef, {
+        poRef: lot.poRef,
+        sheets: prev.sheets + lot.sheets,
+        held: prev.held + (lot.worksOrderNo === null ? 0 : lot.sheets),
+      });
+    }
+    return [...byPo.values()];
+  };
   const choiceOf = (partId: number | null) =>
     partId === null ? undefined : choices?.find((c) => c.id === partId);
   const useOf = (partId: number | null) => useOfBoard(job, choiceOf(partId), partId);
@@ -517,6 +562,7 @@ function IssueMaterialForm({
             partId: line.partId,
             quantity,
             idempotencyKey: line.key,
+            ...(line.fromPoRef !== undefined ? { fromPoRef: line.fromPoRef } : {}),
             ...(damaged > 0 ? { damagedQty: damaged } : {}),
             ...(n === 0 && value.shortQty ? { shortQty: value.shortQty } : {}),
             ...(n === 0 && value.notes.trim() ? { notes: value.notes.trim() } : {}),
@@ -756,6 +802,79 @@ function IssueMaterialForm({
               onRemove={() => remove(line.key)}
             />
           ))}
+          {lines.map((line) => {
+            const pos = lotsOf(line.partId);
+            if (pos.length < 2 || issued.has(line.key)) return null;
+            const taken = new Set(
+              lines
+                .filter((l) => l.partId === line.partId && l.key !== line.key)
+                .map((l) => poValue(l.fromPoRef)),
+            );
+            const next = pos.find(
+              (p) => !taken.has(poValue(p.poRef)) && poValue(p.poRef) !== poValue(line.fromPoRef),
+            );
+            return (
+              <div key={`po-${line.key}`} className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted-foreground">
+                  {describePartNo(choiceOf(line.partId)?.partNo ?? "")} from
+                </span>
+                <Select
+                  value={poValue(line.fromPoRef)}
+                  onValueChange={(v) =>
+                    edit(line.key, {
+                      fromPoRef: v === OLDEST_PO ? undefined : v === UNKNOWN_PO ? null : v,
+                    })
+                  }
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="h-7 w-auto text-xs"
+                    aria-label={`PO for line ${lines.indexOf(line) + 1}`}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={OLDEST_PO}>
+                      Oldest PO first ({poRefText(pos[0]?.poRef ?? null)})
+                    </SelectItem>
+                    {pos.map((p) => (
+                      <SelectItem key={poValue(p.poRef)} value={poValue(p.poRef)}>
+                        {poRefText(p.poRef)} · {formatNumber(p.sheets)}
+                        {p.held > 0 ? " (held for this job)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {next && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => {
+                      touched.current = true;
+                      // Split across two POs: this line keeps its PO, a new one takes the next.
+                      const mine =
+                        line.fromPoRef === undefined ? (pos[0]?.poRef ?? null) : line.fromPoRef;
+                      const room = pos.find((p) => poValue(p.poRef) === poValue(mine))?.sheets ?? 0;
+                      const qty = line.quantity ?? 0;
+                      const keep = Math.min(qty, room);
+                      setLines((current) => [
+                        ...current.map((l) =>
+                          l.key === line.key
+                            ? { ...l, fromPoRef: mine, quantity: keep || l.quantity, typed: true }
+                            : l,
+                        ),
+                        newLine(line.partId, qty - keep > 0 ? qty - keep : undefined, next.poRef),
+                      ]);
+                    }}
+                  >
+                    Split across another PO
+                  </Button>
+                )}
+              </div>
+            );
+          })}
           {canChoose && (
             <Button
               type="button"

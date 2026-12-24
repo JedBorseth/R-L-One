@@ -91,7 +91,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 33 |  |
-| `PCKt011` | Issue Material | `phase-1` | `done` | 8 |  |
+| `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
@@ -133,15 +133,15 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
 | `PCKm030` | Pallets | `phase-1` | `done` | 3 |  |
-| `PCKp046` | Location Stock | `phase-1` | `done` | 6 |  |
+| `PCKp046` | Location Stock | `phase-1` | `done` | 7 |  |
 | `PCKp048` | Customer Location Stock | `phase-1` | `done` | 1 |  |
 | `PCKp078` | Located Stock | `phase-1` | `done` | 1 |  |
 | `PCKp020` | Finished Parts Stocktake | `phase-1` | `done` | 3 |  |
 | `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
-| `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 9 |  |
-| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 1 |  |
+| `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 15 |  |
+| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 2 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
 | `PCKt019` | Transfer Customer Location Stock | `phase-1` | `e2e` | 2 | Stock moved to a customer location is not invoiced on transfer or on use: which of the two RL does is waiting on the owner, so it is invoiced only when a despatch picks its pallets by hand. |

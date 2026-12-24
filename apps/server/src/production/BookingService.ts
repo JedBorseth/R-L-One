@@ -13,8 +13,10 @@ import {
   type ListBookingsInput,
   type MaterialIssue,
   NotFound,
+  normalisePoRef,
   type ProductionBooking,
   ProductionToStock,
+  poRefText,
   type ReverseMaterialIssueInput,
   stockBookingWarnings,
   type UnknownReference,
@@ -44,6 +46,7 @@ import {
   HAND_WORK,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
+  RACK_TRIM,
   RECEIPT_COLUMNS,
   receiptReference,
 } from "./rows.ts";
@@ -128,6 +131,8 @@ const JobBoard = Schema.Struct({
   boardPartId: Schema.NullOr(Schema.Int),
   millMaterialId: Schema.NullOr(Schema.Int),
   boardIssued: Schema.Number,
+  /** The job used rack trim (uncounted): it has its board. */
+  rackTrim: Schema.Boolean,
   imported: Schema.Boolean,
 });
 const decodeJobBoards = Schema.decodeUnknownEffect(Schema.Array(JobBoard));
@@ -319,6 +324,7 @@ export class BookingService extends Context.Service<
                            JOIN parts ip ON ip.id = i.part_id
                            WHERE i.wo_no = w.wo_no AND ip.kind IN ${sql.literal(BOARD_KINDS)}),
                           0)::float8 AS "boardIssued",
+                 ${sql.literal(RACK_TRIM)} AS "rackTrim",
                  coalesce(w.created_by = ${IMPORT_USER.id}, false) AS imported
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
@@ -360,7 +366,12 @@ export class BookingService extends Context.Service<
         what: string,
       ) {
         const board = yield* jobBoard(woNo).pipe(Effect.orDie);
-        if (board.needsBoard && !board.imported && board.boardIssued <= EPSILON) {
+        if (
+          board.needsBoard &&
+          !board.imported &&
+          !board.rackTrim &&
+          board.boardIssued <= EPSILON
+        ) {
           return yield* jobState(
             woNo,
             `board has not been issued to the job; issue it before ${what}`,
@@ -718,12 +729,20 @@ export class BookingService extends Context.Service<
           } else {
             partId = input.partId!;
             // The part's stock as one: board held for this job first, then free board, oldest
-            // pallet first. Board held for another job, or at a customer, is not offered.
+            // lot (so oldest PO) first. Board held for another job, or at a customer, is not
+            // offered. A PO named from the load tag takes only that PO's lots.
+            const fromPo =
+              input.fromPoRef === undefined
+                ? sql`true`
+                : normalisePoRef(input.fromPoRef) === null
+                  ? sql`pa.po_ref IS NULL`
+                  : sql`pa.po_ref = ${normalisePoRef(input.fromPoRef)}`;
             const candidates = yield* sql`
               SELECT pa.id, pa.quantity::float8 AS quantity FROM pallets pa
               WHERE pa.part_id = ${partId} AND pa.quantity > 0
                 AND (pa.works_order_no IS NULL OR pa.works_order_no = ${job.woNo})
                 AND NOT ${atCustomerLocation(sql, "pa")}
+                AND ${fromPo}
               ORDER BY (pa.works_order_no IS NULL), pa.created_at, pa.id
               FOR UPDATE OF pa
             `.pipe(Effect.flatMap(decodeCandidates));
@@ -740,7 +759,10 @@ export class BookingService extends Context.Service<
               `.pipe(Effect.flatMap(decodePartNos));
               if (!named) return yield* new NotFound({ entity: "Part", key: String(partId) });
               return yield* new InsufficientStock({
-                partNo: named.partNo,
+                partNo:
+                  input.fromPoRef === undefined
+                    ? named.partNo
+                    : `${named.partNo} (${poRefText(normalisePoRef(input.fromPoRef))})`,
                 requested: input.quantity,
                 available: candidates.reduce((sum, p) => sum + cents(p.quantity), 0) / 100,
               });

@@ -39,6 +39,7 @@ import {
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
 } from "../production/pieces.ts";
+import { RACK_TRIM } from "../production/rows.ts";
 import { DECIDED_STOCK_PART } from "../queues/boardSql.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
@@ -168,6 +169,7 @@ const StockRow = Schema.Struct({
   chop16ths: Schema.Int,
   onHand: Schema.Number,
   unitCost: Schema.Number,
+  isTrim: Schema.Boolean,
 });
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
 const decodeNoBoard = Schema.decodeUnknownEffect(Schema.Array(NoBoardRow));
@@ -612,6 +614,9 @@ export class BoardPurchasing extends Context.Service<
             ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
             ${andDueIn(range)}
             AND ${notBoughtWhole}
+            -- A job run on rack trim has its board: it is not short (named jobs still are
+            -- proposed for).
+            ${woNos === undefined ? sql`AND NOT ${sql.literal(RACK_TRIM)}` : sql``}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
         if (jobs.length === 0) return [];
@@ -652,8 +657,10 @@ export class BoardPurchasing extends Context.Service<
           SELECT p.id AS "partId", p.part_no AS "partNo", m.id AS "materialId", m.grade,
                  m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
                  p.chop_16ths AS "chop16ths", f.free::float8 AS "onHand",
-                 (CASE WHEN f.free > 0 AND f.cost > 0 THEN f.cost / f.free
-                       ELSE p.sheet_cost END)::float8 AS "unitCost"
+                 (CASE WHEN p.trim_tracked THEN 0
+                       WHEN f.free > 0 AND f.cost > 0 THEN f.cost / f.free
+                       ELSE p.sheet_cost END)::float8 AS "unitCost",
+                 p.trim_tracked AS "isTrim"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           CROSS JOIN LATERAL (
@@ -662,8 +669,9 @@ export class BoardPurchasing extends Context.Service<
             FROM pallets pl
             WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
           ) f
-          WHERE p.kind = 'board' AND p.is_stock_board AND p.active AND f.free > 0
-          ORDER BY p.part_no
+          WHERE p.kind = 'board' AND (p.is_stock_board OR p.trim_tracked) AND p.active
+            AND f.free > 0
+          ORDER BY p.trim_tracked DESC, p.part_no
         `.pipe(Effect.flatMap(decodeStock), Effect.orDie);
 
         return jobs.flatMap((job) =>
@@ -714,6 +722,7 @@ export class BoardPurchasing extends Context.Service<
                     sheetL: r.chop16ths / 16,
                     onHand: r.onHand,
                     unitCost: r4(r.unitCost),
+                    isTrim: r.isTrim,
                   }),
               );
             const problem = !hasBlank
@@ -826,6 +835,7 @@ export class BoardPurchasing extends Context.Service<
             ${andDueIn(range)}
             -- Board ordered, held or issued by hand: the job has its board.
             AND cover."orderedSheets" + cover."heldSheets" + cover."issuedSheets" <= 0
+            AND NOT ${sql.literal(RACK_TRIM)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(Effect.flatMap(decodeNoBoard), Effect.orDie);
         return rows.map((r) => new JobWithoutBoard({ ...r, jobDueOn: r.jobDueOn as IsoDate }));

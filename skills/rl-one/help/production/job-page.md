@@ -77,6 +77,9 @@ On **Details**:
   used on the job. **Book ink used** takes ink out of stock against the job, so it is in the
   job's material cost; return it from **Material issued**. Needs `production.book`. See
   [Ink](../purchasing-stock/ink.md).
+- **Board POs and trim** (a job that needs board): the POs its sheets came from (**PO unknown**
+  when not known), trim it used at $0, rack trim it used and leftovers moved to trim from it,
+  with **Used rack trim** and **Move leftovers to trim**. See [Trim](../purchasing-stock/trim.md).
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
 - **Outwork**: work suppliers do for this job.
@@ -108,6 +111,8 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Done tick on a step | Ticks the step complete, or back; the last step completes the job | [Change a job's route](change-a-job-route.md) |
 | Add step, a step's … menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
+| Split, on a row of Pallets | Puts some of a pallet's boxes on a new pallet; print both load tags | [Pallets](../purchasing-stock/pallets.md) |
+| Used rack trim / Move leftovers to trim, on Board POs and trim | Records uncounted rack trim with its PO, or moves leftover sheets to trim at $0 | [Trim](../purchasing-stock/trim.md) |
 
 ## Plan a step's day
 

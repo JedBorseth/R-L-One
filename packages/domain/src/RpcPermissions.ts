@@ -549,6 +549,21 @@ export const RPC_PERMISSIONS = {
   recordWarehouseUse: "stock.adjust",
   transferStock: "stock.edit",
   allocatePallet: "stock.edit",
+  // Splitting a finished pallet moves no stock off the book: it is stock work, like a transfer.
+  splitPallet: "stock.edit",
+  // Board by the sheet, traced by PO, and trim (docs/departures.md).
+  listBoardLots: "stock.view",
+  traceBoardPo: "stock.view",
+  getTrimSettings: "signedIn",
+  setTrimSettings: "setup.edit",
+  // A job's leftovers go to trim when it is reconciled (production); stock board moved to trim
+  // is a write-off, which the handler holds to `stock.adjust`.
+  moveToTrim: ["stock.adjust", "production.book"],
+  moveTrimToRack: "stock.adjust",
+  listTrimMoves: "stock.view",
+  getJobTrim: "production.view",
+  markRackTrim: "production.book",
+  unmarkRackTrim: "production.book",
   listStockMovements: "stock.view",
   stockValuation: "costs.view",
   // Stocktakes: counting is stock work; posting moves the book like an adjustment.

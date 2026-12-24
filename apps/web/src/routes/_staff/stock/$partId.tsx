@@ -1,6 +1,7 @@
 import { useAtomMount } from "@effect/atom-react";
 import {
   LB_PER_TON,
+  poRefText,
   type StockMovement,
   type StockPallet,
   type StockPartDetail,
@@ -11,6 +12,7 @@ import {
   LinkIcon,
   PencilIcon,
   RefreshCwIcon,
+  ScissorsIcon,
   SlidersHorizontalIcon,
   WarehouseIcon,
 } from "lucide-react";
@@ -36,11 +38,12 @@ import {
   rollPriceText,
   rollQuantityText,
 } from "@/components/stock/roll-figures";
+import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { offersWarehouseUse, WarehouseUseDialog } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { dateTime, label, money, price, qty, text } from "@/lib/format";
+import { dateTime, formatDate, label, money, price, qty, text } from "@/lib/format";
 import { sheetSizeText } from "@/lib/units";
 import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
 
@@ -73,6 +76,39 @@ const palletColumns = (roll: RollSpec | null): ReadonlyArray<Column<StockPallet>
   { header: "Job", cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free") },
   { header: "Created", cell: (p) => dateTime(p.createdAt) },
 ];
+
+/**
+ * Board is kept by the sheet: each row is the sheets left from one receipt, with the PO on its
+ * load tag (docs/departures.md, "Board is tracked by the sheet, by PO"). No pallets or bins.
+ */
+const lotColumns: ReadonlyArray<Column<StockPallet>> = [
+  { header: "PO", cell: (p) => <span className="font-mono">{poRefText(p.poRef)}</span> },
+  { header: "Sheets", cell: (p) => qty(p.quantity), numeric: true },
+  { header: "Cost / sheet", cell: (p) => price(p.unitCost), numeric: true },
+  {
+    header: "Held for",
+    cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"),
+  },
+  { header: "Received", cell: (p) => formatDate(p.createdAt) },
+];
+
+/** Split, on a finished pallet's row. */
+const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<StockPallet> => ({
+  header: "",
+  keep: true,
+  cell: (p) => (
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-label={`Split pallet ${p.id}`}
+      disabled={p.quantity <= 1}
+      onClick={() => onSplit({ id: p.id, partNo: p.partNo, quantity: p.quantity, jobNo: p.jobNo })}
+    >
+      <ScissorsIcon />
+      Split
+    </Button>
+  ),
+});
 
 const movementColumns: ReadonlyArray<Column<StockMovement>> = [
   { header: "When", cell: (m) => dateTime(m.occurredAt) },
@@ -107,7 +143,9 @@ function PartDetail({ id }: { id: number }) {
   const movementsAtom = partMovementsAtom(id, 50);
   // Start the movements query with the part's, not once the part has loaded.
   useAtomMount(movementsAtom);
-  const showCosts = useAccess().can("costs.view");
+  const { can, canCall } = useAccess();
+  const showCosts = can("costs.view");
+  const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
 
   return (
     <QueryView
@@ -202,29 +240,59 @@ function PartDetail({ id }: { id: number }) {
                 ]}
               />
             </Section>
-            <Section
-              title="Open pallets"
-              actions={
-                <Link
-                  to="/stock/pallets"
-                  search={{ part: part.id }}
-                  className="text-primary text-sm underline-offset-4 hover:underline"
-                >
-                  All pallets of this part
-                </Link>
-              }
-            >
-              <DataTable
-                rows={part.pallets}
-                columns={
-                  showCosts
-                    ? palletColumns(roll)
-                    : palletColumns(roll).filter((c) => c.header !== "Unit cost")
+            {part.kind === "board" ? (
+              <Section
+                title="Sheets by PO"
+                actions={
+                  <Link
+                    to="/stock/board-trace"
+                    className="text-primary text-sm underline-offset-4 hover:underline"
+                  >
+                    Trace a board PO
+                  </Link>
                 }
-                rowKey={(p) => p.id}
-                empty="No stock on pallets."
-              />
-            </Section>
+              >
+                <DataTable
+                  rows={part.pallets}
+                  columns={
+                    showCosts ? lotColumns : lotColumns.filter((c) => c.header !== "Cost / sheet")
+                  }
+                  rowKey={(p) => p.id}
+                  empty="No sheets in stock."
+                />
+              </Section>
+            ) : (
+              <Section
+                title="Open pallets"
+                actions={
+                  <Link
+                    to="/stock/pallets"
+                    search={{ part: part.id }}
+                    className="text-primary text-sm underline-offset-4 hover:underline"
+                  >
+                    All pallets of this part
+                  </Link>
+                }
+              >
+                <DataTable
+                  rows={part.pallets}
+                  columns={[
+                    ...(showCosts
+                      ? palletColumns(roll)
+                      : palletColumns(roll).filter((c) => c.header !== "Unit cost")),
+                    ...(part.kind === "finished" && canCall("splitPallet")
+                      ? [splitColumn(setSplitting)]
+                      : []),
+                  ]}
+                  rowKey={(p) => p.id}
+                  empty="No stock on pallets."
+                />
+                <SplitPalletDialog
+                  pallet={splitting}
+                  onOpenChange={(open) => !open && setSplitting(null)}
+                />
+              </Section>
+            )}
             <Section
               title="Recent movements"
               actions={
