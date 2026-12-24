@@ -80,6 +80,29 @@ export class ToolingSpecUse extends Schema.Class<ToolingSpecUse>("ToolingSpecUse
   grade: Schema.NullOr(Schema.String),
 }) {}
 
+/**
+ * A die or plate set marked as needing repair (Trello card 105), and how it was put right:
+ * marked repaired by hand, back from a tooling PO line (a repair, or a replacement), or retired.
+ * Open while `repairedAt` is null.
+ */
+export class ToolingRepair extends Schema.Class<ToolingRepair>("ToolingRepair")({
+  id: RowId,
+  /** What is wrong, as staff wrote it. */
+  note: Schema.String,
+  flaggedAt: Schema.Date,
+  /** Who flagged it (their name); null once that user is gone. */
+  flaggedBy: Schema.NullOr(Schema.String),
+  repairedAt: Schema.NullOr(Schema.Date),
+  repairedBy: Schema.NullOr(Schema.String),
+  /** How it was put right, e.g. "Rule replaced" or "Back from PO 123 line 1". */
+  repairedNote: Schema.String,
+  /** The tooling PO whose line came back with it repaired or replaced. */
+  poNo: Schema.NullOr(Schema.Int),
+}) {}
+
+/** What is wrong with a tool needing repair: 1-500 characters, trimmed. */
+export const ToolingRepairNote = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500));
+
 /** A tooling PO line that bought (or is buying) a tool: a new one, a replacement or a spare. */
 export class ToolingPurchase extends Schema.Class<ToolingPurchase>("ToolingPurchase")({
   poNo: Schema.Int,
@@ -139,7 +162,61 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
   charge: Schema.NullOr(Schema.Number),
   /** How many files (CAD drawings, PDFs, photos) are kept with it (Trello card 85). */
   fileCount: NonNegativeInt,
+  /** Its open repair flag: it needs repair (Trello card 105). Null when it does not. */
+  repair: Schema.NullOr(ToolingRepair),
+  /** Every repair flag it has had, newest first, the open one included. */
+  repairs: Schema.Array(ToolingRepair),
 }) {}
+
+/**
+ * An open order line or job whose item (the version it is for) names a tool needing repair:
+ * the repair has to be done before that job runs.
+ */
+export class ToolingRepairUse extends Schema.Class<ToolingRepairUse>("ToolingRepairUse")({
+  /** The sales order and line; null for a job made for stock. */
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  /** Its open or in-progress job; null while the line has none. */
+  woNo: Schema.NullOr(Schema.Int),
+  specNo: ItemNo,
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  /** The job's due date, else the order line's. */
+  dueOn: Schema.NullOr(IsoDate),
+}) {}
+
+/**
+ * A die or plate set needing repair that open orders or jobs need (Trello card 105), with them,
+ * soonest due first, and the open tooling PO line sending it for repair (or replacing it).
+ */
+export class ToolingRepairNeed extends Schema.Class<ToolingRepairNeed>("ToolingRepairNeed")({
+  toolingId: RowId,
+  kind: ToolingKind,
+  number: Schema.String,
+  description: Schema.String,
+  /** The open repair flag. */
+  repair: ToolingRepair,
+  uses: Schema.Array(ToolingRepairUse),
+  /**
+   * The open tooling PO line (not received, not cancelled) for this tool, repair or
+   * replacement; null while none is raised.
+   */
+  poNo: Schema.NullOr(Schema.Int),
+  poDueOn: Schema.NullOr(IsoDate),
+  /** When that PO went to the supplier (printed or marked sent); null while it has not. */
+  poSentAt: Schema.NullOr(Schema.Date),
+  /** Who to send it to: the supplier of the latest tooling PO line for this tool. */
+  suggestedSupplierCode: Schema.NullOr(Schema.String),
+  suggestedSupplierName: Schema.NullOr(Schema.String),
+}) {}
+
+export const ListToolingRepairsQuery = Schema.Struct({
+  /** Only uses on this sales order. */
+  salesOrderNo: Schema.optionalKey(Schema.Int),
+  /** Only this job. */
+  woNo: Schema.optionalKey(Schema.Int),
+});
+export type ListToolingRepairsQuery = typeof ListToolingRepairsQuery.Type;
 
 /**
  * Where a proposed die or plate is: still to order, on a tooling PO line (not cancelled), or
@@ -235,6 +312,8 @@ export const ListToolingQuery = Schema.Struct({
   includeRetired: Schema.optionalKey(Schema.Boolean),
   /** Only the tools this item's current version names (its die and plate references). */
   specNo: Schema.optionalKey(ItemNo),
+  /** Only tools flagged as needing repair. */
+  needsRepair: Schema.optionalKey(Schema.Boolean),
 });
 export type ListToolingQuery = typeof ListToolingQuery.Type;
 
@@ -275,6 +354,34 @@ export class ToolingRpcs extends RpcGroup.make(
     payload: { id: RowId, specNo: ItemNo, linked: Schema.Boolean },
     success: Tooling,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Flags a die or plate set as needing repair, with what is wrong (Trello card 105). Flagging
+   * one already flagged changes the note. Refused for a retired tool.
+   */
+  Rpc.make("flagToolingRepair", {
+    payload: { id: RowId, note: ToolingRepairNote },
+    success: Tooling,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Clears a tool's repair flag: it is fixed. Refused when it is not flagged. */
+  Rpc.make("markToolingRepaired", {
+    payload: {
+      id: RowId,
+      /** How it was put right. */
+      note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+    },
+    success: Tooling,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Dies and plates needing repair that open order lines or jobs need (their item's version
+   * names the tool), each with those lines and jobs. Filtered to an order or a job, only the
+   * tools it needs.
+   */
+  Rpc.make("listToolingRepairs", {
+    payload: ListToolingRepairsQuery,
+    success: Schema.Array(ToolingRepairNeed),
   }),
   /** Every die type, in order, retired ones included. */
   Rpc.make("listDieTypes", {

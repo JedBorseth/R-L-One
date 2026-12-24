@@ -117,6 +117,10 @@ export class RollOnHand extends Schema.Class<RollOnHand>("RollOnHand")({
   receivedOn: IsoDate,
   /** Held for a job; null = free stock. */
   worksOrderNo: Schema.NullOr(Schema.Int),
+  /** Linear feet open jobs have planned off this roll and not yet used (card 99). */
+  heldLinFt: Schema.Number,
+  /** The jobs holding feet on it. */
+  heldFor: Schema.Array(Schema.Int),
 }) {}
 
 /** A grade and width: its rolls on hand, on order and wanted by open jobs. */
@@ -133,9 +137,15 @@ export class RollWidthStock extends Schema.Class<RollWidthStock>("RollWidthStock
   linFt: Schema.Number,
   sqFt: Schema.Number,
   onOrderLbs: Schema.Number,
-  /** Open jobs' linear feet still to come off this width, as pounds and linear feet. */
+  /**
+   * Open jobs' linear feet still to come off this width, as pounds and linear feet: what no roll
+   * holds for them yet (feet held on a roll are in `heldLbs`, not here).
+   */
   demandLbs: Schema.Number,
   demandLinFt: Schema.Number,
+  /** Feet open jobs have planned off rolls of this width and not yet used. */
+  heldLbs: Schema.Number,
+  heldLinFt: Schema.Number,
   /** Setup's minimum on hand, rolls; 0 when the width is not set up. */
   minRolls: Schema.Int,
   /** Setup's full-roll weight; null when the width is not set up. */
@@ -183,11 +193,118 @@ export class RollJobDemand extends Schema.Class<RollJobDemand>("RollJobDemand")(
   lbs: Schema.NullOr(Schema.Number),
   /** Roll stock of the grade already issued to the job, lb. */
   issuedLbs: Schema.Number,
-  /** Still to come off the roll. */
+  /** Feet planned off a roll for the job and not yet used, as pounds (card 99). */
+  heldLbs: Schema.Number,
+  /** The rolls planned for the job and not yet used, as "#123 48"". */
+  plannedRolls: Schema.Array(Schema.String),
+  /** Still to come off a roll and not held on one: issued and held feet come off. */
   remainingLbs: Schema.Number,
   remainingLinFt: Schema.Number,
   problem: Schema.NullOr(RollDemandProblem),
 }) {}
+
+/** A roll planned for a job (card 99): the feet it holds, and what was used once booked. */
+export class JobRollPlan extends Schema.Class<JobRollPlan>("JobRollPlan")({
+  id: RowId,
+  palletId: RowId,
+  partNo: Schema.String,
+  grade: Schema.String,
+  widthIn: Schema.Number,
+  locationCode: Schema.NullOr(Schema.String),
+  /** Linear feet the roll holds now. */
+  rollLinFt: Schema.Number,
+  /** Of those, feet other open jobs have planned. */
+  heldElsewhereLinFt: Schema.Number,
+  /** Sheets side by side across the roll; null when the sheet does not fit across it. */
+  across: Schema.NullOr(Schema.Int),
+  /** The sheet's length runs across the roll. */
+  turned: Schema.Boolean,
+  /** Length of each cut down the roll, inches. */
+  cutIn: Schema.NullOr(Schema.Number),
+  cuts: Schema.Int,
+  trimIn: Schema.NullOr(Schema.Number),
+  /** Sheets this roll covers. */
+  sheets: Schema.Int,
+  /** Planned linear feet, set-up waste included on the first roll. */
+  linFt: Schema.Number,
+  /** The planner typed the feet; false = worked out from the job (and kept up to date). */
+  typed: Schema.Boolean,
+  /** The feet as worked out now. */
+  calculatedLinFt: Schema.Number,
+  wasteLinFt: Schema.Number,
+  /** More feet planned than the roll has free: add a second roll. */
+  short: Schema.Boolean,
+  /** When the run was booked and the roll used; null while it holds the feet. */
+  usedOn: Schema.NullOr(IsoDate),
+  usedLinFt: Schema.NullOr(Schema.Number),
+}) {}
+
+/** A roll in stock of the job's grade, and what the job would take off it. */
+export class JobRollChoice extends Schema.Class<JobRollChoice>("JobRollChoice")({
+  palletId: RowId,
+  partNo: Schema.String,
+  widthIn: Schema.Number,
+  locationCode: Schema.NullOr(Schema.String),
+  receivedOn: IsoDate,
+  rollLinFt: Schema.Number,
+  /** What it holds less other open jobs' planned feet. */
+  freeLinFt: Schema.Number,
+  across: Schema.NullOr(Schema.Int),
+  turned: Schema.Boolean,
+  trimIn: Schema.NullOr(Schema.Number),
+  /** Linear feet the whole job takes off this roll, set-up waste included. */
+  linFt: Schema.NullOr(Schema.Number),
+  wastePct: Schema.NullOr(Schema.Number),
+  /** It has the feet free for the whole job. */
+  enough: Schema.Boolean,
+}) {}
+
+/** Why a job's roll can't be planned. */
+export const JobRollProblem = Schema.Literals([
+  "not_roll",
+  "no_sheet_size",
+  "does_not_fit",
+  "no_rolls",
+]);
+export type JobRollProblem = typeof JobRollProblem.Type;
+
+/** A job's rolls (card 99): the rolls planned for it, and the rolls it could run off. */
+export class JobRolls extends Schema.Class<JobRolls>("JobRolls")({
+  woNo: Schema.Int,
+  status: Schema.String,
+  /** The job's board grade is a roll grade: false and the rest is empty. */
+  onRoll: Schema.Boolean,
+  grade: Schema.NullOr(Schema.String),
+  directional: Schema.Boolean,
+  sheetWidthIn: Schema.NullOr(Schema.Number),
+  sheetLengthIn: Schema.NullOr(Schema.Number),
+  /** Sheets the job needs. */
+  sheets: Schema.Int,
+  /** Set-up waste added to the first roll, linear feet. */
+  wasteLinFt: Schema.Number,
+  /** Rolls planned and not yet used, first first. */
+  plans: Schema.Array(JobRollPlan),
+  /** Rolls used when the run was booked. */
+  used: Schema.Array(JobRollPlan),
+  /** Sheets the planned rolls' feet do not cover. */
+  shortSheets: Schema.Int,
+  /** Rolls of the grade in stock, the one to start with first. */
+  choices: Schema.Array(JobRollChoice),
+  /** The roll to start with: the width that wastes least, the oldest roll with the feet free. */
+  suggestedPalletId: Schema.NullOr(RowId),
+  problem: Schema.NullOr(JobRollProblem),
+}) {}
+
+export const PlanJobRollInput = Schema.Struct({
+  woNo: PositiveInt,
+  /** The roll (its pallet). */
+  palletId: RowId,
+  /** Change this plan's roll instead of adding one. */
+  planId: Schema.optionalKey(RowId),
+  /** Linear feet to plan; null or omitted = work them out from the job. */
+  linFt: Schema.optionalKey(Schema.NullOr(Positive)),
+});
+export type PlanJobRollInput = typeof PlanJobRollInput.Type;
 
 export const TruckWarning = Schema.Literals(["below_full_truck", "over_max_rolls", "over_max_lbs"]);
 
@@ -277,6 +394,37 @@ export class RollStockRpcs extends RpcGroup.make(
   Rpc.make("rollStock", { success: RollStock }),
   /** Open jobs sheeted off a roll grade, each with its best roll width and linear feet. */
   Rpc.make("rollJobDemand", { success: Schema.Array(RollJobDemand) }),
+  /**
+   * A job's rolls (card 99): the rolls planned for it with the linear feet worked out from its
+   * sheet size and quantity, the rolls used, and the rolls of its grade it could run off.
+   */
+  Rpc.make("jobRolls", {
+    payload: { woNo: PositiveInt },
+    success: JobRolls,
+    error: NotFound,
+  }),
+  /**
+   * Plans a roll for an open job, or changes a plan's roll or feet. The feet are held on the roll
+   * until the run is booked, which uses them. Refused for a job not on a roll grade, a roll of
+   * another grade, an empty roll and one allocated to another job.
+   */
+  Rpc.make("planJobRoll", {
+    payload: PlanJobRollInput,
+    success: JobRolls,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Takes a roll off a job's plan, releasing its feet. Refused once it has been used. */
+  Rpc.make("removeJobRoll", {
+    payload: { planId: RowId },
+    success: JobRolls,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Sets a job's set-up waste, linear feet added to its first roll. */
+  Rpc.make("setJobRollWaste", {
+    payload: { woNo: PositiveInt, wasteLinFt: NonNegative },
+    success: JobRolls,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
   /** Roll stock to order: a full truck proposed for each roll supplier. */
   Rpc.make("rollStockToOrder", {
     payload: { supplierCode: Schema.optionalKey(AccountCode) },

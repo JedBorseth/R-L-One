@@ -34,7 +34,9 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
   the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day
   planned to the due date (red when it's behind or after due), quantity, hours, board grade and
   **Sheet** size. A job waiting on a new die or plates shows it on the card ("Die on order",
-  "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), and one
+  "Plates to order"; see [Tooling to order](../purchasing-stock/tooling-to-order.md)), or on a
+  repair ("Die ZZ-101 needs repair"; see
+  [Flag a die or plate for repair](die-or-plate-repairs.md)), and one
   whose ink is not in shows "Ink to order: colour" or "Ink on order: colour" (see
   [Ink](../purchasing-stock/ink.md)): don't plan it before the ink is in.
 - **Calendar**: a row per machine (**Machine and crew**), a column per day. **Behind** on the left

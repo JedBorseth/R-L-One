@@ -20,7 +20,8 @@ Seeing it needs `stock.view`; raising the PO needs `purchasing.edit`.
 For each width stocked from the supplier (its grades' widths in [Roll grades](roll-grades.md)):
 
 1. **Short (rolls)**: open job demand plus the minimum on hand, less what is on hand and on
-   order, in whole rolls of the width's full-roll weight.
+   order, in whole rolls of the width's full-roll weight. A job with a roll planned counts on
+   the planned roll's width (the feet held), once, and not again at its best-fit width.
 2. The shortages go on the truck first.
 3. Then rolls of the most-used widths (issued in the last 90 days plus open demand) until the
    truck holds a **full truck**, never past its most rolls or weight limit. With nothing used

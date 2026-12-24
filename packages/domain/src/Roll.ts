@@ -127,6 +127,119 @@ const better = (a: RollFit, b: RollFit) => {
   return !a.turned && b.turned;
 };
 
+/** The fit of a job's sheets on one roll width: `bestRollFit` with that width alone. */
+export const rollFitAt = (input: {
+  readonly sheetWidthIn: number;
+  readonly sheetLengthIn: number;
+  readonly sheets: number;
+  readonly widthIn: number;
+  readonly directional: boolean;
+}): RollFit | null => bestRollFit({ ...input, widthsIn: [input.widthIn] });
+
+/** One roll planned for a job, as `planJobRolls` reads it. */
+export interface JobRollInput {
+  readonly widthIn: number;
+  /** Linear feet on the roll free to this job (what it holds less other jobs' holds). */
+  readonly availableLinFt: number;
+  /** Linear feet the planner typed; null = work them out. */
+  readonly linFt: number | null;
+}
+
+/** What one planned roll gives the job. */
+export interface JobRollFigures {
+  /** Null when the sheet does not fit across the roll either way. */
+  readonly across: number | null;
+  readonly turned: boolean;
+  /** Length of each cut down the roll, inches (the sheet's size that runs down it). */
+  readonly cutIn: number | null;
+  /** Cuts the roll's feet give (whole cuts after any set-up waste). */
+  readonly cuts: number;
+  /** Edge trim across the roll, inches. */
+  readonly trimIn: number | null;
+  /** Sheets the roll covers. */
+  readonly sheets: number;
+  /** The planned linear feet: the planner's, else the worked-out feet. */
+  readonly linFt: number;
+  /** The feet as worked out, set-up waste included on the first roll. */
+  readonly calculatedLinFt: number;
+  /** Set-up waste on this roll's feet, linear feet (the first roll carries it). */
+  readonly wasteLinFt: number;
+  /** More feet planned than the roll has free. */
+  readonly short: boolean;
+}
+
+/**
+ * The linear feet a job takes off each roll planned for it (Trello card 99):
+ *
+ *   sheets across = roll width ÷ the sheet's size across the roll, rounded down
+ *   cuts          = sheets needed ÷ sheets across, rounded up
+ *   linear feet   = cuts × the sheet's size down the roll, in inches, ÷ 12
+ *
+ * each way round (the sheet turned too unless the grade is directional), the way that takes
+ * least board winning. The first roll carries the set-up waste. With more than one roll, each
+ * but the last gives what it has free, and the last takes the rest; feet the planner typed are
+ * kept. `shortSheets` are sheets no roll's feet cover.
+ */
+export const planJobRolls = (input: {
+  readonly sheetWidthIn: number;
+  readonly sheetLengthIn: number;
+  readonly sheets: number;
+  readonly directional: boolean;
+  readonly wasteLinFt: number;
+  readonly rolls: ReadonlyArray<JobRollInput>;
+}): { readonly rolls: ReadonlyArray<JobRollFigures>; readonly shortSheets: number } => {
+  let remaining = Math.max(0, Math.ceil(input.sheets - EPS));
+  const out: Array<JobRollFigures> = [];
+  for (const [i, roll] of input.rolls.entries()) {
+    const waste = i === 0 ? Math.max(0, input.wasteLinFt) : 0;
+    const last = i === input.rolls.length - 1;
+    const fit = rollFitAt({
+      sheetWidthIn: input.sheetWidthIn,
+      sheetLengthIn: input.sheetLengthIn,
+      sheets: remaining > 0 ? remaining : Math.max(1, input.sheets),
+      widthIn: roll.widthIn,
+      directional: input.directional,
+    });
+    if (fit === null) {
+      const linFt = roll.linFt ?? 0;
+      out.push({
+        across: null,
+        turned: false,
+        cutIn: null,
+        cuts: 0,
+        trimIn: null,
+        sheets: 0,
+        linFt,
+        calculatedLinFt: 0,
+        wasteLinFt: 0,
+        short: linFt > roll.availableLinFt + 0.05,
+      });
+      continue;
+    }
+    const cutIn = fit.turned ? input.sheetWidthIn : input.sheetLengthIn;
+    const cutFt = cutIn / 12;
+    const needFt = remaining > 0 ? Math.ceil(remaining / fit.across - EPS) * cutFt + waste : 0;
+    const calculatedLinFt = last ? needFt : Math.min(needFt, Math.max(0, roll.availableLinFt));
+    const linFt = roll.linFt ?? calculatedLinFt;
+    const cuts = Math.max(0, Math.floor((linFt - waste) / cutFt + EPS));
+    const sheets = Math.min(remaining, cuts * fit.across);
+    remaining -= sheets;
+    out.push({
+      across: fit.across,
+      turned: fit.turned,
+      cutIn,
+      cuts,
+      trimIn: fit.trimIn,
+      sheets,
+      linFt,
+      calculatedLinFt,
+      wasteLinFt: Math.min(waste, linFt),
+      short: linFt > roll.availableLinFt + 0.05,
+    });
+  }
+  return { rolls: out, shortSheets: remaining };
+};
+
 /** One stocked width of a supplier's rolls, as the truck proposal reads it. Pounds throughout. */
 export interface TruckWidth {
   readonly key: string;

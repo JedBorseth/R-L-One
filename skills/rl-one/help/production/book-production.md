@@ -25,11 +25,14 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 6. **Downtime reason** (optional).
 7. **Operation complete** is already ticked. Untick it for a partial run, when the rest is run
    later.
-8. **Material issue complete**: tick it when all the board for the job has been used. The job
+8. **Roll used** (a job with a roll planned): each roll's feet, filled in from the plan. Change
+   them to the feet actually used; 0 leaves that roll unused. **Book** takes them off the roll.
+   See [Pick the roll a job runs off](pick-a-jobs-roll.md).
+9. **Material issue complete**: tick it when all the board for the job has been used. The job
    then shows no board still to issue ("issue complete"). Only on a job that needs board, until
    it is ticked once.
-9. On the last step with **Operation complete** ticked, **Into stock** opens below (see next).
-10. **Notes** (optional), then **Book**.
+10. On the last step with **Operation complete** ticked, **Into stock** opens below (see next).
+11. **Notes** (optional), then **Book**.
 
 ## Booking the last step into stock
 
@@ -52,7 +55,8 @@ don't add up, a check needs a reason), neither is.
 
 ## Good to know
 
-- Board must be issued first, or the booking is refused.
+- Board must be issued first, or the booking is refused. A job with a roll planned is the
+  exception: booking issues the roll.
 - Every booking needs an operator. Operators come from Setup → Code tables → Operators.
 - When the job sheet has not been printed, the dialog warns in amber above **Book**: "Job sheet
   not printed: book anyway?". When nothing has reached the step from the one before it yet, it
