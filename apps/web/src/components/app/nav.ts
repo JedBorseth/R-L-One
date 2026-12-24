@@ -52,6 +52,7 @@ import {
   RouteIcon,
   RulerIcon,
   ScissorsIcon,
+  SearchCheckIcon,
   SendIcon,
   ShapesIcon,
   ShieldCheckIcon,

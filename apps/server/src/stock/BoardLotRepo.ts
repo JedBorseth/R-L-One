@@ -492,12 +492,14 @@ export class BoardLotRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeTakeLots), Effect.orDie);
           let sheets = 0;
           for (const lot of lots) {
-            yield* ledger.take({
-              type: "trim",
-              palletId: lot.id,
-              quantity: lot.quantity,
-              reference: "Moved to the trim rack (uncounted)",
-            });
+            yield* ledger
+              .take({
+                type: "trim",
+                palletId: lot.id,
+                quantity: lot.quantity,
+                reference: "Moved to the trim rack (uncounted)",
+              })
+              .pipe(Effect.orDie); // the lot is locked and taken whole: it cannot be short
             sheets += lot.quantity;
           }
           return { sheets: Math.round(sheets * 100) / 100 };

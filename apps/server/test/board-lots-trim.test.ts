@@ -252,13 +252,14 @@ layer(
 
       const [trim] = yield* lots.listBoardLots({ trimOnly: true, partId: move.partId });
       expect(trim).toMatchObject({ sheets: 80, poRef: po, unitCost: 0, isTrim: true });
-      // The same size and grade again goes to the same trim part.
+      // The same size and grade again goes to the same trim part (turned round, the flute
+      // runs the other way: another size).
       const again = yield* lots.moveToTrim({
         source: "job",
         woNo: a.woNo,
         materialId: board.materialId,
-        width16ths: 640,
-        length16ths: 480,
+        width16ths: 480,
+        length16ths: 640,
         quantity: 60,
         poRef: po,
       });

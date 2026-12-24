@@ -225,12 +225,15 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect((yield* client.pageDespatches({ search: `${tag} Nowhere` })).rows).toEqual([]);
       yield* sql`UPDATE customers SET name = 'Test Customer' WHERE code = ${customerCode}`;
       // Job pallet first, then the oldest free pallet.
+      // What is left on each pallet: the old free pallet, shipped in part, needs a new load tag.
       expect(despatch.lines[0]!.pallets).toEqual([
-        { palletId: jobPallet, quantity: 600 },
-        { palletId: freeOld, quantity: 400 },
+        { palletId: jobPallet, quantity: 600, leftOnPallet: 0 },
+        { palletId: freeOld, quantity: 400, leftOnPallet: 100 },
       ]);
       expect(despatch.lines[0]!.completeLine).toBe(true);
-      expect(despatch.lines[1]!.pallets).toEqual([{ palletId: freeOld, quantity: 200 }]);
+      expect(despatch.lines[1]!.pallets).toEqual([
+        { palletId: freeOld, quantity: 200, leftOnPallet: 100 },
+      ]);
       // The despatch note's Job #: the order line's works order, none for a line without one.
       expect(despatch.lines.map((l) => l.woNo)).toEqual([order.lines[0]!.woNo, null]);
       expect(yield* palletQty(jobPallet)).toBe(0);
