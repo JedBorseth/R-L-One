@@ -6,12 +6,11 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 
 /**
- * The sideways-scroll guard's shared parts (`no-sideways-scroll.spec.ts`,
- * `fit-record-pages.spec.ts`, two files so CI's shards share the work). Nothing on a staff
- * screen scrolls sideways at the sizes staff use: office laptops and
- * desktops (1280×720, 1366×768, 1920×1080, sidebar open and folded) and, for the shop floor and
- * driver screens, tablets and phones. The page itself never scrolls sideways; an element may
- * only when it is on `EXCEPTIONS` below and carries the matching `data-scroll-x`.
+ * The sideways-scroll guard's shared parts. Nothing on a staff screen scrolls sideways at the
+ * sizes staff use: office laptops and desktops (1280×720, 1366×768, 1920×1080, sidebar open and
+ * folded) and, for the shop floor and driver screens, tablets and phones. The page itself never
+ * scrolls sideways; an element may only when it is on `EXCEPTIONS` below and carries the
+ * matching `data-scroll-x`.
  *
  * Visits every sidebar screen (read from apps/web/src/components/app/nav.ts, so a new screen is
  * covered without a line here) and the main record pages, each with every one of its tabs.
@@ -19,6 +18,15 @@ import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
  * so the lists it visits have rows as wide as real ones, whatever else the database holds.
  *
  * `SWEEP_REPORT=<file>` writes every finding as JSON instead of failing: the work list.
+ *
+ * The sweep is about 13 minutes of browser time, so it is split over four files whose names
+ * put one in each of CI's four shards. Playwright cuts the alphabetical test list into four
+ * runs of equal count, so a file's name decides its shard (check with
+ * `BASE_URL=http://x pnpm --filter @rl-one/e2e exec playwright test --list --shard=1/4`):
+ * - `dialogs-fit-screen.spec.ts`: dialogs and side sheets, and the first sidebar screens;
+ * - `fit-record-pages.spec.ts`: the record pages and their tabs;
+ * - `pages-fit-screen.spec.ts`: more sidebar screens;
+ * - `sidebar-fit-screen.spec.ts`: the rest of the sidebar screens.
  */
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   "planning-board":
@@ -238,15 +246,31 @@ async function seed(request: APIRequestContext): Promise<Seed> {
   };
 }
 
-export const test = base.extend<object, { records: Seed }>({
+/** This worker's seeded records, made by the first test that asks for them. */
+let seeded: Promise<Seed> | undefined;
+
+/**
+ * `records` is seeded once per worker but is a test fixture, not a worker one: a worker fixture
+ * gives these tests a worker hash of their own, and Playwright lists such tests after all the
+ * others before it shards, which put the whole sweep in the last shard.
+ */
+export const test = base.extend<{ records: Seed }>({
   records: [
     async ({ browser }, use) => {
-      const context = await browser.newContext({ storageState: STAFF_STATE });
-      const records = await seed(context.request);
-      await context.close();
-      await use(records);
+      seeded ??= (async () => {
+        const context = await browser.newContext({ storageState: STAFF_STATE });
+        try {
+          return await seed(context.request);
+        } finally {
+          await context.close();
+        }
+      })().catch((error: unknown) => {
+        seeded = undefined;
+        throw error;
+      });
+      await use(await seeded);
     },
-    { scope: "worker", timeout: 120_000 },
+    { timeout: 120_000 },
   ],
 });
 
@@ -258,6 +282,30 @@ export const sidebarScreens = (): ReadonlyArray<string> => {
   );
   return [...nav.matchAll(/\bto: "(\/[^"]*)"/g)].map((m) => m[1] as string);
 };
+
+/** Sidebar screens per test. */
+const PER_TEST = 12;
+
+/**
+ * The sidebar screens in groups of twelve, a test each: the groups from `from` up to `to`, or all
+ * the rest when `to` is left out.
+ */
+export function screenGroups(from: number, to?: number) {
+  const screens = sidebarScreens();
+  const groups: Array<{ readonly name: string; readonly paths: ReadonlyArray<string> }> = [];
+  for (let i = 0; i < screens.length; i += PER_TEST) {
+    const paths = screens.slice(i, i + PER_TEST);
+    groups.push({ name: `${paths[0]} and the next ${paths.length - 1} screens`, paths });
+  }
+  return groups.slice(from, to);
+}
+
+/** Sweeps each of `paths` (`sweep`) and fails on what scrolls sideways (`finish`). */
+export async function sweepAll(page: Page, name: string, paths: ReadonlyArray<string>) {
+  const findings: Array<Finding> = [];
+  for (const path of paths) await test.step(path, () => sweep(page, path, findings));
+  finish(name, findings);
+}
 
 /** The main record pages, whose tabs are each visited too. */
 export const recordPages = (r: Seed): ReadonlyArray<string> => [
