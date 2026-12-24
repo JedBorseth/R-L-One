@@ -9,7 +9,7 @@ import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatDate, qty, text } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { code, searchParams } from "@/lib/search-params";
 import { traceBoardPoAtom } from "@/rpc/stock";
 
 /**
@@ -19,7 +19,8 @@ import { traceBoardPoAtom } from "@/rpc/stock";
  * still in stock.
  */
 export const Route = createFileRoute("/_staff/stock/board-trace")({
-  validateSearch: searchParams({ po: string }),
+  // A PO number is all digits, so it arrives from the URL as a number: `code` takes it as text.
+  validateSearch: searchParams({ po: code }),
   component: BoardTracePage,
 });
 
