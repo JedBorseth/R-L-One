@@ -91,7 +91,7 @@ export function RunningRail({
   /** It was paused or resumed: still on the machine. */
   readonly onPaused: () => void;
   /** A count was booked: offer production tags for it (Trello card 103). */
-  readonly onOfferTag?: (quantity: number) => void;
+  readonly onOfferTag?: ((quantity: number) => void) | undefined;
 }) {
   const stop = useAtomSet(stopTimerAtom, { mode: "promiseExit" });
   const discard = useAtomSet(discardTimerAtom, { mode: "promiseExit" });

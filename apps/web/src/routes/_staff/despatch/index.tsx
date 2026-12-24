@@ -275,7 +275,7 @@ const readyColumns = readyHelper.columns([
       <div className="flex max-w-[18rem] flex-col compact:max-w-[15rem] compact:flex-row compact:items-baseline compact:gap-2">
         <span className="flex items-center gap-1.5">
           <Code>{info.getValue()}</Code>
-          <ItemFlags ids={info.row.original.flagIds} />
+          <ItemFlags ids={info.row.original.line.flagIds} />
         </span>
         <span className="text-muted-foreground truncate text-xs">
           {info.row.original.description}
