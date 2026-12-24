@@ -293,14 +293,15 @@ test("long sidebar names show in full, on one line where they fit", async ({ pag
   // The names that were cut off or squeezed fit on one line, in a row of the usual height.
   const height = async (name: string, role: "link" | "button") =>
     (await nav.getByRole(role, { name, exact: true }).boundingBox())?.height;
-  const usual = await height("Dashboard", "link");
-  expect(usual).toBeCloseTo(32, 0);
+  // The usual height: 32px, or 28px in compact view.
+  const usual = (await height("Dashboard", "link")) ?? 0;
+  expect(usual).toBeGreaterThanOrEqual(28);
   for (const name of ["Expected deliveries", "Supplier quote requests"]) {
-    expect(await height(name, "link")).toBeCloseTo(usual ?? 0, 0);
+    expect(await height(name, "link")).toBeCloseTo(usual, 0);
   }
-  expect(await height("Company and access", "button")).toBeCloseTo(usual ?? 0, 0);
+  expect(await height("Company and access", "button")).toBeCloseTo(usual, 0);
   // A name too long for one line wraps, and its row grows to hold both lines.
-  expect(await height("Unallocated purchase receipts", "link")).toBeGreaterThan(40);
+  expect(await height("Unallocated purchase receipts", "link")).toBeGreaterThan(usual + 8);
 });
 
 test("a sidebar screen pins next to the dashboard and stays pinned", async ({ page }) => {

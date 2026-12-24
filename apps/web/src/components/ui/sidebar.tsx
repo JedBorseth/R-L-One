@@ -19,9 +19,9 @@ import { cn } from "@/lib/utils";
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-// Wide enough for the longer menu names ("Supplier quote requests") on one line, beside the
-// space a pin button needs and a scroll bar; a name that still doesn't fit wraps (`wrap`).
-const SIDEBAR_WIDTH = "17rem";
+// Not wider: staff screens are laid out to fit a 1440px screen beside it. A menu name too long
+// for its row wraps instead (`wrap` on the menu buttons).
+const SIDEBAR_WIDTH = "15rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
