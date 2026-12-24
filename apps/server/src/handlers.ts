@@ -41,6 +41,7 @@ import { CallOffHandlers } from "./sales/call-off-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
 import { SearchHandlers } from "./search/handlers.ts";
 import { SharedLive } from "./shared/index.ts";
+import { SheetSizeHandlers } from "./sheet-sizes/handlers.ts";
 import { SpecialExportHandlers } from "./special-exports/handlers.ts";
 import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
@@ -128,4 +129,5 @@ export const RpcHandlers = Layer.mergeAll(
   BoardDecisionHandlers,
   QuickBooksHandlers,
   ItemFlagHandlers,
+  SheetSizeHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

@@ -17,7 +17,12 @@ import {
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
 } from "../production/pieces.ts";
-import { BOARD_KINDS, SHEET_LENGTH, SHEET_WIDTH } from "../production/rows.ts";
+import {
+  BOARD_KINDS,
+  ORDER_SHEET_LENGTH,
+  ORDER_SHEET_WIDTH,
+  PRESS_PER_ORDER_SHEET,
+} from "../production/rows.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 
 /**
@@ -39,7 +44,7 @@ const STOCK_LINES_WHERE = `l.status IN ('open', 'part_received') AND l.received_
  */
 const TWO_SHEETS = `(${HAS_SECOND_COMPONENT}
   AND (${SECOND_SHEET_DECKLE}, ${SECOND_SHEET_CHOP})
-      IS DISTINCT FROM (${SHEET_WIDTH}, ${SHEET_LENGTH}))`;
+      IS DISTINCT FROM (${ORDER_SHEET_WIDTH}, ${ORDER_SHEET_LENGTH}))`;
 
 /** Board part `alias` is the second component's sheet. */
 const isSecondSheet = (alias: string) =>
@@ -50,9 +55,13 @@ const isSecondSheet = (alias: string) =>
 const samePile = (alias: string) =>
   `(NOT b.two_sheets OR ${isSecondSheet(alias)} = ${isSecondSheet("pt")})`;
 
-/** Sheets of the first component: pieces over the number up, plus a laminated box's sleeves. */
+/**
+ * Sheets of the first component: pieces over the number up and the press sheets on each order
+ * sheet, plus a laminated box's sleeves.
+ */
 const FIRST_SHEETS = `(ceil(w.quantity * ${PIECES_PER_BOX}
-    / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))
+    / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
+       * ${PRESS_PER_ORDER_SHEET}))
   + CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)`;
 
 /**

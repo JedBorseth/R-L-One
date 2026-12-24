@@ -31,7 +31,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
-import { SHEET_LENGTH, SHEET_WIDTH, WORKS_ORDER_JOINS } from "../production/rows.ts";
+import {
+  ORDER_SHEET_LENGTH,
+  ORDER_SHEET_WIDTH,
+  PRESS_PER_ORDER_SHEET,
+  WORKS_ORDER_JOINS,
+} from "../production/rows.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { rollHolds } from "./jobRolls.ts";
 import { StockRepo } from "./StockRepo.ts";
@@ -430,11 +435,12 @@ export class RollStockRepo extends Context.Service<
                    coalesce(nullif(l.description, ''), nullif(p.description, ''),
                             v.description, '') AS description,
                    w.due_on::text AS "dueOn", g.id AS "gradeId",
-                   ${SHEET_WIDTH}::float8 AS "sheetWidth16ths",
-                   ${SHEET_LENGTH}::float8 AS "sheetLength16ths",
+                   ${ORDER_SHEET_WIDTH}::float8 AS "sheetWidth16ths",
+                   ${ORDER_SHEET_LENGTH}::float8 AS "sheetLength16ths",
                    ceil(w.quantity * ${PIECES_PER_BOX}
-                        / greatest(coalesce(v.number_out_deckle, 1)
-                                   * coalesce(v.number_out_chop, 1), 1))::float8 AS sheets,
+                        / (greatest(coalesce(v.number_out_deckle, 1)
+                                    * coalesce(v.number_out_chop, 1), 1)
+                           * ${PRESS_PER_ORDER_SHEET}))::float8 AS sheets,
                    (SELECT coalesce(sum(mi.quantity), 0) FROM material_issues mi
                     JOIN parts ip ON ip.id = mi.part_id
                     WHERE mi.wo_no = w.wo_no AND ip.kind = 'roll'

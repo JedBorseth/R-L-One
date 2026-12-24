@@ -78,7 +78,7 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   await expect(figures).toContainText("2″ width · 2″ length");
   await expect(figures).toContainText("6.3% of the sheet");
   await expect(plan.getByTestId("sheets-needed")).toHaveText("250 sheets (4 up, no overs)");
-  await expect(sheet.getByTestId("calc-Ordered sheet")).toContainText("Manual");
+  await expect(sheet.getByTestId("calc-Press sheet")).toContainText("Manual");
   await plan.getByLabel("Sheets for").fill("1001");
   await expect(plan.getByTestId("sheets-needed")).toHaveText("251 sheets (4 up, no overs)");
 

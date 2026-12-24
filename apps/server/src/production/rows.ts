@@ -189,13 +189,22 @@ export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
  */
 export const JOB_BOARD_PART = `coalesce(v.stock_board_part_id, ${DECIDED_STOCK_PART})`;
 
+/**
+ * Press sheets on one order sheet of spec version `v` (Trello card 101): its order sheet layout,
+ * across times along. 1 for an item cut from stock board, whose sheet is the stock sheet.
+ */
+export const PRESS_PER_ORDER_SHEET = `(CASE WHEN v.stock_board_part_id IS NULL
+    THEN greatest(coalesce(v.order_across, 1), 1) * greatest(coalesce(v.order_along, 1), 1)
+    ELSE 1 END)`;
+
 /** Sheets job `w` needs that are not cut from its main blank: second component, inner sleeve. */
 const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS}
     + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END))`;
 
 /**
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
- * per box over the number up, rounded up, with no overs (RL orders no extra board), plus the
+ * per box over the number up and the press sheets on each order sheet (board comes in as order
+ * sheets; Trello card 101), rounded up, with no overs (RL orders no extra board), plus the
  * second component's sheets when the spec has one, plus one inner-sleeve sheet a box on a
  * laminated job, as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
  * `SECOND_COMPONENT_SHEETS`). A job a board decision put on stock sheets needs the sheets
@@ -204,7 +213,8 @@ const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS}
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
     coalesce(${DECIDED_STOCK("sheets")}, ceil(w.quantity
          * ${PIECES_PER_BOX}
-         / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)))
+         / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
+            * ${PRESS_PER_ORDER_SHEET})))
     + ${OTHER_SHEETS}
   END)::int`;
 
@@ -311,6 +321,20 @@ export const SHEET_LENGTH = `(
                      CASE WHEN v.blank_length_16ths > 0
                           THEN v.blank_length_16ths * v.number_out_chop + v.trim_chop_16ths END)
   END)`;
+/**
+ * The order sheet of spec version `v`, sixteenths (Trello card 101): the press sheet
+ * (`SHEET_WIDTH`) times the press sheets across and along it, plus its extra trim; the stock
+ * sheet for an item cut from stock board. What the board is bought, received and corrugated as.
+ */
+export const ORDER_SHEET_WIDTH = `(CASE WHEN v.stock_board_part_id IS NULL
+    THEN ${SHEET_WIDTH} * greatest(coalesce(v.order_across, 1), 1)
+         + coalesce(v.order_trim_width_16ths, 0)
+    ELSE ${SHEET_WIDTH} END)`;
+export const ORDER_SHEET_LENGTH = `(CASE WHEN v.stock_board_part_id IS NULL
+    THEN ${SHEET_LENGTH} * greatest(coalesce(v.order_along, 1), 1)
+         + coalesce(v.order_trim_length_16ths, 0)
+    ELSE ${SHEET_LENGTH} END)`;
+
 export const SHEET_COLUMNS = `
   ${SHEET_WIDTH} AS "sheetWidth16ths",
   ${SHEET_LENGTH} AS "sheetLength16ths"`;
@@ -327,12 +351,13 @@ export const BOARD_LAYOUT_JSON = `(CASE WHEN ${NEEDS_BOARD} THEN json_build_obje
     'blankLength16ths', nullif(v.blank_length_16ths, 0),
     'rotate', coalesce(v.die_cut, false),
     'blanks', (w.quantity * ${PIECES_PER_BOX})::float8,
-    'sheetWidth16ths', CASE WHEN ${DECIDED_STOCK_PART} IS NULL THEN ${SHEET_WIDTH}
+    'sheetWidth16ths', CASE WHEN ${DECIDED_STOCK_PART} IS NULL THEN ${ORDER_SHEET_WIDTH}
                             ELSE ${DECIDED_STOCK("sheet_deckle_16ths")} END,
-    'sheetLength16ths', CASE WHEN ${DECIDED_STOCK_PART} IS NULL THEN ${SHEET_LENGTH}
+    'sheetLength16ths', CASE WHEN ${DECIDED_STOCK_PART} IS NULL THEN ${ORDER_SHEET_LENGTH}
                              ELSE ${DECIDED_STOCK("sheet_chop_16ths")} END,
     'numberUp', CASE WHEN ${DECIDED_STOCK_PART} IS NULL
                      THEN greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
+                          * ${PRESS_PER_ORDER_SHEET}
                      ELSE ${DECIDED_STOCK("number_up")} END,
     'otherSheets', ${OTHER_SHEETS}::int) END)`;
 

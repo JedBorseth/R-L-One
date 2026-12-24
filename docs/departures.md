@@ -3719,3 +3719,35 @@ ordered" (Trello card 105, https://trello.com/c/6qSwH12C). Plates got the same f
 share the register. Migration `20270207110000_tooling_repairs.sql`; `ToolingRepo.flagRepair`,
 `markRepaired`, `listRepairs`, `toolingSql.ts` (`TOOL_USES`, `jobTooling`),
 `apps/web/src/components/tooling/tooling-repair.tsx`.
+
+## Die-cut sheet sizes: die size, press sheet and order sheet
+
+**The old system** keeps a blank, a number out and a die-cut trim (default 1" each way,
+`dietrim`; a trim of 0 is not kept) and works the sheet out as the blank times the number out
+plus trim. Its die record (`PCKe021`) has one size, meant for the sheet, so the die's cutting
+size is easily typed there by mistake. It has no idea of a sheet holding several press sheets,
+nor of the sheet sizes a board supplier can make.
+
+**RL One** names four sizes the same everywhere (Trello card 101, docs/sheet-sizes.md): the
+**blank**, the **die size** (the die's overall cut size, all pieces included, with its number up;
+typed in or taken from the die record, never worked out from the blank), the **press sheet**
+(die size plus trim) and the **order sheet** (what is bought: press sheets across and along,
+plus an optional cut-down trim). Width and length trim are separate and each can be 0. A
+die-cut type sets the starting trim: a full die cut trims both ways, a partial one none (staff
+pick width, length or both), a box with die-cut features (hand holes, vents) runs on its blank
+with no trim. Edit item works the die size out from a typed press sheet and the press sheet from
+a typed die size. Setup › Supplier sheet limits keeps each board supplier's smallest and largest
+sheet and the order sheet to aim for (40 x 48); Edit item suggests order-sheet layouts near it
+and checks the order sheet against the item's supplier, width to width and length to length,
+never turning the board. Board to order and the board PO buy the order sheet (quantity over the
+number up over the press sheets on each); the job sheet shows both sheets.
+
+An item saved before the change keeps its sheet as both its press sheet and its order sheet;
+nothing is recalculated. The die record's two sizes are now labelled die size width and length.
+
+Why: blank × number up + trim is wrong for nested multi-up dies, partial dies that trim one
+edge, boxes with hand holes, and small items that need several press sheets on one order sheet
+to meet a corrugator's minimum (Mike's request, Trello card 101, Dec 23, 2026). Migration
+`20270207145000_die_cut_sheet_sizes.sql`; `packages/domain/src/SheetSize.ts`,
+`SheetSizeRepo`, `apps/web/src/components/specs/spec-order-sheet.tsx`,
+`apps/web/src/routes/_staff/setup/sheet-limits.tsx`.

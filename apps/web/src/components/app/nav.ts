@@ -965,6 +965,22 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["global change", "purchase prices", "price history", "material prices"],
       },
       {
+        title: "Supplier sheet limits",
+        group: boardSetup,
+        to: "/setup/sheet-limits",
+        requires: "setup.view",
+        icon: RulerIcon,
+        keywords: [
+          "sheet sizes",
+          "minimum sheet",
+          "maximum sheet",
+          "corrugator",
+          "order sheet",
+          "40 x 48",
+          "die trim",
+        ],
+      },
+      {
         title: "Quoting rates",
         group: plantSetup,
         to: "/setup/quoting-rates",

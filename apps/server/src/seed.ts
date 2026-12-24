@@ -69,6 +69,7 @@ import { seedFollowing } from "./seed/following.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
+import { SheetSizeHandlers } from "./sheet-sizes/handlers.ts";
 import { SpecialExportHandlers } from "./special-exports/handlers.ts";
 import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
@@ -133,6 +134,7 @@ const SeedHandlers = Layer.mergeAll(
   QuoteHandlers,
   DeliveryBoardHandlers,
   ItemFlagHandlers,
+  SheetSizeHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,

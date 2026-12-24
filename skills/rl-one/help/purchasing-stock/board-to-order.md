@@ -23,7 +23,11 @@ board** needs `purchasing.decide`.
   board is already covered, the sales order, customer and item.
 - The quantity ("… off"), **Wanted** (the job's board required date), the grade and
   **Sheet** size (width × length, number up, ft²).
-- **Needs N sheets** (and what is already on order, held or issued).
+- **Needs N sheets** (and what is already on order, held or issued). The sheet is the item's
+  **order sheet**: for an item that puts several press sheets on one order sheet, the order
+  sheet's size, and quantity ÷ number up ÷ press sheets per order sheet. Its mill scores are
+  left off when more than one press sheet sits across it
+  ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).
 - Editable: **Supplier** (the item's supplier is marked "(item's supplier)"), **Sheets**,
   **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
 - **With mill scores (…)**, ticked, when the sheet has the item's mill scores: untick it to
