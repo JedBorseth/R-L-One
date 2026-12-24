@@ -105,12 +105,16 @@ customer calls it (BOX32), printed as "Your ref" on their acknowledgement, BOL a
 ref, Classification, Selling price unit),
 **Customer** (Deliver to, Contact), **Style and size** (Style and flute, Length, Width, Depth,
 Joint, Closure, Glue flap), **Blank** (Blank width and length, a drawing of the blank with its
-scores, Mill scores, Cross scores, Reverse scores), **Sheet** (Number out across and along, Width and Length
-trim, Ordered sheet width and length, Custom sheet size), further components' blanks and scores,
+scores, Mill scores, Cross scores, Reverse scores), **Sheet sizes** (Die cut: Not die cut, Full die cut,
+Partial die cut or Box with die-cut features; Die number; Die size width and length; Number out
+across and along; Trim on; Width and Length trim; Press sheet width and length; Custom sheet
+size; Press sheets across and along and Cut-down trim for the order sheet, with suggested
+layouts, the supplier check and the order sheets needed: see
+[Die-cut sheet sizes](die-cut-sheet-sizes.md)), further components' blanks and scores,
 **Board** (Board from: No board yet, A mill, or Stock sheets; **Linerboard combination**: the
 board grade's, or the item's own for a special board, see
-[Linerboard combination](linerboard-combination.md)), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
-cut, Die number, Hand holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
+[Linerboard combination](linerboard-combination.md)), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Hand
+holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
 quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
 allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
 type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
@@ -120,13 +124,16 @@ type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md)
 For a style that works its blank out (its dimensions mode is calculated, with a FEFCO blank
 layout), changing the **style and flute**, **Length**, **Width**, **Depth** or **Glue flap**
 works the **blank** and the **scores** out again, exactly as a quote for the same box does.
-The **ordered sheet**, when the item has one, follows the blank too: the blank times the number
-out plus trim (an item cut from stock board has none: it runs on the stock board's sheet).
-Changing the number out or the trim works it out again.
+The **press sheet**, when the item has one, follows the blank too: the blank times the number
+out plus trim (an item cut from stock board has none: it runs on the stock board's sheet). A
+full or partial die cut with a die size runs on the die size plus trim instead, and a box with
+die-cut features on its blank. Changing the number out, the die size or the trim works it out
+again.
 
 Each of the three shows **Calculated** or **Manual**:
 
-- Type over the blank, a score or the ordered sheet and it turns **Manual**: later changes to
+- Type over the blank, a score or the press sheet and it turns **Manual** (on a die cut, typing
+  the press sheet works the die size out instead): later changes to
   the box leave it as you typed it. **Recalculate** puts the worked-out value back.
 - The **Blank width** and **Blank length** are locked so nobody changes them by accident: click
   **Change sheet size** to type over them (**Lock sheet size** locks them again). A blank typed
@@ -144,19 +151,19 @@ Each of the three shows **Calculated** or **Manual**:
 
 ### Production sheet
 
-Under **Sheet**, **Production sheet** plans the sheet this item's jobs run on, with what RL One
+Under **Sheet sizes**, **Production sheet** plans the sheet this item's jobs run on, with what RL One
 works out from it: the **sheet**, the **number up** (across × along), the **trim** left at
 each edge, the **waste** (the share of the sheet not used by blanks) and the **sheets** a
 quantity needs (**Sheets for**, starting at the first price break; no overs added).
 
 - **Run on a stock sheet size** (needs Purchasing view): pick a stock board sheet with free
-  stock. Each shows how many blanks fit, least waste first. Picking one sets the ordered sheet to
+  stock. Each shows how many blanks fit, least waste first. Picking one sets the press sheet to
   that size, the number out across and along, and the trim, and clears **Custom sheet size**.
-- Type an ordered sheet size, then **Lay out on this sheet** to fit as many blanks as it holds.
+- Type a press sheet size, then **Lay out on this sheet** to fit as many blanks as it holds.
 - Change **Number out across** or **along** to run a different number up. On a worked-out
   sheet the sheet follows; on a sheet you set, RL One warns when the blanks no longer fit.
 
-Picking or typing a sheet marks the ordered sheet **Manual**. The job sheet, **Board to
+Picking or typing a sheet marks the press sheet **Manual**. The job sheet, **Board to
 order**, board decisions and issuing material all use this sheet and number up. A board
 decision that puts one job onto stock sheets still overrides it for that job.
 

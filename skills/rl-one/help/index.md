@@ -107,13 +107,14 @@ README: what the area is for, its screens and its words.
 - [Approve an item](estimating/approve-an-item.md): Work through an item's Before approval checklist and approve it so it can be ordered; the Items to approve queue.
 - [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
 - [Board price books](estimating/board-price-books.md): Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
-- [Box sizes, blanks and scores](estimating/box-geometry.md): Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up and the ordered sheet, as the quote and item screens use them.
+- [Box sizes, blanks and scores](estimating/box-geometry.md): Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up, the press sheet and the order sheet, as the quote and item screens use them.
 - [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered.
 - [Check an AI-converted item or quote](estimating/check-an-ai-conversion.md): Compare an item or quote an AI read from an old file with that file, correct it, and mark it checked so it can be approved, sent or converted.
 - [Copy, move, archive or delete items](estimating/copy-move-archive-items.md): Copy an item for the same or another customer, move it to another customer, archive one or many old items, restore them, or delete unused items for good.
 - [Cost an item on the quote engine](estimating/cost-an-item.md): Price an item made without a quote the way a quote is priced, from the board price books and quoting rates, and put the costs and prices on its breaks.
 - [Create an item](estimating/create-an-item.md): Make a new item without a quote, then add its board, route and prices and approve it.
 - [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
+- [Die-cut sheet sizes (die size, press sheet, order sheet)](estimating/die-cut-sheet-sizes.md): The four sizes of a die-cut item (blank, die size, press sheet, order sheet), how Edit item works one out from another with width and length trim, and how the order sheet is suggested, checked against suppliers and counted.
 - [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
 - [Item flags](estimating/item-flags.md): Small coloured flags that show what kind of product an item is (Box, Pad, Die Cut, Partition…) next to items, quotes, order lines and jobs; setting them up, and giving an item flags of its own.
@@ -137,6 +138,7 @@ README: what the area is for, its screens and its words.
 - [Styles](estimating/styles.md): Box styles per flute, with their FEFCO blank layout, components and the standard route new items copy.
 - [Submit a quote for approval, and approve one](estimating/approve-a-quote.md): When a quote needs approval, how the author submits it, and how an approver approves, sends back or rejects it.
 - [Supplier price changes](estimating/supplier-price-changes.md): Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, and look back at past changes.
+- [Supplier sheet limits](estimating/supplier-sheet-limits.md): Keep each board supplier's smallest and largest sheet, the order sheet size to aim for (40 x 48) and the trim a full die cut starts with; Edit item checks order sheets against them.
 - [Turn a won quote into an item and order](estimating/convert-a-quote.md): Convert a quote the customer accepted into an item with its board, style, route and price breaks, and optionally raise the sales order.
 - [Update board prices](estimating/update-board-prices.md): Load a supplier's new price list into its price book (paste from Excel or type), add a book for a new supplier, restore an old version, then recost items.
 - [Use a board that isn't listed](estimating/use-a-board-that-isnt-listed.md): Quote an unusual board (say 93 ECT) that no price book has, with the price the supplier gave you, without leaving the quote; keep it to that quote or add it to the board list for everyone.
@@ -177,6 +179,7 @@ README: what the area is for, its screens and its words.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
+- [Request sheets and the Forklift screen](production/forklift.md): Operators ask the forklift for sheets from the machine's tablet; the driver sees the requests, what each machine runs and what is next.
 - [Reschedule overdue steps](production/reschedule-overdue-steps.md): Move steps that were planned before today and are still not done onto one day.
 - [Retire a die or plate](production/retire-a-die-or-plate.md): Take a broken or scrapped die or plate out of use, keep it on record, and free its number.
 - [Running timers in the office](production/running-timers.md): See the timers running on the shop floor tablets, and stop, correct or discard one somebody forgot.

@@ -181,11 +181,18 @@ const designColumns = {
   numberOutDeckle: "number_out_deckle",
   numberOutChop: "number_out_chop",
   dieCut: "die_cut",
+  dieCutType: "die_cut_type",
   dieRef: "die_ref",
+  dieWidth16ths: "die_width_16ths",
+  dieLength16ths: "die_length_16ths",
   trimDeckle16ths: "trim_deckle_16ths",
   trimChop16ths: "trim_chop_16ths",
   sheetDeckle16ths: "sheet_deckle_16ths",
   sheetChop16ths: "sheet_chop_16ths",
+  orderAcross: "order_across",
+  orderAlong: "order_along",
+  orderTrimWidth16ths: "order_trim_width_16ths",
+  orderTrimLength16ths: "order_trim_length_16ths",
   sheetCustom: "sheet_custom",
   supplierMaterialId: "supplier_material_id",
   stockBoardPartId: "stock_board_part_id",
@@ -922,6 +929,20 @@ export class SpecRepo extends Context.Service<
             message: "An ordered sheet has both a width and a length, or neither",
           });
         }
+        // A die size likewise (Trello card 101). An item that is not die cut has no die-cut type.
+        const halfDie = yield* sql`
+          SELECT 1 FROM spec_versions
+          WHERE id = ${versionId} AND (die_width_16ths = 0) <> (die_length_16ths = 0)
+        `.pipe(Effect.orDie);
+        if (halfDie.length > 0) {
+          return yield* new ValidationFailed({
+            message: "A die size has both a width and a length, or neither",
+          });
+        }
+        yield* sql`
+          UPDATE spec_versions SET die_cut_type = NULL
+          WHERE id = ${versionId} AND NOT die_cut AND die_cut_type IS NOT NULL
+        `.pipe(Effect.orDie);
         // Component 2's and 3's sizes and scores belong to a style with that many components.
         const [pieces] = yield* sql<{ components: number; second: boolean; third: boolean }>`
           SELECT (SELECT count(*) FROM style_components sc WHERE sc.style_id = v.style_id)::int

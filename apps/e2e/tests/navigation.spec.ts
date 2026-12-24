@@ -83,6 +83,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/setup/materials", "Board grades"],
   ["/setup/board-prices", "Board prices"],
   ["/setup/supplier-prices", "Supplier price changes"],
+  ["/setup/sheet-limits", "Supplier sheet limits"],
   ["/setup/quoting-rates", "Quoting rates"],
   ["/setup/machines", "Machines"],
   ["/setup/calendar", "Production calendar"],

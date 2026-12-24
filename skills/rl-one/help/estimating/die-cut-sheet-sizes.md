@@ -1,0 +1,79 @@
+---
+title: Die-cut sheet sizes (die size, press sheet, order sheet)
+summary: The four sizes of a die-cut item (blank, die size, press sheet, order sheet), how Edit item works one out from another with width and length trim, and how the order sheet is suggested, checked against suppliers and counted.
+screens: ["/specs/$specNo"]
+roles: [sales, estimating, production, purchasing, manager, admin]
+---
+
+# Die-cut sheet sizes
+
+Four sizes, named the same on the item, the die, the job sheet and the board PO:
+
+| Size | What it is |
+| --- | --- |
+| **Blank** | One flat piece. Used for weight and packing. |
+| **Die size** | The die's overall cut size, every piece included, with its **number up**. Typed in (or taken from the die), never worked out from the blank: a nested die is not the blank times the number up. |
+| **Press sheet** | Die size + trim. The sheet the machine runs. |
+| **Order sheet** | What is bought. Holds one or more press sheets. |
+
+Sizes are inches, **width × length**. Width and length are never swapped to make a sheet fit:
+the flutes run the same way on every sheet.
+
+## Where
+
+Item page → **Edit** → **Sheet sizes**.
+
+## Steps
+
+1. **Die cut**: pick how the item is cut. This sets the starting trim; you can always change it.
+   - **Full die cut**: trim on width and length (1" each way to start; Setup › Supplier sheet
+     limits holds the amount).
+   - **Partial die cut**: no trim to start. Use **Trim on** to pick **No trim**, **Width only**,
+     **Length only** or **Width and length**.
+   - **Box with die-cut features** (hand holes, vents): no trim, and no die size: the press sheet
+     is the box's blank (times the number out).
+   - **Not die cut**: the press sheet is the blank times the number out plus any trim, as before.
+2. **Die number**: typing a die that is in the die register fills in its **die size** and
+   **number up** (as Number out across, along 1).
+3. **Die size width** and **length**, and **Number out across** and **along** (number up is
+   across × along).
+4. **Width trim** and **Length trim**: each can be 0.
+5. The **press sheet** is worked out: die size + trim. Or type the **press sheet** and RL One
+   works the die size out: press sheet − trim. Either way the two stay in step.
+6. **Order sheet**: under the press sheet. **Press sheets across** and **along** put several
+   press sheets on one order sheet; **Cut-down trim** adds extra width or length for cutting it
+   down (0 to start).
+   - **Suggested layouts** aim close to 40 × 48 or 48 × 40, because it ships easily (the target
+     is on Setup › Supplier sheet limits). They show even when the press sheet could be bought
+     as it is. Press one to use it, or type your own across and along.
+   - RL One counts the **order sheets** the first price break needs: quantity ÷ number up ÷
+     press sheets per order sheet, no spoilage. 10,000 boxes on a 4-up die, 2 × 2 press sheets
+     an order sheet, is 625 order sheets, cut down to 2,500 press sheets.
+   - It checks the order sheet against the item's **board supplier**'s limits, width to width
+     and length to length, and says which limit it misses and which suppliers can make it:
+     "B can't make this order sheet: too short (minimum length 30"). Suppliers that can: A, D,
+     E."
+7. **Save**.
+
+## Example
+
+Die 18 × 22.5 with 1" trim each way is a 19 × 23.5 press sheet. 2 × 2 press sheets make a
+38 × 47 order sheet. A supplier whose minimum length is 30" can't make the 19 × 23.5 sheet, but
+can make the 38 × 47 one.
+
+## Good to know
+
+- An item cut from **stock sheets** runs on the stock sheet: it has no order sheet of its own.
+- An item saved before RL One kept these sizes orders its sheet as it is: the press sheet is
+  also its order sheet. Nothing is recalculated.
+- **Board to order** and the board PO buy the **order sheet**, so many of them. The job sheet
+  shows both: the press sheets the job runs, and the order sheets they are cut from.
+- The die record keeps the die size and number up; trim stays on the item.
+
+## Related
+
+- [Supplier sheet limits](supplier-sheet-limits.md)
+- [Item page](item-page.md)
+- [Box sizes, blanks and scores](box-geometry.md)
+- [Dies and printing plates](../production/dies-and-plates.md)
+- [Order board for jobs (Board to order)](../purchasing-stock/board-to-order.md)

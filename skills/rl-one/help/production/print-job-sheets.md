@@ -56,7 +56,11 @@ straight to the tablet's default printer.
 - A **DIE CUT** band with the die number and where it is kept, and a **PRINTED** band with the
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
   PRINTED across its flat blank.
-- The board: grade, sheet size (width × length), number up, sheets needed, their **MSF**
+- The board: grade, sheet size (width × length), number up, sheets needed. When the board is
+  bought as an **order sheet** holding several press sheets, it shows the **Press sheet** and
+  **Press sheets**, then the **Order sheet** (with how many press sheets across × along) and
+  the **Order sheets**, cut down first ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)).
+  Then their **MSF**
   (thousands of square feet), and a "Sheets received" box to write in. A board PO for the job
   shows its sheets and MSF under it. On stock board, "To issue" adds the overage stores issue
   with ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).

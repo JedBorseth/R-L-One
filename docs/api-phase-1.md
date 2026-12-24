@@ -421,6 +421,19 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 | `itemRunNotes`, `addItemRunNote` | Notes for next time on an item (Trello card 102), for one machine or the whole item, with who wrote each and when; the floor adds them from the job screen. |
 | `updateItemRunNote`, `deleteItemRunNote` | Put a note right or remove it: who wrote it, or the office (`production.edit`). |
 
+### Sheet requests and the Forklift screen: `SheetRequestRpcs`
+
+Beyond the old system (Trello card 1mJYpwWj; [sheet-requests.md](sheet-requests.md)).
+
+| RPC | What |
+| --- | --- |
+| `machineSheetRequests` | A machine's tablet: whether its planning line takes requests, and its open requests and those of today. |
+| `requestSheets` | Ask the forklift for the next load for a step (sheets on its first step, the work of the machine before on a later one), now or in 15 or 30 minutes, or for a pallet pickup, empty pallets or scrap removal. Refused while the line is off and while the same request for the step still waits for a driver. |
+| `cancelSheetRequest` | The operator calls a request off before it is delivered. |
+| `forkliftBoard` | The Forklift screen: open and recent requests, each line's running job and next steps with sheet size, sheets, board and its ETA. |
+| `takeSheetRequest`, `deliverSheetRequest` | A driver's Got it (on the way, with who took it) and Delivered. |
+| `sheetRequestMachines`, `setSheetRequestsOn` | Which planning lines take requests, and turning one on or off (Setup › Machines). |
+
 ### Stock: `StockRpcs`
 
 Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`, `PCKp048`,
@@ -751,6 +764,17 @@ listed on Tooling to order until a tooling PO is raised for it.
 | `dismissToolingNeed`, `restoreToolingNeed` | Take a need off Tooling to order (with a note), or put it back. |
 | `flagToolingRepair`, `markToolingRepaired` | Mark a die or plate set as needing repair (with what is wrong), or clear the flag once it is fixed (Trello card 105). |
 | `listToolingRepairs` | Tooling to order > Repairs: flagged tools that open orders and jobs need, with the lines and jobs, and the repair history. |
+
+### Supplier sheet limits: `SheetSizeRpcs`
+
+Trello card 101 ([sheet-sizes.md](sheet-sizes.md)). Edit item checks an item's order sheet against
+these and suggests how many press sheets to put on one.
+
+| RPC | Notes |
+| --- | --- |
+| `getSheetSizeSetup` | Each board supplier's smallest and largest sheet (width, length), the order sheet to aim for (40 x 48) and the trim a full die cut starts with (1"). Anyone signed in. |
+| `saveSupplierSheetLimit`, `removeSupplierSheetLimit` | Add or change a supplier's limits (recording who and when), or take the supplier off. `setup.edit`. |
+| `saveSheetSizeSettings` | Change the target order sheet or the starting die trim. `setup.edit`. |
 
 ### Kits: `KitRpcs`
 

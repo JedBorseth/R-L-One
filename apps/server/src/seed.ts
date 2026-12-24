@@ -33,6 +33,7 @@ import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
+import { SheetRequestHandlers } from "./floor/sheetRequestHandlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
 import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { historySession } from "./history/session.ts";
@@ -68,6 +69,7 @@ import { seedFollowing } from "./seed/following.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
+import { SheetSizeHandlers } from "./sheet-sizes/handlers.ts";
 import { SpecialExportHandlers } from "./special-exports/handlers.ts";
 import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
@@ -134,6 +136,7 @@ const SeedHandlers = Layer.mergeAll(
   QuoteHandlers,
   DeliveryBoardHandlers,
   ItemFlagHandlers,
+  SheetSizeHandlers,
   ToolingHandlers,
   SummaryHandlers,
   StatusLinkHandlers,
@@ -145,6 +148,7 @@ const SeedHandlers = Layer.mergeAll(
   OutworkHandlers,
   OrderReportHandlers,
   FloorHandlers,
+  SheetRequestHandlers,
   QueueHandlers,
   BriefHandlers,
   SearchHandlers,

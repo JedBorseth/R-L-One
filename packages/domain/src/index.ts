@@ -65,6 +65,8 @@ export * from "./RpcPermissions.ts";
 export * from "./Rpcs.ts";
 export * from "./SalesOrder.ts";
 export * from "./Search.ts";
+export * from "./SheetRequest.ts";
+export * from "./SheetSize.ts";
 export * from "./Spec.ts";
 export * from "./SpecCosting.ts";
 export * from "./SpecialExports.ts";

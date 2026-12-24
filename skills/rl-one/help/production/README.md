@@ -62,7 +62,8 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - [Production plan](production-plan.md): jobs due, with their board.
 - Shop floor tablet: [set up a tablet](floor-tablet.md), [start a job](floor-start-a-job.md),
   [pause or stop](floor-pause-and-stop.md), [record downtime](floor-downtime.md),
-  [finish a job at the machine](floor-finish-a-job.md).
+  [finish a job at the machine](floor-finish-a-job.md),
+  [request sheets and the Forklift screen](forklift.md).
 - [Running timers in the office](running-timers.md): stop, correct or discard a forgotten timer.
 - [Bookings](bookings.md) and [batch bookings](batch-bookings.md).
 - [Dies and printing plates](dies-and-plates.md), [retire a die or plate](retire-a-die-or-plate.md).

@@ -319,6 +319,12 @@ export const RPC_PERMISSIONS = {
   saveDieType: "setup.edit",
   setDieTypeRetired: "setup.edit",
   reorderDieTypes: "setup.edit",
+  // Supplier sheet limits (Setup > Supplier sheet limits; Trello card 101): Edit item checks
+  // the order sheet against them, so anyone signed in reads them.
+  getSheetSizeSetup: "signedIn",
+  saveSupplierSheetLimit: "setup.edit",
+  removeSupplierSheetLimit: "setup.edit",
+  saveSheetSizeSettings: "setup.edit",
   // Tooling to order: the buyer's list. Its charges are null without `costs.view`.
   listToolingNeeds: "purchasing.view",
   dismissToolingNeed: "purchasing.edit",
@@ -420,6 +426,17 @@ export const RPC_PERMISSIONS = {
   addItemRunNote: "production.book",
   updateItemRunNote: "production.book",
   deleteItemRunNote: "production.book",
+  // Sheet requests and the Forklift screen (docs/sheet-requests.md): operators ask from the
+  // tablet; the forklift drivers (Shop floor, or Stores) take and deliver; managers turn a
+  // line on.
+  machineSheetRequests: "production.view",
+  requestSheets: "production.book",
+  cancelSheetRequest: "production.book",
+  forkliftBoard: "production.view",
+  takeSheetRequest: ["production.book", "stock.edit"],
+  deliverSheetRequest: ["production.book", "stock.edit"],
+  sheetRequestMachines: "production.view",
+  setSheetRequestsOn: "setup.edit",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.

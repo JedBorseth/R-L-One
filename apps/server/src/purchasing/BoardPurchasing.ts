@@ -18,7 +18,10 @@ import {
   isShortBeyondTolerance,
   JobWithoutBoard,
   type NotFound,
+  orderSheetOf,
+  orderSheetsNeeded,
   type PurchaseOrder,
+  pressSheetsPerOrderSheet,
   RECEIPT_TOLERANCE_PCT,
   sheetFt2Of,
   type UnknownReference,
@@ -106,6 +109,10 @@ const JobRow = Schema.Struct({
   trimChop16ths: Schema.Int,
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
+  orderAcross: Schema.Int,
+  orderAlong: Schema.Int,
+  orderTrimWidth16ths: Schema.Int,
+  orderTrimLength16ths: Schema.Int,
   dieCut: Schema.Boolean,
   blank2Width16ths: Schema.Int,
   blank2Length16ths: Schema.Int,
@@ -318,20 +325,42 @@ const outerOf = (
     noSize: `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`,
   };
   const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
-  const ordered = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
-  const deckle = ordered
+  const recorded = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
+  // The press sheet: the one recorded, else the blank times the number out plus trim.
+  const pressDeckle = recorded
     ? job.sheetDeckle16ths
     : hasBlank
       ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
       : 0;
-  const chop = ordered
+  const pressChop = recorded
     ? job.sheetChop16ths
     : hasBlank
       ? job.blankLength16ths * job.numberOutChop + job.trimChop16ths
       : 0;
-  const numberUp = Math.max(1, job.numberOutDeckle * job.numberOutChop);
-  // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
-  const neededSheets = Math.ceil((job.jobQuantity * Math.max(1, job.piecesPerBox)) / numberUp);
+  // The order sheet bought (Trello card 101): press sheets across and along, plus extra trim.
+  const layout = {
+    across: Math.max(1, job.orderAcross),
+    along: Math.max(1, job.orderAlong),
+    trimWidth16ths: job.orderTrimWidth16ths,
+    trimLength16ths: job.orderTrimLength16ths,
+  };
+  const order =
+    pressDeckle > 0 && pressChop > 0
+      ? orderSheetOf({ width16ths: pressDeckle, length16ths: pressChop }, layout)
+      : { width16ths: 0, length16ths: 0 };
+  const deckle = order.width16ths;
+  const chop = order.length16ths;
+  const perOrderSheet = pressSheetsPerOrderSheet(layout);
+  // Blanks the boxes take (two a box for a two-piece box) over the number up and the press
+  // sheets on each order sheet, no overs.
+  const neededSheets = orderSheetsNeeded(
+    job.jobQuantity * Math.max(1, job.piecesPerBox),
+    job.numberOutDeckle * job.numberOutChop,
+    perOrderSheet,
+  );
+  // The item's mill scores are across one press sheet: an order sheet of more than one across,
+  // or with extra width trim, is ordered plain.
+  const scoresFit = layout.across === 1 && layout.trimWidth16ths === 0;
   const all = coverLess(
     { ordered: job.orderedSheets, held: job.heldSheets, issued: job.issuedSheets },
     sleeve?.need.cover ?? NO_COVER,
@@ -341,13 +370,14 @@ const outerOf = (
     component: 1 as const,
     blankWidth16ths: job.blankWidth16ths,
     blankLength16ths: job.blankLength16ths,
-    numberOutDeckle: job.numberOutDeckle,
-    numberOutChop: job.numberOutChop,
+    // Blanks across and along the order sheet.
+    numberOutDeckle: job.numberOutDeckle * layout.across,
+    numberOutChop: job.numberOutChop * layout.along,
     piecesPerBox: job.piecesPerBox,
     deckle16ths: deckle,
     chop16ths: chop,
     neededSheets,
-    millScores16ths: job.millScores16ths,
+    millScores16ths: scoresFit ? job.millScores16ths : [],
   };
   if (!(job.blank2Width16ths > 0 && job.blank2Length16ths > 0)) {
     return [{ ...first, cover: all }];
@@ -552,6 +582,9 @@ export class BoardPurchasing extends Context.Service<
                  ${sql.literal(PIECES_PER_BOX)}::int AS "piecesPerBox",
                  v.trim_deckle_16ths AS "trimDeckle16ths", v.trim_chop_16ths AS "trimChop16ths",
                  v.sheet_deckle_16ths AS "sheetDeckle16ths", v.sheet_chop_16ths AS "sheetChop16ths",
+                 v.order_across AS "orderAcross", v.order_along AS "orderAlong",
+                 v.order_trim_width_16ths AS "orderTrimWidth16ths",
+                 v.order_trim_length_16ths AS "orderTrimLength16ths",
                  v.die_cut AS "dieCut",
                  v.blank2_width_16ths AS "blank2Width16ths",
                  v.blank2_length_16ths AS "blank2Length16ths",

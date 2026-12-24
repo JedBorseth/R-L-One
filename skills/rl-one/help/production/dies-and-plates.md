@@ -22,8 +22,9 @@ Production → Dies and plates → **Dies**, or Production → Dies and plates �
    flagged for repair, or tick **Include retired**.
 3. Read **Location** to find it. **Items** lists the items that name it.
 
-Columns: Number, Description, Type (dies) or Colours (plates), Size, Location, Condition (with
-a red **Needs repair** badge and what is wrong when it is flagged for repair),
+Columns: Number, Description, Type (dies) or Colours (plates), Die size (W × L) or Size,
+Location, Condition (with a red **Needs repair** badge and what is wrong when it is flagged
+for repair),
 Last used, Items, **Bought** (the tooling PO it was last bought on, "on order" until it
 arrives, and, if you see costs, what it cost against what customers were charged), and
 **Files** (a paperclip with how many files it has).
@@ -34,7 +35,11 @@ arrives, and, if you see costs, what it cost against what customers were charged
 2. **Die number** / **Plate number**: the number marked on it, e.g. ZZ-0310.
 3. Dies: **Die type** (Flatbed, 66" Rotary, Pioneer, or whatever [Die types](die-types.md)
    lists). Plates: **Colours**, separated by commas (up to 6).
-4. **Description**, **Length (in)**, **Width (in)** (e.g. 48.5), **Number up**.
+4. **Description**. A die has **Die size width (in)**, **Die size length (in)** (e.g. 48.5) and
+   **Number up**: the die's overall cut size, every piece included, not the sheet it runs on.
+   Naming the die on an item fills in the item's die size and number up
+   ([Die-cut sheet sizes](../estimating/die-cut-sheet-sizes.md)). A plate has **Length (in)** and
+   **Width (in)**.
 5. **Location** (e.g. "Shelf 12 B"), **Made by**.
 6. **Condition** and a **Condition note** (e.g. "Nicks on the rule").
 7. Press **Add die** (or **Add plate**).

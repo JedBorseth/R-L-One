@@ -11,6 +11,7 @@ import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
+import { SheetRequestHandlers } from "./floor/sheetRequestHandlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
 import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
@@ -40,6 +41,7 @@ import { CallOffHandlers } from "./sales/call-off-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
 import { SearchHandlers } from "./search/handlers.ts";
 import { SharedLive } from "./shared/index.ts";
+import { SheetSizeHandlers } from "./sheet-sizes/handlers.ts";
 import { SpecialExportHandlers } from "./special-exports/handlers.ts";
 import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
@@ -108,6 +110,7 @@ export const RpcHandlers = Layer.mergeAll(
   OutworkHandlers,
   OrderReportHandlers,
   FloorHandlers,
+  SheetRequestHandlers,
   QueueHandlers,
   BriefHandlers,
   SearchHandlers,
@@ -128,4 +131,5 @@ export const RpcHandlers = Layer.mergeAll(
   BoardDecisionHandlers,
   QuickBooksHandlers,
   ItemFlagHandlers,
+  SheetSizeHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

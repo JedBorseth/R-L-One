@@ -24,6 +24,7 @@ import { Route as StaffConnectClaudeRouteImport } from './routes/_staff/connect-
 import { Route as StaffCrmRouteImport } from './routes/_staff/crm'
 import { Route as StaffDriverRouteImport } from './routes/_staff/driver'
 import { Route as StaffFloorRouteImport } from './routes/_staff/floor'
+import { Route as StaffForkliftRouteImport } from './routes/_staff/forklift'
 import { Route as StaffOrderLinesRouteImport } from './routes/_staff/order-lines'
 import { Route as StaffPlanningRouteImport } from './routes/_staff/planning'
 import { Route as StaffPoLinesRouteImport } from './routes/_staff/po-lines'
@@ -121,6 +122,7 @@ import { Route as StaffSetupQuickbooksRouteImport } from './routes/_staff/setup/
 import { Route as StaffSetupQuotingRatesRouteImport } from './routes/_staff/setup/quoting-rates'
 import { Route as StaffSetupRollGradesRouteImport } from './routes/_staff/setup/roll-grades'
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
+import { Route as StaffSetupSheetLimitsRouteImport } from './routes/_staff/setup/sheet-limits'
 import { Route as StaffSetupSupplierPricesRouteImport } from './routes/_staff/setup/supplier-prices'
 import { Route as StaffSetupTransportRouteImport } from './routes/_staff/setup/transport'
 import { Route as StaffSetupUsersRouteImport } from './routes/_staff/setup/users'
@@ -255,6 +257,11 @@ const StaffDriverRoute = StaffDriverRouteImport.update({
 const StaffFloorRoute = StaffFloorRouteImport.update({
   id: '/floor',
   path: '/floor',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffForkliftRoute = StaffForkliftRouteImport.update({
+  id: '/forklift',
+  path: '/forklift',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffOrderLinesRoute = StaffOrderLinesRouteImport.update({
@@ -768,6 +775,11 @@ const StaffSetupSequencesRoute = StaffSetupSequencesRouteImport.update({
   path: '/setup/sequences',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupSheetLimitsRoute = StaffSetupSheetLimitsRouteImport.update({
+  id: '/setup/sheet-limits',
+  path: '/setup/sheet-limits',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupSupplierPricesRoute =
   StaffSetupSupplierPricesRouteImport.update({
     id: '/setup/supplier-prices',
@@ -1113,6 +1125,7 @@ export interface FileRoutesByFullPath {
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
+  '/forklift': typeof StaffForkliftRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
   '/po-lines': typeof StaffPoLinesRoute
@@ -1195,6 +1208,7 @@ export interface FileRoutesByFullPath {
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
@@ -1286,6 +1300,7 @@ export interface FileRoutesByTo {
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
+  '/forklift': typeof StaffForkliftRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
   '/po-lines': typeof StaffPoLinesRoute
@@ -1369,6 +1384,7 @@ export interface FileRoutesByTo {
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
@@ -1462,6 +1478,7 @@ export interface FileRoutesById {
   '/_staff/crm': typeof StaffCrmRoute
   '/_staff/driver': typeof StaffDriverRoute
   '/_staff/floor': typeof StaffFloorRoute
+  '/_staff/forklift': typeof StaffForkliftRoute
   '/_staff/order-lines': typeof StaffOrderLinesRoute
   '/_staff/planning': typeof StaffPlanningRoute
   '/_staff/po-lines': typeof StaffPoLinesRoute
@@ -1545,6 +1562,7 @@ export interface FileRoutesById {
   '/_staff/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/_staff/setup/roll-grades': typeof StaffSetupRollGradesRoute
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
+  '/_staff/setup/sheet-limits': typeof StaffSetupSheetLimitsRoute
   '/_staff/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/_staff/setup/transport': typeof StaffSetupTransportRoute
   '/_staff/setup/users': typeof StaffSetupUsersRoute
@@ -1639,6 +1657,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/driver'
     | '/floor'
+    | '/forklift'
     | '/order-lines'
     | '/planning'
     | '/po-lines'
@@ -1721,6 +1740,7 @@ export interface FileRouteTypes {
     | '/setup/quoting-rates'
     | '/setup/roll-grades'
     | '/setup/sequences'
+    | '/setup/sheet-limits'
     | '/setup/supplier-prices'
     | '/setup/transport'
     | '/setup/users'
@@ -1812,6 +1832,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/driver'
     | '/floor'
+    | '/forklift'
     | '/order-lines'
     | '/planning'
     | '/po-lines'
@@ -1895,6 +1916,7 @@ export interface FileRouteTypes {
     | '/setup/quoting-rates'
     | '/setup/roll-grades'
     | '/setup/sequences'
+    | '/setup/sheet-limits'
     | '/setup/supplier-prices'
     | '/setup/transport'
     | '/setup/users'
@@ -1987,6 +2009,7 @@ export interface FileRouteTypes {
     | '/_staff/crm'
     | '/_staff/driver'
     | '/_staff/floor'
+    | '/_staff/forklift'
     | '/_staff/order-lines'
     | '/_staff/planning'
     | '/_staff/po-lines'
@@ -2070,6 +2093,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/quoting-rates'
     | '/_staff/setup/roll-grades'
     | '/_staff/setup/sequences'
+    | '/_staff/setup/sheet-limits'
     | '/_staff/setup/supplier-prices'
     | '/_staff/setup/transport'
     | '/_staff/setup/users'
@@ -2270,6 +2294,13 @@ declare module '@tanstack/react-router' {
       path: '/floor'
       fullPath: '/floor'
       preLoaderRoute: typeof StaffFloorRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/forklift': {
+      id: '/_staff/forklift'
+      path: '/forklift'
+      fullPath: '/forklift'
+      preLoaderRoute: typeof StaffForkliftRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/order-lines': {
@@ -2951,6 +2982,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupSequencesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/sheet-limits': {
+      id: '/_staff/setup/sheet-limits'
+      path: '/setup/sheet-limits'
+      fullPath: '/setup/sheet-limits'
+      preLoaderRoute: typeof StaffSetupSheetLimitsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/supplier-prices': {
       id: '/_staff/setup/supplier-prices'
       path: '/setup/supplier-prices'
@@ -3391,6 +3429,7 @@ interface StaffRouteChildren {
   StaffCrmRoute: typeof StaffCrmRoute
   StaffDriverRoute: typeof StaffDriverRoute
   StaffFloorRoute: typeof StaffFloorRoute
+  StaffForkliftRoute: typeof StaffForkliftRoute
   StaffOrderLinesRoute: typeof StaffOrderLinesRoute
   StaffPlanningRoute: typeof StaffPlanningRoute
   StaffPoLinesRoute: typeof StaffPoLinesRoute
@@ -3467,6 +3506,7 @@ interface StaffRouteChildren {
   StaffSetupQuotingRatesRoute: typeof StaffSetupQuotingRatesRoute
   StaffSetupRollGradesRoute: typeof StaffSetupRollGradesRoute
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
+  StaffSetupSheetLimitsRoute: typeof StaffSetupSheetLimitsRoute
   StaffSetupSupplierPricesRoute: typeof StaffSetupSupplierPricesRoute
   StaffSetupTransportRoute: typeof StaffSetupTransportRoute
   StaffSetupUsersRoute: typeof StaffSetupUsersRoute
@@ -3553,6 +3593,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffCrmRoute: StaffCrmRoute,
   StaffDriverRoute: StaffDriverRoute,
   StaffFloorRoute: StaffFloorRoute,
+  StaffForkliftRoute: StaffForkliftRoute,
   StaffOrderLinesRoute: StaffOrderLinesRoute,
   StaffPlanningRoute: StaffPlanningRoute,
   StaffPoLinesRoute: StaffPoLinesRoute,
@@ -3636,6 +3677,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupQuotingRatesRoute: StaffSetupQuotingRatesRoute,
   StaffSetupRollGradesRoute: StaffSetupRollGradesRoute,
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
+  StaffSetupSheetLimitsRoute: StaffSetupSheetLimitsRoute,
   StaffSetupSupplierPricesRoute: StaffSetupSupplierPricesRoute,
   StaffSetupTransportRoute: StaffSetupTransportRoute,
   StaffSetupUsersRoute: StaffSetupUsersRoute,
@@ -3739,13 +3781,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
