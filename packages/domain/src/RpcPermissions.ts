@@ -319,6 +319,12 @@ export const RPC_PERMISSIONS = {
   saveDieType: "setup.edit",
   setDieTypeRetired: "setup.edit",
   reorderDieTypes: "setup.edit",
+  // Supplier sheet limits (Setup > Supplier sheet limits; Trello card 101): Edit item checks
+  // the order sheet against them, so anyone signed in reads them.
+  getSheetSizeSetup: "signedIn",
+  saveSupplierSheetLimit: "setup.edit",
+  removeSupplierSheetLimit: "setup.edit",
+  saveSheetSizeSettings: "setup.edit",
   // Tooling to order: the buyer's list. Its charges are null without `costs.view`.
   listToolingNeeds: "purchasing.view",
   dismissToolingNeed: "purchasing.edit",

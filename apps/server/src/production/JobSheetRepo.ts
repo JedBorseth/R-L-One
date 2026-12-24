@@ -6,6 +6,9 @@ import {
   innerSleeveOf,
   JobSheet,
   NotFound,
+  orderSheetOf,
+  orderSheetsNeeded,
+  pressSheetsPerOrderSheet,
   sheetFt2Of,
 } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
@@ -96,6 +99,10 @@ const Facts = Schema.Struct({
   pieces2PerBox: Schema.Int,
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
+  orderAcross: Schema.Int,
+  orderAlong: Schema.Int,
+  orderTrimWidth16ths: Schema.Int,
+  orderTrimLength16ths: Schema.Int,
   quantity: Schema.Number,
   innerSleeve: Schema.Boolean,
   millScores16ths: Schema.Array(Schema.Int),
@@ -271,6 +278,10 @@ export class JobSheetRepo extends Context.Service<
                  ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
                  coalesce(v.sheet_deckle_16ths, 0) AS "sheetDeckle16ths",
                  coalesce(v.sheet_chop_16ths, 0) AS "sheetChop16ths",
+                 coalesce(v.order_across, 1) AS "orderAcross",
+                 coalesce(v.order_along, 1) AS "orderAlong",
+                 coalesce(v.order_trim_width_16ths, 0) AS "orderTrimWidth16ths",
+                 coalesce(v.order_trim_length_16ths, 0) AS "orderTrimLength16ths",
                  w.quantity::float8 AS quantity,
                  coalesce(v.inner_sleeve, false) AS "innerSleeve",
                  coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
@@ -429,6 +440,39 @@ export class JobSheetRepo extends Context.Service<
               ? facts.blankLength16ths * facts.numberOutChop + facts.trimChop16ths
               : 0));
         const sheetFt2 = sheetFt2Of(deckle, chop);
+        // The order sheet (Trello card 101): several press sheets on one, bought for the job and
+        // cut down before it runs. Not for a stock sheet, which is what it is.
+        const layout = {
+          across: Math.max(1, facts.orderAcross),
+          along: Math.max(1, facts.orderAlong),
+          trimWidth16ths: facts.orderTrimWidth16ths,
+          trimLength16ths: facts.orderTrimLength16ths,
+        };
+        const orderSheet =
+          board?.source === "mill" &&
+          deckle > 0 &&
+          chop > 0 &&
+          (pressSheetsPerOrderSheet(layout) > 1 ||
+            layout.trimWidth16ths > 0 ||
+            layout.trimLength16ths > 0)
+            ? (() => {
+                const size = orderSheetOf({ width16ths: deckle, length16ths: chop }, layout);
+                return {
+                  sheetDeckle16ths: size.width16ths,
+                  sheetChop16ths: size.length16ths,
+                  across: layout.across,
+                  along: layout.along,
+                  sheets: orderSheetsNeeded(
+                    facts.quantity * piecesPerBox,
+                    numberUp,
+                    pressSheetsPerOrderSheet(layout),
+                  ),
+                };
+              })()
+            : null;
+        const orderFt2 = orderSheet
+          ? sheetFt2Of(orderSheet.sheetDeckle16ths, orderSheet.sheetChop16ths)
+          : 0;
 
         const docketType = docketTypeOf({
           texts: [facts.styleDescription, facts.description, facts.partDescription],
@@ -531,9 +575,15 @@ export class JobSheetRepo extends Context.Service<
                   sheetChop16ths: chop,
                   numberUp,
                   sheetsRequired,
+                  ...(orderSheet ? { orderSheet } : {}),
                   sheetFt2: Math.round(sheetFt2 * 1000) / 1000,
-                  totalFt2: Math.round(sheetFt2 * sheetsRequired * 10) / 10,
-                  msf: msfOf(sheetsRequired, sheetFt2),
+                  // The board bought: the order sheets, when there are any.
+                  totalFt2: orderSheet
+                    ? Math.round(orderFt2 * orderSheet.sheets * 10) / 10
+                    : Math.round(sheetFt2 * sheetsRequired * 10) / 10,
+                  msf: orderSheet
+                    ? msfOf(orderSheet.sheets, orderFt2)
+                    : msfOf(sheetsRequired, sheetFt2),
                   boardCombination: board.boardCombination,
                 }
               : null,

@@ -32,6 +32,7 @@ The old system called this area Estimating.
 | Setup → Flutes | [Flutes](flutes.md) |
 | Setup → Styles | [Styles](styles.md) |
 | Setup → Item flags | [Item flags](item-flags.md) |
+| Setup → Supplier sheet limits | [Supplier sheet limits](supplier-sheet-limits.md) |
 | Setup → Board grades | [Board grades and supplier prices](board-grades.md) |
 | Setup → Board prices | [Board price books](board-price-books.md) |
 | Setup → Supplier price changes | [Supplier price changes](supplier-price-changes.md) |
@@ -70,7 +71,7 @@ Setup:
 - [Add a board grade](add-a-board-grade.md)
 - [Update board prices](update-board-prices.md)
 
-Background: [Box sizes, blanks and scores](box-geometry.md).
+Background: [Box sizes, blanks and scores](box-geometry.md), [Die-cut sheet sizes](die-cut-sheet-sizes.md).
 
 ## Words
 

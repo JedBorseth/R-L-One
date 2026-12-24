@@ -41,8 +41,8 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   await create.getByLabel("Die type").click();
   await page.getByRole("option", { name: "Flatbed" }).click();
   await create.getByLabel("Description").fill("ZZ e2e RSC die");
-  await create.getByLabel("Length (in)").fill("40");
-  await create.getByLabel("Width (in)").fill("60 1/2");
+  await create.getByLabel("Die size width (in)").fill("60 1/2");
+  await create.getByLabel("Die size length (in)").fill("40");
   await create.getByLabel("Number up").fill("2");
   await create.getByLabel("Location").fill("ZZ Shelf 3 B");
   await create.getByRole("button", { name: "Add die" }).click();
@@ -52,7 +52,7 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   const row = page.getByRole("row").filter({ hasText: number });
   await expect(row).toContainText("ZZ e2e RSC die");
   await expect(row).toContainText("Flatbed");
-  await expect(row).toContainText("40″ × 60.5″");
+  await expect(row).toContainText("60.5″ × 40″");
   await expect(row).toContainText("ZZ Shelf 3 B");
   await expect(row).toContainText("Good");
 

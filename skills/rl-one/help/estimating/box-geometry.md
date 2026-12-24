@@ -1,6 +1,6 @@
 ---
 title: Box sizes, blanks and scores
-summary: Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up and the ordered sheet, as the quote and item screens use them.
+summary: Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up, the press sheet and the order sheet, as the quote and item screens use them.
 screens: []
 roles: [sales, estimating, production, manager, admin]
 ---
@@ -74,8 +74,11 @@ The board is bought or taken from stock as **sheets**, sized **width × length**
 - **Number up** (number out): how many blanks come from one sheet, **across** the sheet width ×
   **along** its length. Board needed = quantity ÷ number up, rounded up. RL does not add overs.
 - **Trim**: what is left over at the sheet's width and length edges.
-- **Ordered sheet**: the sheet size bought for the job. **Custom sheet size** means it is cut to
-  fit rather than a stock size.
+- **Press sheet**: the sheet the machine runs (it was called the ordered sheet). **Custom sheet
+  size** means it is cut to fit rather than a stock size.
+- **Order sheet**: what is bought; one or more press sheets, across and along. For die-cut items
+  there is also the **die size**, the die's overall cut size. See
+  [Die-cut sheet sizes](die-cut-sheet-sizes.md).
 
 ## Where you see them
 

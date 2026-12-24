@@ -10,7 +10,7 @@ import type {
   SpecSummary,
   SpecVersionSummary,
 } from "@rl-one/domain";
-import { combinationText } from "@rl-one/domain";
+import { combinationText, dieCutTypeLabel } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { itemColoursText } from "@rl-one/domain/quoting";
 import { PinIcon } from "lucide-react";
@@ -127,13 +127,32 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
           {formatSixteenths(spec.trimChop16ths)}
         </div>
       )}
+      {spec.dieWidth16ths > 0 && spec.dieLength16ths > 0 && (
+        <div className="text-muted-foreground mt-1 text-xs tabular">
+          Die size {formatSixteenths(spec.dieWidth16ths)} × {formatSixteenths(spec.dieLength16ths)}{" "}
+          (W × L) · {spec.numberOutDeckle * spec.numberOutChop} up
+        </div>
+      )}
       {spec.sheetDeckle16ths > 0 && spec.sheetChop16ths > 0 && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
-          Ordered sheet {formatSixteenths(spec.sheetDeckle16ths)} ×{" "}
+          Press sheet {formatSixteenths(spec.sheetDeckle16ths)} ×{" "}
           {formatSixteenths(spec.sheetChop16ths)} (W × L)
           {spec.sheetCustom && <> · custom size</>}
         </div>
       )}
+      {spec.sheetDeckle16ths > 0 &&
+        spec.sheetChop16ths > 0 &&
+        spec.stockBoardPartId === null &&
+        (spec.orderAcross * spec.orderAlong > 1 ||
+          spec.orderTrimWidth16ths > 0 ||
+          spec.orderTrimLength16ths > 0) && (
+          <div className="text-muted-foreground mt-1 text-xs tabular">
+            Order sheet{" "}
+            {formatSixteenths(spec.sheetDeckle16ths * spec.orderAcross + spec.orderTrimWidth16ths)}{" "}
+            × {formatSixteenths(spec.sheetChop16ths * spec.orderAlong + spec.orderTrimLength16ths)}{" "}
+            (W × L) · {spec.orderAcross} × {spec.orderAlong} press sheets
+          </div>
+        )}
       {spec.millScores16ths.length > 0 && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
           Mill scores {scoresInches(spec.millScores16ths)} ({scoresMm(spec.millScores16ths)})
@@ -210,7 +229,13 @@ export function SpecFacts({
       <Fact label="Glue flap">
         {spec.glueFlap16ths > 0 ? formatSixteenths(spec.glueFlap16ths) : <None />}
       </Fact>
-      <Fact label="Die">{spec.dieCut ? spec.dieRef || "Die cut" : <None>Not die cut</None>}</Fact>
+      <Fact label="Die">
+        {spec.dieCut ? (
+          [spec.dieRef, dieCutTypeLabel[spec.dieCutType ?? "full"]].filter(Boolean).join(" · ")
+        ) : (
+          <None>Not die cut</None>
+        )}
+      </Fact>
       <Fact label="Print">
         {spec.printed ? (
           <span>

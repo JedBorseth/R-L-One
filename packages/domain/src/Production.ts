@@ -522,6 +522,21 @@ export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheet
   piece: SpecRoutePiece,
 }) {}
 
+/**
+ * The order sheet the job's board is bought as, when it holds more than one press sheet or has
+ * extra trim for cutting down (Trello card 101). Sizes in sixteenths.
+ */
+export const JobSheetOrderSheet = Schema.Struct({
+  sheetDeckle16ths: Sixteenths,
+  sheetChop16ths: Sixteenths,
+  /** Press sheets across and along one order sheet. */
+  across: PositiveInt,
+  along: PositiveInt,
+  /** Order sheets the quantity needs, no overs: press sheets over across × along. */
+  sheets: NonNegativeInt,
+});
+export type JobSheetOrderSheet = typeof JobSheetOrderSheet.Type;
+
 /** The board the job runs on and how much of it the quantity needs. */
 export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")({
   /** `stock`: a stocked board sheet; `mill`: a grade bought for the job. */
@@ -532,15 +547,24 @@ export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")(
   partNo: Schema.NullOr(Schema.String),
   supplierCode: Schema.NullOr(Schema.String),
   supplierName: Schema.NullOr(Schema.String),
-  /** Sheet size, sixteenths: the stock sheet, or blank x number out plus trim. 0 = unknown. */
+  /**
+   * The press sheet, sixteenths (the sheet the machine runs): the one recorded on the item, the
+   * stock sheet, or blank x number out plus trim. 0 = unknown.
+   */
   sheetDeckle16ths: Sixteenths,
   sheetChop16ths: Sixteenths,
-  /** Blanks per sheet (number out deckle x chop). */
+  /** Blanks per press sheet (number out deckle x chop). */
   numberUp: PositiveInt,
-  /** ceil(quantity x pieces per box / numberUp), no overs. */
+  /** Press sheets: ceil(quantity x pieces per box / numberUp), no overs. */
   sheetsRequired: NonNegativeInt,
-  /** Square feet of one sheet. */
+  /**
+   * The order sheet, when it is not the press sheet: several press sheets on one, cut down
+   * before the job runs. Absent when the board is bought as the press sheet.
+   */
+  orderSheet: Schema.optionalKey(JobSheetOrderSheet),
+  /** Square feet of one sheet (the press sheet). */
   sheetFt2: Schema.Number,
+  /** Square feet of the board bought: the order sheets when there is one, else the sheets. */
   totalFt2: Schema.Number,
   /**
    * Thousands of square feet of the sheets required (`boardMsf`), to three places: what Board
