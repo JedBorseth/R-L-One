@@ -39,7 +39,7 @@ export const startProblems = (
   if (!canBook) {
     add(
       "account",
-      "Your account can look at jobs here, but can't book production.",
+      "You can look at jobs here, but your account can't book production.",
       "Ask an admin for the Shop floor role.",
       true,
     );
@@ -78,7 +78,7 @@ export const startProblems = (
       state === "to_order" || state === "ordered" || state === "late"
         ? "See purchasing."
         : canIssue
-          ? "Issue it below, or see the warehouse."
+          ? "Issue it first (Issue board, below), or see the warehouse."
           : "See the warehouse or the office to issue it.";
     add("board", notIn, who, true);
   }

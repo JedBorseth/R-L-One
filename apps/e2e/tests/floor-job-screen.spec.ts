@@ -69,6 +69,12 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
   await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: next });
   await planToday(request, await firstOperation(request, woNo));
   await rpc(request, "createTooling", { kind: "die", number: dieRef, location: "ZZ rack 7" });
+  // The plate is on the register (so its ink shows), with nowhere recorded to keep it.
+  await rpc(request, "createTooling", {
+    kind: "plate",
+    number: `ZZP${suffix}`,
+    colours: ["Black"],
+  });
   const upload = await request.post(
     `/files/attachments?kind=spec&key=${specNo}&fileName=${code}-cad.pdf`,
     {
