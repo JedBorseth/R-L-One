@@ -29,7 +29,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   request,
 }) => {
   test.setTimeout(150_000);
-  const code = testCode(8);
+  const code = testCode();
   const grade = `ZZR${code.slice(-6)}`;
   await rpc(request, "createSupplier", { code, name: `ZZ Roll mill ${code}` });
   await rpc(request, "upsertRollGrade", {
