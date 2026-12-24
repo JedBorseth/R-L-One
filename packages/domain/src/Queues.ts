@@ -117,6 +117,11 @@ export const WorkQueues = Schema.Struct({
   /** Open tooling POs not yet printed or sent to the supplier (`purchasing.edit`). */
   toolingPosNotSent: Schema.NullOr(Schema.Int),
   /**
+   * Dies and plates flagged as needing repair that an open order line or job needs, not yet on
+   * a tooling PO to repair or replace them (Trello card 105, `purchasing.edit`).
+   */
+  toolingToRepair: Schema.NullOr(Schema.Int),
+  /**
    * Open sundry POs not yet marked as sent (or printed) to the supplier, leaving out orders
    * brought over from the old system (`purchasing.edit`).
    */
@@ -166,6 +171,7 @@ export const QUEUE_PERMISSIONS = {
   supplierInvoicesToPost: "invoices.issue",
   toolingToOrder: "purchasing.edit",
   toolingPosNotSent: "purchasing.edit",
+  toolingToRepair: "purchasing.edit",
   sundryPosNotSent: "purchasing.edit",
 } as const satisfies { readonly [K in keyof WorkQueues]: Permission };
 
@@ -174,13 +180,17 @@ export const QUEUE_PERMISSIONS = {
 
 /**
  * A die or plate set a job waits for (Trello card 69): proposed and not ordered yet, or on a
- * tooling PO line not yet received (late once its due date has passed).
+ * tooling PO line not yet received (late once its due date has passed); or the die or plates
+ * its item names, flagged as needing repair (`repair`, Trello card 105).
  */
 export const JobToolingStatus = Schema.Struct({
   kind: Schema.Literals(["die", "plate"]),
-  state: Schema.Literals(["to_order", "on_order", "late"]),
+  state: Schema.Literals(["to_order", "on_order", "late", "repair"]),
   poNo: Schema.NullOr(Schema.Int),
   dueOn: Schema.NullOr(IsoDate),
+  /** `repair` only: the tool's number and what is wrong with it. */
+  number: Schema.NullOr(Schema.String),
+  note: Schema.NullOr(Schema.String),
 });
 export type JobToolingStatus = typeof JobToolingStatus.Type;
 

@@ -18,10 +18,13 @@ Production → Dies and plates → **Dies**, or Production → Dies and plates �
 ## Find a die or plate
 
 1. Type in **Search**: number, description or location.
-2. Pick a **Condition** (Good, Worn, Damaged, Retired), or tick **Include retired**.
+2. Pick a **Condition** (Good, Worn, Damaged, Retired), tick **Needs repair** for the ones
+   flagged for repair, or tick **Include retired**.
 3. Read **Location** to find it. **Items** lists the items that name it.
 
-Columns: Number, Description, Type (dies) or Colours (plates), Die size (W × L) or Size, Location, Condition,
+Columns: Number, Description, Type (dies) or Colours (plates), Die size (W × L) or Size,
+Location, Condition (with a red **Needs repair** badge and what is wrong when it is flagged
+for repair),
 Last used, Items, **Bought** (the tooling PO it was last bought on, "on order" until it
 arrives, and, if you see costs, what it cost against what customers were charged), and
 **Files** (a paperclip with how many files it has).
@@ -45,6 +48,14 @@ arrives, and, if you see costs, what it cost against what customers were charged
 
 Press **Edit** on the row, change it, press **Save**. Use this to record a move or a change in
 condition.
+
+## Needs repair
+
+Press **Edit** on the row, then **Needs repair** at the bottom of the window, and say what is
+wrong. Every open order and job for an item that uses it then warns about it until someone
+presses **Repaired** under its red badge in the Condition column (or a repair PO for it is
+received). See [Flag a die or plate for repair](die-or-plate-repairs.md). **Edit**
+shows its **Repairs** history.
 
 ## Link a plate's colours to inks
 
@@ -105,6 +116,7 @@ item; RL One keeps one per physical tool, so a die used on three items is one en
 ## Related
 
 - [Retire a die or plate](retire-a-die-or-plate.md)
+- [Flag a die or plate for repair](die-or-plate-repairs.md)
 - [Die types](die-types.md)
 - [Files on records](../general/files-on-records.md)
 - [Print job sheets](print-job-sheets.md)

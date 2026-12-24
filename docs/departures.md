@@ -3655,6 +3655,30 @@ https://trello.com/c/ujTEnorx), so warehouse use stays apart from count correcti
 shipments. Migration `20270206100000_warehouse_use.sql`; `StockRepo.recordWarehouseUse`,
 `apps/web/src/components/stock/warehouse-use-dialog.tsx`.
 
+## Dies and plates can be flagged for repair
+
+**The old system** has no repair state for a forme or stereo: its origination record
+(`PCKt001o`) is No Action, Enquired, Ordered, In Stock, Supplied or Scrapped, with free-text
+notes, and nothing warns an order or job that its die is damaged.
+
+**RL One** lets staff flag a die or plate set **Needs repair** with what is wrong (who and when
+are recorded), separate from its condition. While it is flagged, every open order line to make
+and every open job whose item's version names it (its die or print reference) shows a warning:
+on the sales order, on the job page and its badges (planning cards, the jobs list, the shop floor
+tablet), on Tooling to order's **Repairs** tab, and in Waiting on you's **Tooling to repair**
+(those with no repair PO yet, for `purchasing.edit`). It is worked out from the open orders and
+jobs each time, so an order taken before the flag was set shows it too. The flag clears when
+someone presses **Repaired**, when a tooling PO line that repairs or replaces the tool is
+received, or when the tool is retired; each flag stays as the tool's repair history. A tooling
+PO line can be a **repair** of a tool in the register: receiving it puts the tool back in Good
+condition without changing its maker.
+
+Why: the owner asked for "a flag on dies that need repair that would trigger [when] an item is
+ordered" (Trello card 105, https://trello.com/c/6qSwH12C). Plates got the same flag because they
+share the register. Migration `20270207110000_tooling_repairs.sql`; `ToolingRepo.flagRepair`,
+`markRepaired`, `listRepairs`, `toolingSql.ts` (`TOOL_USES`, `jobTooling`),
+`apps/web/src/components/tooling/tooling-repair.tsx`.
+
 ## Die-cut sheet sizes: die size, press sheet and order sheet
 
 **The old system** keeps a blank, a number out and a die-cut trim (default 1" each way,

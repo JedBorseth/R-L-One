@@ -53,9 +53,11 @@ Manager, Admin).
      supplier's band price, or its linked price book's when it has none, and the price for the
      PO's total when the supplier's breaks count the whole order.
    - **Tooling**: **What it buys** (**New cutting die**, **New print plates**, **Replacement or spare
-     die**, **Replacement or spare plates**). A new one takes its **Number** (it can wait
-     until the maker gives it, but must be in before the line is received); a replacement
-     picks the die or plates from the register. Dies take a **Die type**, plates their
+     die**, **Replacement or spare plates**, **Repair of a die**, **Repair of plates**). A new one
+     takes its **Number** (it can wait until the maker gives it, but must be in before the line
+     is received); a replacement or repair picks the die or plates from the register. Receiving
+     a repair puts the tool back in Good condition and clears its
+     [repair flag](../production/die-or-plate-repairs.md). Dies take a **Die type**, plates their
      **Colours**. **For items**: the item numbers it is for. Then quantity, price, discount,
      due and the expense coding, as a sundry. See
      [Tooling to order and tooling POs](tooling-to-order.md).

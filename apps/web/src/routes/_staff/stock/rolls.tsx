@@ -59,6 +59,12 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
     numeric: true,
   },
   {
+    header: "Held for jobs",
+    cell: (w) => (w.heldLinFt > 0 ? formatLinFt(w.heldLinFt) : "—"),
+    numeric: true,
+    priority: 1,
+  },
+  {
     header: "Job demand",
     cell: (w) => (w.demandLinFt > 0 ? formatLinFt(w.demandLinFt) : "—"),
     numeric: true,
@@ -127,6 +133,17 @@ const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
     priority: 1,
   },
   {
+    header: "Roll planned",
+    cell: (d) =>
+      d.plannedRolls.length > 0 ? (
+        d.plannedRolls.join(", ")
+      ) : (
+        <span className="text-muted-foreground">Not yet</span>
+      ),
+    wrap: true,
+    priority: 1,
+  },
+  {
     header: "Still to use",
     cell: (d) => (d.problem !== null ? "—" : formatLinFt(d.remainingLinFt)),
     numeric: true,
@@ -148,6 +165,23 @@ function RollStockPage() {
     { header: "Tons", cell: (r) => formatTons(r.tons), numeric: true },
     { header: "Pounds", cell: (r) => lb(r.lbs), numeric: true, priority: 2 },
     { header: "Linear ft", cell: (r) => formatLinFt(r.linFt), numeric: true },
+    {
+      header: "Held",
+      cell: (r) =>
+        r.heldLinFt > 0 ? (
+          <span title={`Planned for job ${r.heldFor.join(", ")}`}>
+            {formatLinFt(r.heldLinFt)}{" "}
+            <span className="text-muted-foreground">
+              ({r.heldFor.map((woNo) => `job ${woNo}`).join(", ")})
+            </span>
+          </span>
+        ) : (
+          "—"
+        ),
+      numeric: true,
+      wrap: true,
+      priority: 1,
+    },
     { header: "Square ft", cell: (r) => sqFt(r.sqFt), numeric: true, priority: 1 },
     { header: "Location", cell: (r) => text(r.locationCode), priority: 2 },
     { header: "Received", cell: (r) => date(r.receivedOn), priority: 3 },
@@ -205,7 +239,7 @@ function RollStockPage() {
           <>
             <Section
               title="By grade and width"
-              description="On hand against the minimum and what open jobs still need, counting what is on order."
+              description="On hand against the minimum and what open jobs still need, counting what is on order. Feet held for a planned job count once, as held, not again as demand."
             >
               <DataTable
                 rows={stock.widths}
@@ -228,7 +262,7 @@ function RollStockPage() {
       </QueryView>
       <Section
         title="Job demand"
-        description="Open jobs on a roll grade: the stocked width each sheet comes off with least waste (tried both ways round unless the grade is directional), and the linear feet still to use after what has been issued."
+        description="Open jobs on a roll grade: the stocked width each sheet comes off with least waste (tried both ways round unless the grade is directional), the roll planned on the job, and the linear feet still to use after what has been issued and what a planned roll holds. Pick a job's roll on its page."
       >
         <QueryView atom={rollJobDemandAtom}>
           {(rows) => (

@@ -53,11 +53,37 @@ A roll is used on a job from Roll stock in linear feet, converted to pounds at t
 and basis weight and booked as a material issue (`issueMaterial`), so the roll's weight comes
 down and the job is costed at the roll's cost per pound.
 
+## Planning a job's roll
+
+Trello card 99 (Mike): the roll a job is sheeted off is picked when the job is planned, on the
+job page's **Roll** panel (`jobRolls`, `planJobRoll`, `removeJobRoll`, `setJobRollWaste`;
+`apps/server/src/stock/jobRolls.ts`).
+
+- **Plans** (`job_rolls`): each roll (pallet) picked for a job. While the job is open or in
+  progress and the roll unused, the plan holds its linear feet on the roll. `lin_ft` is the
+  planner's figure; null means worked out from the job at read time, so a change of quantity
+  (or of the item's sheet) recalculates it.
+- **The feet** (`planJobRolls` in `Roll.ts`): sheets across = roll width ÷ the sheet's size
+  across, rounded down; cuts = sheets ÷ across, rounded up; linear feet = cuts × cut length ÷ 12,
+  each way round unless the grade is directional (`rollFitAt`). The first roll carries the
+  job's set-up waste (`works_orders.roll_waste_ft`, 0 until set). With several rolls, each but
+  the last gives what it has free (its feet less other jobs' holds) and the last takes the rest;
+  a roll planned past what it has free is flagged short.
+- **The roll to start with**: of the rolls of the grade in stock (not allocated to another job),
+  the width whose fit takes least board (then less trim, then the narrower), and on it the
+  oldest roll with the feet free, else the one with most free.
+- **Using it**: `bookProduction` (and so batch bookings, the tablet and `bookProductionToStock`)
+  issues every unused plan of the job before the board check, at the feet given in `rollUsed`
+  or else the planned feet (0 drops the plan), capped at what the roll holds, and the issue
+  marks the plan used with its feet and material issue. Any issue of a planned roll to its job,
+  including **Use on job** on Roll stock, marks the plan used, so feet are never taken twice.
+- **No double count**: Roll stock shows held feet per roll and per width. A job's remaining
+  demand is its need less what is issued and what its plans hold; the truck and the
+  "demand over stock" flag count held feet once, as demand against the stock that holds them.
+- A cancelled or complete job's plans hold nothing (its status is read, nothing is deleted), so
+  reopening a job brings its hold back.
+
 ## Dashboard
 
 `rollStockToOrder` in Waiting on you (`purchasing.edit`): grade widths below their minimum (on
 hand plus on order) or with more open demand than on hand plus on order.
-
-## Not built
-
-- Picking which roll a job's sheets come off when the job is planned; usage is booked by hand.

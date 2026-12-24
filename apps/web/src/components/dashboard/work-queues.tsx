@@ -33,6 +33,7 @@ import {
   TimerOffIcon,
   TruckIcon,
   UndoIcon,
+  WrenchIcon,
 } from "lucide-react";
 import { Panel } from "@/components/app/page";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -174,6 +175,13 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
       to: "/purchasing",
       search: { f: "type:tooling;status:open,part_received;sent:not_sent" },
     },
+  },
+  {
+    key: "toolingToRepair",
+    label: "Tooling to repair",
+    detail: "dies and plates needing repair that orders need",
+    icon: WrenchIcon,
+    link: { to: "/tooling/to-order", search: { state: "repairs" } },
   },
   {
     key: "sundryPosNotSent",

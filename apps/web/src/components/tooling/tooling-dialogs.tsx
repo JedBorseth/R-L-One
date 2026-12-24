@@ -3,6 +3,7 @@ import type { InUseCondition, Tooling, ToolingKind } from "@rl-one/domain";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
+import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NONE, ServerError } from "@/components/estimating/dialog-parts";
@@ -22,6 +23,7 @@ import { describeExit } from "@/lib/errors";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
 import { useDieTypeOptions } from "./die-types";
 import { ToolingPurchases } from "./tooling-purchases";
+import { ToolingRepairHistory } from "./tooling-repair";
 
 /** What staff call a kind of tool. */
 export const kindName = (kind: ToolingKind) => (kind === "die" ? "die" : "printing plate");
@@ -93,16 +95,29 @@ export function ToolingDialog({
   kind,
   tool,
   onOpenChange,
+  onFlagRepair,
 }: {
   readonly open: boolean;
   readonly kind: ToolingKind;
   readonly tool: Tooling | null;
   readonly onOpenChange: (open: boolean) => void;
+  /**
+   * Offers Needs repair (Trello card 105) on a tool in use that isn't flagged: closes this
+   * dialog and opens the flag dialog. Omitted for staff who can't flag.
+   */
+  readonly onFlagRepair?: ((tool: Tooling) => void) | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[560px]">
-        {open && <ToolingFormBody kind={kind} tool={tool} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <ToolingFormBody
+            kind={kind}
+            tool={tool}
+            onDone={() => onOpenChange(false)}
+            onFlagRepair={onFlagRepair}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -112,10 +127,12 @@ function ToolingFormBody({
   kind,
   tool,
   onDone,
+  onFlagRepair,
 }: {
   readonly kind: ToolingKind;
   readonly tool: Tooling | null;
   readonly onDone: () => void;
+  readonly onFlagRepair?: ((tool: Tooling) => void) | undefined;
 }) {
   const create = useAtomSet(createToolingAtom, { mode: "promiseExit" });
   const update = useAtomSet(updateToolingAtom, { mode: "promiseExit" });
@@ -288,11 +305,27 @@ function ToolingFormBody({
         </form.AppField>
       </div>
 
+      {tool && <ToolingRepairHistory tool={tool} />}
       {tool && <ToolingPurchases tool={tool} />}
 
       <ServerError message={serverError} />
 
       <DialogFooter>
+        {tool && onFlagRepair && tool.condition !== RETIRED && tool.repair === null && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="sm:mr-auto"
+            aria-label={`${tool.number} needs repair`}
+            onClick={() => {
+              onDone();
+              onFlagRepair(tool);
+            }}
+          >
+            <WrenchIcon />
+            Needs repair
+          </Button>
+        )}
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

@@ -261,6 +261,50 @@ test("a sidebar group folds, keeps the open screen in view and stays folded", as
   await expect(stocktakes).toBeHidden();
 });
 
+test("long sidebar names show in full, on one line where they fit", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const collapseAll = page.getByRole("button", { name: "Collapse all sections" });
+  const expandAll = page.getByRole("button", { name: "Expand all sections" });
+  // The sidebar is server-rendered: retry until the clicks land after hydration.
+  await expect(async () => {
+    if (await collapseAll.isVisible()) await collapseAll.click();
+    await expandAll.click({ timeout: 1000 });
+    await expect(collapseAll).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(nav.getByRole("link", { name: "Unallocated purchase receipts" })).toBeVisible();
+
+  // No name is cut off with dots or clipped by its row, however long.
+  const cutOff = await nav
+    .locator('[data-sidebar="menu-button"] > span, [data-sidebar="menu-sub-button"] > span')
+    .evaluateAll((labels) =>
+      labels
+        .filter((label) => {
+          const row = label.parentElement;
+          return (
+            row !== null &&
+            (label.scrollWidth > label.clientWidth + 1 ||
+              label.getBoundingClientRect().bottom > row.getBoundingClientRect().bottom + 1)
+          );
+        })
+        .map((label) => label.textContent),
+    );
+  expect(cutOff).toEqual([]);
+
+  // The names that were cut off or squeezed fit on one line, in a row of the usual height.
+  const height = async (name: string, role: "link" | "button") =>
+    (await nav.getByRole(role, { name, exact: true }).boundingBox())?.height;
+  // The usual height: 32px, or 28px in compact view.
+  const usual = (await height("Dashboard", "link")) ?? 0;
+  expect(usual).toBeGreaterThanOrEqual(28);
+  for (const name of ["Expected deliveries", "Supplier quote requests"]) {
+    expect(await height(name, "link")).toBeCloseTo(usual, 0);
+  }
+  expect(await height("Company and access", "button")).toBeCloseTo(usual, 0);
+  // A name too long for one line wraps, and its row grows to hold both lines.
+  expect(await height("Unallocated purchase receipts", "link")).toBeGreaterThan(usual + 8);
+});
+
 test("a sidebar screen pins next to the dashboard and stays pinned", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });

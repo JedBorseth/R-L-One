@@ -5,10 +5,12 @@ import {
   InvalidState,
   type ListToolingNeedsQuery,
   type ListToolingQuery,
+  type ListToolingRepairsQuery,
   NotFound,
   Tooling,
   type ToolingKind,
   ToolingNeed,
+  ToolingRepairNeed,
   type UpdateToolingInput,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -19,7 +21,36 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
-import { NEED_LIVE, NEED_STATE } from "./toolingSql.ts";
+import { lockToolingNumber } from "./toolingLines.ts";
+import {
+  NEED_LIVE,
+  NEED_STATE,
+  TOOL_ON_ORDER,
+  TOOL_USES,
+  VERSION_NAMES_TOOL,
+} from "./toolingSql.ts";
+
+/**
+ * Decodes query rows with `schema`'s JSON codec: its repair flags come as JSON, with their
+ * timestamps as ISO strings, so every timestamp column is selected as text too.
+ */
+const decodeJsonRows =
+  <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
+  <E, R>(self: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+    self.pipe(
+      Effect.orDie,
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.toCodecJson(Schema.Array(schema)))),
+      Effect.orDie,
+    );
+
+/** A repair flag `r` as `ToolingRepair` JSON. */
+const REPAIR_JSON = `json_build_object(
+  'id', r.id, 'note', r.note, 'flaggedAt', r.flagged_at,
+  'flaggedBy', (SELECT u.name FROM auth_user u WHERE u.id = r.flagged_by),
+  'repairedAt', r.repaired_at,
+  'repairedBy', (SELECT u.name FROM auth_user u WHERE u.id = r.repaired_by),
+  'repairedNote', r.repaired_note,
+  'poNo', (SELECT rl.po_no FROM purchase_order_lines rl WHERE rl.id = r.po_line_id))`;
 
 /**
  * A tooling PO line `tl` (on PO `tpo`): its home-currency value, and what customers are charged
@@ -76,13 +107,24 @@ export class ToolingRepo extends Context.Service<
       readonly note?: string;
     }) => Effect.Effect<ToolingNeed, NotFound | InvalidState, CurrentUser>;
     readonly restoreNeed: (id: number) => Effect.Effect<ToolingNeed, NotFound>;
+    readonly flagRepair: (input: {
+      readonly id: number;
+      readonly note: string;
+    }) => Effect.Effect<Tooling, NotFound | InvalidState, CurrentUser>;
+    readonly markRepaired: (input: {
+      readonly id: number;
+      readonly note?: string;
+    }) => Effect.Effect<Tooling, NotFound | InvalidState, CurrentUser>;
+    readonly listRepairs: (
+      query: ListToolingRepairsQuery,
+    ) => Effect.Effect<ReadonlyArray<ToolingRepairNeed>>;
   }
 >()("rl-one/tooling/ToolingRepo") {
   static readonly layer = Layer.effect(
     ToolingRepo,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const decodeTooling = decodeRows(Tooling);
+      const decodeTooling = decodeJsonRows(Tooling);
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -90,12 +132,7 @@ export class ToolingRepo extends Context.Service<
 
       // Whether spec version `v` names tool `t`: its die or plate reference, trimmed and
       // matched case-insensitively.
-      const names = sql`
-        upper(t.number) = CASE t.kind
-          WHEN 'die' THEN CASE WHEN v.die_ref <> '' THEN upper(btrim(v.die_ref)) END
-          ELSE CASE WHEN v.print_ref <> '' THEN upper(btrim(v.print_ref)) END
-        END
-      `;
+      const names = sql.literal(VERSION_NAMES_TOOL);
 
       // The specs whose current version names the tool, and when a job last ran with it.
       const toolingSelect = sql`
@@ -110,7 +147,12 @@ export class ToolingRepo extends Context.Service<
                to_char(j.last_used, 'YYYY-MM-DD') AS "lastUsedOn",
                COALESCE(pu.purchases, '[]'::json) AS purchases,
                pu.cost::float8 AS cost, pu.charge::float8 AS charge,
-               (SELECT count(*)::int FROM attachments f WHERE f.tooling_id = t.id) AS "fileCount"
+               (SELECT count(*)::int FROM attachments f WHERE f.tooling_id = t.id) AS "fileCount",
+               (SELECT ${sql.literal(REPAIR_JSON)} FROM tooling_repairs r
+                WHERE r.tooling_id = t.id AND r.repaired_at IS NULL) AS repair,
+               coalesce((SELECT json_agg(${sql.literal(REPAIR_JSON)}
+                                         ORDER BY r.flagged_at DESC, r.id DESC)
+                         FROM tooling_repairs r WHERE r.tooling_id = t.id), '[]'::json) AS repairs
         FROM tooling t
         LEFT JOIN LATERAL (
           SELECT array_agg(s.item_no ORDER BY s.id DESC) AS spec_nos,
@@ -183,6 +225,12 @@ export class ToolingRepo extends Context.Service<
                 JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
                 WHERE s.item_no = upper(${query.specNo}) AND ${names}
               )`,
+          query.needsRepair === undefined
+            ? sql`true`
+            : sql`${query.needsRepair ? sql`` : sql`NOT`} EXISTS (
+                SELECT 1 FROM tooling_repairs r
+                WHERE r.tooling_id = t.id AND r.repaired_at IS NULL
+              )`,
         ]);
         return yield* decodeTooling(
           sql`${toolingSelect} WHERE ${where} ORDER BY t.kind, upper(t.number), t.id DESC`,
@@ -237,7 +285,7 @@ export class ToolingRepo extends Context.Service<
         yield* checkDieType(sql, input.dieType);
         return yield* transaction(
           Effect.gen(function* () {
-            yield* sql`LOCK TABLE tooling IN SHARE ROW EXCLUSIVE MODE`.pipe(Effect.orDie);
+            yield* lockToolingNumber(sql, input.kind, input.number);
             if (yield* numberInUse(input.kind, input.number, 0)) {
               return yield* new AlreadyExists({ entity: entityOf(input.kind), key: input.number });
             }
@@ -259,8 +307,8 @@ export class ToolingRepo extends Context.Service<
             const renaming = input.number !== undefined && input.number !== current.number;
             const inUse = current.condition !== "retired" || reinstating;
             if (inUse && (renaming || reinstating)) {
-              yield* sql`LOCK TABLE tooling IN SHARE ROW EXCLUSIVE MODE`.pipe(Effect.orDie);
               const number = input.number ?? current.number;
+              yield* lockToolingNumber(sql, current.kind, number);
               if (yield* numberInUse(current.kind, number, current.id)) {
                 return yield* new AlreadyExists({ entity: entityOf(current.kind), key: number });
               }
@@ -288,6 +336,14 @@ export class ToolingRepo extends Context.Service<
             SET condition = 'retired', retired_on = current_date, updated_at = now(),
                 condition_note = ${input.note === undefined ? current.conditionNote : input.note.trim()}
             WHERE id = ${input.id}
+          `.pipe(Effect.orDie);
+          // A retired tool needs no repair.
+          const user = yield* Effect.serviceOption(CurrentUser);
+          yield* sql`
+            UPDATE tooling_repairs
+            SET repaired_at = now(), repaired_note = 'Retired',
+                repaired_by = ${user._tag === "Some" ? user.value.id : null}
+            WHERE tooling_id = ${input.id} AND repaired_at IS NULL
           `.pipe(Effect.orDie);
         } else if (input.note !== undefined) {
           yield* sql`
@@ -430,6 +486,113 @@ export class ToolingRepo extends Context.Service<
         return yield* getNeed(id).pipe(Effect.orDie);
       });
 
+      const flagRepair = Effect.fn("ToolingRepo.flagRepair")(function* (input: {
+        readonly id: number;
+        readonly note: string;
+      }) {
+        const user = yield* CurrentUser;
+        const tool = yield* get(input.id);
+        if (tool.condition === "retired") {
+          return yield* new InvalidState({
+            entity: "Tooling",
+            key: tool.number,
+            message: `${tool.number} is retired: put it back in use before flagging it for repair`,
+          });
+        }
+        const note = input.note.trim().slice(0, 500);
+        yield* tool.repair === null
+          ? sql`
+              INSERT INTO tooling_repairs ${sql.insert({
+                tooling_id: tool.id,
+                note,
+                flagged_by: user.id,
+              })}
+              ON CONFLICT (tooling_id) WHERE repaired_at IS NULL
+              DO UPDATE SET note = EXCLUDED.note
+            `.pipe(Effect.orDie)
+          : sql`
+              UPDATE tooling_repairs SET note = ${note}
+              WHERE tooling_id = ${tool.id} AND repaired_at IS NULL
+            `.pipe(Effect.orDie);
+        return yield* get(input.id).pipe(Effect.orDie);
+      });
+
+      const markRepaired = Effect.fn("ToolingRepo.markRepaired")(function* (input: {
+        readonly id: number;
+        readonly note?: string;
+      }) {
+        const user = yield* CurrentUser;
+        const tool = yield* get(input.id);
+        if (tool.repair === null) {
+          return yield* new InvalidState({
+            entity: "Tooling",
+            key: tool.number,
+            message: `${tool.number} is not flagged as needing repair`,
+          });
+        }
+        yield* sql`
+          UPDATE tooling_repairs
+          SET repaired_at = now(), repaired_by = ${user.id},
+              repaired_note = ${(input.note ?? "").trim().slice(0, 500)}
+          WHERE tooling_id = ${tool.id} AND repaired_at IS NULL
+        `.pipe(Effect.orDie);
+        return yield* get(input.id).pipe(Effect.orDie);
+      });
+
+      const decodeRepairNeeds = decodeJsonRows(ToolingRepairNeed);
+
+      const listRepairs = Effect.fn("ToolingRepo.listRepairs")(function* (
+        query: ListToolingRepairsQuery,
+      ) {
+        const useWhere = sql.and([
+          query.salesOrderNo === undefined
+            ? sql`true`
+            : sql`u.sales_order_no = ${query.salesOrderNo}`,
+          query.woNo === undefined ? sql`true` : sql`u.wo_no = ${query.woNo}`,
+        ]);
+        return yield* decodeRepairNeeds(sql`
+          SELECT t.id AS "toolingId", t.kind, t.number, t.description,
+                 ${sql.literal(REPAIR_JSON)} AS repair,
+                 us.uses, po.po_no AS "poNo", po.due_on AS "poDueOn",
+                 po.sent_at AS "poSentAt",
+                 sug.code AS "suggestedSupplierCode", sug.name AS "suggestedSupplierName"
+          FROM tooling t
+          JOIN tooling_repairs r ON r.tooling_id = t.id AND r.repaired_at IS NULL
+          CROSS JOIN LATERAL (
+            SELECT json_agg(json_build_object(
+                     'salesOrderNo', u.sales_order_no, 'lineNo', u.line_no, 'woNo', u.wo_no,
+                     'specNo', u.spec_no, 'customerCode', u.customer_code,
+                     'customerName', u.customer_name, 'dueOn', u.due_on::text)
+                   ORDER BY u.due_on NULLS LAST, u.sales_order_no, u.line_no, u.wo_no) AS uses,
+                   min(u.due_on) AS first_due
+            FROM ${sql.literal(TOOL_USES)} u
+            WHERE ${useWhere}
+          ) us
+          LEFT JOIN LATERAL (
+            SELECT rl.po_no, rl.due_on::text AS due_on,
+                   to_json(coalesce(rpo.printed_at,
+                                    (SELECT min(ps.sent_at) FROM purchase_order_sends ps
+                                     WHERE ps.po_no = rpo.po_no))) #>> '{}' AS sent_at
+            FROM purchase_order_lines rl
+            JOIN purchase_orders rpo ON rpo.po_no = rl.po_no
+            WHERE rl.tooling_id = t.id AND rl.status IN ('open', 'part_received')
+            ORDER BY rl.id DESC
+            LIMIT 1
+          ) po ON true
+          LEFT JOIN LATERAL (
+            SELECT su.code, su.name
+            FROM purchase_order_lines tl
+            JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
+            JOIN suppliers su ON su.code = tpo.supplier_code AND NOT su.inactive
+            WHERE tl.tooling_id = t.id AND tl.status <> 'cancelled'
+            ORDER BY tpo.order_date DESC, tl.id DESC
+            LIMIT 1
+          ) sug ON true
+          WHERE us.uses IS NOT NULL
+          ORDER BY ${sql.literal(TOOL_ON_ORDER)}, us.first_due NULLS LAST, upper(t.number)
+        `);
+      });
+
       return ToolingRepo.of({
         list,
         get,
@@ -440,6 +603,9 @@ export class ToolingRepo extends Context.Service<
         listNeeds,
         dismissNeed,
         restoreNeed,
+        flagRepair,
+        markRepaired,
+        listRepairs,
       });
     }),
   );
