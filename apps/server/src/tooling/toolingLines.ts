@@ -237,6 +237,19 @@ export const attachNeeds = (
   }).pipe(Effect.orDie);
 
 /**
+ * Holds a tool number (of one kind, case ignored) until the transaction ends, so two
+ * transactions adding or renaming a tool to the same number take turns and the second finds the
+ * first's tool instead of hitting `tooling_number_in_use_idx`. It locks only that number, never
+ * the whole table: a table lock held by one transaction blocked every write to `tooling`, and a
+ * transaction that took it and then a document number deadlocked against a goods receipt that
+ * took the document number and then added a tool.
+ */
+export const lockToolingNumber = (sql: SqlClient.SqlClient, kind: string, number: string) =>
+  sql`
+    SELECT pg_advisory_xact_lock(hashtext(${`tooling:${kind}:`} || upper(${number})))
+  `.pipe(Effect.asVoid, Effect.orDie);
+
+/**
  * A tooling line has arrived: its die or plates go in the register and onto its items. A new
  * tool is added under the line's number (or, when a tool in use already has that number, that
  * tool is renewed); a replacement or spare renews the tool it names: back in good condition,
@@ -274,6 +287,7 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
         `Line ${line.lineNo} is a new ${label(line.kind)} with no number: give it its number on the PO line before receiving it`,
       );
     }
+    yield* lockToolingNumber(sql, line.kind, line.number);
     const [inUse] = yield* sql`
       SELECT id, kind, number, condition FROM tooling
       WHERE kind = ${line.kind} AND upper(number) = upper(${line.number})

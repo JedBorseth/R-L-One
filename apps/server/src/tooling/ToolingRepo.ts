@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
+import { lockToolingNumber } from "./toolingLines.ts";
 import {
   NEED_LIVE,
   NEED_STATE,
@@ -284,7 +285,7 @@ export class ToolingRepo extends Context.Service<
         yield* checkDieType(sql, input.dieType);
         return yield* transaction(
           Effect.gen(function* () {
-            yield* sql`LOCK TABLE tooling IN SHARE ROW EXCLUSIVE MODE`.pipe(Effect.orDie);
+            yield* lockToolingNumber(sql, input.kind, input.number);
             if (yield* numberInUse(input.kind, input.number, 0)) {
               return yield* new AlreadyExists({ entity: entityOf(input.kind), key: input.number });
             }
@@ -306,8 +307,8 @@ export class ToolingRepo extends Context.Service<
             const renaming = input.number !== undefined && input.number !== current.number;
             const inUse = current.condition !== "retired" || reinstating;
             if (inUse && (renaming || reinstating)) {
-              yield* sql`LOCK TABLE tooling IN SHARE ROW EXCLUSIVE MODE`.pipe(Effect.orDie);
               const number = input.number ?? current.number;
+              yield* lockToolingNumber(sql, current.kind, number);
               if (yield* numberInUse(current.kind, number, current.id)) {
                 return yield* new AlreadyExists({ entity: entityOf(current.kind), key: number });
               }
