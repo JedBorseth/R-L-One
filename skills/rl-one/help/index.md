@@ -164,6 +164,7 @@ README: what the area is for, its screens and its words.
 - [Machines](production/machines.md): Set up a machine's speeds, crew, sheet sizes, rates, capabilities, alternates and where it sits on the planning board.
 - [OEE by machine](production/report-oee.md): Overall equipment effectiveness per machine, availability times performance times quality, and how each figure is worked out.
 - [Pause or stop the clock on the tablet](production/floor-pause-and-stop.md): Go from setup to run, book a count, pause for a break, stop for now, or stop and book the run's good and scrap.
+- [Pick the roll a job runs off](production/pick-a-jobs-roll.md): On a job sheeted from a roll, pick the roll in stock with the linear feet filled in from the sheet size and quantity; the feet are held and come off when the run is booked.
 - [Plan the week](production/plan-the-week.md): Check and adjust the plan new jobs arrive with, plan steps that have no date, set the run order, lock dates and unschedule.
 - [Print job sheets](production/print-job-sheets.md): Print the docket the floor works from, for one job or a batch, and mark it printed.
 - [Print pallet labels](production/pallet-labels.md): Print a label for each pallet a job made, blind or with an address, or print labels ahead of production.
