@@ -179,6 +179,7 @@ README: what the area is for, its screens and its words.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
+- [Request sheets and the Forklift screen](production/forklift.md): Operators ask the forklift for sheets from the machine's tablet; the driver sees the requests, what each machine runs and what is next.
 - [Reschedule overdue steps](production/reschedule-overdue-steps.md): Move steps that were planned before today and are still not done onto one day.
 - [Retire a die or plate](production/retire-a-die-or-plate.md): Take a broken or scrapped die or plate out of use, keep it on record, and free its number.
 - [Running timers in the office](production/running-timers.md): See the timers running on the shop floor tablets, and stop, correct or discard one somebody forgot.

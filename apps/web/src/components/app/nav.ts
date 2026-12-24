@@ -26,6 +26,7 @@ import {
   FileSpreadsheetIcon,
   FlagIcon,
   FlaskConicalIcon,
+  ForkliftIcon,
   GaugeIcon,
   HashIcon,
   HourglassIcon,
@@ -298,6 +299,20 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "production.view",
         icon: TabletIcon,
         keywords: ["tablet", "timer", "setup", "run", "downtime", "start", "stop", "scanner"],
+      },
+      {
+        title: "Forklift",
+        to: "/forklift",
+        requires: "production.view",
+        icon: ForkliftIcon,
+        keywords: [
+          "sheet requests",
+          "request sheets",
+          "driver",
+          "stage",
+          "loads",
+          "board to machine",
+        ],
       },
       {
         title: "Bookings",

@@ -33,6 +33,7 @@ import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
+import { SheetRequestHandlers } from "./floor/sheetRequestHandlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
 import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { historySession } from "./history/session.ts";
@@ -145,6 +146,7 @@ const SeedHandlers = Layer.mergeAll(
   OutworkHandlers,
   OrderReportHandlers,
   FloorHandlers,
+  SheetRequestHandlers,
   QueueHandlers,
   BriefHandlers,
   SearchHandlers,

@@ -42,6 +42,7 @@ import { ReferenceRpcs } from "./Reference.ts";
 import { RollStockRpcs } from "./RollStock.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SearchRpcs } from "./Search.ts";
+import { SheetRequestRpcs } from "./SheetRequest.ts";
 import { SheetSizeRpcs } from "./SheetSize.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { SpecCostingRpcs } from "./SpecCosting.ts";
@@ -112,6 +113,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   OutworkRpcs,
   OrderReportRpcs,
   FloorRpcs,
+  SheetRequestRpcs,
   QueueRpcs,
   BriefRpcs,
   SearchRpcs,

@@ -426,6 +426,17 @@ export const RPC_PERMISSIONS = {
   addItemRunNote: "production.book",
   updateItemRunNote: "production.book",
   deleteItemRunNote: "production.book",
+  // Sheet requests and the Forklift screen (docs/sheet-requests.md): operators ask from the
+  // tablet; the forklift drivers (Shop floor, or Stores) take and deliver; managers turn a
+  // line on.
+  machineSheetRequests: "production.view",
+  requestSheets: "production.book",
+  cancelSheetRequest: "production.book",
+  forkliftBoard: "production.view",
+  takeSheetRequest: ["production.book", "stock.edit"],
+  deliverSheetRequest: ["production.book", "stock.edit"],
+  sheetRequestMachines: "production.view",
+  setSheetRequestsOn: "setup.edit",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
