@@ -386,7 +386,9 @@ function NavScreen({
         asChild
         isActive={isActive}
         tooltip={item.title}
-        className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:h-7 h-8 font-[450] data-[active=true]:font-medium"
+        wrap
+        // Room for the pin button (20px, 4px in from the edge) and no more.
+        className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:min-h-7 compact:py-[5px] font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-7 data-[active=true]:font-medium"
       >
         <Link to={item.to} {...prefetchOn(item.to)}>
           <item.icon className={isActive ? "text-brand" : "text-muted-foreground"} />
@@ -470,12 +472,13 @@ function NavSubGroup({
       <SidebarMenuButton
         aria-expanded={open}
         onClick={toggle}
-        className="text-muted-foreground hover:text-foreground compact:h-7 h-8 font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-2"
+        wrap
+        className="text-muted-foreground hover:text-foreground compact:min-h-7 compact:py-[5px] font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-2"
       >
         <group.icon />
         <span>{group.label}</span>
         <ChevronRightIcon
-          className={cn("ml-auto size-3.5! transition-transform", open && "rotate-90")}
+          className={cn("mt-0.5! ml-auto size-3.5! transition-transform", open && "rotate-90")}
         />
       </SidebarMenuButton>
       {shown.length > 0 && (
@@ -487,6 +490,7 @@ function NavSubGroup({
                 <SidebarMenuSubButton
                   asChild
                   isActive={isActive}
+                  wrap
                   className="data-[active=true]:bg-background data-[active=true]:shadow-card group-has-data-[sidebar=menu-action]/menu-sub-item:pr-7 font-[450] data-[active=true]:font-medium"
                 >
                   <Link to={item.to} {...prefetchOn(item.to)}>
