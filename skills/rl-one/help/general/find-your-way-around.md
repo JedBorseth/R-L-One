@@ -37,6 +37,9 @@ and the screen itself in the middle.
 
   Not sure where a screen is? Press ⌘K and type its name: the [command menu](command-menu.md)
   finds every screen, folded or not.
+- **Long names** always show in full. A name too long for one line, such as Reports → Purchase
+  reports → **Unallocated purchase receipts**, wraps onto a second line and its row grows to fit.
+  Names are never cut off with dots.
 - **Collapse all.** The button with two arrows pointing together, next to **Search…**, folds
   every section and sub-group at once, so the sidebar shows little more than the section
   headings. The screen you are on stays in sight, and Overview (the dashboard and your pinned
