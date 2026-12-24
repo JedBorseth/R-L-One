@@ -42,6 +42,7 @@ import {
   type ReadyRow,
   startOfWeek,
 } from "@/components/despatch/model";
+import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -272,7 +273,10 @@ const readyColumns = readyHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => (
       <div className="flex max-w-[18rem] flex-col compact:max-w-[15rem] compact:flex-row compact:items-baseline compact:gap-2">
-        <Code>{info.getValue()}</Code>
+        <span className="flex items-center gap-1.5">
+          <Code>{info.getValue()}</Code>
+          <ItemFlags ids={info.row.original.flagIds} />
+        </span>
         <span className="text-muted-foreground truncate text-xs">
           {info.row.original.description}
         </span>

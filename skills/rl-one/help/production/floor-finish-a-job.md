@@ -11,7 +11,7 @@ The tablet can do the board and stock for a job, so you can finish it without th
 
 ## Where
 
-On the open job, the **Board and stock** box. When you stop a run with **Finished here**, the
+On the open job, the **Board and stock** box. When you stop a run with **Done, send to …** (or **Done: the last step**), the
 job stays open and says "Finished on this machine."
 
 ## Steps

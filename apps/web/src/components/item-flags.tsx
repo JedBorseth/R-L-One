@@ -56,23 +56,77 @@ export function useItemFlags(ids: ReadonlyArray<number> | undefined): ReadonlyAr
 }
 
 /**
- * The flags on a row, side by side; nothing when it has none. `ids` comes from the row's
- * `flagIds`. Pass `labelled` to print the names beside the dots (item and job headings).
+ * How the flags are drawn:
+ * - `dots`: dots only, the name on hover (lists in the office);
+ * - `labelled`: dots with their names, small (item and job headings);
+ * - `touch`: large chips with their names, for a tablet with no mouse to hover with (the shop
+ *   floor, the forklift driver's screen);
+ * - `print`: dots with their names in black, for paper that may print in black and white and
+ *   flags that may share a colour (job sheets, production tags).
+ */
+export type ItemFlagsVariant = "dots" | "labelled" | "touch" | "print";
+
+/**
+ * The flags on a row, side by side; nothing at all (no gap) when it has none. `ids` comes
+ * from the row's `flagIds`. Changing a flag's colour or name in Setup changes it everywhere,
+ * since only the ids travel with the row.
  */
 export function ItemFlags({
   ids,
   labelled = false,
+  variant = labelled ? "labelled" : "dots",
   className,
 }: {
   readonly ids: ReadonlyArray<number> | undefined;
+  /** Same as `variant="labelled"`. */
   readonly labelled?: boolean;
+  readonly variant?: ItemFlagsVariant;
   readonly className?: string;
 }) {
   const flags = useItemFlags(ids);
   if (flags.length === 0) return null;
-  if (labelled) {
+  if (variant === "touch") {
     return (
-      <span className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-1", className)}>
+      <span
+        data-testid="item-flags"
+        className={cn("inline-flex flex-wrap items-center gap-2", className)}
+      >
+        {flags.map((f) => (
+          <span
+            key={f.id}
+            className="bg-card inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[0.95rem] font-medium"
+          >
+            <ItemFlagDot flag={f} className="size-4" />
+            {f.name}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  if (variant === "print") {
+    return (
+      <span
+        data-testid="item-flags"
+        className={cn(
+          "inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 [print-color-adjust:exact]",
+          className,
+        )}
+      >
+        {flags.map((f) => (
+          <span key={f.id} className="inline-flex items-center gap-1 font-semibold">
+            <ItemFlagDot flag={f} className="ring-black" />
+            {f.name}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  if (variant === "labelled") {
+    return (
+      <span
+        data-testid="item-flags"
+        className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-1", className)}
+      >
         {flags.map((f) => (
           <span key={f.id} className="inline-flex items-center gap-1 text-muted-foreground text-xs">
             <ItemFlagDot flag={f} />

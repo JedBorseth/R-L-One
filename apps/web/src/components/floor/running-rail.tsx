@@ -39,9 +39,13 @@ import {
 } from "./timer-dialogs";
 import { Alert, bigButton, ControlButton, FloorDialog } from "./touch";
 
-/** At the top, clear of the buttons. */
-const say = (message: string) =>
-  toast.success(message, { position: "top-center", className: "!text-lg !py-4" });
+/** At the top, clear of the buttons; with a button to press when there is one. */
+const say = (message: string, action?: { readonly label: string; readonly onClick: () => void }) =>
+  toast.success(message, {
+    position: "top-center",
+    className: "!text-lg !py-4",
+    ...(action ? { action, duration: 15_000 } : {}),
+  });
 
 /** A timer can be thrown away on the tablet for this long; after that the office does it. */
 const MISTAKE_SECONDS = 300;
@@ -75,6 +79,7 @@ export function RunningRail({
   locked,
   onChanged,
   onPaused,
+  onOfferTag,
 }: {
   readonly timer: ProductionTimer;
   readonly job: FloorJob | null;
@@ -85,6 +90,8 @@ export function RunningRail({
   readonly onChanged: (left: boolean) => void;
   /** It was paused or resumed: still on the machine. */
   readonly onPaused: () => void;
+  /** A count was booked: offer production tags for it (Trello card 103). */
+  readonly onOfferTag?: (quantity: number) => void;
 }) {
   const stop = useAtomSet(stopTimerAtom, { mode: "promiseExit" });
   const discard = useAtomSet(discardTimerAtom, { mode: "promiseExit" });
@@ -148,7 +155,14 @@ export function RunningRail({
     setAsk(null);
     onChanged(exit.value.next === null && options.finished === true);
     if (q && q.goodQty + q.scrapQty > 0) {
-      say(`Booked ${formatInteger(q.goodQty)} good on job ${timer.woNo}`);
+      // Offers the production tags for what came off, with the quantity in (Trello card 103).
+      const booked = q.goodQty;
+      say(
+        `Booked ${formatInteger(q.goodQty)} good on job ${timer.woNo}`,
+        booked > 0 && onOfferTag
+          ? { label: "Print tag", onClick: () => onOfferTag(booked) }
+          : undefined,
+      );
     } else if (!options.next) {
       say(`${kindLabel[timer.kind]} stopped on job ${timer.woNo}`);
     }

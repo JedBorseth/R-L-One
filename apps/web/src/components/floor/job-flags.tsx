@@ -84,20 +84,6 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
   );
 }
 
-/** Why a job cannot be started on the tablet, in the operator's words. */
-export const blockedBy = (job: FloorJob, canIssue: boolean): string | null =>
-  job.boardMissing
-    ? `The board for this job has not been issued, so it can't be started. ${
-        canIssue ? "Issue it first." : "Ask the office to issue it."
-      }`
-    : job.kitJob
-      ? "Kits are put together by a crew. The office books them on the job's page."
-      : job.handWork
-        ? "Hand work is not timed. The office books the crew on the job's page."
-        : job.manualTime
-          ? "Time on this step is entered by hand, not timed. The office books it on the job's page."
-          : null;
-
 /**
  * Why the old system would refuse a booking on the job's step (PCKt003): its sheet is not
  * printed, or nothing has reached the step. The tablet warns and books anyway.
@@ -112,11 +98,14 @@ export const floorBookingWarning = (job: FloorJob) =>
 export function BookingWarningNote({
   job,
   what,
+  who,
   className,
 }: {
   readonly job: FloorJob | null;
   /** What pressing the button does: "start" or "book". */
   readonly what: string;
+  /** Who puts it right: "See planning." */
+  readonly who?: string | undefined;
   className?: string;
 }) {
   const warning = job === null ? null : floorBookingWarning(job);
@@ -131,7 +120,10 @@ export function BookingWarningNote({
       )}
     >
       <TriangleAlertIcon className="mt-0.5 size-5 shrink-0" aria-hidden />
-      <span>{bookingWarningText(warning, what)}</span>
+      <span>
+        {bookingWarningText(warning, what)}
+        {who && <span className="font-semibold"> {who}</span>}
+      </span>
     </p>
   );
 }

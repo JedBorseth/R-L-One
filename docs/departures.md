@@ -1572,7 +1572,8 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   can take the count so far. Add count books what is made so far and keeps the run going, so a
   long run need not wait for its end to show in the office. The clock stops when the button is
   pressed, not when the quantities have been typed. Counts are typed on a keypad on the screen,
-  with a button for all that is left, and a run ends as "Finished here" or "More to run".
+  with a button for all that is left, and a run ends as "Done, send to" the next machine (or
+"Done: the last step") or "Part done".
 - The downtime reason is optional, as on a booking. Downtime is always on a job, since it is
   booked to one.
 - A setup or run timer can be paused, with an optional reason (break, lunch, another job,
@@ -1612,6 +1613,46 @@ on every booking (P5) and operators on their own Microsoft 365 account (X3). Lin
 rather than by name keeps operator codes as they are in the old system's history. Migration
 `20261223200000_production_timers.sql`; `TimerService`, `FloorRepo`, `OperatorAccounts` in
 `apps/server/src/floor`; `apps/web/src/components/floor`.
+
+## Shop floor job screen
+
+**The old system** runs the machine's work in the order planning set on the work-to list
+(`PCKt037`); the operator cannot change it, and a step that cannot be run says nothing about
+why. There are no notes kept for the next run of an item, no work-in-process tags, and the job
+sheet is printed in the office.
+
+**RL One** (Trello cards 102, 103 and 106):
+
+- The operator may change the order of **today's** list on the tablet (drag, or move up and
+  down), and "Skip for now" sends the open job to the end of it. The order is saved as the
+  operations' order on the day (`sequence_on_day`), so the planning board and the other tablets
+  see it; a job from an earlier day that is moved is planned for today. Later days stay as
+  planning set them. No reason is asked and planning is not warned of a job that will be late;
+  planner locks are not built.
+- "Can't start" always gives a reason and who sorts it out (the office, purchasing, planning,
+  the operator of the machine before). Whether the job may start is still decided by the
+  booking rules: a job sheet not printed and nothing booked on the step before only warn.
+- Notes for next time (migration `20270207140000_item_run_notes.sql`) are kept on the item, for
+  one machine or every machine, with who wrote them, the operator, the job and when. The writer
+  and staff who can edit production may change or remove one; anyone who can book production
+  may add one.
+- The job screen marks a CAD (by its file type, or "CAD" or "dieline" in its name or note) and
+  says to follow it above all else. When the item's CAD names an older revision than the item
+  version the job runs, or was added before that version was made, it says to stop and ask the
+  office. This is a guess from the file's name and date; RL One does not keep a CAD revision of
+  its own.
+- The job sheet can be printed from the tablet. Its first print releases the job, so only staff
+  who can edit production may print a sheet never printed; anyone on the floor may reprint a
+  released one. RL One has no print service: each device remembers the name of its printer (in
+  the browser) and reminds the operator to pick it; Chrome's `--kiosk-printing` prints to the
+  default printer without a dialog.
+- Production tags are a label only: they move no stock and record nothing. Their barcode is the
+  job number in Code 128, the code the tablet's scanner already reads from the job sheet, not a
+  QR code.
+
+Why: the owner's Trello cards 102 (job screen), 103 (production tags) and 106 (item flags in
+more places). `FloorRepo.reorder` and `ItemRunNotes` in `apps/server/src/floor`;
+`apps/web/src/components/floor`; `apps/web/src/components/production/production-tag.tsx`.
 
 ## Booking finished goods to stock
 

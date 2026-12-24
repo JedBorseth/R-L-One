@@ -407,6 +407,13 @@ export const RPC_PERMISSIONS = {
   holdTimer: "production.book",
   updateTimer: "production.edit",
   discardTimer: "production.book",
+  // The floor's own run order for the day, and notes for next time on an item. Changing or
+  // removing someone else's note is the office's (the handler checks `production.edit`).
+  reorderFloorJobs: "production.book",
+  itemRunNotes: "production.view",
+  addItemRunNote: "production.book",
+  updateItemRunNote: "production.book",
+  deleteItemRunNote: "production.book",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.

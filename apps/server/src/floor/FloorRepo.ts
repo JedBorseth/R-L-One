@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
 import { MANUAL_TIME, MULTI_OP } from "../production/operationFlags.ts";
-import { IN_HOUSE, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
+import { IN_HOUSE, placeOf, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
@@ -34,6 +34,16 @@ const decodeTimers = Schema.decodeUnknownEffect(Schema.Array(ProductionTimer));
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(FloorJob));
 const decodeOutput = Schema.decodeUnknownEffect(Schema.Array(FloorOutput));
 const decodeNotices = Schema.decodeUnknownEffect(Schema.Array(FloorNotice));
+const decodeDay = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      woNo: Schema.Int,
+      plannedOn: Schema.String,
+      sequenceOnDay: Schema.NullOr(Schema.Int),
+    }),
+  ),
+);
 const decodeLine = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({ code: Schema.String, description: Schema.String, head: Schema.Boolean }),
@@ -96,7 +106,10 @@ const FLOOR_JOB_COLUMNS = `
   ${MULTI_OP()} AS "multiOp",
   ${heldSecondsOn("o", "setup")} AS "heldSetupSeconds",
   ${heldSecondsOn("o", "run")} AS "heldRunSeconds",
-  ${JOB_BOARD_JSON} AS board`;
+  ${JOB_BOARD_JSON} AS board,
+  (SELECT ${placeOf("nx")} FROM job_operations nx WHERE nx.wo_no = o.wo_no AND nx.seq > o.seq
+   ORDER BY nx.seq LIMIT 1) AS "nextMachineCode",
+  s.item_no AS "specNo", item_flag_ids(s.id) AS "flagIds"`;
 
 /**
  * The machines one tablet looks after: a planning line (the machine the board shows and the
@@ -127,6 +140,14 @@ export class FloorRepo extends Context.Service<
     readonly line: (machineCode: string) => Effect.Effect<FloorLine, NotFound>;
     /** The timers on the machines of one line, paused ones included, oldest first. */
     readonly runningOn: (line: FloorLine) => Effect.Effect<ReadonlyArray<ProductionTimer>>;
+    /**
+     * The operator's run order for today: `operationIds` first, in that order, then the rest of
+     * the day's list as it was. Behind ones given move to today.
+     */
+    readonly reorder: (
+      machineCode: string,
+      operationIds: ReadonlyArray<number>,
+    ) => Effect.Effect<void, NotFound | InvalidState>;
   }
 >()("rl-one/floor/FloorRepo") {
   static readonly layer = Layer.effect(
@@ -315,7 +336,53 @@ export class FloorRepo extends Context.Service<
         return row;
       });
 
+      const reorder = Effect.fn("FloorRepo.reorder")(function* (
+        machineCode: string,
+        operationIds: ReadonlyArray<number>,
+      ) {
+        const today = businessDate();
+        const found = yield* line(machineCode);
+        const refuse = (message: string) =>
+          new InvalidState({ entity: "Machine", key: found.code, message });
+        if (new Set(operationIds).size !== operationIds.length) {
+          return yield* refuse("a job is listed more than once");
+        }
+        yield* Effect.gen(function* () {
+          // Today's list as the tablet shows it: still to do, planned today or behind.
+          const day = yield* sql`
+            SELECT o.id, o.wo_no AS "woNo", o.planned_on::text AS "plannedOn",
+                   o.sequence_on_day AS "sequenceOnDay"
+            FROM job_operations o
+            JOIN works_orders w ON w.wo_no = o.wo_no
+            WHERE o.machine_code IN ${codesOf(found)} AND o.completed_at IS NULL
+              AND w.status IN ('open', 'in_progress') AND o.planned_on <= ${today}::date
+              AND ${sql.literal(IN_HOUSE)}
+            ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
+            FOR UPDATE OF o
+          `.pipe(Effect.flatMap(decodeDay), Effect.orDie);
+          const byId = new Map(day.map((row) => [row.id, row]));
+          const missing = operationIds.find((id) => !byId.has(id));
+          if (missing !== undefined) {
+            return yield* refuse(
+              `that job is no longer on today's list for ${found.code}; the list has changed, so look again. Other days are planning's`,
+            );
+          }
+          const given = new Set(operationIds);
+          const order = [...operationIds, ...day.filter((r) => !given.has(r.id)).map((r) => r.id)];
+          for (const [i, id] of order.entries()) {
+            const row = byId.get(id)!;
+            const plannedOn = given.has(id) ? today : row.plannedOn;
+            if (row.plannedOn === plannedOn && row.sequenceOnDay === i + 1) continue;
+            yield* sql`
+              UPDATE job_operations SET planned_on = ${plannedOn}::date, sequence_on_day = ${i + 1}
+              WHERE id = ${id}
+            `.pipe(Effect.orDie);
+          }
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      });
+
       return FloorRepo.of({
+        reorder,
         machine,
         job,
         timer,

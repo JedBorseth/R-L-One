@@ -90,7 +90,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
-| `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 20 |  |
+| `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 25 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 4 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
