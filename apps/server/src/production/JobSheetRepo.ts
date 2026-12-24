@@ -205,6 +205,14 @@ export class JobSheetRepo extends Context.Service<
                  (SELECT nullif(t.location, '') FROM tooling t
                   WHERE t.kind = 'plate' AND t.condition <> 'retired'
                     AND upper(t.number) = upper(btrim(v.print_ref))) AS "plateLocation",
+                 (SELECT t.id FROM tooling t
+                  WHERE t.kind = 'die' AND t.condition <> 'retired' AND coalesce(v.die_cut, false)
+                    AND upper(t.number) = upper(btrim(v.die_ref))) AS "dieToolingId",
+                 (SELECT t.id FROM tooling t
+                  WHERE t.kind = 'plate' AND t.condition <> 'retired'
+                    AND upper(t.number) = upper(btrim(v.print_ref))) AS "plateToolingId",
+                 v.created_at AS "versionCreatedAt",
+                 coalesce(item_flag_ids(s.id), '{}') AS "flagIds",
                  v.pallet_type_code AS "palletTypeCode",
                  coalesce(pt.description, '') AS "palletTypeDescription",
                  coalesce(v.pallet_qty, 0) AS "palletQty", coalesce(v.bundled, false) AS bundled,

@@ -22,6 +22,23 @@ job to the floor.
 Anyone who can see production can print. Only staff with `production.edit` (Production /
 Planning, Manager, Admin) record the print.
 
+## From the shop floor tablet
+
+On an open job, press **Print job sheet** (or **Reprint job sheet**). The sheet opens and the
+print dialog opens by itself; **Back to the machine** returns to the tablet.
+
+- The first print releases the job to the floor, so only Production / Planning, Manager and
+  Admin can print a sheet that has never been printed. An operator's button is greyed out until
+  then ("Not released to the floor yet").
+- Once released, operators can reprint it as often as they need.
+
+**This device's printer.** Tablets have no printer picker of their own, so RL One remembers
+the name of the printer each tablet should use, one for job sheets and one for tags. Press
+**Set this device's printer** beside **Print** and type its name. After that the button says
+**Pick ZZ Office printer** as a reminder of which printer to choose in the print dialog. To skip
+the dialog altogether, start Chrome on the tablet with `--kiosk-printing`: it then prints
+straight to the tablet's default printer.
+
 ## Steps
 
 1. Check the **Docket layout**. It starts on the job's own docket, picked from the item. You can
@@ -33,6 +50,8 @@ Planning, Manager, Admin) record the print.
 ## What the docket shows
 
 - Title and job barcode on the top line; customer and customer PO large under it. No logo.
+- The item's [item flags](../estimating/item-flags.md), by name with their colour dots (flags
+  can share a colour, and the sheet may print in black and white).
 - A to-scale drawing of the finished product and its flat blank, with scores, in inches.
 - A **DIE CUT** band with the die number and where it is kept, and a **PRINTED** band with the
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
@@ -87,5 +106,7 @@ the floor's Excel docket workbooks are no longer needed.
 ## Related
 
 - [The Production list](production-list.md)
+- [Start a job on the tablet](floor-start-a-job.md)
+- [Production tags](production-tags.md)
 - [Issue board to a job](issue-board.md)
 - [Linerboard combination](../estimating/linerboard-combination.md): printed in the Board box

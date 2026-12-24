@@ -217,23 +217,34 @@ export function StopRunDialog({
             onValueChange={(value) => setChosen(value === "finished")}
             className="grid grid-cols-2 gap-3"
           >
+            {/* Booking to the next machine (Trello card 102): said as where the work goes. */}
             <Outcome
               value="finished"
               chosen={finished}
-              label="Finished here"
+              label={
+                job?.lastOperation
+                  ? "Done: the last step"
+                  : next
+                    ? `Done, send to ${next.outsideProcess ? "outwork" : next.machineCode}`
+                    : "Done here"
+              }
               detail={
                 job?.lastOperation
                   ? "Completes the job"
                   : next
-                    ? `Goes on to ${next.outsideProcess ?? next.machineCode}`
+                    ? `Off this machine's list; ${next.outsideProcess ?? next.machineCode} takes it on`
                     : "Off this machine's list"
               }
             />
             <Outcome
               value="more"
               chosen={!finished}
-              label="More to run"
-              detail="Stays on the list"
+              label="Part done"
+              detail={
+                next && !job?.lastOperation
+                  ? `More to run here; ${next.outsideProcess ? "outwork" : next.machineCode} can start on what's booked`
+                  : "More to run here; stays on the list"
+              }
             />
           </RadioGroup>
           {q.warning && <Alert>{q.warning}</Alert>}

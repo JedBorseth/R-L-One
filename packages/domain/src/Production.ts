@@ -704,6 +704,16 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   printRef: Schema.String,
   /** Where the print plate is kept; null if not recorded. */
   plateLocation: Schema.NullOr(Schema.String),
+  /**
+   * The tooling register's die and plate set the item names (not retired), whose files (CAD
+   * drawings, proofs) the shop floor opens with the job's; null when the register has none.
+   */
+  dieToolingId: Schema.optionalKey(Schema.NullOr(RowId)),
+  plateToolingId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** When the item version the job makes was made, so the floor can tell an older CAD. */
+  versionCreatedAt: Schema.optionalKey(Schema.NullOr(Schema.Date)),
+  /** The item's flags (Setup > Item flags), printed with their names. */
+  flagIds: Schema.optionalKey(FlagIds),
   colours: Schema.Array(Schema.String),
   palletTypeCode: Schema.NullOr(Schema.String),
   palletTypeDescription: Schema.String,

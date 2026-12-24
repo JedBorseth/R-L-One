@@ -171,10 +171,10 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop.getByRole("alert")).toContainText("more than the 1,000 planned");
   await good.fill("100");
-  await expect(stop.getByRole("radio", { name: "More to run" })).toBeChecked();
+  await expect(stop.getByRole("radio", { name: "Part done" })).toBeChecked();
   await stop.getByRole("button", { name: "All 600 left" }).click();
   await expect(good).toHaveValue("600");
-  await expect(stop.getByRole("radio", { name: "Finished here" })).toBeChecked();
+  await expect(stop.getByRole("radio", { name: /^Done/ })).toBeChecked();
   await stop.getByRole("textbox", { name: "Scrap" }).fill("12");
   await stop.getByRole("button", { name: "Set-up" }).click();
   await stop.getByRole("button", { name: "Stop and book" }).click();
