@@ -386,7 +386,10 @@ function NavScreen({
         asChild
         isActive={isActive}
         tooltip={item.title}
-        className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:h-7 h-8 font-[450] data-[active=true]:font-medium"
+        wrap
+        // The name runs to the edge: the pin button, shown on hover, covers its end (see
+        // PinButton). On a phone, where the pin is always shown, the name stops short of it.
+        className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:min-h-7 compact:py-[5px] gap-1.5 font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-7 md:group-has-data-[sidebar=menu-action]/menu-item:pr-2 data-[active=true]:font-medium"
       >
         <Link to={item.to} {...prefetchOn(item.to)}>
           <item.icon className={isActive ? "text-brand" : "text-muted-foreground"} />
@@ -470,12 +473,13 @@ function NavSubGroup({
       <SidebarMenuButton
         aria-expanded={open}
         onClick={toggle}
-        className="text-muted-foreground hover:text-foreground compact:h-7 h-8 font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-2"
+        wrap
+        className="text-muted-foreground hover:text-foreground compact:min-h-7 compact:py-[5px] gap-1.5 font-[450] group-has-data-[sidebar=menu-action]/menu-item:pr-2"
       >
         <group.icon />
         <span>{group.label}</span>
         <ChevronRightIcon
-          className={cn("ml-auto size-3.5! transition-transform", open && "rotate-90")}
+          className={cn("mt-0.5! ml-auto size-3.5! transition-transform", open && "rotate-90")}
         />
       </SidebarMenuButton>
       {shown.length > 0 && (
@@ -487,7 +491,9 @@ function NavSubGroup({
                 <SidebarMenuSubButton
                   asChild
                   isActive={isActive}
-                  className="data-[active=true]:bg-background data-[active=true]:shadow-card group-has-data-[sidebar=menu-action]/menu-sub-item:pr-7 font-[450] data-[active=true]:font-medium"
+                  wrap
+                  // `peer/menu-button` lets the pin button match the row's colour.
+                  className="peer/menu-button data-[active=true]:bg-background data-[active=true]:shadow-card group-has-data-[sidebar=menu-action]/menu-sub-item:pr-7 md:group-has-data-[sidebar=menu-action]/menu-sub-item:pr-2 font-[450] data-[active=true]:font-medium"
                 >
                   <Link to={item.to} {...prefetchOn(item.to)}>
                     <span>{item.title}</span>
@@ -508,7 +514,11 @@ function NavSubGroup({
   );
 }
 
-/** Pins a screen next to the dashboard, or unpins it; shown on hover (`className` says of what). */
+/**
+ * Pins a screen next to the dashboard, or unpins it; shown on hover (`className` says of what).
+ * On a computer it sits over the end of the screen's name, in the row's colour with a short
+ * fade, so names don't give up room to a button that is usually hidden.
+ */
 function PinButton({
   item,
   pins,
@@ -529,7 +539,11 @@ function PinButton({
       aria-label={isPinned ? "Unpin" : "Pin"}
       title={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to the top`}
       onClick={() => onTogglePin(item.to)}
-      className={cn("text-muted-foreground data-[state=open]:opacity-100 md:opacity-0", className)}
+      className={cn(
+        "text-muted-foreground data-[state=open]:opacity-100 md:opacity-0",
+        "md:bg-sidebar-accent md:shadow-[-6px_0_6px_var(--sidebar-accent)] md:peer-data-[active=true]/menu-button:bg-background md:peer-data-[active=true]/menu-button:shadow-[-6px_0_6px_var(--background)]",
+        className,
+      )}
     >
       {isPinned ? <PinOffIcon /> : <PinIcon />}
     </SidebarMenuAction>
