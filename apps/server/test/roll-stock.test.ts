@@ -59,7 +59,9 @@ const rollJob = (
     const customerCode = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const materialId = yield* firstId(sql`
-      INSERT INTO materials (grade) VALUES (${grade}) RETURNING id
+      INSERT INTO materials (grade) VALUES (${grade})
+      ON CONFLICT (grade) DO UPDATE SET grade = EXCLUDED.grade
+      RETURNING id
     `);
     const supplierMaterialId = yield* firstId(sql`
       INSERT INTO supplier_materials (material_id, supplier_code)
