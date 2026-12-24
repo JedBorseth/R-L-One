@@ -81,6 +81,7 @@ import {
   canReplan,
   ReplanJobDialog,
 } from "@/components/production/job-plan-dialogs";
+import { JobRollPanel } from "@/components/production/job-roll";
 import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { JobStatusTable } from "@/components/production/job-status-table";
 import { nextJobStep } from "@/components/production/next-job-step";
@@ -117,6 +118,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { inchText } from "@/lib/units";
+import { queryIf } from "@/rpc/allowed";
 import { kitProgressQuery } from "@/rpc/kits";
 import { outworkQuery } from "@/rpc/outwork";
 import {
@@ -127,6 +129,7 @@ import {
   updateJobOperationAtom,
   worksOrderQuery,
 } from "@/rpc/production";
+import { jobRollsAtom } from "@/rpc/roll-stock";
 
 export const Route = createFileRoute("/_staff/production/$woNo")({
   validateSearch: searchParams(recordTab),
@@ -218,7 +221,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const updateOperation = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
   const completeOperation = useAtomSet(completeOperationAtom, { mode: "promiseExit" });
   const outstanding = isOutstanding(job.status);
-  const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0;
+  // A roll planned for the job (card 99) is issued as the run is booked: board is not missing.
+  const rollResult = useAtomValue(queryIf(canCall("jobRolls"), () => jobRollsAtom(job.woNo)));
+  const rollPlanned =
+    AsyncResult.isSuccess(rollResult) && (rollResult.value?.plans.length ?? 0) > 0;
+  const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0 && !rollPlanned;
   // A kit job's steps are booked by assembling it; wait until we know the job is not one.
   const canBook =
     canCall("bookProduction") &&
@@ -713,6 +720,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )}
         </Panel>
         <JobBoardPanel woNo={job.woNo} />
+        <JobRollPanel woNo={job.woNo} status={job.status} />
         <JobInksPanel woNo={job.woNo} status={job.status} />
         {job.costs !== null && (
           <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />

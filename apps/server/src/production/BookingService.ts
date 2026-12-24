@@ -30,6 +30,7 @@ import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { markRollUsed, rollsToUse } from "../stock/jobRolls.ts";
 import { readJobCheckFacts } from "./checkFacts.ts";
 import { JOB_STOCK_UNIT_COST } from "./jobBoardCosting.ts";
 import { completeJob, reopenJob, startJob } from "./jobCompletion.ts";
@@ -422,6 +423,32 @@ export class BookingService extends Context.Service<
               message: "a waste reason needs a scrap quantity",
             });
           }
+          // The rolls planned for the job (card 99) come off as the run is booked, at the feet
+          // booked or else the feet planned: no separate entry on Roll stock.
+          for (const roll of yield* rollsToUse(sql, op.woNo, input.rollUsed ?? [])) {
+            if (roll.rollLbs <= EPSILON) {
+              return yield* new InvalidState({
+                entity: "Pallet",
+                key: String(roll.palletId),
+                message: `${roll.label} has nothing left; change the job's roll`,
+              });
+            }
+            yield* issue({
+              woNo: op.woNo,
+              palletId: roll.palletId,
+              quantity: Math.min(roll.lbs, roll.rollLbs),
+              notes: `${roll.linFt.toLocaleString("en-CA")} lin ft off ${roll.label}, booked with the run`,
+              ...(input.bookedAt !== undefined ? { issuedAt: input.bookedAt } : {}),
+            }).pipe(
+              Effect.catchTag("InsufficientStock", (e) =>
+                Effect.fail(
+                  new ValidationFailed({
+                    message: `${roll.label} holds less than ${e.requested} lb`,
+                  }),
+                ),
+              ),
+            );
+          }
           yield* requireBoard(op.woNo, "booking production");
           const inserted = yield* sql`
             INSERT INTO production_bookings ${sql.insert({
@@ -774,6 +801,12 @@ export class BookingService extends Context.Service<
             `.pipe(Effect.flatMap(decodeIds));
             ids.push(inserted[0]!.id);
           }
+          // A roll planned for the job is used by any issue of it (card 99).
+          yield* markRollUsed(
+            sql,
+            job.woNo,
+            takes.map((take, n) => ({ palletId: take.palletId, issueId: ids[n]! })),
+          );
           // The overage whoever issues it chose: the job's sheets to issue follow the last
           // choice (WorksOrder.boardOveragePct).
           if (input.overagePct !== undefined) {

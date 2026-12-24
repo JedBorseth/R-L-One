@@ -65,6 +65,10 @@ On **Details**:
   and a total when they are all one grade. These are the job sheet's figures: before the board
   is decided, the sheet ordered for the job, the same MSF Board to order proposes; once it is
   decided onto stock sheets, the stock sheets chosen.
+- **Roll** (a job whose board grade is a roll grade): the roll it runs off, with the linear feet
+  held for it, or **Pick roll** to choose one with the feet filled in. Booking the run takes the
+  feet off the roll. Needs `production.edit` to pick. See
+  [Pick the roll a job runs off](pick-a-jobs-roll.md).
 - **Ink** (a job whose item names a plate in the register): each ink the plate's colours link
   to, and whether it is **In stock**, **On order** (with its PO), **Ink to order**, or already
   used on the job. **Book ink used** takes ink out of stock against the job, so it is in the
