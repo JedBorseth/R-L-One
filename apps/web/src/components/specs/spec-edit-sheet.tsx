@@ -175,6 +175,9 @@ const sixteenths = (text: string) => parseSixteenths(text) ?? 0;
 const NOT_DIE_CUT = "none";
 const NO_TRIM = { width16ths: 0, length16ths: 0 } as const;
 
+/** Trim as inches to type over, 0 shown as "0" (no trim on that side, chosen). */
+const trimText = (value: number) => (value === 0 ? "0" : sixteenthsText(value));
+
 /** Full and partial die cuts run on the die size plus trim; a box with features on its blank. */
 const cutsFromDie = (type: string) => type === "full" || type === "partial";
 
@@ -323,8 +326,10 @@ function SpecDesignFields({
       blankLength: sixteenthsText(spec.blankLength16ths),
       numberOutDeckle: spec.numberOutDeckle as number | undefined,
       numberOutChop: spec.numberOutChop as number | undefined,
-      trimDeckle: sixteenthsText(spec.trimDeckle16ths),
-      trimChop: sixteenthsText(spec.trimChop16ths),
+      trimDeckle: spec.dieCut
+        ? trimText(spec.trimDeckle16ths)
+        : sixteenthsText(spec.trimDeckle16ths),
+      trimChop: spec.dieCut ? trimText(spec.trimChop16ths) : sixteenthsText(spec.trimChop16ths),
       dieWidth: sixteenthsText(spec.dieWidth16ths),
       dieLength: sixteenthsText(spec.dieLength16ths),
       sheetDeckle: sixteenthsText(spec.sheetDeckle16ths),
@@ -568,9 +573,10 @@ function SpecDesignFields({
       ? undefined
       : grades?.find((g) => g.id === supplierMaterialId)?.supplierCode;
   const quiet = { dontRunListeners: true } as const;
+  // A die cut's trim set to none on a side shows 0, so it reads as set, not left blank.
   const setTrim = (trim: { readonly width16ths: number; readonly length16ths: number }) => {
-    form.setFieldValue("trimDeckle", sixteenthsText(trim.width16ths), quiet);
-    form.setFieldValue("trimChop", sixteenthsText(trim.length16ths), quiet);
+    form.setFieldValue("trimDeckle", trimText(trim.width16ths), quiet);
+    form.setFieldValue("trimChop", trimText(trim.length16ths), quiet);
   };
   const currentTrim = () => ({
     width16ths: sixteenths(form.getFieldValue("trimDeckle")),
