@@ -22,7 +22,8 @@ replies need `purchasing.edit`.
 1. Click **New request**.
 2. Choose the **Supplier**. Give an **Item number** (optional) and/or a **Description** (the
    item's own if left blank).
-3. **Quantities**: one to eight, like `1000, 5000, 10000`.
+3. **Quantities**: one to eight, like `1000, 5000, 10000` or `1,000, 5,000`. Anything
+   that can't be read as a quantity is refused.
 4. To ask for more items on the same request, click **Add item** and fill in its item number
    or description and its quantities. **Remove** takes an item off.
 5. Optional **Reply by** and **Notes for the supplier**.
@@ -31,7 +32,8 @@ replies need `purchasing.edit`.
    with its quantities.
 8. Click **Mark as sent** and say **How** it went and to whom.
 9. When the supplier replies, enter the price for each quantity (grouped by item on a list of
-   items), **Replied on** and a **Note**, and click **Save reply**. Leave a price blank if they
+   items), **Replied on** and a **Note**, and click **Save reply**. A price
+   that can't be read stops the save and says which one. Leave a price blank if they
    did not quote it.
 
 ## The list

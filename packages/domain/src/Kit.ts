@@ -225,8 +225,8 @@ export class KitProgress extends Schema.Class<KitProgress>("KitProgress")({
   readyQty: Schema.Number,
   /** Steps on the kit's route (hand assembly); 0 when the kit is only packed together. */
   assemblySteps: Schema.Int,
-  /** Standard assembly labour per kit, from the route. */
-  labourEach: Schema.Number,
+  /** Standard assembly labour per kit, from the route. Null for staff without `costs.view`. */
+  labourEach: Schema.NullOr(Schema.Number),
   /** False when the order said to make (or buy) every component new. */
   useComponentStock: Schema.Boolean,
   components: Schema.Array(KitComponentProgress),

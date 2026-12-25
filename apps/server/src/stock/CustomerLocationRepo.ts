@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -187,8 +188,8 @@ export class CustomerLocationRepo extends Context.Service<
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...(input.search
             ? [
-                sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`}
-                     OR v.description ILIKE ${`%${input.search}%`})`,
+                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)}
+                     OR v.description ILIKE ${containsPattern(input.search)})`,
               ]
             : []),
         ];

@@ -46,7 +46,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "Applies a supplier board price change, with the same arguments as its preview plus a " +
       "reason (e.g. the supplier's letter of 1 Feb): replaces the price bands of every grade " +
       "it covers and keeps the old and new bands in the price history. Not idempotent: applying " +
-      "+3% twice raises prices twice. Only apply after previewSupplierPriceChange with the " +
+      "+3% twice raises prices twice. Pass seen (each preview line's supplierMaterialId and " +
+      "oldBands): it is then refused if a price has moved since. Only apply after previewSupplierPriceChange with the " +
       "same arguments and the person's go-ahead on that preview." +
       CONFIRM,
     destructive: true,

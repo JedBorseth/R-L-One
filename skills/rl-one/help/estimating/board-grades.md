@@ -59,6 +59,8 @@ To add or change one, **Add supplier price** or click a row:
 
 ## Good to know
 
+- **Add supplier price** is refused for a supplier who already has a price for the grade: open that
+  price to change it.
 - These supplier prices are for **buying board** (purchase orders). Quotes and item costing price
   board from the price books on [Board prices](board-price-books.md) instead.
 - To move many supplier prices by a % at once, use [Supplier price changes](supplier-price-changes.md);

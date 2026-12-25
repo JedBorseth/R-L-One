@@ -17,7 +17,7 @@ import {
   SpecLink,
   SupplierLink,
 } from "@/components/links";
-import { homeValue } from "@/components/purchasing/po-meta";
+import { homeValue, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
 import {
   date,
@@ -374,6 +374,19 @@ export const poColumns = {
     numeric: true,
     format: moneyFormat,
     total: homeTotal((l) => l.value),
+  },
+  /** What is still to come on the line: its value less what has been received. */
+  outstandingValue: {
+    header: "Outstanding value",
+    priority: 2,
+    value: (l) => {
+      const value = outstandingValue(l);
+      return value === null ? null : Math.round(value * 100) / 100;
+    },
+    cell: (l) => formatMoneyIn(outstandingValue(l), l.currencyCode),
+    numeric: true,
+    format: moneyFormat,
+    total: homeTotal(outstandingValue),
   },
   receivedValue: {
     header: "Received value",

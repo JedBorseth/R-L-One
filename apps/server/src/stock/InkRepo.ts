@@ -40,6 +40,7 @@ import {
   INK_WAITING_FOR_ORDER,
   INKS_FROM,
 } from "./inkSql.ts";
+import { checkUnitChange } from "./unitChange.ts";
 
 /**
  * Ink stock (docs/ink.md): the ink parts, the plate colours linked to them, what each job
@@ -320,6 +321,7 @@ export class InkRepo extends Context.Service<
                 message: "An ink's part number is set when it is added",
               });
             }
+            if (input.unitCode !== undefined) yield* checkUnitChange(sql, partId, input.unitCode);
             const partChanges = {
               description: colour,
               ...(input.unitCode === undefined ? {} : { unit_code: input.unitCode }),

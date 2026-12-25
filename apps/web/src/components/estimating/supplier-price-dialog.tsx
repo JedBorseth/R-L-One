@@ -7,8 +7,8 @@ import * as Schema from "effect/Schema";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmButton } from "@/components/confirm";
-import { useAppForm } from "@/components/form";
+import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
 import {
@@ -179,15 +180,24 @@ function SupplierPriceFormBody({
         setServerError(checked.message);
         return;
       }
+      const fields = {
+        supplierRef: value.supplierRef.trim(),
+        currencyCode: value.currencyCode,
+        ...(seeCosts ? { transportCost: value.transportCost ?? 0, bands: checked.bands } : {}),
+        contractPrices: value.contractPrices,
+        active: value.active,
+      };
       const exit = await upsert({
         payload: {
           materialId: Number(value.materialId),
           supplierCode: value.supplierCode,
-          supplierRef: value.supplierRef.trim(),
-          currencyCode: value.currencyCode,
-          ...(seeCosts ? { transportCost: value.transportCost ?? 0, bands: checked.bands } : {}),
-          contractPrices: value.contractPrices,
-          active: value.active,
+          ...(price
+            ? changedFields(fields, {
+                ...price,
+                transportCost: price.transportCost ?? 0,
+                bands: price.bands.map((b) => ({ ...b, pricePerMsf: b.pricePerMsf ?? 0 })),
+              })
+            : { create: true, ...fields }),
         },
         reactivityKeys: [estimatingKey],
       });
@@ -199,6 +209,8 @@ function SupplierPriceFormBody({
       }
     },
   });
+
+  useDirtyDialog(useFormDirty(form));
 
   // A new price starts in the supplier's own currency, until another is chosen.
   const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);

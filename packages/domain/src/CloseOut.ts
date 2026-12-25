@@ -7,6 +7,7 @@ import {
   InsufficientStock,
   InvalidState,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   Positive,
   PositiveInt,
@@ -36,8 +37,6 @@ export const MAX_YIELD_TOLERANCE_PCT = 50;
 export const YieldTolerancePct = Schema.Number.check(
   Schema.isBetween({ minimum: 0, maximum: MAX_YIELD_TOLERANCE_PCT }),
 );
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /** Initials of whoever checked the last box off the machine. */
 export const LastOffInitials = Schema.String.check(Schema.isMaxLength(10));

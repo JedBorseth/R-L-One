@@ -236,6 +236,11 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
   delivery address's name but no city, and no credit status. `getProofOfDelivery` refuses
   with `Forbidden { permission: "contacts.view" }`, since a signed scan shows the
   consignee's address and can't be blanked; the screen hides its View button.
+- **Delivery board, trips and collection trips** (`deliveryBoard`, `getTrip` and the other calls
+  that return a trip or stop): who each stop is for and when, but no address, town, map
+  location, contact, phone or who signed for it. A trip's and courier trip's Google Maps route
+  is empty, so its map button doesn't show. Phone numbers and emails in notes and descriptions
+  are replaced as above. The delivery zone and post code colour stay.
 - **Orders**: `getOrderAcknowledgement` with addresses by name only and no payment terms;
   the order's and acknowledgement's special instructions without phone numbers or emails;
   `getSalesOrder` without the cash-account flag.

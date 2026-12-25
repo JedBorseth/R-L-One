@@ -55,10 +55,11 @@ right on the item or the request and click **Make sample** again.
 
 ## Good to know
 
-- An item of any status can have a sample. Can't find the one you want? It is probably approved
+- An item of any status can have a sample, unless it is archived: restore it first. Can't find the one you want? It is probably approved
   or live: tick **Include approved items**. Unticking it clears an approved or live item you had
   picked.
-- **New sample** on an item's page works whatever the item's status, with nothing to tick.
+- **New sample** on an item's page works whatever the item's status, with nothing to tick. An
+  archived item has no such button.
 - A rejected sample usually means a change to the item: if it is approved already, raise a
   [new version](change-an-approved-item.md).
 - Samples never go into stock: there is nothing to book to stock or write off, and they can't be

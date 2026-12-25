@@ -48,8 +48,12 @@ interface Charge {
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const what = (r: UnallocatedReceipt) => `GRN ${r.grnNo} line ${r.lineNo}`;
 
-/** A typed number: null when blank, NaN when it is not a number ("1,000" included). */
-const typedNumber = (text: string) => (text.trim() === "" ? null : Number(text.trim()));
+/** A typed number, thousands commas allowed ("1,250.50"): null when blank, NaN when unreadable. */
+const typedNumber = (text: string) => {
+  const typed = text.trim();
+  if (typed === "") return null;
+  return Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(typed) ? typed.replaceAll(",", "") : typed);
+};
 
 /**
  * The quantity a pick allocates: everything unmatched when left blank, else what was typed.
@@ -82,8 +86,8 @@ const poValueOf = (r: UnallocatedReceipt, quantity: number) =>
 /** What the supplier invoiced for a pick: what was typed, else the PO value. */
 const invoicedOf = (r: UnallocatedReceipt, pick: Pick) => {
   const poValue = poValueOf(r, quantityOf(r, pick));
-  const typed = Number(pick.value);
-  return pick.value.trim() === "" ? poValue : Number.isFinite(typed) ? round2(typed) : 0;
+  const typed = typedNumber(pick.value);
+  return typed === null ? poValue : Number.isFinite(typed) ? round2(typed) : 0;
 };
 
 /**
@@ -129,6 +133,10 @@ function AllocateInvoicePage() {
   const submit = async (rows: ReadonlyArray<UnallocatedReceipt>) => {
     if (!supplierCode) return setError("Enter the supplier.");
     if (!invoiceNo.trim()) return setError("Enter the supplier's invoice number.");
+    if (!invoiceDate) return setError("Enter the invoice date.");
+    if (dueDate && dueDate < invoiceDate) {
+      return setError("The due date is before the invoice date: check them both.");
+    }
     const picked = rows.filter((r) => picks.has(r.grnLineId));
     const chargeLines = charges.filter((c) => c.description.trim() || c.value.trim());
     if (picked.length === 0 && chargeLines.length === 0) {
@@ -139,7 +147,8 @@ function AllocateInvoicePage() {
       if (problem) return setError(problem);
     }
     for (const c of chargeLines) {
-      if (!c.description.trim() || !Number.isFinite(Number(c.value)) || c.value.trim() === "") {
+      const value = typedNumber(c.value);
+      if (!c.description.trim() || value === null || !Number.isFinite(value)) {
         return setError("Give each charge a description and a value.");
       }
     }
@@ -165,7 +174,7 @@ function AllocateInvoicePage() {
         }),
         charges: chargeLines.map((c) => ({
           description: c.description.trim(),
-          value: round2(Number(c.value)),
+          value: round2(typedNumber(c.value) ?? 0),
         })),
         ...(acceptVariance ? { acceptVariance: true } : {}),
       },
@@ -332,7 +341,9 @@ function AllocateInvoicePage() {
             const goods = round2(
               picked.reduce((total, r) => total + invoicedOf(r, picks.get(r.grnLineId)!), 0),
             );
-            const extra = round2(charges.reduce((total, c) => total + (Number(c.value) || 0), 0));
+            const extra = round2(
+              charges.reduce((total, c) => total + (typedNumber(c.value) || 0), 0),
+            );
             const variance = round2(
               picked.reduce((total, r) => {
                 const pick = picks.get(r.grnLineId)!;
@@ -390,9 +401,7 @@ function AllocateInvoicePage() {
                           <Input
                             aria-label={`Charge value, ${i + 1}`}
                             className="w-32 text-right"
-                            type="number"
                             inputMode="decimal"
-                            step="0.01"
                             value={c.value}
                             onChange={(e) => setCharge(c.key, { value: e.target.value })}
                           />

@@ -223,6 +223,7 @@ export function StatusBadge({
   const t = toneClasses[tone];
   return (
     <span
+      data-whole
       className={cn(
         "inline-flex h-[22px] compact:h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap",
         t.pill,
