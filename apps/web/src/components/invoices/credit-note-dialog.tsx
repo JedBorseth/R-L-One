@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { formatMoney, formatNumber, price, todayIso } from "@/lib/format";
 import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@/rpc/invoices";
 import { stockKey } from "@/rpc/stock";
 import { typeMeta } from "./invoice-meta";
@@ -30,22 +30,38 @@ import { typeMeta } from "./invoice-meta";
 const cents = (value: number) => Math.round(value * 100);
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
+/** What credit notes have already taken from a line. */
+interface Credited {
+  readonly quantity: number;
+  readonly goods: number;
+  readonly tax: number;
+}
+
 /**
- * The share of a line's goods and tax a credit of `quantity` takes. The server gives the
- * last credit of a line whatever is left, so this is the figure to within a cent. With its
- * own `price` (a price credit, per the line's unit of `per`), the quantity at that price.
+ * The goods and tax a credit of `quantity` takes, as the server works them out: pro rata, never
+ * more than earlier credits left, and the last of a line's quantity takes all that is left. With
+ * its own `price` (a price credit, per the line's unit of `per`), the quantity at that price.
  */
-const creditValue = (line: InvoiceLine, quantity: number, price?: number, per = 1) => {
+const creditValue = (
+  line: InvoiceLine,
+  credited: Credited | undefined,
+  quantity: number,
+  price?: number,
+  per = 1,
+) => {
+  if (!(quantity > 0)) return { goods: 0, tax: 0 };
+  const goodsLeft = cents(line.goodsValue ?? 0) - cents(credited?.goods ?? 0);
+  const taxLeft = cents(line.taxValue ?? 0) - cents(credited?.tax ?? 0);
   if (price !== undefined && !Number.isNaN(price)) {
     const goods = round2(per === 0 ? price : (quantity / per) * price);
-    return { goods, tax: round2((goods * line.taxRatePct) / 100) };
+    return { goods, tax: Math.min(round2((goods * line.taxRatePct) / 100), taxLeft / 100) };
   }
-  return line.quantity === 0
-    ? { goods: 0, tax: 0 }
-    : {
-        goods: round2(((line.goodsValue ?? 0) * quantity) / line.quantity),
-        tax: round2(((line.taxValue ?? 0) * quantity) / line.quantity),
-      };
+  const whole = cents(quantity) === cents(line.quantity) - cents(credited?.quantity ?? 0);
+  const share = (value: number, left: number) =>
+    whole
+      ? left / 100
+      : Math.min(Math.round((cents(value) * quantity) / line.quantity), left) / 100;
+  return { goods: share(line.goodsValue ?? 0, goodsLeft), tax: share(line.taxValue ?? 0, taxLeft) };
 };
 
 interface CreditValues {
@@ -119,7 +135,7 @@ function CreditNoteBody({
   const [serverError, setServerError] = useState<string | null>(null);
   const lines = invoice.lines;
   const remaining = (line: InvoiceLine) =>
-    Math.max(0, cents(line.quantity) - cents(credited?.get(line.id) ?? 0)) / 100;
+    Math.max(0, cents(line.quantity) - cents(credited?.get(line.id)?.quantity ?? 0)) / 100;
   const nothingLeft = credited !== undefined && lines.every((l) => remaining(l) === 0);
   const perOf = (line: InvoiceLine) =>
     invoice.priceUnits.find((u) => u.code === line.priceUnitCode)?.perValue ?? 1;
@@ -247,7 +263,7 @@ function CreditNoteBody({
                           <span>Line {line.lineNo}</span>
                           {line.partNo && <span className="font-mono">{line.partNo}</span>}
                           <span>
-                            {formatMoney(line.price)}/{line.priceUnitCode}
+                            {price(line.price)}/{line.priceUnitCode}
                           </span>
                         </div>
                       </td>
@@ -303,7 +319,7 @@ function CreditNoteBody({
                               className="h-8 text-right tabular"
                               min={0}
                               step="any"
-                              placeholder={line.price === null ? "" : formatNumber(line.price)}
+                              placeholder={line.price === null ? "" : String(line.price)}
                               value={field.state.value ?? ""}
                               onBlur={field.handleBlur}
                               onChange={(e) =>
@@ -320,7 +336,12 @@ function CreditNoteBody({
                           selector={(s) => [s.values.quantities[i], s.values.prices[i]] as const}
                         >
                           {([q, p]) =>
-                            q ? formatMoney(creditValue(line, q, p, perOf(line)).goods) : "—"
+                            q
+                              ? formatMoney(
+                                  creditValue(line, credited?.get(line.id), q, p, perOf(line))
+                                    .goods,
+                                )
+                              : "—"
                           }
                         </form.Subscribe>
                       </td>
@@ -396,7 +417,13 @@ function CreditNoteBody({
           {([quantities, prices]) => {
             const totals = lines.reduce(
               (sum, line, i) => {
-                const v = creditValue(line, quantities[i] ?? 0, prices[i], perOf(line));
+                const v = creditValue(
+                  line,
+                  credited?.get(line.id),
+                  quantities[i] ?? 0,
+                  prices[i],
+                  perOf(line),
+                );
                 return { goods: sum.goods + v.goods, tax: sum.tax + v.tax };
               },
               { goods: 0, tax: 0 },

@@ -1,24 +1,24 @@
-import { useAtomRefresh } from "@effect/atom-react";
+import { RegistryContext } from "@effect/atom-react";
 import type { ProductionTimer } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useState } from "react";
+import { type CatchUpOptions, keepCaughtUp } from "@/lib/catch-up";
 import { scanBuffer } from "@/lib/scan";
 
-/** Refetches a query every `ms` while the page is visible, and at once when it comes back. */
-export function usePolling(atom: Atom.Atom<unknown>, ms: number) {
-  const refresh = useAtomRefresh(atom);
-  useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    const timer = setInterval(tick, ms);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [refresh, ms]);
+/**
+ * For a screen left open all day: keeps `atom` right where live updates alone would leave it
+ * out of date (docs/live-updates.md).
+ */
+export function useCatchUp<A, E>(
+  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+  { while: canChange, tellOffline }: CatchUpOptions<A> = {},
+) {
+  const registry = useContext(RegistryContext);
+  useEffect(
+    () => keepCaughtUp(registry, atom, { while: canChange, tellOffline }),
+    [registry, atom, canChange, tellOffline],
+  );
 }
 
 /** The last good value of a query and when it was fetched, kept through a failed refetch. */

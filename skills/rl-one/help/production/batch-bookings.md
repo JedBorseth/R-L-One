@@ -27,6 +27,12 @@ Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `pro
 ## Good to know
 
 - Lines with no figures are not booked.
+- Good and scrap are whole numbers ("1,000" is fine). A box that can't be read is marked.
+- A count that looks wrong (the job's own number, or far more than planned) is warned about on its
+  line. It can still be booked.
+- If the connection drops while booking, press **Book** again: a line that did go through is not
+  booked twice.
+- Leaving the page with lines filled in asks first.
 - Each line is booked on its own, with the same rules as one booking. A refused line stays on
   the screen with the reason; the rest are booked.
 - Board must be issued to each job first.

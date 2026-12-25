@@ -41,6 +41,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import { estimatedPallets, SHIP_TO_ADDRESS, SHIP_TO_RESTRICTIONS } from "./planningSql.ts";
@@ -661,6 +662,16 @@ export class TripService extends Context.Service<
                   row.tripNo,
                   "The trip has left: put it back to planned to change its stops",
                 );
+              if (input.seen !== undefined) {
+                const now = (yield* readOrder(sql, input.tripNo)).flatMap((o) =>
+                  o.kind === "stop" ? [o.despatchNo] : [],
+                );
+                if (now.join() !== input.seen.join())
+                  return yield* tripState(
+                    row.tripNo,
+                    "Someone else has just changed its stops. Look at the trip again, then make your change",
+                  );
+              }
               yield* writeStops(input.tripNo, input.stops, input.pickups);
               yield* touch(input.tripNo);
             }),
@@ -1025,8 +1036,9 @@ export class TripService extends Context.Service<
 
       /**
        * The trip with its goods: each BOL's lines with the pallets they were despatched from,
-       * then each planned line with the pallets to pick, its job's first, then free pallets
-       * of its part, oldest first, until they cover what it still owes.
+       * then each planned line with the pallets of its part to pick, its job's first, then free
+       * ones, oldest first, until they cover what it still owes. Stock already at the customer
+       * is not picked, as Despatch does not ship it.
        */
       const sheet = Effect.fn("TripService.sheet")(function* (tripNo: number) {
         const trip = yield* get(tripNo);
@@ -1059,9 +1071,9 @@ export class TripService extends Context.Service<
                              'quantity', pa.quantity::float8)
                              ORDER BY (pa.works_order_no IS NULL), pa.created_at, pa.id)
                            FROM pallets pa
-                           WHERE pa.quantity > 0
-                             AND ((w.wo_no IS NOT NULL AND pa.works_order_no = w.wo_no)
-                                  OR (pa.part_id = sol.part_id AND pa.works_order_no IS NULL))),
+                           WHERE pa.part_id = sol.part_id AND pa.quantity > 0
+                             AND (pa.works_order_no IS NULL OR pa.works_order_no = w.wo_no)
+                             AND NOT ${atCustomerLocation(sql, "pa")}),
                           '[]'::json) AS pallets
           FROM trip_order_lines tol
           JOIN sales_order_lines sol ON sol.id = tol.sales_order_line_id
@@ -1071,6 +1083,8 @@ export class TripService extends Context.Service<
             AND sol.quantity > sol.despatched_qty
           ORDER BY tol.seq
         `.pipe(Effect.flatMap(decodeSheetItems), Effect.orDie);
+        // What the lines before leave on each pallet: two lines of one part share its free pallets.
+        const leftOn = new Map<number, number>();
         const items = [...despatched, ...planned].map(
           ({ tripNo: _t, seq: _s, ...item }): TripSheet["items"][number] => {
             if (item.despatchNo !== null) return item;
@@ -1078,8 +1092,11 @@ export class TripService extends Context.Service<
             let left = item.quantity;
             for (const pallet of item.pallets) {
               if (left <= 0) break;
-              pick.push(pallet);
-              left -= pallet.quantity;
+              const quantity = leftOn.get(pallet.palletId) ?? pallet.quantity;
+              if (quantity <= 0) continue;
+              pick.push({ ...pallet, quantity });
+              leftOn.set(pallet.palletId, quantity - left);
+              left -= quantity;
             }
             return { ...item, pallets: pick };
           },

@@ -50,6 +50,7 @@ with who sent it, to whom and the prices that went.
   follow-ups move with it (no new ones).
 - A quote with **No board price** at a quantity ticked to send can't be sent or marked won: type
   **Your $/MSF** for the board first ([Quote editor](quote-editor.md)).
+- A box with no length, width or depth can't be sent: the editor says which size is missing.
 - When the validity runs out the quote shows "Expired" and counts as expired on the list.
 - The customer says yes: [convert it](convert-a-quote.md). No: [mark it lost](mark-a-quote-lost.md).
 

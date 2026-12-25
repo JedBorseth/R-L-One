@@ -44,6 +44,17 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       'tolerance is 16 (1"); 0 finds exact sizes only. Optionally for one customer code.',
     defaults: { limit: PAGE },
   }),
+  readTool("searchQuotesBySize", {
+    title: "Find quotes by size",
+    description:
+      "Quotes not yet made into items (draft, sent, won or lost) whose inside length, width " +
+      "and depth are each within a tolerance of a size, closest first; a quote made into an " +
+      "item is found by searchSpecsBySize instead. Sizes are whole sixteenths of an inch " +
+      '(12 in = 192); the default tolerance is 16 (1"). Optionally for one customer code. ' +
+      "Returns each quote's number, type, customer, title, description, date, status and " +
+      "size, with no prices.",
+    defaults: { limit: PAGE },
+  }),
   readTool("getSpec", {
     title: "Get a spec",
     description:

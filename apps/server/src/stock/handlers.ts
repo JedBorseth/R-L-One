@@ -46,8 +46,12 @@ export const StockHandlers = StockRpcs.toLayer(
       stockValuation: (input) => repo.valuation(input),
       minimumStockList: (input) => repo.minimumStockList(input),
       locationStock: (input) => repo.locationStock(input),
+      pageLocationStock: (input) => offsetPage(repo.locationStock, input),
       customerLocationStock: (input) => customerLocations.customerLocationStock(input),
+      pageCustomerLocationStock: (input) =>
+        offsetPage(customerLocations.customerLocationStock, input),
       locatedStock: (input) => customerLocations.locatedStock(input),
+      pageLocatedStock: (input) => offsetPage(customerLocations.locatedStock, input),
       transferCustomerLocationStock: (input) => customerLocations.transfer(input),
     };
   }),
@@ -59,6 +63,8 @@ export const StocktakeHandlers = StocktakeRpcs.toLayer(
     return {
       listStocktakes: (input) => repo.list(input).pipe(withCosts(eachOf(blankStocktake))),
       getStocktake: ({ id }) => repo.get(id).pipe(withCosts(blankStocktakeDetail)),
+      // Quantities only: nothing to blank.
+      listPartStocktakes: (input) => repo.listForPart(input),
       createStocktake: (input) => repo.create(input).pipe(withCosts(blankStocktakeDetail)),
       recordStocktakeCount: (input) => repo.recordCount(input).pipe(withCosts(blankCountResult)),
       importStocktakeCounts: ({ stocktakeId, rows }) => repo.importCounts(stocktakeId, rows),

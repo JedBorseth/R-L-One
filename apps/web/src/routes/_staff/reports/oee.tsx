@@ -40,7 +40,10 @@ const percent = (value: number) => formatPercent(value);
 const weightedOee = (rows: ReadonlyArray<Row>) => {
   const rated = rows.filter((r) => r.oee !== null);
   const planned = sumOf(rated, (r) => r.plannedHours);
-  return planned > 0 ? sumOf(rated, (r) => (r.oee ?? 0) * r.plannedHours) / planned : null;
+  // To four places, as the server rounds the plant OEE shown above the table.
+  return planned > 0
+    ? Math.round((sumOf(rated, (r) => (r.oee ?? 0) * r.plannedHours) / planned) * 1e4) / 1e4
+    : null;
 };
 
 const columns: ReadonlyArray<ReportColumn<Row>> = [

@@ -24,7 +24,15 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
-import { bankRateHint, OrderAddressField, OWN_ADDRESS, useBankRateFor } from "./new-po-dialog";
+import {
+  bankRateHint,
+  ORDER_NO,
+  ORDER_NO_PROBLEM,
+  OrderAddressField,
+  OWN_ADDRESS,
+  useBankRateFor,
+} from "./new-po-dialog";
+import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 const RATE = /^\s*\d+(\.\d+)?\s*$/;
 
@@ -35,7 +43,10 @@ export const deliverToLabel: Record<PurchaseDeliverTo, string> = {
   blank: "No address (arranged with the supplier)",
 };
 
-/** Change a PO's order address, delivery, exchange rate and notes. */
+/**
+ * Change a PO's order address, delivery, exchange rate and notes (typed, or a standard note
+ * added), and the sales order a sundry PO is bought for.
+ */
 export function EditPoHeaderDialog({
   order,
   open,
@@ -65,7 +76,13 @@ function HeaderForm({
   readonly order: PurchaseOrder;
   readonly onDone: () => void;
 }) {
-  const ids = { address: useId(), deliverTo: useId(), rate: useId(), notes: useId() };
+  const ids = {
+    address: useId(),
+    deliverTo: useId(),
+    salesOrder: useId(),
+    rate: useId(),
+    notes: useId(),
+  };
   const update = useAtomSet(updatePurchaseOrderAtom, { mode: "promiseExit" });
   const foreign = order.currencyCode !== HOME_CURRENCY;
   const [addressId, setAddressId] = useState(
@@ -75,6 +92,14 @@ function HeaderForm({
   // Offered, not filled in: a PO raised earlier may have been bought at another day's rate.
   const bankRate = useBankRateFor(order.currencyCode);
   const [notes, setNotes] = useState(order.notes);
+  // A sundry PO raised for a job (outwork, kit parts) has lines that name the job, and so
+  // their order: its header takes no order of its own.
+  const sundry =
+    order.type === "sundry" &&
+    order.lines.every((l) => l.worksOrderNo === null && l.jobOperationId === null);
+  const [salesOrder, setSalesOrder] = useState(
+    order.salesOrderNo === null ? "" : String(order.salesOrderNo),
+  );
   const [deliverTo, setDeliverTo] = useState<PurchaseDeliverTo>(order.deliverTo);
   // A back-to-back PO can go where its sales order goes; any other PO only keeps a customer
   // address it already has.
@@ -91,11 +116,17 @@ function HeaderForm({
     if (foreign && rate.trim() !== "" && !(RATE.test(rate) && Number(rate) > 0)) {
       return setError("Enter the exchange rate as a number, like 1.36, or leave it blank.");
     }
+    const typedOrder = salesOrder.trim();
+    if (sundry && typedOrder !== "" && !ORDER_NO.test(typedOrder)) {
+      return setError(ORDER_NO_PROBLEM);
+    }
+    const orderNo = typedOrder === "" ? null : Number(typedOrder);
     setBusy(true);
     const exit = await update({
       payload: {
         poNo: order.poNo,
         notes: notes.trim(),
+        ...(sundry && orderNo !== order.salesOrderNo ? { salesOrderNo: orderNo } : {}),
         supplierAddressId: addressId === OWN_ADDRESS ? null : Number(addressId),
         ...(deliverTo === order.deliverTo ? {} : { deliverTo }),
         ...(foreign ? { exchangeRate: rate.trim() === "" ? null : Number(rate) } : {}),
@@ -138,6 +169,22 @@ function HeaderForm({
               : "No address leaves the PO without a delivery address."}
           </FieldDescription>
         </Field>
+        {sundry && (
+          <Field>
+            <FieldLabel htmlFor={ids.salesOrder}>Sales order</FieldLabel>
+            <Input
+              id={ids.salesOrder}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Optional"
+              value={salesOrder}
+              onChange={(e) => setSalesOrder(e.target.value)}
+            />
+            <FieldDescription>
+              The order this is bought for, if any. Blank takes the PO off the order.
+            </FieldDescription>
+          </Field>
+        )}
         {foreign && (
           <Field>
             <FieldLabel htmlFor={ids.rate}>
@@ -171,7 +218,10 @@ function HeaderForm({
           </Field>
         )}
         <Field>
-          <FieldLabel htmlFor={ids.notes}>Notes</FieldLabel>
+          <div className="flex items-end justify-between gap-2">
+            <FieldLabel htmlFor={ids.notes}>Notes</FieldLabel>
+            <StandardNotePicker onPick={(text) => setNotes((n) => appendNote(n, text))} />
+          </div>
           <Textarea
             id={ids.notes}
             rows={4}

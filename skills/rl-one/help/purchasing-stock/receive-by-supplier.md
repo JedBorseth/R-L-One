@@ -33,7 +33,9 @@ booking needs `purchasing.edit`.
   with **Match invoice** if you match supplier invoices.
 - The same tolerance rules as [Receive goods](receive-goods.md) apply: over the order is flagged
   for credit, beyond the supplier's tolerance it is refused.
-- Damage and roll weights are entered on the PO's own **Receive goods** dialog.
+- Damage, roll weights and pallet splits are entered on the PO's own **Receive goods** dialog;
+  a stocked line booked here goes into stock as one pallet (board goes in by the sheet, as on
+  Receive goods).
 - A collection trip's page links here for each of its suppliers.
 
 ## Coming from the old system

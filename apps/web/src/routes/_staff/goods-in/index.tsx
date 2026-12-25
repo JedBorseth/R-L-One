@@ -28,13 +28,38 @@ export const Route = createFileRoute("/_staff/goods-in/")({
 });
 
 const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
-  { header: "GRN", cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} /> },
+  {
+    header: "GRN",
+    cell: (r) => (
+      <span className="inline-flex items-center gap-2">
+        <GoodsReceiptLink grnNo={r.grnNo} />
+        {r.cancelledAt !== null && (
+          <span
+            className="bg-muted text-muted-foreground rounded px-1.5 text-xs"
+            title={r.cancelReason || undefined}
+          >
+            Cancelled
+          </span>
+        )}
+      </span>
+    ),
+  },
   { header: "PO", cell: (r) => <PurchaseOrderLink poNo={r.poNo} /> },
   { header: "Supplier", cell: (r) => <SupplierLink code={r.supplierCode} /> },
   { header: "Received on", cell: (r) => date(r.receivedOn) },
   { header: "Advice no.", cell: (r) => text(r.supplierAdviceNo) },
   { header: "Lines", cell: (r) => r.lineCount, numeric: true },
-  { header: "Quantity", cell: (r) => qty(r.totalQuantity), numeric: true },
+  {
+    header: "Quantity",
+    // A cancelled receipt took its goods back out: what it had booked, struck through.
+    cell: (r) =>
+      r.cancelledAt === null ? (
+        qty(r.totalQuantity)
+      ) : (
+        <span className="text-muted-foreground line-through">{qty(r.totalQuantity)}</span>
+      ),
+    numeric: true,
+  },
 ];
 
 function GoodsInPage() {

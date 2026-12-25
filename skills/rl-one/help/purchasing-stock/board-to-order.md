@@ -72,7 +72,10 @@ item's first component's line offers it.
   under the grade and sheet size: the job item's own, else the grade's. A line ordered with
   mill scores prints them in inches; one ordered plain prints "No mill scores".
 - The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
-  allowance. The supplier is the item's board supplier, else the cheapest that sells the grade.
+  allowance. The supplier is the item's board supplier, else the cheapest that sells the grade,
+  compared in Canadian dollars. A supplier's prices and its PO are in its own currency; hints
+  give savings in Canadian dollars, and a cheaper supplier is named only when it is still
+  cheaper with its small-order premium.
 - A [laminated](../estimating/add-an-inner-sleeve.md) job whose sleeve board is a mill grade
   gets its own **Inner sleeve** line: one sheet a box, as tall as the outer's depth score and
   as long as its blank, on the sleeve's grade from the sleeve's supplier, the same sheets the

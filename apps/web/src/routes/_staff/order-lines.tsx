@@ -1,6 +1,7 @@
 import { type IsoDate, type SalesOrderLine, SalesOrderStatus } from "@rl-one/domain";
 import { salesOrderStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   CheckboxFilter,
@@ -17,7 +18,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
-import { date, money, qty, text } from "@/lib/format";
+import { date, formatMoneyIn, qty, text } from "@/lib/format";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
@@ -76,7 +77,12 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   { header: "Qty", priority: 2, cell: (l) => qty(l.quantity), numeric: true },
   { header: "Shipped", priority: 2, cell: (l) => qty(l.despatchedQty), numeric: true },
   { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },
-  { header: "Value", priority: 2, cell: (l) => money(l.lineValue), numeric: true },
+  {
+    header: "Value",
+    priority: 2,
+    cell: (l) => formatMoneyIn(l.lineValue, l.currencyCode),
+    numeric: true,
+  },
   { header: "Due", cell: (l) => date(l.nextDueOn) },
   {
     header: "Job",
@@ -99,7 +105,7 @@ function OrderLinesPage() {
   const starred = useStarred();
   const outstandingOnly = search.outstanding ?? true;
   const atom = RlOneClient.query("listOrderLines", {
-    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
+    ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
     ...(outstandingOnly ? { outstandingOnly: true } : {}),
     ...(search.status ? { status: search.status } : {}),
     ...(search.dueFrom ? { dueFrom: search.dueFrom as IsoDate } : {}),
@@ -163,18 +169,20 @@ function OrderLinesPage() {
               onChange={(checked) => setSearch({ converted: checked ? true : undefined })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={prices ? columns : columnsWithoutPrices}
-                rowKey={(l) => l.id}
-                rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
-                limit={LIMIT}
-                empty="No order lines match."
-              />
-            )}
-          </QueryView>
+          <CustomerCodeQuery customer={search.customer}>
+            <QueryView atom={atom}>
+              {(rows) => (
+                <DataTable
+                  rows={rows}
+                  columns={prices ? columns : columnsWithoutPrices}
+                  rowKey={(l) => l.id}
+                  rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
+                  limit={LIMIT}
+                  empty="No order lines match."
+                />
+              )}
+            </QueryView>
+          </CustomerCodeQuery>
         </div>
       </Section>
     </Page>

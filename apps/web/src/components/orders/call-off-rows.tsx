@@ -3,6 +3,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
+import { parseWholeQuantity } from "@/lib/quantity";
 
 /** One instalment as it is being typed. */
 export interface CallOffRow {
@@ -34,14 +35,17 @@ export const emptyCallOff = (key: number): CallOffRow => ({
   despatchedQty: 0,
 });
 
+/** The quantity typed; null when it is no whole number. */
+const quantityOf = (row: CallOffRow) => parseWholeQuantity(row.quantity);
+
 export const callOffInput = (row: CallOffRow) => ({
   dueOn: row.dueOn as IsoDate,
-  quantity: Number(row.quantity),
+  quantity: quantityOf(row) ?? 0,
   reference: row.reference.trim(),
 });
 
 export const callOffTotal = (rows: ReadonlyArray<CallOffRow>) =>
-  rows.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
+  rows.reduce((sum, r) => sum + (quantityOf(r) ?? 0), 0);
 
 /** The first problem with the rows, or null when they can be saved. */
 export function callOffProblem(
@@ -51,9 +55,11 @@ export function callOffProblem(
   for (const [i, row] of rows.entries()) {
     const n = i + 1;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(row.dueOn)) return `Pick a due date for call-off ${n}`;
-    const qty = Number(row.quantity);
-    if (row.quantity === "" || !Number.isFinite(qty) || qty <= 0) {
-      return `Enter a quantity for call-off ${n}`;
+    const qty = quantityOf(row);
+    if (qty === null) {
+      return row.quantity.trim() === ""
+        ? `Enter a quantity for call-off ${n}`
+        : `Call-off ${n}: enter a whole quantity, like 2500`;
     }
     if (qty < row.despatchedQty) {
       return `Call-off ${n} has ${formatNumber(row.despatchedQty)} shipped; it can't be less`;
@@ -95,10 +101,8 @@ export function CallOffRows({
             onChange={(e) => update(row.key, { dueOn: e.target.value })}
           />
           <Input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="any"
+            inputMode="numeric"
+            autoComplete="off"
             aria-label={`Quantity, call-off ${i + 1}`}
             value={row.quantity}
             onChange={(e) => update(row.key, { quantity: e.target.value })}

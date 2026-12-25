@@ -55,11 +55,12 @@ also downloads the file for that batch (the tick in the posting dialog), which i
 the old system's posting made (`OPT=sage`).
 
 Columns: invoice no, type, status, invoice date, posting date, posting reference, period,
-customer code and name, currency, BOL, the invoice a credit note credits, narrative, line,
-order no, customer PO (the line's, else the invoice's), product, description, whether it is a
-charge, the income account and its name, quantity, price, per, goods value, tax code, tax rate, tax value, cost price, and the
-invoice's goods, tax and total. Credit notes count negative (quantity and money), so the file
-adds up. Prices and money are blank for staff without `prices.view`, costs without
+customer code and name, currency, exchange rate, BOL, the invoice a credit note credits,
+narrative, line, order no, customer PO (the line's, else the invoice's), product, description,
+whether it is a charge, the income account and its name, quantity, price, per, goods value, tax
+code, tax rate, tax value, cost price, and the invoice's goods, tax, each tax on its own (GST, PST
+and so on) and total. Credit notes count negative (quantity and money), so the file adds up.
+Prices and money are blank for staff without `prices.view`, costs without
 `costs.view`.
 
 It is a plain file. RL One now connects to QuickBooks Online (Setup > QuickBooks,
@@ -126,7 +127,9 @@ or one despatch, with a reason. The next order (and the lines later added to tha
 the next despatch for that customer uses it up; the list keeps who gave it, why, when, and the
 order or BOL it let through. An unused override can be cancelled and stays listed as
 cancelled. One unused override of each kind per customer at a time. Order entry and the
-despatch dialog say when an override lets the account through.
+despatch dialog say when an override lets the account through. The Shipping screen does not look
+at overrides yet: an on-stop account's lines can't be ticked there, so ship them with the Ship
+button on Trips or the Delivery schedule.
 
 Checking a balance against the credit limit waits on accounting's balances (go-live
 questionnaire A15); only the keyed 'on stop' status is checked.
