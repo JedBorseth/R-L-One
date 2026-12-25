@@ -1,6 +1,6 @@
 import { PgClient } from "@effect/sql-pg";
 import { expect, layer } from "@effect/vitest";
-import { type CustomerCode, isWrite, RlOneRpcs, staffUserWithRoles } from "@rl-one/domain";
+import { type CustomerCode, isSave, isWrite, RlOneRpcs, staffUserWithRoles } from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -220,7 +220,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
 });
 
 layer(Layer.empty)("which calls run as their user", (it) => {
-  it("wraps writes, and leaves reads alone", () => {
-    expect(isWrite("recordDelivery")).toBe(true);
+  it("wraps saves, and leaves lookups alone", () => {
+    expect(isSave("recordDelivery")).toBe(true);
+    // Needs a write permission, which `isWrite` goes by, but saves nothing.
+    expect([isWrite("previewOrderLine"), isSave("previewOrderLine")]).toEqual([true, false]);
   });
 });

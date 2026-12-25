@@ -914,8 +914,9 @@ export type ReadRpcName = Exclude<
 
 /**
  * Whether a call may change records: anything needing more than an area's `view` (or just
- * being signed in), and the few writes in `WRITES_ON_READ_PERMISSION`. The backend runs these
- * as the user for the record of changes (docs/change-history.md).
+ * being signed in), and the few writes in `WRITES_ON_READ_PERMISSION`. It goes by permission, so
+ * it also counts the lookups in `READS_ON_WRITE_PERMISSION`: the MCP tools (docs/mcp.md) offer
+ * none of them as a read. Whether a call saves anything is `isSave`.
  */
 export const isWrite = (name: RpcName): boolean => {
   const permission: RpcPermission = RPC_PERMISSIONS[name];
@@ -929,8 +930,14 @@ export const isWrite = (name: RpcName): boolean => {
 /**
  * Lookups that need more than their area's `view`, because only the forms of those who may
  * change it use them, but that save nothing themselves.
+ *
+ * Only list a call that saves nothing. The backend runs these without the transaction, the
+ * user's name in the record of changes and the notices to watchers that a save gets
+ * (`isSave`), so a save listed here would lose all three and no error would say so.
+ * `apps/server/test/lookups-save-nothing.test.ts` calls every one, and fails until a new one is
+ * added there.
  */
-const READS_ON_WRITE_PERMISSION: ReadonlyArray<RpcName> = [
+export const READS_ON_WRITE_PERMISSION = [
   "getBoardDecisionOptions",
   "getStaffPreferences",
   "invoiceableOrders",
@@ -947,11 +954,13 @@ const READS_ON_WRITE_PERMISSION: ReadonlyArray<RpcName> = [
   "previewSpecDeletion",
   "proposeDespatchFreight",
   "suggestItemPrefix",
-];
+] as const satisfies ReadonlyArray<RpcName>;
 
 /**
- * Whether a call saves something, for usage analytics (docs/analytics.md). `isWrite` is about
- * what a call may do, so it counts these lookups as well.
+ * Whether a call saves something. The backend runs these in a transaction as the user, for the
+ * record of changes (docs/change-history.md) and the notices to watchers, and counts them for
+ * usage analytics (docs/analytics.md). `isWrite` is about what a call may do, so it counts the
+ * lookups in `READS_ON_WRITE_PERMISSION` as well.
  */
 export const isSave = (name: RpcName): boolean =>
-  isWrite(name) && !READS_ON_WRITE_PERMISSION.includes(name);
+  isWrite(name) && !(READS_ON_WRITE_PERMISSION as ReadonlyArray<string>).includes(name);
