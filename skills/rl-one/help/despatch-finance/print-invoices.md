@@ -20,7 +20,8 @@ Needs `invoicing.view`.
 1. Click **Print a range**.
 2. Pick a **Customer**, fill in **From invoice no.** / **To invoice no.**, or **Dated from** /
    **Dated to**. Any of them works on its own; together they narrow each other, so a customer
-   and two dates prints that customer's invoices for the month.
+   and two dates prints that customer's invoices for the month. A number can have commas
+   (700,007); one RL One can't read is named, and nothing is shown until you correct it.
 3. Tick **Reprint: mark every page "Copy"** for documents already sent.
 4. Click **Show invoices**. It says how many documents will print.
 5. Click **Print**.
