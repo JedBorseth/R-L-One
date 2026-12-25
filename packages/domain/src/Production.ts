@@ -1565,6 +1565,21 @@ export const CorrectBookingInput = Schema.Struct({
   runHours: Schema.optionalKey(Schema.Number),
   downHours: Schema.optionalKey(Schema.Number),
   notes: Schema.optionalKey(Schema.String),
+  /**
+   * What the booking stood at, corrections included, when the new figures were typed: refused
+   * if somebody has corrected it since, so two people never take the same difference off twice.
+   */
+  was: Schema.optionalKey(
+    Schema.Struct({
+      goodQty: Schema.Number,
+      scrapQty: Schema.Number,
+      setupHours: Schema.Number,
+      runHours: Schema.Number,
+      downHours: Schema.Number,
+    }),
+  ),
+  /** A retry with the same key returns the correction already made. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type CorrectBookingInput = typeof CorrectBookingInput.Type;
 
@@ -1630,6 +1645,8 @@ export const ReverseMaterialIssueInput = Schema.Struct({
   issueId: RowId,
   /** Defaults to everything still returnable. */
   quantity: Schema.optionalKey(Positive),
+  /** A retry with the same key returns the return already made. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type ReverseMaterialIssueInput = typeof ReverseMaterialIssueInput.Type;
 

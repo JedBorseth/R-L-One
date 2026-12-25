@@ -38,6 +38,10 @@ roles: [shopfloor, production, manager, admin]
 When the run made good boxes, the tablet then offers **Print tag** for 15 seconds: press it to
 print [production tags](production-tags.md) for the pallets you just made.
 
+If another screen books or changes the run while you are typing a count, what you typed stays, and
+the window says so. Check it, then press again to book it. While a count is being saved the window
+stays open.
+
 If the count looks far too big, the tablet asks again. Check you did not scan a job number into
 the count.
 
