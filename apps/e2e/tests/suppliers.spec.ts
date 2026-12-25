@@ -171,9 +171,14 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   dialog = page.getByRole("dialog", { name: "Add address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Collection yard");
   await dialog.getByLabel("Address", { exact: true }).fill("1 Test Lane");
+  // A US state sets the country, which then shows under the address.
+  await dialog.getByLabel("City", { exact: true }).fill("ZZ Harbour");
+  await dialog.getByLabel("Province", { exact: true }).fill("wa");
+  await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue("US");
   await dialog.getByRole("button", { name: "Add address" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("ZZ Collection yard")).toBeVisible();
+  await expect(page.locator("address").filter({ hasText: "ZZ Harbour WA" })).toContainText("US");
   await page.getByRole("button", { name: "Actions for address 1 · ZZ Collection yard" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   dialog = page.getByRole("dialog", { name: "Edit address" });
@@ -194,9 +199,25 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await sheet.getByLabel("Home or import").click();
   await page.getByRole("option", { name: "Import" }).click();
   await sheet.getByLabel("Default nominal code").fill("5000-ZZ");
+  // Fax and country: in Canada and the US the country follows the state and must agree.
+  await sheet.getByLabel("Fax", { exact: true }).fill("555-0143");
+  await sheet.getByLabel("City", { exact: true }).fill("ZZ Mill Town");
+  await sheet.getByLabel("Province", { exact: true }).fill("OR");
+  await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("US");
+  await sheet.getByLabel("Country", { exact: true }).fill("CA");
+  const mismatch = sheet.getByText("OR is a US state: the country is US");
+  await expect(mismatch).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  // Abroad, a region is kept as typed: MI is Milan's province as well as Michigan.
+  await sheet.getByLabel("Country", { exact: true }).fill("IT");
+  await expect(mismatch).toBeHidden();
+  await sheet.getByLabel("Province", { exact: true }).fill("MI");
+  await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("IT");
   await sheet.getByRole("button", { name: "Save changes" }).click();
   await expect(sheet).toBeHidden();
   const details = page.locator("dl").first();
+  await expect(details).toContainText("555-0143");
+  await expect(page.locator("address").filter({ hasText: "ZZ Mill Town MI" })).toContainText("IT");
   await expect(details).toContainText(buyer);
   await expect(details).toContainText("Import");
   await expect(details).toContainText("5000-ZZ");

@@ -35,8 +35,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatNumber, text } from "@/lib/format";
+import { palletTypesAtom } from "@/rpc/specs";
 import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
+import { NO_PALLET_TYPE, newPalletCostPlaceholder, palletTypeOptions } from "./model";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** A number typed in a field, or `undefined` when it is blank or not a number. */
@@ -49,8 +51,8 @@ const numberOf = (value: string) => {
 
 /**
  * Adjust Pallet Stock (`PCKt010`): a new quantity for each of the part's pallets (0 empties
- * one) and new pallets to add (number of pallets × quantity, with location, reference, job and
- * cost), saved with one reason, all or nothing.
+ * one) and new pallets to add (number of pallets × quantity, with location, pallet type,
+ * reference, job and cost), saved with one reason, all or nothing.
  */
 export function AdjustPalletsDialog({
   part,
@@ -80,6 +82,9 @@ function AdjustPalletsBody({
   const adjust = useAtomSet(adjustPalletStockAtom, { mode: "promiseExit" });
   const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
   const reasons = AsyncResult.getOrElse(useAtomValue(reasonCodesAtom), () => []);
+  const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
+  // The pallets' types are listed once any pallet has one or there are types to give.
+  const showTypes = palletTypes.length > 0 || part.pallets.some((p) => p.palletTypeCode !== null);
   const shared = isSharedStock(part.kind);
 
   /**
@@ -96,6 +101,7 @@ function AdjustPalletsBody({
   const [chosenLocation, setAddLocation] = useState<string | null>(null);
   const addLocation = chosenLocation ?? defaultLocation ?? "";
   const [addReference, setAddReference] = useState("");
+  const [addPalletType, setAddPalletType] = useState(NO_PALLET_TYPE);
   const [addJob, setAddJob] = useState("");
   const [addCost, setAddCost] = useState("");
   const [reasonCode, setReasonCode] = useState("");
@@ -174,6 +180,9 @@ function AdjustPalletsBody({
                 pallets: count,
                 quantity: each,
                 ...(addLocation ? { locationCode: addLocation } : {}),
+                ...(palletTypes.length > 0 && addPalletType !== NO_PALLET_TYPE
+                  ? { palletTypeCode: addPalletType }
+                  : {}),
                 ...(reference ? { reference } : {}),
                 ...(job ? { worksOrderNo: Number(job) } : {}),
                 ...(cost !== undefined ? { unitCost: cost } : {}),
@@ -217,6 +226,7 @@ function AdjustPalletsBody({
               <TableRow>
                 <TableHead>Pallet</TableHead>
                 <TableHead>Location</TableHead>
+                {showTypes && <TableHead>Type</TableHead>}
                 <TableHead>Reference</TableHead>
                 <TableHead>Job</TableHead>
                 <TableHead className="text-right">Now</TableHead>
@@ -228,6 +238,7 @@ function AdjustPalletsBody({
                 <TableRow key={p.id}>
                   <TableCell className="font-mono">{p.id}</TableCell>
                   <TableCell>{p.locationCode}</TableCell>
+                  {showTypes && <TableCell>{text(p.palletTypeCode)}</TableCell>}
                   <TableCell>{text(p.reference)}</TableCell>
                   <TableCell>{p.worksOrderNo ?? "Free"}</TableCell>
                   <TableCell className="text-right tabular-nums">
@@ -316,13 +327,30 @@ function AdjustPalletsBody({
                 onChange={(e) => setAddJob(e.target.value)}
               />
             </Field>
+            {palletTypes.length > 0 && (
+              <Field>
+                <FieldLabel htmlFor="add-pallet-type">Pallet type</FieldLabel>
+                <Select value={addPalletType} onValueChange={setAddPalletType}>
+                  <SelectTrigger id="add-pallet-type" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {palletTypeOptions(palletTypes).map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             {showCosts && (
               <Field>
                 <FieldLabel htmlFor="add-cost">Cost per unit</FieldLabel>
                 <Input
                   id="add-cost"
                   inputMode="decimal"
-                  placeholder={part.sheetCost === null ? "0" : String(part.sheetCost)}
+                  placeholder={newPalletCostPlaceholder(part)}
                   value={addCost}
                   onChange={(e) => setAddCost(e.target.value)}
                 />

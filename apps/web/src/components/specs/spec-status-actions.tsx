@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { SpecDetail, SpecStatus } from "@rl-one/domain";
+import type { SpecDetail, SpecStatus, SpecVersionSummary } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { NONE, ServerError } from "@/components/estimating/dialog-parts";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -34,10 +36,13 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { qty } from "@/lib/format";
 import { lostReasonsAtom } from "@/rpc/quote-workflow";
 import { raiseSpecVersionMutation, setSpecStatusMutation, specsKey } from "@/rpc/specs";
+import { stockKey } from "@/rpc/stock";
 import { specStatusLabel } from "./spec-format";
 import type { Readiness } from "./spec-readiness";
+import { stockToCarry } from "./spec-stock";
 
 /**
  * The status moves the menu offers beside Approve, as the server allows them
@@ -89,6 +94,8 @@ export function SpecStatusActions({
     canCall("raiseSpecVersion") && (spec.status === "approved" || spec.status === "live");
   const moves = canSetStatus ? menuMoves[spec.status] : [];
   const missing = checks.filter((c) => !c.ok);
+  // Stock of the version this one replaces, which approving it can bring across.
+  const carry = canCall("moveSpecVersionStock") ? stockToCarry(spec) : null;
 
   const move = async (to: SpecStatus) => {
     setBusy(true);
@@ -108,7 +115,9 @@ export function SpecStatusActions({
         <Button
           size="sm"
           disabled={busy}
-          onClick={() => (missing.length === 0 ? void move("approved") : setOpen("approve"))}
+          onClick={() =>
+            missing.length === 0 && carry === null ? void move("approved") : setOpen("approve")
+          }
         >
           <CheckIcon />
           Approve
@@ -143,7 +152,7 @@ export function SpecStatusActions({
       <Dialog open={open === "approve"} onOpenChange={(next) => !next && setOpen(null)}>
         <DialogContent className="sm:max-w-md">
           {open === "approve" && (
-            <ApproveForm spec={spec} missing={missing} onDone={() => setOpen(null)} />
+            <ApproveForm spec={spec} missing={missing} carry={carry} onDone={() => setOpen(null)} />
           )}
         </DialogContent>
       </Dialog>
@@ -161,45 +170,65 @@ export function SpecStatusActions({
   );
 }
 
-/** Approval with something missing: refused without prices, a warning for the rest. */
+/**
+ * Approval that asks first: with something missing (refused without prices, a warning for the
+ * rest), or when the version it replaces has stock that can come across to it.
+ */
 function ApproveForm({
   spec,
   missing,
+  carry,
   onDone,
 }: {
   readonly spec: SpecDetail;
   readonly missing: ReadonlyArray<Readiness>;
+  /** The version before this one, when it holds free stock the user may move. */
+  readonly carry: SpecVersionSummary | null;
   readonly onDone: () => void;
 }) {
   const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [transferStock, setTransferStock] = useState(false);
   const blocked = missing.some((c) => c.blocks);
+  const thisNo = itemNumber(spec.specNo, spec.versionNo);
+  const carryNo = carry === null ? "" : itemNumber(spec.specNo, carry.versionNo);
 
   const approve = async () => {
     setPending(true);
     setError(null);
+    const moving = carry !== null && transferStock;
     const exit = await setStatus({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, status: "approved" },
-      reactivityKeys: [specsKey],
+      payload: {
+        specNo: spec.specNo,
+        versionNo: spec.versionNo,
+        status: "approved",
+        ...(moving ? { transferStock: true } : {}),
+      },
+      reactivityKeys: moving ? [specsKey, stockKey] : [specsKey],
     });
     setPending(false);
     if (Exit.isFailure(exit)) {
       setError(describeExit(exit));
       return;
     }
-    toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is Approved`);
+    toast.success(
+      `Item ${thisNo} is Approved`,
+      moving ? { description: `The stock of ${carryNo} moved to it.` } : undefined,
+    );
     onDone();
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Approve item {itemNumber(spec.specNo, spec.versionNo)}?</DialogTitle>
+        <DialogTitle>Approve item {thisNo}?</DialogTitle>
         <DialogDescription>
-          {blocked
-            ? "It can't be approved until these are done:"
-            : "It can be approved, but its jobs will be missing these:"}
+          {missing.length === 0
+            ? `${carryNo}, the version it replaces, has stock.`
+            : blocked
+              ? "It can't be approved until these are done:"
+              : "It can be approved, but its jobs will be missing these:"}
         </DialogDescription>
       </DialogHeader>
       <ul className="space-y-2">
@@ -220,13 +249,29 @@ function ApproveForm({
           </li>
         ))}
       </ul>
+      {carry !== null && !blocked && (
+        <div>
+          <Label className="font-normal">
+            <Checkbox
+              checked={transferStock}
+              onCheckedChange={(v) => setTransferStock(v === true)}
+            />
+            Move the {qty(carry.freeStock)} in stock on {carryNo} to {thisNo}
+          </Label>
+          <p className="text-muted-foreground mt-1 text-xs">
+            For stock that is good as the new version. Left unticked, it stays on {carryNo}
+            {carry.stock > carry.freeStock ? ", as stock held for a job does either way" : ""}; it
+            can be moved later from the item's Stock panel.
+          </p>
+        </div>
+      )}
       <ServerError message={error} />
       <DialogFooter>
         <Button variant="ghost" onClick={onDone} disabled={pending}>
           Cancel
         </Button>
         <Button onClick={approve} disabled={pending || blocked}>
-          {pending ? "Approving…" : "Approve anyway"}
+          {pending ? "Approving…" : missing.length === 0 ? "Approve" : "Approve anyway"}
         </Button>
       </DialogFooter>
     </>
@@ -243,6 +288,7 @@ function NewVersionForm({
 }) {
   const navigate = useNavigate();
   const raise = useAtomSet(raiseSpecVersionMutation, { mode: "promiseExit" });
+  const current = spec.versions.find((v) => v.versionNo === spec.versionNo);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -301,6 +347,16 @@ function NewVersionForm({
         />
         <FieldDescription>Kept in the version list.</FieldDescription>
       </Field>
+      {current !== undefined && current.stock > 0 && (
+        <p className="text-muted-foreground text-sm">
+          The {qty(current.stock)} in stock stays on {itemNumber(spec.specNo, spec.versionNo)}.
+          {current.freeStock === current.stock
+            ? " Approving the new version offers to move it across."
+            : current.freeStock > 0
+              ? ` Approving the new version offers to move the ${qty(current.freeStock)} not held for a job across.`
+              : " It is all held for jobs, so none of it moves to the new version."}
+        </p>
+      )}
       <ServerError message={error} />
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>

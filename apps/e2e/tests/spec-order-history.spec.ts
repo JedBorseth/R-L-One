@@ -7,7 +7,9 @@ test.use({ storageState: STAFF_STATE });
 
 /**
  * Customer Order History By Spec (PCKe010): the item's order history shows each line's cost
- * beside its sell value, for staff who may see costs. Made-up ZZ data only.
+ * beside its sell value, with the price and the cost of one under them, for staff who may see
+ * costs. Made-up ZZ data only. A stock item's history names each line's customer:
+ * house-account.spec.ts, since only one account is the house account.
  */
 async function itemWithOrder(request: Parameters<typeof rpc>[0]) {
   const code = testCode();
@@ -47,10 +49,16 @@ test("the item's order history shows cost beside value, only to staff who may se
   await expect(history.getByRole("columnheader", { name: "Cost", exact: true })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(history.getByRole("row").filter({ hasText: "1,500.00" })).toContainText("1,200.00");
+  const line = history.getByRole("row").filter({ hasText: "1,500.00" });
+  await expect(line).toContainText("1,200.00");
+  // What one sold for and cost, under the totals.
+  await expect(line).toContainText("$1.50 ea");
+  await expect(line).toContainText("$1.20 ea");
   await expect(history.getByText(/1,200 cost ·/)).toBeVisible();
+  // Only the item's own customer has ordered it: no need to say who.
+  await expect(history.getByRole("columnheader", { name: "Customer", exact: true })).toHaveCount(0);
 
-  // Sales staff see the value but not the cost.
+  // Sales staff see the value and the price each, but not the cost.
   const sales = await pageAs(browser, ["sales"]);
   try {
     await sales.goto(`/specs/${specNo}`);
@@ -63,6 +71,8 @@ test("the item's order history shows cost beside value, only to staff who may se
       timeout: 20_000,
     });
     await expect(theirs.getByRole("columnheader", { name: "Cost", exact: true })).toHaveCount(0);
+    await expect(theirs.getByRole("row").filter({ hasText: "1,500.00" })).toContainText("$1.50 ea");
+    await expect(theirs.getByText("$1.20 ea")).toHaveCount(0);
   } finally {
     await sales.context().close();
   }

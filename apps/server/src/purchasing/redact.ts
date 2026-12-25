@@ -27,7 +27,6 @@ export const blankBookLine = (line: PurchaseOrderBookLine) =>
     ...line,
     ...noLinePrices,
     tooling: blankTooling(line.tooling),
-    homeValue: null,
     expectedValue: null,
     receivedValue: null,
     invoicedValue: null,

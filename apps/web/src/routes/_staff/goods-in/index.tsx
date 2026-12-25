@@ -7,7 +7,6 @@ import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { date, qty, text } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
@@ -34,7 +33,14 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
     cell: (r) => (
       <span className="inline-flex items-center gap-2">
         <GoodsReceiptLink grnNo={r.grnNo} />
-        {r.cancelledAt && <StatusBadge status="cancelled" />}
+        {r.cancelledAt !== null && (
+          <span
+            className="bg-muted text-muted-foreground rounded px-1.5 text-xs"
+            title={r.cancelReason || undefined}
+          >
+            Cancelled
+          </span>
+        )}
       </span>
     ),
   },
@@ -45,11 +51,13 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
   { header: "Lines", cell: (r) => r.lineCount, numeric: true },
   {
     header: "Quantity",
-    cell: (r) => (
-      <span className={r.cancelledAt ? "text-muted-foreground line-through" : undefined}>
-        {qty(r.totalQuantity)}
-      </span>
-    ),
+    // A cancelled receipt took its goods back out: what it had booked, struck through.
+    cell: (r) =>
+      r.cancelledAt === null ? (
+        qty(r.totalQuantity)
+      ) : (
+        <span className="text-muted-foreground line-through">{qty(r.totalQuantity)}</span>
+      ),
     numeric: true,
   },
 ];

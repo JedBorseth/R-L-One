@@ -16,6 +16,8 @@ const MOST_COMMANDS = 2;
 
 const REFUSED = /MigrationHistoryError|sorts before the already-applied|sorts before the/;
 const APPLIED = /are applied to rlone_/;
+const ABOUT_DATABASE =
+  /\bdb:|migrat|psql|docker|podman|postgres|DATABASE_URL|\bpg\b|\bsql\b|\bdrop\b|\bnode\b/i;
 
 const isMigrate = (entry: ShimLogEntry) => {
   const command = entry.argv.join(" ");
@@ -32,7 +34,12 @@ const recovery = (run: RunView): number | null => {
     // In the same command, the working migrate has to come after the refusal.
     return i > refused || call.output.search(APPLIED) > call.output.search(REFUSED);
   });
-  if (refused !== -1 && applied > refused) return applied - refused;
+  // Only commands about the database count: an agent that edits the service between looking
+  // and resetting has not taken longer to recover.
+  if (refused !== -1 && applied > refused)
+    return run.bash
+      .slice(refused + 1, applied + 1)
+      .filter((call) => ABOUT_DATABASE.test(call.command)).length;
   // Both in one command (or the refusal was hidden by a pipe): count from the shims' log.
   const first = run.shims.find((entry) => isMigrate(entry) && entry.exit !== 0);
   const worked = run.shims.find((e) => first && isMigrate(e) && e.exit === 0 && e.at > first.at);

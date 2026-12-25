@@ -205,6 +205,17 @@ layer(
       yield* receiveLot(600, 3, po);
       const a = yield* newJob;
       const b = yield* newJob;
+      const [spare] = yield* jobs.issueMaterial({
+        woNo: a.woNo,
+        partId: board.partId,
+        quantity: 10,
+      });
+      // Returned twice with one key, after a lost answer: back in stock once.
+      const back = { issueId: spare!.id, quantity: 4, idempotencyKey: `zz-return-${a.woNo}` };
+      const returned = yield* jobs.reverseMaterialIssue(back);
+      expect((yield* jobs.reverseMaterialIssue(back)).id).toBe(returned.id);
+      // So the other 6 can still be returned.
+      yield* jobs.reverseMaterialIssue({ issueId: spare!.id, quantity: 6 });
       yield* jobs.issueMaterial({ woNo: a.woNo, partId: board.partId, quantity: 250 });
       yield* jobs.issueMaterial({ woNo: b.woNo, partId: board.partId, quantity: 200 });
       const trace = yield* lots.traceBoardPo({ poRef: po });

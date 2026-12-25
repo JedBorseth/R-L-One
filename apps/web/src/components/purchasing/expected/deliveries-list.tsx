@@ -1,4 +1,4 @@
-import type { ExpectedDelivery } from "@rl-one/domain";
+import { businessDate, type ExpectedDelivery } from "@rl-one/domain";
 import {
   CalendarClockIcon,
   HistoryIcon,
@@ -235,7 +235,7 @@ export function DeliveriesList({
         ) : (
           <span className="text-muted-foreground text-xs">
             {d.lastNote ? `"${d.lastNote}" · ` : ""}
-            {d.changedByName ?? "System"}, {date(d.changedAt.toISOString().slice(0, 10))}
+            {d.changedByName ?? "System"}, {date(businessDate(d.changedAt))}
           </span>
         ),
     },

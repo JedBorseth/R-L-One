@@ -191,7 +191,7 @@ export function TableFrame({
         ref={scroller}
         data-slot="table-container"
         data-scroll-x={scrollX}
-        className="w-full overflow-x-auto"
+        className="relative w-full overflow-x-auto"
       >
         {children}
       </div>

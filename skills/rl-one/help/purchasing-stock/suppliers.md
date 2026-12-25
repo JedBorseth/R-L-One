@@ -17,13 +17,12 @@ Purchasing → **Suppliers**. Needs `purchasing.view` (every role but Shop floor
 ## The list
 
 - Tiles: **Active suppliers** (and how many are outwork contractors), **Open purchase orders**,
-  and **Value on order** (costs only). It is in CAD: a foreign-currency PO counts at its own
-  exchange rate, else a US$ one at the latest Bank of Canada rate. The tile says how many lines
-  it leaves out for having no rate.
+  and **Value on order** (costs only), in Canadian dollars at each PO's exchange rate. It says
+  how many foreign POs have no rate entered and are left out.
   [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
   away.
 - Columns: **Code**, **Name**, **Type** (Supplier or Outworker), **Phone**, **Email**,
-  **Currency**, **Open POs**, **On order (CAD)** (costs only), **Status**.
+  **Currency**, **Open POs**, **On order (C$)** (costs only), **Status**.
 - It opens on **Active** suppliers; clear the Status filter to see inactive ones too.
 - Search by code or name. **Export CSV** downloads the list as shown.
 - Click a row to open the supplier.

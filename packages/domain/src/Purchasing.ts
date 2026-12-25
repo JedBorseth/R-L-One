@@ -323,19 +323,13 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   ...purchaseOrderLineFields,
   poType: PurchaseOrderType,
   category: PurchaseOrderCategory,
+  /** The PO's currency: the line's price and values are in it, bar the `local` ones. */
+  currencyCode: Code,
   supplierCode: Schema.String,
   supplierName: Schema.String,
   /** The supplier's buyer (a `buyer` reference code), if it has one. */
   buyerCode: Schema.NullOr(Schema.String),
   orderDate: IsoDate,
-  /** The currency the line's price and values are in. */
-  currencyCode: Schema.String,
-  /**
-   * The line's value in the home currency, so lines of different POs can be added up: at the
-   * PO's exchange rate, else the latest daily US dollar rate. `null` when there is no rate, or
-   * for staff without `costs.view`.
-   */
-  homeValue: Schema.NullOr(Schema.Number),
   /** When the supplier acknowledged the line (OrderlineBOX `OrderAckn`), and who recorded it. */
   acknowledgedAt: Schema.NullOr(Schema.Date),
   acknowledgedBy: Schema.NullOr(Schema.String),
@@ -1257,7 +1251,10 @@ export class PurchasingRpcs extends RpcGroup.make(
        * when it has none), and must not name another customer's; any other PO must give it.
        */
       customerDeliveryAddressId: Schema.optionalKey(RowId),
-      /** Back-to-back: defaults to the sales order of the first line. */
+      /**
+       * Back-to-back: defaults to the sales order of the first line. Sundry: the sales order
+       * it is bought for (OrderlineBOX `manorder`), a reference that must exist.
+       */
       salesOrderNo: Schema.optionalKey(Schema.Int),
       orderDate: Schema.optionalKey(IsoDate),
       /** Defaults to the supplier's currency. */

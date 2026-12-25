@@ -563,10 +563,6 @@ export class PurchasingRepo extends Context.Service<
               WHEN l.price_basis = 'per_ton' THEN l.price / ${LB_PER_TON}::numeric
               WHEN ${perValue} = 0 THEN l.price / l.quantity
               ELSE l.price / ${perValue} END) * (1 - l.discount_pct / 100), 4)`;
-      /** What one unit of PO `po`'s currency is in the home currency; null when nothing says. */
-      const homeRate = sql`(CASE WHEN po.currency_code = ${HOME_CURRENCY} THEN 1
-        ELSE coalesce(po.exchange_rate, CASE WHEN po.currency_code = 'USD' THEN
-          (SELECT fx.rate FROM fx_rates fx ORDER BY fx.rate_date DESC LIMIT 1) END) END)`;
       const unitJoin = sql`LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.unit_code`;
       const outstanding = sql`(CASE WHEN l.status IN ('open', 'part_received')
                                     THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
@@ -944,10 +940,9 @@ export class PurchasingRepo extends Context.Service<
         // else the part's.
         return yield* sql`
             SELECT ${lineColumns}, po.type AS "poType", po.category,
+                   po.currency_code AS "currencyCode",
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
                    s.buyer_code AS "buyerCode", po.order_date::text AS "orderDate",
-                   po.currency_code AS "currencyCode",
-                   round(${lineValue} * ${homeRate}, 2)::float8 AS "homeValue",
                    l.acknowledged_at AS "acknowledgedAt",
                    coalesce(nullif(au.name, ''), au.email) AS "acknowledgedBy",
                    l.expected_value::float8 AS "expectedValue",
@@ -2197,6 +2192,13 @@ export class PurchasingRepo extends Context.Service<
             if (Math.abs(sum(request.pallets.map((p) => p.quantity)) - request.quantity) > 1e-6) {
               return yield* new ValidationFailed({
                 message: `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
+              });
+            }
+            // Stock is kept to two decimals: a finer figure would round on each pallet alone
+            // and leave the pallets holding more or less than the receipt.
+            if (request.pallets.some((p) => Math.abs(p.quantity - qty(p.quantity)) > 1e-9)) {
+              return yield* new ValidationFailed({
+                message: `The pallets of line ${line.lineNo} take at most 2 decimals`,
               });
             }
             // Board is received by the sheet: one total per receipt, no pallets or locations

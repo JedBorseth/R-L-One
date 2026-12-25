@@ -1,10 +1,11 @@
-import type {
-  PurchaseOrderBookLine,
-  PurchaseOrderCategory,
-  PurchaseOrderLineStatus,
-  PurchaseOrderSendState,
-  PurchaseOrderStatus,
-  PurchaseOrderType,
+import {
+  HOME_CURRENCY,
+  type PurchaseOrderBookLine,
+  type PurchaseOrderCategory,
+  type PurchaseOrderLineStatus,
+  type PurchaseOrderSendState,
+  type PurchaseOrderStatus,
+  type PurchaseOrderType,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
@@ -115,20 +116,26 @@ export const outstandingValue = (line: {
       ? (line.value * line.outstandingQty) / line.quantity
       : 0;
 
-/** `outstandingValue` in the home currency, to add up lines of different POs; `null`: no rate. */
-export const outstandingHomeValue = (line: {
-  readonly homeValue: number | null;
-  readonly quantity: number;
-  readonly outstandingQty: number;
-}): number | null => outstandingValue({ ...line, value: line.homeValue });
+/**
+ * A line's value in Canadian dollars at its PO's rate, for figures that add POs up; `null` when
+ * the PO has no rate to convert at, or when the user can't see costs.
+ */
+export const homeValue = (line: {
+  readonly value: number | null;
+  readonly localValue: number | null;
+  readonly currencyCode: string;
+}): number | null => (line.currencyCode === HOME_CURRENCY ? line.value : line.localValue);
 
-/** Says how many lines a home-currency total leaves out, for want of an exchange rate. */
-export const leftOutText = (
-  lines: ReadonlyArray<{ readonly value: number | null; readonly homeValue: number | null }>,
-): string | null => {
-  const count = lines.filter((l) => l.value !== null && l.homeValue === null).length;
-  if (count === 0) return null;
-  return `without ${count} ${count === 1 ? "line" : "lines"} with no exchange rate`;
+/** What is still to arrive on these lines, in Canadian dollars; those with no rate are left out. */
+export const homeOutstanding = (lines: ReadonlyArray<PurchaseOrderBookLine>): number =>
+  lines.reduce((sum, l) => sum + (outstandingValue({ ...l, value: homeValue(l) }) ?? 0), 0);
+
+/** Said under a total of these lines: what is left out of it for want of a rate; "" when nothing. */
+export const noRateNote = (lines: ReadonlyArray<PurchaseOrderBookLine>): string => {
+  const pos = new Set(
+    lines.filter((l) => l.value !== null && homeValue(l) === null).map((l) => l.poNo),
+  ).size;
+  return pos === 0 ? "" : ` · ${pos} ${pos === 1 ? "PO" : "POs"} with no exchange rate left out`;
 };
 
 /** Sum of values that may be hidden: `null` if any is. */

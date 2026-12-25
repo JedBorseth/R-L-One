@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { countDoubt } from "@/components/floor/count-check";
 import { useAppForm } from "@/components/form";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
@@ -77,8 +78,12 @@ const BookFormSchema = Schema.Struct({
   /** Undefined until somebody sets the box: it follows the good quantity. */
   completeOperation: Schema.UndefinedOr(Schema.Boolean),
   materialIssueComplete: Schema.Boolean,
-  goodQty: nonNegative("Enter the good quantity (0 for time only)"),
-  scrapQty: Schema.UndefinedOr(nonNegative("Scrap can't be negative")),
+  goodQty: nonNegative("Enter the good quantity (0 for time only)").check(
+    Schema.isInt({ message: "Whole numbers only" }),
+  ),
+  scrapQty: Schema.UndefinedOr(
+    nonNegative("Scrap can't be negative").check(Schema.isInt({ message: "Whole numbers only" })),
+  ),
   setupHours: optionalHours,
   runHours: optionalHours,
   downHours: optionalHours,
@@ -425,10 +430,10 @@ function BookProductionForm({
           </form.Subscribe>
           <div className="grid grid-cols-2 gap-4">
             <form.AppField name="goodQty">
-              {(f) => <f.NumberField label="Good" min={0} step="any" placeholder="0" autoFocus />}
+              {(f) => <f.NumberField label="Good" min={0} step="1" placeholder="0" autoFocus />}
             </form.AppField>
             <form.AppField name="scrapQty">
-              {(f) => <f.NumberField label="Scrap" min={0} step="any" placeholder="0" />}
+              {(f) => <f.NumberField label="Scrap" min={0} step="1" placeholder="0" />}
             </form.AppField>
           </div>
           <form.Subscribe selector={(s) => (s.values.scrapQty ?? 0) > 0}>
@@ -496,15 +501,29 @@ function BookProductionForm({
           </form.Subscribe>
           <form.Subscribe
             selector={(s) =>
-              [s.values.operationId, s.values.goodQty, s.values.completeOperation] as const
+              [
+                s.values.operationId,
+                s.values.goodQty,
+                s.values.completeOperation,
+                s.values.scrapQty,
+              ] as const
             }
           >
-            {([id, goodQty, chosen]) => {
+            {([id, goodQty, chosen, scrapQty]) => {
               const op = bookable.find((o) => String(o.id) === id);
               // Ticked when the form opens; a good quantity has to be entered before it books.
               const unset = goodQty === undefined || isComplete(undefined, goodQty);
               const short =
                 op && goodQty !== undefined && (chosen ?? unset) ? shortOfPlan(op, goodQty) : null;
+              const doubt = op
+                ? countDoubt({
+                    woNo: job.woNo,
+                    plannedQty: op.plannedQty,
+                    bookedQty: op.bookedQty,
+                    goodQty: goodQty ?? 0,
+                    scrapQty: scrapQty ?? 0,
+                  })
+                : null;
               return (
                 <div className="grid gap-2">
                   <form.AppField name="completeOperation">
@@ -523,6 +542,11 @@ function BookProductionForm({
                   {short && (
                     <p role="status" className="text-warning-ink text-sm">
                       {short}
+                    </p>
+                  )}
+                  {doubt && (
+                    <p role="status" className="text-warning-ink text-sm">
+                      {doubt} Check it before you book.
                     </p>
                   )}
                 </div>

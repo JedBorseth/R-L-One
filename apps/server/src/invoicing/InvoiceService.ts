@@ -33,10 +33,11 @@ import { BILLED_AHEAD_LEFT, LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { IS_LOT_UNIT, VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { IS_LOT_UNIT, KEPT_QTY, LINE_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { specCostEach } from "../shared/specCost.ts";
 import { type InvoiceLineInput, InvoiceStore, type LockedInvoice } from "./InvoiceStore.ts";
 
 const decodeFreePallets = Schema.decodeUnknownEffect(
@@ -73,9 +74,6 @@ const PartRow = Schema.Struct({
   house: Schema.Boolean,
 });
 const decodePartRows = Schema.decodeUnknownEffect(Schema.Array(PartRow));
-const decodeCosts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ cost: Schema.NullOr(Schema.Number) })),
-);
 const decodeGoods = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ goods: Schema.Number })),
 );
@@ -195,6 +193,16 @@ const InvoiceableOrderRow = Schema.Struct({
   charges: Schema.Unknown,
 });
 const decodeInvoiceableOrders = Schema.decodeUnknownEffect(Schema.Array(InvoiceableOrderRow));
+/** Whether order line `l` was invoiced, by a despatch or ahead of one, and the goods kept. */
+const LOT_BILLED = `EXISTS (
+  SELECT 1 FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
+  WHERE il.sales_order_line_id = l.id AND (i.type = 'invoice' OR il.bills_ahead)
+    AND i.status <> 'void' AND il.goods_value > 0 AND ${KEPT_QTY("il")} > 0)`;
+/** What is left to invoice on order line `l`: a lot price is billed whole, then nothing. */
+const VALUE_LEFT_TO_INVOICE = `
+  (CASE WHEN NOT ${IS_LOT_UNIT("l.price_unit_code")} THEN ${VALUE_TO_SHIP(LEFT_TO_INVOICE("l"))}
+        WHEN ${LEFT_TO_INVOICE("l")} <= 0 OR ${LOT_BILLED} THEN 0
+        ELSE ${LINE_VALUE("l")} END)`;
 const InvoiceableLineRow = Schema.Struct({
   salesOrderLineId: Schema.Int,
   lineNo: Schema.Int,
@@ -447,12 +455,8 @@ export class InvoiceService extends Context.Service<
         quantity: number,
       ) {
         if (part.specVersionId !== null) {
-          const [row] = yield* sql`
-            SELECT (total_cost_per_1000 / 1000)::float8 AS cost FROM spec_qty_breaks
-            WHERE spec_version_id = ${part.specVersionId} AND quantity <= ${quantity}
-            ORDER BY quantity DESC LIMIT 1
-          `.pipe(Effect.flatMap(decodeCosts), Effect.orDie);
-          return row?.cost !== null && row?.cost !== undefined && row.cost > 0 ? row.cost : null;
+          const cost = yield* specCostEach(sql, part.specVersionId, quantity);
+          return cost !== null && cost > 0 ? cost : null;
         }
         return part.sheetCost > 0 ? part.sheetCost : null;
       });
@@ -538,7 +542,7 @@ export class InvoiceService extends Context.Service<
           SELECT so.order_no AS "orderNo", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.delivery_address_id AS "deliveryAddressId",
                  so.currency_code AS "currencyCode",
-                 (coalesce((SELECT sum(round(${sql.literal(VALUE_TO_SHIP(LEFT_TO_INVOICE("l")))}, 2))
+                 (coalesce((SELECT sum(round(${sql.literal(VALUE_LEFT_TO_INVOICE)}, 2))
                             FROM sales_order_lines l WHERE l.order_no = so.order_no), 0)
                   + coalesce((SELECT sum(ch.value) FROM sales_order_charges ch
                               WHERE ch.order_no = so.order_no AND NOT ch.invoiced
@@ -924,11 +928,7 @@ export class InvoiceService extends Context.Service<
                          greatest(${sql.literal(BILLED_AHEAD_LEFT("l.id"))}, 0)::float8
                            AS "aheadLeft",
                          ${sql.literal(IS_LOT_UNIT("l.price_unit_code"))} AS lot,
-                         EXISTS (SELECT 1 FROM invoice_lines il
-                                 JOIN invoices i ON i.id = il.invoice_id
-                                 WHERE il.sales_order_line_id = l.id
-                                   AND (i.type = 'invoice' OR il.bills_ahead)
-                                   AND i.status <> 'void' AND il.goods_value > 0) AS "lotBilled"
+                         ${sql.literal(LOT_BILLED)} AS "lotBilled"
                   FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)}
                 `.pipe(Effect.flatMap(decodeRoom), Effect.orDie);
                 const roomById = new Map(room.map((r) => [r.id, r]));
@@ -1135,7 +1135,12 @@ export class InvoiceService extends Context.Service<
                       message: `Line ${line.lineNo}: a credit of ${goods / 100} is more than the ${goodsLeft / 100} left to credit`,
                     });
                   }
-                  const tax = Math.min(Math.round((goods * line.taxRatePct) / 100), taxLeft);
+                  // The credit that takes the last of the goods takes the last of the tax, so
+                  // cents lost rounding the earlier ones don't stay owing.
+                  const tax =
+                    goods === goodsLeft
+                      ? taxLeft
+                      : Math.min(Math.round((goods * line.taxRatePct) / 100), taxLeft);
                   creditLines.push({
                     creditedLineId: line.id,
                     salesOrderLineId: line.salesOrderLineId,
@@ -1174,6 +1179,7 @@ export class InvoiceService extends Context.Service<
                     ? left / 100
                     : Math.min(Math.round((cents(value) * quantity) / cents(line.quantity)), left) /
                       100;
+                const goodsValue = share(line.goodsValue, goodsLeft);
                 creditLines.push({
                   creditedLineId: line.id,
                   salesOrderLineId: line.salesOrderLineId,
@@ -1191,8 +1197,9 @@ export class InvoiceService extends Context.Service<
                   plussagePct: line.plussagePct,
                   discountPct: line.discountPct,
                   priceCredit: false,
-                  goodsValue: share(line.goodsValue, goodsLeft),
-                  taxValue: share(line.taxValue, taxLeft),
+                  goodsValue,
+                  taxValue:
+                    cents(goodsValue) === goodsLeft ? taxLeft / 100 : share(line.taxValue, taxLeft),
                   billsAhead: line.billsAhead,
                 });
               }

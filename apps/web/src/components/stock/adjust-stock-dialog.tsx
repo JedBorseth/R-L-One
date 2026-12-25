@@ -19,7 +19,9 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccess } from "@/lib/access";
 import { formatNumber } from "@/lib/format";
+import { palletTypesAtom } from "@/rpc/specs";
 import {
   adjustStockAtom,
   locationCodesAtom,
@@ -28,7 +30,12 @@ import {
   stockKey,
 } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
-import type { StockRow } from "./model";
+import {
+  NO_PALLET_TYPE,
+  newPalletCostPlaceholder,
+  palletTypeOptions,
+  type StockRow,
+} from "./model";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 
@@ -44,8 +51,12 @@ const AdjustStockForm = Schema.Struct({
   ),
   palletId: Schema.String,
   locationCode: Schema.String,
+  palletTypeCode: Schema.String,
   reference: Schema.String,
   job: Schema.String.check(Schema.isPattern(/^\d*$/, { message: "Enter a job number" })),
+  unitCost: Schema.UndefinedOr(
+    Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Enter a cost of 0 or more" })),
+  ),
   confirmShared: Schema.Boolean,
   reasonCode: Schema.String,
   reasonText: Schema.String.check(
@@ -59,8 +70,12 @@ interface AdjustStockValues {
   quantity: number | undefined;
   palletId: string;
   locationCode: string;
+  /** A new pallet's pallet type; `NO_PALLET_TYPE` for none. */
+  palletTypeCode: string;
   reference: string;
   job: string;
+  /** A new pallet's cost per unit; blank takes the part's (a finished part's item's) cost. */
+  unitCost: number | undefined;
   confirmShared: boolean;
   reasonCode: string;
   reasonText: string;
@@ -99,6 +114,7 @@ function AdjustStockFormBody({
   readonly part: StockRow | null;
   readonly onDone: () => void;
 }) {
+  const showCosts = useAccess().can("costs.view");
   const adjust = useAtomSet(adjustStockAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -108,8 +124,10 @@ function AdjustStockFormBody({
     quantity: undefined,
     palletId: NEW_PALLET,
     locationCode: "",
+    palletTypeCode: NO_PALLET_TYPE,
     reference: "",
     job: "",
+    unitCost: undefined,
     confirmShared: false,
     reasonCode: "",
     reasonText: "",
@@ -137,8 +155,14 @@ function AdjustStockFormBody({
         reasonText: value.reasonText.trim(),
         ...(newPallet ? {} : { palletId: Number(value.palletId) }),
         ...(newPallet && value.locationCode ? { locationCode: value.locationCode } : {}),
+        ...(newPallet && value.palletTypeCode !== NO_PALLET_TYPE
+          ? { palletTypeCode: value.palletTypeCode }
+          : {}),
         ...(newPallet && reference ? { reference } : {}),
         ...(newPallet && value.job ? { worksOrderNo: Number(value.job) } : {}),
+        ...(newPallet && showCosts && value.unitCost !== undefined
+          ? { unitCost: value.unitCost }
+          : {}),
         ...(shared ? { confirmSharedStock: true } : {}),
         ...(value.reasonCode ? { reasonCode: value.reasonCode } : {}),
       },
@@ -239,8 +263,10 @@ function AdjustStockFormBody({
           )}
         </form.Subscribe>
 
-        <form.Subscribe selector={(s) => s.values.palletId === NEW_PALLET}>
-          {(newPallet) =>
+        <form.Subscribe
+          selector={(s) => [s.values.palletId === NEW_PALLET, s.values.partId] as const}
+        >
+          {([newPallet, partId]) =>
             newPallet ? (
               <>
                 <LocationField form={form} />
@@ -257,6 +283,24 @@ function AdjustStockFormBody({
                       />
                     )}
                   </form.AppField>
+                  <PalletTypeField form={form} />
+                  {showCosts && (
+                    <form.AppField name="unitCost">
+                      {(f) => (
+                        <f.NumberField
+                          label="Cost per unit"
+                          min={0}
+                          step="any"
+                          placeholder={newPalletCostPlaceholder(
+                            rows.find((r) => r.id === partId)?.part ?? {
+                              specVersionId: null,
+                              sheetCost: null,
+                            },
+                          )}
+                        />
+                      )}
+                    </form.AppField>
+                  )}
                 </div>
               </>
             ) : null
@@ -374,6 +418,17 @@ function LocationField({ form }: { readonly form: AdjustForm }) {
           options={locations.map((l) => ({ value: l.code, label: l.description || l.code }))}
         />
       )}
+    </form.AppField>
+  );
+}
+
+/** A new pallet's pallet type, asked for once pallet types are set up. */
+function PalletTypeField({ form }: { readonly form: AdjustForm }) {
+  const types = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
+  if (types.length === 0) return null;
+  return (
+    <form.AppField name="palletTypeCode">
+      {(f) => <f.SelectField label="Pallet type" options={palletTypeOptions(types)} />}
     </form.AppField>
   );
 }

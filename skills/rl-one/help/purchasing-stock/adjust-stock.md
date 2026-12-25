@@ -33,7 +33,9 @@ at the top of it.
 1. Click **Adjust stock** and choose the **Part**.
 2. **Change**: **Add stock** or **Remove stock**, and the **Quantity**.
 3. Choose the **Pallet**. Adding can go on a **New pallet**: give its **Location**, **Pallet
-   reference** and, if it belongs to a job, **Allocate to job** (blank = free stock).
+   reference** and, if it belongs to a job, **Allocate to job** (blank = free stock). Choose its
+   **Pallet type** if you want one recorded (see below). A new pallet also takes a **Cost per
+   unit** (costs only); leave it blank for the usual cost (see below).
 4. Optionally a **Reason code**, then the **Reason** (for example "Stock count found 40 more on
    the pallet").
 5. Board and bought-in parts are shared stock: tick **Confirm shared stock adjustment**.
@@ -41,15 +43,49 @@ at the top of it.
 
 ## Several pallets (part's page)
 
-**Adjust pallet stock** lists each pallet with its location, reference and job.
+**Adjust pallet stock** lists each pallet with its location, type, reference and job. The
+**Type** column is there once pallet types are set up or a pallet has one.
 
 1. Type a new quantity on any pallet (0 empties it). Pallets you don't type on are left alone. If
    stock moved on one after you typed, saving is refused: check it and type its quantity again.
 2. To add pallets: **Pallets** (how many, 1–100), **Quantity on each**, **Location**,
-   **Reference**, **Allocate to job**, and **Cost per unit** (costs only).
+   **Reference**, **Allocate to job**, **Pallet type** (see below), and **Cost per unit** (costs
+   only; blank = the usual cost, see below).
 3. **Reason code** (optional) and **Reason** (for example "Recounted the bay").
 4. Tick **Confirm shared stock adjustment** for board and bought-in parts.
 5. Click **Save adjustment**. All of it saves, or none.
+
+## A new pallet's type
+
+**Pallet type** says what kind of pallet the stock sits on. It is only asked for a new pallet,
+and only when pallet types are set up ([Code tables](../general/code-tables.md), Pallet types).
+
+- It starts at **No pallet type**. Leave it there if the type doesn't matter.
+- The list has the pallet types in use. A retired type is not offered.
+- On the part's page, every pallet added in one go gets the same type.
+- Adding stock to a pallet that already exists keeps that pallet's type.
+
+The type shows in the **Type** column of the pallet list on the part's page, on
+[Pallets](pallets.md), and on the part's sheet once one of its pallets has a type. Board is
+kept by the sheet, so a board part's page (**Sheets by PO**) has no Type column: a type given
+to board shows on Pallets, the part's sheet and the **Adjust pallet stock** list.
+
+## What a new pallet costs
+
+Stock reports value stock at each pallet's own cost, so a new pallet needs one. When **Cost
+per unit** is left blank, or you can't see costs, RL One sets the cost when you save:
+
+- **A finished part** takes its item's cost: the cost each at the quantity break at or below
+  the pallet's quantity. A pallet smaller than every break takes the smallest break's cost.
+  The blank field shows "Item's cost".
+- **Board, rolls and other parts** take the part's own unit cost (set on Edit part), which the
+  blank field shows. A finished part whose item was never costed takes its part's unit cost
+  too.
+- With neither, the pallet goes in at 0 and adds nothing to the stock value.
+
+A cost you type is used as typed, 0 included. Adding stock to a pallet that already exists
+keeps that pallet's cost. Each pallet's cost shows in the pallet list on the part's page (costs
+only).
 
 ## Good to know
 
@@ -60,7 +96,9 @@ at the top of it.
 
 ## Coming from the old system
 
-Replaces Adjust Pallet Stock (`PCKt010`).
+Replaces Adjust Pallet Stock (`PCKt010`). Its "Cost/PO Price / Unit" is **Cost per unit**: the
+old system filled in the spec cost for a finished part; RL One leaves the field blank and
+uses the item's cost when you save. Its pallet type on **Add pallets** is **Pallet type**.
 
 ## Related
 

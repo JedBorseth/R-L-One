@@ -48,6 +48,12 @@ const notInTotal = (recurring: boolean, pallets: boolean): string | null =>
         ? "Pallets are not in the total."
         : null;
 
+/** A line's price and amount. One made without invoicing is not billed, nor in the total. */
+const linePrice = (l: OrderAcknowledgement["lines"][number]) =>
+  l.orderType === "works_only"
+    ? { price: price(null), unit: "", amount: "Not billed" }
+    : { price: price(l.price), unit: l.priceUnitText, amount: amount(l.lineValue) };
+
 const overUnderText = (ack: OrderAcknowledgement) =>
   `Quantities may run ${formatNumber(ack.overUnderPct)}% over or under and are invoiced as shipped.`;
 
@@ -156,11 +162,11 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
               </td>
               <td className="py-1.5 pr-2 text-right tabular">{qty(l.quantity)}</td>
               <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                {price(l.price)}
-                <span className="text-muted-foreground ml-1 text-[10px]">{l.priceUnitText}</span>
+                {linePrice(l).price}
+                <span className="text-muted-foreground ml-1 text-[10px]">{linePrice(l).unit}</span>
               </td>
               <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
-                {amount(l.lineValue)}
+                {linePrice(l).amount}
               </td>
             </tr>
           ))}
@@ -276,8 +282,8 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
       (l) =>
         pad(l.description || l.partNo, 38) +
         pad(qty(l.quantity), 10, true) +
-        pad(`${price(l.price)} ${l.priceUnitText}`, 14, true) +
-        pad(amount(l.lineValue), 12, true),
+        pad(`${linePrice(l).price} ${linePrice(l).unit}`.trim(), 14, true) +
+        pad(linePrice(l).amount, 12, true),
     ),
     ...ack.charges.map(
       (c) =>

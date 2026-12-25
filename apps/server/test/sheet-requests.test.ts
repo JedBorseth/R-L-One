@@ -167,6 +167,33 @@ layer(testLayer(Layer.mergeAll(SheetRequestHandlers, FloorHandlers, ProductionHa
       }),
     );
 
+    it.effect("drops sheets asked for a job that was cancelled, and keeps its scrap", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(SheetRequestRpcs);
+        const production = yield* RpcTest.makeClient(ProductionRpcs);
+        const job = yield* newJob();
+        yield* client.setSheetRequestsOn({ machineCode: job.m1, on: true });
+        const ask = (what: "load" | "scrap") =>
+          client.requestSheets({
+            machineCode: job.m1,
+            what,
+            operationId: job.op(job.m1),
+            inMinutes: 0,
+          });
+        const sheets = yield* ask("load");
+        const scrap = yield* ask("scrap");
+        const shown = client
+          .forkliftBoard()
+          .pipe(Effect.map((board) => board.requests.map((r) => r.id)));
+        expect(yield* shown).toEqual(expect.arrayContaining([sheets.id, scrap.id]));
+
+        yield* production.cancelWorksOrder({ woNo: job.woNo });
+        const after = yield* shown;
+        expect(after).not.toContain(sheets.id);
+        expect(after).toContain(scrap.id);
+      }),
+    );
+
     it.effect("asks a later machine for the work of the machine before", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(SheetRequestRpcs);
