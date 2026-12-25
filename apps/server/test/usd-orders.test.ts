@@ -105,6 +105,9 @@ layer(
 
           // The divisor changes: the order keeps its rate, and a line added later takes it too.
           yield* setUsdSell(1.4);
+          // The list carries the rate, so its figures can be added up in C$.
+          const [listed] = yield* orders.listSalesOrders({ customerCode });
+          expect(listed).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
           expect(yield* orders.getSalesOrder({ orderNo: order.orderNo })).toMatchObject({
             currencyCode: "USD",
             exchangeRate: 1.25,

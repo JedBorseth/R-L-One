@@ -2,6 +2,7 @@ import type { SpecSizeMatch } from "@rl-one/domain";
 import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
+import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
@@ -205,21 +206,23 @@ function Matches({
     width16ths: w,
     depth16ths: d,
     ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-    ...(customer ? { customerCode: customer.toUpperCase() } : {}),
+    ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
     ...(archived ? { includeArchived: true } : {}),
     limit: LIMIT,
   });
   return (
-    <QueryView atom={atom}>
-      {(rows) => (
-        <DataTable
-          rows={rows}
-          columns={columns}
-          rowKey={(m) => m.spec.specNo}
-          limit={LIMIT}
-          empty="No items within the tolerance."
-        />
-      )}
-    </QueryView>
+    <CustomerCodeQuery customer={customer}>
+      <QueryView atom={atom}>
+        {(rows) => (
+          <DataTable
+            rows={rows}
+            columns={columns}
+            rowKey={(m) => m.spec.specNo}
+            limit={LIMIT}
+            empty="No items within the tolerance."
+          />
+        )}
+      </QueryView>
+    </CustomerCodeQuery>
   );
 }

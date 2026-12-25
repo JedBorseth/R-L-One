@@ -296,6 +296,8 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   status: SalesOrderStatus,
   /** The order's currency: its values are in it. */
   currencyCode: Code,
+  /** C$ for 1 of the order's currency when it was entered; null in Canadian dollars. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   lineCount: Schema.Int,
   /** Value of the lines not cancelled; null for staff without `prices.view`. */
   orderValue: Schema.NullOr(Schema.Number),
@@ -756,7 +758,7 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
   /** Add the line to this open order of the ordering customer; omit for a new order. */
   orderNo: Schema.optionalKey(PositiveInt),
-  quantity: Positive,
+  quantity: PositiveInt,
   /**
    * Defaults to the spec break for this quantity, then the customer's price bands, as they
    * stood on the order date (a price increase takes effect on its effective date).
@@ -794,7 +796,7 @@ export const AddOrderLineInput = Schema.Struct({
   orderNo: PositiveInt,
   /** A finished part of the order's customer, or of the house account (a stock item). */
   partId: RowId,
-  quantity: Positive,
+  quantity: PositiveInt,
   /** Defaults to the spec's break for exactly this quantity, then the customer's price bands. */
   price: Schema.optionalKey(NonNegative),
   /** Take the line although its value is below the break's minimum order value. */
@@ -828,7 +830,7 @@ export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
 export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; flows to an unstarted works order. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   /**
    * A price keyed by hand (needs `prices.edit`); never changes the customer's price bands or
    * the spec's breaks.
@@ -903,7 +905,7 @@ export type RollBackOrderLinePricesInput = typeof RollBackOrderLinePricesInput.T
 export const PreviewOrderLineAmendmentInput = Schema.Struct({
   lineId: RowId,
   /** Defaults to the line's quantity. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   /** Defaults to the line's due date. */
   dueOn: Schema.optionalKey(IsoDate),
 });
@@ -917,7 +919,7 @@ export type PreviewOrderLineAmendmentInput = typeof PreviewOrderLineAmendmentInp
 export const AmendOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; down to it closes the line. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   dueOn: Schema.optionalKey(IsoDate),
   /**
    * Change the works order's quantity to the new line quantity (default true). Refused when

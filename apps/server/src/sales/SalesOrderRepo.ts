@@ -632,6 +632,7 @@ export class SalesOrderRepo extends Context.Service<
           SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
                  so.customer_name AS "customerName", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.status, so.currency_code AS "currencyCode",
+                 so.exchange_rate::float8 AS "exchangeRate",
                  t.line_count AS "lineCount", t.order_value AS "orderValue",
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
                  so.created_at AS "createdAt", so.acknowledgement, so.rep_code AS "repCode",

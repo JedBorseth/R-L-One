@@ -113,6 +113,7 @@ import {
   formatMoneyIn,
   formatNumber,
   price as formatPriceText,
+  price,
   todayIso,
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
@@ -679,7 +680,10 @@ const lineColumns = lineHelper.columns([
     cell: (info) => (
       <span className="inline-flex flex-col items-end leading-tight">
         <span>
-          {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}{" "}
+          {/* Up to four decimals, as it was priced: $0.4125 is not $0.41. */}
+          {info.getValue() === null ? "" : "$"}
+          {price(info.getValue())}
+          {info.row.original.currencyCode === "CAD" ? "" : ` ${info.row.original.currencyCode}`}{" "}
           <span className="text-muted-foreground text-xs">
             <UnitLabel code={info.row.original.priceUnitCode} />
           </span>

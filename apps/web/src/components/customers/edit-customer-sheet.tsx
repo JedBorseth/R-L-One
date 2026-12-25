@@ -69,7 +69,9 @@ const optionalEmail = Schema.String.check(
 
 /** What the sheet checks before it calls `updateCustomer` (the server checks again). */
 const EditCustomerForm = Schema.Struct({
-  name: Schema.String.check(Schema.isNonEmpty({ message: "Enter a name" })),
+  name: Schema.String.check(
+    Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
+  ),
   address: Schema.String.check(
     Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {
       message: "At most 4 lines",
@@ -183,75 +185,91 @@ function EditCustomerFields({
   const currencies = useCurrencyOptions(customer.currencyCode);
   const [formError, setFormError] = useState<string | null>(null);
 
+  /**
+   * The account as the sheet opened. A colleague's save reaches `customer` while the sheet is
+   * open: only what is changed here is sent, so theirs stays.
+   */
+  const [opened] = useState(() => ({
+    name: customer.name,
+    address: customer.addressLines.join("\n"),
+    city: customer.city,
+    region: customer.region,
+    country: customer.country as string,
+    postcode: customer.postcode,
+    phone: customer.phone,
+    fax: customer.fax,
+    email: customer.email,
+    repCode: customer.repCode ?? NO_REP,
+    status: (customer.inactive ? "inactive" : "active") as "active" | "inactive",
+    creditStatus: customer.creditStatus as CreditStatus,
+    creditLimit: customer.creditLimit as number | undefined,
+    paymentTerms: customer.paymentTerms,
+    taxNumber: customer.taxNumber,
+    taxCode: customer.taxCode ?? "",
+    currencyCode: customer.currencyCode as string,
+    poRequired: customer.poRequired,
+    homeOrExport: customer.homeOrExport as HomeOrExport,
+    cashAccount: customer.cashAccount,
+    applyDeliveryCharge: customer.applyDeliveryCharge,
+    houseAccount: customer.houseAccount,
+    itemPrefix: customer.itemPrefix ?? "",
+    delivery: draftOf(customer),
+    location: locationText(customer.location),
+    deliveryInstructions: customer.deliveryInstructions,
+    notes: customer.notes,
+  }));
+  const fieldsOf = (value: typeof opened) => ({
+    name: value.name.trim(),
+    addressLines: value.address
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean),
+    city: value.city.trim(),
+    region: value.region.trim().toUpperCase(),
+    country: value.country,
+    postcode: value.postcode.trim().toUpperCase(),
+    phone: value.phone.trim(),
+    fax: value.fax.trim(),
+    email: value.email.trim(),
+    repCode: value.repCode === NO_REP ? null : value.repCode,
+    inactive: value.status === "inactive",
+    creditStatus: value.creditStatus,
+    creditLimit: value.creditLimit ?? 0,
+    paymentTerms: value.paymentTerms.trim(),
+    taxNumber: value.taxNumber.trim(),
+    // Not set stays not set: the sheet never clears a tax code.
+    ...(value.taxCode ? { taxCode: value.taxCode } : {}),
+    currencyCode: value.currencyCode,
+    poRequired: value.poRequired,
+    homeOrExport: value.homeOrExport,
+    cashAccount: value.cashAccount,
+    applyDeliveryCharge: value.applyDeliveryCharge,
+    ...(canSetHouse ? { houseAccount: value.houseAccount } : {}),
+    itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
+    ...termsOf(value.delivery),
+    location: locationOf(value.location),
+    deliveryInstructions: value.deliveryInstructions.trim(),
+    notes: value.notes.trim(),
+  });
+
   const form = useAppForm({
-    defaultValues: {
-      name: customer.name,
-      address: customer.addressLines.join("\n"),
-      city: customer.city,
-      region: customer.region,
-      country: customer.country as string,
-      postcode: customer.postcode,
-      phone: customer.phone,
-      fax: customer.fax,
-      email: customer.email,
-      repCode: customer.repCode ?? NO_REP,
-      status: (customer.inactive ? "inactive" : "active") as "active" | "inactive",
-      creditStatus: customer.creditStatus as CreditStatus,
-      creditLimit: customer.creditLimit as number | undefined,
-      paymentTerms: customer.paymentTerms,
-      taxNumber: customer.taxNumber,
-      taxCode: customer.taxCode ?? "",
-      currencyCode: customer.currencyCode as string,
-      poRequired: customer.poRequired,
-      homeOrExport: customer.homeOrExport as HomeOrExport,
-      cashAccount: customer.cashAccount,
-      applyDeliveryCharge: customer.applyDeliveryCharge,
-      houseAccount: customer.houseAccount,
-      itemPrefix: customer.itemPrefix ?? "",
-      delivery: draftOf(customer),
-      location: locationText(customer.location),
-      deliveryInstructions: customer.deliveryInstructions,
-      notes: customer.notes,
-    },
+    defaultValues: opened,
     validators: { onChange: Schema.toStandardSchemaV1(EditCustomerForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const payload = decodeInput({
-        code: customer.code,
-        name: value.name.trim(),
-        addressLines: value.address
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean),
-        city: value.city.trim(),
-        region: value.region.trim().toUpperCase(),
-        country: value.country,
-        postcode: value.postcode.trim().toUpperCase(),
-        phone: value.phone.trim(),
-        fax: value.fax.trim(),
-        email: value.email.trim(),
-        repCode: value.repCode === NO_REP ? null : value.repCode,
-        inactive: value.status === "inactive",
-        creditStatus: value.creditStatus,
-        creditLimit: value.creditLimit ?? 0,
-        paymentTerms: value.paymentTerms.trim(),
-        taxNumber: value.taxNumber.trim(),
-        // Not set stays not set: the sheet never clears a tax code.
-        ...(value.taxCode ? { taxCode: value.taxCode } : {}),
-        currencyCode: value.currencyCode,
-        poRequired: value.poRequired,
-        homeOrExport: value.homeOrExport,
-        cashAccount: value.cashAccount,
-        applyDeliveryCharge: value.applyDeliveryCharge,
-        ...(canSetHouse && value.houseAccount !== customer.houseAccount
-          ? { houseAccount: value.houseAccount }
-          : {}),
-        itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
-        ...termsOf(value.delivery),
-        location: locationOf(value.location),
-        deliveryInstructions: value.deliveryInstructions.trim(),
-        notes: value.notes.trim(),
-      });
+      const before: Record<string, unknown> = fieldsOf(opened);
+      const after = fieldsOf(value);
+      const terms = Object.keys(termsOf(value.delivery));
+      const differs = (key: string) =>
+        JSON.stringify(after[key as keyof typeof after]) !== JSON.stringify(before[key]);
+      // The delivery terms are one choice, and so are a province and its country.
+      const together = [terms, ["region", "country"]];
+      const changed = Object.entries(after).filter(
+        ([key]) =>
+          differs(key) || together.some((group) => group.includes(key) && group.some(differs)),
+      );
+      if (changed.length === 0) return onDone();
+      const payload = decodeInput({ code: customer.code, ...Object.fromEntries(changed) });
       const keys = customerKeys(customer.code);
       const exit = await updateCustomer({
         payload,

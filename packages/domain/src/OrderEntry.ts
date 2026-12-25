@@ -10,7 +10,6 @@ import {
   NonNegative,
   NotFound,
   Paging,
-  Positive,
   PositiveInt,
   RowId,
   Sixteenths,
@@ -160,7 +159,7 @@ export const PreviewOrderLineInput = Schema.Struct({
   versionNo: PositiveInt,
   /** Whose prices and last order: defaults to the spec's customer; give it for a stock item. */
   customerCode: Schema.optionalKey(AccountCode),
-  quantity: Positive,
+  quantity: PositiveInt,
   /** Value the line at this price instead of the proposed one. */
   price: Schema.optionalKey(NonNegative),
   /** The order's delivery address; null or omitted for the account's own address. */
@@ -177,7 +176,7 @@ export type PreviewOrderLineInput = typeof PreviewOrderLineInput.Type;
 
 export const NewCallOffInput = Schema.Struct({
   dueOn: IsoDate,
-  quantity: Positive,
+  quantity: PositiveInt,
   reference: Schema.optionalKey(Schema.String),
 });
 export type NewCallOffInput = typeof NewCallOffInput.Type;
@@ -186,7 +185,7 @@ export const NewOrderLineInput = Schema.Struct({
   specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
-  quantity: Positive,
+  quantity: PositiveInt,
   /**
    * The price staff saw and accepted. One that is on file for the line keeps its source and
    * any price increase it carries; any other is the line's own. Omit to take the proposed

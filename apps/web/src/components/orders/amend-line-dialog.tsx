@@ -34,6 +34,7 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
+import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { despatchKey } from "@/rpc/despatch";
 import { kitsKey } from "@/rpc/kits";
 import { amendOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
@@ -156,8 +157,13 @@ function AmendForm({
   const [acceptMinimum, setAcceptMinimum] = useState(false);
   const [pending, setPending] = useState(false);
 
-  const quantity = Number(quantityText);
-  const quantityValid = quantityText.trim() !== "" && Number.isFinite(quantity) && quantity > 0;
+  // The line's own quantity stands as it is: an old line may hold part of one.
+  const typedQuantity =
+    quantityText.trim() === String(line.quantity)
+      ? line.quantity
+      : parseWholeQuantity(quantityText);
+  const quantity = typedQuantity ?? 0;
+  const quantityValid = typedQuantity !== null;
   const dueValid = ISO_DATE.test(dueOn);
   const settled = useSettled({
     quantity: quantityValid ? quantity : line.quantity,
@@ -285,6 +291,7 @@ function AmendForm({
             aria-invalid={!quantityValid || belowShipped}
             autoFocus
           />
+          {!quantityValid && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
           {belowShipped && (
             <p className="text-destructive text-xs">
               Not below the {formatInteger(line.despatchedQty)} despatched.

@@ -209,7 +209,8 @@ function ContactFields({
   const createContact = useAtomSet(createContactMutation, { mode: "promiseExit" });
   const updateContact = useAtomSet(updateContactMutation, { mode: "promiseExit" });
   const [formError, setFormError] = useState<string | null>(null);
-  const defaultValues: ContactForm = {
+  /** The contact as the form opened: only what is changed here is saved over it. */
+  const [defaultValues] = useState<ContactForm>(() => ({
     forename: contact?.forename ?? "",
     surname: contact?.surname ?? "",
     jobTitle: contact?.jobTitle ?? "",
@@ -220,7 +221,7 @@ function ContactFields({
     email: contact?.email ?? "",
     notes: contact?.notes ?? "",
     excludeFromMailshots: contact?.excludeFromMailshots ?? false,
-  };
+  }));
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(ContactForm) },
@@ -233,7 +234,14 @@ function ContactFields({
       const reactivityKeys = [customerKeys(customerCode).contacts];
       const exit: Exit.Exit<Contact, unknown> = contact
         ? await updateContact({
-            payload: decodeUpdate({ ...trimmed, excludeFromMailshots, id: contact.id }),
+            payload: decodeUpdate({
+              id: contact.id,
+              ...Object.fromEntries(
+                Object.entries({ ...trimmed, excludeFromMailshots }).filter(
+                  ([key, v]) => v !== defaultValues[key as keyof ContactForm],
+                ),
+              ),
+            }),
             reactivityKeys,
           })
         : await createContact({

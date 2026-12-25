@@ -62,6 +62,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
+import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
@@ -263,6 +264,8 @@ function ConvertForm({
   const override = useOpenCreditOverride(quote.customerCode ?? undefined, "order", stopped);
   const onStop = stopped && override === null;
   const withOrder = canOrder && withOrderPicked && !onStop;
+  /** Billed in another currency: the order takes the quote's C$ prices converted. */
+  const usd = customer !== null && customer.currencyCode !== "CAD";
   const [converted, setConverted] = useState(false);
   // A prospect becomes a customer at its first PO (go-live questionnaire S3): before the order.
   const prospect =
@@ -324,6 +327,9 @@ function ConvertForm({
   const styleId = stylePicked !== undefined ? stylePicked : (preview?.suggestedStyleId ?? null);
   const pallet =
     palletPicked ?? (preview && preview.palletQty > 0 ? String(preview.palletQty) : "");
+  /** Pieces per pallet; 0 when none is given, null when the text is no whole number. */
+  const palletQty = /^0*$/.test(pallet.trim()) ? 0 : parseWholeQuantity(pallet);
+  const palletOk = palletQty !== null;
   const dieRef = diePicked ?? preview?.dieRef ?? "";
   const unrouted = making ? (preview?.steps.filter((st) => st.problem !== null) ?? []) : [];
 
@@ -345,8 +351,8 @@ function ConvertForm({
   };
 
   const orderBreak = breaks.find((b) => b.seq === orderSeq);
-  const qty = Number(orderQty);
-  const qtyOk = Number.isInteger(qty) && qty > 0;
+  const qty = parseWholeQuantity(orderQty) ?? 0;
+  const qtyOk = qty > 0;
   // The order pays the price of the break its quantity falls in (the server prices it so).
   const priceBreak = qtyOk ? breakForQuantity(breaks, qty) : undefined;
 
@@ -375,6 +381,10 @@ function ConvertForm({
       toast.error(componentError);
       return;
     }
+    if (!palletOk) {
+      toast.error(`Pallet quantity: ${WHOLE_QUANTITY.toLowerCase()}`);
+      return;
+    }
     if (withOrder && componentsMissing) {
       toast.error("List the kit's components to raise its order");
       return;
@@ -388,7 +398,6 @@ function ConvertForm({
       return;
     }
     const allChosen = chosen.size === breaks.length;
-    const palletQty = pallet.trim() === "" ? 0 : Number(pallet);
     const payload: ConvertQuoteInput = {
       quoteNo: quote.quoteNo,
       ...(allChosen
@@ -410,7 +419,7 @@ function ConvertForm({
             ...(making && innerBoard !== null ? { innerBoard: choiceOf(innerBoard)! } : {}),
             ...(kitted && components.length > 0 ? { components } : {}),
             styleId,
-            ...(Number.isInteger(palletQty) && palletQty >= 0 ? { palletQty } : {}),
+            ...(palletQty === null ? {} : { palletQty }),
             dieRef: dieRef.trim(),
           }),
       ...(AsyncResult.isSuccess(addressesResult) ? { deliveryAddressId: addressId } : {}),
@@ -655,8 +664,10 @@ function ConvertForm({
                 inputMode="numeric"
                 placeholder="Per pallet"
                 value={pallet}
-                onChange={(e) => setPallet(e.target.value.replace(/[^\d]/g, ""))}
+                aria-invalid={!palletOk || undefined}
+                onChange={(e) => setPallet(e.target.value)}
               />
+              {!palletOk && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
               {quote.copy.palletPrice !== null && (
                 <p className="text-muted-foreground text-xs">
                   The item takes the quote's price per pallet:{" "}
@@ -922,8 +933,11 @@ function ConvertForm({
                   inputMode="numeric"
                   value={orderQty}
                   aria-invalid={!qtyOk || undefined}
-                  onChange={(e) => setOrderQty(e.target.value.replace(/[^\d]/g, ""))}
+                  onChange={(e) => setOrderQty(e.target.value)}
                 />
+                {!qtyOk && orderQty.trim() !== "" && (
+                  <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>
+                )}
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor={ids.date}>Required by</Label>
@@ -947,11 +961,14 @@ function ConvertForm({
               )}
               {priceBreak && priceBreak.unitPrice !== null && (
                 <p className="text-muted-foreground text-xs sm:col-span-2">
-                  Order value about {formatMoney(qty * priceBreak.unitPrice)} at{" "}
+                  Order value about {usd ? "C" : ""}
+                  {formatMoney(qty * priceBreak.unitPrice)} at {usd ? "C" : ""}
                   {unitPrice(priceBreak.unitPrice)} each
                   {priceBreak.seq !== orderBreak?.seq &&
                     ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
                   .
+                  {usd &&
+                    ` The order will be in ${customer?.currencyCode}: these Canadian prices are converted at the rate on Setup.`}
                 </p>
               )}
             </div>
