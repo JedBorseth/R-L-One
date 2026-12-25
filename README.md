@@ -48,6 +48,8 @@ pnpm install
 cp .env.example .env
 pnpm db:up            # Postgres 18 on localhost:5432, one server for every worktree
 pnpm db:migrate       # create this checkout's database (rlone_<dir>) and migrate it
+pnpm db:reset         # drop and rebuild that database (when db:migrate refuses after a rebase)
+pnpm db:sql "SELECT 1" # run SQL against it
 pnpm db:seed          # optional: a year of made-up ZZ trading data (--reset reloads it)
 pnpm dev              # alchemy dev: runs both workers locally, prints the website URL
 ```
@@ -60,12 +62,15 @@ pnpm typecheck
 pnpm test             # RPC integration tests against this checkout's database
 pnpm e2e              # boot the stack and run the Playwright tests (args go to playwright)
 pnpm --filter @rl-one/web exec shadcn add <component>
+pnpm routes           # regenerate apps/web/src/routeTree.gen.ts after adding a route file
+pnpm pr status        # the pull request for this branch: its checks, and why one failed
 ```
 
 ## Migrations
 
-Plain SQL files in `apps/server/migrations`, named `<yyyymmddhhmmss>_<name>.sql`. History is
-forward-only: never edit an applied file, add a new one. `pnpm db:migrate` (local) and the
+Plain SQL files in `apps/server/migrations`, named `<yyyymmddhhmmss>_<name>.sql`; create one
+with `pnpm migration new <name>`, which picks a timestamp that sorts after every migration on
+`main`. History is forward-only: never edit an applied file, add a new one. `pnpm db:migrate` (local) and the
 Neon branch on deploy use the same runner and `__alchemy_migrations` table.
 
 ## Deploy
