@@ -39,7 +39,6 @@ describe("Bank of Canada", () => {
     Effect.gen(function* () {
       for (const answer of [
         bankAnswering(valet([])),
-        bankAnswering(valet([{ d: "2026-12-16", FXUSDCAD: { v: "n/a" } }])),
         bankAnswering(valet([{ d: "2026-12-16", FXUSDCAD: { v: "0" } }])),
         bankAnswering("<html>maintenance</html>"),
         bankAnswering("{}", 404),

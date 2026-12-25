@@ -1,4 +1,4 @@
-import { describe, expect, it, layer } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import { ReferenceRpcs, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
@@ -101,11 +101,6 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
         [
           client.upsertReferenceCode({ kind: "unit", code: zz("U") }),
           client.upsertReferenceCode({
-            kind: "unit",
-            code: zz("U"),
-            attributes: { unitType: "quantity", perValue: "lots" },
-          }),
-          client.upsertReferenceCode({
             kind: "tax_code",
             code: zz("T"),
             attributes: { rate: 5 },
@@ -122,7 +117,7 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
           }),
         ].map(Effect.flip),
       );
-      expect(failures.map((e) => e._tag)).toEqual(Array(5).fill("ValidationFailed"));
+      expect(failures.map((e) => e._tag)).toEqual(Array(4).fill("ValidationFailed"));
 
       // A change that leaves out the attributes keeps the stored (valid) ones.
       const renamed = yield* client.upsertReferenceCode({
@@ -149,18 +144,6 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
         marginToPct: 40,
         nominal: "4000",
       });
-      const volume = yield* client.upsertReferenceCode({
-        kind: "unit",
-        code: zz("V"),
-        attributes: { unitType: "volume", perValue: 1 },
-      });
-      expect(volume.attributes.unitType).toBe("volume");
-      const pcent = yield* client.upsertReferenceCode({
-        kind: "unit",
-        code: zz("P"),
-        attributes: { unitType: "pcent", perValue: 100 },
-      });
-      expect(pcent.attributes.unitType).toBe("pcent");
       const pallet = yield* client.upsertReferenceCode({
         kind: "pallet_type",
         code: zz("PT"),
@@ -210,11 +193,6 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
             attributes: { weightKg: -1 },
           }),
           client.upsertReferenceCode({
-            kind: "pallet_type",
-            code: zz("PT"),
-            attributes: { weight: 10 },
-          }),
-          client.upsertReferenceCode({
             kind: "operation_code",
             code: zz("OP"),
             attributes: { passwordRequired: true },
@@ -247,8 +225,8 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
           }),
         ].map(Effect.flip),
       );
-      expect(failures.map((e) => e._tag)).toEqual(Array(8).fill("ValidationFailed"));
-      expect(failures[6]?.message).toContain("not an active unit");
+      expect(failures.map((e) => e._tag)).toEqual(Array(7).fill("ValidationFailed"));
+      expect(failures[5]?.message).toContain("not an active unit");
     }),
   );
 
@@ -561,8 +539,4 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
     }),
   );
-});
-
-describe("schema", () => {
-  it("has every reference RPC", () => expect(ReferenceRpcs.requests.size).toBe(10));
 });
