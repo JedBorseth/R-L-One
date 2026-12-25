@@ -711,49 +711,43 @@ export class StockRepo extends Context.Service<
           };
           let changed = 0;
           // Lock in id order, so two adjustments of the same pallets cannot deadlock.
-          for (const change of [...input.pallets].sort((a, b) => a.palletId - b.palletId)) {
-            const pallet = yield* ledger.lockPallet(change.palletId);
-            if (pallet.partId !== part.id) {
-              return yield* new ValidationFailed({
-                message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
-              });
-            }
-            const delta = Math.round((change.quantity - pallet.quantity) * 100) / 100;
-            if (delta === 0) continue;
-            changed++;
-            if (delta < 0) {
-              yield* ledger.take({
+          const changes = [...input.pallets].sort((a, b) => a.palletId - b.palletId);
+          yield* ledger.changeMany(
+            changes.map((change) => change.palletId),
+            (pallet, i) => {
+              if (pallet.partId !== part.id) {
+                return Effect.fail(
+                  new ValidationFailed({
+                    message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+                  }),
+                );
+              }
+              const delta = Math.round((changes[i]!.quantity - pallet.quantity) * 100) / 100;
+              if (delta === 0) return Effect.succeed(null);
+              changed++;
+              return Effect.succeed({
                 ...note,
-                type: "adjustment",
-                palletId: pallet.id,
-                quantity: -delta,
+                type: "adjustment" as const,
+                ...(delta < 0 ? { take: -delta } : { add: delta }),
               });
-            } else {
-              yield* ledger.addToPallet({
-                ...note,
-                type: "adjustment",
-                palletId: pallet.id,
-                quantity: delta,
-              });
-            }
-          }
+            },
+          );
           if (add) {
             if (add.worksOrderNo !== undefined) yield* checkOpenJob(add.worksOrderNo);
             const reference = add.reference?.trim();
-            for (let i = 0; i < add.pallets; i++) {
-              yield* ledger.receive({
-                ...note,
-                type: "adjustment",
-                partId: part.id,
-                quantity: add.quantity,
-                unitCost: add.unitCost ?? part.sheetCost ?? 0,
-                locationCode: add.locationCode,
-                palletTypeCode: add.palletTypeCode ?? null,
-                worksOrderNo: add.worksOrderNo ?? null,
-                ...(reference ? { palletReference: reference } : {}),
-              });
-              changed++;
-            }
+            const pallet = {
+              ...note,
+              type: "adjustment" as const,
+              partId: part.id,
+              quantity: add.quantity,
+              unitCost: add.unitCost ?? part.sheetCost ?? 0,
+              locationCode: add.locationCode,
+              palletTypeCode: add.palletTypeCode ?? null,
+              worksOrderNo: add.worksOrderNo ?? null,
+              ...(reference ? { palletReference: reference } : {}),
+            };
+            yield* ledger.receiveMany(Array.from({ length: add.pallets }, () => pallet));
+            changed += add.pallets;
           }
           if (changed === 0) {
             return yield* new ValidationFailed({

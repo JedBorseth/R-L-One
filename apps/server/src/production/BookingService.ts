@@ -969,15 +969,14 @@ export class BookingService extends Context.Service<
           }
           yield* requireBoard(job.woNo, "booking to stock");
           const pallets = input.pallets ?? [{ quantity: input.quantity }];
-          for (const [index, pallet] of pallets.entries()) {
-            yield* references.check(
-              `pallets[${index}].palletTypeCode`,
-              "pallet_type",
-              pallet.palletTypeCode,
-            );
-          }
-          yield* references.check("locationCode", "location", input.locationCode);
-          yield* references.check("warehouseCode", "warehouse", input.warehouseCode);
+          yield* references.checkAll([
+            ...pallets.map(
+              (pallet, index) =>
+                [`pallets[${index}].palletTypeCode`, "pallet_type", pallet.palletTypeCode] as const,
+            ),
+            ["locationCode", "location", input.locationCode],
+            ["warehouseCode", "warehouse", input.warehouseCode],
+          ]);
           const total = pallets.reduce((sum, pallet) => sum + pallet.quantity, 0);
           if (Math.abs(total - input.quantity) > EPSILON) {
             return yield* new ValidationFailed({
@@ -1020,9 +1019,9 @@ export class BookingService extends Context.Service<
             RETURNING id
           `.pipe(Effect.flatMap(decodeIds));
           const receiptId = inserted[0]!.id;
-          for (const pallet of pallets) {
-            yield* ledger.receive({
-              type: "production_receipt",
+          yield* ledger.receiveMany(
+            pallets.map((pallet) => ({
+              type: "production_receipt" as const,
               partId: job.partId,
               quantity: pallet.quantity,
               unitCost: job.costPrice,
@@ -1033,8 +1032,8 @@ export class BookingService extends Context.Service<
               warehouseCode: input.warehouseCode ?? null,
               sourceJobReceiptId: receiptId,
               reference: receiptReference(job.woNo, receiptId),
-            });
-          }
+            })),
+          );
           yield* markStarted(job.woNo);
           return receiptId;
         }).pipe(

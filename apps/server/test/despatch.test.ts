@@ -340,6 +340,35 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("ships whole and part quantities from several pallets, oldest first", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 1000, price: 1 }]);
+      const pallets = [
+        yield* pallet(partId, 312),
+        yield* pallet(partId, 0.56),
+        yield* pallet(partId, 90),
+      ];
+      const despatch = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 350 }],
+      });
+      const taken = yield* sql`
+        SELECT dp.pallet_id AS id, dp.quantity::float8 AS quantity
+        FROM despatch_pallets dp JOIN despatch_lines dl ON dl.id = dp.despatch_line_id
+        WHERE dl.despatch_no = ${despatch.despatchNo} ORDER BY dp.pallet_id
+      `.pipe(Effect.flatMap(Rows(Schema.Struct({ id: Schema.Int, quantity: Schema.Number }))));
+      expect(taken).toEqual([
+        { id: pallets[0], quantity: 312 },
+        { id: pallets[1], quantity: 0.56 },
+        { id: pallets[2], quantity: 37.44 },
+      ]);
+      expect(yield* palletQty(pallets[2]!)).toBe(52.56);
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("refuses on-stop accounts, foreign lines, over-despatch and short stock", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);
