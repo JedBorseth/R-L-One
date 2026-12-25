@@ -108,6 +108,22 @@ layer(testLayer(SpecialExportHandlers))("Special Routines exports", (it) => {
     }),
   );
 
+  it.effect("dates an item made in the evening on that day, by the plant's clock", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const exports = yield* RpcTest.makeClient(SpecialExportRpcs);
+      const customer = yield* fixtures.customer(zz("X"));
+      const { specId, specVersionId } = yield* fixtures.spec(customer);
+      // 5 pm on December 24 in Vancouver, already the 25th in UTC.
+      const at = "2026-12-25T01:00:00Z";
+      yield* sql`UPDATE specs SET created_at = ${at}::timestamptz WHERE id = ${specId}`;
+      yield* sql`UPDATE spec_versions SET created_at = ${at}::timestamptz
+                 WHERE id = ${specVersionId}`;
+      const { csv } = yield* exports.exportSpecifications({ customerCode: customer });
+      expect(table(csv).rows.map((r) => r.Created)).toEqual(["2026-12-24", "2026-12-24"]);
+    }),
+  );
+
   it.effect("works out a unit weight from the grade's weight and the blanks", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

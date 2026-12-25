@@ -134,7 +134,9 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   delivery requirements leaves lines on their trips and says how many.
 - **Documents.** Each trip prints a **pick list**, its goods in loading order (the last drop
   first) with the pallets each BOL line was despatched from and where they are, then the
-  planned lines with the pallets to pick (the job's first, then free stock, oldest first),
+  planned lines with the pallets to pick (the job's first, then free stock, oldest first; the
+  item's own pallets, not the job's board, none already at the customer, and a pallet two lines
+  share listed on the second only for what the first leaves),
   and a **drop list**, the stops in driving order with estimated arrival, address, window,
   call-ahead and restrictions, PO and BOL, pallets, weight and a column for who received it.
   Each fits one letter page (`/trips/<trip>/print?doc=pick|drop`, `getTripSheet`).
@@ -148,10 +150,11 @@ fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts
 
 1. Stops not on the map, or bigger than every truck, are left out and listed.
 2. Many packings are tried: biggest first, and every rotation of the stops by their bearing
-   from the plant, packed one trip after another and first-fit. Trip *k* goes on truck *k*
-   modulo the trucks running, within its floor spots and weight.
+   from the plant, packed one trip after another and first-fit. A trip goes on a truck that
+   can carry it, within that truck's floor spots and weight: of those, the one with the fewest
+   trips. A load that few trucks can carry chooses before one that any can.
 3. Of the packings with the fewest trips, the one with the fewest morning stops (a window
-   ending by noon) beyond the first round of trips wins, then the least time on the road
+   ending by noon) not on their truck's first trip wins, then the least time on the road
    (lateness counting 40 times over) for a day of up to 18 stops, or the least distance for
    a bigger one. Morning stops left on later trips are swapped into the first ones where
    they fit.
@@ -368,9 +371,12 @@ setting, **How freight is worked out**:
 
 A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
 despatch's pallets, per weight its gross weight, per volume its volume, per quantity what
-ships, and a lot unit (or no unit) is charged once per despatch. When something it needs is
-missing (no pallets entered, no delivery code, a zone without a price) there is no freight,
-and the despatch dialog says why.
+ships, and a lot unit (or no unit) is charged once per despatch. A despatch is weighed in pounds
+and measured in cubic feet, converted to the price's unit (kilograms, tons, tonnes, litres). When
+something it needs is missing (no pallets entered, no delivery code, a zone without a price) there
+is no freight, and the despatch dialog says why. Pallets typed on only some lines count as missing
+there; once shipped, the BOL counts the stock pallets of the lines left blank and is charged for
+all of them.
 
 The page also keeps the **default delivery costs** (single and double wall pallet cost,
 how many stack on a pallet, and the standard pallet size; the costs are blank without

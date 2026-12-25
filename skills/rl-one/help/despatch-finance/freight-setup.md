@@ -48,8 +48,11 @@ Columns: Post code, Covers, Zone, Own price, Colour. **New post code**:
 ## Good to know
 
 - An exact post code wins over a prefix, and a longer prefix over a shorter one.
+- A price per kilogram, ton, tonne or litre is charged on the BOL's weight or volume converted
+  from pounds and cubic feet.
 - When something the method needs is missing (no pallets, no delivery code, a zone with no
-  price), there is no freight and the shipment dialog says why.
+  price), there is no freight and the shipment dialog says why. Pallets typed on only some lines
+  show no freight there; after shipping, the lines left blank count their stock pallets.
 - Delivery code and zone prices are on Setup → Codes.
 - How RL Packaging charges freight is still the owner's decision; until then leave it at No
   automatic freight.

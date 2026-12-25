@@ -299,6 +299,57 @@ layer(
     ),
   );
 
+  it.effect("lists each pallet of the goods once on the pick list, and no board", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const date = testWednesday();
+        const lorry = yield* truck(10);
+        const c = yield* customer();
+        const lines = [yield* orderLine(c, date, 15), yield* orderLine(c, date, 10)];
+        const [older, newer] = yield* stock(c.partId, 2);
+        // A job's board is held for it as its boxes are.
+        const jobLine = yield* orderLine(c, date, 10);
+        const woNo = jobLine.orderNo * 100 + 1;
+        yield* sql`
+          INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+          VALUES (${woNo}, ${jobLine.lineId}, ${c.partId}, 10, ${date}::date)
+        `;
+        const board = yield* fixtures.boardPart();
+        const held = (partId: number) =>
+          Effect.flatMap(StockLedger, (ledger) =>
+            ledger.receive({
+              type: "production_receipt",
+              partId,
+              quantity: 10,
+              unitCost: 0.4,
+              reference: "test stock",
+              worksOrderNo: woNo,
+            }),
+          );
+        yield* held(board.partId);
+        const boxes = yield* held(c.partId);
+
+        const trip = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code });
+        yield* rpc.planOrderLines({
+          tripNo: trip.tripNo,
+          salesOrderLineIds: [...lines, jobLine].map((l) => l.lineId),
+        });
+        const sheet = yield* rpc.getTripSheet({ tripNo: trip.tripNo });
+        expect(sheet.items.map((i) => i.pallets.map((p) => [p.palletId, p.quantity]))).toEqual([
+          [
+            [older, 10],
+            [newer, 10],
+          ],
+          // What the first line leaves on its second pallet: there is no more.
+          [[newer, 5]],
+          [[boxes, 10]],
+        ]);
+      }),
+    ),
+  );
+
   it.effect("counts a stop's pallets from the BOL's recorded count, else its stock pallets", () =>
     rolledBack(
       Effect.gen(function* () {

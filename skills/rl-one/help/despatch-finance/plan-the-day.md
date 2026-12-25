@@ -28,8 +28,9 @@ Delivery and invoicing → Trucks and drivers → **Trips** → **Plan the day**
 ## How it plans
 
 - It takes the day's waiting BOLs and those already on planned trips.
-- The fewest trips by floor spots and weight; trip 1 on truck 1 and so on, round the trucks.
-- Morning deliveries (a window ending by noon) go on the first round of trips.
+- The fewest trips by floor spots and weight, shared round the trucks. A trip only goes on a
+  truck that can carry it, so a big load gets the big truck.
+- Morning deliveries (a window ending by noon) go on each truck's first trip where they fit.
 - Each trip is ordered for the shortest drive, morning stops first.
 - A truck's next trip leaves when its last one is back plus the reload time.
 
