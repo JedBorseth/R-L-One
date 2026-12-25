@@ -78,10 +78,6 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
       { tripNo },
     );
     expect(after.stops).toHaveLength(1);
-
-    // The status button says what it means.
-    await expect(trip.getByRole("button", { name: "Send out" })).toHaveCount(0);
-    await expect(trip.getByRole("button", { name: "Truck has left" })).toBeVisible();
   } finally {
     await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
   }

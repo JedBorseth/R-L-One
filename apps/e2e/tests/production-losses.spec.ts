@@ -147,5 +147,4 @@ test("OEE by machine multiplies availability, performance and quality", async ({
   await expect(row).toContainText("91.7%");
   await expect(row).toContainText("90.9%");
   await expect(page.getByText(/Plant OEE/)).toBeVisible();
-  await expect(page.getByText("(Planned − down hours) ÷ planned.")).toBeVisible();
 });

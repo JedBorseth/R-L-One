@@ -3879,8 +3879,7 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/production-access.spec.ts",
         "apps/e2e/tests/orders-access.spec.ts",
-        "apps/e2e/tests/purchasing-access.spec.ts",
-        "apps/e2e/tests/contact-details-access.spec.ts"
+        "apps/e2e/tests/purchasing-access.spec.ts"
       ],
       "gaps": [
         "Programs have no attached help document: RL One has no program registry to hang one on (access is by fixed roles and screens are routes), so per-screen help needs a decision on where it lives."

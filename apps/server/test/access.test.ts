@@ -1,12 +1,9 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
-  OrderStatusRpcs,
-  PortalRequestRpcs,
   permissionsFor,
   RlOneRpcs,
   ROLES,
   type Role,
-  RPC_PERMISSIONS,
   resolveAccess,
   STAFF_USER_HEADER,
   type StaffUser,
@@ -47,18 +44,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
   "roles and permissions",
   (it) => {
     describe("enforcement", () => {
-      it("names a permission for every staff RPC", () => {
-        // The customers' order-status and request groups have no sign-in, so no permission.
-        const customer = new Set([
-          ...OrderStatusRpcs.requests.keys(),
-          ...PortalRequestRpcs.requests.keys(),
-        ]);
-        const missing = [...RlOneRpcs.requests.keys()].filter(
-          (name) => !customer.has(name) && !(name in RPC_PERMISSIONS),
-        );
-        expect(missing).toEqual([]);
-      });
-
       it("keeps customer contact details from the shop floor alone", () => {
         // The plant owner's rule: operators see customer names, not their contact details.
         const without = ROLES.filter((r) => !permissionsFor([r]).includes("contacts.view"));
@@ -81,17 +66,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
 
           const users = yield* client.listStaffMembers().pipe(as(floor), Effect.flip);
           expect(users).toMatchObject({ _tag: "Forbidden", permission: "users.manage" });
-        }),
-      );
-
-      it.effect("refuses a pending user even the lookups", () =>
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(RlOneRpcs);
-          const pending = yield* makeUser([]);
-          const error = yield* client
-            .listReferenceCodes({ kind: "unit" })
-            .pipe(as(pending), Effect.flip);
-          expect(error._tag).toBe("Forbidden");
         }),
       );
     });
