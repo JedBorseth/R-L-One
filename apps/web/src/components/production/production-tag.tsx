@@ -14,6 +14,7 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { PrinterReminder } from "@/components/print/printer-reminder";
+import { MAX_TAGS } from "@/components/production/tag-limit";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatInteger } from "@/lib/format";
@@ -26,9 +27,6 @@ import { jobSheetQuery } from "@/rpc/production";
  * Trello card 71). It is drawn unlike the finished-goods pallet label, with a striped band
  * saying it is not for shipping, so work in process is never loaded by mistake.
  */
-
-/** The most tags printed at once. */
-export const MAX_TAGS = 50;
 
 export interface TagRun {
   /** How many pallets, one tag each. */
