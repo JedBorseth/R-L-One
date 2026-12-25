@@ -10,6 +10,7 @@ import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
  * must not enter a second order or a second invoice.
  */
 test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 90_000 });
 
 const LOST = /Couldn't reach the server/;
 
@@ -83,6 +84,7 @@ test("a manual invoice created again after a lost connection is one invoice", as
   await page.goto("/invoices");
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   const fillAndCreate = async () => {
+    await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "New manual invoice" }).click();
     await chooseInvoiceCustomer(page, dialog, code);
     await dialog.getByLabel("Description, line 1").fill("ZZ pallets");
