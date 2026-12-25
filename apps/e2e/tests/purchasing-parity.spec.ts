@@ -7,7 +7,8 @@ import { rpc, testCode } from "./quotes-helpers.ts";
 test.use({ storageState: STAFF_STATE });
 
 /**
- * Purchasing parity with OrderlineBOX: back-to-back orders (PCKt018), the collection schedule
+ * Purchasing parity with OrderlineBOX: back-to-back orders and POs delivered to the customer's
+ * delivery address (PCKt018), the collection schedule
  * (PCKe019), one delivery note over several POs (PCKt029), receiving against a complete line
  * (PCKt006), the order book's CSV (PCKt008), Board Shortages' due range and board stock
  * (PCKe009), and a PO delivered with no address (PCKt005). ZZ data only.
@@ -39,17 +40,8 @@ const sundryPo = (request: APIRequestContext, supplierCode: string, quantities: 
     })),
   });
 
-async function openPo(page: Page, poNo: number) {
-  await page.goto(`/purchasing/${poNo}`);
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible({
-    timeout: 30_000,
-  });
-}
-
-test("enters a back-to-back order and its PO together, then sees it on the collection schedule", async ({
-  page,
-  request,
-}) => {
+/** A customer with an approved bought-in item, packed 100 to a pallet, and its finished part. */
+async function boughtInItem(request: APIRequestContext) {
   const customer = testCode(10);
   await rpc(request, "createCustomer", { code: customer, name: `ZZ Back To Back ${customer}` });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
@@ -76,6 +68,21 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
     price: 2,
     dueOn: businessDaysFromToday(15),
   });
+  return { customer, spec };
+}
+
+async function openPo(page: Page, poNo: number) {
+  await page.goto(`/purchasing/${poNo}`);
+  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+test("enters a back-to-back order and its PO together, then sees it on the collection schedule", async ({
+  page,
+  request,
+}) => {
+  const { customer, spec } = await boughtInItem(request);
   const supplier = await newSupplier(request);
   const customerPo = `ZZPO-${testCode(6)}`;
 
@@ -87,6 +94,10 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Customer code").fill(customer);
   await dialog.getByLabel("Customer's PO").fill(customerPo);
+  // The order goes to the address shown, so it is entered once the customer's are in.
+  await expect(dialog.getByRole("combobox", { name: "Delivery address" })).toBeEnabled({
+    timeout: 30_000,
+  });
   await dialog.getByRole("combobox", { name: "Supplier", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(supplier.code) }).click();
   await dialog.getByLabel("Item number, line 1").fill(spec.specNo);
@@ -116,6 +127,89 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   await expect(row.getByRole("cell").nth(pallets)).toHaveText("3");
   await expect(row).toContainText("1,462 ft²");
   await expect(page.getByTestId("collection-totals")).toContainText("3 pallets");
+});
+
+test("enters a back-to-back order the supplier delivers to the customer, and the PO gives the address", async ({
+  page,
+  request,
+}) => {
+  const { customer, spec } = await boughtInItem(request);
+  const supplier = await newSupplier(request);
+  const address = (name: string, street: string, city: string) =>
+    rpc<{ id: number }>(request, "createDeliveryAddress", {
+      customerCode: customer,
+      name,
+      addressLines: [street],
+      city,
+    });
+  await address("ZZ Depot", "4 ZZ Dock", "Firsttown");
+  await address("ZZ Site", "9 ZZ Yard", "Othertown");
+
+  await page.goto("/purchasing");
+  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Back-to-back order" }).click();
+  const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
+  await expect(dialog).toBeVisible();
+  // The customer's delivery addresses are offered once the code is entered.
+  const deliveryAddress = dialog.getByRole("combobox", { name: "Delivery address" });
+  await expect(deliveryAddress).toBeDisabled();
+  await dialog.getByLabel("Customer code").fill(customer);
+  await dialog.getByLabel("Customer's PO").fill(`ZZPO-${testCode(6)}`);
+  await expect(deliveryAddress).toBeEnabled({ timeout: 30_000 });
+  await deliveryAddress.click();
+  await page.getByRole("option", { name: /ZZ Site/ }).click();
+  await dialog.getByRole("combobox", { name: "Supplier", exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(supplier.code) }).click();
+  await dialog.getByRole("combobox", { name: "Supplier delivers to" }).click();
+  await page.getByRole("option", { name: "Customer's delivery address" }).click();
+  await dialog.getByLabel("Item number, line 1").fill(spec.specNo);
+  await dialog.getByLabel("Quantity, line 1").fill("250");
+  await dialog.getByLabel("Selling price, line 1").fill("2");
+  await dialog.getByLabel("Customer due date, line 1").fill(businessDaysFromToday(20));
+  await dialog.getByLabel("Supplier price, line 1").fill("0.8");
+  await dialog.getByRole("button", { name: "Enter order and PO" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+  // The PO opens with the address it delivers to.
+  await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible({ timeout: 30_000 });
+  const poNo = Number(/\/purchasing\/(\d+)/.exec(page.url())?.[1]);
+  const onPage = page.getByTestId("po-delivery-address");
+  await expect(onPage).toContainText("ZZ Site");
+  await expect(onPage).toContainText("9 ZZ Yard");
+  await expect(onPage).toContainText("Othertown");
+
+  // Edit switches it to our works and back: the address goes and returns.
+  const po = await rpc<{ salesOrderNo: number }>(request, "getPurchaseOrder", { poNo });
+  const edit = page.getByRole("dialog", { name: `Edit PO ${poNo}` });
+  const deliverTo = async (choice: string) => {
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await edit.getByRole("combobox", { name: "Deliver to" }).click();
+    await page.getByRole("option", { name: choice }).click();
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(edit).toBeHidden({ timeout: 30_000 });
+  };
+  await deliverTo("Our works");
+  await expect(page.getByTestId("po-delivery-address")).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await edit.getByRole("combobox", { name: "Deliver to" }).click();
+  await page.getByRole("option", { name: "Customer's delivery address" }).click();
+  await expect(edit).toContainText(`wherever order ${po.salesOrderNo} goes`);
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByTestId("po-delivery-address")).toContainText("ZZ Site");
+
+  // The PO follows its order: moved to another address, the PO gives the new one.
+  const annex = await address("ZZ Annex", "7 ZZ Row", "Thirdtown");
+  await rpc(request, "updateSalesOrder", { orderNo: po.salesOrderNo, deliveryAddressId: annex.id });
+  await openPo(page, poNo);
+  await expect(page.getByTestId("po-delivery-address")).toContainText("ZZ Annex");
+
+  // The printed PO gives the supplier the address in full.
+  await page.goto(`/purchasing/${poNo}/print`);
+  const printed = page.getByTestId("po-deliver-to");
+  await expect(printed).toContainText("ZZ Annex", { timeout: 30_000 });
+  await expect(printed).toContainText("7 ZZ Row");
+  await expect(printed).toContainText("Thirdtown");
 });
 
 test("books one delivery note over two POs from Receive by supplier", async ({ page, request }) => {

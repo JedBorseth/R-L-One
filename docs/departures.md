@@ -114,8 +114,10 @@ and five digits beat eight. Migration `20261228180000_document_number_series.sql
 **The old system** has no way to rename a customer or supplier code once records use it; a
 mistyped code stays.
 
-**RL One** renames an account with `renameCustomer` and `renameSupplier`. Every foreign key to
-an account code cascades on update, so specs, orders, invoices and everything else follow.
+**RL One** can rename an account with `renameCustomer` and `renameSupplier`. Every foreign key to
+an account code cascades on update, so specs, orders, invoices and everything else follow. These
+are server calls only: no screen or Claude tool makes them yet. A prospect can take a new code on
+screen when it is converted to a customer.
 
 Why: codes are keyed by people and people make mistakes; customers merge and rebrand.
 Migration `20261213000700_rename_account_codes.sql`.
@@ -442,10 +444,17 @@ before another approved increase for the same customer. A part's first order pla
 approval and the date starts its price list at the new price, carrying the increase, so its
 repeats follow the same rule and undo still puts it back.
 
+The increase raises the version of an item that is on sale. A newer version still being worked on
+is raised with it, but only the breaks still at the price on sale, so a draft someone has already
+repriced is not raised twice. A version raised after the approval carries the increase as well,
+as does a copy for the same customer while the increase waits for its date; a copy for another
+customer starts at the price of the day. Undo puts every one of them back, and is refused when a
+newer version came from a won quote, whose prices may include the increase.
+
 - **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
   the date, and each of their prices before and after (their price list where a part has one,
-  else the spec's quoted breaks). It prints from the increase (Letters) with the letterhead,
-  or copies as text for an email. RL One sends nothing itself yet.
+  else the spec's quoted breaks), in the customer's currency. It prints from the increase
+  (Letters) with the letterhead, or copies as text for an email. RL One sends nothing itself yet.
 - **Past increases.** the old system keeps no record of a global change once it has run. RL One
   records each increase with its date and %s, and one from before go-live can be entered as
   record-only (no price changes), so a reorder years later shows the last order's price and
@@ -757,13 +766,13 @@ card dragged back to the drawer is unplanned. Each machine also has a **crew for
 operators (the `operator` codes) chosen per Monday-to-Sunday week, compared with the
 machine's crew size, and copied from the week before.
 
-**What if** (`PCKt020c`) works the other way round from the old system, where the board is a
+**What if** (`PCKt020`) works the other way round from the old system, where the board is a
 scratch copy until Update saves it: on RL One's board What if keeps the moves on the screen
 and shows the hours and flags they would give (`planWhatIf` applies them in a transaction and
 rolls it back), then Save moves applies all of them in one call (`applyPlanMoves`) or Discard
-drops them. **Arrears** lists the steps still to do planned before today and moves the ones
-ticked to one working day, at the end of its run order, pushing each job's later steps after,
-rather than re-planning the whole factory. **Daily tasks** (the planning board's
+drops them. **Arrears** (`PCKt020c`) lists the steps still to do planned before today and moves
+the ones ticked to one working day, at the end of its run order, pushing each job's later steps
+after, rather than re-planning the whole factory. **Daily tasks** (the planning board's
 morning sheet, owner request 2026-12-18) is the paper sheet handed out for a day: who does
 what (each employee or temp, their machines and each machine's jobs in run order, a job a line
 as job number, item, due date, route and quantity, with a note), then jobs to keep on track and
@@ -902,8 +911,9 @@ own label send it once the order is complete (go-live questionnaire E5, 2026-12-
 as the line's total despatched stays within its order quantity plus the over/under % (the
 quoting setting `overUnderPct`, 10%, the same figure the order acknowledgement quotes to the
 customer). More is refused with `OverShipment`, and the despatch screen says how much the line
-can still take. Stock must still be on the pallets. There is no per-customer or per-order
-percentage.
+can still take. Stock must still be on the pallets. A line flagged
+**Exact quantity** takes no allowance: it ships no more than ordered. There is no other
+per-customer or per-order percentage.
 
 Why: the owner said a line can ship more than ordered "up to the over/under %", 10% (go-live
 questionnaire D4, 2026-12-14). One number set once keeps it simple; a per-customer override can
@@ -987,9 +997,8 @@ and when. A later upload replaces it. The despatch notes list filters to confirm
 still missing one.
 
 Why: the owner wants signed proof of delivery stored in RL One (go-live questionnaire D6,
-2026-12-14). The files live in Postgres for now: no object storage is set up, and the deploy
-token cannot create an R2 bucket. If general attachments or a PDF archive (questions E8, E9)
-bring in object storage, `ProofOfDeliveryStore` moves there. Migration
+2026-12-14). The files lived in Postgres at first; they are now kept in the R2 bucket that came
+with files on records ([attachments.md](attachments.md), "Storage"). Migration
 `20261220920000_despatch_blind_and_proofs.sql`.
 
 ## Draft despatch notes can be cancelled, and hold their lines
@@ -1017,6 +1026,17 @@ they issue stock or ship straight from the supplier is not recorded (docs/functi
 delivers to the customer, the line can be marked to ship direct from the supplier: it takes no
 stock off pallets, and the BOL and invoice are raised as for any despatch. A back-to-back PO
 delivered to us is received into stock and despatched from it like anything else.
+
+A back-to-back PO set to deliver to the customer goes where its sales order goes: the order's
+delivery address, or the account's own address when the order has none (the old `delseq` with
+`podeladdress` D, a flag on the PO and not an address of its own). It is chosen when the
+back-to-back order is entered, or later with Edit on the PO (the old system offers it only when
+the order is entered, on PCKt018's header and the bought-in Create Order, never on the PO
+afterwards; its Create Order board section offers it for a job's board PO too, which RL One
+does not: see the PCKt005 gap in the tracker). The PO follows its order: point the order at
+another address and the PO page and the printed PO give the new one, the name and address
+without the customer's phone number or contact. A PO already sent is not flagged when that
+happens; whether it should be is with the owner.
 
 Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
@@ -1180,8 +1200,9 @@ original day keeps a past week's figures right after it is put straight. `Produc
 
 ## Downtime, waste and OEE
 
-**The old system** records down hours and scrap on each booking but reports them only as
-columns of the production reports, with one reason code per booking and no OEE.
+**The old system** records down hours and scrap on each booking, with one reason code per
+booking. It reports them as columns of the production reports and lists downtime with its reasons
+in a Downtime Report (`PCKp075`, by date range only). It has no OEE.
 
 **RL One** has three more report screens over the bookings, in the same style (date range,
 machine, grouping, print, CSV), following the reference app rl-erp:
@@ -1253,8 +1274,9 @@ The minimum and re-order level are stored but nothing proposes an order from the
 Stock List (`PCKp042`) prints what is short, and board POs are keyed by hand on Board Stock
 Orders (`PCKt005`). A grade's ECT is only in its name ("ECT 32 B").
 
-**RL One** gives stock board its own page, Stock › Board stock (`/stock/board`), and leaves board
-off the general Stock list, which keeps finished goods, rolls and other items. Each size shows
+**RL One** gives stock board its own page, Inventory › Board inventory (`/stock/board`), to
+re-order it by size. The Inventory list shows board too, under its Stock sheets, Custom sheets
+and Trim tabs. Each size on Board inventory shows
 its grade and ECT, width × length in inches (in decimals), sheets on hand, held for
 jobs, on order for stock and needed by open jobs, and available (on hand less held, plus on
 order for stock) against its minimum and re-order level. A size is below its minimum when
@@ -1905,7 +1927,7 @@ RL One that goes stale. Migration `20270101060030_spec_documents.sql`; `SpecDocu
 `JobSheetRepo`.
 
 Files themselves can now be kept too: the spec page, like every record page, has a Files panel
-for uploaded artwork, drawings and PDFs, up to 10 MB each ([attachments.md](attachments.md)).
+for uploaded artwork, drawings and PDFs, up to 90 MB each ([attachments.md](attachments.md)).
 The link documents and their reminder flags stay as they are; an uploaded file has a note but
 no reminder flags.
 
@@ -2245,7 +2267,8 @@ minimum. Migration `20261230050000_spec_packing_and_charge_breaks.sql`; `boughtI
 A product quoted in pieces: **the old system** keeps a partition's A and B pieces as components 1
 and 2 of one spec (`dimwidth2`, `nodecal2`) and one board. **RL One** converts a quote whose
 pieces each need their own blank and sheet (a partition's long and short pieces, a custom quote's
-board lines) into a kit with an item per piece, the kit taking as many of each as the quote
+board lines), or that takes several of one piece, into a kit with an item per piece, the kit
+taking as many of each as the quote
 puts in a unit; the pieces are approved with the kit's order (docs/quoting.md, "Kits and
 pieces"). A laminated box stays one item, its inner sleeve with its own board. Why: Board to
 order, the job sheet and the stock screen count only a spec's first blank, and a custom quote's
@@ -2286,12 +2309,12 @@ product has its own back-to-back PO (40xxx), raised with its sales order line.
   neither, the step is refused, and it cannot be brought in-house or dragged onto such a machine. It keeps
   the machine it would run on in-house, so it can come back with its standards. A step done
   outside is never planned, suggested, timed or booked here. Its PO is raised from the job:
-  supplier, quantity, price and due date, numbered from the sundry series with the category
-  Outwork, as the old system numbered it. The supplier may count something else than the job does
+  supplier, quantity, price and due date, numbered from the one purchase series, with the
+  category Outwork. The supplier may count something else than the job does
   (sheets that make two boxes, or one lot at one price); the order covers all that is left of
   the step.
 - **The whole item.** Any open order line can be bought complete from a supplier on a
-  back-to-back PO (40xxx) linked to the line, not only a spec marked bought-in. If the line has
+  back-to-back PO linked to the line, not only a spec marked bought-in. If the line has
   a job, the job comes off the plan. It is refused once the job has started, has board on order,
   or is a kit: send its remaining steps out instead. Cancelling the PO puts the job back on the
   plan.
@@ -2464,8 +2487,9 @@ download CSV, like the production and stock reports.
 
 Why: there is no report runner. The shared report screens print and export the same rows. A
 tick is easy to undo, so a prompt adds a click and protects nothing. Who and when tell the
-buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced value,
-"Inv Comp") is left for later. `OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
+buyer who spoke to the supplier. The supplier invoices, invoiced value and "Inv comp" on each
+line are worked out from matching ("Supplier invoice numbers come from matching", below).
+`OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
 
@@ -2597,16 +2621,16 @@ printed (`orderslocked`).
   has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
   no longer open (reopen the job first).
 - **A whole PO** can be cancelled while nothing has been received on it.
-- **Sending.** A PO prints (or saves as PDF) from its own page and is never locked. "Mark as
-  sent" records how it went (email, phone, post, other), to whom, a note, who and when; a PO
-  can be sent again after a change, and each send is kept, as quotes do.
+- **Sending.** A PO prints (or saves as PDF) from its own page. "Mark as sent" records how it
+  went (email, phone, post, other), to whom, a note, who and when, and locks the PO ("Printed
+  POs lock", below). Once unlocked and changed it can be sent again, and each send is kept, as
+  quotes do.
 
 Why: a job that got part of its board (a short delivery, a quantity raised later) has to be
 ordered again, but a few sheets short within the supplier's tolerance is normal and would keep
 the job on the list for good. Deleting a receipt loses the record of what happened; refusing
-when stock has moved keeps the ledger true. RL One keeps no change history yet, so a lock on
-print would stop corrections without saying why; the send log tells the buyer whether the
-supplier has the latest version. Migration `20261228150000_purchasing_gaps.sql`;
+when stock has moved keeps the ledger true. The send log tells the buyer whether the supplier
+has the latest version. Migration `20261228150000_purchasing_gaps.sql`;
 `BoardPurchasing`, `PurchasingRepo.cancelGoodsReceipt`, `cancelPurchaseOrder`, `recordSent`;
 `apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx`.
 
@@ -2626,9 +2650,10 @@ again when its PO, delivery address, instructions, lines (part, quantity, price,
 line PO) or charges change after that: the sent version is kept as a digest
 (`sales_orders.ack_sent_digest`) and compared on read. Each job shows where its board is (to
 order, ordered and due, late, in, issued, from stock) on its page, the planning board and the
-tablet, worked out from its POs, receipts and issues (`jobBoardStatus`). Bought-in order lines
-are not ordered with the sales order: they wait on Board to order with the cheapest supplier
-price on file for the item, and the buyer raises one back-to-back PO per supplier and order
+tablet, worked out from its POs, receipts and issues (`jobBoardStatus`). Order entry can
+raise a bought-in line's supplier PO with the order, for staff who may raise POs ("Raise the
+supplier PO now"). Otherwise the line waits on Board to order with the cheapest supplier price on
+file for the item, and the buyer raises one back-to-back PO per supplier and order
 (`raiseBoughtInPurchaseOrders`).
 
 Why: each person should see when it is their turn without checking every list
@@ -2734,12 +2759,13 @@ freight ("Freight is off until the owner picks how", below).
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
 goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
-schedule), but a trip does not raise its own despatches. A trip is planned, out or done, where the old system steps through planning,
-picking, loading, ready, en route, drops made, drops confirmed and complete. The load is
-checked against the truck's floor spots (a pallet takes one unless set by hand) and maximum
-weight, and Plan the day packs the day into the fewest trips, morning deliveries first, each
-in driving order. Distances are straight lines times a road factor; RL One calls no map
-service, and links to Google Maps for directions.
+schedule), and **Ship** on a planned line makes its BOL and invoice and puts the BOL on the trip
+as a stop. The trip as a whole does not raise its despatches in one go. A trip is planned, out or
+done, where the old system steps through planning, picking, loading, ready, en route, drops made,
+drops confirmed and complete. The load is checked against the truck's floor spots (a pallet takes
+one unless set by hand) and maximum weight, and Plan the day packs the day into the
+fewest trips, morning deliveries first, each in driving order. Distances are straight lines
+times a road factor; RL One calls no map service, and links to Google Maps for directions.
 
 Deliveries are confirmed by the driver at the door, on their phone, where the old system's
 office confirms drops after the trip. Driver mode records who received the goods, whether any
@@ -2751,9 +2777,9 @@ decisions made in rl-erp: most deliveries go on RL's own truck, some customers n
 before the truck arrives, and trips are planned by truck spots and weight rather than by zone.
 Despatches made before this read their method from the haulier text ("pickup" means pickup,
 another name a carrier, none our truck). Migrations `20261229010100_delivery_terms.sql` and `20261229010330_driver_mode.sql`. The
-owner has yet to say whether trips should raise the despatches of the order lines planned on
-them ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
-day's despatches, then puts them on the trips.
+owner has yet to say whether BOLs should be made before the goods are loaded
+([transport.md](transport.md), "Decisions still open"); until then the shipper ships the planned
+lines from their trip as they are loaded, or puts BOLs already made on a trip.
 
 ## Freight is off until the owner picks how
 
@@ -2884,12 +2910,14 @@ values.
 
 - *Supplier price changes* (`PCKs010`) move a supplier's purchase prices, its supplier
   materials' area bands (what board purchase orders price from), by a % or an amount per MSF,
-  over the grades matching a text or a flute, rounded none, nearest, up or down, previewed
-  first and applied with a reason. RL One's specs carry no bought-in supplier price, so there
-  is nothing on a spec to move, and supplier material prices do not cost specs (the price
-  books do), so "Recalc Sell Price", "Raise Spec Version" and "Set as Unapproved" have no
-  counterpart. Every replacement of a supplier material's bands, by hand or by a change,
-  keeps its old and new bands with who, when and why (`PCKm001` keeps none).
+  over the grades matching a text (or a flute, which only the Claude tool offers), rounded
+  none, nearest, up or down, previewed first and applied with a reason. RL One's specs carry
+  no bought-in supplier price, so there is nothing on a spec to move; what a supplier charges
+  for a bought-in part (`supplier_part_prices`) is changed a part at a time on the supplier's
+  page. Supplier material prices do not cost specs (the price books do), so "Recalc Sell
+  Price", "Raise Spec Version" and "Set as Unapproved" have no counterpart. Every replacement
+  of a supplier material's bands, by hand or by a change, keeps its old and new bands with who
+  and when, and a change keeps its reason too (`PCKm001` keeps none).
 - *Costing prices* (`PCKs021`) are not built. RL One has no costing price apart from the
   suppliers': quotes and specs cost from the chosen supplier's price book, or the cheapest
   one that makes the board (Auto). A whole book is raised by a supplier increase (`PCKs005`).
@@ -2961,9 +2989,10 @@ be completed, not removed. RL One keeps one customer ledger, so a ledger range a
 **The old system** keeps a sales and a purchase lead time on `PCKs014` (both 0 at RL).
 
 **RL One** keeps them with the system parameters (Setup › Document numbers), in calendar days.
-A new order line in order entry proposes today plus the sales lead time as its due date, and a
-PO line saved without a due date gets today plus the purchase lead time. 0 leaves the due date
-blank, as before.
+A new order line in order entry proposes the order date plus the sales lead time as its due date
+("A new order line is due from the order date", below), and a PO line saved without a due date
+gets today plus the purchase lead time. With 0, the order line is due on the order date and the
+PO line's due date stays blank.
 
 Why: due dates elsewhere in RL One are calendar dates the customer or supplier gives; working
 days would need the plant calendar, which a proposal staff can change does not justify.
@@ -3070,9 +3099,10 @@ the sheets the job needs with no overs; any overage is added when the board is i
 costing, a decided sheet of another grade still costs the job as board other than the item's
 (see "Board issued costs the job").
 
-Not done: the stock sheets are not reserved or issued to the job by the decision (reserving
-board waits on go-live questionnaire U3/U4), and the order takes the item's grade and sheet
-size: changing either means changing the item. A decision covers the item's first component;
+Not done: the stock sheets are not reserved or issued to the job by the decision (what the owner
+asked to reserve is board bought for a job, go-live questionnaire U4; stock sheets stay free
+stock until they are issued), and the order takes the item's grade and sheet size:
+changing either means changing the item. A decision covers the item's first component;
 "Use stock board" is offered only on that line. Who processes a stock decision is
 `purchasing.edit`, as for a board order.
 
@@ -3512,8 +3542,8 @@ Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
 part's stock summed per location, and Located Stock (`PCKp078`), stock per warehouse and bin
 with the oldest pallet.
 
-**RL One** shows both on one screen, Stock → **Stock by location** (`/stock/locations`), with a
-**By part** / **By warehouse bin** switch. Both views take the same filters (stock, location,
+**RL One** shows both on one screen, Inventory → **Inventory by location** (`/stock/locations`), with
+a **By part** / **By warehouse bin** switch. Both views take the same filters (stock, location,
 customer, part); the bin view adds the warehouse filter and the **Oldest pallet** column, and
 marks a location at a customer's site. The old `/stock/located` address opens the bin view.
 The two RPCs stay (`locationStock`, `locatedStock`); `locatedStock` gained the customer and part
@@ -3736,7 +3766,7 @@ a board receipt (`PCKt016`) is broken into pallets, each with a bin and a locati
   **Sheets by PO**). Issuing takes the oldest PO first; the issue dialog can pick another PO or
   split a line across two. Each issue records the lot it came off, so the job page shows the PO,
   and a return goes back to the same PO.
-- **Trace a board PO** (Stock › Trace a board PO, or **Trace this PO** on a board PO) lists every
+- **Trace a board PO** (Inventory › Trace a board PO, or **Trace this PO** on a board PO) lists every
   job and customer order that used the PO's sheets, as sheets, tracked trim or rack trim, what is
   left in stock and what went to trim: recall tracing from the PO on a load tag.
 - Held for jobs, minimums and re-order levels, the issue overage and Close out job work on the
@@ -3761,9 +3791,9 @@ on a rack nobody counts, and a job that runs on them books nothing.
 - **Move to trim** takes sheets into trim stock at $0, as a tracked trim part for the grade and
   size (in inches), keeping the PO they were bought on. A job's leftovers (the job page, or
   Reconcile job) stay costed to the job: they are not a return, so the job's cost does not
-  change. Stock board excess (Stock › Trim) is taken out of stock and its cost written off, with
+  change. Stock board excess (Inventory › Trim) is taken out of stock and its cost written off, with
   a reason, shown on the move.
-- The **trim cut-off** (Stock › Trim › Settings; default 50 sheets, and an optional minimum
+- The **trim cut-off** (Inventory › Trim › Settings; default 50 sheets, and an optional minimum
   sheet Width and Length, blank for no check) warns before tracking less: under it, trim
   normally goes to the rack, and moving it anyway needs a tick. A trim lot run down to a few
   sheets is moved to the rack with **Move rest to rack**.

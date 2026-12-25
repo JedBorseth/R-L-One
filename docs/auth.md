@@ -252,6 +252,9 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
   version went out at are blanked too.)
 - **Samples** (`listSpecSamples`): no "requested by" or "replied by", which are usually the
   customer's people, and notes without phone numbers or emails.
+- **Purchasing** (`getPurchaseOrder` and the other calls that return a purchase order): the
+  customer's delivery address on a PO delivered to the customer, by name only. No role holds
+  `purchasing.view` without `contacts.view` today.
 - **Exports** (`exportCustomerContacts`, `exportMarketingContacts`): refused with
   `Forbidden { permission: "contacts.view" }`, since the file is nothing but contact details;
   the Exports screen hides them. A list's Export CSV button writes only the rows the list

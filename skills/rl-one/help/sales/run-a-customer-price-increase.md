@@ -27,8 +27,9 @@ Admin).
 4. Under **Items it raises**, limit it if needed: **Style**, **Products** (All, Corrugated only,
    Non-corrugated only), **Item status** (Live and approved, Live only, Pending only), **Raised
    before** a date, **Only items with stock**. Tick **Include prospects** to cover prospects too.
-5. Press **Save draft**. Read **Impact**: the revenue it brings in a year on last year's sales,
-   the board cost increase it answers, and each customer's share.
+5. Press **Save draft**. Read **Impact**: the revenue it brings in a year on last year's sales
+   (of the items it raises, when you limit it), the board cost increase it answers, and each
+   customer's share.
 6. Press **Letters** to check each customer's letter (see
    [Print price increase letters](price-increase-letters.md)).
 7. Press **Approve increase**, read what it changes, and confirm.
@@ -36,8 +37,12 @@ Admin).
 ## What approving does
 
 - Each covered customer's current selling prices go up by their %: the quantity-break prices of
-  the latest version of their live or approved items, and their customer price lists (deliver-to
-  lists included).
+  their live or approved items, and their customer price lists (deliver-to lists included). A
+  raised deliver-to list needs approving against cost again.
+- When an item has a newer version still being worked on, the version on sale goes up, and so do
+  the newer version's prices that are still the same. A price already changed on it stays.
+- A new version or a copy made after approving carries the increase: the old price until the
+  effective date, the new one after. A copy for another customer starts at today's price.
 - Orders dated **before** the effective date keep the old prices; orders dated on or after it
   get the new ones. Orders already entered, quotes and invoices are not changed.
 - Every old and new price is kept.
@@ -46,8 +51,8 @@ Admin).
 ## Undo
 
 **Undo** on an approved increase puts every price it raised back and makes it a draft again. It is
-refused if any of those prices has changed since (a later increase, a price edit or a new item
-version).
+refused if any of those prices has changed since (a later increase, a price edit, or a new item
+version from a won quote).
 
 ## Good to know
 

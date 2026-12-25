@@ -462,8 +462,13 @@ export class SalesOrderRepo extends Context.Service<
       input: ListOrderLinesInput & Followed,
     ) => Effect.Effect<ReadonlyArray<SalesOrderLine>>;
     readonly get: (orderNo: number) => Effect.Effect<SalesOrder, NotFound>;
+    /**
+     * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
+     * own US$ selling divisor).
+     */
     readonly createFromSpec: (
       input: CreateOrderFromSpecInput,
+      sellingRate?: number,
     ) => Effect.Effect<SalesOrderLineCreated, LineError, CurrentUser>;
     /**
      * `createFromSpec` without its own transaction or the order read back: one line of an
@@ -957,14 +962,20 @@ export class SalesOrderRepo extends Context.Service<
       // ---- writes --------------------------------------------------------------------
 
       /**
-       * A new order, in the customer's currency (`currencyCode`) at today's selling rate:
-       * both fixed for the life of the order (docs/sales.md, "Orders in US dollars").
+       * A new order, in the customer's currency (`currencyCode`) at today's selling rate, or
+       * at `sellingRate` for a foreign one: both fixed for the life of the order
+       * (docs/sales.md, "Orders in US dollars").
        */
       const insertOrder = Effect.fn("SalesOrderRepo.insertOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
         currencyCode: string,
+        sellingRate?: number,
       ) {
-        const currency = yield* saleCurrencyFor(sql, currencyCode);
+        const todays = yield* saleCurrencyFor(sql, currencyCode);
+        const currency =
+          isForeign(todays) && sellingRate !== undefined
+            ? { ...todays, rate: sellingRate }
+            : todays;
         const orderNo = yield* sequences.next("sales_order");
         yield* sql`
           INSERT INTO sales_orders ${sql.insert({
@@ -1029,6 +1040,7 @@ export class SalesOrderRepo extends Context.Service<
       const placeLine = Effect.fn("SalesOrderRepo.placeLine")(function* (
         input: CreateOrderFromSpecInput,
         chosen?: ChosenPrice,
+        sellingRate?: number,
       ) {
         const versions = yield* sql`
             SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -1098,6 +1110,7 @@ export class SalesOrderRepo extends Context.Service<
               deliveryAddressId,
             },
             customer.currencyCode,
+            sellingRate,
           );
         }
         const currency: SaleCurrency =
@@ -1135,9 +1148,10 @@ export class SalesOrderRepo extends Context.Service<
           quantity: input.quantity,
           price: chosen?.finalPrice ?? price,
           priceUnitCode,
+          currency,
           accept: input.acceptBelowMinimum ?? false,
         });
-        const costPrice = yield* pricing.cost(spec.specVersionId, input.quantity);
+        const costPrice = (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0;
 
         // The customer's price list for the part starts at the first order's price: the
         // ordering customer's, a stock item's too, so each customer has their own.
@@ -1240,8 +1254,9 @@ export class SalesOrderRepo extends Context.Service<
 
       const createFromSpec = Effect.fn("SalesOrderRepo.createFromSpec")(function* (
         input: CreateOrderFromSpecInput,
+        sellingRate?: number,
       ) {
-        const result = yield* placeLine(input).pipe(
+        const result = yield* placeLine(input, undefined, sellingRate).pipe(
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),
         );
@@ -1307,6 +1322,7 @@ export class SalesOrderRepo extends Context.Service<
             quantity: input.quantity,
             price: priced.price,
             priceUnitCode: spec.priceUnitCode,
+            currency: { code: order.currencyCode, rate: order.exchangeRate },
             accept: input.acceptBelowMinimum ?? false,
           });
           if (spec.status === "approved") {
@@ -1331,7 +1347,7 @@ export class SalesOrderRepo extends Context.Service<
             pricing: priced,
             currency: { code: order.currencyCode, rate: order.exchangeRate },
             priceUnitCode: spec.priceUnitCode,
-            costPrice: yield* pricing.cost(spec.specVersionId, input.quantity),
+            costPrice: (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0,
             belowMinimum,
             dueOn: input.dueOn,
             planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
@@ -1701,7 +1717,7 @@ export class SalesOrderRepo extends Context.Service<
         }
         // The line keeps its price unless asked otherwise: it is what the customer agreed. Its
         // cost follows the item. The new item's price is what order entry would give it.
-        const costPrice = yield* pricing.cost(spec.specVersionId, old!.quantity);
+        const costPrice = (yield* pricing.cost(spec.specVersionId, old!.quantity)) ?? 0;
         const offered =
           old!.unitPer === 0
             ? null

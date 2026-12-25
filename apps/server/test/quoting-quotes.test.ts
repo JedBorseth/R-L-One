@@ -37,6 +37,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Tracer from "effect/Tracer";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
@@ -56,6 +57,7 @@ import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { palletChargeSuite } from "./pallet-charge.suite.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
+import { quoteNumbersSuite } from "./quote-numbers.suite.ts";
 import { fixtures, rolledBack, SqlLive, testUser, zz } from "./support.ts";
 
 // ---------------------------------------------------------------------------------------
@@ -417,6 +419,23 @@ const contact = (customerCode: string) =>
   }).pipe(Effect.orDie);
 
 const prices = (q: Quote) => q.breaks.map((b) => [b.quantity, b.unitPrice, b.total]);
+
+/** Opens a quote, and says which SQL statements that ran. */
+const openCounting = (quoteNo: number) =>
+  Effect.gen(function* () {
+    const spans: Array<Tracer.NativeSpan> = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        spans.push(span);
+        return span;
+      },
+    });
+    const rpc = yield* quoteClient;
+    const quote = yield* rpc.getQuote({ quoteNo }).pipe(Effect.withTracer(tracer));
+    const statements = spans.flatMap((s) => s.attributes.get("db.query.text") ?? []);
+    return { quote, statements };
+  });
 
 /** The day `n` weekdays after `day` (ISO dates). */
 const addWeekdays = (day: string, n: number) => {
@@ -2594,6 +2613,19 @@ layer(TestLayer)("quote RPCs", (it) => {
       }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("keeps whole and decimal quantities off the customer's copy together", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const draft = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const saved = yield* rpc.saveQuote({
+        quoteNo: draft.quoteNo,
+        copy: { hiddenQuantities: [500, 262.5] },
+      });
+      expect(saved.copy.hiddenQuantities).toEqual([262.5, 500]);
+    }).pipe(rolledBack),
+  );
+
   it.effect("stores the customer's copy fields, keeps them as sent and carries them on", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
@@ -2956,6 +2988,132 @@ layer(TestLayer)("quote RPCs", (it) => {
       const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
       expect(sent.followUp).toBeNull();
     }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 0, secondFollowUpDays: 0 })),
+  );
+
+  it.effect("opens with every version, send and the next follow-up, in one or two statements", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const first = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.sendQuote({ quoteNo: first.quoteNo, recipients: ["zz@example.com"] });
+      const requote = (quoteNo: number) =>
+        rpc.requoteQuote({ quoteNo, reason: "pricing", prices: "as_sent" });
+      const second = yield* requote(first.quoteNo);
+      yield* rpc.sendQuote({ quoteNo: second.quoteNo, recipients: [] });
+      const third = yield* requote(second.quoteNo);
+      // Another customer's quote, whose prices, sends and follow-ups must stay its own.
+      const stranger = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode: yield* fixtures.customer(),
+      });
+      yield* rpc.sendQuote({ quoteNo: stranger.quoteNo, recipients: ["zz-other@example.com"] });
+
+      const idOf = (quoteNo: number) =>
+        sql<{ id: number }>`SELECT id FROM quotes WHERE quote_no = ${quoteNo}`.pipe(
+          Effect.map((rows) => rows[0]!.id),
+        );
+      const firstId = yield* idOf(first.quoteNo);
+      const secondId = yield* idOf(second.quoteNo);
+      // Each version its own prices, to the last digit stored, saved out of order, with its
+      // own quantities left off the customer's copy.
+      for (const id of [firstId, secondId]) {
+        yield* sql`DELETE FROM quote_breaks WHERE quote_id = ${id}`;
+      }
+      yield* sql`
+        INSERT INTO quote_breaks (quote_id, seq, quantity, unit_price, total, delivered_unit_price)
+        VALUES (${firstId}, 3, 1000, 0.1001, 100.1, NULL),
+               (${firstId}, 1, 262.5, 1234567.8901, 324074071.15, 1234567.8999),
+               (${firstId}, 2, 500, 3.165, 1582.5, NULL),
+               (${secondId}, 2, 500, 2.9999, 1499.95, NULL),
+               (${secondId}, 1, 262.5, 3.0001, 787.53, NULL)
+      `;
+      yield* sql`
+        UPDATE quotes SET copy_hidden_quantities = '{500}', sent_at = '2031-02-03 04:05:06.789012+00'
+        WHERE id = ${firstId}
+      `;
+      yield* sql`
+        UPDATE quotes SET copy_hidden_quantities = '{262.5}', sent_at = NULL WHERE id = ${secondId}
+      `;
+      yield* sql`DELETE FROM quote_sends WHERE quote_id = ${firstId}`;
+      yield* sql`
+        INSERT INTO quote_sends (quote_id, recipients, note, prices, sent_at, sent_by)
+        VALUES (${firstId}, '{zz@example.com,zz-two@example.com}', 'ZZ "first" send',
+                '[{"quantity": 262.5, "unitPrice": 1234567.8901, "total": 324074071.15}]',
+                '2031-02-03 04:05:06.789012+00', ${testUser.id}),
+               (${firstId}, '{}', '', '[]', '2031-02-02 23:59:59.999999-05', NULL)
+      `;
+      // Two follow-ups open, the later one saved first, and one done that was due before both.
+      yield* sql`DELETE FROM crm_tasks WHERE quote_id = ${firstId}`;
+      yield* sql`
+        INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, quote_id,
+                               quote_follow_up, completed_at)
+        SELECT ${customerCode}, 'T1', x.who, x.due::date, ${firstId}, x.round, x.done::timestamptz
+        FROM (VALUES (1, 'zz-late@rlpackaging.ca', '2031-03-09', 2, NULL),
+                     (2, 'zz-next@rlpackaging.ca', '2031-03-04', 1, NULL),
+                     (3, 'zz-done@rlpackaging.ca', '2031-03-01', 1, '2031-03-01 12:00+00'))
+          AS x(n, who, due, round, done)
+        ORDER BY x.n
+      `;
+
+      const { quote: opened, statements } = yield* openCounting(first.quoteNo);
+      expect(opened.versions).toMatchObject([
+        {
+          quoteNo: first.quoteNo,
+          status: "sent",
+          reason: "",
+          sentAt: new Date("2031-02-03T04:05:06.789Z"),
+          prices: [
+            { quantity: 262.5, unitPrice: 1234567.8901, total: 324074071.15 },
+            { quantity: 1000, unitPrice: 0.1001, total: 100.1 },
+          ],
+          specNo: null,
+          wonAt: null,
+          wonQuantity: null,
+        },
+        {
+          quoteNo: second.quoteNo,
+          status: "sent",
+          sentAt: null,
+          prices: [{ quantity: 500, unitPrice: 2.9999, total: 1499.95 }],
+        },
+        { quoteNo: third.quoteNo, status: "draft", sentAt: null },
+      ]);
+      expect(opened.sends).toMatchObject([
+        {
+          recipients: ["zz@example.com", "zz-two@example.com"],
+          note: 'ZZ "first" send',
+          prices: [{ quantity: 262.5, unitPrice: 1234567.8901, total: 324074071.15 }],
+          sentAt: new Date("2031-02-03T04:05:06.789Z"),
+          sentByName: testUser.name,
+        },
+        {
+          recipients: [],
+          note: "",
+          prices: [],
+          sentAt: new Date("2031-02-03T04:59:59.999Z"),
+          sentByName: null,
+        },
+      ]);
+      expect(opened.followUp).toMatchObject({
+        assignedTo: "zz-next@rlpackaging.ca",
+        dueOn: "2031-03-04",
+      });
+
+      // The database is a long trip from the Worker, and this read runs on every open and
+      // save: one statement, and once sent a second for the customer's price increases.
+      expect(statements).toHaveLength(2);
+      const draft = yield* openCounting(third.quoteNo);
+      expect(draft.statements).toHaveLength(1);
+      expect(draft.quote).toMatchObject({ sends: [], followUp: null });
+      expect(draft.quote.versions).toEqual(opened.versions);
+      const alone = yield* openCounting(stranger.quoteNo);
+      expect(alone.quote.versions.map((v) => v.quoteNo)).toEqual([stranger.quoteNo]);
+      expect(alone.quote.sends.map((s) => s.recipients)).toEqual([["zz-other@example.com"]]);
+      expect(
+        alone.quote.versions[0]!.prices.map((p) => [p.quantity, p.unitPrice, p.total]),
+      ).toEqual(prices(alone.quote));
+    }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
   );
 
   it.effect("raises a second follow-up later, lists those due, and closes both", () =>
@@ -3370,6 +3528,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 });
 
 // Converting each quote type with the real engines: run here, after the tests above, because
-// both change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
+// they change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
 quoteConversionSuite();
 palletChargeSuite();
+quoteNumbersSuite();

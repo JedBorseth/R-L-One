@@ -8,7 +8,7 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { kindLabel, kindTone, pauseLabel, timerLabel } from "@/components/floor/kinds";
-import { formatClock, lastKnown, usePolling, useTimerClock } from "@/components/floor/live";
+import { formatClock, lastKnown, useCatchUp, useTimerClock } from "@/components/floor/live";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -47,7 +47,6 @@ import { formatDateTime } from "./job-detail-tables";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
-const POLL_MS = 30_000;
 /** Longer than a shift: somebody went home without pressing Stop. */
 const FORGOTTEN_SECONDS = 12 * 3600;
 /** The select's value for "no reason" (a select item cannot have an empty value). */
@@ -68,7 +67,7 @@ export function RunningTimers({ woNo }: { readonly woNo?: number }) {
 type Action = { readonly kind: "stop" | "correct" | "discard"; readonly timer: ProductionTimer };
 
 function RunningTimersPanel({ woNo }: { readonly woNo?: number }) {
-  usePolling(runningTimersAtom, POLL_MS);
+  useCatchUp(runningTimersAtom);
   const known = lastKnown(useAtomValue(runningTimersAtom));
   const [action, setAction] = useState<Action | null>(null);
   const timers = (known?.value ?? []).filter((t) => woNo === undefined || t.woNo === woNo);

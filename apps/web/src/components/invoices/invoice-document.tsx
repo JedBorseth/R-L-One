@@ -7,7 +7,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { amount, formatDate, formatInteger, formatNumber, price } from "@/lib/format";
+import { amount, formatDate, formatInteger, formatNumber, formatRate, price } from "@/lib/format";
 import { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-meta";
 
 /**
@@ -34,7 +34,7 @@ const lineTaxText = (inv: InvoiceDetail, l: InvoiceDetail["lines"][number]) => {
     ),
   ];
   if (names.length > 0) return names.join(" + ");
-  return l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatNumber(l.taxRatePct)}%`;
+  return l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatRate(l.taxRatePct)}%`;
 };
 
 /** RL Packaging's postal address from Setup > Company, one line each. */

@@ -44,7 +44,8 @@ On **Details**:
   received and to come).
 - **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to
   the customer for it, and the difference.
-- **Details**: Supplier, Type, Category, **Deliver to**, Exchange rate (foreign POs), Sales
+- **Details**: Supplier, Type, Category, **Deliver to** (with the customer's address when the
+  supplier delivers there; the printed PO gives it too), Exchange rate (foreign POs), Sales
   order (back-to-back), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
 
 ## Buttons

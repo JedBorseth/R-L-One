@@ -12,7 +12,7 @@ what open jobs still need. Purchasing buys in tons; jobs use linear feet or squa
 
 ## Where
 
-Stock → **Roll stock**. Needs `stock.view`.
+Inventory → **Roll stock**. Needs `stock.view`.
 
 ## What it shows
 

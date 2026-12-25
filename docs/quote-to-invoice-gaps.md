@@ -25,18 +25,18 @@ Fixed by these pull requests:
 | #91 despatch and invoice | 5.1, 5.2, 2.4, 6.2, 6.4, 6.6, 6.8, and the on-stop warning before despatch |
 | #94 queues | the dashboard queues, 4.1, 4.8, 2.6, 3.8, credit status on the ready-to-ship list (6.7 in part) |
 | #95 quote conversion | 1.1, 1.2, 1.6, 1.8, 2.5 |
-| kits and pieces at conversion | 1.4, 1.5 (the laminated inner sleeve's board is on the item and job sheet, not yet on Board to order) |
+| kits and pieces at conversion | 1.4, 1.5 (with the laminated inner sleeve's board on the item, the job sheet and Board to order) |
 | the whole-chain test | sales order lines link to their job; the invoice sheet shows the full Bill to address |
 | #171 spec fields | every spec field is shown on the spec page and set on its edit sheet: delivery address, contact, classification, price unit, trims, the ordered sheet and scores |
 | what is on order when a line or job changes | 3.9 for cancelled jobs (board freed, board on order cancelled or kept); 3.7 for back-to-back lines and in one action (amend and cancel change the PO line as confirmed, never one received on or locked); 5.6 for kit assembly |
 | customer returns | 5.10: a return on the BOL restocks (new labelled pallets at the despatched cost) or scraps each line, can reopen the order lines, and raises or links its credit note |
 | orders in US dollars | 6.3: a customer on US dollars is ordered and invoiced in US dollars. Each order keeps its currency and the US$ selling divisor of the day it was entered (Setup > Quoting rates, `usdSell`); its lines, charges, freight, invoices and credit notes stay at that rate ([sales.md](sales.md), "Orders in US dollars"). The customer form sets the country to US for a US state and suggests the zero-rated export tax code. |
 | paged staff lists | these lists no longer stop at 500 rows: the order book, customers, specs, purchase orders and despatch history page on the server as you scroll, with search, filters and sort on the server; outstanding PO lines, lines ready to ship and the stock screen's part list load every page. The Production list (4.3) already paged on the server. |
+| stock board | the rest of 3.4: Inventory > Board inventory lists the stock sheet sizes due a re-order and raises their board POs |
 
 Still open:
 
 - **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), tax by province, and the behaviour chosen for make-only lines (6.6, to check against the old system).
-- **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
 - **Not built yet:** balances and statements (6.7).
 
 The tables below are the findings as they were checked on the day; the status above says which
@@ -89,7 +89,7 @@ reasons, and converting a prospect to a customer.
 | 1.2 | **Stops the job** | **The route is lost when quoting rates have no machine set (seen).** The steps become notes and nothing warns you. | Set the machines on Setup > Quoting rates (no code needed). Add a warning in the convert box when a step has no machine. |
 | 1.3 | **Stops the job** | **Converting without an order leaves a spec nobody can approve.** "Also raise a sales order" starts unticked. Estimating cannot see that box at all. The quote cannot be converted twice, so the only way on is to requote. | Approve on the spec page (2.1). |
 | 1.4 | **Stops the job** | A quoted kit has labour but no components. They can only be added while its spec is unapproved, and then the spec cannot be approved. | Components on the kit quote or in the convert box. **Done:** the convert box asks for the kit's components (items or bought-in parts, how many a kit) and an order needs them; the kit is ordered, its components made or proposed, and assembled. A kit converted without an order takes its components on the item page and is then approved ([quoting.md](quoting.md), "Kits and pieces"). |
-| 1.5 | Hurts | Laminated, partition and custom quotes with several pieces keep only the first or outer piece. The rest is text. | A spec per piece, or specs that hold several pieces. **Done:** a partition's long and short pieces and a custom quote's board lines each become an item with its blank, sheet, board and cutting steps, and the product a kit of them, so each piece's job is on Board to order and prints its own job sheet. A laminated box keeps one item, and its inner sleeve gets the board quoted for it. Still open: Board to order proposes only the outer's board for a laminated job. |
+| 1.5 | Hurts | Laminated, partition and custom quotes with several pieces keep only the first or outer piece. The rest is text. | A spec per piece, or specs that hold several pieces. **Done:** a partition's long and short pieces and a custom quote's board lines each become an item with its blank, sheet, board and cutting steps, and the product a kit of them, so each piece's job is on Board to order and prints its own job sheet. A laminated box keeps one item, and its inner sleeve gets the board quoted for it. Board to order proposes the outer's board and the sleeve's, each on its own line. |
 | 1.6 | Hurts | The requirements page and internal notes stay on the quote. The spec names the quote but does not link to it. | Carry or link them to the spec and the job. |
 | 1.7 | Hurts | Freight on a box quote shows on the quote screen only, never on the customer's copy or the order. Custom quotes call it "per delivery", but the order bills it once. | One freight rule from quote to invoice (6.5). |
 | 1.8 | Hurts | There is no quote type for a bought-in product. Converting one raises a job to make it. | A bought-in choice at conversion. |
@@ -158,8 +158,8 @@ and proof of delivery.
 | 5.5 | Hurts | A stock receipt cannot be reversed. | Reverse a receipt. New server work. |
 | 5.6 | Hurts | Pallets can only split evenly: 1,000 at 300 a pallet becomes 4 of 250, so labels are wrong. | Enter each pallet's quantity. The server accepts it. |
 | 5.7 | Hurts | After shipping in full, the job can still show as in progress on Production and Planning (seen). | Offer to complete the job when its order ships in full. |
-| 5.8 | Hurts | No delivery planning: no trucks, drivers, loads or pick list. Haulier is free text. | Being built, following rl-erp ([transport.md](transport.md)). Delivery terms, trucks and drivers, trips with the load planner, and driver mode with signed proof of delivery are done. No pick list yet. Decision 4 answered. |
-| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. Done: a line on a back-to-back PO delivered to the customer despatches direct, with no stock ([despatch-drafts.md](despatch-drafts.md)). |
+| 5.8 | Hurts | No delivery planning: no trucks, drivers, loads or pick list. Haulier is free text. | Built, following rl-erp ([transport.md](transport.md)). Delivery terms, trucks and drivers, trips with the load planner, and driver mode with signed proof of delivery are done, and each trip prints a pick list and a drop list. Decision 4 answered. |
+| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. Done: a back-to-back PO can be set to deliver to the customer, and its line despatches direct, with no stock ([despatch-drafts.md](despatch-drafts.md)). |
 | 5.10 | Hurts | Returned goods are only a tick on the credit note. Stock and the order do not change. | A return that restocks or scraps, and can reopen the line. |
 
 ## 6. Invoice to QuickBooks
@@ -186,8 +186,8 @@ batches, manual invoices, credit notes and marking as posted are built.
   missing proofs of delivery.
 - **No files.** Done: customers, quotes, specs, sales orders, jobs, purchase orders, suppliers
   and despatches each have a Files panel where staff upload, open, download, rename, note and
-  delete artwork, drawings, customer POs, photos and PDFs, up to 10 MB each, kept in Postgres
-  like the proof of delivery ([attachments.md](attachments.md)).
+  delete artwork, drawings, customer POs, photos and PDFs, up to 90 MB each, kept in a
+  Cloudflare R2 bucket like the proof of delivery ([attachments.md](attachments.md)).
 - **No record of changes.** Documents show who created them, not who changed them. This matters
   more once specs, bookings and invoices can be edited. (Now covered: every change to customers,
   suppliers, specs, quotes, orders, jobs and bookings, POs, despatches, invoices, stock and setup
@@ -257,7 +257,3 @@ Server actions with no screen:
   `updateWorksOrder`.
 - **Covered elsewhere or can wait (6):** `addOrderLine`, `cancelWorksOrder`,
   `createOrderFromSpec`, `getTooling`, `renameCustomer`, `renameSupplier`.
-
-Parity tracker entries to correct when these areas are next worked on: `SLPm010` should list
-the missing tax code field, `PCKt004` says customers have no cash account flag (they do), and
-`POPt001` says a PO does not record who raised it (it does, but the screen does not show it).

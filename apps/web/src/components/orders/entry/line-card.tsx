@@ -394,6 +394,7 @@ export function LineCard({
           <MinimumWarning
             lineValue={shown.lineValue ?? 0}
             minimum={shown.minimum}
+            currencyCode={shown.currencyCode}
             accepted={line.acceptBelowMinimum}
             onAccept={(acceptBelowMinimum) => change({ acceptBelowMinimum })}
           />

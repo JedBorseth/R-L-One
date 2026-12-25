@@ -95,6 +95,12 @@ const specSortKeys: Record<(typeof specSorts)[number], ReadonlyArray<SortKey<Spe
   ],
 };
 
+/** An item as `get` reads it, less its last order and the prices it was quoted at. */
+export type SpecWithoutHistory = Omit<
+  typeof SpecDetail.Type,
+  "lastOrder" | "priceHistory" | "lastPriced"
+>;
+
 export interface SpecListQuery {
   readonly customerCode?: string;
   readonly status?: SpecStatus;
@@ -353,6 +359,8 @@ export class SpecRepo extends Context.Service<
     readonly page: (query: PageSpecsInput) => Effect.Effect<ListPageOf<SpecSummary>>;
     readonly searchBySize: (query: SpecSizeQuery) => Effect.Effect<ReadonlyArray<SpecSizeMatch>>;
     readonly get: (ref: SpecRef) => Effect.Effect<SpecDetail, NotFound>;
+    /** `get` without the last order and price history, each of which is another trip. */
+    readonly getWithoutHistory: (ref: SpecRef) => Effect.Effect<SpecWithoutHistory, NotFound>;
     /**
      * Locks a version for a design change, inside the caller's transaction: the latest
      * version of a current spec, not yet approved and never ordered.
@@ -556,7 +564,7 @@ export class SpecRepo extends Context.Service<
       });
 
       /** A version with its prices, route, charges and the spec's versions, in one statement. */
-      const readDetail = (where: Statement.Fragment) =>
+      const readVersion = (where: Statement.Fragment) =>
         Effect.gen(function* () {
           const [row] = yield* sql`
             SELECT s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -599,34 +607,43 @@ export class SpecRepo extends Context.Service<
             decodeJsonCharges(row.charges),
             decodeJsonVersions(row.versions),
           ]);
-          return new SpecDetail({
+          return {
             ...withoutAiColumns(version!),
             aiConversion: aiConversionOf(version!),
             qtyBreaks,
             route,
             charges,
             versions,
-            lastOrder: yield* lastOrderOf(sql, version!.specNo),
-            ...(yield* priceHistoryOf(sql, version!.specNo)),
+          } satisfies SpecWithoutHistory;
+        });
+
+      const withHistory = (version: SpecWithoutHistory) =>
+        Effect.gen(function* () {
+          return new SpecDetail({
+            ...version,
+            lastOrder: yield* lastOrderOf(sql, version.specNo),
+            ...(yield* priceHistoryOf(sql, version.specNo)),
           });
         });
 
       const detail = Effect.fn("SpecRepo.detail")(function* (versionId: number) {
-        const found = yield* readDetail(sql`v.id = ${versionId}`);
-        return found ?? (yield* Effect.die(new Error(`item version ${versionId} is missing`)));
+        const found = yield* readVersion(sql`v.id = ${versionId}`);
+        return found
+          ? yield* withHistory(found)
+          : yield* Effect.die(new Error(`item version ${versionId} is missing`));
       });
 
-      const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
+      const getWithoutHistory = Effect.fn("SpecRepo.getWithoutHistory")(function* (ref: SpecRef) {
         // A version asked for by its whole number (CPP1001.1), as it is typed or read out.
         const whole =
           ref.versionNo === undefined ? /^(.+)\.([1-9]\d{0,3})$/.exec(ref.specNo) : null;
         const found =
-          (yield* readDetail(
+          (yield* readVersion(
             sql`s.item_no = ${ref.specNo}
                 AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)`,
           )) ??
           (whole
-            ? yield* readDetail(
+            ? yield* readVersion(
                 sql`s.item_no = ${whole[1]!} AND v.version_no = ${Number(whole[2]) + 1}`,
               )
             : undefined);
@@ -635,6 +652,10 @@ export class SpecRepo extends Context.Service<
           return yield* new NotFound({ entity: "Spec", key });
         }
         return found;
+      });
+
+      const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
+        return yield* withHistory(yield* getWithoutHistory(ref));
       });
 
       /** Finished stock on hand of spec `s`: open pallets of every version's part. */
@@ -1059,6 +1080,25 @@ export class SpecRepo extends Context.Service<
           `,
         ]).pipe(Effect.asVoid, Effect.orDie);
 
+      /**
+       * Gives copied breaks the approved price increases of the ones they came from: a break
+       * holds its raised price from approval, and only these rows say what it is before the
+       * increase's date (`price_on`), or let undo put it back.
+       */
+      const copyIncreases = (fromVersionId: number, toVersionId: number, pendingOnly: boolean) =>
+        sql`
+          INSERT INTO price_increase_changes (increase_id, target, customer_code, spec_version_id,
+                                              seq, old_price, new_price, old_markup_pct,
+                                              new_markup_pct)
+          SELECT ch.increase_id, ch.target, ch.customer_code, ${toVersionId}::int, ch.seq,
+                 ch.old_price, ch.new_price, ch.old_markup_pct, ch.new_markup_pct
+          FROM price_increase_changes ch JOIN price_increases pi ON pi.id = ch.increase_id
+          WHERE ch.target = 'spec_break' AND ch.spec_version_id = ${fromVersionId}
+            AND pi.status = 'applied'
+            AND ${pendingOnly ? sql`pi.effective_date > current_date` : sql`true`}
+          ORDER BY ch.id
+        `.pipe(Effect.orDie);
+
       // -- Writing ----------------------------------------------------------------------
 
       /**
@@ -1237,6 +1277,7 @@ export class SpecRepo extends Context.Service<
               RETURNING id
             `);
             yield* copyChildren(latest.versionId, version!.id);
+            yield* copyIncreases(latest.versionId, version!.id, false);
             yield* sql`
               UPDATE specs SET latest_version = ${versionNo} WHERE id = ${latest.specId}
             `.pipe(Effect.orDie);
@@ -1282,6 +1323,25 @@ export class SpecRepo extends Context.Service<
               `.pipe(Effect.orDie);
             }
             yield* copyChildren(source.versionId, versionId);
+            if (customerCode === source.customerCode) {
+              // One already in effect is simply the price a new item starts at.
+              yield* copyIncreases(source.versionId, versionId, true);
+            } else {
+              // The increase was not for this customer: they start at today's price.
+              yield* sql`
+                UPDATE spec_qty_breaks b
+                SET price_each = t.price,
+                    markup_pct = CASE WHEN b.total_cost_per_1000 > 0
+                                      THEN round((t.price / (b.total_cost_per_1000 / 1000) - 1) * 100, 2)
+                                      ELSE b.markup_pct END
+                FROM spec_qty_breaks sb
+                CROSS JOIN LATERAL price_on('spec_break', sb.spec_version_id, sb.seq,
+                                            sb.price_each, current_date) t
+                WHERE sb.spec_version_id = ${source.versionId}
+                  AND b.spec_version_id = ${versionId} AND b.seq = sb.seq
+                  AND t.price <> b.price_each
+              `.pipe(Effect.orDie);
+            }
             yield* recordEvent(spec!.id, "copied_from", {
               otherSpecId: source.specId,
               note: `From ${itemNumber(source.specNo, source.versionNo)}`,
@@ -2003,6 +2063,7 @@ export class SpecRepo extends Context.Service<
         markAiReviewed,
         searchBySize,
         get,
+        getWithoutHistory,
         findEditable,
         create,
         update,

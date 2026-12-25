@@ -42,6 +42,8 @@ To withdraw an unused one, cancel it ("Cancel override"); it stays listed as can
 ## Good to know
 
 - One unused override of each kind per customer at a time.
+- A shipment override works from the **Ship** button on trips and on the delivery schedule and
+  board, not yet from the Shipping screen, where an on-stop account's lines stay greyed out.
 - Only the keyed **On stop** status is checked; balances against credit limits are not.
 - Putting an account on or off stop is done on the customer
   ([put an account on stop](../sales/put-an-account-on-stop.md)).
