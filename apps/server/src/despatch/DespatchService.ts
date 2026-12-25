@@ -66,7 +66,8 @@ const SUMMARY_COLUMNS = `
   d.pallet_count AS "palletCount", d.pallet_groups AS "palletGroups",
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
-  i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt", d.blind,
+  i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
+  d.created_at AS "createdAt", d.blind,
   pr.uploaded_at AS "proofUploadedAt",
   ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate"`;
 

@@ -336,8 +336,10 @@ export const DespatchSummary = Schema.Struct({
   /** The invoice raised with the despatch, if any. */
   invoiceNo: Schema.NullOr(RowId),
   invoiceStatus: Schema.NullOr(InvoiceStatus),
-  /** Null too for staff without `prices.view`. */
+  /** In the invoice's currency. Null too for staff without `prices.view`. */
   invoiceTotal: Schema.NullOr(Schema.Number),
+  /** Canadian dollars to one of the invoice's currency; null on a Canadian dollar invoice. */
+  invoiceExchangeRate: Schema.NullOr(Schema.Number),
   createdAt: Schema.Date,
   /** The despatch note prints without RL Packaging's details. */
   blind: Schema.Boolean,

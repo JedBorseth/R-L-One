@@ -17,8 +17,17 @@ import {
   SpecLink,
   SupplierLink,
 } from "@/components/links";
+import { homeValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
-import { date, formatDate, formatMoney, formatNumber, label, todayIso } from "@/lib/format";
+import {
+  date,
+  formatDate,
+  formatMoney,
+  formatMoneyIn,
+  formatNumber,
+  label,
+  todayIso,
+} from "@/lib/format";
 import {
   ReportActions,
   type ReportColumn,
@@ -234,7 +243,7 @@ export const outstandingColumns = {
     format: qtyFormat,
   },
   value: {
-    header: "Value",
+    header: "Value (C$)",
     priority: 2,
     value: (l) => l.outstandingValue,
     numeric: true,
@@ -261,6 +270,17 @@ export const outstandingKey = (l: Outstanding) => String(l.lineId);
 // Purchase order lines
 
 type PoLine = PurchaseOrderBookLine;
+
+/** A total of the lines' `value` in Canadian dollars; lines with no rate to convert at are left out. */
+const homeTotal = (value: (l: PoLine) => number | null) => (lines: ReadonlyArray<PoLine>) =>
+  lines.reduce((sum, l) => {
+    const home = homeValue(l);
+    return sum + (home && l.value ? ((value(l) ?? 0) * home) / l.value : 0);
+  }, 0);
+
+/** Said by the reports that total `poColumns`' money. */
+export const PO_TOTALS_NOTE =
+  "Totals are in C$ at each PO's exchange rate; a foreign PO with no rate entered is left out.";
 
 export const poColumns = {
   po: {
@@ -327,18 +347,21 @@ export const poColumns = {
     header: "Value",
     priority: 2,
     value: (l) => l.value,
+    cell: (l) => formatMoneyIn(l.value, l.currencyCode),
     numeric: true,
     format: moneyFormat,
-    total: "sum",
+    total: homeTotal((l) => l.value),
   },
   receivedValue: {
     header: "Received value",
     priority: 3,
     value: (l) => l.receivedValue,
+    cell: (l) => formatMoneyIn(l.receivedValue, l.currencyCode),
     numeric: true,
     format: moneyFormat,
-    total: "sum",
+    total: homeTotal((l) => l.receivedValue),
   },
+  currency: { header: "Currency", priority: 3, value: (l) => l.currencyCode },
   job: {
     header: "Job",
     priority: 2,

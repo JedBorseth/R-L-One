@@ -17,7 +17,7 @@ shipping needs `despatch.edit` (Purchasing / Stores, Manager, Admin).
 
 ## What's on it
 
-Four figures across the top: **Lines ready**, **Value ready** (at order prices, stock on hand;
+Four figures across the top: **Lines ready**, **Value ready** (in Canadian dollars at order prices, stock on hand;
 pieces instead of money without `prices.view`), **Pieces ready**, **Late lines ready** (past
 due date) and **Shipped this week**.
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
@@ -28,7 +28,7 @@ Two tabs:
 - **Ready to ship**: one row per open order line (or call-off instalment) with stock.
   Columns: Customer (with its credit status), Customer PO, Order / line, Item, Deliver to
   (the address and its city), Due,
-  Outstanding, In stock and Value ready. Sorted by due date. Search and filter by customer or
+  Outstanding, In stock and Value ready (in the order's currency). Sorted by due date. Search and filter by customer or
   delivery address, and by **Rep** or **Starred only**; the star on a row follows its order
   ([Follow orders to delivery](../sales/follow-orders.md)). The figures above stay for everyone.
 - **Draft notes**: drafts saved for picking and not yet confirmed (Draft, To go, Customer,

@@ -161,6 +161,36 @@ layer(TestLive)("order reports", (it) => {
     }),
   );
 
+  it.effect("counts US dollar orders in Canadian dollars at their own rate", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const reports = yield* RpcTest.makeClient(OrderReportRpcs);
+      const customerCode = yield* fixtures.customer(zz("C"));
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const cad = yield* salesOrder(customerCode, "2033-02-01");
+      const usd = yield* salesOrder(customerCode, "2033-02-01");
+      yield* sql`UPDATE sales_orders SET currency_code = 'USD', exchange_rate = 1.25
+                 WHERE order_no = ${usd}`;
+      // 1,000 at 2.00, C$2,000 and US$2,000, with 400 of each gone.
+      for (const orderNo of [cad, usd]) yield* orderLine(orderNo, 1, partId, "2033-03-01", 400);
+
+      const outstanding = yield* reports.outstandingOrdersReport({
+        customerFrom: customerCode,
+        customerTo: customerCode,
+      });
+      expect(outstanding.map((l) => [l.orderNo, l.price, l.outstandingValue])).toEqual([
+        [cad, 2, 1200],
+        [usd, 2, 1500],
+      ]);
+      const due = yield* reports.ordersDueAnalysis({ asOf: "2033-02-15" as IsoDate, customerCode });
+      expect(due.rows.map((r) => [r.orderNo, r.value])).toEqual([
+        [cad, 1200],
+        [usd, 1500],
+      ]);
+    }),
+  );
+
   it.effect("keeps the PO order book's acknowledgements, expected and received values", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -283,6 +313,8 @@ layer(TestLive)("order reports", (it) => {
         type: "sundry",
         supplierCode,
         orderDate: "2034-01-20" as IsoDate,
+        currencyCode: "USD",
+        exchangeRate: 1.5,
         lines: [{ description: "Ink", quantity: 2, price: 30, dueOn: "2034-02-01" as IsoDate }],
       });
       yield* purchasing.completePurchaseOrderLine({ id: early.lines[0]!.id });
@@ -294,7 +326,10 @@ layer(TestLive)("order reports", (it) => {
         supplierCode,
       });
       expect(placed.map((l) => l.poNo)).toEqual([early.poNo, late.poNo]);
-      expect(placed.map((l) => l.value)).toEqual([50, 60]);
+      expect(placed.map((l) => [l.currencyCode, l.value, l.localValue])).toEqual([
+        ["CAD", 50, null],
+        ["USD", 60, 90],
+      ]);
 
       const outstanding = yield* reports.purchaseOrderReport({
         dateBasis: "due",
