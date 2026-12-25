@@ -182,6 +182,49 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
     }),
   );
 
+  it.effect("posts whole and decimal differences together", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const where = yield* location();
+      const opened = (quantityDelta: number) =>
+        Effect.gen(function* () {
+          const part = yield* stock.createPart({ kind: "other", partNo: zz("D"), sheetCost: 1 });
+          yield* stock.adjustStock({
+            confirmSharedStock: true,
+            partId: part.id,
+            quantityDelta,
+            reasonText: "opening",
+            locationCode: where,
+          });
+          return part.id;
+        });
+      const whole = yield* opened(20);
+      const decimal = yield* opened(5);
+      const short = yield* opened(8);
+      const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+      const lineOf = (partId: number) => take.lines.find((l) => l.partId === partId)!.id;
+      for (const [partId, quantity] of [
+        [whole, 30],
+        [decimal, 7.5],
+        [short, 6.75],
+      ] as const) {
+        yield* client.recordStocktakeCount({
+          stocktakeId: take.id,
+          lineId: lineOf(partId),
+          quantity,
+        });
+      }
+
+      const posted = yield* client.postStocktake({ id: take.id });
+      expect(posted.status).toBe("posted");
+      const delta = (partId: number) => posted.lines.find((l) => l.partId === partId)?.postedDelta;
+      expect([delta(whole), delta(decimal), delta(short)]).toEqual([10, 2.5, -1.25]);
+      expect((yield* stock.getPart({ id: decimal })).physical).toBe(7.5);
+      expect((yield* stock.getPart({ id: short })).physical).toBe(6.75);
+    }),
+  );
+
   it.effect("posts against stock now, and waits for moved lines to be confirmed", () =>
     Effect.gen(function* () {
       const stock = yield* RpcTest.makeClient(StockRpcs);
