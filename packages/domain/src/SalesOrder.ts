@@ -230,6 +230,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   quantity: Schema.Number,
   /** The order's currency: the line's price and value are in it. */
   currencyCode: Code,
+  /** The order's rate, which brings them to Canadian dollars to add up. */
+  exchangeRate: ExchangeRate,
   /**
    * Selling price per `priceUnitCode` (EAC = each, THO = per thousand, LOT = the line);
    * null for staff without `prices.view`.
@@ -513,7 +515,16 @@ export class OrderLineItemChangePreview extends Schema.Class<OrderLineItemChange
   newPrice: Schema.NullOr(Schema.Number),
   /** Where the new price comes from, or why there is none. */
   newPriceNote: Schema.String,
-  /** The new item's price differs from the line's: "Use new price" is offered. */
+  /**
+   * What each pallet costs the customer, on the line and on the new item, in the order's
+   * currency; null for no pallet charge, and without `prices.view`.
+   */
+  palletPrice: PalletPrice,
+  newPalletPrice: PalletPrice,
+  /**
+   * The new item's price, or its price per pallet, differs from the line's: "Use new price" is
+   * offered, and takes both.
+   */
   priceDiffers: Schema.Boolean,
   /** The line's cost each, and the new item's; null without `costs.view`. */
   costPrice: Schema.NullOr(Schema.Number),
@@ -537,6 +548,9 @@ export class OrderLinePriceChange extends Schema.Class<OrderLinePriceChange>(
   /** Null without `prices.view`. */
   oldPrice: Schema.NullOr(Schema.Number),
   newPrice: Schema.NullOr(Schema.Number),
+  /** The line's price per pallet and the new item's, which approving takes too. */
+  oldPalletPrice: PalletPrice,
+  newPalletPrice: PalletPrice,
   requestedAt: Schema.Date,
   /** Their name, else email; null when nobody was signed in. */
   requestedBy: Schema.NullOr(Schema.String),

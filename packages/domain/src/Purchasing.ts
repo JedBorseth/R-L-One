@@ -323,6 +323,8 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   ...purchaseOrderLineFields,
   poType: PurchaseOrderType,
   category: PurchaseOrderCategory,
+  /** The PO's currency: the line's price and values are in it, bar the `local` ones. */
+  currencyCode: Code,
   supplierCode: Schema.String,
   supplierName: Schema.String,
   /** The supplier's buyer (a `buyer` reference code), if it has one. */

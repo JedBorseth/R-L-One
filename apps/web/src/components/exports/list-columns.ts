@@ -61,7 +61,7 @@ export const supplierCsvColumns: ReadonlyArray<CsvColumn<SupplierListRow>> = [
   { header: "Status", value: (s) => s.status },
   { header: "Postcode", value: (s) => s.postcode },
   { header: "Open POs", value: (s) => s.openPos },
-  { header: "On order", value: (s) => s.onOrder },
+  { header: "On order (C$)", value: (s) => s.onOrder },
 ];
 
 export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> = [
