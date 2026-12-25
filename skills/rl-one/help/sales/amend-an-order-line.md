@@ -18,7 +18,7 @@ needs `prices.edit` (Quoting, Manager, Admin).
 
 ## Steps
 
-1. **Quantity**: the new quantity. It can't go below what has already been shipped.
+1. **Quantity**: the new quantity, a whole number. It can't go below what has already been shipped.
 2. **Due date**: the new date.
 3. **Job**: tick **Change the job quantity to …** and **Move the job's due date to …** for the
    job to follow. Leave unticked to change the line alone.

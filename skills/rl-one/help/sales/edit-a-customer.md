@@ -53,6 +53,8 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 
 ## Good to know
 
+- Only what you changed is saved. If someone else edits the account while your sheet is open,
+  their changes stay.
 - **Inactive** greys the account out in the list. Nothing is deleted.
 - **PO number required**: order entry warns when an order is entered without the customer's PO
   number. Saving a second time goes ahead without it.
