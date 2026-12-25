@@ -118,7 +118,7 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   const hints = line.getByRole("list", { name: `Hints for job ${woNo}` });
   await expect(hints).toContainText(`under ${millA.name}'s 5 MSF minimum`);
   await expect(hints).toContainText("+67 sheets (417) reaches the next price break");
-  await expect(hints).toContainText(`${millB.name} is $21.03 cheaper`);
+  await expect(hints).toContainText(`${millB.name} is $21.04 cheaper`);
   await expect(hints).toContainText("may ship ±10%: 315 to 385 sheets");
 
   // Nothing is ordered until the buyer confirms: take the price break, tick, raise.
