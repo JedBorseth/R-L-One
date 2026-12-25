@@ -437,6 +437,12 @@ customer and for staff, a requirements page (blocks), a status (`draft`, `sent`,
 and an approval status (`none`, `submitted`, `approved`, `changes`, `rejected`). `quote_events`
 records each step with who and when.
 
+**Size.** Every save stores the size the quote's engine describes (`describe().dims`, inside
+dimensions) in `quotes.length_16ths`, `width_16ths` and `depth_16ths`, beside `description`;
+null when the type has no size (kitting, a laminated sheet) or no length and width are typed.
+`searchQuotesBySize` reads them, so Items by size lists the quotes not yet made into items
+under the items (the old system's `PCKe027`, where a quote is a spec).
+
 **Quote numbers.** A quote takes the number its item will have: the customer's letters + that
 customer's own count from 1000, shared with items entered without a quote (CPP1000, CPP1001). The
 rules are in [the departures](departures.md#item-numbers); rl-erp's one sequence for
@@ -1138,7 +1144,8 @@ lists each grade's prices before and after. A customer increase (`PCKm004`) can 
 one style, corrugated or non-corrugated products (the style's flag), live or pending specs
 (`specStatus`), specs with stock on hand, and specs raised before a date; a customer price list
 follows its part's spec, and with any limit a list for a part with no spec is left alone.
-Prospects can be covered only when the increase includes them (`includeProspects`).
+Prospects can be covered only when the increase includes them (`includeProspects`). The impact of
+a limited increase counts only the sales of the items it raises.
 
 A customer increase can also be **recorded only** (`recordOnly`), for one the prices already
 include, such as an increase from before RL One: recording it changes no price and sends no

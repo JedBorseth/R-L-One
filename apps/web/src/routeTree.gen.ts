@@ -39,6 +39,7 @@ import { Route as OauthSignInRouteImport } from './routes/oauth/sign-in'
 import { Route as QuickbooksCallbackRouteImport } from './routes/quickbooks/callback'
 import { Route as STokenRouteImport } from './routes/s/$token'
 import { Route as StaffBookingsBatchRouteImport } from './routes/_staff/bookings_.batch'
+import { Route as StaffBookingsPrintRouteImport } from './routes/_staff/bookings_.print'
 import { Route as StaffCustomerRequestsIndexRouteImport } from './routes/_staff/customer-requests/index'
 import { Route as StaffCustomerRequestsIdRouteImport } from './routes/_staff/customer-requests/$id'
 import { Route as StaffCustomersIndexRouteImport } from './routes/_staff/customers/index'
@@ -333,6 +334,11 @@ const STokenRoute = STokenRouteImport.update({
 const StaffBookingsBatchRoute = StaffBookingsBatchRouteImport.update({
   id: '/bookings_/batch',
   path: '/bookings/batch',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffBookingsPrintRoute = StaffBookingsPrintRouteImport.update({
+  id: '/bookings_/print',
+  path: '/bookings/print',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffCustomerRequestsIndexRoute =
@@ -1147,6 +1153,7 @@ export interface FileRoutesByFullPath {
   '/quickbooks/callback': typeof QuickbooksCallbackRoute
   '/s/$token': typeof STokenRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
+  '/bookings/print': typeof StaffBookingsPrintRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
@@ -1324,6 +1331,7 @@ export interface FileRoutesByTo {
   '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
+  '/bookings/print': typeof StaffBookingsPrintRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
@@ -1503,6 +1511,7 @@ export interface FileRoutesById {
   '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
   '/_staff/bookings_/batch': typeof StaffBookingsBatchRoute
+  '/_staff/bookings_/print': typeof StaffBookingsPrintRoute
   '/_staff/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
   '/_staff/despatch/balance-list': typeof StaffDespatchBalanceListRoute
@@ -1682,6 +1691,7 @@ export interface FileRouteTypes {
     | '/quickbooks/callback'
     | '/s/$token'
     | '/bookings/batch'
+    | '/bookings/print'
     | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/balance-list'
@@ -1859,6 +1869,7 @@ export interface FileRouteTypes {
     | '/s/$token'
     | '/'
     | '/bookings/batch'
+    | '/bookings/print'
     | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/balance-list'
@@ -2037,6 +2048,7 @@ export interface FileRouteTypes {
     | '/s/$token'
     | '/_staff/'
     | '/_staff/bookings_/batch'
+    | '/_staff/bookings_/print'
     | '/_staff/customer-requests/$id'
     | '/_staff/customers/$code'
     | '/_staff/despatch/balance-list'
@@ -2412,6 +2424,13 @@ declare module '@tanstack/react-router' {
       path: '/bookings/batch'
       fullPath: '/bookings/batch'
       preLoaderRoute: typeof StaffBookingsBatchRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/bookings_/print': {
+      id: '/_staff/bookings_/print'
+      path: '/bookings/print'
+      fullPath: '/bookings/print'
+      preLoaderRoute: typeof StaffBookingsPrintRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/customer-requests/': {
@@ -3458,6 +3477,7 @@ interface StaffRouteChildren {
   StaffScheduleRoute: typeof StaffScheduleRoute
   StaffIndexRoute: typeof StaffIndexRoute
   StaffBookingsBatchRoute: typeof StaffBookingsBatchRoute
+  StaffBookingsPrintRoute: typeof StaffBookingsPrintRoute
   StaffCustomerRequestsIdRoute: typeof StaffCustomerRequestsIdRoute
   StaffCustomersCodeRoute: typeof StaffCustomersCodeRoute
   StaffDespatchBalanceListRoute: typeof StaffDespatchBalanceListRoute
@@ -3623,6 +3643,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffScheduleRoute: StaffScheduleRoute,
   StaffIndexRoute: StaffIndexRoute,
   StaffBookingsBatchRoute: StaffBookingsBatchRoute,
+  StaffBookingsPrintRoute: StaffBookingsPrintRoute,
   StaffCustomerRequestsIdRoute: StaffCustomerRequestsIdRoute,
   StaffCustomersCodeRoute: StaffCustomersCodeRoute,
   StaffDespatchBalanceListRoute: StaffDespatchBalanceListRoute,

@@ -87,12 +87,52 @@ const boardJob = (options: { readonly stockSheet: boolean; readonly machines: nu
                 ${i === 0 ? sql`current_date` : sql`NULL`})
       `.pipe(Effect.orDie);
     }
-    return { woNo, customerCode, supplierCode, machines, boardPartId: board.partId };
+    return {
+      woNo,
+      orderNo,
+      partId,
+      customerCode,
+      supplierCode,
+      machines,
+      boardPartId: board.partId,
+    };
   });
 
 const today = businessDate();
 
 layer(TestLive)("production plan", (it) => {
+  it.effect("narrows the plan to one customer or one sales order", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const plan = yield* RpcTest.makeClient(ProductionPlanRpcs);
+      const a = yield* boardJob({ stockSheet: true, machines: 1 });
+      const b = yield* boardJob({ stockSheet: true, machines: 1 });
+      const dueTo = addDays(today, 30) as IsoDate;
+      const jobs = (filters: { customerCode?: string; orderNo?: number; dueTo?: IsoDate }) =>
+        plan.productionPlan({ dueTo, ...filters } as never).pipe(
+          Effect.map((rows) => rows.map((r) => r.woNo)),
+          Effect.orDie,
+        );
+
+      expect(yield* jobs({ customerCode: a.customerCode })).toEqual([a.woNo]);
+      expect(yield* jobs({ orderNo: a.orderNo })).toEqual([a.woNo]);
+      expect(yield* jobs({ orderNo: b.orderNo })).toEqual([b.woNo]);
+      // The filters narrow each other and the due dates.
+      expect(yield* jobs({ orderNo: a.orderNo, customerCode: b.customerCode })).toEqual([]);
+      expect(yield* jobs({ orderNo: a.orderNo, dueTo: today })).toEqual([]);
+
+      // A kit's component job has no order line of its own: it is found under the kit's order.
+      const componentWoNo = yield* firstId(sql`
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, kit_wo_no)
+        VALUES (next_number('sales_order'), ${a.partId}, 100, current_date + 14, ${a.woNo})
+        RETURNING wo_no AS id
+      `);
+      expect(yield* jobs({ orderNo: a.orderNo })).toEqual(
+        [a.woNo, componentWoNo].sort((x, y) => x - y),
+      );
+    }),
+  );
+
   it.effect("shows each job's board, route, order line and the board in stock", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
