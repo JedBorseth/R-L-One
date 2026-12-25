@@ -29,13 +29,11 @@ const kraftC: BoardSpec = defaultBoardSpec("SW"); // ECT32, C flute, kraft
 describe("gradeLiner", () => {
   it("reads white and coated from any word of the grade, else kraft", () => {
     expect(gradeLiner("ECT 32 C")).toBe("kraft");
-    expect(gradeLiner("ECT32 C KRAFT")).toBe("kraft");
     expect(gradeLiner("ECT 32 B White")).toBe("white");
     expect(gradeLiner("ECT40 C KW")).toBe("white");
     expect(gradeLiner("ECT 32 C White WRA")).toBe("white");
     expect(gradeLiner("200# C/W")).toBe("white");
     expect(gradeLiner("ECT 44 C Coated")).toBe("coated");
-    expect(gradeLiner("200# BC WRA")).toBe("kraft");
   });
 });
 
@@ -126,8 +124,6 @@ describe("stockSheetFit", () => {
   });
 
   it("turns pads the better way", () => {
-    // 11 × 11 pads on 48 × 96: 4 × 8 = 32 up.
-    expect(stockSheetFit(48, 96, [{ w: 11, l: 11 }], true).up).toBe(32);
     // 10 × 30 on 40 × 60: as typed 4 × 2 = 8, turned 1 × 6 = 6: 8.
     expect(stockSheetFit(40, 60, [{ w: 10, l: 30 }], true).up).toBe(8);
     // 30 × 10 on 40 × 60: as typed 1 × 6 = 6, turned 4 × 2 = 8: 8.

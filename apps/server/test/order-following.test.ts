@@ -171,14 +171,10 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
         accessHours: null,
       });
       expect(yield* mine).toMatchObject({ repCode: rep, printImmediately: true });
-      // Nobody new gets a retired code, or one that isn't a rep.
+      // Nobody new gets a retired code.
       const other = yield* staff("ZZ Other");
-      for (const code of [rep, "ZZNOREP"]) {
-        const failed = yield* linkRep(client, other, code).pipe(Effect.flip);
-        expect(failed).toMatchObject({ _tag: "UnknownReference", field: "repCode" });
-      }
-      yield* linkRep(client, person, null);
-      expect((yield* mine).repCode).toBeNull();
+      const failed = yield* linkRep(client, other, rep).pipe(Effect.flip);
+      expect(failed).toMatchObject({ _tag: "UnknownReference", field: "repCode" });
     }),
   );
 

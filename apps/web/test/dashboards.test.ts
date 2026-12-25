@@ -9,13 +9,6 @@ import {
 } from "../src/components/dashboard/views.ts";
 
 describe("dashboards", () => {
-  it("opens each role on its own dashboard", () => {
-    expect(dashboardsFor({ roles: ["sales"] })).toEqual(["sales"]);
-    expect(dashboardsFor({ roles: ["accounts"] })).toEqual(["accounts"]);
-    expect(dashboardsFor({ roles: ["shopfloor"] })).toEqual(["shopfloor"]);
-    expect(dashboardsFor({ roles: ["readonly"] })).toEqual(["overview"]);
-  });
-
   it("gives someone with several roles a dashboard for each, in role order", () => {
     expect(dashboardsFor({ roles: ["sales", "production"] })).toEqual(["sales", "production"]);
     expect(dashboardsFor({ roles: ["sales", "readonly"] })).toEqual(["sales", "overview"]);

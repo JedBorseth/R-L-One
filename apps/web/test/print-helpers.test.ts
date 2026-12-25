@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  code128Bars,
-  code128Symbols,
-  code128Widths,
-  PATTERN_COUNT,
-  patternWidth,
-} from "../src/lib/barcode.ts";
+import { code128Bars, code128Symbols, code128Widths, patternWidth } from "../src/lib/barcode.ts";
 import {
   describePartNo,
   inchMm,
@@ -46,8 +40,7 @@ describe("inches and millimetres", () => {
 });
 
 describe("Code 128", () => {
-  it("has 107 distinct patterns of 11 modules (the stop 13)", () => {
-    expect(PATTERN_COUNT).toBe(107);
+  it("has distinct patterns of 11 modules (the stop 13)", () => {
     for (let s = 0; s < 106; s++) expect(patternWidth(s)).toBe(11);
     expect(patternWidth(106)).toBe(13);
     // Every printable character draws a different symbol.

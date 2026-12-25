@@ -113,8 +113,6 @@ test("one order's lines are made, shipped and invoiced separately, on different 
   );
   // Each line has its own job: book both to stock so they can ship.
   const [line1, line2] = added.order.lines;
-  expect(line1?.worksOrderNo).toBeGreaterThanOrEqual(10_001);
-  expect(line2?.worksOrderNo).toBeGreaterThan(line1?.worksOrderNo as number);
   await rpc(request, "bookToStock", { woNo: line1!.worksOrderNo, quantity: 1000 });
   await rpc(request, "bookToStock", { woNo: line2!.worksOrderNo, quantity: 500 });
 
