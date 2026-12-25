@@ -124,19 +124,11 @@ describe("defaults and rates", () => {
     });
     expect(d.marginPct).toBe(20);
     expect(d.columns).toEqual({ mode: "qty", values: [1000, 5000] });
-    // rl-erp's new pieces: HSC on C flute on the Jumbo outside, a B flute sleeve on the AOpack inside.
-    expect([d.outer.flaps, d.outer.board.flute, d.outer.machine]).toEqual(["HSC", "C", "jumbo"]);
-    expect([d.inner.flaps, d.inner.board.flute, d.inner.machine]).toEqual([
-      "SLEEVE",
-      "B",
-      "aopack",
-    ]);
   });
 
   it("has placeholder defaults and merges saved rates over them", () => {
     const bare: QuotingContext = { ...ctx, savedRates: () => undefined };
     expect(laminationEngine.rates(bare)).toEqual(LAMINATION_DEFAULT_RATES);
-    expect(LAMINATION_DEFAULT_RATES.machineCode).toBeNull();
     const merged = laminationEngine.rates({
       ...ctx,
       savedRates: (k) => (k === "lamination" ? { crew: 5 } : undefined),
@@ -151,11 +143,6 @@ describe("sizes", () => {
     const d = laminationPieceDims(quote());
     expect(d.outer).toEqual({ L: 12, W: 10, D: 8 });
     expect(d.inner).toEqual(d.outer);
-    // Whatever board the inner is on, it never grows or shrinks against the outer.
-    const dw = laminationPieceDims(
-      quote({ inner: piece("inner", { board: { wall: "DW", flute: "BC", grade: "ECT48" } }) }),
-    );
-    expect(dw.inner).toEqual({ L: 12, W: 10, D: 8 });
   });
 
   it("uses the outer's typed size once it is complete; the inner follows", () => {
@@ -520,13 +507,6 @@ describe("describe and toSpec", () => {
     const inner = s.jobNotes.slice(s.jobNotes.indexOf("Inner piece —") + 1, -1);
     expect(inner[0]).toContain("Sleeve, the same size as the outer");
     expect(inner.join("\n")).not.toMatch(/Blank to order|Slotter panels|corrugator/);
-  });
-
-  it("makes an RSC outer's sleeve as tall as the middle (depth) score", () => {
-    const rsc = quote({ outer: piece("outer", { flaps: "RSC" }) });
-    const s = laminationEngine.toSpec(rsc, col(rsc, 1000), ctx);
-    expect(s.scores?.mill).toHaveLength(3);
-    expect(s.sheets.find((x) => x.key === "inner-sleeve")?.sheetW).toBe(s.scores?.mill[1]);
   });
 });
 

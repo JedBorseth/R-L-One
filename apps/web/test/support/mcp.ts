@@ -91,17 +91,6 @@ export const staff = (
   };
 };
 
-export const refused = (): McpAuthentication => ({
-  ok: false,
-  response: new Response(null, {
-    status: 401,
-    headers: {
-      "www-authenticate":
-        'Bearer resource_metadata="http://localhost/.well-known/oauth-protected-resource"',
-    },
-  }),
-});
-
 export const handlerAs = (auth: () => McpAuthentication) =>
   makeMcpHandler({ authenticate: async () => auth(), backend, version: "test" });
 

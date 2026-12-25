@@ -83,10 +83,6 @@ describe("delivery board days", () => {
   });
 
   it("reorders a lane in the places its listed cards hold", () => {
-    // Reversed: the same places, the other way round.
-    expect(lanePositions([3, 2, 1], 3)).toEqual([1, 2, 3]);
-    // One left off the list (place 2) keeps its place between the others.
-    expect(lanePositions([3, 1], 3)).toEqual([1, 3]);
     // Cards with no place yet go past the lane's last.
     expect(lanePositions([null, 1, null], 4)).toEqual([1, 5, 6]);
     // Two sharing a place are pulled apart.

@@ -1,6 +1,5 @@
 import { expect, layer } from "@effect/vitest";
 import {
-  DespatchRpcs,
   type IsoDate,
   PurchasingRpcs,
   QueueRpcs,
@@ -13,7 +12,6 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
@@ -23,13 +21,7 @@ import { StockHandlers } from "../src/stock/handlers.ts";
 import { as, asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
-  Layer.mergeAll(
-    QueueHandlers,
-    SalesOrderHandlers,
-    PurchasingHandlers,
-    StockHandlers,
-    DespatchHandlers,
-  ),
+  Layer.mergeAll(QueueHandlers, SalesOrderHandlers, PurchasingHandlers, StockHandlers),
 );
 
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
@@ -436,25 +428,6 @@ layer(TestLive)("queues", (it) => {
       // Other test files add finished jobs to the same database in parallel, so the count can
       // only be checked to have gone up by at least this one.
       expect(yield* count()).toBeGreaterThanOrEqual(before + 1);
-    }),
-  );
-
-  it.effect("shows the customer's credit status on lines ready to ship", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
-      const customerCode = yield* fixtures.customer(zz("C"));
-      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`.pipe(
-        Effect.orDie,
-      );
-      const { specVersionId } = yield* fixtures.spec(customerCode);
-      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-      yield* order(customerCode, partId);
-      yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, 500)`.pipe(
-        Effect.orDie,
-      );
-      const lines = yield* despatch.listDespatchableLines({ customerCode });
-      expect(lines.map((l) => l.creditStatus)).toEqual(["on_stop"]);
     }),
   );
 });

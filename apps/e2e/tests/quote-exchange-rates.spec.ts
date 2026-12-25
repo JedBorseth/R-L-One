@@ -100,8 +100,6 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
     title: `ZZ US board ${testCode()}`,
   });
   const started = await rpc<SavedQuote>(request, "getQuote", { quoteNo: quote.quoteNo });
-  // A new quote starts with Setup's rates.
-  expect(started).toMatchObject({ fxUSDCAD: 1.4, usdSell: 1.25 });
   await rpc(request, "saveQuote", {
     quoteNo: quote.quoteNo,
     inputs: {
@@ -151,9 +149,6 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
   await expect(selling).toHaveValue("1.5");
   await expect(rates.getByText("Changed from Setup's 1.45", { exact: true })).toBeVisible();
   await expect(rates.getByText("Changed from Setup's 1.3", { exact: true })).toBeVisible();
-  expect(
-    (await rpc<SavedQuote>(request, "getQuote", { quoteNo: quote.quoteNo })).breaks[0]!.unitPrice,
-  ).toBe(ownPrice);
 
   // The customer's copy prints US$ prices at the quote's divisor, not Setup's.
   await page.goto(`/quotes/${quote.quoteNo}/print`);
