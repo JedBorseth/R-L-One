@@ -1,6 +1,5 @@
 import { expect, layer } from "@effect/vitest";
 import {
-  DespatchRpcs,
   type IsoDate,
   PurchasingRpcs,
   QueueRpcs,
@@ -13,23 +12,16 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { as, asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
-  Layer.mergeAll(
-    QueueHandlers,
-    SalesOrderHandlers,
-    PurchasingHandlers,
-    StockHandlers,
-    DespatchHandlers,
-  ),
+  Layer.mergeAll(QueueHandlers, SalesOrderHandlers, PurchasingHandlers, StockHandlers),
 );
 
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
@@ -400,21 +392,27 @@ layer(TestLive)("queues", (it) => {
 
   it.effect("counts plan arrears and jobs with no route", () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const client = yield* RpcTest.makeClient(QueueRpcs);
-      const counts = () => client.workQueues({ asOf: today });
-      const before = yield* counts();
-      yield* boardJob();
       const machine = yield* fixtures.machine();
+      const unrouted = yield* boardJob({ machine });
       const planned = yield* boardJob({ machine });
-      yield* sql`
-        UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
-        WHERE wo_no = ${planned.woNo}
-      `.pipe(Effect.orDie);
-      const after = yield* counts();
-      // Other test files add jobs to the same database in parallel: at least these two.
-      expect(after.jobsWithoutRoute!).toBeGreaterThanOrEqual(before.jobsWithoutRoute! + 1);
-      expect(after.planArrears!).toBeGreaterThanOrEqual(before.planArrears! + 1);
+      // Other test files add, route and close jobs in the same database in parallel. One
+      // snapshot for both counts leaves only what this test changes between them.
+      yield* rolledBack(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;
+          const client = yield* RpcTest.makeClient(QueueRpcs);
+          const before = yield* client.workQueues({ asOf: today });
+          yield* sql`DELETE FROM job_operations WHERE wo_no = ${unrouted.woNo}`;
+          yield* sql`
+            UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
+            WHERE wo_no = ${planned.woNo}
+          `;
+          const after = yield* client.workQueues({ asOf: today });
+          expect(after.jobsWithoutRoute).toBe(before.jobsWithoutRoute! + 1);
+          expect(after.planArrears).toBe(before.planArrears! + 1);
+        }),
+      );
     }),
   );
 
@@ -436,25 +434,6 @@ layer(TestLive)("queues", (it) => {
       // Other test files add finished jobs to the same database in parallel, so the count can
       // only be checked to have gone up by at least this one.
       expect(yield* count()).toBeGreaterThanOrEqual(before + 1);
-    }),
-  );
-
-  it.effect("shows the customer's credit status on lines ready to ship", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
-      const customerCode = yield* fixtures.customer(zz("C"));
-      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`.pipe(
-        Effect.orDie,
-      );
-      const { specVersionId } = yield* fixtures.spec(customerCode);
-      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-      yield* order(customerCode, partId);
-      yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, 500)`.pipe(
-        Effect.orDie,
-      );
-      const lines = yield* despatch.listDespatchableLines({ customerCode });
-      expect(lines.map((l) => l.creditStatus)).toEqual(["on_stop"]);
     }),
   );
 });

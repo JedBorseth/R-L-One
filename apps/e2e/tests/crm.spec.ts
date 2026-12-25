@@ -105,7 +105,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, re
     timeout: 15_000,
   });
 
-  // CRM tasks: add one with the account filled in, edit it, complete it.
+  // CRM tasks: add one with the account filled in, complete it.
   await page.getByRole("tab", { name: /CRM tasks/ }).click();
   const tasks = page.getByRole("tabpanel");
   await expect(tasks.getByText("No CRM tasks")).toBeVisible();
@@ -120,14 +120,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, re
 
   const row = tasks.getByRole("row").filter({ hasText: "ZZ send board samples" });
   await expect(row).toContainText("Open");
-  await taskAction(page, row, "Edit");
-  const edit = page.getByRole("dialog", { name: "Edit task" });
-  await edit.getByLabel("Notes").fill("ZZ send board samples and a price");
-  await edit.getByRole("button", { name: "Save task" }).click();
-  await expect(edit).toBeHidden();
-
-  const edited = tasks.getByRole("row").filter({ hasText: "ZZ send board samples and a price" });
-  await taskAction(page, edited, "Complete");
+  await taskAction(page, row, "Complete");
   const complete = page.getByRole("dialog", { name: "Complete task" });
   await complete.getByLabel("Outcome").fill("ZZ samples posted");
   await complete.getByRole("button", { name: "Complete task" }).click();

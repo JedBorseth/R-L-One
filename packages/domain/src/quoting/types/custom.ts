@@ -1094,6 +1094,17 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
   };
 };
 
+/** Each blank's share of a line's sheet, for a line with no blank typed: strips across its length. */
+const sheetShare = (ln: CustomBoardLine) => {
+  const outs = ln.outs > 0 ? Math.round(ln.outs) : 1;
+  return {
+    w: ln.sheetW,
+    l: Math.floor((ln.sheetL / outs) * 16) / 16,
+    layout: { across: 1, along: outs, turned: false },
+  };
+};
+const SHARE_NOTE = "Blank worked out from the sheet and its number out: check it on the item";
+
 const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
   const R = customRates(ctx);
   const eff = effective(I, R, ctx);
@@ -1140,12 +1151,13 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   }
   if (I.tooling.length)
     notes.push(`Tooling: ${I.tooling.map((t) => t.desc || "tooling").join("; ")}`);
-  const blankW = I.blank?.w ?? first?.sheetW ?? 0;
-  const blankL = I.blank?.l ?? first?.sheetL ?? 0;
+  const share =
+    !I.blank && first && first.sheetW > 0 && first.sheetL > 0 ? sheetShare(first) : null;
   const d = describe(I, ctx);
   const orderSheets = orderSheetsFor(I, b, ctx, eff.wastePct);
-  // Several board lines (a box and its insert): each is an item of its own and the unit a kit
-  // of them (docs/quoting.md, "Pieces"). A sheet-basis step that names a line cuts that line;
+  // Several board lines (a box and its insert), or one line of several pieces a unit: each line
+  // is an item of its own and the unit a kit of them (docs/quoting.md, "Pieces"), so the job
+  // counts every piece. A sheet-basis step that names a line cuts that line;
   // one that counts every line runs on each; a unit-basis step is the unit's own (assembly).
   const made = I.board
     .map((ln, i) => ({ ln, i }))
@@ -1154,6 +1166,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     const outs = ln.outs > 0 ? Math.round(ln.outs) : 1;
     // The first line's blank is the quote's; the others are a share of their sheet.
     const own = i === 0 && I.blank ? I.blank : null;
+    const share = sheetShare(ln);
     const label = lineName(ln, i);
     const boardLabel = boardLabelOf(ln, ctx) || null;
     return {
@@ -1161,10 +1174,10 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       label,
       description: `${label} for ${d.title}`,
       perUnit: ln.piecesPerUnit,
-      blankWidthIn: own ? own.w : ln.sheetW,
-      blankLengthIn: own ? own.l : Math.floor((ln.sheetL / outs) * 16) / 16,
+      blankWidthIn: (own ?? share).w,
+      blankLengthIn: (own ?? share).l,
       numberUp: outs,
-      ...(own ? {} : { layout: { across: 1, along: outs, turned: false } }),
+      ...(own ? {} : { layout: share.layout }),
       orderedSheet: { widthIn: ln.sheetW, lengthIn: ln.sheetL, custom: true },
       dieCut: I.style === "Die-cut",
       board: ln.board,
@@ -1176,21 +1189,22 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       jobNotes: [
         `${label}: ${ln.piecesPerUnit} a unit of ${d.title}`,
         `Sheet ${inchesText(ln.sheetW)} × ${inchesText(ln.sheetL)} · ${outs} out${boardLabel ? ` · ${boardLabel}` : ""}`,
-        ...(own
-          ? []
-          : ["Blank worked out from the sheet and its number out: check it on the item"]),
+        ...(own ? [] : [SHARE_NOTE]),
       ],
     };
   });
+  const kit = pieces.length >= 2 || pieces.some((p) => p.perUnit !== 1);
+  if (share && !kit && share.layout.along > 1) notes.push(SHARE_NOTE);
   return {
     style: I.style || "Custom",
     description: d.title,
     lengthIn: I.dims.L,
     widthIn: I.dims.W,
     depthIn: I.dims.D,
-    blankWidthIn: blankW,
-    blankLengthIn: blankL,
+    blankWidthIn: I.blank?.w ?? share?.w ?? 0,
+    blankLengthIn: I.blank?.l ?? share?.l ?? 0,
     numberUp: first && first.outs > 0 ? first.outs : 1,
+    ...(share ? { layout: share.layout } : {}),
     dieCut: I.style === "Die-cut",
     printed: false,
     colours: 0,
@@ -1199,7 +1213,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     route,
     sheets: orderSheets,
     jobNotes: notes,
-    ...(pieces.length >= 2
+    ...(kit
       ? { kit: { pieces, route: route.filter((_, k) => I.ops[k]?.basis !== "sheets") } }
       : {}),
   };

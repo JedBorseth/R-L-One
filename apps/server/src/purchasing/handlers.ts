@@ -17,10 +17,12 @@ import { RollPurchasing } from "./RollPurchasing.ts";
 import {
   blankBookLine,
   blankLine,
-  blankOrder,
   blankPurchasablePart,
   blankSummary,
   blankSupplierPartPrice,
+  orderFor,
+  visibleOrder,
+  visibleOrders,
 } from "./redact.ts";
 import { SupplierPartPrices } from "./SupplierPartPrices.ts";
 
@@ -71,9 +73,9 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
           if (!user.can("costs.view")) return yield* new Forbidden({ permission: "costs.view" });
           return yield* repo.setLineExpectedValue(input);
         }),
-      getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo).pipe(withCosts(blankOrder)),
-      createPurchaseOrder: (input) => repo.createPurchaseOrder(input).pipe(withCosts(blankOrder)),
-      updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input).pipe(withCosts(blankOrder)),
+      getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo).pipe(visibleOrder),
+      createPurchaseOrder: (input) => repo.createPurchaseOrder(input).pipe(visibleOrder),
+      updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input).pipe(visibleOrder),
       addPurchaseOrderLine: ({ poNo, line }) =>
         repo.addPurchaseOrderLine(poNo, line).pipe(withCosts(blankLine)),
       updatePurchaseOrderLine: (input) =>
@@ -82,14 +84,13 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         repo.completePurchaseOrderLine(id).pipe(withCosts(blankLine)),
       cancelPurchaseOrderLine: ({ id }) =>
         repo.cancelPurchaseOrderLine(id).pipe(withCosts(blankLine)),
-      cancelPurchaseOrder: ({ poNo }) => repo.cancelPurchaseOrder(poNo).pipe(withCosts(blankOrder)),
-      recordPurchaseOrderSent: (input) => repo.recordSent(input).pipe(withCosts(blankOrder)),
-      listPurchaseOrdersToPrint: (input) =>
-        repo.listToPrint(input).pipe(withCosts(eachOf(blankOrder))),
+      cancelPurchaseOrder: ({ poNo }) => repo.cancelPurchaseOrder(poNo).pipe(visibleOrder),
+      recordPurchaseOrderSent: (input) => repo.recordSent(input).pipe(visibleOrder),
+      listPurchaseOrdersToPrint: (input) => repo.listToPrint(input).pipe(visibleOrders),
       listBoardOrdersToPrint: (input) => repo.listBoardOrdersToPrint(input),
       markPurchaseOrdersPrinted: ({ poNos }) =>
         repo.markPrinted(poNos).pipe(Effect.map((marked) => ({ marked }))),
-      unlockPurchaseOrder: ({ poNo }) => repo.unlock(poNo).pipe(withCosts(blankOrder)),
+      unlockPurchaseOrder: ({ poNo }) => repo.unlock(poNo).pipe(visibleOrder),
       listStaleBoardOrderLines: (input) =>
         repo
           .listPurchaseOrderLines({
@@ -118,9 +119,10 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
           const user = yield* CurrentUser;
           if (!user.can("orders.edit")) return yield* new Forbidden({ permission: "orders.edit" });
           const made = yield* backToBack.enter(input);
-          return user.can("costs.view")
-            ? made
-            : new BackToBackOrder({ ...made, purchaseOrder: blankOrder(made.purchaseOrder) });
+          return new BackToBackOrder({
+            ...made,
+            purchaseOrder: orderFor(user, made.purchaseOrder),
+          });
         }),
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
@@ -131,11 +133,9 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
       listJobBoardProposals: (input) => board.proposals(input),
       listJobsWithoutBoard: (input) => board.withoutBoard(input),
-      raiseJobBoardPurchaseOrders: (input) =>
-        board.raise(input).pipe(withCosts(eachOf(blankOrder))),
+      raiseJobBoardPurchaseOrders: (input) => board.raise(input).pipe(visibleOrders),
       listKitPartProposals: () => kitParts.proposals(),
-      raiseKitPartPurchaseOrders: (input) =>
-        kitParts.raise(input).pipe(withCosts(eachOf(blankOrder))),
+      raiseKitPartPurchaseOrders: (input) => kitParts.raise(input).pipe(visibleOrders),
     };
   }),
 ).pipe(

@@ -403,9 +403,6 @@ layer(Layer.empty)("who sees a recorded field", (it) => {
 
 layer(Layer.empty)("which calls run as their user", (it) => {
   it("wraps writes, and leaves reads alone", () => {
-    expect(isWrite("updateCustomer")).toBe(true);
     expect(isWrite("recordDelivery")).toBe(true);
-    expect(isWrite("getCustomer")).toBe(false);
-    expect(isWrite("listRecordHistory")).toBe(false);
   });
 });

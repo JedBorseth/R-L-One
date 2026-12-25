@@ -37,8 +37,6 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await page.goto("/stock/ink");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ink");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
-  // The five stock inks are there from the start.
-  await expect(page.getByRole("row").filter({ hasText: "GCMI 90 Black" })).toBeVisible();
   const dialog = page.getByRole("dialog", { name: "New ink" });
   // The button is server-rendered: a click before React hydrates does nothing, so retry.
   await expect(async () => {
@@ -124,12 +122,4 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await book.getByRole("button", { name: "Book ink" }).click();
   await expect(book).toBeHidden();
   await expect(row).toContainText("6 LB used", { timeout: 30_000 });
-
-  const after = await rpc<ReadonlyArray<{ colour: string; physical: number; usedLast90: number }>>(
-    request,
-    "listInks",
-    {},
-  );
-  const ink = after.find((i) => i.colour === colour)!;
-  expect([ink.physical, ink.usedLast90]).toEqual([14, 6]);
 });

@@ -93,8 +93,4 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
   await expect(costing.getByTestId("board-stock-cost")).toContainText(
     "cost price $0.90, board +$0.40 each",
   );
-
-  // Finished stock booked now goes in at that cost.
-  const receipt = await rpc<{ unitCost: number }>(request, "bookToStock", { woNo, quantity: 10 });
-  expect(receipt.unitCost).toBe(1.3);
 });

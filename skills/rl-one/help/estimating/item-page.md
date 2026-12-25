@@ -1,6 +1,6 @@
 ---
 title: Item page
-summary: One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
+summary: One item: its design, price breaks, quoted price history, route, costing, tooling, stock, samples, documents, versions and history, and the actions on it.
 screens: ["/specs/$specNo"]
 roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
 ---
@@ -79,7 +79,12 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Tooling**: the die and plates and where they are kept; a die or plate number opens it on
   the Dies or Plates list. Changing a location needs
   `production.edit`.
-- **Versions**: every version; click one to view it.
+- **Stock**: the finished goods on hand of the version you are looking at, with how much is
+  free and how much is held for jobs, and **Pallets and history** (the version's stock part:
+  its pallets, minimum stock and every movement). Under it, each other version that has stock.
+  **Move here** beside one brings its free stock to the version shown
+  ([Change an approved item](change-an-approved-item.md)).
+- **Versions**: every version, with what it has in stock; click one to view it.
 - **Additional charges**: plates, dies, set-up, charged **Per order** or **Each**, with **Edit**.
 
 ## The other tabs
@@ -191,7 +196,8 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 ## Coming from the old system
 
 Replaces Specifications (`PCKt001`). The old system let staff save over an approved or ordered
-version; RL One freezes it and raises a new version instead.
+version; RL One freezes it and raises a new version instead. The **Stock** panel is its stock
+quantity, previous versions' stock and the stock icon.
 
 ## Related
 

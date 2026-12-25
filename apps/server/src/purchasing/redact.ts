@@ -1,12 +1,16 @@
 import {
+  CurrentUser,
   PurchasablePart,
   PurchaseOrder,
   PurchaseOrderBookLine,
   PurchaseOrderLine,
   PurchaseOrderLineTooling,
   PurchaseOrderSummary,
+  type StaffUser,
   SupplierPartPrice,
 } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { nameOnly, seesContacts } from "../shared/Contacts.ts";
 
 const noLinePrices = { price: null, value: null, localPrice: null, localValue: null };
 
@@ -33,6 +37,37 @@ export const blankSummary = (summary: PurchaseOrderSummary) =>
 
 export const blankOrder = (order: PurchaseOrder) =>
   new PurchaseOrder({ ...order, totalValue: null, lines: order.lines.map(blankLine) });
+
+/**
+ * A purchase order as its reader may see it: costs blanked without `costs.view`, and the
+ * customer's delivery address down to its name without `contacts.view` (docs/auth.md).
+ */
+export const orderFor = (user: StaffUser, order: PurchaseOrder): PurchaseOrder => {
+  const priced = user.can("costs.view") ? order : blankOrder(order);
+  return priced.customerDeliveryAddress === null || seesContacts(user)
+    ? priced
+    : new PurchaseOrder({
+        ...priced,
+        customerDeliveryAddress: nameOnly(priced.customerDeliveryAddress),
+      });
+};
+
+/** `orderFor` the caller, for a handler's result. */
+export const visibleOrder = <E, R>(
+  effect: Effect.Effect<PurchaseOrder, E, R>,
+): Effect.Effect<PurchaseOrder, E, R | CurrentUser> =>
+  Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    return orderFor(user, yield* effect);
+  });
+
+export const visibleOrders = <E, R>(
+  effect: Effect.Effect<ReadonlyArray<PurchaseOrder>, E, R>,
+): Effect.Effect<ReadonlyArray<PurchaseOrder>, E, R | CurrentUser> =>
+  Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    return (yield* effect).map((order) => orderFor(user, order));
+  });
 
 export const blankPurchasablePart = (part: PurchasablePart) =>
   new PurchasablePart({ ...part, supplierPrice: null });

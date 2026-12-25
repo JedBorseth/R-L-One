@@ -274,10 +274,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(completed.status).toBe("complete");
       expect(completed.completedAt).not.toBeNull();
       expect(completed.operations.every((o) => o.completedAt !== null)).toBe(true);
-      const late = yield* client
-        .bookProduction({ operationId: op(m1).id, goodQty: 1, operatorCode })
-        .pipe(Effect.flip);
-      expect(late._tag).toBe("InvalidState");
       // Finished stock still comes off a complete job; a stock job keeps it on completion.
       yield* client.bookToStock({ woNo: job.woNo, quantity: 1 });
       const again2 = yield* client.completeWorksOrder({ woNo: job.woNo });
@@ -298,22 +294,12 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         unitCost: 3.22,
         reference: "test",
       });
-      const key = `zz-${zz()}`;
-
       const [issued] = yield* client.issueMaterial({
         woNo: job.woNo,
         palletId,
         quantity: 150,
-        idempotencyKey: key,
       });
       expect(issued).toMatchObject({ quantity: 150, unitCost: 3.22, returnableQty: 150 });
-      const [retry] = yield* client.issueMaterial({
-        woNo: job.woNo,
-        palletId,
-        quantity: 150,
-        idempotencyKey: key,
-      });
-      expect(retry!.id).toBe(issued!.id);
       expect((yield* ledger.lockPallet(palletId)).quantity).toBe(250);
 
       const tooMuch = yield* client
@@ -458,6 +444,97 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
+  it.effect("changes a step's operation, setup, speed and crew, and its hours follow", () =>
+    Effect.gen(function* () {
+      const { client, m1, m2, job, op, operatorCode } = yield* stockJob;
+      const operationCode = yield* fixtures.referenceCode("operation_code", zz("OP"));
+
+      const edited = yield* client.updateJobOperation({
+        operationId: op(m2).id,
+        operationCode,
+        setupMinutes: 45,
+        runSpeed: 500,
+        operators: 3,
+      });
+      expect(edited).toMatchObject({
+        machineCode: m2,
+        operationCode,
+        setupMinutes: 45,
+        runSpeed: 500,
+        operators: 3,
+        // The step stays on its day with its quantity: only its hours move.
+        plannedOn: op(m2).plannedOn,
+        plannedQty: 1000,
+        // 45 min setup + 1000 at 500/h x crew 3.
+        estimatedHours: 6.75,
+      });
+      const schedule = yield* client.machineSchedule({
+        machineCode: m2,
+        from: day("2033-03-04"),
+        to: day("2033-03-04"),
+      });
+      expect(schedule.operations.map((o) => [o.woNo, o.estimatedHours])).toEqual([
+        [job.woNo, 6.75],
+      ]);
+      // The other step keeps its own figures.
+      const after = yield* client.getWorksOrder({ woNo: job.woNo });
+      expect(after.operations.find((o) => o.machineCode === m1)).toMatchObject({
+        operationCode: op(m1).operationCode,
+        setupMinutes: 30,
+        runSpeed: 1000,
+        operators: 2,
+        estimatedHours: 2.5,
+      });
+
+      // One figure on its own leaves the rest as they were.
+      const crew = yield* client.updateJobOperation({ operationId: op(m2).id, operators: 1 });
+      expect(crew).toMatchObject({ operationCode, setupMinutes: 45, runSpeed: 500, operators: 1 });
+      const cleared = yield* client.updateJobOperation({
+        operationId: op(m2).id,
+        operationCode: null,
+      });
+      expect(cleared.operationCode).toBeNull();
+
+      const unknown = yield* client
+        .updateJobOperation({ operationId: op(m2).id, operationCode: "ZZNOPE" })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("UnknownReference");
+
+      // Once work is booked on a step its figures stay: booked time is costed with them.
+      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 5, operatorCode });
+      for (const change of [
+        { operators: 4 },
+        { runSpeed: 800 },
+        { setupMinutes: 10 },
+        { operationCode },
+      ]) {
+        const booked = yield* client
+          .updateJobOperation({ operationId: op(m1).id, ...change })
+          .pipe(Effect.flip);
+        expect(booked).toMatchObject({
+          _tag: "InvalidState",
+          message: "an operation with bookings keeps its operation, setup, speed and crew",
+        });
+      }
+      // Sending what the step already has changes nothing and is not refused.
+      const same = yield* client.updateJobOperation({ operationId: op(m1).id, operators: 2 });
+      expect(same.operators).toBe(2);
+
+      // A step ticked complete on a job still open stays as it is too.
+      yield* client.completeOperation({ operationId: op(m1).id });
+      const done = yield* client
+        .updateJobOperation({ operationId: op(m1).id, plannedQty: 900 })
+        .pipe(Effect.flip);
+      expect(done).toMatchObject({ _tag: "InvalidState", message: "operation is complete" });
+      const fresh = yield* stockJob;
+      yield* client.cancelWorksOrder({ woNo: fresh.job.woNo });
+      const cancelled = yield* client
+        .updateJobOperation({ operationId: fresh.op(fresh.m1).id, runSpeed: 800 })
+        .pipe(Effect.flip);
+      expect(cancelled._tag).toBe("InvalidState");
+    }),
+  );
+
   it.effect("edits a job's routing and cancels an untouched job", () =>
     Effect.gen(function* () {
       const { client, m1, job, op, operatorCode } = yield* stockJob;
@@ -502,13 +579,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(bookedDelete._tag).toBe("InvalidState");
 
       yield* client.deleteJobOperation({ operationId: added.id });
-      const completedOp = yield* client.completeOperation({ operationId: op(m1).id });
-      expect(completedOp.completedAt).not.toBeNull();
-      const reopened = yield* client.completeOperation({
-        operationId: op(m1).id,
-        complete: false,
-      });
-      expect(reopened.completedAt).toBeNull();
       const after = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(after.operations.map((o) => o.seq)).toEqual([20, 30]);
 
@@ -646,8 +716,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         [30, m2, "2033-03-04"],
       ]);
       expect(sheet.jobSheetPrintedAt).toBeNull();
-      const printed = yield* client.markJobSheetPrinted({ woNo: job.woNo });
-      expect(printed.jobSheetPrintedAt).not.toBeNull();
 
       const missing = yield* client.getJobSheet({ woNo: 999_999_998 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");

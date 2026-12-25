@@ -11,7 +11,7 @@ const operatorAccountsKey = "operatorAccounts";
 /** Reactivity keys of every timer mutation. */
 export const timerKeys = [floorKey, productionKey];
 
-/** Other tablets and the office change these, so they go stale fast; screens also poll them. */
+/** Other tablets and the office change these, so they go stale fast. */
 const live = { reactivityKeys: [floorKey, productionKey], staleTime: "5 seconds" } as const;
 
 /** What one machine's tablet shows: its running timer and its jobs for today. */

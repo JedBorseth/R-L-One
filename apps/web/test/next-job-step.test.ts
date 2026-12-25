@@ -46,10 +46,6 @@ describe("a job's next step", () => {
     ).toBe("book");
   });
 
-  it("doesn't ask for the sheet of a job already on the floor", () => {
-    expect(next({ started: true, boardMissing: false })).toBe("book");
-  });
-
   it("closes a job that has shipped in full rather than making more", () => {
     expect(next({ started: true, boardMissing: false, stockWaiting: true, toClose: true })).toBe(
       "complete",

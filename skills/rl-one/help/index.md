@@ -108,17 +108,17 @@ README: what the area is for, its screens and its words.
 - [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
 - [Board price books](estimating/board-price-books.md): Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
 - [Box sizes, blanks and scores](estimating/box-geometry.md): Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up, the press sheet and the order sheet, as the quote and item screens use them.
-- [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered.
+- [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered, and bring the old version's stock across.
 - [Check an AI-converted item or quote](estimating/check-an-ai-conversion.md): Compare an item or quote an AI read from an old file with that file, correct it, and mark it checked so it can be approved, sent or converted.
 - [Copy, move, archive or delete items](estimating/copy-move-archive-items.md): Copy an item for the same or another customer, move it to another customer, archive one or many old items, restore them, or delete unused items for good.
 - [Cost an item on the quote engine](estimating/cost-an-item.md): Price an item made without a quote the way a quote is priced, from the board price books and quoting rates, and put the costs and prices on its breaks.
 - [Create an item](estimating/create-an-item.md): Make a new item without a quote, then add its board, route and prices and approve it.
 - [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
 - [Die-cut sheet sizes (die size, press sheet, order sheet)](estimating/die-cut-sheet-sizes.md): The four sizes of a die-cut item (blank, die size, press sheet, order sheet), how Edit item works one out from another with width and length trim, and how the order sheet is suggested, checked against suppliers and counted.
-- [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
+- [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items, and quotes not yet made into items, for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
 - [Item flags](estimating/item-flags.md): Small coloured flags that show what kind of product an item is (Box, Pad, Die Cut, Partition…) next to items, quotes, order lines and jobs; setting them up, and giving an item flags of its own.
-- [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
+- [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, stock, samples, documents, versions and history, and the actions on it.
 - [Items list](estimating/items-list.md): Every item (box design) on file with its size, board, stock and status; filter, quick-look and open one.
 - [Linerboard combination](estimating/linerboard-combination.md): Tell the mill exactly what a board is made of (each liner and medium, its weight and paper, and the flutes), once on the board grade or on one item for a special board; every board purchase order, the job sheet and the item print it.
 - [Make an item a kit](estimating/make-a-kit.md): List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.
@@ -150,8 +150,8 @@ README: what the area is for, its screens and its words.
 - [Batch bookings](production/batch-bookings.md): Book good, scrap and hours on many jobs and machines at once from one screen.
 - [Book finished goods to stock](production/book-to-stock.md): Put what a job made into stock on pallets, print labels, and amend or reverse a receipt that was wrong.
 - [Book production in the office](production/book-production.md): Book good, scrap, hours, downtime and waste on a job's step from a PC, book the last step and its stock in one go, or book a hand-work crew.
-- [Bookings](production/bookings.md): Look up production bookings by machine, job and date, and see a machine's outstanding jobs.
-- [Change a job's route](production/change-a-job-route.md): Add a step, change the order of the steps, move a step to another machine, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
+- [Bookings](production/bookings.md): Look up production bookings by machine, job and date, and see, print or export a machine's outstanding jobs.
+- [Change a job's route](production/change-a-job-route.md): Add a step, change the order of the steps, move a step to another machine, change a step's operation, setup, speed or crew, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
 - [Complete, close out or reopen a job](production/complete-a-job.md): Finish a job, clear leftover stock off its pallets to waste or stock, or reopen a complete job to book more.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
@@ -172,7 +172,7 @@ README: what the area is for, its screens and its words.
 - [Print pallet labels](production/pallet-labels.md): Print a label for each pallet a job made, blind or with an address, or print labels ahead of production.
 - [Production calendar](production/production-calendar.md): Set the working week, holidays, closed days, short days and overtime for the plant or one machine, and the planning buffer.
 - [Production efficiency](production/report-production-efficiency.md): Standard setup and run time from each job's route against the time booked, and how much of each machine's working hours were used.
-- [Production plan](production/production-plan.md): Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board.
+- [Production plan](production/production-plan.md): Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board, or narrowed to one customer or one sales order.
 - [Production report](production/report-production.md): Quantities and hours booked, by day, operator, machine and job, with good per run hour and square feet.
 - [Production tags](production/production-tags.md): Print a large work-in-process tag for each pallet a step made, saying which job it is, which pallet, and where it goes next.
 - [Production valuation](production/report-production-valuation.md): The standard labour and fixed overhead value of what was made, by machine or by job.

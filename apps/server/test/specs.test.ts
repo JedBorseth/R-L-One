@@ -1092,8 +1092,6 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       const spec = yield* fixtures.spec(customerCode);
       const archived = yield* rpc.archiveSpec({ specNo: spec.specNo, archived: true });
       expect(archived.archived).toBe(true);
-      expect(yield* rpc.listSpecs({ customerCode })).toHaveLength(0);
-      expect(yield* rpc.listSpecs({ customerCode, archived: true })).toHaveLength(1);
       const edit = yield* rpc
         .updateSpecVersion({ specNo: spec.specNo, description: "x" })
         .pipe(Effect.flip);

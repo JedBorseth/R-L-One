@@ -41,8 +41,9 @@ from the item's costed quantity breaks, the cost it was **Approved at**, and the
 ## Good to know
 
 - A band with no cost means the item has no costed quantity break: cost the item first.
-- Changing the bands later clears the approval ("Not approved against cost since the prices last
-  changed"). It never stops an order.
+- On a US dollar list the costs show in US dollars, converted at the US$ selling rate.
+- Changing the bands later, or a price increase, clears the approval ("Not approved against cost
+  since the prices last changed"). It never stops an order.
 - A quoted break for exactly the ordered quantity still wins over a deliver-to list
   ([How an order line is priced](how-a-line-is-priced.md)).
 - Changing an order's delivery address after it is entered does not re-price its lines.

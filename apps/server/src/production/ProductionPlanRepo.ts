@@ -56,6 +56,10 @@ export class ProductionPlanRepo extends Context.Service<
         ];
         if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
         if (input.customerCode !== undefined) where.push(sql`c.code = ${input.customerCode}`);
+        if (input.orderNo !== undefined) {
+          // bigint: a number too long to be an order finds nothing instead of failing.
+          where.push(sql`${sql.literal(JOB_ORDER_NO)} = ${input.orderNo}::bigint`);
+        }
         if (input.currentMachineCode !== undefined) {
           where.push(sql`${sql.literal(NEXT_PLACE)} = ${input.currentMachineCode}`);
         }

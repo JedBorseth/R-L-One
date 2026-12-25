@@ -352,7 +352,14 @@ export function CustomerPicker({
   const selected = rows.find((c) => c.code === value);
   const name = selected?.name ?? fallbackName ?? null;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        // Each opening starts on the whole list, so the empty choice is there to pick.
+        if (next) setSearch("");
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           id={id}

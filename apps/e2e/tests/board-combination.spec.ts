@@ -6,7 +6,7 @@ import { newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helper
 /**
  * A board's linerboard combination (skills/rl-one/help/estimating/linerboard-combination.md):
  * entered once on the board grade, or on one item for a special board, and printed on every
- * board PO for the item (Board to order, a board decision, by hand), on the job sheet and on
+ * board PO for the item (Board to order, a board decision), on the job sheet and on
  * the item page. Made-up ZZ data only; each test retires its grade afterwards.
  */
 
@@ -148,10 +148,7 @@ test("a grade's combination prints on the item, its Board to order PO and the jo
   });
 });
 
-test("an item's own combination wins on its board decision PO and a board PO by hand", async ({
-  page,
-  request,
-}) => {
+test("an item's own combination wins on its board decision PO", async ({ page, request }) => {
   const material = await rpc<{ id: number }>(request, "createMaterial", {
     grade: `ZZ ${testCode(8)} BC`,
     description: "ZZ e2e board",
@@ -205,14 +202,6 @@ test("an item's own combination wins on its board decision PO and a board PO by 
   const decided = processed.purchaseOrder;
   if (!decided) throw new Error("the decision raised no PO");
   await expectPoPrints(page, decided.poNo, OWN_LINE);
-
-  // A board PO entered by hand for the job prints it too.
-  const byHand = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
-    type: "board",
-    supplierCode: mill,
-    lines: [{ partId: decided.lines[0]!.partId, quantity: 20, price: 100, worksOrderNo: woNo }],
-  });
-  await expectPoPrints(page, byHand.poNo, OWN_LINE);
 });
 
 test("a combination typed with a board that isn't listed stays on the quote", async ({

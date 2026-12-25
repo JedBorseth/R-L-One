@@ -207,6 +207,8 @@ export const RPC_PERMISSIONS = {
   // it, `prices.view`, which the handlers enforce by blanking it).
   setSpecPotentialValue: "prices.edit",
   moveSpec: "estimating.edit",
+  // Whoever keeps the item moves its stock to a new version, as does whoever keeps stock.
+  moveSpecVersionStock: ["estimating.edit", "stock.edit"],
   archiveSpec: "estimating.edit",
   setToolLocation: "production.edit",
   // The preview only counts, but it is the first step of archiving.
@@ -790,6 +792,7 @@ export const RPC_PERMISSIONS = {
   // Sorting by a price or the margin needs the permission to see it (its handler).
   pageQuotes: "estimating.view",
   listQuoteFilterOptions: "estimating.view",
+  searchQuotesBySize: "estimating.view",
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",

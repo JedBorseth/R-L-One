@@ -8,6 +8,7 @@ import {
   inchesText,
   type ListRecordHistoryInput,
   type StaffUser,
+  shownPriceEach,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -50,7 +51,8 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
   if (isOmitted(value)) return "(large value)";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") {
-    return field.endsWith("_16ths") ? `${inchesText(value / 16)}"` : String(value);
+    if (field.endsWith("_16ths")) return `${inchesText(value / 16)}"`;
+    return String(field === "price_each" ? shownPriceEach(value) : value);
   }
   if (typeof value === "string") return value === "" ? null : value;
   if (Array.isArray(value)) {

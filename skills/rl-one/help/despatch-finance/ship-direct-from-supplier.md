@@ -10,6 +10,12 @@ roles: [purchasing, manager, admin]
 When an order line is bought in on a back-to-back PO that delivers to the customer, the goods
 never come through our warehouse. You still make a BOL so the customer is invoiced.
 
+## Before you start
+
+The PO must deliver to the customer: choose **Customer's delivery address** under **Supplier
+delivers to** when you [enter the back-to-back order](../purchasing-stock/back-to-back-order.md),
+or under **Deliver to** in **Edit** on the PO.
+
 ## Where
 
 Delivery and invoicing → **Shipping**. Needs `despatch.edit`.
@@ -24,7 +30,8 @@ Delivery and invoicing → **Shipping**. Needs `despatch.edit`.
 ## Good to know
 
 - A direct line takes no stock off pallets; the BOL and invoice are raised as usual.
-- The PO line is still received or completed on the PO as before.
+- The PO line is not closed by the shipment: complete it on the PO once the supplier has
+  delivered. Until then it still shows as on order.
 - A back-to-back PO delivered to us is received into stock and shipped like anything else.
 
 ## Coming from the old system

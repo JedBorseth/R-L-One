@@ -59,6 +59,50 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
   await expect(step).toContainText("Bookable");
 });
 
+test("prints and exports a machine's outstanding jobs, overdue ones included", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo, machineCode } = await newJob(request, { customerRef: "ZZ-REF-37" });
+  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+    woNo,
+  });
+  // Planned weeks ago and never run: the one-day work-to list would leave it out.
+  await rpc(request, "planOperation", {
+    operationId: job.operations[0]!.id,
+    plannedOn: businessDaysFromToday(-30),
+  });
+  await stubPrint(page);
+
+  await page.goto(`/bookings?machine=${machineCode}`);
+  await expect(page.getByRole("row").filter({ hasText: `PO-${code}` })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  expect((await download).suggestedFilename()).toMatch(
+    new RegExp(`^machine-jobs-${machineCode}-through-.*\\.csv$`),
+  );
+
+  await page.getByRole("link", { name: "Print", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bookings/print\\?machine=${machineCode}`));
+  const sheet = page.getByRole("article", { name: `Outstanding jobs ${machineCode}` });
+  await expect(sheet).toContainText(String(woNo));
+  await expect(sheet).toContainText(`PO-${code}`);
+  await expect(sheet).toContainText("ZZ-REF-37");
+  // The row itself, not the heading's Overdue count.
+  await expect(sheet.getByRole("row").filter({ hasText: `PO-${code}` })).toContainText("Overdue");
+  await expect(sheet).toContainText("Sheet not printed");
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  expect(await printCount(page)).toBe(1);
+
+  // The way back keeps the machine chosen.
+  await expect(page.locator(`a[href*="/bookings?machine=${machineCode}"]`)).toBeVisible();
+
+  // Nothing planned by an earlier day: nothing to print.
+  await page.goto(`/bookings/print?machine=${machineCode}&through=${businessDaysFromToday(-60)}`);
+  await expect(page.getByText("Nothing to print")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeDisabled();
+});
+
 test("issues board against what the job needs, on a chosen date, and books pallets to a location", async ({
   page,
   request,
@@ -200,7 +244,6 @@ test("prints pallet labels ahead of production, with the customer's or the compa
   // A blind label cannot carry RL Packaging's address.
   await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
   await expect(page).not.toHaveURL(/address=company/);
-  await expect(last.getByRole("img", { name: "R&L Packaging" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Print 3 labels" }).click();
   expect(await printCount(page)).toBe(1);

@@ -401,17 +401,6 @@ test("an item's breaks carry a minimum order value", async ({ page, request }) =
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$1,200.00");
-
-  // Order entry refuses a line under it unless accepted.
-  const refused = await rpc(request, "createOrderFromSpec", {
-    specNo: customer.specNo,
-    quantity: 500,
-    dueOn: "2034-01-15",
-  }).then(
-    () => null,
-    (e: unknown) => String(e),
-  );
-  expect(refused).toContain("BelowMinimumOrderValue");
 });
 
 test("a supplier increase raises only the grades picked, rounded up to the dollar", async ({

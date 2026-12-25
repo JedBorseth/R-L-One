@@ -148,11 +148,12 @@ const isStale = (result: AsyncResult.AsyncResult<unknown, unknown>, staleMs: num
 };
 
 /**
- * A refetch nobody asked for failed in a way that says nothing about the record: the server
- * could not be reached or broke, or the session ended. The screen keeps what it shows. An
- * error the RPC declares (the record is gone, access was taken away) is shown.
+ * A fetch failed in a way that says nothing about the record: the server could not be reached
+ * or broke, or the session ended. A refetch nobody asked for then keeps what the screen shows,
+ * and `keepCaughtUp` (`lib/catch-up.ts`) tries again. An error the RPC declares (the record is
+ * gone, access was taken away) is an answer, and is shown.
  */
-const saysNothing = (cause: Cause.Cause<unknown>): boolean => {
+export const saysNothing = (cause: Cause.Cause<unknown>): boolean => {
   const error = Cause.findErrorOption(cause);
   return (
     Option.isNone(error) ||

@@ -63,6 +63,7 @@ import {
 } from "@/components/specs/spec-readiness";
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { SpecStatusActions } from "@/components/specs/spec-status-actions";
+import { SpecStock } from "@/components/specs/spec-stock";
 import { SpecTooling } from "@/components/specs/spec-tooling";
 import { SpecToolingFiles } from "@/components/tooling/tooling-files";
 import { Button } from "@/components/ui/button";
@@ -341,6 +342,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecLamination spec={spec} />
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
+          <SpecStock spec={spec} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               specNo={spec.specNo}
