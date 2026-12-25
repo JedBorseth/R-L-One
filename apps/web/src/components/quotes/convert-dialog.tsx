@@ -696,8 +696,9 @@ function ConvertForm({
         {pieces.length > 0 && preview !== null && (
           <div className="grid gap-3 rounded-md border p-3" data-testid="convert-pieces">
             <p className="text-sm">
-              Made of {pieces.length} pieces, each cut on its own job: each becomes an item, and
-              this item a kit of them. Board to order buys each piece's board.
+              {pieces.length === 1
+                ? "Made of several of one piece, cut on its own job: the piece becomes an item, and this item a kit of them. Board to order buys the piece's board."
+                : `Made of ${pieces.length} pieces, each cut on its own job: each becomes an item, and this item a kit of them. Board to order buys each piece's board.`}
             </p>
             {pieceBoards.map(({ piece, key, board: picked }) => {
               const id = `${ids.board}-${piece.key}`;

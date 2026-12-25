@@ -40,11 +40,11 @@ Manager, Admin).
      optionally **Department**, **Cost centre** and **Nominal** (blank nominal takes the
      supplier's default).
    - **Stocked product**: search the **Product** by part number or description, then
-     quantity, unit, price, discount, due, **Pack size** and **Supplier ref**. Blank fields take
+     quantity, unit, price, due, **Pack size** and **Supplier ref**. Blank fields take
      the supplier's price on file.
    - **Board**: search the **Board** by size, part number or grade (stock sheets first), then
      **Sheets** (or type the **MSF**: the sheets follow, rounded up to whole sheets), **Price /
-     MSF**, discount and due. For a stock sheet the form shows what
+     MSF** and due. For a stock sheet the form shows what
      Board inventory's Re-order panel does: its MSF, price tier and the PO's total MSF, the size's
      stock, usage and weeks of cover, **Use suggested** / **Order to next break** / **Use
      re-order level**, and a warning under the supplier's minimum or past the size's maximum

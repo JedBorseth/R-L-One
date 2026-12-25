@@ -19,15 +19,18 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { latestFxRate } from "./FxRateRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 
-/** Settings and rate tables as stored (raw JSON), the active price books, and today. */
-export interface SetupSnapshot {
-  readonly setup: QuotingSetup;
+/** Settings, rate tables and active price books, as one statement reads them, and today. */
+interface StoredSetup {
+  readonly settings: QuotingSettingsValue;
+  readonly rates: Record<string, unknown>;
+  readonly books: ReadonlyArray<PriceBook>;
   /** The stored settings JSON (only what someone changed). */
   readonly rawSettings: Record<string, unknown>;
-  /** The database's current date, "YYYY-MM-DD". */
+  /** The database's current date, "YYYY-MM-DD"; the server's when no settings are stored. */
   readonly today: string;
 }
 
@@ -45,13 +48,29 @@ const BookRow = Schema.Struct({
   updatedAt: Schema.Date,
   updatedBy: Schema.NullOr(Schema.String),
 });
-const decodeBookRows = Schema.decodeUnknownEffect(Schema.Array(BookRow));
+const decodeBookRows = decodeJsonRows(BookRow);
 const decodeBook = Schema.decodeUnknownEffect(PriceBook);
 const decodeSettings = Schema.decodeUnknownEffect(QuotingSettingsValue);
 const RateRow = Schema.Struct({ ratesKey: Schema.String, value: Schema.Unknown });
-const decodeRateRows = Schema.decodeUnknownEffect(Schema.Array(RateRow));
+const decodeRateRows = decodeJsonRows(RateRow);
 const SettingsRow = Schema.Struct({ value: Schema.Unknown, today: Schema.String });
 const decodeSettingsRows = Schema.decodeUnknownEffect(Schema.Array(SettingsRow));
+const SetupRow = Schema.Struct({
+  value: Schema.Unknown,
+  today: Schema.NullOr(Schema.String),
+  rates: Schema.Unknown,
+  books: Schema.Unknown,
+});
+const decodeSetupRows = Schema.decodeUnknownEffect(Schema.Array(SetupRow));
+
+const RATES = jsonRows(`SELECT rates_key AS "ratesKey", value FROM quoting_rates`, `x."ratesKey"`);
+const ACTIVE_BOOKS = jsonRows(
+  `SELECT code, name, supplier_code AS "supplierCode", currency,
+          effective_date::text AS "effectiveDate", body, active,
+          updated_at AS "updatedAt", updated_by AS "updatedBy"
+   FROM board_price_books WHERE active`,
+  "x.code",
+);
 
 /**
  * The settings from a stored `quoting_settings.value` (null when there is no row), merged
@@ -74,10 +93,8 @@ export class QuotingSetupRepo extends Context.Service<
     readonly get: () => Effect.Effect<QuotingSetup>;
     /** Just the settings, merged over the defaults (no rate tables or books). */
     readonly settings: () => Effect.Effect<QuotingSettingsValue>;
-    /** The setup plus the raw settings and today, for pricing and approval rules. */
-    readonly snapshot: () => Effect.Effect<SetupSnapshot>;
     /** The engine's context for today's setup. */
-    readonly context: () => Effect.Effect<{ ctx: QuotingContext; snapshot: SetupSnapshot }>;
+    readonly context: () => Effect.Effect<{ ctx: QuotingContext }>;
     readonly updateSettings: (
       patch: Readonly<Record<string, unknown>>,
     ) => Effect.Effect<QuotingSetup, ValidationFailed, CurrentUser>;
@@ -102,14 +119,8 @@ export class QuotingSetupRepo extends Context.Service<
           ${lock ? sql`FOR UPDATE` : sql``}
         `.pipe(Effect.flatMap(decodeSettingsRows), Effect.orDie);
 
-      /** Active books; a book whose body does not read is left out (and logged), not fatal. */
-      const readBooks = Effect.gen(function* () {
-        const rows = yield* sql`
-          SELECT code, name, supplier_code AS "supplierCode", currency,
-                 effective_date::text AS "effectiveDate", body, active,
-                 updated_at AS "updatedAt", updated_by AS "updatedBy"
-          FROM board_price_books WHERE active ORDER BY code
-        `.pipe(Effect.flatMap(decodeBookRows), Effect.orDie);
+      /** A book whose body does not read is left out (and logged), not fatal. */
+      const readableBooks = Effect.fnUntraced(function* (rows: ReadonlyArray<typeof BookRow.Type>) {
         const books: Array<PriceBook> = [];
         for (const row of rows) {
           const book = yield* decodeBook(row).pipe(
@@ -123,25 +134,29 @@ export class QuotingSetupRepo extends Context.Service<
         return books;
       });
 
-      const readRates = sql`
-        SELECT rates_key AS "ratesKey", value FROM quoting_rates ORDER BY rates_key
-      `.pipe(Effect.flatMap(decodeRateRows), Effect.orDie);
-
-      const snapshot = Effect.fn("QuotingSetupRepo.snapshot")(function* () {
-        const [row] = yield* readSettings();
+      /**
+       * The whole setup in one statement (one trip to the database): every quote save and item
+       * costing reads it. There is always a row, with a null value and today when no settings
+       * are stored.
+       */
+      const readSetup = Effect.fn("QuotingSetupRepo.readSetup")(function* () {
+        const [row] = yield* sql`
+          SELECT s.value, s.today, ${sql.literal(RATES)} AS rates,
+                 ${sql.literal(ACTIVE_BOOKS)} AS books
+          FROM (SELECT 1) one
+          LEFT JOIN (SELECT value, current_date::text AS today
+                     FROM quoting_settings WHERE id = 1) s ON true
+        `.pipe(Effect.flatMap(decodeSetupRows), Effect.orDie);
         const rawSettings = isRecord(row?.value) ? row.value : {};
-        const today = row?.today ?? businessDate();
-        const settings = yield* decodeSettings(quotingSettings(rawSettings)).pipe(Effect.orDie);
-        const rateRows = yield* readRates;
         const rates: Record<string, unknown> = {};
-        for (const r of rateRows) rates[r.ratesKey] = r.value;
-        const books = yield* readBooks;
-        const fx = yield* latestFxRate(sql);
+        for (const r of yield* decodeRateRows(row?.rates)) rates[r.ratesKey] = r.value;
         return {
-          setup: new QuotingSetup({ settings, rates, books, fx }),
+          settings: yield* settingsFrom(row?.value),
+          rates,
+          books: yield* readableBooks(yield* decodeBookRows(row?.books)),
           rawSettings,
-          today,
-        } satisfies SetupSnapshot;
+          today: row?.today ?? businessDate(),
+        } satisfies StoredSetup;
       });
 
       const settings = Effect.fn("QuotingSetupRepo.settings")(function* () {
@@ -150,16 +165,14 @@ export class QuotingSetupRepo extends Context.Service<
       });
 
       const get = Effect.fn("QuotingSetupRepo.get")(function* () {
-        return (yield* snapshot()).setup;
+        const { settings, rates, books } = yield* readSetup();
+        const fx = yield* latestFxRate(sql);
+        return new QuotingSetup({ settings, rates, books, fx });
       });
 
       const context = Effect.fn("QuotingSetupRepo.context")(function* () {
-        const snap = yield* snapshot();
-        const ctx = makeQuotingContext(
-          { settings: snap.rawSettings, rates: snap.setup.rates, books: snap.setup.books },
-          snap.today,
-        );
-        return { ctx, snapshot: snap };
+        const { rawSettings, rates, books, today } = yield* readSetup();
+        return { ctx: makeQuotingContext({ settings: rawSettings, rates, books }, today) };
       });
 
       const settingsFields = QuotingSettingsValue.fields as Record<string, Schema.Decoder<unknown>>;
@@ -271,7 +284,7 @@ export class QuotingSetupRepo extends Context.Service<
         return yield* get();
       });
 
-      return QuotingSetupRepo.of({ get, settings, snapshot, context, updateSettings, setRates });
+      return QuotingSetupRepo.of({ get, settings, context, updateSettings, setRates });
     }),
   );
 }

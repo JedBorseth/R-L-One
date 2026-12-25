@@ -37,6 +37,7 @@ const compactCurrency = new Intl.NumberFormat("en-CA", {
 const integer = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
 const decimal4 = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 4 });
+const decimal3 = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 3 });
 const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 1 });
 
 /** $1,234.50, or a dash when the value is unknown or hidden (no `prices.view` / `costs.view`). */
@@ -78,6 +79,8 @@ export const formatCompact = (value: number) =>
   Math.abs(value) < 10_000 ? integer.format(value) : compact.format(value);
 export const formatInteger = (value: number) => integer.format(value);
 export const formatNumber = (value: number) => decimal.format(value);
+/** A tax rate as it is set, up to three decimals: Quebec's QST is 9.975 (add the % sign). */
+export const formatRate = (pct: number) => decimal3.format(pct);
 /** 0.125 → 12.5% */
 export const formatPercent = (value: number) => percent.format(value);
 

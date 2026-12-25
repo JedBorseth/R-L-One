@@ -56,6 +56,7 @@ import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { palletChargeSuite } from "./pallet-charge.suite.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
+import { quoteNumbersSuite } from "./quote-numbers.suite.ts";
 import { fixtures, rolledBack, SqlLive, testUser, zz } from "./support.ts";
 
 // ---------------------------------------------------------------------------------------
@@ -2611,6 +2612,19 @@ layer(TestLayer)("quote RPCs", (it) => {
       }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("keeps whole and decimal quantities off the customer's copy together", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const draft = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const saved = yield* rpc.saveQuote({
+        quoteNo: draft.quoteNo,
+        copy: { hiddenQuantities: [500, 262.5] },
+      });
+      expect(saved.copy.hiddenQuantities).toEqual([262.5, 500]);
+    }).pipe(rolledBack),
+  );
+
   it.effect("stores the customer's copy fields, keeps them as sent and carries them on", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
@@ -3387,6 +3401,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 });
 
 // Converting each quote type with the real engines: run here, after the tests above, because
-// both change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
+// they change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
 quoteConversionSuite();
 palletChargeSuite();
+quoteNumbersSuite();

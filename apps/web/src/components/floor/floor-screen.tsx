@@ -39,7 +39,7 @@ import { IdleRail } from "./idle-rail";
 import { TagDialog } from "./job-print";
 import { JobQueue, lineSize } from "./job-queue";
 import { JobView } from "./job-view";
-import { lastKnown, usePolling, useScanner, useScreenAwake } from "./live";
+import { lastKnown, useCatchUp, useScanner, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { NoticeAlert } from "./notice-alert";
 import { OperatorDialog } from "./operator-dialog";
@@ -47,9 +47,6 @@ import { RunningRail } from "./running-rail";
 import { DowntimeDialog } from "./timer-dialogs";
 import { ComingUpCard, TodayCard } from "./today-card";
 import { Alert, bigButton } from "./touch";
-
-/** How often a tablet asks for its plan and timer: the office changes both. */
-const POLL_MS = 15_000;
 
 /**
  * The whole shop-floor screen of one device. It fills the tablet and never scrolls as a page:
@@ -103,7 +100,7 @@ function MachineScreen({
   readonly onChangeMachine: () => void;
 }) {
   const atom = useMemo(() => floorMachineQuery(machineCode), [machineCode]);
-  usePolling(atom, POLL_MS);
+  useCatchUp(atom, { tellOffline: true });
   const result = useAtomValue(atom);
   const known = lastKnown(result);
   const line = known?.value ?? null;

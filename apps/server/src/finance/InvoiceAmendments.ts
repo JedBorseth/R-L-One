@@ -36,6 +36,7 @@ const LineRow = Schema.Struct({
   incomeAccount: Schema.NullOr(Schema.String),
   credited: Schema.Boolean,
   billsAhead: Schema.Boolean,
+  isCharge: Schema.Boolean,
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -128,7 +129,8 @@ export class InvoiceAmendments extends Context.Service<
                 FROM invoices WHERE id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
               const lines = yield* sql`
-                SELECT l.id, l.line_no AS "lineNo", l.quantity::float8 AS quantity,
+                SELECT l.id, l.line_no AS "lineNo", l.is_charge AS "isCharge",
+                       l.quantity::float8 AS quantity,
                        l.price::float8 AS price,
                        l.price_unit_code AS "priceUnitCode", l.tax_code AS "taxCode",
                        l.cost_price::float8 AS "costPrice", l.customer_po AS "customerPo",
@@ -188,6 +190,11 @@ export class InvoiceAmendments extends Context.Service<
                 ];
                 for (const [field, before, after] of candidates) {
                   if (after === undefined || after === before) continue;
+                  if (line.isCharge && field === "priceUnit") {
+                    return yield* new ValidationFailed({
+                      message: `Line ${line.lineNo} is a charge: its quantity times its price, so it has no other unit`,
+                    });
+                  }
                   // Its order counts that quantity as invoiced, and despatches use it up.
                   if (line.billsAhead && field === "quantity") {
                     return yield* new InvalidState({
@@ -243,6 +250,9 @@ export class InvoiceAmendments extends Context.Service<
                     SELECT x.*,
                            CASE WHEN NOT ${regoods} THEN x.goods_value
                                 WHEN x.is_charge THEN round(x.quantity * x.price, 2)
+                                -- None of a lot is nothing; priced_value gives a lot's price
+                                -- whatever the quantity.
+                                WHEN x.quantity = 0 THEN 0
                                 ELSE round(priced_value(x.quantity, x.price, x.unit)
                                            * (1 + x.plussage_pct / 100)
                                            * (1 - x.discount_pct / 100), 2)
