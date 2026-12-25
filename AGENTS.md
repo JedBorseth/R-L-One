@@ -36,7 +36,7 @@ only.
 
 | What | Command |
 | --- | --- |
-| Local Postgres | `pnpm db:up`, then `pnpm db:migrate` (one shared server; see below); `pnpm db:seed` adds made-up ZZ demo data |
+| Local Postgres | `pnpm db:up`, then `pnpm db:migrate` (one shared server; see below); `pnpm db:seed` adds made-up ZZ demo data; `pnpm db:reset` starts this checkout's database again, empty |
 | Run the stack | `pnpm dev` (`alchemy dev`; prints the website URL) |
 | Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
 | Typecheck | `pnpm typecheck` |
@@ -85,6 +85,11 @@ which `pnpm db:migrate` creates; tests and `pnpm dev` use it, so branches never 
 other's migrations. Leave `DATABASE_URL` unset unless you mean to point somewhere else. Do
 not start another Postgres container, use another port, or run `pnpm db:down`: other
 sessions are using the server.
+
+When `pnpm db:migrate` refuses the database (after a rebase, another branch's migration can
+sort before one already applied here), or tests fail on records that earlier runs left
+behind, run `pnpm db:reset`: it drops this checkout's database, and only that one, and
+migrates a new, empty one. Do not drop databases by hand with `psql`.
 
 ## Database changes
 

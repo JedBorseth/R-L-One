@@ -49,6 +49,7 @@ cp .env.example .env
 pnpm db:up            # Postgres 18 on localhost:5432, one server for every worktree
 pnpm db:migrate       # create this checkout's database (rlone_<dir>) and migrate it
 pnpm db:seed          # optional: a year of made-up ZZ trading data (--reset reloads it)
+pnpm db:reset         # drop this checkout's database and migrate a new, empty one
 pnpm dev              # alchemy dev: runs both workers locally, prints the website URL
 ```
 
