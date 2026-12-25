@@ -1883,6 +1883,13 @@ export class SalesOrderRepo extends Context.Service<
             FROM spec_versions ov, spec_versions nv
             WHERE ov.id = ${current.specVersionId ?? 0} AND nv.id = ${spec.specVersionId}
           `.pipe(Effect.orDie);
+          // Finished stock of the old item held for the job is not what the job now makes. Freed
+          // while the job is still the old item's: it is found by the job's item.
+          yield* settleMadeStock(sql, ledger, {
+            woNo: job.woNo,
+            disposition: "stock",
+            reference: `WO ${job.woNo} changed to ${to}`,
+          }).pipe(Effect.catchTag("ValidationFailed", Effect.die));
           const moved = yield* jobs.moveToPart({ woNo: job.woNo, partId, partNo: to });
           notes.push(
             moved.sheetPrintedAt !== null
@@ -1899,12 +1906,6 @@ export class SalesOrderRepo extends Context.Service<
               `Board for job ${job.woNo} is on order on PO ${board.poNos.join(", ")} for ${was}'s sheet: check it still suits ${to}.`,
             );
           }
-          // Finished stock of the old item held for the job is not what the job now makes.
-          yield* settleMadeStock(sql, ledger, {
-            woNo: job.woNo,
-            disposition: "stock",
-            reference: `WO ${job.woNo} changed to ${to}`,
-          }).pipe(Effect.catchTag("ValidationFailed", Effect.die));
         }
         if (old!.sampleApproved) {
           const [sample] = yield* sql<{ approved: boolean }>`

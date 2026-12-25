@@ -151,6 +151,27 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("switching to the latest vers
     }),
   );
 
+  it.effect("frees stock of the old item held for the job", () =>
+    Effect.gen(function* () {
+      const { sql, client, spec, line, woNo } = yield* ordered;
+      // 400 of the old item put aside for the job from stock: the job now makes another item.
+      yield* client.adjustStock({
+        partId: line.partId!,
+        quantityDelta: 400,
+        reasonText: "found",
+        worksOrderNo: woNo,
+      });
+      const held = sql<{ woNo: number | null; quantity: number }>`
+        SELECT works_order_no AS "woNo", quantity::float8 AS quantity
+        FROM pallets WHERE part_id = ${line.partId!} AND quantity > 0
+      `.pipe(Effect.orDie);
+      expect(yield* held).toEqual([{ woNo, quantity: 400 }]);
+
+      yield* client.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
+      expect(yield* held).toEqual([{ woNo: null, quantity: 400 }]);
+    }),
+  );
+
   it.effect("puts the line on the new price with prices.edit", () =>
     Effect.gen(function* () {
       const { client, spec, line } = yield* ordered;

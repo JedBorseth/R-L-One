@@ -47,7 +47,9 @@ export default defineConfig({
       : "list",
   use: {
     baseURL,
-    trace: deployed ? "off" : "retain-on-failure",
+    // "retain-on-failure" records every test and throws the recording away when it passes. CI
+    // retries a failure, so there only the retry is recorded. Local runs have no retry.
+    trace: deployed ? "off" : process.env.CI ? "on-first-retry" : "retain-on-failure",
     screenshot: "only-on-failure",
   },
   projects: [
