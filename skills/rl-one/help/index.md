@@ -108,7 +108,7 @@ README: what the area is for, its screens and its words.
 - [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
 - [Board price books](estimating/board-price-books.md): Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
 - [Box sizes, blanks and scores](estimating/box-geometry.md): Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up, the press sheet and the order sheet, as the quote and item screens use them.
-- [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered.
+- [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered, and bring the old version's stock across.
 - [Check an AI-converted item or quote](estimating/check-an-ai-conversion.md): Compare an item or quote an AI read from an old file with that file, correct it, and mark it checked so it can be approved, sent or converted.
 - [Copy, move, archive or delete items](estimating/copy-move-archive-items.md): Copy an item for the same or another customer, move it to another customer, archive one or many old items, restore them, or delete unused items for good.
 - [Cost an item on the quote engine](estimating/cost-an-item.md): Price an item made without a quote the way a quote is priced, from the board price books and quoting rates, and put the costs and prices on its breaks.
@@ -118,7 +118,7 @@ README: what the area is for, its screens and its words.
 - [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
 - [Item flags](estimating/item-flags.md): Small coloured flags that show what kind of product an item is (Box, Pad, Die Cut, Partition…) next to items, quotes, order lines and jobs; setting them up, and giving an item flags of its own.
-- [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
+- [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, stock, samples, documents, versions and history, and the actions on it.
 - [Items list](estimating/items-list.md): Every item (box design) on file with its size, board, stock and status; filter, quick-look and open one.
 - [Linerboard combination](estimating/linerboard-combination.md): Tell the mill exactly what a board is made of (each liner and medium, its weight and paper, and the flutes), once on the board grade or on one item for a special board; every board purchase order, the job sheet and the item print it.
 - [Make an item a kit](estimating/make-a-kit.md): List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.

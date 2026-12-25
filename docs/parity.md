@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 159 | 99% |
 | Has a screen | 159 | 99% |
 | Browser-tested | 158 | 99% |
-| Done | 104 | 65% |
+| Done | 105 | 66% |
 
 Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
@@ -53,7 +53,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 5 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 51 | Raising a new version of an item does not offer to move the old version's finished stock to it, as the old system's Save does (Transfer Stock): the item page shows no stock figures and no link to the stock part, and Transfer on the part's Inventory page can move the stock only once the new version has a part of its own, which its first order makes. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 52 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `e2e` | 1 | Search items by size does not show each match's finished stock or date, as the old system does: staff look the item up on the item list to see what is in stock. It finds items only, not quotes, and leaves out the alternate reference. |
 | `PCKe021` | Forme List | `phase-1` | `done` | 16 |  |

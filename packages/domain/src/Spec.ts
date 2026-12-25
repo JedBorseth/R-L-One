@@ -390,6 +390,12 @@ export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVe
   status: SpecStatus,
   versionReason: Schema.String,
   createdAt: Schema.Date,
+  /** The version's finished part, made with its first order or stock; null before either. */
+  partId: Schema.NullOr(RowId),
+  /** Finished stock of this version: what is on its part's open pallets. */
+  stock: Schema.Number,
+  /** Of `stock`, what is not held for a job: the stock `moveSpecVersionStock` moves. */
+  freeStock: Schema.Number,
 }) {}
 
 const SpecVersionFields = {
@@ -931,10 +937,28 @@ export class SpecRpcs extends RpcGroup.make(
       status: SpecStatus,
       /** Only with `dead`. */
       lostReasonCode: Schema.optionalKey(Code),
+      /**
+       * Only with `approved`: also move the free stock of the version before this one to it,
+       * as `moveSpecVersionStock` does (the old system's Transfer Stock on saving a new
+       * version). Nothing to move is not an error.
+       */
+      transferStock: Schema.optionalKey(Schema.Boolean),
     },
     success: SpecDetail,
     /** `Forbidden` when approving without `quotes.approve` (OrderlineBOX's PCKs026). */
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed, Forbidden]),
+  }),
+  /**
+   * Moves the free finished stock of one version of an item to another version, pallet by
+   * pallet: each pallet keeps its location, pallet type and cost, and the stock history of
+   * both parts shows the move ("TO"/"FROM" the other part). Stock held for a job stays. The
+   * version it moves to must be approved or live, and is from then on one that has been
+   * used: it cannot be reopened. Refused when there is no free stock to move.
+   */
+  Rpc.make("moveSpecVersionStock", {
+    payload: { specNo: ItemNo, fromVersionNo: PositiveInt, toVersionNo: PositiveInt },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
    * Record where a die or print plate is kept, by its reference, in the tooling register;
