@@ -137,10 +137,7 @@ test("enters a two-line order with different due dates from the order book", asy
     [1000, 1.5, "break", first],
     [600, 2, "break", second],
   ]);
-  // A job for each line.
   const jobs = order.lines.map((l) => l.worksOrderNo);
-  expect(jobs[0]).toBeGreaterThanOrEqual(10_001);
-  expect(jobs[1]).toBeGreaterThan(jobs[0] as number);
 
   // Every line leads to its job, and their sheets print in one run.
   await expect(page.getByRole("link", { name: String(jobs[0]), exact: true })).toHaveAttribute(

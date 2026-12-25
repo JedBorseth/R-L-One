@@ -37,6 +37,13 @@ log="$(mktemp)"
 checkout_id="$(pwd -P | sha1sum | cut -c1-6)"
 stage="${ALCHEMY_STAGE:-e2e-$checkout_id}"
 
+# The browser tests run against a production build of the website, not Vite's dev server
+# (alchemy.run.ts, `BuiltWebsite`). E2E_DEV_SERVER=1 goes back to the dev server, to debug.
+if [[ -z "${E2E_DEV_SERVER:-}" ]]; then
+  pnpm --filter @rl-one/web exec vite build -c ../../tools/vite.e2e.config.ts --logLevel warn
+  export E2E_BUILT_SITE=1
+fi
+
 # The stack must not inherit the slot's lock, or a stray worker would hold it.
 ALCHEMY_STATE=local ALCHEMY_STAGE="$stage" pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 {lock_fd}>&- &
 pid=$!

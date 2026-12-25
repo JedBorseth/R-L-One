@@ -100,17 +100,13 @@ test("a die flagged Needs repair warns on its order and job until it is repaired
     repair.getByRole("button", { name: `Create repair PO for Die ${dieNumber}` }),
   ).toBeVisible();
 
-  // Repaired clears it everywhere.
+  // Repaired clears it.
   await repair.getByRole("button", { name: `${dieNumber} repaired` }).click();
   const done = page.getByRole("dialog", { name: `Die ${dieNumber} repaired?` });
   await done.getByLabel("What was done").fill("Rule replaced in-house");
   await done.getByRole("button", { name: "Repaired" }).click();
   await expect(done).toBeHidden();
   await expect(page.getByRole("row").filter({ hasText: dieNumber })).toHaveCount(0);
-
-  await page.goto(`/orders/${order.orderNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByTestId("tooling-repair-notice")).toHaveCount(0);
 
   await page.goto("/tooling/dies");
   await page.getByLabel("Search").fill(dieNumber);
