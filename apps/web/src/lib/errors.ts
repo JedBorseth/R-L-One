@@ -3,6 +3,7 @@ import { itemNumber } from "@rl-one/domain/literals";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import type { Rpc, RpcGroup } from "effect/rpc";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { formatNumber, label } from "@/lib/format";
 
 const entityNames: Record<string, string> = {
@@ -145,6 +146,14 @@ const describeRefusedInput = (message: string): string | null => {
   return line === undefined ? `C${check}` : `Line ${Number(line) + 1}: c${check}`;
 };
 
+const formatIssue = SchemaIssue.makeFormatterDefault();
+
+/** What a refused payload says, from its `SchemaError` or the issue under the error it threw. */
+const refusedInput = (error: Error): string | null => {
+  if (SchemaIssue.isIssue(error.cause)) return formatIssue(error.cause);
+  return isTagged(error) && error._tag === "SchemaError" ? error.message : null;
+};
+
 /** `fetch` rejects with a TypeError when the browser is offline or the server is unreachable. */
 const isNetworkFailure = (error: unknown) =>
   error instanceof TypeError && /fetch|network|load failed/i.test(error.message);
@@ -157,16 +166,15 @@ const isNetworkFailure = (error: unknown) =>
 export function describeError(error: unknown, overrides?: ErrorOverrides): string {
   if (isTagged(error)) {
     if (error._tag === "RpcClientError") return overrides?.RpcClientError?.() ?? OFFLINE;
-    if (error._tag === "SchemaError" && error instanceof Error) {
-      const refused = describeRefusedInput(error.message);
-      if (refused) return refused;
-    }
     if (Object.hasOwn(messages, error._tag)) {
       const tag = error._tag as ContractErrorTag;
       const message = (overrides?.[tag] ?? messages[tag]) as (e: unknown) => string;
       return message(error);
     }
   }
+  const refused = error instanceof Error ? refusedInput(error) : null;
+  const check = refused === null ? null : describeRefusedInput(refused);
+  if (check !== null) return check;
   if (isNetworkFailure(error)) return overrides?.RpcClientError?.() ?? OFFLINE;
   return overrides?.unknown?.() ?? SOMETHING_WRONG;
 }

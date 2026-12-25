@@ -6,6 +6,7 @@ import {
   AlreadyExists,
   InvalidState,
   IsoDate,
+  NonNegativeInt,
   NotFound,
   RowId,
   Sixteenths,
@@ -23,8 +24,6 @@ import { toolingConditions } from "./literals.ts";
  * what the customer was charged for it. A won quote that needs a new die or plate proposes it
  * on Tooling to order (`ToolingNeed`).
  */
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 export const ToolingKind = Schema.Literals(["die", "plate"]);
 export type ToolingKind = typeof ToolingKind.Type;

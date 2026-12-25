@@ -185,16 +185,18 @@ export class FreightService extends Context.Service<
       const updateSettings = Effect.fn("FreightService.updateSettings")(function* (
         input: UpdateFreightSettingsPayload,
       ) {
+        const kept = <A>(value: A | undefined, column: string) =>
+          value === undefined ? sql.literal(column) : sql`${value}`;
         yield* sql`
           UPDATE freight_settings
-          SET method = ${input.method},
-              single_wall_cost = coalesce(${input.singleWallCost ?? null}::numeric,
-                                          single_wall_cost),
-              double_wall_cost = coalesce(${input.doubleWallCost ?? null}::numeric,
-                                          double_wall_cost),
-              single_wall_qty = ${input.singleWallQty}, double_wall_qty = ${input.doubleWallQty},
-              pallet_length_in = ${input.palletLengthIn},
-              pallet_width_in = ${input.palletWidthIn}, updated_at = now()
+          SET method = ${kept(input.method, "method")},
+              single_wall_cost = ${kept(input.singleWallCost, "single_wall_cost")},
+              double_wall_cost = ${kept(input.doubleWallCost, "double_wall_cost")},
+              single_wall_qty = ${kept(input.singleWallQty, "single_wall_qty")},
+              double_wall_qty = ${kept(input.doubleWallQty, "double_wall_qty")},
+              pallet_length_in = ${kept(input.palletLengthIn, "pallet_length_in")},
+              pallet_width_in = ${kept(input.palletWidthIn, "pallet_width_in")},
+              updated_at = now()
         `.pipe(Effect.orDie);
         return yield* settings;
       });
@@ -228,8 +230,12 @@ export class FreightService extends Context.Service<
             message: "Give the price with the unit it is per, or neither",
           });
         }
+        const zoneCode = input.zoneCode ?? existing?.zoneCode;
+        if (zoneCode === undefined) {
+          return yield* new ValidationFailed({ message: "Pick the zone" });
+        }
         yield* references.checkAll([
-          ["zoneCode", "zone", input.zoneCode],
+          ["zoneCode", "zone", zoneCode],
           ["priceUnit", "unit", priceUnit],
         ]);
         const allCodes = input.allCodes ?? existing?.allCodes ?? false;
@@ -237,7 +243,7 @@ export class FreightService extends Context.Service<
         const saved = yield* sql`
           INSERT INTO delivery_post_codes (postcode, all_codes, zone_code, price, price_unit,
                                            colour)
-          VALUES (${code}, ${allCodes}, ${input.zoneCode}, ${price}, ${priceUnit}, ${colour})
+          VALUES (${code}, ${allCodes}, ${zoneCode}, ${price}, ${priceUnit}, ${colour})
           ON CONFLICT (postcode) ${
             input.create
               ? sql`DO NOTHING`

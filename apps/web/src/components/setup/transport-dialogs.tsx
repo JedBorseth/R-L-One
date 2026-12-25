@@ -13,6 +13,7 @@ import {
   locationText,
 } from "@/components/delivery/location-field";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import {
   driversAtom,
@@ -106,13 +108,15 @@ function DriverFields({
     validators: { onChange: Schema.toStandardSchemaV1(DriverForm) },
     onSubmit: async ({ value }) => {
       setError(null);
+      const fields = {
+        name: value.name.trim(),
+        mobile: value.mobile.trim(),
+        email: value.email.trim() === "" ? null : value.email.trim().toLowerCase(),
+      };
       const exit = await save({
         payload: {
           code: value.code.trim().toUpperCase(),
-          ...(row === null ? { create: true } : {}),
-          name: value.name.trim(),
-          mobile: value.mobile.trim(),
-          email: value.email.trim() === "" ? null : value.email.trim().toLowerCase(),
+          ...(row === null ? { create: true, ...fields } : changedFields(fields, row)),
         },
         reactivityKeys: [transportKey],
       });
@@ -295,26 +299,28 @@ function TruckFields({
     validators: { onChange: Schema.toStandardSchemaV1(TruckForm) },
     onSubmit: async ({ value }) => {
       setError(null);
+      const fields = {
+        name: value.name.trim(),
+        floorSpots: value.floorSpots ?? 0,
+        maxWeightLb: value.maxWeightLb ?? 0,
+        usualDriverCode: value.usualDriverCode === NO_DRIVER ? null : value.usualDriverCode,
+        notes: value.notes.trim(),
+        registration: value.registration.trim(),
+        vehicleType: value.vehicleType.trim(),
+        heightFt: value.heightFt ?? null,
+        grossWeightLb: value.grossWeightLb ?? null,
+        tailLift: value.tailLift,
+        rearLoading: value.rearLoading,
+        shortVehicle: value.shortVehicle,
+        palletLengthIn: value.palletLengthIn ?? null,
+        palletWidthIn: value.palletWidthIn ?? null,
+        palletHeightIn: value.palletHeightIn ?? null,
+        stackHigh: value.stackHigh ?? 1,
+      };
       const exit = await save({
         payload: {
           code: value.code.trim().toUpperCase(),
-          ...(row === null ? { create: true } : {}),
-          name: value.name.trim(),
-          floorSpots: value.floorSpots ?? 0,
-          maxWeightLb: value.maxWeightLb ?? 0,
-          usualDriverCode: value.usualDriverCode === NO_DRIVER ? null : value.usualDriverCode,
-          notes: value.notes.trim(),
-          registration: value.registration.trim(),
-          vehicleType: value.vehicleType.trim(),
-          heightFt: value.heightFt ?? null,
-          grossWeightLb: value.grossWeightLb ?? null,
-          tailLift: value.tailLift,
-          rearLoading: value.rearLoading,
-          shortVehicle: value.shortVehicle,
-          palletLengthIn: value.palletLengthIn ?? null,
-          palletWidthIn: value.palletWidthIn ?? null,
-          palletHeightIn: value.palletHeightIn ?? null,
-          stackHigh: value.stackHigh ?? 1,
+          ...(row === null ? { create: true, ...fields } : changedFields(fields, row)),
         },
         reactivityKeys: [transportKey],
       });
@@ -463,6 +469,33 @@ const SettingsForm = Schema.Struct({
   reloadMinutes: range(0, 240, "0 to 240 minutes"),
 });
 
+interface SettingsValues {
+  plant: string;
+  departAt: string;
+  averageKmh: number | undefined;
+  roadFactor: number | undefined;
+  stopMinutes: number | undefined;
+  reloadMinutes: number | undefined;
+}
+
+const settingsValues = (settings: TransportSettings): SettingsValues => ({
+  plant: locationText(settings.plantLocation),
+  departAt: settings.departAt,
+  averageKmh: settings.averageKmh,
+  roadFactor: settings.roadFactor,
+  stopMinutes: settings.stopMinutes,
+  reloadMinutes: settings.reloadMinutes,
+});
+
+const settingsFields = (value: SettingsValues) => ({
+  plantLocation: locationOf(value.plant),
+  departAt: value.departAt,
+  averageKmh: value.averageKmh ?? 50,
+  roadFactor: value.roadFactor ?? 1.3,
+  stopMinutes: Math.round(value.stopMinutes ?? 20),
+  reloadMinutes: Math.round(value.reloadMinutes ?? 20),
+});
+
 /** Where trips start and how they are timed, edited in place on Setup > Transport. */
 export function TransportSettingsForm({
   settings,
@@ -473,31 +506,20 @@ export function TransportSettingsForm({
 }) {
   const update = useAtomSet(updateTransportSettingsMutation, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
+  const values = useSavedValues(settingsValues(settings));
   const form = useAppForm({
-    defaultValues: {
-      plant: locationText(settings.plantLocation),
-      departAt: settings.departAt as string,
-      averageKmh: settings.averageKmh as number | undefined,
-      roadFactor: settings.roadFactor as number | undefined,
-      stopMinutes: settings.stopMinutes as number | undefined,
-      reloadMinutes: settings.reloadMinutes as number | undefined,
-    },
+    defaultValues: values.opened,
     validators: { onChange: Schema.toStandardSchemaV1(SettingsForm) },
     onSubmit: async ({ value }) => {
       setError(null);
       const exit = await update({
-        payload: {
-          plantLocation: locationOf(value.plant),
-          departAt: value.departAt,
-          averageKmh: value.averageKmh ?? 50,
-          roadFactor: value.roadFactor ?? 1.3,
-          stopMinutes: Math.round(value.stopMinutes ?? 20),
-          reloadMinutes: Math.round(value.reloadMinutes ?? 20),
-        },
+        payload: changedFields(settingsFields(value), settingsFields(values.opened)),
         reactivityKeys: [transportKey],
       });
-      if (Exit.isSuccess(exit)) toast.success("Trip settings saved");
-      else setError(describeExit(exit));
+      if (Exit.isSuccess(exit)) {
+        values.accept(form, settingsValues(exit.value));
+        toast.success("Trip settings saved");
+      } else setError(describeExit(exit));
     },
   });
   return (
@@ -509,6 +531,7 @@ export function TransportSettingsForm({
         void form.handleSubmit();
       }}
     >
+      <SavedFormGuard form={form} values={values} what="The trip settings have" />
       <fieldset disabled={!canEdit} className="grid gap-4">
         <form.AppField name="plant">
           {() => <LocationField label="The plant on the map" />}

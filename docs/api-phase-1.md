@@ -69,7 +69,7 @@ codes).
 | RPC | What |
 | --- | --- |
 | `listReferenceCodes` | Codes of one kind (active only unless asked). |
-| `upsertReferenceCode` | Add or change a code and its attributes. |
+| `upsertReferenceCode` | Add or change a code and its attributes. With `seenAttributes` (those the form opened with), only the attributes changed since are saved. A new code that differs from one there only in its capitals is refused. |
 | `setReferenceCodeActive` | Retire or restore a code (codes are never deleted). |
 | `listOutsideProcessContracts`, `upsertOutsideProcessContract`, `deleteOutsideProcessContract` | Which suppliers do an outside process, at what cost per unit, which is preferred, and any blanket PO (the old system `WIPm007l`). |
 | `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue the old system's series at cut-over; never lowered). |
@@ -112,11 +112,11 @@ Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, 
 | RPC | What |
 | --- | --- |
 | `listFlutes`, `upsertFlute` | Flutes with glue flap, thickness, stack height, board flutes, take-up and partition end cell difference. |
-| `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags, dimensions mode, FEFCO blank layout, components, and the standard process route (cost centre and row conditions) new specs copy. |
+| `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags, dimensions mode, FEFCO blank layout, components, and the standard process route (cost centre and row conditions) new specs copy. `setStyleRoute` with `seen` (the route the editor opened with) is refused when somebody else changed it since. |
 | `cloneStyle` | Copy a style with its components and route to a new style number or flute. |
 | `listMaterials`, `createMaterial`, `updateMaterial` | Board grades, each with its ECT and Mullen burst test (read from the name when left out on create). |
 | `addStandardMaterials` | Add rl-erp's price-book grades (ECT and # test, by wall) in one flute, named as the old system's names them ("ECT 32 C"), leaving grades already set up alone. |
-| `listSupplierMaterials`, `upsertSupplierMaterial`, `deleteSupplierMaterial` | A grade from a supplier, with currency, a Contract Prices flag and up to 10 ft² price bands; deleted only while no spec uses it. |
+| `listSupplierMaterials`, `upsertSupplierMaterial`, `deleteSupplierMaterial` | A grade from a supplier, with currency, a Contract Prices flag and up to 10 ft² price bands; `create` is refused when the supplier already has a price for the grade; deleted only while no spec uses it. |
 | `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew (and extra crew above a sheet size), rates, sheet, panel and chop limits, tooling and order limits, capabilities, planning resource. |
 | `applyMachineStandards` | Carry a machine's standards to spec routes that can still change and to open jobs' steps not yet started. |
 | `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions, each with a class (normal, closed, holiday, short, catch-up). |
@@ -459,7 +459,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `reviewStockBoardOrder` | Stock sheets being ordered, worked out without ordering: each size's MSF, price tier and next cheaper break, weeks of cover now and after at its usage, the suggestion from usage beside the next break and the re-order level, and each supplier's PO total against its minimum; with `poNo`, that board PO's other lines count. Money is blank without `costs.view`. |
 | `setStockBoardSettings` | A stock sheet size's minimum, re-order level, target and maximum weeks of cover, and sheets per bundle. |
 | `listRollGrades` | Roll stock (Trello card 72): every roll grade with its basis weight (lb per 1,000 sq ft), caliper, whether it is directional, its supplier, and each width stocked with its minimum on hand (rolls) and full-roll weight. |
-| `upsertRollGrade` | Add or change a roll grade and its stocked widths; its basis weight is copied to every roll part of the grade. |
+| `upsertRollGrade` | Add or change a roll grade and its stocked widths; a field left out of a change is kept; its basis weight is copied to every roll part of the grade. |
 | `deleteRollGrade` | Remove a roll grade from setup; its roll parts and their stock stay. |
 | `listRollSupplierRules` | Each roll supplier and how its trucks are ordered: the rolls that make a full truck (22 until set), and the most rolls and pounds a truck takes. |
 | `setRollSupplierRule` | A roll supplier's full truck in rolls, and its maximum rolls and pounds. |
@@ -569,7 +569,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. Lines can bill the order's lines ahead of despatch (up to what is left, `OverInvoiced`; invoice only) and its one-off charges, which then count as invoiced and are not billed again by a despatch. Not invoice-only, it also issues each part line's quantity from free pallets (oldest first or named); a void puts it back. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. Return goods puts each credited part quantity back on a new pallet. |
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated; given the accounting period it is issued in), posted (to accounting; optionally only those issued in the current period, the old system's 'Only Update Where Period Matches'). |
-| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
+| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). A field left out of an update is kept. |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 | `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
 
@@ -591,21 +591,21 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | RPC | What it does |
 | --- | --- |
 | `listDrivers` | Drivers, active ones unless asked for all. |
-| `saveDriver` | Add a driver or change one: name, mobile, the work email they sign in with. |
+| `saveDriver` | Add a driver (`create`: refused when the code is taken) or change the fields given: name, mobile, the work email they sign in with. |
 | `setDriverActive` | Retire or reinstate a driver; not the usual driver of an active truck. |
 | `listTrucks` | Trucks with floor spots, maximum weight and usual driver. |
-| `saveTruck` | Add a truck or change one. |
+| `saveTruck` | Add a truck (`create`: refused when the code is taken) or change the fields given. |
 | `setTruckActive` | Retire or reinstate a truck. |
 | `getTransportSettings` | The plant's location and how trips are timed. |
-| `updateTransportSettings` | Change them. |
+| `updateTransportSettings` | Change the ones given. |
 
 **Freight** (`FreightRpcs`, [transport.md](transport.md), "Freight"). Setup tables need
 `setup.view` to read and `setup.edit` to change; amounts are blank without `prices.view`.
 
 | RPC | What it does |
 | --- | --- |
-| `getFreightSettings`, `updateFreightSettings` | How freight is worked out (none, the default; delivery code; zone of the delivery post code; default delivery cost per pallet) and the default delivery costs (PCKm019: pallet cost and stack quantity for single and double wall, standard pallet size). |
-| `listDeliveryPostCodes`, `saveDeliveryPostCode`, `deleteDeliveryPostCode` | Post codes mapped to zones (PCKm020), one code or every code starting with it, with an optional price of their own and a schedule colour. |
+| `getFreightSettings`, `updateFreightSettings` | How freight is worked out (none, the default; delivery code; zone of the delivery post code; default delivery cost per pallet) and the default delivery costs (PCKm019: pallet cost and stack quantity for single and double wall, standard pallet size). A setting left out of an update is kept. |
+| `listDeliveryPostCodes`, `saveDeliveryPostCode`, `deleteDeliveryPostCode` | Post codes mapped to zones (PCKm020), one code or every code starting with it, with an optional price of their own and a schedule colour. `create` is refused for one already listed; a field left out of a change is kept. |
 | `proposeDespatchFreight` | The freight the settings give for a despatch about to be made (needs `despatch.edit`), with how it was reached, or why there is none. |
 
 **Item flags** (`ItemFlagRpcs`; Setup > Item flags, Trello card 70). Coloured markers for the
@@ -844,7 +844,7 @@ commenting changes no record, so an area's `view` is enough.
 | --- | --- |
 | `listComments` | A customer's, supplier's, item's, quote's, sales order's, job's, PO's, BOL's, invoice's or trip's comments, oldest first, each with who it mentions. |
 | `countComments` | How many comments each of up to 1,000 records of one kind has, for the comment buttons on lists. |
-| `addComment` | Comments on a record, mentioning the staff whose emails it gives. Notifies the mentioned staff, everyone who commented or was mentioned there before, and everyone watching the record, never the author; returns the mentioned staff who can't open the record and so weren't told. |
+| `addComment` | Comments on a record, mentioning the staff whose emails it gives. Notifies the mentioned staff, everyone who commented or was mentioned there before, and everyone watching the record, never the author; returns the mentioned staff who can't open the record and so weren't told. `again` marks one sent again after a lost answer: if it is already the author's last comment there, it isn't posted twice. |
 | `editComment` | Changes one's own comment; only staff it newly mentions are notified. |
 | `deleteComment` | Deletes one's own comment and the notifications it sent. |
 
@@ -971,8 +971,8 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | --- | --- |
 | `listStaffMembers` | Everyone who has signed in, with roles, status (active, pending, disabled), last seen and open sessions. |
 | `listStaffDirectory` | Name and work email of everyone who has signed in and is not disabled, suggested in fields that ask for a colleague. |
-| `setStaffRoles` | Replace a user's roles. Refuses removing your own admin role or the last active admin. |
-| `listExpectedStaff`, `setExpectedStaffRoles` | Roles for people who have not signed in yet, by work email, given to them at their first sign-in. Refused for someone who has signed in. |
+| `setStaffRoles` | Replace a user's roles, or with `seen` (the roles the form opened with) add and remove only those ticked or unticked since. Refuses removing your own admin role or the last active admin. |
+| `listExpectedStaff`, `setExpectedStaffRoles` | Roles for people who have not signed in yet, by work email, given to them at their first sign-in. Refused for someone who has signed in, and with `seen` when their roles are no longer those. |
 | `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |
 | `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |
 | `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, print immediately, the rep they are) and restricted access hours. Refuses restricting your own hours. |

@@ -12,6 +12,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import {
   Dialog,
   DialogContent,
@@ -20,8 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
-import { useHoldLiveUpdates } from "@/lib/live-updates";
 import {
   freightKey,
   saveDeliveryPostCodeMutation,
@@ -57,6 +58,41 @@ function ErrorLine({ message }: { readonly message: string | null }) {
   ) : null;
 }
 
+interface SettingsValues {
+  method: string;
+  singleWallCost: number | undefined;
+  doubleWallCost: number | undefined;
+  singleWallQty: number | undefined;
+  doubleWallQty: number | undefined;
+  palletLengthIn: number | undefined;
+  palletWidthIn: number | undefined;
+}
+
+const settingsValues = (settings: FreightSettings): SettingsValues => ({
+  method: settings.method,
+  singleWallCost: settings.singleWallCost ?? undefined,
+  doubleWallCost: settings.doubleWallCost ?? undefined,
+  singleWallQty: settings.singleWallQty,
+  doubleWallQty: settings.doubleWallQty,
+  palletLengthIn: settings.palletLengthIn,
+  palletWidthIn: settings.palletWidthIn,
+});
+
+/** Without `prices` the costs are hidden, and never sent. */
+const settingsFields = (value: SettingsValues, prices: boolean) => ({
+  method: value.method as FreightMethod,
+  ...(prices
+    ? {
+        singleWallCost: Math.max(0, value.singleWallCost ?? 0),
+        doubleWallCost: Math.max(0, value.doubleWallCost ?? 0),
+      }
+    : {}),
+  singleWallQty: Math.max(0, Math.round(value.singleWallQty ?? 0)),
+  doubleWallQty: Math.max(0, Math.round(value.doubleWallQty ?? 0)),
+  palletLengthIn: Math.max(0, value.palletLengthIn ?? 0),
+  palletWidthIn: Math.max(0, value.palletWidthIn ?? 0),
+});
+
 /**
  * The freight method (one setting, "No automatic freight" until the owner picks) and the
  * default delivery costs (PCKm019).
@@ -72,40 +108,24 @@ export function FreightSettingsForm({
 }) {
   const update = useAtomSet(updateFreightSettingsMutation, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
+  const values = useSavedValues(settingsValues(settings));
   const form = useAppForm({
-    defaultValues: {
-      method: settings.method as string,
-      singleWallCost: settings.singleWallCost ?? undefined,
-      doubleWallCost: settings.doubleWallCost ?? undefined,
-      singleWallQty: settings.singleWallQty as number | undefined,
-      doubleWallQty: settings.doubleWallQty as number | undefined,
-      palletLengthIn: settings.palletLengthIn as number | undefined,
-      palletWidthIn: settings.palletWidthIn as number | undefined,
-    },
+    defaultValues: values.opened,
     onSubmit: async ({ value }) => {
       setError(null);
       const exit = await update({
-        payload: {
-          method: value.method as FreightMethod,
-          ...(prices
-            ? {
-                singleWallCost: Math.max(0, value.singleWallCost ?? 0),
-                doubleWallCost: Math.max(0, value.doubleWallCost ?? 0),
-              }
-            : {}),
-          singleWallQty: Math.max(0, Math.round(value.singleWallQty ?? 0)),
-          doubleWallQty: Math.max(0, Math.round(value.doubleWallQty ?? 0)),
-          palletLengthIn: Math.max(0, value.palletLengthIn ?? 0),
-          palletWidthIn: Math.max(0, value.palletWidthIn ?? 0),
-        },
+        payload: changedFields(
+          settingsFields(value, prices),
+          settingsFields(values.opened, prices),
+        ),
         reactivityKeys: [freightKey],
       });
-      if (Exit.isSuccess(exit)) toast.success("Freight settings saved");
-      else setError(describeExit(exit));
+      if (Exit.isSuccess(exit)) {
+        values.accept(form, settingsValues(exit.value));
+        toast.success("Freight settings saved");
+      } else setError(describeExit(exit));
     },
   });
-  // Somebody else's save never throws away what is being typed (docs/live-updates.md).
-  useHoldLiveUpdates(useFormDirty(form));
   return (
     <form
       noValidate
@@ -115,6 +135,7 @@ export function FreightSettingsForm({
         void form.handleSubmit();
       }}
     >
+      <SavedFormGuard form={form} values={values} what="The freight settings have" />
       <fieldset disabled={!canEdit} className="grid gap-4">
         <form.AppField name="method">
           {(f) => (
@@ -241,19 +262,21 @@ function PostCodeForm({
       if (prices && hasPrice !== (value.priceUnit !== NONE)) {
         return setError("Give the price with the unit it is per, or neither");
       }
+      const fields = {
+        allCodes: value.allCodes,
+        zoneCode: value.zoneCode,
+        ...(prices
+          ? {
+              price: hasPrice ? value.price! : null,
+              priceUnit: value.priceUnit === NONE ? null : value.priceUnit,
+            }
+          : {}),
+        colour: value.colour === NONE ? null : (value.colour as PostCodeColour),
+      };
       const exit = await save({
         payload: {
           postcode: value.postcode.trim(),
-          ...(row === null ? { create: true } : {}),
-          allCodes: value.allCodes,
-          zoneCode: value.zoneCode,
-          ...(prices
-            ? {
-                price: hasPrice ? value.price! : null,
-                priceUnit: value.priceUnit === NONE ? null : value.priceUnit,
-              }
-            : {}),
-          colour: value.colour === NONE ? null : (value.colour as PostCodeColour),
+          ...(row === null ? { create: true, ...fields } : changedFields(fields, row)),
         },
         reactivityKeys: [freightKey],
       });

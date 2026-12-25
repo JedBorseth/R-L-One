@@ -16,7 +16,6 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { money, text } from "@/lib/format";
 import {
   deleteDeliveryPostCodeMutation,

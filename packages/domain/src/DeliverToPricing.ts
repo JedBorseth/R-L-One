@@ -1,8 +1,6 @@
 import * as Schema from "effect/Schema";
-import { AccountCode, NonNegative, RowId } from "./Common.ts";
+import { AccountCode, NonNegative, NonNegativeInt, RowId } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /**
  * Pricing a deliver-to price list against cost (OrderlineBOX `PCKt015a`, opened from the

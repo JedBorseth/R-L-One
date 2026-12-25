@@ -5,6 +5,7 @@ import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { insertSeq } from "@/components/production/route-editor";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -263,6 +264,10 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
 
   return (
     <div className="grid gap-4">
+      <LeaveGuard
+        shouldBlock={() => rows !== opened}
+        description="The route has changes that are not saved. Leaving now throws them away."
+      />
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>

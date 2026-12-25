@@ -274,7 +274,21 @@ export class RollStockRepo extends Context.Service<
 
       const upsertGrade = Effect.fn("RollStockRepo.upsertGrade")(
         function* (input: UpsertRollGradeInput) {
-          const code = input.code.trim();
+          const old =
+            input.id === undefined
+              ? undefined
+              : (yield* sql`
+                  SELECT id, code FROM roll_grades WHERE id = ${input.id} FOR UPDATE
+                `.pipe(Effect.flatMap(decodeCodes)))[0];
+          if (input.id !== undefined && !old) {
+            return yield* new NotFound({ entity: "RollGrade", key: String(input.id) });
+          }
+          const code = (input.code ?? old?.code ?? "").trim();
+          if (code === "" || (!old && input.lbPerMsf === undefined)) {
+            return yield* new ValidationFailed({
+              message: "A roll grade needs its code and basis weight",
+            });
+          }
           const widths = input.widths;
           if (widths) {
             const seen = new Set<number>();
@@ -307,12 +321,12 @@ export class RollStockRepo extends Context.Service<
           if (clash.length > 0) return yield* new AlreadyExists({ entity: "RollGrade", key: code });
 
           let id: number;
-          if (input.id === undefined) {
+          if (!old) {
             const [row] = yield* sql`
               INSERT INTO roll_grades ${sql.insert({
                 code,
                 description: input.description?.trim() ?? "",
-                lb_per_msf: input.lbPerMsf,
+                lb_per_msf: input.lbPerMsf!,
                 caliper_pt: input.caliperPt ?? null,
                 directional: input.directional ?? false,
                 supplier_code: input.supplierCode ?? null,
@@ -322,15 +336,11 @@ export class RollStockRepo extends Context.Service<
             `.pipe(Effect.flatMap(decodeIds));
             id = row!.id;
           } else {
-            const [old] = yield* sql`
-              SELECT id, code FROM roll_grades WHERE id = ${input.id} FOR UPDATE
-            `.pipe(Effect.flatMap(decodeCodes));
-            if (!old) return yield* new NotFound({ entity: "RollGrade", key: String(input.id) });
             id = old.id;
             yield* sql`
               UPDATE roll_grades SET ${sql.update({
                 code,
-                lb_per_msf: input.lbPerMsf,
+                ...(input.lbPerMsf === undefined ? {} : { lb_per_msf: input.lbPerMsf }),
                 ...(input.description === undefined
                   ? {}
                   : { description: input.description.trim() }),
@@ -351,9 +361,10 @@ export class RollStockRepo extends Context.Service<
           }
           // The grade's basis weight is what every roll of it converts at.
           yield* sql`
-            UPDATE parts SET lb_per_msf = ${input.lbPerMsf}
-            WHERE kind = 'roll' AND lower(roll_grade) = lower(${code})
-              AND lb_per_msf IS DISTINCT FROM ${input.lbPerMsf}::numeric
+            UPDATE parts SET lb_per_msf = g.lb_per_msf
+            FROM roll_grades g
+            WHERE g.id = ${id} AND parts.kind = 'roll' AND lower(parts.roll_grade) = lower(g.code)
+              AND parts.lb_per_msf IS DISTINCT FROM g.lb_per_msf
           `;
           if (widths) {
             yield* sql`DELETE FROM roll_grade_widths WHERE grade_id = ${id}`;

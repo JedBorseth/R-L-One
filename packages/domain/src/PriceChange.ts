@@ -7,6 +7,7 @@ import {
   Code,
   InvalidState,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   PositiveInt,
   RowId,
@@ -16,8 +17,6 @@ import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { PriceIncreaseRounding } from "./Quote.ts";
 import { SpecStatus } from "./Spec.ts";
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /**
  * Bulk price changes and recosting (OrderlineBOX's Special Routines PCKs010, PCKs008, and

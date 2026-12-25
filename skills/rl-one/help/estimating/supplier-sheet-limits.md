@@ -23,7 +23,7 @@ Setup → Board and styles → **Supplier sheet limits**. Needs `setup.view` to 
   **Add supplier**. Sizes can be typed as `22.5` or `22 1/2`.
 - **Change a limit**: press **Edit** on its row (or click the row), change any number, press
   **Save**.
-- **Take a supplier off**: press **Remove**. Its sheets are no longer checked.
+- **Take a supplier off**: press **Remove**, then **Remove limits**. Its sheets are no longer checked.
 - **Order sheet to aim for** and **die trim**: press **Change** on the box above the table.
   - **Target width** and **length** (40 × 48 to start): Edit item suggests how many press sheets
     to put on one order sheet, aiming for this size or the other way round (48 × 40).

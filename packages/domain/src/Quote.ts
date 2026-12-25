@@ -14,6 +14,7 @@ import {
   ListPage,
   ListSort,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   PageRequest,
   Positive,
@@ -36,8 +37,6 @@ import type { Permission } from "./Permissions.ts";
  * the quoting rate tables, with a selling price per quantity break. An approved, accepted
  * quote becomes a spec (and optionally a sales order).
  */
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /** The largest cushion on the Bank of Canada's rate Setup takes, %. */
 export const MAX_FX_BUFFER_PCT = 20;

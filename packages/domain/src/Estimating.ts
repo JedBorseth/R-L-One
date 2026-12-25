@@ -10,12 +10,15 @@ import {
   InvalidState,
   IsoDate,
   NonNegative,
+  NonNegativeInt,
+  NonNegativeUpTo,
   NotFound,
   PositiveInt,
   RowId,
   Sixteenths,
   UnknownReference,
   ValidationFailed,
+  WholeNumber,
 } from "./Common.ts";
 import { boardTypes, machineCapabilities } from "./literals.ts";
 
@@ -25,7 +28,10 @@ import { boardTypes, machineCapabilities } from "./literals.ts";
  * (later) and the spec editor and planner (now).
  */
 
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+/** Rates and prices are kept to cents in `numeric(12, 2)` columns, or finer. */
+const Rate = NonNegativeUpTo(9_999_999);
+const Area = NonNegativeUpTo(9_999_999_999);
+const Percent = NonNegativeUpTo(9_999);
 const PositiveQty = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 99 })));
 const PositiveSixteenths = Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0)));
 
@@ -52,7 +58,7 @@ export class Flute extends Schema.Class<Flute>("Flute")({
   /** The board flutes it is made of, up to three (OrderlineBOX `boardflute1..3`): BC is B and C. */
   boardFlutes: Schema.Array(FluteCode),
   /** Take-up factor of the fluted medium (OrderlineBOX `takeup`), e.g. 1.43; 0 when not set. */
-  takeUp: NonNegative,
+  takeUp: NonNegativeUpTo(999),
   /** Partitions: the end cell difference from and to, sixteenths (`celldifffrom`/`celldiffto`). */
   cellDiffFrom16ths: Sixteenths,
   cellDiffTo16ths: Sixteenths,
@@ -130,7 +136,7 @@ export class StyleRouteOp extends Schema.Class<StyleRouteOp>("StyleRouteOp")({
   costCentreCode: Schema.NullOr(Code),
   setupMinutes: NonNegativeInt,
   /** Blanks per hour. */
-  runSpeed: NonNegative,
+  runSpeed: Rate,
   operators: NonNegativeInt,
   /** Set when a supplier does the step; the machine is where it would run in-house. */
   outsideProcessCode: Schema.NullOr(Code),
@@ -200,7 +206,7 @@ export const StyleRouteOpInput = Schema.Struct({
   /** Defaults to the machine's setup time. */
   setupMinutes: Schema.optionalKey(NonNegativeInt),
   /** Defaults to the machine's run speed. */
-  runSpeed: Schema.optionalKey(NonNegative),
+  runSpeed: Schema.optionalKey(Rate),
   /** Defaults to the machine's crew. */
   operators: Schema.optionalKey(NonNegativeInt),
   /** An `outside_process` code when a supplier does the step. */
@@ -276,11 +282,11 @@ const StylePatchFields = {
   /** Sets `dimsMode` to manual (true) or calculated (false) when `dimsMode` is not given. */
   manualDimensions: Schema.optionalKey(Schema.Boolean),
   nonCorrugated: Schema.optionalKey(Schema.Boolean),
-  minJobValue: Schema.optionalKey(NonNegative),
+  minJobValue: Schema.optionalKey(Rate),
   live: Schema.optionalKey(Schema.Boolean),
   dimsMode: Schema.optionalKey(StyleDimsMode),
   blankLayout: Schema.optionalKey(Schema.NullOr(StyleBlankLayout)),
-  flatPct: Schema.optionalKey(NonNegative),
+  flatPct: Schema.optionalKey(Percent),
   printScores: Schema.optionalKey(Schema.Boolean),
   multiDepth: Schema.optionalKey(Schema.Boolean),
   divisions: Schema.optionalKey(Schema.Boolean),
@@ -288,7 +294,7 @@ const StylePatchFields = {
   pads: Schema.optionalKey(Schema.Boolean),
   slits: Schema.optionalKey(Schema.Boolean),
   reverseSlits: Schema.optionalKey(Schema.Boolean),
-  stackFactorPct: Schema.optionalKey(NonNegative),
+  stackFactorPct: Schema.optionalKey(Percent),
   /** Replaces the components, numbered 1-5 in order; empty for a one-piece style. */
   components: Schema.optionalKey(
     Schema.Array(StyleComponentInput).pipe(Schema.check(Schema.isMaxLength(5))),
@@ -352,7 +358,7 @@ const MaterialPatchFields = {
   /** Defaults to single wall on create. */
   boardType: Schema.optionalKey(BoardType),
   description: Schema.optionalKey(Schema.String),
-  lbsPerMsf: Schema.optionalKey(NonNegative),
+  lbsPerMsf: Schema.optionalKey(Rate),
   /** Null clears it. On create, omitted: read from the grade's name ("ECT 32 C" is 32). */
   ect: Schema.optionalKey(Schema.NullOr(EctValue)),
   /** Null clears it. On create, omitted: read from the grade's name ("200# C" is 200). */
@@ -419,19 +425,21 @@ export class SupplierMaterial extends Schema.Class<SupplierMaterial>("SupplierMa
 export const UpsertSupplierMaterialInput = Schema.Struct({
   materialId: RowId,
   supplierCode: AccountCode,
+  /** Adding a price: refused (ValidationFailed) when the supplier already has one. */
+  create: Schema.optionalKey(Schema.Boolean),
   supplierRef: Schema.optionalKey(Schema.String),
   /** Defaults to CAD on create. */
   currencyCode: Schema.optionalKey(Code),
-  transportCost: Schema.optionalKey(NonNegative),
+  transportCost: Schema.optionalKey(Rate),
   contractPrices: Schema.optionalKey(Schema.Boolean),
   active: Schema.optionalKey(Schema.Boolean),
   /** Kept with the old and new bands in the price history when the bands change. */
   reason: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
   /** Replaces every band when given: ascending, not overlapping, at most 10. */
   bands: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({ fromFt2: NonNegative, toFt2: NonNegative, pricePerMsf: NonNegative }),
-    ).pipe(Schema.check(Schema.isMaxLength(10))),
+    Schema.Array(Schema.Struct({ fromFt2: Area, toFt2: Area, pricePerMsf: Rate })).pipe(
+      Schema.check(Schema.isMaxLength(10)),
+    ),
   ),
 });
 export type UpsertSupplierMaterialInput = typeof UpsertSupplierMaterialInput.Type;
@@ -462,25 +470,25 @@ const MachineSettingFields = {
   costCentreCode: Schema.NullOr(Code),
   operators: NonNegativeInt,
   /** Blanks per hour. */
-  runSpeed: NonNegative,
+  runSpeed: Rate,
   setupMinutes: NonNegativeInt,
   /**
    * OrderlineBOX's usual day length for the machine. Planning capacity comes from the
    * working week and the calendar instead (`workingWeek`, `listCalendarDays`).
    */
-  hoursPerDay: NonNegative,
+  hoursPerDay: NonNegativeUpTo(999),
   /** Per hour. */
-  labourRate: Schema.Number,
-  variableRate: Schema.Number,
-  fixedRate: Schema.Number,
+  labourRate: Rate,
+  variableRate: Rate,
+  fixedRate: Rate,
   minOrderQty: NonNegativeInt,
-  minOrderPenalty: Schema.Number,
-  boardWastePct: Schema.Number,
+  minOrderPenalty: Rate,
+  boardWastePct: Percent,
   capabilities: Schema.Array(MachineCapability),
   /** The machine that carries this one on the planning board (e.g. JMP on JSP). */
   planningResourceCode: Schema.NullOr(MachineCode),
   isPlanningResource: Schema.Boolean,
-  planningSeq: Schema.Int,
+  planningSeq: WholeNumber,
   active: Schema.Boolean,
   /**
    * The board sheets the machine takes, sixteenths of an inch; null = no limit. Width runs
@@ -516,7 +524,7 @@ const MachineSettingFields = {
   maxKnives: Schema.NullOr(NonNegativeInt),
   maxReverseTools: Schema.NullOr(NonNegativeInt),
   /** The least board an order should run on it, square feet of sheets; null = no minimum. */
-  minBoardFt2: Schema.NullOr(NonNegative),
+  minBoardFt2: Schema.NullOr(Area),
   /** The largest job quantity it should take; null = no limit. */
   maxOrderQty: Schema.NullOr(PositiveInt),
   /**
@@ -536,6 +544,7 @@ export class Machine extends Schema.Class<Machine>("Machine")({
   variableRate: Schema.NullOr(Schema.Number),
   fixedRate: Schema.NullOr(Schema.Number),
   minOrderPenalty: Schema.NullOr(Schema.Number),
+  boardWastePct: Schema.Number,
 }) {}
 
 /** A board sheet: width along the deckle, length along the chop, sixteenths of an inch. */
@@ -923,7 +932,7 @@ export class EstimatingRpcs extends RpcGroup.make(
       stackHeight: Schema.optionalKey(NonNegativeInt),
       active: Schema.optionalKey(Schema.Boolean),
       boardFlutes: Schema.optionalKey(BoardFlutes),
-      takeUp: Schema.optionalKey(NonNegative),
+      takeUp: Schema.optionalKey(NonNegativeUpTo(999)),
       cellDiffFrom16ths: Schema.optionalKey(Sixteenths),
       cellDiffTo16ths: Schema.optionalKey(Sixteenths),
     },
@@ -955,7 +964,15 @@ export class EstimatingRpcs extends RpcGroup.make(
     error: NotFound,
   }),
   Rpc.make("setStyleRoute", {
-    payload: { id: RowId, route: Schema.Array(StyleRouteOpInput) },
+    payload: {
+      id: RowId,
+      route: Schema.Array(StyleRouteOpInput),
+      /**
+       * The route as the editor opened with it: refused (ValidationFailed) when somebody else
+       * has changed it since.
+       */
+      seen: Schema.optionalKey(Schema.Array(StyleRouteOpInput)),
+    },
     success: StyleDetail,
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),

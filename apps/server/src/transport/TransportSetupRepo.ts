@@ -7,6 +7,7 @@ import {
   type SaveTruckPayload,
   TransportSettings,
   Truck,
+  type UpdateTransportSettingsPayload,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -48,7 +49,9 @@ export class TransportSetupRepo extends Context.Service<
     ) => Effect.Effect<Truck, AlreadyExists | ValidationFailed>;
     readonly setTruckActive: (code: string, active: boolean) => Effect.Effect<Truck, NotFound>;
     readonly settings: Effect.Effect<TransportSettings>;
-    readonly updateSettings: (input: TransportSettings) => Effect.Effect<TransportSettings>;
+    readonly updateSettings: (
+      input: UpdateTransportSettingsPayload,
+    ) => Effect.Effect<TransportSettings>;
   }
 >()("rl-one/transport/TransportSetupRepo") {
   static readonly layer = Layer.effect(
@@ -79,7 +82,7 @@ export class TransportSetupRepo extends Context.Service<
       const saveDriver = Effect.fn("TransportSetupRepo.saveDriver")(function* (
         input: SaveDriverPayload,
       ) {
-        const name = input.name.trim();
+        const name = (input.name ?? (yield* driver(input.code))?.name ?? "").trim();
         if (name === "") return yield* new ValidationFailed({ message: "The driver needs a name" });
         const email = input.email === undefined ? undefined : (input.email?.toLowerCase() ?? null);
         if (email) {
@@ -106,7 +109,8 @@ export class TransportSetupRepo extends Context.Service<
           INSERT INTO drivers (code, name, mobile, email)
           VALUES (${input.code}, ${name}, ${input.mobile?.trim() ?? ""}, ${email ?? null})
           ON CONFLICT (code) DO UPDATE SET
-            name = excluded.name,
+            name = CASE WHEN ${input.name === undefined} THEN drivers.name
+                        ELSE excluded.name END,
             mobile = CASE WHEN ${input.mobile === undefined} THEN drivers.mobile
                           ELSE excluded.mobile END,
             email = CASE WHEN ${email === undefined} THEN drivers.email ELSE excluded.email END,
@@ -150,8 +154,16 @@ export class TransportSetupRepo extends Context.Service<
       const saveTruck = Effect.fn("TransportSetupRepo.saveTruck")(function* (
         input: SaveTruckPayload,
       ) {
-        const name = input.name.trim();
+        const before = input.create ? undefined : yield* truck(input.code);
+        const name = (input.name ?? before?.name ?? "").trim();
         if (name === "") return yield* new ValidationFailed({ message: "The truck needs a name" });
+        const floorSpots = input.floorSpots ?? before?.floorSpots;
+        const maxWeightLb = input.maxWeightLb ?? before?.maxWeightLb;
+        if (floorSpots === undefined || maxWeightLb === undefined) {
+          return yield* new ValidationFailed({
+            message: "The truck needs its floor spots and the most it may carry",
+          });
+        }
         if (input.usualDriverCode) {
           const usual = yield* driver(input.usualDriverCode);
           if (!usual?.active) {
@@ -163,7 +175,7 @@ export class TransportSetupRepo extends Context.Service<
         if (input.create) {
           const added = yield* sql`
             INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
-            VALUES (${input.code}, ${name}, ${input.floorSpots}, ${input.maxWeightLb})
+            VALUES (${input.code}, ${name}, ${floorSpots}, ${maxWeightLb})
             ON CONFLICT (code) DO NOTHING RETURNING code
           `.pipe(Effect.orDie);
           if (added.length === 0) {
@@ -172,11 +184,15 @@ export class TransportSetupRepo extends Context.Service<
         }
         yield* sql`
           INSERT INTO trucks (code, name, floor_spots, max_weight_lb, usual_driver_code, notes)
-          VALUES (${input.code}, ${name}, ${input.floorSpots}, ${input.maxWeightLb},
+          VALUES (${input.code}, ${name}, ${floorSpots}, ${maxWeightLb},
                   ${input.usualDriverCode ?? null}, ${input.notes?.trim() ?? ""})
           ON CONFLICT (code) DO UPDATE SET
-            name = excluded.name, floor_spots = excluded.floor_spots,
-            max_weight_lb = excluded.max_weight_lb,
+            name = CASE WHEN ${input.name === undefined} THEN trucks.name
+                        ELSE excluded.name END,
+            floor_spots = CASE WHEN ${input.floorSpots === undefined} THEN trucks.floor_spots
+                               ELSE excluded.floor_spots END,
+            max_weight_lb = CASE WHEN ${input.maxWeightLb === undefined} THEN trucks.max_weight_lb
+                                 ELSE excluded.max_weight_lb END,
             usual_driver_code = CASE WHEN ${input.usualDriverCode === undefined}
                                      THEN trucks.usual_driver_code
                                      ELSE excluded.usual_driver_code END,
@@ -236,15 +252,20 @@ export class TransportSetupRepo extends Context.Service<
       );
 
       const updateSettings = Effect.fn("TransportSetupRepo.updateSettings")(function* (
-        input: TransportSettings,
+        input: UpdateTransportSettingsPayload,
       ) {
+        const kept = <A>(value: A | undefined, column: string) =>
+          value === undefined ? sql.literal(column) : sql`${value}`;
+        const plant = input.plantLocation;
         yield* sql`
           UPDATE transport_settings
-          SET plant_lat = ${input.plantLocation?.lat ?? null},
-              plant_lng = ${input.plantLocation?.lng ?? null},
-              depart_at = ${input.departAt}, average_kmh = ${input.averageKmh},
-              road_factor = ${input.roadFactor}, stop_minutes = ${input.stopMinutes},
-              reload_minutes = ${input.reloadMinutes}, updated_at = now()
+          SET plant_lat = ${kept(plant === null ? null : plant?.lat, "plant_lat")},
+              plant_lng = ${kept(plant === null ? null : plant?.lng, "plant_lng")},
+              depart_at = ${kept(input.departAt, "depart_at")},
+              average_kmh = ${kept(input.averageKmh, "average_kmh")},
+              road_factor = ${kept(input.roadFactor, "road_factor")},
+              stop_minutes = ${kept(input.stopMinutes, "stop_minutes")},
+              reload_minutes = ${kept(input.reloadMinutes, "reload_minutes")}, updated_at = now()
         `.pipe(Effect.orDie);
         return yield* settings;
       });

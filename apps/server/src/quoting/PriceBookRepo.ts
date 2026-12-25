@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { canonical } from "../shared/canonical.ts";
 
 /**
  * Board price books (docs/quoting.md, "Board"): one row per supplier list, its body kept as
@@ -58,14 +59,6 @@ export const priceBookProblem = (body: PriceBookBody): string | null => {
         return `Set-up charge ${s.label} names tier ${k}, which the book lacks.`;
   return null;
 };
-
-/** JSON with sorted keys, to compare bodies whatever order their keys come in. */
-const canonical = (v: unknown): string =>
-  JSON.stringify(v, (_k, x: unknown) =>
-    x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : x,
-  );
 
 const bookSelect = `
   code, name, supplier_code AS "supplierCode", currency, effective_date::text AS "effectiveDate",
