@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import { RpcClient } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
 import { PushSender } from "../src/notifications/PushSender.ts";
@@ -128,6 +129,26 @@ export const rolledBack = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         (error): error is RollBack => error instanceof RollBack,
         (rollBack) => Effect.succeed(rollBack.value as A),
       ),
+    );
+  });
+
+/** Runs `effect` and counts the SQL statements it sent, from the span each one makes. */
+export const countStatements = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    const spans: Array<Tracer.Span> = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        spans.push(span);
+        return span;
+      },
+    });
+    return effect.pipe(
+      Effect.withTracer(tracer),
+      Effect.map((value) => ({
+        value,
+        statements: spans.filter((s) => s.attributes.has("db.query.text")).length,
+      })),
     );
   });
 
