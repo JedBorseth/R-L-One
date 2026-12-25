@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Each role's dashboard (docs/auth.md, "Dashboards"): the queues and panels that member of
@@ -37,6 +38,36 @@ test("accounts open on invoices to issue and post, the period and who's on stop"
       .getByRole("link", { name: /^Invoices to issue: / })
       .click();
     await expect(page).toHaveURL(/\/invoices\?view=issue$/);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test("the On stop panel lists active customers on stop, and no others", async ({
+  browser,
+  request,
+}) => {
+  const [active, inactive, clear] = [testCode(), testCode(), testCode()];
+  await rpc(request, "createCustomer", {
+    code: inactive,
+    name: `ZZ Inactive ${inactive}`,
+    creditStatus: "on_stop",
+  });
+  await rpc(request, "updateCustomer", { code: inactive, inactive: true });
+  await rpc(request, "createCustomer", { code: clear, name: `ZZ Clear ${clear}` });
+  await rpc(request, "createCustomer", {
+    code: active,
+    name: `ZZ Active ${active}`,
+    creditStatus: "on_stop",
+  });
+
+  const page = await pageAs(browser, ["accounts"]);
+  try {
+    await page.goto("/");
+    const panel = page.getByRole("list", { name: "Customers on stop" });
+    await expect(panel.getByRole("link", { name: active })).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByRole("link", { name: inactive })).toHaveCount(0);
+    await expect(panel.getByRole("link", { name: clear })).toHaveCount(0);
   } finally {
     await page.context().close();
   }

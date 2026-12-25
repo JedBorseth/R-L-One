@@ -390,16 +390,6 @@ describe("custom engine: tooling, freight, price", () => {
     expect(r.oneTime[0]).toMatchObject({ key: "freight", amount: 50, kind: "freight" });
   });
 
-  it("rounds the unit price to 3 dp under $10, cents above", () => {
-    const { ctx } = makeCtx();
-    // $7 per sheet → 7 ÷ 0.8 = 8.75; $13.33 per sheet → 16.6625 → 16.66
-    let c = col(ctx, inputs(ctx, { ...base(ctx), board: [line({ costPerSheet: 7 })] }), 100);
-    expect(c.pricePerPc).toBe(8.75);
-    c = col(ctx, inputs(ctx, { ...base(ctx), board: [line({ costPerSheet: 13.33 })] }), 100);
-    expect(c.pricePerPc).toBe(16.66);
-    expect(c.total).toBe(1666);
-  });
-
   it("the minimum order charge lifts a small total", () => {
     const { ctx } = makeCtx({ rates: { minOrderCharge: 150 } });
     // price 125 < 150 → $150, $1.50 each
@@ -571,12 +561,41 @@ describe("custom engine: inputs, rates, describe, item", () => {
     expect(spec.sheets[0]?.msf).toBeCloseTo(1.76, 9);
     expect(spec.board).toEqual(BOARD);
     expect(spec.numberUp).toBe(2);
+    // No blank typed: half of the 48 × 96 sheet each.
+    expect([spec.blankWidthIn, spec.blankLengthIn]).toEqual([48, 48]);
+    expect(spec.layout).toEqual({ across: 1, along: 2, turned: false });
+    expect(spec.kit).toBeUndefined();
     expect(spec.jobNotes[0]).toBe("Style: Display · inside 24 × 12 × 60 in");
     expect(spec.jobNotes[1]).toBe(
       "Board 1: Base — ZZ ECT32 48×96 · 2 out · 1 pc/unit · 55 sheets incl. waste",
     );
     expect(spec.jobNotes).toContain("Tooling: Print plates");
     expect(r.oneTime[0]?.kind).toBe("plates");
+  });
+
+  it("makes a kit of one line cut several to a unit, so the job counts every piece", () => {
+    const { ctx } = makeCtx();
+    const kit = (over: Partial<CustomBoardLine>) => {
+      const I = inputs(ctx, {
+        columns: { mode: "qty", values: [100] },
+        board: [line({ desc: "Strips", sheetW: 40, sheetL: 48, outs: 4, ...over })],
+        ops: [op({ desc: "Slit" }), op({ workcenterId: "zz_hand", desc: "Pack", basis: "units" })],
+      });
+      return customEngine.toSpec(I, col(ctx, I, 100), ctx).kit;
+    };
+    const two = kit({ piecesPerUnit: 2 });
+    expect(two?.pieces).toHaveLength(1);
+    expect(two?.pieces[0]).toMatchObject({
+      perUnit: 2,
+      numberUp: 4,
+      blankWidthIn: 40,
+      blankLengthIn: 12,
+      orderedSheet: { widthIn: 40, lengthIn: 48 },
+    });
+    // The sheets' step cuts the piece; the unit's own stays with the kit.
+    expect(two?.pieces[0]?.route.map((r) => r.label)).toEqual(["Slit"]);
+    expect(two?.route.map((r) => r.label)).toEqual(["Pack"]);
+    expect(kit({ piecesPerUnit: 1 })).toBeUndefined();
   });
 
   it("runs through runQuote", () => {

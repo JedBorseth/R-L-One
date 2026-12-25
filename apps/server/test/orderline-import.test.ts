@@ -743,14 +743,16 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         ["ZZ steel die", 465, false, true],
         ["ZZ print plate", 0, false, true],
       ]);
-      // A charge staff take off the order stays off.
+      // A charge staff take off the order stays off, and so does a CRM task they delete.
       yield* sql`DELETE FROM sales_order_charges
                  WHERE order_no = ${ids.orderNo} AND description = 'ZZ pallets'`.pipe(Effect.orDie);
+      yield* sql`DELETE FROM crm_tasks WHERE customer_code = ${ids.customer}`.pipe(Effect.orDie);
       yield* runImport({ input });
       expect((yield* charges()).map(([description]) => description)).toEqual([
         "ZZ steel die",
         "ZZ print plate",
       ]);
+      expect((yield* footprint(ids)).crmTasks).toBe(0);
     }),
   );
 
@@ -874,6 +876,140 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         (w) => w.category === "Already in RL One, not from an import (left as is)",
       );
       expect(left?.examples).toContain(`customer ${ids.customer}`);
+
+      // OrderlineBOX's records are on that account all the same. Its code changed in RL One, the
+      // next import still finds it: no second account under the old code takes them back.
+      const sql = yield* SqlClient.SqlClient;
+      const Codes = Schema.Array(Schema.Struct({ code: Schema.String }));
+      const orderCustomer = sql`
+        SELECT customer_code AS code FROM sales_orders WHERE order_no = ${ids.orderNo}`.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Codes)),
+        Effect.orDie,
+      );
+      expect(yield* orderCustomer).toEqual([{ code: ids.customer }]);
+      const newCode = zz("N");
+      yield* customers.renameCustomer({ code: ids.customer as never, newCode: newCode as never });
+      yield* runImport({ input: writeSnapshot(ids, { customerName: "From OrderlineBOX" }) });
+      expect(yield* orderCustomer).toEqual([{ code: newCode }]);
+      expect((yield* customers.getCustomer({ code: newCode as never })).name).toBe(
+        "Made in RL One",
+      );
+      expect(
+        (yield* customers.getCustomer({ code: ids.customer as never }).pipe(Effect.flip))._tag,
+      ).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("finds an account again after its code was changed in RL One", () =>
+    Effect.gen(function* () {
+      const ids = yield* makeIds;
+      const input = writeSnapshot(ids);
+      yield* runImport({ input });
+      const before = yield* footprint(ids);
+      const sql = yield* SqlClient.SqlClient;
+      const count = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
+        query.pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(Count)),
+          Effect.map((r) => r[0]!.n),
+          Effect.orDie,
+        );
+      const supplierRows = (code: string) =>
+        Effect.all({
+          suppliers: count(sql`SELECT count(*)::int AS n FROM suppliers WHERE code = ${code}`),
+          contacts: count(
+            sql`SELECT count(*)::int AS n FROM supplier_contacts WHERE supplier_code = ${code}`,
+          ),
+          orders: count(
+            sql`SELECT count(*)::int AS n FROM purchase_orders WHERE supplier_code = ${code}`,
+          ),
+        });
+      const supplierBefore = yield* supplierRows(ids.supplier);
+      expect(supplierBefore.suppliers).toBe(1);
+      expect(supplierBefore.orders).toBeGreaterThan(0);
+
+      // Staff correct both codes in RL One; OrderlineBOX goes on sending the old ones.
+      const customers = yield* RpcTest.makeClient(CustomerRpcs);
+      const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
+      const renamed = { ...ids, customer: zz("N"), supplier: zz("W") };
+      yield* customers.renameCustomer({
+        code: ids.customer as never,
+        newCode: renamed.customer as never,
+      });
+      yield* suppliers.renameSupplier({
+        code: ids.supplier as never,
+        newCode: renamed.supplier as never,
+      });
+
+      const again = yield* runImport({ input: writeSnapshot(ids, { customerName: "ZZ Renamed" }) });
+      expect(refused(again)).toEqual([]);
+      // Still one account each, under the new code, with nothing added to it or left behind.
+      expect(yield* footprint(renamed)).toEqual(before);
+      expect(yield* footprint(ids)).toMatchObject({ customers: 1, contacts: 1, crmTasks: 0 });
+      expect(yield* supplierRows(renamed.supplier)).toEqual(supplierBefore);
+      expect(yield* supplierRows(ids.supplier)).toEqual({ suppliers: 0, contacts: 0, orders: 0 });
+      const inserted = (entity: string) =>
+        again.tallies.find((t) => t.entity === entity)?.inserted ?? 0;
+      for (const entity of ["customers", "suppliers", "contacts", "supplier_contacts"])
+        expect(inserted(entity)).toBe(0);
+      // The old system's details still reach the renamed account, and its records stay on it.
+      expect((yield* customers.getCustomer({ code: renamed.customer as never })).name).toBe(
+        "ZZ Renamed",
+      );
+      const Codes = Schema.Array(Schema.Struct({ code: Schema.String }));
+      const order = yield* sql`
+        SELECT customer_code AS code FROM sales_orders WHERE order_no = ${ids.orderNo}`.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Codes)),
+        Effect.orDie,
+      );
+      expect(order).toEqual([{ code: renamed.customer }]);
+      const renames = again.warnings.find(
+        (w) => w.category === "Accounts renamed in RL One (imported under their new code)",
+      );
+      expect(renames?.examples).toEqual(
+        expect.arrayContaining([
+          `customer ${ids.customer} -> ${renamed.customer}`,
+          `supplier ${ids.supplier} -> ${renamed.supplier}`,
+        ]),
+      );
+
+      // Renamed once more, the first code still leads to the account; renamed back, it is its own.
+      const third = { ...ids, customer: zz("N") };
+      yield* customers.renameCustomer({
+        code: renamed.customer as never,
+        newCode: third.customer as never,
+      });
+      yield* runImport({ input });
+      expect(yield* footprint(third)).toEqual(before);
+      expect((yield* footprint(renamed)).customers).toBe(1);
+      yield* customers.renameCustomer({
+        code: third.customer as never,
+        newCode: ids.customer as never,
+      });
+      yield* runImport({ input });
+      expect(yield* footprint(ids)).toEqual(before);
+      expect((yield* footprint(third)).customers).toBe(1);
+
+      // A prospect RL One made a customer, under a new code, stays that customer: OrderlineBOX
+      // goes on sending it as a prospect under the old code.
+      const converted = zz("C");
+      yield* customers.convertProspect({
+        code: ids.prospect as never,
+        newCode: converted as never,
+        overrideMissingChecks: true,
+        taxCode: ids.tax as never,
+      });
+      const afterConvert = yield* runImport({ input });
+      expect(refused(afterConvert)).toEqual([]);
+      const account = yield* customers.getCustomer({ code: converted as never });
+      expect([account.accountType, account.taxCode]).toEqual(["customer", ids.tax]);
+      expect(
+        yield* count(sql`SELECT count(*)::int AS n FROM customers WHERE code = ${ids.prospect}`),
+      ).toBe(0);
+      expect(
+        afterConvert.warnings.find(
+          (w) => w.category === "Prospects made customers in RL One (left as customers)",
+        )?.examples,
+      ).toContain(`prospect ${ids.prospect}`);
     }),
   );
 

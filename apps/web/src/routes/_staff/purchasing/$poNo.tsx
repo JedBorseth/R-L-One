@@ -33,6 +33,7 @@ import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/pa
 import { RecordTabs } from "@/components/app/record-tabs";
 import { CustomerLink, OrderLink, SpecLink } from "@/components/links";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
+import { AddressBlock } from "@/components/print/print-page";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
@@ -43,6 +44,7 @@ import {
   sendMethodLabels,
   UnlockPoDialog,
 } from "@/components/purchasing/po-actions";
+import { deliveryAddress } from "@/components/purchasing/po-document";
 import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
   AddPoLineDialog,
@@ -190,6 +192,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     (order.type === "back_to_back" || order.lines.some((l) => l.jobOperationId !== null));
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
+  // A complete line can still take a delivery, once confirmed (OrderlineBOX asks the same).
+  const receivable = outstanding.length > 0 || live.some((l) => l.status === "complete");
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
   const canCancel = notCancelled && !anyReceived && canCall("cancelPurchaseOrder");
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
@@ -280,8 +284,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
                 Add line
               </Button>
             )}
-            {canReceive && outstanding.length > 0 && (
-              <Button onClick={() => setReceiving(true)}>
+            {canReceive && notCancelled && receivable && (
+              <Button
+                variant={outstanding.length > 0 ? "default" : "outline"}
+                onClick={() => setReceiving(true)}
+              >
                 <PackageCheckIcon />
                 Receive goods
               </Button>
@@ -520,7 +527,20 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
         </Row>
         <Row label="Type">{poTypeLabels[order.type]}</Row>
         <Row label="Category">{poCategoryLabels[order.category]}</Row>
-        <Row label="Deliver to">{deliverToLabel[order.deliverTo]}</Row>
+        {order.customerDeliveryAddress === null ? (
+          <Row label="Deliver to">{deliverToLabel[order.deliverTo]}</Row>
+        ) : (
+          // The address wraps, where a row's value is cut to one line.
+          <div className="flex items-start justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">Deliver to</dt>
+            <dd className="min-w-0 text-right">
+              {deliverToLabel[order.deliverTo]}
+              <div className="text-muted-foreground" data-testid="po-delivery-address">
+                <AddressBlock address={deliveryAddress(order.customerDeliveryAddress)} />
+              </div>
+            </dd>
+          </div>
+        )}
         {order.currencyCode !== HOME_CURRENCY && (
           <Row label="Exchange rate">
             {order.exchangeRate === null

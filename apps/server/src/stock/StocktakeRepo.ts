@@ -2,6 +2,7 @@ import {
   type CurrentUser,
   InvalidState,
   NotFound,
+  PartStocktake,
   Stocktake,
   StocktakeCount,
   StocktakeCountResult,
@@ -52,6 +53,7 @@ type CountError = NotFound | InvalidState | ValidationFailed | UnknownReference;
 const decodeStocktakes = Schema.decodeUnknownEffect(Schema.Array(Stocktake));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(StocktakeLine));
 const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(StocktakeCount));
+const decodePartStocktakes = Schema.decodeUnknownEffect(Schema.Array(PartStocktake));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeHeader = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -138,6 +140,11 @@ export class StocktakeRepo extends Context.Service<
       readonly offset?: number;
     }) => Effect.Effect<ReadonlyArray<Stocktake>>;
     readonly get: (id: number) => Effect.Effect<StocktakeDetail, NotFound>;
+    readonly listForPart: (input: {
+      readonly partId: number;
+      readonly limit?: number;
+      readonly offset?: number;
+    }) => Effect.Effect<ReadonlyArray<PartStocktake>>;
     readonly create: (
       input: CreateStocktakeInput,
     ) => Effect.Effect<
@@ -195,6 +202,7 @@ export class StocktakeRepo extends Context.Service<
                a.variance_lines::int AS "varianceLines",
                coalesce(a.variance_value, 0)::float8 AS "varianceValue",
                coalesce(a.book_value, 0)::float8 AS "bookValue",
+               coalesce(a.counted_value, 0)::float8 AS "countedValue",
                (SELECT count(DISTINCT sc.counted_by) FROM stocktake_counts sc
                 JOIN stocktake_lines l2 ON l2.id = sc.line_id
                 WHERE l2.stocktake_id = s.id)::int AS counters,
@@ -208,6 +216,7 @@ export class StocktakeRepo extends Context.Service<
                  count(*) FILTER (WHERE v.variance <> 0) AS variance_lines,
                  round(sum(coalesce(v.variance, 0) * l.unit_cost), 2) AS variance_value,
                  round(sum(l.book_qty * l.unit_cost), 2) AS book_value,
+                 round(sum(c.counted * l.unit_cost), 2) AS counted_value,
                  coalesce(max(l.sheet_no), 0) AS sheets
           FROM stocktake_lines l
           LEFT JOIN LATERAL (
@@ -219,20 +228,11 @@ export class StocktakeRepo extends Context.Service<
         ) a
       `;
 
-      const lineSelect = sql`
-        SELECT l.id, l.part_id AS "partId", p.part_no AS "partNo", p.kind, p.description,
-               p.unit_code AS "unitCode", p.customer_code AS "customerCode",
-               l.location_code AS "locationCode", l.sheet_no AS "sheetNo",
-               l.book_qty::float8 AS "bookQty",
-               ${stockNow}::float8 AS "currentQty",
-               c.counted::float8 AS "countedQty", coalesce(c.n, 0)::int AS counts,
-               v.variance::float8 AS variance, l.unit_cost::float8 AS "unitCost",
-               round(v.variance * l.unit_cost, 2)::float8 AS "varianceValue",
-               c.last_at AS "lastCountedAt", c.last_by AS "lastCountedBy",
-               l.added_during_count AS "addedDuringCount", l.posted_delta::float8 AS "postedDelta"
-        FROM stocktake_lines l
-        JOIN stocktakes s ON s.id = l.stocktake_id
-        JOIN parts p ON p.id = l.part_id
+      /**
+       * Joins line `l` (of stocktake `s`) to its counts `c` (total, how many, the last one and
+       * who entered it; no row when nobody counted) and its variance `v`.
+       */
+      const countsJoin = sql`
         LEFT JOIN LATERAL (
           SELECT sum(sc.quantity) AS counted, count(*) AS n, max(sc.counted_at) AS last_at,
                  (SELECT u.name FROM stocktake_counts s2
@@ -242,6 +242,26 @@ export class StocktakeRepo extends Context.Service<
           FROM stocktake_counts sc WHERE sc.line_id = l.id HAVING count(*) > 0
         ) c ON true
         CROSS JOIN LATERAL (SELECT ${varianceOf} AS variance) v
+      `;
+
+      const lineSelect = sql`
+        SELECT l.id, l.part_id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+               p.unit_code AS "unitCode", p.customer_code AS "customerCode",
+               nullif(sv.customer_ref, '') AS "customerRef",
+               l.location_code AS "locationCode", l.sheet_no AS "sheetNo",
+               l.book_qty::float8 AS "bookQty",
+               ${stockNow}::float8 AS "currentQty",
+               c.counted::float8 AS "countedQty", coalesce(c.n, 0)::int AS counts,
+               v.variance::float8 AS variance, l.unit_cost::float8 AS "unitCost",
+               round(c.counted * l.unit_cost, 2)::float8 AS "countedValue",
+               round(v.variance * l.unit_cost, 2)::float8 AS "varianceValue",
+               c.last_at AS "lastCountedAt", c.last_by AS "lastCountedBy",
+               l.added_during_count AS "addedDuringCount", l.posted_delta::float8 AS "postedDelta"
+        FROM stocktake_lines l
+        JOIN stocktakes s ON s.id = l.stocktake_id
+        JOIN parts p ON p.id = l.part_id
+        LEFT JOIN spec_versions sv ON sv.id = p.spec_version_id
+        ${countsJoin}
       `;
 
       const countSelect = (me: string) => sql`
@@ -287,6 +307,27 @@ export class StocktakeRepo extends Context.Service<
           ORDER BY s.id DESC
           LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeStocktakes), Effect.orDie);
+      });
+
+      const listForPart = Effect.fn("StocktakeRepo.listForPart")(function* (input: {
+        readonly partId: number;
+        readonly limit?: number;
+        readonly offset?: number;
+      }) {
+        return yield* sql`
+          SELECT l.id AS "lineId", s.id AS "stocktakeId", s.description, s.status,
+                 s.frozen_at AS "frozenAt", s.posted_at AS "postedAt", pu.name AS "postedBy",
+                 l.location_code AS "locationCode", l.book_qty::float8 AS "bookQty",
+                 c.counted::float8 AS "countedQty", v.variance::float8 AS variance,
+                 c.last_at AS "lastCountedAt", c.last_by AS "lastCountedBy"
+          FROM stocktake_lines l
+          JOIN stocktakes s ON s.id = l.stocktake_id
+          LEFT JOIN auth_user pu ON pu.id = s.posted_by
+          ${countsJoin}
+          WHERE l.part_id = ${input.partId}
+          ORDER BY s.id DESC, l.location_code
+          LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
+        `.pipe(Effect.flatMap(decodePartStocktakes), Effect.orDie);
       });
 
       /** Lock a stocktake's header; `share` lets counts run side by side but waits for posting. */
@@ -379,7 +420,7 @@ export class StocktakeRepo extends Context.Service<
           yield* sql`
             INSERT INTO stocktake_lines (stocktake_id, part_id, location_code, book_qty, unit_cost)
             SELECT ${id}, pl.part_id, pl.location_code, sum(pl.quantity),
-                   round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 4)
+                   round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 8)
             FROM pallets pl JOIN parts p ON p.id = pl.part_id
             WHERE ${sql.and(where)}
             GROUP BY pl.part_id, pl.location_code
@@ -498,7 +539,7 @@ export class StocktakeRepo extends Context.Service<
           INSERT INTO stocktake_lines (stocktake_id, part_id, location_code, book_qty, unit_cost,
                                        added_during_count)
           SELECT ${header.id}, p.id, ${location}, 0,
-                 coalesce((SELECT round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 4)
+                 coalesce((SELECT round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 8)
                            FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0),
                           p.sheet_cost),
                  true
@@ -706,10 +747,11 @@ export class StocktakeRepo extends Context.Service<
             posted.push({ id: line.id, applied });
           }
           if (posted.length > 0) {
+            // As strings: the client refuses an array that mixes whole and decimal numbers.
             yield* sql`
               UPDATE stocktake_lines l SET posted_delta = x.applied
               FROM unnest(${posted.map((p) => p.id)}::int[],
-                          ${posted.map((p) => p.applied)}::numeric[]) AS x(id, applied)
+                          ${posted.map((p) => String(p.applied))}::numeric[]) AS x(id, applied)
               WHERE l.id = x.id
             `.pipe(Effect.orDie);
           }
@@ -739,6 +781,7 @@ export class StocktakeRepo extends Context.Service<
       return StocktakeRepo.of({
         list,
         get,
+        listForPart,
         create,
         recordCount,
         importCounts,

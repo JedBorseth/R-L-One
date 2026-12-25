@@ -37,8 +37,11 @@ const QUICKBOOKS_KEEP_ALIVE_CRON = "40 10 * * *";
 /**
  * When everyone is reminded of the CRM follow-ups that have fallen due (UTC): working days at
  * 15:00, 7am in Vancouver in winter and 8am in summer. Monday's run also brings the weekend's.
+ *
+ * The days are named because numbers cannot be right everywhere: Cloudflare counts 1 as Sunday,
+ * while the parser behind `alchemy dev` (Effect's `Cron`) counts 1 as Monday.
  */
-const FOLLOW_UP_REMINDERS_CRON = "0 15 * * 1-5";
+const FOLLOW_UP_REMINDERS_CRON = "0 15 * * MON-FRI";
 
 /**
  * The backend: an Effect RPC server on a Cloudflare Worker, talking to

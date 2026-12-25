@@ -267,9 +267,23 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, EstimatingHandlers, SpecHandl
           .pipe(Effect.flip);
         expect(refused._tag).toBe("ValidationFailed");
 
+        // Somebody else moved the step after it was tried: named, and nothing is saved.
+        const was = { plannedOn: daysFrom(today, 1), machineCode: machines[0]! };
+        const moved = yield* client
+          .applyPlanMoves({ moves: [{ operationId: first!.id, plannedOn: target, was }] })
+          .pipe(Effect.flip);
+        expect(moved._tag).toBe("InvalidState");
+        expect(moved.message).toContain(`job ${job.woNo} is now on ${machines[0]}`);
+        const unmoved = yield* client.getWorksOrder({ woNo: job.woNo });
+        expect(unmoved.operations[0]!.plannedOn).toBe(firstOn);
+
         const applied = yield* client.applyPlanMoves({
           moves: [
-            { operationId: first!.id, plannedOn: target },
+            {
+              operationId: first!.id,
+              plannedOn: target,
+              was: { plannedOn: firstOn, machineCode: machines[0]! },
+            },
             { operationId: second!.id, plannedOn: null },
           ],
         });

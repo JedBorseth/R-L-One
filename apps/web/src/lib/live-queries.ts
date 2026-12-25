@@ -83,6 +83,21 @@ export const registerLiveQuery = (query: LiveQuery): (() => void) => {
   };
 };
 
+const troubleListeners = new Set<() => void>();
+
+/** The server has stopped answering, or has started refusing this browser. */
+export const noteLiveTrouble = () => {
+  for (const listener of [...troubleListeners]) listener();
+};
+
+/** Calls `listener` whenever that happens, until the returned function runs. */
+export const onLiveTrouble = (listener: () => void): (() => void) => {
+  troubleListeners.add(listener);
+  return () => {
+    troubleListeners.delete(listener);
+  };
+};
+
 /** Holds every refetch until the returned function runs; what is due then follows. */
 export const holdLiveQueries = (): (() => void) => {
   const hold = {};

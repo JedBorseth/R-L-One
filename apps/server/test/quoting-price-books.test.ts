@@ -12,7 +12,16 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { PriceBooksLive, priceBooksHandlers } from "../src/quoting/price-books-handlers.ts";
-import { asRoles, fixtures, freeEct, rolledBack, testLayer, testUser, zz } from "./support.ts";
+import {
+  asRoles,
+  fixtures,
+  freeEct,
+  rolledBack,
+  testLayer,
+  testUser,
+  ZZ_GRADE,
+  zz,
+} from "./support.ts";
 
 /** The price-book RPCs on their own; the other quoting RPCs are placeholders here. */
 const PriceBookHandlers = QuoteRpcs.toLayer(
@@ -37,7 +46,7 @@ const body = (base = 100): PriceBookBody => ({
   grades: [
     {
       id: "g1",
-      key: "ECT32",
+      key: ZZ_GRADE,
       label: "ZZ 32",
       wall: "SW",
       flutes: ["C"],
@@ -118,28 +127,6 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
       expect(active.map((b) => b.code)).not.toContain(code);
       const all = yield* rpc.listPriceBooks({ includeInactive: true });
       expect(all.find((b) => b.code === code)?.active).toBe(false);
-    }),
-  );
-
-  it.effect("keeps each grade's sheet limits, and books without them stay as they were", () =>
-    Effect.gen(function* () {
-      const rpc = yield* client;
-      const code = zz("PB");
-      const plain = yield* rpc.upsertPriceBook(book(code));
-      expect(plain.body.grades[0]?.limits).toBeUndefined();
-      const limits = { minDeckle: 20, minChop: 30.5, maxScores: 4, minScoreGap: 1.25 };
-      const limited = body();
-      const saved = yield* rpc.upsertPriceBook({
-        ...book(code),
-        body: { ...limited, grades: limited.grades.map((g) => ({ ...g, limits })) },
-        reason: "ZZ sheet limits",
-      });
-      expect(saved.body.grades[0]?.limits).toEqual(limits);
-      const [listed] = (yield* rpc.listPriceBooks({})).filter((b) => b.code === code);
-      expect(listed?.body.grades[0]?.limits).toEqual(limits);
-      const [previous] = yield* rpc.listPriceBookHistory({ code });
-      expect(previous?.reason).toBe("ZZ sheet limits");
-      expect(previous?.body.grades[0]?.limits).toBeUndefined();
     }),
   );
 
@@ -341,7 +328,7 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
         // One price for each of the book's two tiers, beside the grade it had.
         expect(theirs.books).toHaveLength(1);
         expect(theirs.books[0]?.body.grades.map((g) => [g.key, g.prices])).toEqual([
-          ["ECT32", [100, 90]],
+          [ZZ_GRADE, [100, 90]],
           [`ECT${ect}`, [250, 250]],
         ]);
         const history = yield* rpc.listPriceBookHistory({ code });

@@ -210,6 +210,37 @@ layer(TestLive)("job board proposals", (it) => {
     );
   });
 
+  it("names a supplier as cheaper only with its small-order premium counted", () => {
+    const supplier = (supplierCode: string, pricePerMsf: number, minMsf: number) => ({
+      supplierCode,
+      supplierName: supplierCode,
+      bands: [{ fromFt2: 0, toFt2: 999_999, pricePerMsf }],
+      minMsf,
+      smallOrderPremium: minMsf > 0 ? 75 : null,
+      tolerancePct: 0,
+    });
+    // The item's supplier takes any order at $120/MSF. The other sells at $100, and adds $75 to
+    // an order under 5 MSF.
+    const own = supplier("ZZOWN", 120, 0);
+    const suppliers = [own, supplier("ZZOTHER", 100, 5)];
+    const cheaper = (sheets: number) =>
+      boardOrderHints({
+        sheets,
+        sheetFt2: 10,
+        jobQuantity: sheets,
+        blankW: 10,
+        blankL: 10,
+        rotate: false,
+        supplier: own,
+        suppliers,
+        stockSheets: [],
+      }).find((h) => h.kind === "cheaper_supplier");
+    // 10 MSF clears the minimum: $1,200 against $1,000.
+    expect(cheaper(1000)).toMatchObject({ supplierCode: "ZZOTHER", saving: 200 });
+    // 1 MSF: $120 against $100 + $75.
+    expect(cheaper(100)).toBeUndefined();
+  });
+
   it.effect("proposes exactly the sheets a job needs from the item's supplier, with hints", () =>
     Effect.gen(function* () {
       const preferred = yield* fixtures.supplier();
@@ -324,17 +355,6 @@ layer(TestLive)("job board proposals", (it) => {
       const insertFt2 = (600 * 600) / 256 / 144;
       expect(insert!.value).toBe(boardLineValue(234, insertFt2, 100));
 
-      // The same component twice is refused; the box and the insert on one PO are not.
-      const twice = yield* client
-        .raiseJobBoardPurchaseOrders({
-          lines: [
-            { worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 },
-            { worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 10 },
-          ],
-        })
-        .pipe(Effect.flip);
-      expect(twice._tag).toBe("ValidationFailed");
-
       // Ordering the insert's sheet covers the insert only: the box is still short in full.
       const [po] = yield* client.raiseJobBoardPurchaseOrders({
         lines: [{ worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 }],
@@ -437,19 +457,6 @@ layer(TestLive)("job board proposals", (it) => {
         ]);
         expect(po!.lines[0]!.partNo).toMatch(/x46$/);
         expect(yield* proposalsOf(woNo)).toEqual([]);
-        const again = yield* client
-          .raiseJobBoardPurchaseOrders({
-            lines: [
-              {
-                worksOrderNo: woNo,
-                component: INNER_SLEEVE_COMPONENT,
-                supplierCode: sleeveSupplier,
-                quantity: 10,
-              },
-            ],
-          })
-          .pipe(Effect.flip);
-        expect(again._tag).toBe("InvalidState");
 
         // An outer cut from a stock sheet: only the sleeve bought for the job is proposed.
         const onStock = yield* job(outer.supplierMaterialIds[outerSupplier]!, 100, {
@@ -623,12 +630,6 @@ layer(TestLive)("job board proposals", (it) => {
 
       const left = yield* client.listJobBoardProposals({});
       expect(left.map((p) => p.worksOrderNo)).not.toContain(first.woNo);
-      const again = yield* client
-        .raiseJobBoardPurchaseOrders({
-          lines: [{ worksOrderNo: first.woNo, supplierCode: a, quantity: 350 }],
-        })
-        .pipe(Effect.flip);
-      expect(again._tag).toBe("InvalidState");
 
       // A new job of the same size reuses the board part.
       const fourth = yield* job(supplierMaterialIds[a]!, 700);

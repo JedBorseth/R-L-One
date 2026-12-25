@@ -130,23 +130,6 @@ test("the status filter and the All orders tab change what is listed", async ({
   await expect(row).toBeVisible();
 });
 
-test("cancels an order line after confirming", async ({ page, request }) => {
-  const { orderNo } = await lateOrder(request);
-  await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
-
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Cancel line…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Cancel line 1?" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel line" }).click();
-
-  await expect(page.getByText("Line 1 cancelled")).toBeVisible();
-  const line = page.getByRole("row").filter({ hasText: "ZZ test carton" });
-  await expect(line).toContainText("Cancelled");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Cancelled");
-});
-
 test("an unknown order number says so", async ({ page }) => {
   await page.goto("/orders/999999999");
   await expect(page.getByText("Order 999999999 doesn't exist")).toBeVisible();

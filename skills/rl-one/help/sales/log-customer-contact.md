@@ -43,5 +43,5 @@ the same history.
 
 ## Related
 
-- [Add, edit and complete a CRM task](manage-a-crm-task.md)
+- [Add, edit, complete or delete a CRM task](manage-a-crm-task.md)
 - [Add and edit contacts](customer-contacts.md)

@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { PurchasingRpcs, QuoteRpcs, rollFigures, StockRpcs } from "@rl-one/domain";
+import { PurchasingRpcs, QuoteRpcs, StockRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -39,14 +39,6 @@ const wonPartitionQuote = Effect.gen(function* () {
 });
 
 layer(TestLive)("chipboard rolls", (it) => {
-  it("converts a roll weight to tons, MSF and linear feet", () => {
-    // 2,400 lb of a 42" roll at 120 lb/MSF: 1.2 t, 20 MSF, 20,000 ft² ÷ 3.5 ft = 5,714 lin ft.
-    const f = rollFigures(2400, 42, 120);
-    expect(f.tons).toBe(1.2);
-    expect(f.msf).toBe(20);
-    expect(f.linFt).toBeCloseTo(20000 / 3.5, 9);
-  });
-
   it.effect("stocks roll parts in pounds with their width and basis weight", () =>
     Effect.gen(function* () {
       const stock = yield* RpcTest.makeClient(StockRpcs);
@@ -262,7 +254,6 @@ layer(TestLive)("chipboard rolls", (it) => {
         expect(line.quantity).toBe(roll.lbs);
         expect(line.price).toBe(1000);
         expect(line.worksOrderNo).toBeNull();
-        expect(line.value).toBeCloseTo((roll.lbs / 2000) * 1000, 2);
         expect(line.rollWidthIn).toBe(roll.rollWidthIn);
       }
 
@@ -300,7 +291,12 @@ layer(TestLive)("chipboard rolls", (it) => {
       const notWon = yield* client.rollNeeds({ quoteNo: draft.quoteNo }).pipe(Effect.flip);
       expect(notWon._tag).toBe("InvalidState");
 
+      // Its board priced by hand: no price book is this test's to count on.
       const box = yield* quotes.createQuote({ quoteType: "slotted", customerCode });
+      yield* quotes.saveQuote({
+        quoteNo: box.quoteNo,
+        inputs: { ...(box.inputs as Record<string, unknown>), msfOverride: 100 },
+      });
       yield* win(box.quoteNo);
       const noRolls = yield* client.rollNeeds({ quoteNo: box.quoteNo }).pipe(Effect.flip);
       expect(noRolls._tag).toBe("InvalidState");

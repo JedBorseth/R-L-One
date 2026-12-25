@@ -21,6 +21,7 @@ import {
   QuoteFollowUps,
   QuoteListSummary,
   type QuoteNoteBlock,
+  QuoteSizeMatch,
   type QuoteSort,
   type QuoteStatus,
   QuoteSummary,
@@ -30,6 +31,7 @@ import {
   type RequotePrices,
   type RequoteReason,
   type SaveQuoteInput,
+  SPEC_SIZE_TOLERANCE_16THS,
   StaffEmail,
   UnknownReference,
   ValidationFailed,
@@ -38,13 +40,16 @@ import {
   blankOverrideChange,
   type CalcResult,
   clamp,
+  missingBoxSize,
   type PricedBreak,
   priceBreaks,
+  type QuoteDescription,
   type QuoteRates,
   type QuotingContext,
   r2,
   ratesOfQuote,
   roundUnitPrice,
+  sentPriceOverrides,
   setupRates,
   unpricedBoardMessage,
   withQuoteRates,
@@ -56,6 +61,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
+import { pageOf } from "../estimating/sqlSupport.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
@@ -149,17 +155,20 @@ type BreakRow = typeof BreakRow.Type;
 const decodeBreaks = Schema.decodeUnknownEffect(Schema.Array(BreakRow));
 const decodeJsonBreaks = decodeJsonRows(BreakRow);
 
+/** The breaks of the quote whose id is the SQL `quoteId`, as a JSON column. */
+const breaksJson = (quoteId: string) =>
+  jsonRows(
+    `SELECT qb.quote_id AS "quoteId", qb.seq, qb.quantity::float8 AS quantity,
+            qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
+            qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
+            qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
+            qb.labour_hours::float8 AS "labourHours",
+            qb.delivered_unit_price::float8 AS "deliveredUnitPrice"
+     FROM quote_breaks qb WHERE qb.quote_id = ${quoteId}`,
+    "x.seq",
+  );
 /** A quote `q`'s breaks as a JSON column. */
-const BREAKS_JSON = jsonRows(
-  `SELECT qb.quote_id AS "quoteId", qb.seq, qb.quantity::float8 AS quantity,
-          qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
-          qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
-          qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
-          qb.labour_hours::float8 AS "labourHours",
-          qb.delivered_unit_price::float8 AS "deliveredUnitPrice"
-   FROM quote_breaks qb WHERE qb.quote_id = q.id`,
-  "x.seq",
-);
+const BREAKS_JSON = breaksJson("q.id");
 
 /** The stored quoting settings (null without a row), for `settingsFrom`. */
 const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";
@@ -293,8 +302,24 @@ const VersionRow = Schema.Struct({
   wonAt: Schema.NullOr(Schema.Date),
   wonQuantity: Schema.NullOr(Schema.Number),
   hiddenQuantities: Schema.Array(Schema.Number),
+  breaks: Schema.Array(BreakRow),
 });
-const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
+const decodeJsonVersions = decodeJsonRows(VersionRow);
+/** Every version of quote `q`, itself included, each with its breaks, as a JSON column. */
+const VERSIONS_JSON = jsonRows(
+  `SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
+          f.sent_at AS "sentAt", f.status, f.requote_reason AS reason, fs.item_no AS "specNo",
+          CASE WHEN f.status = 'won' THEN f.decided_at END AS "wonAt",
+          CASE WHEN f.status = 'won' THEN
+            (SELECT l.quantity::float8 FROM sales_order_lines l
+             WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
+          END AS "wonQuantity",
+          f.copy_hidden_quantities::float8[] AS "hiddenQuantities",
+          ${breaksJson("f.id")} AS breaks
+   FROM quotes f LEFT JOIN specs fs ON fs.id = f.spec_id
+   WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)`,
+  `x."quoteNo"`,
+);
 const SendRow = Schema.Struct({
   id: Schema.Int,
   recipients: Schema.Array(Schema.String),
@@ -303,7 +328,15 @@ const SendRow = Schema.Struct({
   sentAt: Schema.Date,
   sentByName: Schema.NullOr(Schema.String),
 });
-const decodeSends = Schema.decodeUnknownEffect(Schema.Array(SendRow));
+const decodeJsonSends = decodeJsonRows(SendRow);
+/** Every time quote `q` was sent, as a JSON column. */
+const SENDS_JSON = jsonRows(
+  `SELECT qs.id, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
+          su.name AS "sentByName"
+   FROM quote_sends qs LEFT JOIN auth_user su ON su.id = qs.sent_by
+   WHERE qs.quote_id = q.id`,
+  "x.id",
+);
 const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ reference: Schema.String })),
 );
@@ -324,21 +357,50 @@ const decodeCodeRows = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String })),
 );
 const decodeSummary = Schema.decodeUnknownEffect(QuoteSummary);
+const decodeSizeMatches = Schema.decodeUnknownEffect(Schema.Array(QuoteSizeMatch));
+
+/** Past this a typed size is a slip of the keys, and is not kept as a size. */
+const MAX_SIZE_INCHES = 100_000;
+
+/** A size in inches as sixteenths; 0 when it is not a size. */
+const sixteenths = (inches: number) =>
+  Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
+
+/**
+ * The size a quote is found by (`searchBySize`): what its engine describes, in sixteenths.
+ * Null when the type has no size, no length and width are typed yet, or one is absurd.
+ */
+const sizeColumns = (dims: QuoteDescription["dims"]) => {
+  const none = { length: null, width: null, depth: null };
+  if (!dims || [dims.length, dims.width, dims.depth].some((v) => v > MAX_SIZE_INCHES)) return none;
+  const size = {
+    length: sixteenths(dims.length),
+    width: sixteenths(dims.width),
+    depth: sixteenths(dims.depth),
+  };
+  return size.length > 0 && size.width > 0 ? size : none;
+};
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const OwnerRow = Schema.Struct({ customerCode: Schema.NullOr(Schema.String) });
 const decodeOwners = Schema.decodeUnknownEffect(Schema.Array(OwnerRow));
 const decodeDescriptions = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ description: Schema.String })),
 );
-const decodeFollowUps = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      taskId: Schema.Int,
-      quoteId: Schema.Int,
-      assignedTo: Schema.NullOr(Schema.String),
-      dueOn: Schema.String,
-    }),
-  ),
+const FollowUpRow = Schema.Struct({
+  taskId: Schema.Int,
+  quoteId: Schema.Int,
+  assignedTo: Schema.NullOr(Schema.String),
+  dueOn: Schema.String,
+});
+const decodeFollowUps = Schema.decodeUnknownEffect(Schema.Array(FollowUpRow));
+const decodeJsonFollowUps = decodeJsonRows(FollowUpRow);
+/** Quote `q`'s next open follow-up as a JSON column: a list of one, or none. */
+const NEXT_FOLLOW_UP_JSON = jsonRows(
+  `SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
+          t.due_on::text AS "dueOn"
+   FROM crm_tasks t WHERE t.quote_id = q.id AND t.completed_at IS NULL
+   ORDER BY t.due_on, t.id LIMIT 1`,
+  `x."taskId"`,
 );
 const decodeFollowUpsDue = Schema.decodeUnknownEffect(Schema.Array(QuoteFollowUpDue));
 const SummaryRow = Schema.Struct({
@@ -575,7 +637,10 @@ const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
   if (patch.hiddenQuantities !== undefined) {
     out.copy_hidden_quantities = [
       ...new Set(patch.hiddenQuantities.map((q) => Math.round(q * 100) / 100)),
-    ].sort((a, b) => a - b);
+    ]
+      .sort((a, b) => a - b)
+      // As strings: the client refuses an array that mixes whole and decimal numbers.
+      .map(String);
   }
   return out;
 };
@@ -690,6 +755,19 @@ export class QuoteRepo extends Context.Service<
     readonly page: (
       input: PageQuotesInput,
     ) => Effect.Effect<ListPageOf<QuoteSummary>, never, CurrentUser>;
+    /**
+     * Quotes not yet made into items, each size within a tolerance of the one given, closest
+     * first. A quote a requote replaced is left out.
+     */
+    readonly searchBySize: (query: {
+      readonly length16ths: number;
+      readonly width16ths: number;
+      readonly depth16ths: number;
+      readonly tolerance16ths?: number;
+      readonly customerCode?: string;
+      readonly limit?: number;
+      readonly offset?: number;
+    }) => Effect.Effect<ReadonlyArray<QuoteSizeMatch>>;
     /** The customers and authors of every quote on file, for the list's filters. */
     readonly filterOptions: () => Effect.Effect<QuoteFilterOptions>;
     /** Pipeline and lost-by-reason totals for every quote the filter matches. */
@@ -880,7 +958,10 @@ export class QuoteRepo extends Context.Service<
           ? Effect.succeed(null)
           : customerIncreasesSince(sql, customerCode, quoteDate);
 
-      /** The quote with its breaks, events and today's approval rules, in one statement. */
+      /**
+       * The quote with its breaks, events, versions, sends, next follow-up and today's approval
+       * rules, in one statement. Once sent, a second reads its customer's price increases.
+       */
       const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {
         const user = yield* CurrentUser;
         const [found] = yield* sql`
@@ -894,7 +975,10 @@ export class QuoteRepo extends Context.Service<
                       WHERE e.quote_id = q.id`,
                      "x.id",
                    ),
-                 )} AS events
+                 )} AS events,
+                 ${sql.literal(VERSIONS_JSON)} AS versions,
+                 ${sql.literal(SENDS_JSON)} AS sends,
+                 ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp"
           FROM ${from} WHERE q.quote_no = ${quoteNo}
         `.pipe(Effect.orDie);
         if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
@@ -902,36 +986,9 @@ export class QuoteRepo extends Context.Service<
         const rules = approvalRules(yield* settingsFrom(found.settingsValue));
         const breaks = yield* decodeJsonBreaks(found.breaks);
         const events = yield* decodeJsonEvents(found.events);
-        const versionRows = yield* sql`
-          SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
-                 f.sent_at AS "sentAt", f.status, f.requote_reason AS reason,
-                 s.item_no AS "specNo",
-                 CASE WHEN f.status = 'won' THEN f.decided_at END AS "wonAt",
-                 CASE WHEN f.status = 'won' THEN
-                   (SELECT l.quantity::float8 FROM sales_order_lines l
-                    WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
-                 END AS "wonQuantity",
-                 f.copy_hidden_quantities::float8[] AS "hiddenQuantities"
-          FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
-          WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
-          ORDER BY f.quote_no
-        `.pipe(Effect.flatMap(decodeVersions), Effect.orDie);
-        const versionBreaks = Arr.groupBy(yield* breaksOf(versionRows.map((v) => v.id)), (b) =>
-          String(b.quoteId),
-        );
-        const sends = yield* sql`
-          SELECT qs.id, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
-                 u.name AS "sentByName"
-          FROM quote_sends qs LEFT JOIN auth_user u ON u.id = qs.sent_by
-          WHERE qs.quote_id = ${row!.id}
-          ORDER BY qs.id
-        `.pipe(Effect.flatMap(decodeSends), Effect.orDie);
-        const [followUp] = yield* sql`
-          SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
-                 t.due_on::text AS "dueOn"
-          FROM crm_tasks t WHERE t.quote_id = ${row!.id} AND t.completed_at IS NULL
-          ORDER BY t.due_on, t.id LIMIT 1
-        `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
+        const versions = yield* decodeJsonVersions(found.versions);
+        const sends = yield* decodeJsonSends(found.sends);
+        const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
         const summary = summaryFields(row!, breaks, rules);
         const priceIncreaseSince =
           row!.status === "draft" ? null : yield* increaseSince(row!.customerCode, row!.quoteDate);
@@ -953,9 +1010,9 @@ export class QuoteRepo extends Context.Service<
           copy: copyOf(row!),
           events,
           requoteOf: row!.requoteOf,
-          versions: versionRows.map(({ id, hiddenQuantities, ...v }) => ({
+          versions: versions.map(({ id, hiddenQuantities, breaks: priced, ...v }) => ({
             ...v,
-            prices: breaksSent(versionBreaks[String(id)] ?? [], hiddenQuantities).map(sentPrice),
+            prices: breaksSent(priced, hiddenQuantities).map(sentPrice),
           })),
           sends,
           priceIncreaseSince,
@@ -1071,6 +1128,50 @@ export class QuoteRepo extends Context.Service<
           out.push(yield* decodeSummary(fields).pipe(Effect.orDie));
         }
         return out;
+      });
+
+      const searchBySize = Effect.fn("QuoteRepo.searchBySize")(function* (query: {
+        readonly length16ths: number;
+        readonly width16ths: number;
+        readonly depth16ths: number;
+        readonly tolerance16ths?: number;
+        readonly customerCode?: string;
+        readonly limit?: number;
+        readonly offset?: number;
+      }) {
+        const paging = pageOf(query);
+        const tolerance = query.tolerance16ths ?? SPEC_SIZE_TOLERANCE_16THS;
+        // Each size within the tolerance, as a range on the column so the index can serve it.
+        const near = (column: string, size: number) =>
+          sql`${sql.literal(column)} BETWEEN ${size}::int - ${tolerance}::int
+                                       AND ${size}::int + ${tolerance}::int`;
+        const where = sql.and([
+          near("q.length_16ths", query.length16ths),
+          near("q.width_16ths", query.width16ths),
+          near("q.depth_16ths", query.depth16ths),
+          // Once it is an item, the items' search finds it.
+          sql`q.spec_id IS NULL`,
+          sql`NOT EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id)`,
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`q.customer_code = ${query.customerCode}`,
+        ]);
+        return yield* sql`
+          SELECT q.quote_no AS "quoteNo", q.reference, q.quote_type AS "quoteType",
+                 q.customer_code AS "customerCode", c.name AS "customerName",
+                 q.title, q.your_ref AS "yourRef", q.description,
+                 q.quote_date::text AS "quoteDate", q.status,
+                 q.length_16ths AS "length16ths", q.width_16ths AS "width16ths",
+                 q.depth_16ths AS "depth16ths",
+                 (abs(q.length_16ths - ${query.length16ths}::int)
+                  + abs(q.width_16ths - ${query.width16ths}::int)
+                  + abs(q.depth_16ths - ${query.depth16ths}::int)) AS "difference16ths"
+          FROM quotes q
+          LEFT JOIN customers c ON c.code = q.customer_code
+          WHERE ${where}
+          ORDER BY "difference16ths", q.id DESC
+          LIMIT ${paging.limit} OFFSET ${paging.offset}
+        `.pipe(Effect.flatMap(decodeSizeMatches), Effect.orDie);
       });
 
       const page = Effect.fn("QuoteRepo.page")(function* (input: PageQuotesInput) {
@@ -1465,6 +1566,7 @@ export class QuoteRepo extends Context.Service<
         const description = [run.description.title, run.description.boardLabel]
           .filter((s): s is string => !!s)
           .join(" · ");
+        const size = sizeColumns(run.description.dims);
         yield* sql`
           UPDATE quotes
           SET inputs = ${JSON.stringify(run.inputs)}::jsonb,
@@ -1472,7 +1574,10 @@ export class QuoteRepo extends Context.Service<
               price_overrides = ${JSON.stringify(overrides)}::jsonb,
               fx_usdcad = ${rates?.fxUSDCAD ?? null},
               usd_sell = ${rates?.usdSell ?? null},
-              description = ${description}
+              description = ${description},
+              length_16ths = ${size.length},
+              width_16ths = ${size.width},
+              depth_16ths = ${size.depth}
           WHERE id = ${quoteId}
         `.pipe(Effect.orDie);
         yield* sql`DELETE FROM quote_breaks WHERE quote_id = ${quoteId}`.pipe(Effect.orDie);
@@ -1607,6 +1712,20 @@ export class QuoteRepo extends Context.Service<
                 entity: "Quote",
                 key: quoteKey(locked.row),
                 message: `${message} The quote cannot be ${doing} until then.`,
+              }),
+            );
+      };
+
+      /** Refuses to send a box with no length, width or depth: "0 × 9 × 13" is no box. */
+      const refuseUnsized = (row: QuoteRow) => {
+        const missing = missingBoxSize(row.inputs);
+        return missing === null
+          ? Effect.void
+          : Effect.fail(
+              new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: `The box has no ${missing}. Enter it and save the quote before it is sent.`,
               }),
             );
       };
@@ -1952,6 +2071,7 @@ export class QuoteRepo extends Context.Service<
               );
             } else {
               yield* refuseUnchecked(row, "sent");
+              yield* refuseUnsized(row);
               yield* refuseUnpriced(locked, "sent");
               yield* refuseWhileSubmitted(locked, user, "send");
               yield* touch(row.id);
@@ -2047,12 +2167,14 @@ export class QuoteRepo extends Context.Service<
             const overrides: Record<string, number> =
               input.prices === "today"
                 ? {}
-                : Object.fromEntries(
-                    breaks.map((b) => [
-                      String(Math.round(b.quantity * 100) / 100),
-                      factor === 1 ? b.unitPrice : roundUnitPrice(b.unitPrice * factor),
-                    ]),
-                  );
+                : factor === 1
+                  ? sentPriceOverrides(breaks)
+                  : Object.fromEntries(
+                      breaks.map((b) => [
+                        String(Math.round(b.quantity * 100) / 100),
+                        roundUnitPrice(b.unitPrice * factor),
+                      ]),
+                    );
             // Setup's exchange rates today, unless the quoter keeps the quote's.
             yield* price(
               created.id,
@@ -2118,6 +2240,7 @@ export class QuoteRepo extends Context.Service<
             yield* refuseWhileSubmitted(locked, user, "change");
             if (to === "sent" || to === "won") {
               yield* refuseUnchecked(row, `marked ${to}`);
+              if (to === "sent") yield* refuseUnsized(row);
               yield* refuseUnpriced(locked, `marked ${to}`);
               if (row.customerCode === null) {
                 return yield* new InvalidState({
@@ -2372,6 +2495,7 @@ export class QuoteRepo extends Context.Service<
       return QuoteRepo.of({
         list,
         page,
+        searchBySize,
         filterOptions,
         summarize,
         followUps,

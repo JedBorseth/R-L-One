@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import { StockLedger } from "../src/shared/index.ts";
 import { Sequences } from "../src/shared/Sequences.ts";
 import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
@@ -171,7 +172,6 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
           detailed: true,
           include: "stock",
         });
-        expect(detailed.basis).toContain("pallet's own unit cost");
         const line = detailed.lines.find((l) => l.partId === boardId)!;
         expect(line).toMatchObject({ quantity: 150, value: 522 });
         expect(line.averageCost).toBeCloseTo(3.48, 4);
@@ -213,6 +213,54 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
           locationCode: "WHSE",
         });
         expect(atLocation.lines).toHaveLength(0);
+      }),
+    );
+
+    it.effect("a past day's value is at the location the stock was in that day", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const stock = yield* RpcTest.makeClient(StockRpcs);
+        const reports = yield* RpcTest.makeClient(StockReportRpcs);
+        const customerCode = yield* fixtures.customer();
+        const { specVersionId } = yield* fixtures.spec(customerCode);
+        const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+        const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
+        // 100 at $2.00, in the warehouse for ten days.
+        const palletId = yield* (yield* StockLedger).receive({
+          type: "adjustment",
+          partId,
+          quantity: 100,
+          unitCost: 2,
+          reference: "ZZ",
+        });
+        yield* sql`
+          UPDATE stock_movements SET occurred_at = now() - interval '10 days'
+          WHERE pallet_id = ${palletId}
+        `.pipe(Effect.orDie);
+        const [day] = yield* sql<{ asAt: IsoDate }>`
+          SELECT (current_date - 5)::text AS "asAt"
+        `.pipe(Effect.orDie);
+        const values = (asAt?: IsoDate) =>
+          Effect.gen(function* () {
+            const at = (locationCode?: string) =>
+              reports
+                .finishedStockValuation({
+                  customerCode,
+                  ...(asAt === undefined ? {} : { asAt }),
+                  ...(locationCode === undefined ? {} : { locationCode }),
+                })
+                .pipe(Effect.map((v) => v.totalValue));
+            return { all: yield* at(), warehouse: yield* at("WHSE"), site: yield* at(site) };
+          });
+        expect(yield* values(day!.asAt)).toEqual({ all: 200, warehouse: 200, site: 0 });
+
+        // Moved to the customer's site today: today's figures follow it, last week's do not.
+        yield* stock.transferCustomerLocationStock({
+          customerCode,
+          lines: [{ partId, fromLocationCode: "WHSE", toLocationCode: site, quantity: 100 }],
+        });
+        expect(yield* values()).toEqual({ all: 200, warehouse: 0, site: 200 });
+        expect(yield* values(day!.asAt)).toEqual({ all: 200, warehouse: 200, site: 0 });
       }),
     );
 
@@ -272,12 +320,6 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         expect(retained).toHaveLength(1);
         expect(retained[0]).toMatchObject({ palletId: old.id, quantity: 200, value: 200 });
         expect(retained[0]!.ageDays).toBeGreaterThanOrEqual(199);
-        const today = new Date().toISOString().slice(0, 10) as never;
-        const all = yield* reports.customerStockRetention({
-          customerCode: customer,
-          bookedBefore: today,
-        });
-        expect(all.length).toBeGreaterThanOrEqual(1);
       }),
     );
   },

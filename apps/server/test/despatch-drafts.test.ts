@@ -1,11 +1,18 @@
 import { expect, layer } from "@effect/vitest";
-import { DespatchRpcs, type IsoDate, TransportSetupRpcs, TripRpcs } from "@rl-one/domain";
+import {
+  DespatchRpcs,
+  InvoiceRpcs,
+  type IsoDate,
+  TransportSetupRpcs,
+  TripRpcs,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
@@ -83,258 +90,352 @@ const backToBackPo = (
     return poNo;
   }).pipe(Effect.orDie);
 
-layer(testLayer(Layer.mergeAll(DespatchHandlers, TripHandlers, TransportSetupHandlers)))(
-  "draft despatch notes",
-  (it) => {
-    it.effect("drafts without moving stock, then confirms with the despatch's checks", () =>
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(DespatchRpcs);
-        const line = yield* orderLine(100);
-        const palletId = yield* stock(line.partId, 60);
-
-        const draft = yield* client.createDraftDespatch({
-          customerCode: line.customerCode as never,
-          despatchDate: date("2026-12-18"),
-          haulier: "ZZ Haulage",
-          lines: [{ salesOrderLineId: line.lineId, quantity: 50, palletCount: 2 }],
-        });
-        expect(draft).toMatchObject({
-          status: "open",
-          despatchDate: "2026-12-18",
-          haulier: "ZZ Haulage",
-          totalQuantity: 50,
-          lineCount: 1,
-          palletCount: 2,
-          despatchNo: null,
-        });
-        expect(draft.lines[0]).toMatchObject({ quantity: 50, outstanding: 100, inStock: 60 });
-        // Nothing moved: the stock is still on its pallet and the line still owes it all.
-        expect(yield* palletQty(palletId)).toBe(60);
-
-        // The delivery requirements tell drafted rows from the rest.
-        const onDraft = yield* client.listDespatchableLines({
-          customerCode: line.customerCode as never,
-          onDraft: true,
-        });
-        expect(onDraft.map((l) => [l.salesOrderLineId, l.draftNo])).toEqual([
-          [line.lineId, draft.draftNo],
-        ]);
-        // One order's lines, for "ready to ship" on the order.
-        const [ofCustomer] = yield* client.listDespatchableLines({
-          customerCode: line.customerCode as never,
-        });
-        const ofOrder = yield* client.listDespatchableLines({ orderNo: ofCustomer!.orderNo });
-        expect(ofOrder.map((l) => l.salesOrderLineId)).toEqual([line.lineId]);
-        expect(yield* client.listDespatchableLines({ orderNo: 2_000_000_000 as never })).toEqual(
-          [],
-        );
-        const notPrinted = yield* client.listDespatchableLines({
-          customerCode: line.customerCode as never,
-          onDraft: false,
-        });
-        expect(notPrinted).toEqual([]);
-
-        // A line is on one open draft at a time.
-        const twice = yield* client
-          .createDraftDespatch({
-            customerCode: line.customerCode as never,
-            lines: [{ salesOrderLineId: line.lineId, quantity: 10 }],
-          })
-          .pipe(Effect.flip);
-        expect(twice._tag).toBe("ValidationFailed");
-
-        const listed = yield* client.listDraftDespatches({
-          customerCode: line.customerCode as never,
-        });
-        expect(listed.map((d) => d.draftNo)).toEqual([draft.draftNo]);
-
-        // Confirming checks the stock as createDespatch does: 70 picked, 60 on hand.
-        const short = yield* client
-          .confirmDraftDespatch({
-            draftNo: draft.draftNo,
-            lines: [{ salesOrderLineId: line.lineId, quantity: 70 }],
-          })
-          .pipe(Effect.flip);
-        expect(short._tag).toBe("InsufficientStock");
-        expect((yield* client.getDraftDespatch({ draftNo: draft.draftNo })).status).toBe("open");
-
-        const key = `zz-draft-${zz()}`;
-        const despatch = yield* client.confirmDraftDespatch({
-          draftNo: draft.draftNo,
-          lines: [{ salesOrderLineId: line.lineId, quantity: 55 }],
-          idempotencyKey: key,
-        });
-        expect(despatch).toMatchObject({
-          despatchDate: "2026-12-18",
-          haulier: "ZZ Haulage",
-          totalQuantity: 55,
-          status: "confirmed",
-        });
-        expect(despatch.invoiceNo).not.toBeNull();
-        expect(despatch.lines[0]).toMatchObject({ quantity: 55, palletCount: 2, dropShip: false });
-        expect(yield* palletQty(palletId)).toBe(5);
-
-        const confirmed = yield* client.getDraftDespatch({ draftNo: draft.draftNo });
-        expect(confirmed).toMatchObject({ status: "confirmed", despatchNo: despatch.despatchNo });
-        // A retry returns the same despatch; a second confirmation is refused.
-        const retry = yield* client.confirmDraftDespatch({
-          draftNo: draft.draftNo,
-          idempotencyKey: key,
-        });
-        expect(retry.despatchNo).toBe(despatch.despatchNo);
-        const again = yield* client
-          .confirmDraftDespatch({ draftNo: draft.draftNo })
-          .pipe(Effect.flip);
-        expect(again._tag).toBe("InvalidState");
-      }),
-    );
-
-    it.effect("cancels a draft and refuses more than the line may take", () =>
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(DespatchRpcs);
-        const line = yield* orderLine(100);
-        const over = yield* client
-          .createDraftDespatch({
-            customerCode: line.customerCode as never,
-            lines: [{ salesOrderLineId: line.lineId, quantity: 500 }],
-          })
-          .pipe(Effect.flip);
-        expect(over._tag).toBe("OverShipment");
-
-        const draft = yield* client.createDraftDespatch({
-          customerCode: line.customerCode as never,
-          lines: [{ salesOrderLineId: line.lineId, quantity: 40 }],
-        });
-        const cancelled = yield* client.cancelDraftDespatch({
-          draftNo: draft.draftNo,
-          reason: "Customer rang to wait",
-        });
-        expect(cancelled).toMatchObject({
-          status: "cancelled",
-          cancelReason: "Customer rang to wait",
-        });
-        const confirm = yield* client
-          .confirmDraftDespatch({ draftNo: draft.draftNo })
-          .pipe(Effect.flip);
-        expect(confirm._tag).toBe("InvalidState");
-        // Off the draft, the line is back in the "note not printed" list (it lists without
-        // stock only when asked).
-        const notPrinted = yield* client.listDespatchableLines({
-          customerCode: line.customerCode as never,
-          onDraft: false,
-          includeWithoutStock: true,
-        });
-        expect(notPrinted.map((l) => l.draftNo)).toEqual([null]);
-
-        // Staff who only view despatches can't draft.
-        const forbidden = yield* client
-          .createDraftDespatch({
-            customerCode: line.customerCode as never,
-            lines: [{ salesOrderLineId: line.lineId, quantity: 1 }],
-          })
-          .pipe(asRoles(["shopfloor"]), Effect.flip);
-        expect(forbidden._tag).toBe("Forbidden");
-      }),
-    );
-
-    it.effect("ships a back-to-back line direct from the supplier with no stock", () =>
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(DespatchRpcs);
-        const line = yield* orderLine(100);
-        const poNo = yield* backToBackPo(line, "customer");
-
-        // Listed although nothing is in stock, with the PO that delivers it.
-        const [ready] = yield* client.listDespatchableLines({
-          customerCode: line.customerCode as never,
-        });
-        expect(ready).toMatchObject({ salesOrderLineId: line.lineId, dropShipPoNo: poNo });
-
-        const despatch = yield* client.createDespatch({
-          customerCode: line.customerCode as never,
-          lines: [{ salesOrderLineId: line.lineId, quantity: 100, dropShip: true }],
-        });
-        expect(despatch.lines[0]).toMatchObject({
-          quantity: 100,
-          dropShip: true,
-          pallets: [],
-          completeLine: true,
-        });
-        expect(despatch.invoiceNo).not.toBeNull();
-
-        // Without drop-ship it needs stock like any other line.
-        const other = yield* orderLine(10);
-        yield* backToBackPo(other, "company");
-        const refused = yield* client
-          .createDespatch({
-            customerCode: other.customerCode as never,
-            lines: [{ salesOrderLineId: other.lineId, quantity: 10, dropShip: true }],
-          })
-          .pipe(Effect.flip);
-        expect(refused._tag).toBe("ValidationFailed");
-        const noStock = yield* client
-          .createDespatch({
-            customerCode: other.customerCode as never,
-            lines: [{ salesOrderLineId: other.lineId, quantity: 10 }],
-          })
-          .pipe(Effect.flip);
-        expect(noStock._tag).toBe("InsufficientStock");
-      }),
-    );
-
-    it.effect("despatches a trip's planned lines for one customer onto the trip", () =>
-      Effect.gen(function* () {
-        const client = yield* RpcTest.makeClient(DespatchRpcs);
-        const trips = yield* RpcTest.makeClient(TripRpcs);
-        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
-        const driver = yield* setup.saveDriver({ code: zz("D"), name: "ZZ Driver" });
-        const truck = yield* setup.saveTruck({
-          code: zz("T"),
-          name: "ZZ Truck",
-          floorSpots: 10,
-          maxWeightLb: 10000,
-          usualDriverCode: driver.code,
-        });
-        const line = yield* orderLine(30);
-        yield* stock(line.partId, 30);
-        const tripDate = date(`20${40 + Math.floor(Math.random() * 50)}-03-14`);
-        const trip = yield* trips.createTrip({ tripDate, truckCode: truck.code });
-        yield* trips.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.lineId] });
-
-        const onTrip = yield* client.listDespatchableLines({
-          tripNo: trip.tripNo,
-          customerCode: line.customerCode as never,
-        });
-        expect(onTrip.map((l) => [l.salesOrderLineId, l.tripNo])).toEqual([
-          [line.lineId, trip.tripNo],
-        ]);
-
-        // Drafted for the trip, confirmed onto it.
-        const draft = yield* client.createDraftDespatch({
-          customerCode: line.customerCode as never,
-          despatchDate: tripDate,
-          tripNo: trip.tripNo,
-          lines: onTrip.map((l) => ({ salesOrderLineId: l.salesOrderLineId, quantity: 30 })),
-        });
-        expect(draft.tripNo).toBe(trip.tripNo);
-        const despatch = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
-        const after = yield* trips.getTrip({ tripNo: trip.tripNo });
-        expect(after.stops.map((s) => s.despatchNo)).toEqual([despatch.despatchNo]);
-        // Shipped in full, the line leaves the trip's planned lines.
-        expect(after.lines).toEqual([]);
-
-        // A trip that has left takes no more BOLs.
-        yield* trips.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
-        const late = yield* orderLine(5);
-        yield* stock(late.partId, 5);
-        const refused = yield* client
-          .createDespatch({
-            customerCode: late.customerCode as never,
-            tripNo: trip.tripNo,
-            lines: [{ salesOrderLineId: late.lineId, quantity: 5 }],
-          })
-          .pipe(Effect.flip);
-        expect(refused._tag).toBe("InvalidState");
-      }),
-    );
-  },
+const handlers = Layer.mergeAll(
+  DespatchHandlers,
+  InvoiceHandlers,
+  TripHandlers,
+  TransportSetupHandlers,
 );
+
+layer(testLayer(handlers))("draft despatch notes", (it) => {
+  it.effect("drafts without moving stock, then confirms with the despatch's checks", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      const palletId = yield* stock(line.partId, 60);
+
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        despatchDate: date("2026-12-18"),
+        haulier: "ZZ Haulage",
+        lines: [{ salesOrderLineId: line.lineId, quantity: 50, palletCount: 2 }],
+      });
+      expect(draft).toMatchObject({
+        status: "open",
+        despatchDate: "2026-12-18",
+        haulier: "ZZ Haulage",
+        totalQuantity: 50,
+        lineCount: 1,
+        palletCount: 2,
+        despatchNo: null,
+      });
+      expect(draft.lines[0]).toMatchObject({ quantity: 50, outstanding: 100, inStock: 60 });
+      // Nothing moved: the stock is still on its pallet and the line still owes it all.
+      expect(yield* palletQty(palletId)).toBe(60);
+
+      // The delivery requirements tell drafted rows from the rest.
+      const onDraft = yield* client.listDespatchableLines({
+        customerCode: line.customerCode as never,
+        onDraft: true,
+      });
+      expect(onDraft.map((l) => [l.salesOrderLineId, l.draftNo])).toEqual([
+        [line.lineId, draft.draftNo],
+      ]);
+      // One order's lines, for "ready to ship" on the order.
+      const [ofCustomer] = yield* client.listDespatchableLines({
+        customerCode: line.customerCode as never,
+      });
+      const ofOrder = yield* client.listDespatchableLines({ orderNo: ofCustomer!.orderNo });
+      expect(ofOrder.map((l) => l.salesOrderLineId)).toEqual([line.lineId]);
+      expect(yield* client.listDespatchableLines({ orderNo: 2_000_000_000 as never })).toEqual([]);
+      const notPrinted = yield* client.listDespatchableLines({
+        customerCode: line.customerCode as never,
+        onDraft: false,
+      });
+      expect(notPrinted).toEqual([]);
+
+      // A line is on one open draft at a time.
+      const twice = yield* client
+        .createDraftDespatch({
+          customerCode: line.customerCode as never,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 10 }],
+        })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("ValidationFailed");
+
+      const listed = yield* client.listDraftDespatches({
+        customerCode: line.customerCode as never,
+      });
+      expect(listed.map((d) => d.draftNo)).toEqual([draft.draftNo]);
+
+      // Confirming checks the stock as createDespatch does: 70 picked, 60 on hand.
+      const short = yield* client
+        .confirmDraftDespatch({
+          draftNo: draft.draftNo,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 70 }],
+        })
+        .pipe(Effect.flip);
+      expect(short._tag).toBe("InsufficientStock");
+      expect((yield* client.getDraftDespatch({ draftNo: draft.draftNo })).status).toBe("open");
+
+      const key = `zz-draft-${zz()}`;
+      const despatch = yield* client.confirmDraftDespatch({
+        draftNo: draft.draftNo,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 55 }],
+        idempotencyKey: key,
+      });
+      expect(despatch).toMatchObject({
+        despatchDate: "2026-12-18",
+        haulier: "ZZ Haulage",
+        totalQuantity: 55,
+        status: "confirmed",
+      });
+      expect(despatch.invoiceNo).not.toBeNull();
+      expect(despatch.lines[0]).toMatchObject({ quantity: 55, palletCount: 2, dropShip: false });
+      expect(yield* palletQty(palletId)).toBe(5);
+
+      const confirmed = yield* client.getDraftDespatch({ draftNo: draft.draftNo });
+      expect(confirmed).toMatchObject({ status: "confirmed", despatchNo: despatch.despatchNo });
+      // A retry returns the same despatch; a second confirmation is refused.
+      const retry = yield* client.confirmDraftDespatch({
+        draftNo: draft.draftNo,
+        idempotencyKey: key,
+      });
+      expect(retry.despatchNo).toBe(despatch.despatchNo);
+      const again = yield* client
+        .confirmDraftDespatch({ draftNo: draft.draftNo })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("leaves a draft's pallets uncounted while one of its lines is blank", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      const [other] = yield* sql`
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, cost_price, due_on)
+        VALUES (${line.orderNo}, 2, ${line.partId}, 'sales_and_works', 100, 2, 'EAC', 1,
+                '2026-12-20'::date)
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
+      yield* stock(line.partId, 100);
+      yield* stock(line.partId, 50);
+      yield* stock(line.partId, 50);
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        lines: [
+          { salesOrderLineId: line.lineId, quantity: 100, palletCount: 2 },
+          { salesOrderLineId: other!.id, quantity: 100 },
+        ],
+      });
+      expect(draft.palletCount).toBeNull();
+      // Confirmed, the blank line counts the two stock pallets it is taken from.
+      const despatch = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
+      expect(despatch.palletCount).toBe(4);
+    }),
+  );
+
+  it.effect("cancels a draft and refuses more than the line may take", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      const over = yield* client
+        .createDraftDespatch({
+          customerCode: line.customerCode as never,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 500 }],
+        })
+        .pipe(Effect.flip);
+      expect(over._tag).toBe("OverShipment");
+
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 40 }],
+      });
+      const cancelled = yield* client.cancelDraftDespatch({
+        draftNo: draft.draftNo,
+        reason: "Customer rang to wait",
+      });
+      expect(cancelled).toMatchObject({
+        status: "cancelled",
+        cancelReason: "Customer rang to wait",
+      });
+      const confirm = yield* client
+        .confirmDraftDespatch({ draftNo: draft.draftNo })
+        .pipe(Effect.flip);
+      expect(confirm._tag).toBe("InvalidState");
+      // Off the draft, the line is back in the "note not printed" list (it lists without
+      // stock only when asked).
+      const notPrinted = yield* client.listDespatchableLines({
+        customerCode: line.customerCode as never,
+        onDraft: false,
+        includeWithoutStock: true,
+      });
+      expect(notPrinted.map((l) => l.draftNo)).toEqual([null]);
+
+      // Staff who only view despatches can't draft.
+      const forbidden = yield* client
+        .createDraftDespatch({
+          customerCode: line.customerCode as never,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 1 }],
+        })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(forbidden._tag).toBe("Forbidden");
+    }),
+  );
+
+  it.effect("saves the customer's PO keyed while shipping on a line that has none", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const line = yield* orderLine(100);
+      yield* stock(line.partId, 100);
+      const ship = (customerPo: string, quantity: number) =>
+        client.createDespatch({
+          customerCode: line.customerCode as never,
+          lines: [{ salesOrderLineId: line.lineId, quantity, customerPo }],
+        });
+
+      // The order has a PO: another one is not taken from the shipping screen.
+      const refused = yield* ship("PO-ZZ-OTHER", 10).pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+      expect(String(refused)).toContain("already has customer PO PO-ZZ9");
+
+      // With none, the BOL and its invoice carry the PO keyed.
+      yield* sql`UPDATE sales_orders SET customer_po = '' WHERE order_no = ${line.orderNo}`;
+      const despatch = yield* ship(" PO-ZZ-LATE ", 60);
+      expect(despatch.lines[0]!.customerPo).toBe("PO-ZZ-LATE");
+      const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.invoiceNo! });
+      expect(invoice.customerPo).toBe("PO-ZZ-LATE");
+      expect(invoice.lines[0]!.customerPo).toBe("PO-ZZ-LATE");
+      // The order's only line, so the order has it too.
+      const [order] = yield* sql`
+        SELECT customer_po AS po FROM sales_orders WHERE order_no = ${line.orderNo}
+      `;
+      expect(order).toEqual({ po: "PO-ZZ-LATE" });
+
+      // A draft saves it at once, and confirming the draft may close the line short.
+      yield* sql`UPDATE sales_orders SET customer_po = '' WHERE order_no = ${line.orderNo}`;
+      yield* sql`UPDATE sales_order_lines SET customer_po = '' WHERE id = ${line.lineId}`;
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        palletGroups: [{ pallets: 3, quantity: 10 }],
+        lines: [{ salesOrderLineId: line.lineId, quantity: 30, customerPo: "PO-ZZ-DRAFT" }],
+      });
+      expect(draft.lines[0]).toMatchObject({ customerPo: "PO-ZZ-DRAFT", outstanding: 40 });
+      const closed = yield* client.confirmDraftDespatch({
+        draftNo: draft.draftNo,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 30, completeLine: true }],
+      });
+      expect(closed.lines[0]!.completeLine).toBe(true);
+      // What was drafted is what was loaded, so its pallet breakdown stands.
+      expect(closed.palletGroups).toEqual([{ pallets: 3, quantity: 10 }]);
+      const lineStatus = sql`
+        SELECT status FROM sales_order_lines WHERE id = ${line.lineId}
+      `.pipe(Effect.map((rows) => rows[0]));
+      expect(yield* lineStatus).toEqual({ status: "complete" });
+
+      // Cancelling the BOL that closed the line opens it again.
+      yield* client.cancelDespatch({ despatchNo: closed.despatchNo, reason: "ZZ not loaded" });
+      expect(yield* lineStatus).toEqual({ status: "open" });
+
+      // The pallets drafted were not counted on confirming: the breakdown no longer holds.
+      const again = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        palletGroups: [{ pallets: 1, quantity: 10 }],
+        lines: [{ salesOrderLineId: line.lineId, quantity: 10, palletCount: 1 }],
+      });
+      const uncounted = yield* client.confirmDraftDespatch({
+        draftNo: again.draftNo,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 10 }],
+      });
+      expect(uncounted.palletGroups).toEqual([]);
+    }),
+  );
+
+  it.effect("ships a back-to-back line direct from the supplier with no stock", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      const poNo = yield* backToBackPo(line, "customer");
+
+      // Listed although nothing is in stock, with the PO that delivers it.
+      const [ready] = yield* client.listDespatchableLines({
+        customerCode: line.customerCode as never,
+      });
+      expect(ready).toMatchObject({ salesOrderLineId: line.lineId, dropShipPoNo: poNo });
+
+      const despatch = yield* client.createDespatch({
+        customerCode: line.customerCode as never,
+        lines: [{ salesOrderLineId: line.lineId, quantity: 100, dropShip: true }],
+      });
+      expect(despatch.lines[0]).toMatchObject({
+        quantity: 100,
+        dropShip: true,
+        pallets: [],
+        completeLine: true,
+      });
+      expect(despatch.invoiceNo).not.toBeNull();
+
+      // A PO delivered to the company cannot be drop-shipped.
+      const other = yield* orderLine(10);
+      yield* backToBackPo(other, "company");
+      const refused = yield* client
+        .createDespatch({
+          customerCode: other.customerCode as never,
+          lines: [{ salesOrderLineId: other.lineId, quantity: 10, dropShip: true }],
+        })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("despatches a trip's planned lines for one customer onto the trip", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const trips = yield* RpcTest.makeClient(TripRpcs);
+      const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+      const driver = yield* setup.saveDriver({ code: zz("D"), name: "ZZ Driver" });
+      const truck = yield* setup.saveTruck({
+        code: zz("T"),
+        name: "ZZ Truck",
+        floorSpots: 10,
+        maxWeightLb: 10000,
+        usualDriverCode: driver.code,
+      });
+      const line = yield* orderLine(30);
+      yield* stock(line.partId, 30);
+      const tripDate = date(`20${40 + Math.floor(Math.random() * 50)}-03-14`);
+      const trip = yield* trips.createTrip({ tripDate, truckCode: truck.code });
+      yield* trips.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.lineId] });
+
+      const onTrip = yield* client.listDespatchableLines({
+        tripNo: trip.tripNo,
+        customerCode: line.customerCode as never,
+      });
+      expect(onTrip.map((l) => [l.salesOrderLineId, l.tripNo])).toEqual([
+        [line.lineId, trip.tripNo],
+      ]);
+
+      // Drafted for the trip, confirmed onto it.
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        despatchDate: tripDate,
+        tripNo: trip.tripNo,
+        lines: onTrip.map((l) => ({ salesOrderLineId: l.salesOrderLineId, quantity: 30 })),
+      });
+      expect(draft.tripNo).toBe(trip.tripNo);
+      const despatch = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
+      const after = yield* trips.getTrip({ tripNo: trip.tripNo });
+      expect(after.stops.map((s) => s.despatchNo)).toEqual([despatch.despatchNo]);
+      // Shipped in full, the line leaves the trip's planned lines.
+      expect(after.lines).toEqual([]);
+
+      // A trip that has left takes no more BOLs.
+      yield* trips.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
+      const late = yield* orderLine(5);
+      yield* stock(late.partId, 5);
+      const refused = yield* client
+        .createDespatch({
+          customerCode: late.customerCode as never,
+          tripNo: trip.tripNo,
+          lines: [{ salesOrderLineId: late.lineId, quantity: 5 }],
+        })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+    }),
+  );
+});

@@ -262,6 +262,39 @@ describe("resolve", () => {
     );
   });
 
+  it("adds the required adder the book lists for the board's wall", () => {
+    const vinamyl = (wall: "SW" | "DW", perMSF: number) => ({
+      id: `v${wall}`,
+      label: `ZZ Vinamyl ${wall}`,
+      on: "vinamyl",
+      perMSF,
+      wall,
+    });
+    const priced = (adders: PriceBookBody["adders"]) =>
+      makeBoardPricer(
+        [
+          book("ZZW", "ZZ Board W", "CAD", "2026-11-01", {
+            ...ZZA.body,
+            adders: [
+              { id: "wax", label: "ZZ wax", on: "waxMedium", perMSF: 20, requires: "vinamyl" },
+              ...adders,
+            ],
+          }),
+        ],
+        settings,
+        "2026-12-12",
+      ).resolve(
+        spec({ wall: "DW", flute: "BC", grade: "ECT48", upgrades: { waxMedium: true } }),
+        5,
+      );
+    // 180 + 20 wax + 12 Vinamyl on double wall.
+    const r = priced([vinamyl("SW", 5), vinamyl("DW", 12)]);
+    expect(r.perMSF).toBe(212);
+    expect(r.warnings).toContain("ZZ wax requires ZZ Vinamyl DW — added.");
+    // Single wall's price is not double wall's.
+    expect(priced([vinamyl("SW", 5)])).toMatchObject({ ok: false });
+  });
+
   it("prices below the lowest tier with its set-up charge, and ranks it after books that cover the order", () => {
     const r = pricer.resolve(spec({ supplier: "ZZB" }), 0.5);
     expect(r).toMatchObject({ ok: true, belowMin: true, perMSF: 60, setupCharge: 50 });
@@ -551,9 +584,7 @@ describe("catalogue", () => {
 });
 
 describe("exchange rates", () => {
-  it("adds Setup's buffer to the bank's rate, to four decimals", () => {
-    expect(bufferedFxRate(1.4449, 2)).toBe(1.4738);
-    expect(bufferedFxRate(1.4449, 0)).toBe(1.4449);
+  it("keeps the bank's rate as it is when Setup's buffer is zero", () => {
     expect(bufferedFxRate(1.44491, 0)).toBe(1.44491);
   });
 

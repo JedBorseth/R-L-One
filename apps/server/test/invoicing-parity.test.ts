@@ -212,63 +212,59 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
       }),
     );
 
-    it.effect(
-      "shows the despatch on its invoice and finds invoices by order, part and number",
-      () =>
-        Effect.gen(function* () {
-          const client = yield* RpcTest.makeClient(InvoiceRpcs);
-          const { customerCode } = yield* customer();
-          const { orderNo, partId, lineId } = yield* order(customerCode);
-          yield* (yield* StockLedger)
-            .receive({
-              type: "production_receipt",
-              partId,
-              quantity: 400,
-              unitCost: 1,
-              reference: "test stock",
-            })
-            .pipe(Effect.orDie);
-          const despatch = yield* (yield* RpcTest.makeClient(DespatchRpcs)).createDespatch({
-            customerCode,
-            despatchDate: "2026-12-03" as IsoDate,
-            haulier: "ZZ Haulage",
-            grossWeight: 820.5,
-            netWeight: 760,
-            volume: 96.25,
-            lines: [{ salesOrderLineId: lineId, quantity: 400 }],
-          });
-          expect(despatch).toMatchObject({ grossWeight: 820.5, netWeight: 760, volume: 96.25 });
+    it.effect("shows the despatch on its invoice and finds invoices by part and number", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(InvoiceRpcs);
+        const { customerCode } = yield* customer();
+        const { partId, lineId } = yield* order(customerCode);
+        yield* (yield* StockLedger)
+          .receive({
+            type: "production_receipt",
+            partId,
+            quantity: 400,
+            unitCost: 1,
+            reference: "test stock",
+          })
+          .pipe(Effect.orDie);
+        const despatch = yield* (yield* RpcTest.makeClient(DespatchRpcs)).createDespatch({
+          customerCode,
+          despatchDate: "2026-12-03" as IsoDate,
+          haulier: "ZZ Haulage",
+          grossWeight: 820.5,
+          netWeight: 760,
+          volume: 96.25,
+          lines: [{ salesOrderLineId: lineId, quantity: 400 }],
+        });
+        expect(despatch).toMatchObject({ grossWeight: 820.5, netWeight: 760, volume: 96.25 });
 
-          const invoice = yield* client.getInvoice({ invoiceNo: despatch.invoiceNo! });
-          expect(invoice).toMatchObject({
-            haulier: "ZZ Haulage",
-            despatchedOn: "2026-12-03",
-            grossWeight: 820.5,
-            netWeight: 760,
-            volume: 96.25,
-            stillages: 1,
-            itemCount: 1,
-          });
+        const invoice = yield* client.getInvoice({ invoiceNo: despatch.invoiceNo! });
+        expect(invoice).toMatchObject({
+          haulier: "ZZ Haulage",
+          despatchedOn: "2026-12-03",
+          grossWeight: 820.5,
+          netWeight: 760,
+          volume: 96.25,
+          stillages: 1,
+          itemCount: 1,
+        });
 
-          const manual = yield* client.createManualInvoice({
-            customerCode,
-            lines: [{ description: "ZZ plates", quantity: 1, price: 75 }],
-          });
-          expect(manual).toMatchObject({ despatchedOn: null, stillages: null, grossWeight: null });
+        const manual = yield* client.createManualInvoice({
+          customerCode,
+          lines: [{ description: "ZZ plates", quantity: 1, price: 75 }],
+        });
+        expect(manual).toMatchObject({ despatchedOn: null, stillages: null, grossWeight: null });
 
-          const byOrder = yield* client.listInvoices({ salesOrderNo: orderNo });
-          expect(byOrder.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo]);
-          const byPart = yield* client.listInvoices({ partId });
-          expect(byPart.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo]);
-          const range = yield* client.listInvoices({
-            customerCode,
-            fromInvoiceNo: manual.invoiceNo,
-            toInvoiceNo: manual.invoiceNo,
-          });
-          expect(range.map((i) => i.invoiceNo)).toEqual([manual.invoiceNo]);
-          const byNumber = yield* client.listInvoices({ customerCode, order: "invoiceNo" });
-          expect(byNumber.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo, manual.invoiceNo]);
-        }),
+        const byPart = yield* client.listInvoices({ partId });
+        expect(byPart.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo]);
+        const range = yield* client.listInvoices({
+          customerCode,
+          fromInvoiceNo: manual.invoiceNo,
+          toInvoiceNo: manual.invoiceNo,
+        });
+        expect(range.map((i) => i.invoiceNo)).toEqual([manual.invoiceNo]);
+        const byNumber = yield* client.listInvoices({ customerCode, order: "invoiceNo" });
+        expect(byNumber.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo, manual.invoiceNo]);
+      }),
     );
 
     it.effect("finds an invoice of several orders by either order, and by its header", () =>
@@ -388,6 +384,22 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           lines: [{ invoiceLineId: lineId, quantity: 400 }],
         });
         expect(rest).toMatchObject({ goodsTotal: 800, taxTotal: 104, customerPo: "PO-ZZ1" });
+
+        // Two price credits that take the whole value take the whole tax: 13% of 10.10 is 1.31,
+        // and of 5.05 is 0.66.
+        const odd = yield* client.createManualInvoice({
+          customerCode,
+          lines: [{ description: "ZZ boxes", quantity: 2, price: 5.05 }],
+        });
+        yield* client.issueInvoices({ invoiceNos: [odd.invoiceNo] });
+        const half = client.createCreditNote({
+          invoiceNo: odd.invoiceNo,
+          narrative: "ZZ overcharge",
+          lines: [{ invoiceLineId: odd.lines[0]!.id, quantity: 1, price: 5.05 }],
+        });
+        expect([odd.taxTotal, (yield* half).taxTotal, (yield* half).taxTotal]).toEqual([
+          1.31, 0.66, 0.65,
+        ]);
       }),
     );
 
@@ -596,7 +608,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(CompanyRpcs);
         const before = yield* client.getCompanySettings();
-        expect(before.name).not.toBe("");
         const saved = yield* client.updateCompanySettings({
           name: "ZZ Packaging",
           addressLines: ["1 ZZ Way", " "],

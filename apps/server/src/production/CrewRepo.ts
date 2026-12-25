@@ -75,6 +75,10 @@ export class CrewRepo extends Context.Service<
           Effect.orDie,
         );
 
+      /** Two changes to a week's crew at once: the second waits, and replaces the first. */
+      const lockWeek = (weekOf: IsoDate) =>
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`crew:${weekOf}`}))`;
+
       const week = Effect.fn("CrewRepo.week")(function* (weekOf: IsoDate) {
         yield* requireMonday("weekOf", weekOf);
         return yield* read(weekOf);
@@ -95,6 +99,7 @@ export class CrewRepo extends Context.Service<
         }
         const createdBy = yield* actorId;
         yield* Effect.gen(function* () {
+          yield* lockWeek(input.weekOf);
           yield* sql`
             DELETE FROM crew_assignments
             WHERE week_of = ${input.weekOf}::date AND machine_code = ${input.machineCode}
@@ -120,6 +125,7 @@ export class CrewRepo extends Context.Service<
         }
         const createdBy = yield* actorId;
         yield* Effect.gen(function* () {
+          yield* lockWeek(input.toWeek);
           yield* sql`DELETE FROM crew_assignments WHERE week_of = ${input.toWeek}::date`;
           yield* sql`
             INSERT INTO crew_assignments (week_of, machine_code, operator_code, created_by)
