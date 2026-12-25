@@ -106,6 +106,13 @@ const RECORDS: {
   },
 };
 
+/** What `kind`'s `lookup` takes for `key`, or null when no record can have that key. */
+const lookupKey = (kind: AttachmentKind, key: string): string | number | null => {
+  const trimmed = key.trim();
+  if (!RECORDS[kind].numbered) return trimmed;
+  return /^[1-9][0-9]{0,8}$/.test(trimmed) ? Number(trimmed) : null;
+};
+
 /** The kind of record a row belongs to, from whichever of its record columns is set. */
 const KIND_SQL = `CASE
   WHEN a.customer_code IS NOT NULL THEN 'customer'
@@ -257,10 +264,10 @@ export class AttachmentStore extends Context.Service<
       ) {
         const spec = RECORDS[kind];
         const notFound = new NotFound({ entity: ATTACHMENT_KIND_ACCESS[kind].label, key });
-        const trimmed = key.trim();
-        if (spec.numbered && !/^[1-9][0-9]{0,8}$/.test(trimmed)) return yield* notFound;
+        const param = lookupKey(kind, key);
+        if (param === null) return yield* notFound;
         const [row] = yield* sql
-          .unsafe(spec.lookup, [spec.numbered ? Number(trimmed) : trimmed])
+          .unsafe(spec.lookup, [param])
           .pipe(Effect.flatMap(decodeKeys), Effect.orDie);
         if (!row) return yield* notFound;
         return { column: spec.column, value: row.value };
@@ -294,23 +301,28 @@ export class AttachmentStore extends Context.Service<
         `.pipe(Effect.flatMap(decodeAttachments), Effect.orDie);
       });
 
-      const countDocuments = Effect.fn("AttachmentStore.countDocuments")(
-        function* (kind: AttachmentKind, key: string) {
-          const { column, value } = yield* record(kind, key);
-          const linked =
-            kind === "spec"
-              ? sql`(SELECT count(*) FROM spec_documents d WHERE d.spec_id = ${value})`
-              : sql`0`;
-          const [row] = yield* sql`
-            SELECT (
-              (SELECT count(*) FROM attachments a WHERE ${sql.literal(`a.${column}`)} = ${value})
-              + ${linked}
-            )::int AS count
-          `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
-          return row?.count ?? 0;
-        },
-        Effect.catchTag("NotFound", () => Effect.succeed(0)),
-      );
+      const countDocuments = Effect.fn("AttachmentStore.countDocuments")(function* (
+        kind: AttachmentKind,
+        key: string,
+      ) {
+        const { column, lookup } = RECORDS[kind];
+        const param = lookupKey(kind, key);
+        if (param === null) return 0;
+        const linked =
+          kind === "spec"
+            ? "(SELECT count(*) FROM spec_documents d WHERE d.spec_id = r.value)"
+            : "0";
+        // One statement with the lookup: every record page reads this. No record, no row.
+        const [row] = yield* sql
+          .unsafe(
+            `SELECT ((SELECT count(*) FROM attachments a WHERE a.${column} = r.value)
+                     + ${linked})::int AS count
+             FROM (${lookup}) r`,
+            [param],
+          )
+          .pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        return row?.count ?? 0;
+      });
 
       const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
         yield* allowed(input.kind, "upload");

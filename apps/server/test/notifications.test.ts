@@ -287,6 +287,50 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     }),
   );
 
+  it.effect("counts what is unread on every page, even one with nothing on it", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const customer = yield* fixtures.customer(zz("CP"));
+      const austin = yield* staff(["sales"], "ZZ Austin");
+      const list = (input: { readonly before?: number; readonly limit?: number }) =>
+        client.listNotifications(input).pipe(
+          as(austin),
+          Effect.map((page) => ({
+            excerpts: page.notifications.map((n) => n.excerpt),
+            unread: page.unread,
+            nextBefore: page.nextBefore,
+          })),
+        );
+      expect(yield* list({})).toEqual({ excerpts: [], unread: 0, nextBefore: null });
+
+      for (const body of ["@ZZ Austin first", "@ZZ Austin second"]) {
+        yield* client.addComment({
+          kind: "customer",
+          key: customer,
+          body,
+          mentions: [austin.email],
+        });
+      }
+      const [second, first] = (yield* client.listNotifications({}).pipe(as(austin))).notifications;
+      expect(yield* list({ limit: 1 })).toEqual({
+        excerpts: ["@ZZ Austin second"],
+        unread: 2,
+        nextBefore: second!.id,
+      });
+      expect(yield* list({ limit: 1, before: second!.id })).toEqual({
+        excerpts: ["@ZZ Austin first"],
+        unread: 2,
+        nextBefore: null,
+      });
+      // Past the last one there is nothing to show, and still two to read.
+      expect(yield* list({ before: first!.id })).toEqual({
+        excerpts: [],
+        unread: 2,
+        nextBefore: null,
+      });
+    }),
+  );
+
   it.effect("lets only the author change or delete a comment", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
