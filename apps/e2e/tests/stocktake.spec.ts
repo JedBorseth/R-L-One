@@ -93,7 +93,10 @@ test("freezes a count list, counts by scan on the count screen and posts the var
     .click();
   await page.getByRole("radio", { name: "Variances" }).click();
   await expect(
-    page.getByRole("row").filter({ hasText: partNo }).filter({ hasText: "-2" }),
+    page
+      .getByRole("row")
+      .filter({ hasText: partNo })
+      .filter({ has: page.getByRole("cell", { name: "-2", exact: true }) }),
   ).toHaveCount(1);
   await page.getByRole("button", { name: "Post adjustments" }).click();
   const post = page.getByRole("dialog", { name: "Post adjustments" });
