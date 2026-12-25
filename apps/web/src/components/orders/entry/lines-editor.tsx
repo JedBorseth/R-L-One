@@ -61,6 +61,7 @@ export function LinesEditor({
             />
             <ItemPicker
               customerCode={customerCode}
+              orderNo={orderNo}
               taken={used}
               onPick={(item) => entry.add(item)}
             />

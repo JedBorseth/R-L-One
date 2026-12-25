@@ -384,6 +384,7 @@ function AmendForm({
         <MinimumWarning
           lineValue={newValue}
           minimum={belowMinimum}
+          currencyCode={line.currencyCode}
           accepted={acceptMinimum}
           onAccept={setAcceptMinimum}
         />

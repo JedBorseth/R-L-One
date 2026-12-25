@@ -707,6 +707,20 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
 // ---------------------------------------------------------------------------------------
 // Customer prices
 
+/**
+ * A price list's price per piece as staff read and type it: to 5 decimals, exact for a price
+ * per 1,000 in cents. The list keeps 8, so that a lot's price shared over its pieces comes
+ * back to the cent.
+ */
+export const shownPriceEach = (price: number) => Math.round(price * 100_000) / 100_000;
+
+/**
+ * The price to save for one in a form that shows `kept` prices by `shownPriceEach`: the kept
+ * one when it still reads the same, so saving a form nobody changed changes no price.
+ */
+export const keptPriceEach = (typed: number, kept: ReadonlyArray<number>) =>
+  kept.find((price) => shownPriceEach(price) === typed) ?? typed;
+
 export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("CustomerPriceBand")({
   fromQty: NonNegativeInt,
   priceEach: NonNegative,
