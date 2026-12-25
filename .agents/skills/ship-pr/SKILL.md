@@ -16,6 +16,20 @@ Skip the skill, or stop at the step the user names, when:
 
 In those cases, say in the final reply what you left unpublished.
 
+## If another agent started you
+
+A delegated child or subagent usually may not wait on a pull request: its harness says so
+(no watching, no sleep or polling loops, no `--watch`). When that is you, do steps 1 to 4, run
+`pnpm pr status` once, and stop there:
+
+- do not wait for the checks, poll them, or sleep;
+- do not merge. A merge before every check has passed is the one thing worse than not merging;
+- end your reply with the hand-back line your harness asks for. If it gives none, use
+  `PR <full URL>, head <full commit SHA>, checks <passed | running | failed: which>`.
+
+The agent that started you waits for the checks and merges (steps 5 to 8). If you are that
+agent, landing your children's pull requests is your job, not theirs.
+
 ## Repository facts
 
 - Repository: `JedBorseth/R-L-One` (public for now). Default branch: `main`.
@@ -31,6 +45,8 @@ In those cases, say in the final reply what you left unpublished.
   [docs/ci.md](../../../docs/ci.md) describes the pipeline.
 - Anyone can read the repository, its pull requests, and its Actions logs. Never put secrets,
   customer names, prices, or other live business data in commits, PR titles, or PR bodies.
+  The user's own messages often contain them (a customer, an order number, an amount): leave
+  them out of everything you write to the repository, and use made-up `ZZ` records instead.
 - Other agents work in parallel and land their own PRs. Every rebase reruns all of CI, and the
   account runs only 20 jobs at once, so a PR that is merely behind `main` is merged as it is;
   step 7 says when it must be updated first.
@@ -47,19 +63,38 @@ contacts"). End the message with the attribution trailer your harness gives you,
 
 ### 2. Run the local checks
 
-Fix failures before you push.
+Fix failures before you push: a failure found in CI costs a 15 to 25 minute round, one found
+here costs seconds. In a fresh worktree run `pnpm install` first (without it nothing runs, and
+`npx tsc` is a different program).
 
-- Always: `pnpm lint` and `pnpm typecheck`. `pnpm format` fixes formatting and import order.
-- Server, domain, or migrations changed: `pnpm test`. It needs the local database
+- Always: `pnpm lint` (`pnpm format` fixes formatting and import order) and a typecheck of
+  **every package that imports what you changed**, not only the one you edited. A change in
+  `packages/domain` is used by `apps/server`, `apps/web` and `apps/e2e`; a change to an RPC or a
+  schema is used by the web app. `pnpm typecheck` does all of them. If you were told not to run
+  the workspace-wide commands (the machine is short of memory), that is not leave to skip the
+  check: run it one package at a time, `pnpm --filter @rl-one/web typecheck`, then the next.
+  Never push without it.
+- Server, domain, web app, or migrations changed: `pnpm test`. It needs the local database
   (`pnpm db:up` and `pnpm db:migrate`; `db:up` reuses the shared server if it is running and
-  `db:migrate` creates this checkout's own database on it). If neither Docker nor Podman can
-  start it, say so and leave the tests to CI. Never start a Postgres of your own.
-- Browser tests: do not run the suite locally before you push. CI runs all of it, in parallel
-  shards, on every push to the pull request, and nothing merges until it passes, so a local run
-  only repeats it and uses up the machine other agents are working on. Run `pnpm e2e` locally
-  only to write or debug a test, and name the spec files (`pnpm e2e quotes.spec.ts`); it needs
-  the migrated database and Chromium (`pnpm --filter @rl-one/e2e exec playwright install
-  chromium`).
+  `db:migrate` creates this checkout's own database on it). If `db:migrate` refuses, run
+  `pnpm db:reset`. If neither Docker nor Podman can start the server, say so and leave the
+  tests to CI. Never start a Postgres of your own.
+- `pnpm test` and `pnpm typecheck` **stop at the first package that fails**, so the packages
+  after it never ran. When one fails for a reason that is not yours, run the others by name
+  (`pnpm --filter @rl-one/web test`) before you conclude anything, and report what you did not
+  run. Do not pipe a check into `tail` or `grep` and then push on the same line: the pipe hides
+  the exit code.
+- A screen changed (a label, a button, a column, a route): the browser tests assert on that
+  text, often in a spec named after a different screen. Search for the old text before you
+  push, `grep -rn "<old text>" apps/e2e/tests`, update every spec that uses it, and run those
+  spec files (`pnpm e2e orders.spec.ts`).
+- A migration was added: `pnpm migration check`.
+- Browser tests otherwise: do not run the suite locally before you push. CI runs all of it, in
+  parallel shards, on every push to the pull request, and nothing merges until it passes, so a
+  local run only repeats it and uses up the machine other agents are working on. Run
+  `pnpm e2e` locally only to write or debug a test or for the specs a change touches, and name
+  the spec files (`pnpm e2e quotes.spec.ts`); it needs the migrated database and Chromium
+  (`pnpm --filter @rl-one/e2e exec playwright install chromium`).
 
 ### 3. Rebase and push
 
@@ -70,9 +105,12 @@ git push --force-with-lease -u origin HEAD
 ```
 
 Resolve conflicts by keeping both sides' intent. Read the other PR's change if you need to.
-Never drop someone else's work to make a rebase pass. If two branches add migrations, keep
-both and make sure the file names still sort in the order they must run. Rerun the step 2
-checks if the rebase changed files you touched.
+Never drop someone else's work to make a rebase pass, and never squash your branch with
+`git reset --soft origin/main` after `main` has moved: that commits the removal of everything
+that landed since. If two branches add migrations, keep both and run `pnpm migration restamp`
+so yours sort last. Rerun the step 2 checks if the rebase changed files you touched, and if
+you changed a screen, search the browser specs again: the rebase may have brought in a new
+spec that asserts on the old text.
 
 ### 4. Open the pull request
 
@@ -94,30 +132,35 @@ every check passed.
 
 ### 5. Wait for every check
 
-Get the head commit: `git rev-parse HEAD`.
-
 - In T3 Code: call `watch_pull_request` on the PR and end your turn. You are woken when checks
-  finish. Do not poll, sleep, or run `gh pr checks --watch` there. On every wake, run
-  `gh pr checks <number>`. If anything is still pending, end your turn again; the watch stays
-  on.
-- Elsewhere: `gh pr checks <number> --watch --fail-fast --interval 30`, with a timeout of at
-  least 20 minutes.
+  finish. Do not poll, sleep, or wait in the shell there. On every wake, run `pnpm pr status`.
+  A wake that says the required check passed is not the end: if anything is still running,
+  end your turn again; the watch stays on.
+- Elsewhere: `pnpm pr wait`, with a command timeout of at least 30 minutes. It returns when
+  every check on the head commit has finished, or as soon as one fails.
 
-The checks are done when every check on the current head commit has finished. If none are
-listed yet, the workflows have not registered; wait, do not treat that as green. `success`,
-`skipped`, and `neutral` count as passing.
+`pnpm pr status` and `pnpm pr wait` print every check on the head commit and say what to do
+next. The pull request is ready only when they say all checks passed: five checks, not the one
+required check. Two cases that are not "still waiting":
+
+- **It conflicts with `main`.** GitHub starts no CI run for a conflicting pull request, so no
+  checks ever appear. The commands say so; go back to step 3 straight away.
+- **No checks listed yet.** CI registers within a minute of a push. That is not green.
 
 ### 6. Fix failures
 
-For each failed check:
+`pnpm pr status` prints the failing part of each failed job's log, and it works while the other
+jobs are still running, so start on the fix at once instead of waiting out the run
+(`gh run view --log-failed` refuses until the whole run has finished). `pnpm pr log <job>`
+prints a job's whole log.
 
-1. Read the failure: `gh run view <run-id> --log-failed` (find run IDs with
-   `gh pr checks <number>`).
-2. Fix the cause in code, commit, push, and go back to step 5.
+1. Read what failed.
+2. Fix the cause in code, commit, push (a push cancels the old run), and go back to step 5.
 
-If a failure is clearly unrelated to your change (a runner outage, a network timeout during a
-download), rerun it once with `gh run rerun <run-id> --failed`. If it fails again, treat it as
-real.
+If the failure is the runner's and not yours (an image pull that was rate limited, a network
+timeout during a download, an outage), do not change code and do not push an empty commit:
+rerun the failed jobs once with `gh run rerun <run-id> --failed` (the run must have finished
+first), then wait again. If it fails the same way again, treat it as real.
 
 Never disable, skip, or weaken a check, lint rule, or test to get green. If a check is broken
 on `main` itself, fix it in this PR and say so in the body.
@@ -125,76 +168,64 @@ on `main` itself, fix it in this PR and say so in the body.
 ### 7. Check whether the PR needs updating, then merge
 
 If someone has said they are merging the open PRs, leave the merge and any update to them.
-
-A PR whose checks passed may merge while it is behind `main`. Update it first, and wait for CI
-on the new commit, only when one of these is true:
-
-- it conflicts with `main`;
-- it adds a database migration and `.github/scripts/check-migrations.sh` fails, because
-  `main` has since added a migration that sorts after it (a migration on `main` that sorts
-  before yours is fine, and `main` moving is not by itself a reason to update);
-- `main` has since changed a file the PR also changes, other than `docs/` and
-  `data/parity.json`.
-
-```sh
-git fetch origin
-base=$(git merge-base origin/main HEAD)
-git rev-list --count HEAD..origin/main      # commits behind; 0 means current
-git diff --name-only "$base" HEAD -- apps/server/migrations   # migrations it adds
-.github/scripts/check-migrations.sh          # fails if main now has a later migration
-comm -12 <(git diff --name-only "$base" HEAD | sort) \
-  <(git diff --name-only "$base" origin/main | sort) |
-  grep -vE '^(docs/|data/parity\.json$)'                      # files both changed
-```
-
-If both changed `data/parity.json` or `docs/parity.md`, check that the merged tracker is still
-valid, because CI on `main` fails when the report is stale:
-
-```sh
-git switch --detach && git merge --no-edit origin/main && pnpm parity check; git switch -
-```
-
-If that fails, the PR needs updating: merge `main`, run `pnpm parity report`, and push.
-
-Each update reruns all of CI and the account runs only 20 jobs at once, so update only for
-the reasons above, and never push to a PR again while its checks are still running unless they
-already failed. If it needs updating, go back to step 3. PRs that add migrations merge one at
-a time, in the order of their file names. If someone else pushed to your branch, run `git pull --ff-only`
-first and look at what they changed.
-
-When several finished PRs are waiting and would each need updating after the one before, put
-them in one PR: branch from `main`, merge each branch, renumber their migrations to sort last,
-run `pnpm parity report`, and list the originals in the body. One CI run then covers them all.
-After it merges, close the originals with a link to it. Leave out a PR that is on hold or still
-changing, and tell the owners first so they stop pushing.
-
-Two PRs can each pass and still break together. CI tests every commit on `main` and staging
-deploys only if it passes, so after a merge check that run (step 8). If it fails, fixing `main`
-comes before any other merge.
-
 Do not merge if the PR is a draft, has a "changes requested" review, or the user asked you to
 hold it.
 
-Once every check on the head commit has passed, merge it:
+Merge with one command:
 
 ```sh
-gh pr merge <number> --squash --match-head-commit "$(git rev-parse HEAD)"
+pnpm pr merge
 ```
 
-`--match-head-commit` stops the merge if someone pushed to the branch after your checks ran.
-If the merge is refused, read the reason (`gh pr view <number> --json mergeStateStatus`) and
-fix that. Never use `--admin` and never change the ruleset to get a merge through.
+It refuses unless every check on the head commit has passed. Then it fetches `main` and looks
+at what landed since your branch parted from it, because other agents merge while you wait and
+your green checks did not test their changes. It merges as it is when nothing overlaps, and
+otherwise refuses and prints the exact commands. A PR must be updated, and CI must pass again
+on the new commit, when:
+
+- it conflicts with `main`;
+- it adds a migration and `main` has since gained one that sorts after it or shares its
+  timestamp (`pnpm migration restamp` renames yours; a migration on `main` that sorts before
+  yours is fine);
+- `main` has since changed a file the PR also changes, other than `docs/` and
+  `data/parity.json`;
+- both changed the parity tracker and, merged together, `pnpm parity check` fails
+  (merge `main`, run `pnpm parity report`, push).
+
+`main` moving is not by itself a reason to update: each update reruns all of CI and the account
+runs only 20 jobs at once, so do not rebase a PR that `pnpm pr merge` would merge as it is, and
+never push to a PR again while its checks are still running unless they already failed. If it
+needs updating, go back to step 3. PRs that add migrations merge one at a time, in the order of
+their file names. If someone else pushed to your branch, run `git pull --ff-only` first and
+look at what they changed.
+
+If the merge is refused by GitHub, read the reason and fix that. Never use `--admin`, never
+`--auto` (the ruleset does not wait for the browser tests), and never change the ruleset to get
+a merge through.
+
+When several finished PRs are waiting and would each need updating after the one before, put
+them in one PR: branch from `main`, merge each branch, run `pnpm migration restamp` and
+`pnpm parity report`, and list the originals in the body. One CI run then covers them all.
+After it merges, close the originals with a link to it. Leave out a PR that is on hold or still
+changing, and tell the owners first so they stop pushing.
 
 ### 8. Confirm and report
 
-Run `gh pr view <number> --json state,mergeCommit` and confirm the state is `MERGED`.
+`pnpm pr merge` confirms the merge and prints the merge commit. The merge starts a `CI` run on
+`main` that ends with **Deploy staging**. Two PRs can each pass and still break together, and a
+deploy can refuse a migration, so merged is not deployed:
 
-The merge starts a `CI` run on `main` that ends with **Deploy staging**. Find it with
-`gh run list --branch main --workflow CI --limit 1`. If you changed anything that deploys
-(app code, infra, migrations), or merged while behind `main`, watch it finish
-(`gh run watch <run-id> --exit-status`). If the tests or the deploy fail, fix them in a new
-pull request. In T3
-Code, call `unwatch_pull_request` on the PR.
+```sh
+pnpm pr landed --wait     # main's run for the merge commit, and the deploy
+```
 
-In the final reply, give the PR URL, the merge commit, and one line on what CI ran. If you
-stopped early because of a limit in "Skip the skill", say where you stopped and what is left.
+Run it when you changed anything that deploys (app code, infra, migrations), when you merged
+while behind `main`, or when the user wants to know it is on staging. If the tests or the
+deploy fail, it prints what failed: fixing `main` comes before any other merge, in a new pull
+request. Never deploy by hand to get around it. In T3 Code, call `unwatch_pull_request` on the
+PR.
+
+In the final reply, give the PR URL, the merge commit, and one line on what CI ran. Say
+"deployed to staging" only if `pnpm pr landed` said so; otherwise say "merged" and what state
+the run on `main` was in when you stopped. If you stopped early because of a limit in "Skip
+the skill", say where you stopped and what is left.

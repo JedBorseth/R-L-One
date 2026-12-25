@@ -8,8 +8,10 @@
   },
   "scripts": {
     "db:down": "docker compose down",
-    "db:migrate": "pnpm --filter @rl-one/server migrate",
+    "db:migrate": "node --env-file-if-exists=.env tools/dev-db.ts migrate",
     "db:seed": "pnpm --filter @rl-one/server seed",
+    "db:reset": "node --env-file-if-exists=.env tools/dev-db.ts reset",
+    "db:sql": "node --env-file-if-exists=.env tools/dev-db.ts sql",
     "import:orderline": "pnpm --filter @rl-one/server import-orderline",
     "import:rl-erp": "pnpm --filter @rl-one/server import-rl-erp",
     "import:quotes": "pnpm --filter @rl-one/server import-quotes",
@@ -21,7 +23,10 @@
     "evals": "node evals/run.ts",
     "format": "biome check --write .",
     "lint": "biome check .",
+    "migration": "node tools/migration.ts",
     "parity": "node tools/parity.ts",
+    "pr": "node tools/pr.ts",
+    "routes": "node tools/routes.ts",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json --noEmit",
     "skill": "node tools/skill.ts"
