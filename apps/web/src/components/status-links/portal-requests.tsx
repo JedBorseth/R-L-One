@@ -24,7 +24,7 @@ import {
   portalRequestsQuery,
   requestOrderAtom,
   requestQuoteAtom,
-} from "@/rpc/portal-requests";
+} from "@/rpc/customer-page";
 
 /**
  * The customer's requests on their status page (OrderlineBOX PCKt022/PCKt023): ask for a quote,

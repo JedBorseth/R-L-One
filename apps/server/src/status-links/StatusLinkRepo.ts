@@ -190,6 +190,8 @@ export class StatusLinkRepo extends Context.Service<
     ) => Effect.Effect<StatusLinkCreated, NotFound | InvalidState, CurrentUser>;
     /** The customer's page for `token`; one neutral error for any token that doesn't open it. */
     readonly view: (token: string) => Effect.Effect<OrderStatusView, StatusLinkInvalid>;
+    /** Counts one view of the link; nothing for a token that doesn't open a page. */
+    readonly countView: (token: string) => Effect.Effect<void>;
   }
 >()("rl-one/status-links/StatusLinkRepo") {
   static readonly layer = Layer.effect(
@@ -338,17 +340,28 @@ export class StatusLinkRepo extends Context.Service<
         return link;
       });
 
+      /** The link still opens its page: neither revoked nor past its last day. */
+      const opens = sql.literal(
+        "revoked_at IS NULL AND (expires_on IS NULL OR expires_on >= current_date)",
+      );
+
+      const countView = Effect.fn("StatusLinkRepo.countView")(function* (token: string) {
+        if (!isTokenShaped(token)) return;
+        const tokenHash = yield* hashToken(token);
+        yield* sql`
+          UPDATE status_links SET last_viewed_at = now(), view_count = view_count + 1
+          WHERE token_hash = ${tokenHash} AND ${opens}
+        `.pipe(Effect.orDie);
+      });
+
       const view = Effect.fn("StatusLinkRepo.view")(function* (token: string) {
         if (!isTokenShaped(token)) return yield* invalid;
         const tokenHash = yield* hashToken(token);
-        // Finding the link and counting the view in one statement: a revoked or expired link
-        // matches nothing, exactly like an unknown one.
+        // A revoked or expired link matches nothing, exactly like an unknown one.
         const [grant] = yield* sql`
-          UPDATE status_links SET last_viewed_at = now(), view_count = view_count + 1
-          WHERE token_hash = ${tokenHash} AND revoked_at IS NULL
-            AND (expires_on IS NULL OR expires_on >= current_date)
-          RETURNING customer_code AS "customerCode", order_no AS "orderNo",
-                    allow_requests AS "allowRequests"
+          SELECT customer_code AS "customerCode", order_no AS "orderNo",
+                 allow_requests AS "allowRequests"
+          FROM status_links WHERE token_hash = ${tokenHash} AND ${opens}
         `.pipe(Effect.flatMap(decodeGrant), Effect.orDie);
         if (!grant) return yield* invalid;
 
@@ -430,7 +443,7 @@ export class StatusLinkRepo extends Context.Service<
         });
       });
 
-      return StatusLinkRepo.of({ list, create, revoke, replace, view });
+      return StatusLinkRepo.of({ list, create, revoke, replace, view, countView });
     }),
   );
 }

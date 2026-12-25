@@ -63,7 +63,8 @@ for each line, the description, quantity ordered and shipped, its progress (In p
 to ship, Part shipped, Shipped), the shipments made, its call-offs, and when the next delivery is
 expected. A date that has passed reads "To be confirmed" ("Soon" when the goods are ready).
 With requests on, a **Requests** section has **Ask for a quote** and **Order again**, and lists
-their requests with our answer.
+their requests with our answer. If RL One can't read the order just then, the page says it
+couldn't be loaded and has a **Try again** link.
 
 ## Good to know
 

@@ -57,7 +57,8 @@ only.
   page goes under `apps/web/src/routes/_staff/`. Customer pages (order-status links) live
   under `/s/` and use their own RPC group without the middleware.
 - `apps/web` calls the backend only through the AtomRpc client in `src/rpc-client.ts`, except
-  for file content, which is streamed over `/files/…` ([docs/attachments.md](docs/attachments.md)). Use
+  for file content, which is streamed over `/files/…` ([docs/attachments.md](docs/attachments.md)), and
+  customer pages, which must not load the staff contract ([docs/auth.md](docs/auth.md)). Use
   shadcn components (`pnpm --filter @rl-one/web exec shadcn add <name>`) before writing
   your own.
 - `apps/e2e` holds the Playwright tests. A user-facing change gets a browser test there.

@@ -174,7 +174,7 @@ layer(
       const status = yield* RpcTest.makeClient(OrderStatusRpcs);
       const { orderNo } = yield* orderFor();
       const { link, token } = yield* links.createStatusLink({ orderNo });
-      yield* status.getOrderStatus({ token });
+      yield* status.countOrderStatusView({ token });
 
       const revoked = yield* links.revokeStatusLink({ id: link.id });
       expect(revoked.state).toBe("revoked");
@@ -185,6 +185,7 @@ layer(
 
       const error = yield* status.getOrderStatus({ token }).pipe(Effect.flip);
       expect(error._tag).toBe("StatusLinkInvalid");
+      yield* status.countOrderStatusView({ token });
       // Revoking again changes nothing; the refused view is not counted.
       const again = yield* links.revokeStatusLink({ id: link.id });
       expect(again.revokedAt).toEqual(revoked.revokedAt);
@@ -192,6 +193,41 @@ layer(
 
       const missing = yield* links.revokeStatusLink({ id: 2_000_000_000 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("counts a view only when the browser says it shows the page", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const links = yield* RpcTest.makeClient(StatusLinkRpcs);
+      const status = yield* RpcTest.makeClient(OrderStatusRpcs);
+      const { orderNo } = yield* orderFor();
+      const { link, token } = yield* links.createStatusLink({ orderNo });
+      const other = yield* links.createStatusLink({ orderNo });
+      const seen = Effect.map(links.listStatusLinks({ orderNo }), (all) => {
+        const found = all.find((l) => l.id === link.id)!;
+        return [found.viewCount, found.lastViewedAt !== null];
+      });
+
+      // Reading it for the page's HTML is not a view: email scanners fetch that too.
+      yield* status.getOrderStatus({ token });
+      expect(yield* seen).toEqual([0, false]);
+      yield* status.countOrderStatusView({ token });
+      yield* status.countOrderStatusView({ token });
+      expect(yield* seen).toEqual([2, true]);
+
+      // A token that opens nothing answers the same and counts nothing.
+      for (const wrong of ["", "../1", "x".repeat(43)]) {
+        yield* status.countOrderStatusView({ token: wrong });
+      }
+      yield* sql`
+          UPDATE status_links SET expires_on = ${addDays(businessDate(), -1)}::date
+          WHERE id = ${link.id}
+        `;
+      yield* status.countOrderStatusView({ token });
+      expect(yield* seen).toEqual([2, true]);
+      const all = yield* links.listStatusLinks({ orderNo });
+      expect(all.find((l) => l.id === other.link.id)!.viewCount).toBe(0);
     }),
   );
 

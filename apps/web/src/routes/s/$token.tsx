@@ -1,24 +1,44 @@
-import { useAtomValue } from "@effect/atom-react";
-import type {
-  OrderProgress,
-  OrderStatusCallOff,
-  OrderStatusLine,
-  OrderStatusOrder,
-} from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { OrderProgress, OrderStatusView } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
-import { PortalRequests } from "@/components/status-links/portal-requests";
 import { Skeleton } from "@/components/ui/skeleton";
 import { date, qty } from "@/lib/format";
+import { preloadable } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
-import { orderStatusQuery } from "@/rpc/status-links";
+import { countOrderStatusPageView, getOrderStatusPage } from "@/server/order-status";
+import type { OrderStatusPage } from "@/server/order-status-backend";
+
+type OrderStatusOrder = (typeof OrderStatusView.Encoded)["orders"][number];
+type OrderStatusLine = OrderStatusOrder["lines"][number];
+type OrderStatusCallOff = OrderStatusLine["callOffs"][number];
+
+const UNAVAILABLE: OrderStatusPage = { state: "unavailable" };
+
+const readPage = (token: string): Promise<OrderStatusPage> =>
+  getOrderStatusPage({ data: token }).catch(() => UNAVAILABLE);
+
+/**
+ * The customer's requests, on a link that takes them: a form needs JavaScript anyway, so it
+ * comes in its own chunk with the RPC client it calls. If it can't load, the order still shows.
+ */
+const PortalRequests = preloadable<{ readonly token: string }>(
+  () =>
+    import("@/components/status-links/portal-requests").then(
+      (m) => m.PortalRequests,
+      () => () => null,
+    ),
+  () => <Skeleton className="h-24 w-full rounded-xl" />,
+);
 
 /**
  * The customer's order-status page (docs/auth.md, "Customer pages"): outside the staff
  * layout, no sign-in, opened by the token in the link staff sent. Minimal:
  * order number, their PO, and for each line what was ordered and shipped, its progress and
- * the ETA, and, on a customer's link that takes them, their quote and order requests. A token
+ * the ETA, and, on a customer's link that takes them, their quote and order requests.
+ *
+ * The order is in the page's HTML, so it shows on a slow phone before any JavaScript arrives,
+ * and without it. The browser then only counts the view and adds the requests. A token
  * that doesn't open a page, for whatever reason, gets the same neutral
  * message. Kept out of search engines, and the token is not sent on as a referrer.
  */
@@ -30,6 +50,13 @@ export const Route = createFileRoute("/s/$token")({
       { name: "referrer", content: "no-referrer" },
     ],
   }),
+  // The HTML holds the customer's orders: no cache may keep it.
+  headers: () => ({ "Cache-Control": "private, no-store" }),
+  loader: ({ params }) => readPage(params.token),
+  staleTime: Number.POSITIVE_INFINITY,
+  // React sends a large Suspense boundary hidden, for a script to reveal. Without a boundary
+  // a long list of orders shows with no JavaScript too.
+  wrapInSuspense: false,
   component: StatusPage,
 });
 
@@ -44,9 +71,7 @@ function StatusPage() {
             Order status
           </h1>
         </header>
-        <ClientOnly fallback={<StatusSkeleton />}>
-          <StatusView token={token} />
-        </ClientOnly>
+        <StatusView token={token} />
         <footer className="text-muted-foreground border-t pt-4 text-xs leading-relaxed">
           Dates are estimates and can change. For anything else about your order, contact your
           R&amp;L Packaging representative.
@@ -56,28 +81,66 @@ function StatusPage() {
   );
 }
 
+/**
+ * What to show: what came in the HTML, or, when the server couldn't read the order in time,
+ * what the browser gets when it asks once more itself.
+ */
+function useStatusPage(token: string): OrderStatusPage {
+  const loaded = Route.useLoaderData();
+  const [again, setAgain] = useState<OrderStatusPage>();
+  useEffect(() => {
+    if (loaded.state !== "unavailable") return;
+    let live = true;
+    readPage(token).then((page) => live && setAgain(page));
+    return () => {
+      live = false;
+    };
+  }, [loaded, token]);
+  return loaded.state === "unavailable" ? (again ?? loaded) : loaded;
+}
+
 function StatusView({ token }: { readonly token: string }) {
-  const result = useAtomValue(orderStatusQuery(token));
-  return AsyncResult.builder(result)
-    .onInitial(() => <StatusSkeleton />)
-    .onErrorTag("StatusLinkInvalid", () => <NotValid />)
-    .onFailure(() => (
-      <Notice title="We couldn't load this page">
-        Please check your connection and try again in a moment.
-      </Notice>
-    ))
-    .onSuccess((view) => (
-      <div className="flex flex-col gap-6">
-        {view.orders.length === 0 ? (
-          <Notice title="No open orders">There are no open orders to show right now.</Notice>
-        ) : (
-          view.orders.map((order) => <OrderCard key={order.orderNo} order={order} />)
-        )}
-        <p className="text-muted-foreground text-xs">As of {date(view.asOf)}.</p>
-        {view.requests && <PortalRequests token={token} />}
-      </div>
-    ))
-    .render();
+  const page = useStatusPage(token);
+  const open = page.state === "open";
+  // A view is the page shown by a browser. Email scanners and link previews fetch the HTML
+  // without running this, so they are not counted.
+  useEffect(() => {
+    if (open) countOrderStatusPageView({ data: token }).catch(() => {});
+  }, [open, token]);
+
+  if (page.state === "invalid") return <NotValid />;
+  if (page.state === "unavailable") return <Unavailable token={token} />;
+  const { view } = page;
+  return (
+    <div className="flex flex-col gap-6">
+      {view.orders.length === 0 ? (
+        <Notice title="No open orders">There are no open orders to show right now.</Notice>
+      ) : (
+        view.orders.map((order) => <OrderCard key={order.orderNo} order={order} />)
+      )}
+      <p className="text-muted-foreground text-xs">As of {date(view.asOf)}.</p>
+      {view.requests && <Requests token={token} />}
+    </div>
+  );
+}
+
+/** The requests, once the page runs: without JavaScript nothing pretends to be loading. */
+function Requests({ token }: { readonly token: string }) {
+  const [running, setRunning] = useState(false);
+  useEffect(() => setRunning(true), []);
+  return running ? <PortalRequests token={token} /> : null;
+}
+
+/** The server couldn't read the order. The link reloads the page, with or without JavaScript. */
+function Unavailable({ token }: { readonly token: string }) {
+  return (
+    <Notice title="We couldn't load this page">
+      Please check your connection and try again in a moment.{" "}
+      <a className="text-foreground underline underline-offset-4" href={`/s/${token}`}>
+        Try again
+      </a>
+    </Notice>
+  );
 }
 
 function NotValid() {
@@ -89,7 +152,7 @@ function NotValid() {
   );
 }
 
-function Notice({ title, children }: { readonly title: string; readonly children: string }) {
+function Notice({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
     <section className="bg-card shadow-card rounded-xl p-6" role="status">
       <h2 className="font-semibold">{title}</h2>
@@ -248,14 +311,5 @@ function LineRow({ line }: { readonly line: OrderStatusLine }) {
       )}
       {line.callOffs.length > 0 && <CallOffs line={line} />}
     </li>
-  );
-}
-
-function StatusSkeleton() {
-  return (
-    <div className="space-y-4" role="status" aria-busy="true" aria-label="Loading">
-      <Skeleton className="h-32 w-full rounded-xl" />
-      <Skeleton className="h-20 w-full rounded-xl opacity-60" />
-    </div>
   );
 }

@@ -203,6 +203,7 @@ token rules.
 | `revokeStatusLink` | Turn a link off for good. |
 | `replaceStatusLink` | For a lost link: revoke it and make a new one with the same scope and last day, in one step; returns the new token once. |
 | `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA, call-offs and shipment dates, and whether the page takes requests. No prices, costs, notes or names. |
+| `countOrderStatusView` | Customers, no sign-in: the browser shows the page, so count one view of the link (how often and when it was last opened). |
 
 ### Customer quote and order requests: `PortalRequestRpcs`, `CustomerRequestRpcs`
 
