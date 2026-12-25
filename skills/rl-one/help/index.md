@@ -233,7 +233,7 @@ README: what the area is for, its screens and its words.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
-- [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage and rolls.
+- [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.
 - [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
 - [Roll grades](purchasing-stock/roll-grades.md): Set up each roll grade's basis weight, caliper and widths stocked, and each roll supplier's truck.
 - [Roll stock](purchasing-stock/roll-stock.md): Masonite and chipboard rolls in stock, by roll and by width, in tons, linear feet and square feet, with job demand.
@@ -256,12 +256,12 @@ README: what the area is for, its screens and its words.
 
 - [Delivery, invoicing and finance](despatch-finance/README.md): How finished goods ship, get to the customer, are invoiced and posted, and how accounts close the period.
 - [A BOL's page](despatch-finance/bol-page.md): One shipment: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
-- [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet and booking in.
+- [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet (the trip's or one supplier's) and booking in.
 - [Accounting periods](despatch-finance/accounting-periods.md): The account years and their periods, the current period invoices are issued into, and setting up the calendar.
 - [All trips](despatch-finance/all-trips.md): Delivery trips across days, by status, truck and driver, with each trip's load and drops.
 - [Amend an issued invoice](despatch-finance/amend-an-issued-invoice.md): Change an issued but unposted invoice's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
 - [An invoice's page](despatch-finance/invoice-page.md): One invoice or credit note: totals, details, lines, amendments, credit notes against it and goods returned.
-- [BOLs](despatch-finance/bols.md): Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late.
+- [BOLs](despatch-finance/bols.md): Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late; print or export the list, or reprint its BOLs in one run.
 - [Build a trip by hand](despatch-finance/build-a-trip.md): Start a trip on a truck, put the day's waiting BOLs on it as stops, and put them in driving order.
 - [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
@@ -276,7 +276,7 @@ README: what the area is for, its screens and its words.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
 - [Delivery board](despatch-finance/delivery-board.md): Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep coloured notes anywhere among the cards, trips included; send a trip to Google Maps; add quick pick-ups, drop-offs and PO pickups as stops.
-- [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them and note the order.
+- [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them, note the order, and print or export the list.
 - [Delivery schedule](despatch-finance/delivery-schedule.md): Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
 - [Delivery schedule by day](despatch-finance/delivery-schedule-by-day.md): Ten working days of deliveries due, a table per day, with lines covered by stock shaded.
 - [Draft BOLs](despatch-finance/draft-despatch-notes.md): Save a BOL as a draft note to print for picking, then confirm what was actually loaded or cancel it.
@@ -296,9 +296,9 @@ README: what the area is for, its screens and its words.
 - [Plan an order line onto a trip](despatch-finance/plan-an-order-line-onto-a-trip.md): Put an open order line on a planned trip before it ships, so the load and pick list include it.
 - [Plan the day](despatch-finance/plan-the-day.md): Let RL One pack the day's waiting BOLs into the fewest trips, morning deliveries first, each in driving order.
 - [Print a balance list](despatch-finance/balance-list.md): For one customer, print what goes now and what each line still owes after it.
-- [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, with both addresses, the pallets and signature boxes.
+- [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, or several in one run, with both addresses, the pallets and signature boxes.
 - [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip.
-- [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number or date, marked "Copy" for reprints.
+- [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number, date or customer, marked "Copy" for reprints.
 - [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
