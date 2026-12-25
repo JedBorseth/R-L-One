@@ -3909,13 +3909,14 @@
         "apps/web/src/routes/_staff/finance/credit-overrides.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/finance.spec.ts"
+        "apps/e2e/tests/finance.spec.ts",
+        "apps/e2e/tests/credit-override-customer-search.spec.ts"
       ],
       "gaps": [
         "Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).",
         "A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no \"Ship this order\" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it."
       ],
-      "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/departures.md)."
+      "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/departures.md). The customer is found by name or code in the Add override dialog, as the old screen's customer search does."
     },
     "SOPs010": {
       "area": "finance",
