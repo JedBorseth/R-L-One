@@ -57,11 +57,12 @@ import {
   aiUnreviewedSql,
   withoutAiColumns,
 } from "../shared/AiConversions.ts";
-import { ItemNumbers, References } from "../shared/index.ts";
+import { ItemNumbers, References, StockLedger } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
+import { moveVersionStock } from "./versionStock.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
 /** A quote's number, which the item made from it takes. */
@@ -336,8 +337,16 @@ const DETAIL_LISTS = `
   )} AS charges,
   ${jsonRows(
     `SELECT sv.version_no AS "versionNo", sv.status, sv.version_reason AS "versionReason",
-            sv.created_at AS "createdAt"
-     FROM spec_versions sv WHERE sv.spec_id = s.id`,
+            sv.created_at AS "createdAt", fp.id AS "partId",
+            coalesce(st.stock, 0)::float8 AS stock, coalesce(st.free, 0)::float8 AS "freeStock"
+     FROM spec_versions sv
+     LEFT JOIN parts fp ON fp.spec_version_id = sv.id
+     LEFT JOIN LATERAL (
+       SELECT sum(pl.quantity) AS stock,
+              sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL) AS free
+       FROM pallets pl WHERE pl.part_id = fp.id AND pl.quantity > 0
+     ) st ON true
+     WHERE sv.spec_id = s.id`,
     `x."versionNo"`,
   )} AS versions`;
 
@@ -428,8 +437,26 @@ export class SpecRepo extends Context.Service<
       specNo: string,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState, CurrentUser>;
     readonly setStatus: (
-      ref: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+      ref: SpecRef & {
+        readonly status: SpecStatus;
+        readonly lostReasonCode?: string;
+        /** With `approved`: also move the free stock of the version before it to this one. */
+        readonly transferStock?: boolean;
+      },
+    ) => Effect.Effect<
+      SpecDetail,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
+    /**
+     * Moves one version's free finished stock to another version of the item, which must be
+     * approved or live. Refused when there is none to move.
+     */
+    readonly moveStock: (input: {
+      readonly specNo: string;
+      readonly fromVersionNo: number;
+      readonly toVersionNo: number;
+    }) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly move: (
       input: SpecMove,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -465,6 +492,7 @@ export class SpecRepo extends Context.Service<
       const references = yield* References;
       const itemNumbers = yield* ItemNumbers;
       const routeOps = yield* RouteOps;
+      const ledger = yield* StockLedger;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
@@ -1080,6 +1108,25 @@ export class SpecRepo extends Context.Service<
           `,
         ]).pipe(Effect.asVoid, Effect.orDie);
 
+      /**
+       * Gives copied breaks the approved price increases of the ones they came from: a break
+       * holds its raised price from approval, and only these rows say what it is before the
+       * increase's date (`price_on`), or let undo put it back.
+       */
+      const copyIncreases = (fromVersionId: number, toVersionId: number, pendingOnly: boolean) =>
+        sql`
+          INSERT INTO price_increase_changes (increase_id, target, customer_code, spec_version_id,
+                                              seq, old_price, new_price, old_markup_pct,
+                                              new_markup_pct)
+          SELECT ch.increase_id, ch.target, ch.customer_code, ${toVersionId}::int, ch.seq,
+                 ch.old_price, ch.new_price, ch.old_markup_pct, ch.new_markup_pct
+          FROM price_increase_changes ch JOIN price_increases pi ON pi.id = ch.increase_id
+          WHERE ch.target = 'spec_break' AND ch.spec_version_id = ${fromVersionId}
+            AND pi.status = 'applied'
+            AND ${pendingOnly ? sql`pi.effective_date > current_date` : sql`true`}
+          ORDER BY ch.id
+        `.pipe(Effect.orDie);
+
       // -- Writing ----------------------------------------------------------------------
 
       /**
@@ -1258,6 +1305,7 @@ export class SpecRepo extends Context.Service<
               RETURNING id
             `);
             yield* copyChildren(latest.versionId, version!.id);
+            yield* copyIncreases(latest.versionId, version!.id, false);
             yield* sql`
               UPDATE specs SET latest_version = ${versionNo} WHERE id = ${latest.specId}
             `.pipe(Effect.orDie);
@@ -1303,6 +1351,25 @@ export class SpecRepo extends Context.Service<
               `.pipe(Effect.orDie);
             }
             yield* copyChildren(source.versionId, versionId);
+            if (customerCode === source.customerCode) {
+              // One already in effect is simply the price a new item starts at.
+              yield* copyIncreases(source.versionId, versionId, true);
+            } else {
+              // The increase was not for this customer: they start at today's price.
+              yield* sql`
+                UPDATE spec_qty_breaks b
+                SET price_each = t.price,
+                    markup_pct = CASE WHEN b.total_cost_per_1000 > 0
+                                      THEN round((t.price / (b.total_cost_per_1000 / 1000) - 1) * 100, 2)
+                                      ELSE b.markup_pct END
+                FROM spec_qty_breaks sb
+                CROSS JOIN LATERAL price_on('spec_break', sb.spec_version_id, sb.seq,
+                                            sb.price_each, current_date) t
+                WHERE sb.spec_version_id = ${source.versionId}
+                  AND b.spec_version_id = ${versionId} AND b.seq = sb.seq
+                  AND t.price <> b.price_each
+              `.pipe(Effect.orDie);
+            }
             yield* recordEvent(spec!.id, "copied_from", {
               otherSpecId: source.specId,
               note: `From ${itemNumber(source.specNo, source.versionNo)}`,
@@ -1512,7 +1579,11 @@ export class SpecRepo extends Context.Service<
       });
 
       const setStatus = Effect.fn("SpecRepo.setStatus")(function* (
-        input: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
+        input: SpecRef & {
+          readonly status: SpecStatus;
+          readonly lostReasonCode?: string;
+          readonly transferStock?: boolean;
+        },
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
@@ -1536,6 +1607,11 @@ export class SpecRepo extends Context.Service<
             if (input.lostReasonCode !== undefined && input.status !== "dead") {
               return yield* new ValidationFailed({
                 message: "A lost reason is only given when an item becomes dead",
+              });
+            }
+            if (input.transferStock === true && input.status !== "approved") {
+              return yield* new ValidationFailed({
+                message: "Stock is moved to a version only when it is approved",
               });
             }
             yield* references.check("lostReasonCode", "lost_reason", input.lostReasonCode);
@@ -1570,7 +1646,63 @@ export class SpecRepo extends Context.Service<
                   updated_at = now()
               WHERE id = ${found.versionId} AND status = ${from}
             `.pipe(Effect.orDie);
+            if (input.transferStock === true) {
+              // The version it replaces: the one before it.
+              const [previous] = yield* decodeIds(sql`
+                SELECT id FROM spec_versions
+                WHERE spec_id = ${found.specId} AND version_no < ${found.versionNo}
+                ORDER BY version_no DESC LIMIT 1
+              `);
+              if (previous) yield* moveVersionStock({ sql, ledger }, previous.id, found.versionId);
+            }
             return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const moveStock = Effect.fn("SpecRepo.moveStock")(function* (input: {
+        readonly specNo: string;
+        readonly fromVersionNo: number;
+        readonly toVersionNo: number;
+      }) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            if (input.fromVersionNo === input.toVersionNo) {
+              return yield* new ValidationFailed({
+                message: "Stock moves between two different versions of an item",
+              });
+            }
+            // The version moved to is locked as an order on it locks it (`findVersion`).
+            const to = yield* findVersion(
+              { specNo: input.specNo, versionNo: input.toVersionNo },
+              true,
+            );
+            const from = yield* findVersion({
+              specNo: input.specNo,
+              versionNo: input.fromVersionNo,
+            });
+            if (to.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: itemNumber(to.specNo, to.versionNo),
+                message: "The item is archived",
+              });
+            }
+            if (to.status !== "approved" && to.status !== "live") {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: itemNumber(to.specNo, to.versionNo),
+                message: `Version ${to.versionNo} is ${to.status}: approve it before stock is moved to it`,
+              });
+            }
+            const moved = yield* moveVersionStock({ sql, ledger }, from.versionId, to.versionId);
+            if (moved === 0) {
+              return yield* new ValidationFailed({
+                message: `${itemNumber(from.specNo, from.versionNo)} has no free stock to move`,
+              });
+            }
+            return to.versionId;
           }),
         );
         return yield* detail(versionId);
@@ -2029,6 +2161,7 @@ export class SpecRepo extends Context.Service<
         create,
         update,
         raiseVersion,
+        moveStock,
         clone,
         setQtyBreaks,
         setMinOrderValues,

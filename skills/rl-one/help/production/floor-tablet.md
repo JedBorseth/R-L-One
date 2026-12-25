@@ -71,7 +71,10 @@ Press **Menu** (top right) for:
 ## Good to know
 
 - "Can't reach the server": the timer is safe and keeps counting. The screen catches up by
-  itself.
+  itself. It shows within about a minute of the server going down, even if nobody touches the
+  tablet, and straight away when the Wi-Fi drops.
+- A tablet that has been signed out goes to the sign-in page by itself; sign in and it comes back
+  to the shop floor.
 - If it says your account can't book production, ask an admin for the Shop floor role.
 - Hand work machines have no tablet: the office books the crew.
 - The office can link your account to your name too (Setup → Code tables → Operators).

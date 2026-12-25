@@ -45,7 +45,10 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   await again.getByLabel("Name").fill(name.toUpperCase());
   await again.getByRole("button", { name: "Add die type" }).click();
   await expect(again.getByRole("alert")).toContainText("There is already a die type called");
+  // The name typed is not thrown away without asking.
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(again).toBeHidden();
 
   await row.getByRole("button", { name: `Rename ${name}` }).click();
   const rename = page.getByRole("dialog", { name: `Rename ${name}` });

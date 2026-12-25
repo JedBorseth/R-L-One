@@ -296,9 +296,9 @@ export interface SpecDraft {
   readonly innerBoard?: { readonly board: BoardSpec; readonly boardLabel: string };
   /**
    * A product made of pieces that each need their own blank (a partition's long and short
-   * pieces, a custom quote's board lines): conversion makes one item per piece and the
-   * product a kit of them (docs/quoting.md, "Pieces"). `route` is the finished unit's own
-   * steps (assembly); each piece carries the steps that cut it.
+   * pieces, a custom quote's board lines), or of several of one piece: conversion makes one item
+   * per piece and the product a kit of them (docs/quoting.md, "Pieces"). `route` is the finished
+   * unit's own steps (assembly); each piece carries the steps that cut it.
    */
   readonly kit?: {
     readonly pieces: ReadonlyArray<SpecPieceDraft>;

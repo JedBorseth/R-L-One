@@ -156,8 +156,8 @@ export const chargeItemsAtom = RlOneClient.query(
 );
 
 /**
- * How much of each line of an invoice its live (not void) credit notes already credit,
- * keyed by invoice line id. The credit note form starts from what is left.
+ * What of each line of an invoice its live (not void) credit notes already credit, keyed by
+ * invoice line id: the quantity, and the goods and tax (a price credit takes only these). The credit note form starts from what is left.
  */
 export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
   RlOneClient.runtime.factory
@@ -171,15 +171,20 @@ export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
             (note) => client("getInvoice", { invoiceNo: note.invoiceNo }),
             { concurrency: 4 },
           );
-          const credited = new Map<number, number>();
+          const credited = new Map<
+            number,
+            { readonly quantity: number; readonly goods: number; readonly tax: number }
+          >();
           for (const note of notes) {
             for (const line of note.lines) {
-              // A price credit leaves the quantity to credit alone.
-              if (line.creditedLineId === null || line.priceCredit) continue;
-              credited.set(
-                line.creditedLineId,
-                (credited.get(line.creditedLineId) ?? 0) + line.quantity,
-              );
+              if (line.creditedLineId === null) continue;
+              const before = credited.get(line.creditedLineId);
+              credited.set(line.creditedLineId, {
+                // A price credit leaves the quantity to credit alone.
+                quantity: (before?.quantity ?? 0) + (line.priceCredit ? 0 : line.quantity),
+                goods: (before?.goods ?? 0) + (line.goodsValue ?? 0),
+                tax: (before?.tax ?? 0) + (line.taxValue ?? 0),
+              });
             }
           }
           return credited;
