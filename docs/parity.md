@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 159 | 99% |
 | Has a screen | 159 | 99% |
 | Browser-tested | 158 | 99% |
-| Done | 109 | 68% |
+| Done | 119 | 74% |
 
 Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
@@ -23,8 +23,8 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm006` | Prospect Details | `phase-1` | `e2e` | 13 | A prospect's delivery code, area, sector and enquiry source cannot be entered or changed on any screen (they are stored and imported only), and the delivery code and enquiry source are not shown on the record either. RL had delivery codes on file, but no areas, sectors or enquiry sources. |
-| `SLPm010` | Customer Details | `phase-1` | `e2e` | 17 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; The account's classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none.; "Email invoices?" and the alternate code are shown on the customer's record but no screen can change them: a customer added in RL One always reads "Invoices by email: No" and never gets the invoice list's email mark.; The account's own delivery restrictions (40 ft trailer, short vehicle, tail lift, pallet truck, 24-hour booking) are neither shown nor editable, only those of its delivery addresses, though trips read them for goods going to the account's own address.; "No further contact" and the lapsed reason (the sales diary, PCKm008d) cannot be recorded on any screen: the customer's record only displays them, and the marketing export's "Lapsed accounts only" and no-further-contact rules read them.; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does.; A customer contact's salutation cannot be typed or changed on the contact dialog, though it is imported, shown and exported. |
+| `PCKm006` | Prospect Details | `phase-1` | `done` | 13 |  |
+| `SLPm010` | Customer Details | `phase-1` | `e2e` | 17 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does. |
 | `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 3 |  |
 | `SLPm002` | Areas | `phase-1` | `done` | 3 |  |
 | `PCKm018` | Classification Types | `phase-1` | `done` | 3 |  |
@@ -32,13 +32,13 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm034` | Sectors | `phase-1` | `done` | 3 |  |
 | `PCKm035` | Enquiry Source | `phase-1` | `done` | 3 |  |
 | `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
-| `PCKm015` | Delivery Addresses | `phase-1` | `e2e` | 5 | A delivery address's country cannot be chosen: one added in the US on the customer's Delivery addresses tab or from order entry is saved as Canadian, so its BOL prints no country. |
+| `PCKm015` | Delivery Addresses | `phase-1` | `done` | 5 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `done` | 3 |  |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 5 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 13 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 2 |  |
-| `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 6 | An item's order history loads only 100 order lines, the earliest due first, so an item with more leaves out its newest orders, and its line count, value, cost and last-ordered date are wrong, with nothing on screen to say so. |
-| `PCKe008d` | My CRM | `phase-1` | `e2e` | 21 | A CRM task raised by mistake cannot be deleted (the old task screen's Delete), only completed. |
+| `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
+| `PCKe008d` | My CRM | `phase-1` | `done` | 22 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `done` | 7 |  |
 | `PCKt014` | Sales Order | `phase-1` | `e2e` | 28 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
 | `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
@@ -53,7 +53,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 5 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 52 |  |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 53 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 2 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 16 |  |
@@ -133,14 +133,14 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
 | `PCKm030` | Pallets | `phase-1` | `done` | 3 |  |
-| `PCKp046` | Location Stock | `phase-1` | `done` | 7 |  |
-| `PCKp048` | Customer Location Stock | `phase-1` | `e2e` | 1 | The Customer location inventory report cannot be downloaded as CSV or printed as a report (old CSV/PDF), and shows at most 500 rows. |
-| `PCKp078` | Located Stock | `phase-1` | `e2e` | 1 | Located stock (Inventory by location, By warehouse bin) cannot be downloaded as CSV or printed as a report (old CSV/PDF), and shows at most 500 rows. |
+| `PCKp046` | Location Stock | `phase-1` | `done` | 8 |  |
+| `PCKp048` | Customer Location Stock | `phase-1` | `done` | 2 |  |
+| `PCKp078` | Located Stock | `phase-1` | `done` | 2 |  |
 | `PCKp020` | Finished Parts Stocktake | `phase-1` | `done` | 3 |  |
-| `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `e2e` | 2 | The finished stocktake is not valued by count sheet: RL One gives the whole stocktake's book value and variance value and each line's variance value, but not the value of the stock counted, per line or per sheet. |
-| `PCKp030` | Material Stocktake Valuation | `phase-1` | `e2e` | 2 | The material stocktake is not valued by count sheet: RL One gives the whole stocktake's book value and variance value and each line's variance value, but not the value of the stock counted, per line or per sheet. |
+| `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `done` | 2 |  |
+| `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
-| `PCKt010` | Adjust Pallet Stock | `phase-1` | `e2e` | 15 | A pallet type cannot be given to pallets added by an adjustment (old `newpallettype`): the RPCs take one, but neither Adjust stock dialog asks for it. |
+| `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 15 |  |
 | `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 2 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
@@ -170,14 +170,14 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm027` | Maintain Zones | `phase-1` | `done` | 7 |  |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 21 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
-| `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 17 | Changing the due date of an order line planned on a trip leaves it on the trip and says nothing: the old system asks "ORDER PLANNED - AMEND AND DELETE FROM TRIP?" and takes it off. |
+| `PCKm028` | Delivery Trips | `phase-1` | `done` | 17 |  |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 12 |  |
 
 ## finance
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm008` | Sage Customer Details | `later` | `e2e` | 6 | Customers are not matched to QuickBooks customers or sent to QuickBooks (the old system's 'Upload Customer To XERO').; "Email Invoices?" cannot be set on any screen: RL One stores the flag and shows it on the customer's record and the invoice register, but neither the new customer dialog nor the Edit sheet has it. |
+| `PCKm008` | Sage Customer Details | `later` | `e2e` | 6 | Customers are not matched to QuickBooks customers or sent to QuickBooks (the old system's 'Upload Customer To XERO'). |
 | `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 7 |  |
 | `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 6 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |

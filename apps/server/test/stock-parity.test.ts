@@ -401,5 +401,93 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, StocktakeHand
         yield* takes.cancelStocktake({ id: whole.id });
       }),
     );
+
+    it.effect("costs a new finished pallet at the item's cost when no cost is given", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const stock = yield* RpcTest.makeClient(StockRpcs);
+        const customer = yield* fixtures.customer(zz("C"));
+        // The item costs 1.30 each at its 500 break and 1.00 each at its 1000 break.
+        const { partId } = yield* finished(customer);
+        const found = (quantity: number, unitCost?: number) =>
+          stock.adjustStock({
+            partId,
+            quantityDelta: quantity,
+            reasonText: "found",
+            ...(unitCost === undefined ? {} : { unitCost }),
+          });
+
+        // The break at or below the pallet's quantity; a smaller pallet takes the smallest break.
+        expect((yield* found(1200)).unitCost).toBe(1);
+        expect((yield* found(600)).unitCost).toBe(1.3);
+        expect((yield* found(40)).unitCost).toBe(1.3);
+        // A cost that is given wins, 0 included.
+        expect((yield* found(40, 0.5)).unitCost).toBe(0.5);
+        expect((yield* found(40, 0)).unitCost).toBe(0);
+        // More stock on a pallet leaves the pallet's cost alone.
+        const pallet = yield* found(40, 0.5);
+        const more = yield* stock.adjustStock({
+          partId,
+          palletId: pallet.id,
+          quantityDelta: 2000,
+          reasonText: "found",
+        });
+        expect(more).toMatchObject({ quantity: 2040, unitCost: 0.5 });
+
+        // Adjust Pallet Stock's new pallets take the item's cost too, and the audit keeps it.
+        const part = yield* stock.adjustPalletStock({
+          partId,
+          pallets: [],
+          add: { pallets: 2, quantity: 1000, reference: "ZZ COSTED" },
+          reasonText: "found two more",
+        });
+        const added = part.pallets.filter((p) => p.reference === "ZZ COSTED");
+        expect(added.map((p) => [p.quantity, p.unitCost])).toEqual([
+          [1000, 1],
+          [1000, 1],
+        ]);
+        const moves = yield* stock.listStockMovements({ partId, type: "adjustment" });
+        expect(
+          moves.filter((m) => m.reasonText === "found two more").map((m) => m.unitCost),
+        ).toEqual([1, 1]);
+
+        // A break that was never costed is passed over for one that was.
+        const half = yield* finished(customer);
+        yield* sql`
+          UPDATE spec_qty_breaks SET total_cost_per_1000 = NULL
+          WHERE quantity = 500
+            AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${half.partId})
+        `.pipe(Effect.orDie);
+        const onHalf = yield* stock.adjustStock({
+          partId: half.partId,
+          quantityDelta: 600,
+          reasonText: "found",
+        });
+        expect(onHalf.unitCost).toBe(1);
+
+        // An item that was never costed leaves the part's own unit cost, else 0.
+        const uncosted = yield* finished(customer);
+        yield* sql`
+          UPDATE spec_qty_breaks SET total_cost_per_1000 = NULL
+          WHERE spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${uncosted.partId})
+        `.pipe(Effect.orDie);
+        const plain = (id: number) =>
+          stock.adjustStock({
+            partId: id,
+            quantityDelta: 40,
+            reasonText: "found",
+            confirmSharedStock: true,
+          });
+        expect((yield* plain(uncosted.partId)).unitCost).toBe(0);
+        yield* sql`UPDATE parts SET sheet_cost = 0.8 WHERE id = ${uncosted.partId}`.pipe(
+          Effect.orDie,
+        );
+        expect((yield* plain(uncosted.partId)).unitCost).toBe(0.8);
+
+        // Board has no item: it still takes its sheet cost.
+        const board = yield* fixtures.boardPart();
+        expect((yield* plain(board.partId)).unitCost).toBe(3.22);
+      }),
+    );
   },
 );

@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { currencyChoicesAtom, deliveryCodeChoicesAtom, taxCodeChoicesAtom } from "@/rpc/customers";
+import { accountCodesAtom, currencyChoicesAtom, taxCodeChoicesAtom } from "@/rpc/customers";
 
 export interface CodeOption {
   readonly value: string;
@@ -16,6 +16,26 @@ const optionsOf = (codes: ReadonlyArray<ReferenceCode>, keep: string | null): Ar
   })),
   ...(keep && !codes.some((c) => c.code === keep) ? [{ value: keep, label: keep }] : []),
 ];
+
+/** A code select's value for "none". */
+export const NO_CODE = "__none";
+
+/**
+ * The choices for a code an account or delivery address may carry or leave empty: `none`
+ * first, then the table's codes, and `keep` (the code it has) when that is no longer in the
+ * table. `offered` is false while the table is empty and it has no code: nothing to choose.
+ */
+export const useAccountCodeOptions = (
+  kind: Parameters<typeof accountCodesAtom>[0],
+  keep: string | null,
+  none: string,
+) => {
+  const codes = optionsOf(
+    AsyncResult.getOrElse(useAtomValue(accountCodesAtom(kind)), () => []),
+    keep,
+  );
+  return { options: [{ value: NO_CODE, label: none }, ...codes], offered: codes.length > 0 };
+};
 
 /**
  * The tax codes set up under Setup > Codes, for a customer or delivery address. `loaded` is
@@ -64,7 +84,7 @@ export const exportTaxHint = (
 
 /** The delivery codes set up under Setup > Codes, plus `keep` when it is no longer there. */
 export const useDeliveryCodeOptions = (keep: string | null = null): Array<CodeOption> => {
-  const result = useAtomValue(deliveryCodeChoicesAtom);
+  const result = useAtomValue(accountCodesAtom("delivery_code"));
   return optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep);
 };
 

@@ -91,11 +91,64 @@ const countSheets = (lines: ReadonlyArray<StocktakeLine>) => {
     .map(([sheetNo, sheetLines]) => ({ sheetNo, lines: sheetLines }));
 };
 
+/**
+ * A quantity (2 decimals) times a unit cost (4 decimals) in whole millionths of a dollar, so a
+ * sheet's sum is exact and rounds to the same cent as the server's figures above it.
+ */
+const micros = (quantity: number, unitCost: number) =>
+  Math.round(quantity * 100) * Math.round(unitCost * 10_000);
+
+/** Millionths of a dollar to the cent, half away from zero as the server rounds; never a negative zero. */
+const cents = (value: number) => {
+  const abs = Math.abs(value);
+  const whole = (abs - (abs % 10_000)) / 10_000 + (abs % 10_000 >= 5_000 ? 1 : 0);
+  return (Math.sign(value) * whole) / 100 + 0;
+};
+
+interface SheetValue {
+  /** The frozen book stock. */
+  readonly book: number;
+  /** The stock counted; `null` while nothing on the sheet is counted. */
+  readonly counted: number | null;
+  readonly variance: number;
+}
+
+/**
+ * What each count sheet is worth at book unit cost, as the old system's stocktake valuations
+ * (`PCKp029`, `PCKp030`) total it: every line on the sheet, whatever the filter shows. Stock
+ * found during the count is under `null`.
+ */
+const sheetValues = (lines: ReadonlyArray<StocktakeLine>) => {
+  const sums = new Map<number | null, { book: number; counted: number | null; variance: number }>();
+  for (const line of lines) {
+    const sum = sums.get(line.sheetNo) ?? { book: 0, counted: null, variance: 0 };
+    sum.book += micros(line.bookQty, line.unitCost);
+    if (line.countedQty !== null) {
+      sum.counted = (sum.counted ?? 0) + micros(line.countedQty, line.unitCost);
+    }
+    sum.variance += micros(line.variance ?? 0, line.unitCost);
+    sums.set(line.sheetNo, sum);
+  }
+  const values = new Map<number | null, SheetValue>();
+  for (const [sheetNo, sum] of sums) {
+    values.set(sheetNo, {
+      book: cents(sum.book),
+      counted: sum.counted === null ? null : cents(sum.counted),
+      variance: cents(sum.variance),
+    });
+  }
+  return values;
+};
+
 const signed = (value: number | null) =>
   value === null ? "—" : value > 0 ? `+${qty(value)}` : qty(value);
 
 /** Without `costs.view` the server sends zero costs, so their columns are left out. */
-const lineColumns = (posted: boolean, showCosts: boolean): ReadonlyArray<Column<StocktakeLine>> => [
+const lineColumns = (
+  posted: boolean,
+  showCosts: boolean,
+  showRefs: boolean,
+): ReadonlyArray<Column<StocktakeLine>> => [
   { header: "Location", cell: (l) => l.locationCode },
   {
     header: "Part",
@@ -111,6 +164,9 @@ const lineColumns = (posted: boolean, showCosts: boolean): ReadonlyArray<Column<
     ),
   },
   { header: "Description", cell: (l) => l.description, className: "max-w-xs truncate" },
+  ...(showRefs
+    ? [{ header: "Customer ref", cell: (l: StocktakeLine) => l.customerRef ?? "" }]
+    : []),
   { header: "Unit", cell: (l) => l.unitCode },
   { header: "Book", cell: (l) => qty(l.bookQty), numeric: true },
   {
@@ -150,6 +206,11 @@ const lineColumns = (posted: boolean, showCosts: boolean): ReadonlyArray<Column<
   ...(showCosts
     ? [
         { header: "Unit cost", cell: (l: StocktakeLine) => price(l.unitCost), numeric: true },
+        {
+          header: "Counted value",
+          cell: (l: StocktakeLine) => money(l.countedValue),
+          numeric: true,
+        },
         {
           header: "Variance value",
           cell: (l: StocktakeLine) => money(l.varianceValue),
@@ -206,9 +267,13 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
     (l) => lineFilters[filter](l) && (sheet === undefined || l.sheetNo === sheet),
   );
   const sheets = countSheets(lines);
+  const values = sheetValues(stocktake.lines);
   const progress =
     stocktake.lineCount === 0 ? 0 : (stocktake.countedLines / stocktake.lineCount) * 100;
   const moved = stocktake.lines.filter(lineFilters.moved).length;
+
+  // Material has no customer reference, so its count list has no column for one.
+  const showRefs = stocktake.lines.some((l) => l.customerRef !== null);
 
   const exportCsv = () =>
     downloadCsv(
@@ -219,12 +284,13 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           "Location",
           "Part",
           "Description",
+          "Customer ref",
           "Unit",
           "Book",
           "Now",
           "Counted",
           "Variance",
-          ...(showCosts ? ["Unit cost", "Variance value"] : []),
+          ...(showCosts ? ["Unit cost", "Counted value", "Variance value"] : []),
           "Counts",
           "Posted",
         ],
@@ -233,12 +299,13 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           l.locationCode,
           l.partNo,
           l.description,
+          l.customerRef,
           l.unitCode,
           l.bookQty,
           l.currentQty,
           l.countedQty,
           l.variance,
-          ...(showCosts ? [l.unitCost, l.varianceValue] : []),
+          ...(showCosts ? [l.unitCost, l.countedValue, l.varianceValue] : []),
           l.counts,
           l.postedDelta,
         ]),
@@ -326,6 +393,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               <>
                 <ReportFigure label="Variance value" value={money(stocktake.varianceValue)} />
                 <ReportFigure label="Book value" value={money(stocktake.bookValue)} />
+                <ReportFigure label="Counted value" value={money(stocktake.countedValue)} />
               </>
             )}
             <ReportFigure label="Counters" value={qty(stocktake.counters)} />
@@ -388,16 +456,25 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         }
       >
         {stocktake.sheets === 0 || lines.length === 0 ? (
-          <DataTable
-            rows={lines}
-            columns={lineColumns(stocktake.status === "posted", showCosts)}
-            rowKey={(l) => l.id}
-            empty={
-              filter === "all" && sheet === undefined
-                ? "Nothing on the count list."
-                : `No lines are ${label(filter === "all" ? "on this sheet" : filter).toLowerCase()}.`
-            }
-          />
+          <>
+            <DataTable
+              rows={lines}
+              columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
+              rowKey={(l) => l.id}
+              empty={
+                filter === "all" && sheet === undefined
+                  ? "Nothing on the count list."
+                  : `No lines are ${label(filter === "all" ? "on this sheet" : filter).toLowerCase()}.`
+              }
+            />
+            {/* A count list with no sheets that is all found stock: its one subtotal. */}
+            {showCosts &&
+              stocktake.sheets === 0 &&
+              stocktake.lines.length > 0 &&
+              stocktake.lines.every((l) => l.addedDuringCount) && (
+                <SheetValueLine found value={values.get(null)} filtered={filter !== "all"} />
+              )}
+          </>
         ) : (
           <div className="space-y-6">
             {sheets.map(({ sheetNo, lines: sheetLines }, i) => (
@@ -417,10 +494,17 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                 </h3>
                 <DataTable
                   rows={sheetLines}
-                  columns={lineColumns(stocktake.status === "posted", showCosts)}
+                  columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
                   rowKey={(l) => l.id}
                   empty="Nothing on this sheet."
                 />
+                {showCosts && (
+                  <SheetValueLine
+                    found={sheetNo === null}
+                    value={values.get(sheetNo)}
+                    filtered={filter !== "all"}
+                  />
+                )}
               </section>
             ))}
           </div>
@@ -445,6 +529,29 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         onClose={() => setDialog(null)}
       />
     </Page>
+  );
+}
+
+/** A count sheet's valuation under its lines: what the book stock and the count are worth. */
+function SheetValueLine({
+  found,
+  value,
+  filtered,
+}: {
+  /** The group of stock found during the count, which is on no sheet. */
+  readonly found: boolean;
+  readonly value: SheetValue | undefined;
+  /** A filter hides some of the sheet's lines; the values still cover them all. */
+  readonly filtered: boolean;
+}) {
+  if (!value) return null;
+  const label = found ? "Found stock value" : "Sheet value";
+  const scope = found ? "every line found" : "every line on the sheet";
+  return (
+    <p className="text-right text-sm tabular-nums">
+      <span className="text-muted-foreground">{filtered ? `${label} (${scope})` : label}:</span>{" "}
+      book {money(value.book)} · counted {money(value.counted)} · variance {money(value.variance)}
+    </p>
   );
 }
 
