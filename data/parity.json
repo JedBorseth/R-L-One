@@ -1668,18 +1668,17 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/bookings.tsx",
+        "apps/web/src/routes/_staff/bookings_.print.tsx",
         "apps/web/src/routes/_staff/production/index.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
-      "gaps": [
-        "A machine's outstanding jobs, overdue ones included, cannot be printed or exported."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
-      "notes": "A machine's outstanding jobs say which step of its job each is and whether it is the current one (docs/departures.md, \"Current and later steps\")."
+      "notes": "A machine's outstanding jobs say which step of its job each is and whether it is the current one (docs/departures.md, \"Current and later steps\"). The list prints as a sheet (/bookings/print, the old `Print`) and exports as CSV, overdue steps included and marked; the one-day work-to list leaves them out."
     },
     "PCKt033": {
       "area": "production",
