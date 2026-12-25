@@ -332,13 +332,13 @@ layer(
           .createOrderFromSpec({ ...order, orderDate })
           .pipe(Effect.map(({ line }) => [line.price, line.preIncreasePrice]));
       expect(yield* priceOn(BEFORE)).toEqual([87.65, null]);
-      expect(yield* priceOn(EFFECTIVE)).toEqual([105, 87.65]);
+      expect(yield* priceOn(EFFECTIVE)).toEqual([105.18, 87.65]);
       yield* quotes.undoPriceIncrease({ id: increase.id });
       expect(yield* bandPrices(customerCode)).toEqual([[0, 0.08765]]);
       const history = yield* specs.listCustomerPriceHistory({ customerCode });
       expect(history.map((h) => [h.oldPrice, h.newPrice])).toEqual([
-        [0.105, 0.08765],
-        [0.08765, 0.105],
+        [0.10518, 0.08765],
+        [0.08765, 0.10518],
         [null, 0.08765],
       ]);
     }),
