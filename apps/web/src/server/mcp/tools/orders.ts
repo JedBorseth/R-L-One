@@ -96,7 +96,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Find invoices",
     description:
       "Invoices, manual invoices and credit notes (type invoice, manual_invoice, credit_note), " +
-      "newest first, by customerCode, invoice date (from, to, inclusive), salesOrderNo or number. " +
+      "newest first, by customerCode, invoice date (from, to, inclusive), salesOrderNo, partId " +
+      "(with a line for that part) or number. " +
       "status pending is raised but not issued yet, issued is sent and waiting for accounting to " +
       "post it, posted is done, void is cancelled. Amounts on credit notes are positive. RL One " +
       "doesn't record customers' payments, so it can't say what is unpaid. Page with offset.",

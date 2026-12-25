@@ -107,6 +107,20 @@ export const invoiceRangeAtom = (range: {
     { reactivityKeys: [invoicesKey] },
   );
 
+/** The most documents the by-part register lists; the screen says so when it is reached. */
+export const PART_INVOICES_LIMIT = 500;
+
+/**
+ * Invoices and credit notes with a line for one part, newest first (OrderlineBOX's invoice
+ * lookup by part).
+ */
+export const partInvoicesQuery = (partId: number) =>
+  RlOneClient.query(
+    "listInvoices",
+    { partId, limit: PART_INVOICES_LIMIT },
+    { reactivityKeys: [invoicesKey] },
+  );
+
 /** Price units for manual invoice lines (EAC, THO, LOT, ...). */
 export const priceUnitsAtom = RlOneClient.query(
   "listReferenceCodes",

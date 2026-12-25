@@ -1229,12 +1229,10 @@
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/finance.spec.ts"
+        "apps/e2e/tests/finance.spec.ts",
+        "apps/e2e/tests/invoices-by-part.spec.ts"
       ],
-      "gaps": [
-        "Invoices cannot be looked up by item: the old system's invoice lookup lists them by customer, order or part, and RL One's register and item pages have no such list (`listInvoices` can filter by part, but no screen asks it to)."
-      ],
-      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this."
+      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this. Invoices are looked up by part from the part's page: its Invoices button opens the register for that part only (/invoices?part=, `listInvoices` `partId`), the old invoice lookup's list by part. It lists the newest 500 and says so when a part has more; the button is on the part's full page only, not on the Inventory sheet or the item page."
     },
     "PCKe013": {
       "area": "finance",
