@@ -2665,9 +2665,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/invoice-reprint-by-customer.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Invoices > Print a range reprints by invoice number range, invoice date and customer, any of them alone or together (the old screen's number range and customer), marked Copy when asked."
     },
     "PCKp003": {
       "area": "reports",

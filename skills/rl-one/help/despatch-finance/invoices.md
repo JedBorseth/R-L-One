@@ -42,7 +42,7 @@ Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open
 
 ## Buttons
 
-- **Print a range**: [print invoices](print-invoices.md) by number or date.
+- **Print a range**: [print invoices](print-invoices.md) by number, date or customer.
 - **New manual invoice**: [create one](raise-a-manual-invoice.md). Needs `invoicing.edit`.
 - Tick rows for the batch bar: **Issue**, **Mark posted** and **Print**
   ([issue and post](issue-and-post-invoices.md)).

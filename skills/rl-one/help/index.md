@@ -298,7 +298,7 @@ README: what the area is for, its screens and its words.
 - [Print a balance list](despatch-finance/balance-list.md): For one customer, print what goes now and what each line still owes after it.
 - [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, with both addresses, the pallets and signature boxes.
 - [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip.
-- [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number or date, marked "Copy" for reprints.
+- [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number, date or customer, marked "Copy" for reprints.
 - [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.

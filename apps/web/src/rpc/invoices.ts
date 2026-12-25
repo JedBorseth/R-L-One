@@ -90,7 +90,10 @@ export const companySettingsAtom = RlOneClient.query("getCompanySettings", undef
 });
 export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
 
-/** Invoices and credit notes in a number range and/or date range, lowest number first. */
+/**
+ * Invoices and credit notes in a number range, a date range and/or one customer's, lowest
+ * number first: one more than a print run takes, so the print page can tell there are more.
+ */
 export const invoiceRangeAtom = (range: {
   readonly fromInvoiceNo?: number;
   readonly toInvoiceNo?: number;
