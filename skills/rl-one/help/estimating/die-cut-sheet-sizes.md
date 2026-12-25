@@ -34,7 +34,8 @@ Item page → **Edit** → **Sheet sizes**.
      is the box's blank (times the number out).
    - **Not die cut**: the press sheet is the blank times the number out plus any trim, as before.
 2. **Die number**: typing a die that is in the die register fills in its **die size** and
-   **number up** (as Number out across, along 1).
+   **number up** (as Number out across, along 1). Type on to a longer number and what the
+   shorter one filled in goes again, unless you have typed over it.
 3. **Die size width** and **length**, and **Number out across** and **along** (number up is
    across × along).
 4. **Width trim** and **Length trim**: each can be 0.

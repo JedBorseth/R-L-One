@@ -106,6 +106,11 @@ export const AddCommentInput = Schema.Struct({
   body: CommentBody,
   /** Work emails of the staff the body mentions. Anyone not in it is ignored. */
   mentions: Mentions,
+  /**
+   * Sent again after an answer that never came: when it is already the author's last comment
+   * on the record, that one is returned and nobody is told twice.
+   */
+  again: Schema.optionalKey(Schema.Boolean),
 });
 export type AddCommentInput = typeof AddCommentInput.Type;
 

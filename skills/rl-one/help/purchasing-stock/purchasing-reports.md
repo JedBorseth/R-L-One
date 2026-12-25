@@ -20,6 +20,8 @@ What suppliers still owe: open and part-received PO lines. Needs `purchasing.vie
 
 - **Sequence**: Due date (default) or Order date; the date range applies to the same date.
 - Filter by **Supplier** and **Category**.
+- **Outstanding value** is what is still to come on the line: a part-received line counts only
+  the rest.
 - A due-date range leaves out lines with no due date; with no range they sort last.
 
 ## Purchase orders by supplier

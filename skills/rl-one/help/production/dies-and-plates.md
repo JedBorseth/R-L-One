@@ -47,12 +47,14 @@ arrives, and, if you see costs, what it cost against what customers were charged
 ## Edit one
 
 Press **Edit** on the row, change it, press **Save**. Use this to record a move or a change in
-condition.
+condition. If someone else changed or retired it while you had it open, your save is refused:
+close the window and open it again to see it as it is now.
 
 ## Needs repair
 
 Press **Edit** on the row, then **Needs repair** at the bottom of the window, and say what is
-wrong. Every open order and job for an item that uses it then warns about it until someone
+wrong. With changes not saved yet it asks **Discard changes?** first: **Save** them, then flag
+it. Every open order and job for an item that uses it then warns about it until someone
 presses **Repaired** under its red badge in the Condition column (or a repair PO for it is
 received). See [Flag a die or plate for repair](die-or-plate-repairs.md). **Edit**
 shows its **Repairs** history.

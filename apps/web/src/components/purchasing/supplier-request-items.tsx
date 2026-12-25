@@ -8,6 +8,7 @@ import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { parseQuantityList } from "@/lib/quantity";
 
 /**
  * A supplier quote request's kit list (OrderlineBOX `PCKt001dk`) as typed: each item an item
@@ -47,11 +48,18 @@ export const draftsOf = (request: SupplierRequest): Array<ItemDraft> =>
     };
   });
 
-const quantitiesOf = (text: string) =>
-  text
-    .split(/[\s,/]+/)
-    .map((q) => Number(q.replace(/[^\d.]/g, "")))
-    .filter((q) => Number.isFinite(q) && q > 0);
+/** The quantities typed ("1,000, 5,000", "2.5 5" thousand); null when any can't be read. */
+const quantitiesOf = (text: string): ReadonlyArray<number> | null => {
+  if (text.trim() === "") return [];
+  const whole = parseQuantityList(text);
+  if (whole) return whole;
+  const parts = text
+    .trim()
+    .split(/\s*[,;]?\s+|\s*\/\s*/)
+    .filter((part) => part !== "");
+  const values = parts.map((part) => (/^\d+(\.\d+)?$/.test(part) ? Number(part) : 0));
+  return values.every((v) => v > 0) ? values : null;
+};
 
 /** The items to send, or what is wrong with them. */
 export const itemsToSend = (
@@ -71,6 +79,11 @@ export const itemsToSend = (
       };
     }
     const quantities = quantitiesOf(draft.quantities);
+    if (quantities === null) {
+      return {
+        error: `“${draft.quantities.trim()}” can't be read as quantities${which}: put a space between them, like 1,000 5,000.`,
+      };
+    }
     if (quantities.length === 0) return { error: `Enter at least one quantity${which}.` };
     if (quantities.length > MAX_BREAKS) {
       return { error: `Enter at most ${MAX_BREAKS} quantities${which}.` };

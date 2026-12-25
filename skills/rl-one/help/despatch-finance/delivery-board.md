@@ -250,6 +250,8 @@ tab too, and its columns scroll sideways with the same pinned scroll bars as the
 - **Blind ship** is a tag on the board; what makes the paperwork blind is the BOL's own blind
   tick ([blind BOL](blind-bol.md)), which the tag sets when the BOL is made here. A card shows
   "blind" after its BOL when the BOL is blind.
+- Shop floor staff see who each delivery and stop is for and when, but not its address, town,
+  contact or phone, and have no **Send to Google Maps** button (`contacts.view`).
 - Read-only staff can open and print a BOL from the board, but the print isn't recorded.
 - Cards labelled **Appointment** before appointments came in show "Appointment (time not set)"
   until someone sets a time.

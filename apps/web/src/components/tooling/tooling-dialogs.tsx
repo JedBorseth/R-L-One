@@ -6,8 +6,9 @@ import * as Schema from "effect/Schema";
 import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DiscardChangesDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { NONE, ServerError } from "@/components/estimating/dialog-parts";
-import { useAppForm } from "@/components/form";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -176,7 +177,10 @@ function ToolingFormBody({
           : { colours: splitColours(value.colours) }),
       };
       const exit = tool
-        ? await update({ payload: { id: tool.id, ...fields }, reactivityKeys: [toolingKey] })
+        ? await update({
+            payload: { id: tool.id, seenUpdatedAt: tool.updatedAt, ...fields },
+            reactivityKeys: [toolingKey],
+          })
         : await create({ payload: { kind, ...fields }, reactivityKeys: [toolingKey] });
       if (Exit.isSuccess(exit)) {
         toast.success(tool ? `Saved ${number}` : `Added ${name} ${number}`);
@@ -186,6 +190,15 @@ function ToolingFormBody({
       }
     },
   });
+  const dirty = useFormDirty(form);
+  useDirtyDialog(dirty);
+  /** Needs repair was pressed with changes in the form. */
+  const [leaving, setLeaving] = useState(false);
+  const toRepair = () => {
+    if (!tool || !onFlagRepair) return;
+    onDone();
+    onFlagRepair(tool);
+  };
 
   return (
     <form
@@ -309,6 +322,7 @@ function ToolingFormBody({
       {tool && <ToolingPurchases tool={tool} />}
 
       <ServerError message={serverError} />
+      <DiscardChangesDialog open={leaving} onOpenChange={setLeaving} onDiscard={toRepair} />
 
       <DialogFooter>
         {tool && onFlagRepair && tool.condition !== RETIRED && tool.repair === null && (
@@ -317,10 +331,7 @@ function ToolingFormBody({
             variant="ghost"
             className="sm:mr-auto"
             aria-label={`${tool.number} needs repair`}
-            onClick={() => {
-              onDone();
-              onFlagRepair(tool);
-            }}
+            onClick={() => (dirty ? setLeaving(true) : toRepair())}
           >
             <WrenchIcon />
             Needs repair
@@ -360,6 +371,7 @@ function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone:
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  useSavingDialog(busy);
   const name = kindName(tool.kind);
 
   const submit = async () => {

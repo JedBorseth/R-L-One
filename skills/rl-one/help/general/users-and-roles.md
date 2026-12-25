@@ -53,6 +53,9 @@ One card per role with its description and every permission it grants, in plain 
 - Nobody can lock everyone out: you can't take away your own Admin role or disable yourself, and
   the last active admin can't be removed.
 - Changes apply on the person's next click; they don't need to sign out.
+- Two admins can edit the same person's roles: each save adds and removes only the roles that
+  admin ticked or unticked.
+- **Add someone** refuses an email already on the "Not signed in yet" list: edit their roles there.
 - Some staff are admins by configuration on each copy of RL One: if they lose the role, they get
   it back the next time they sign in (the Activity tab shows "Configuration (ADMIN_EMAILS)").
 

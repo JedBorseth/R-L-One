@@ -46,6 +46,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/index.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { replaceBands } from "./priceHistory.ts";
@@ -124,6 +125,17 @@ const styleRow = (input: Omit<UpdateStyleInput, "id">): Record<string, unknown> 
   }
   return row;
 };
+
+/** Whether a style's saved route is `steps`: a field left out of a step matches anything. */
+const isRoute = (saved: StyleDetail["route"], steps: ReadonlyArray<StyleRouteOpInput>) =>
+  saved.length === steps.length &&
+  steps.every((step) => {
+    const now = saved.find((s) => s.seq === step.seq);
+    return (
+      now !== undefined &&
+      Object.entries(step).every(([key, value]) => now[key as keyof typeof step] === value)
+    );
+  });
 
 /** The grade's linerboard combination as stored: JSON, or null when blank or cleared. */
 const combinationColumn = (input: {
@@ -239,6 +251,7 @@ export class EstimatingRepo extends Context.Service<
     readonly setStyleRoute: (
       id: number,
       route: ReadonlyArray<StyleRouteOpInput>,
+      seen?: ReadonlyArray<StyleRouteOpInput>,
     ) => Effect.Effect<StyleDetail, Errors>;
     readonly cloneStyle: (input: {
       readonly id: number;
@@ -599,11 +612,23 @@ export class EstimatingRepo extends Context.Service<
       const setStyleRoute = Effect.fn("EstimatingRepo.setStyleRoute")(function* (
         id: number,
         route: ReadonlyArray<StyleRouteOpInput>,
+        seen?: ReadonlyArray<StyleRouteOpInput>,
       ) {
         yield* transaction(
           Effect.gen(function* () {
             const found = yield* exists(sql`SELECT 1 FROM styles WHERE id = ${id} FOR UPDATE`);
             if (!found) return yield* new NotFound({ entity: "Style", key: String(id) });
+            if (seen !== undefined) {
+              const now = (yield* getStyle(id)).route;
+              if (!isRoute(now, seen)) {
+                // The same save sent again: it is already in.
+                if (isRoute(now, route)) return;
+                return yield* new ValidationFailed({
+                  message:
+                    "Someone else changed this route since you opened it. Close this and open it again to see their steps.",
+                });
+              }
+            }
             yield* writeStyleRoute(id, route);
           }),
         );
@@ -627,7 +652,7 @@ export class EstimatingRepo extends Context.Service<
         const where = sql.and([
           query.search === undefined
             ? sql`true`
-            : sql`(grade ILIKE ${`%${query.search}%`} OR description ILIKE ${`%${query.search}%`})`,
+            : sql`(grade ILIKE ${containsPattern(query.search)} OR description ILIKE ${containsPattern(query.search)})`,
           query.fluteCode === undefined ? sql`true` : sql`flute_code = ${query.fluteCode}`,
           query.includeInactive ? sql`true` : sql`active`,
         ]);
@@ -641,7 +666,9 @@ export class EstimatingRepo extends Context.Service<
       });
 
       const gradeTaken = (grade: string, exceptId: number) =>
-        exists(sql`SELECT 1 FROM materials WHERE grade = ${grade} AND id <> ${exceptId}`);
+        exists(
+          sql`SELECT 1 FROM materials WHERE lower(grade) = lower(${grade}) AND id <> ${exceptId}`,
+        );
 
       const createMaterial = Effect.fn("EstimatingRepo.createMaterial")(function* (
         input: CreateMaterialInput,
@@ -699,9 +726,10 @@ export class EstimatingRepo extends Context.Service<
       const updateMaterial = Effect.fn("EstimatingRepo.updateMaterial")(function* (
         input: UpdateMaterialInput,
       ) {
-        yield* getMaterial(input.id);
+        const before = yield* getMaterial(input.id);
         if (input.fluteCode) yield* requireFlute(input.fluteCode);
-        if (input.grade !== undefined && (yield* gradeTaken(input.grade, input.id))) {
+        const renamed = input.grade !== undefined && input.grade !== before.grade;
+        if (renamed && (yield* gradeTaken(input.grade, input.id))) {
           return yield* new AlreadyExists({ entity: "Material", key: input.grade });
         }
         const patch = { ...toColumns(input, materialColumns), ...combinationColumn(input) };
@@ -778,6 +806,15 @@ export class EstimatingRepo extends Context.Service<
               return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
             }
             yield* references.check("currencyCode", "currency", input.currencyCode);
+            const priced = yield* exists(sql`
+              SELECT 1 FROM supplier_materials
+              WHERE material_id = ${input.materialId} AND supplier_code = ${input.supplierCode}
+            `);
+            if (input.create && priced) {
+              return yield* new ValidationFailed({
+                message: `${input.supplierCode} already has a price for this grade: open it to change it`,
+              });
+            }
             const patch = toColumns(input, {
               supplierRef: "supplier_ref",
               currencyCode: "currency_code",
@@ -901,6 +938,8 @@ export class EstimatingRepo extends Context.Service<
       const machinePatch = Effect.fn("EstimatingRepo.machinePatch")(function* (
         code: string,
         input: Omit<UpdateMachineInput, "code">,
+        /** The machine as saved, for a change: a limit left out is checked as it stands. */
+        before?: Machine,
       ) {
         yield* references.check("operationCode", "operation_code", input.operationCode);
         yield* references.check("costCentreCode", "cost_centre", input.costCentreCode);
@@ -913,13 +952,14 @@ export class EstimatingRepo extends Context.Service<
           }
           yield* getMachine(resource);
         }
+        const size = { ...before, ...input };
         const limits: ReadonlyArray<
           readonly [string, number | null | undefined, number | null | undefined]
         > = [
-          ["sheet width", input.minSheetWidth16ths, input.maxSheetWidth16ths],
-          ["sheet length", input.minSheetLength16ths, input.maxSheetLength16ths],
-          ["panel", input.minPanel16ths, input.maxPanel16ths],
-          ["chop", input.minChop16ths, input.maxChop16ths],
+          ["sheet width", size.minSheetWidth16ths, size.maxSheetWidth16ths],
+          ["sheet length", size.minSheetLength16ths, size.maxSheetLength16ths],
+          ["panel", size.minPanel16ths, size.maxPanel16ths],
+          ["chop", size.minChop16ths, size.maxChop16ths],
         ];
         for (const [name, min, max] of limits) {
           if (min != null && max != null && min > max) {
@@ -988,8 +1028,8 @@ export class EstimatingRepo extends Context.Service<
       const updateMachine = Effect.fn("EstimatingRepo.updateMachine")(function* (
         input: UpdateMachineInput,
       ) {
-        yield* getMachine(input.code);
-        const { patch, alternates } = yield* machinePatch(input.code, input);
+        const before = yield* getMachine(input.code);
+        const { patch, alternates } = yield* machinePatch(input.code, input, before);
         yield* Effect.gen(function* () {
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE machines SET ${sql.update(patch)} WHERE code = ${input.code}`;
