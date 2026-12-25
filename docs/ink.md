@@ -18,17 +18,28 @@ category is `ink`: Stock has an **Ink** tab.
 - **Customer ink** is bought for one customer's items as their jobs need it; it may name the
   customer, and has no minimum.
 
-Ink is weighed: a new ink is stocked in pounds (LB); it can be set to kilograms (KG) or litres
-(LTR). Every amount for the ink (minimum, usual amount per job, least to order, price) is in that
-unit. Each ink also has:
+A new ink is **customer ink stocked in litres (LTR), bought in 20 litre pails** (Trello card
+"make the ink default customer ink and measured in liters - we order in 20 litre pails"): the
+add dialog starts there, and `upsertInk` stocks a new ink in litres unless told otherwise
+(`DEFAULT_INK_UNIT`). Staff can still pick stock ink, pounds (LB) or kilograms (KG). Every amount
+for the ink (minimum, usual amount per job, least to order, pail, price) is in its unit. An
+ink's unit can't change while it has stock or is on order, so inks added before litres became
+the default (the five stock inks are in pounds) keep their unit. Each ink also has:
 
+- **Pail size** (`pail_size`, migration `20270209160251_ink_pail_size.sql`): what one pail
+  holds, in the ink's unit; 0 = not bought in pails. A new ink in litres gets a 20 litre pail
+  (`defaultPailSize`), one in pounds or kilograms none; the migration gave inks already in litres
+  20. RL One does the pail arithmetic in one place, `inkPails`, `pailsToQty` and
+  `roundUpToPails` in `packages/domain/src/Ink.ts`.
 - **Used per job** (`job_qty`): what one job usually takes. Blank (0) when not known; then any ink
   on hand covers a job.
-- **Order at least** (`order_qty`): the least to buy at once, a pail or drum.
+- **Order at least** (`order_qty`): the least to buy at once. An ink bought in pails is ordered
+  in whole pails anyway, so at least one pail; this matters only for a bigger least.
 - **Supplier** and **price on file**: the price is kept in `supplier_part_prices` for the
   supplier, per the ink's unit. Only staff with `costs.view` see or set it.
 
-Screen: **Stock, Ink** (`/stock/ink`), `listInks` and `upsertInk`.
+Screen: **Stock, Ink** (`/stock/ink`), `listInks` and `upsertInk`. Its **Pails** column shows
+what is on hand as pails (50 L of 20 L pails is 2.5), and On order shows its pails under it.
 
 ## Plates and jobs
 
@@ -59,9 +70,11 @@ the tablet also have an **Ink** panel (`jobInks`) listing each ink and its state
 the stock inks below their minimum, by supplier, with the jobs waiting. The quantity proposed
 (`inkToOrderQty`) brings the ink up to what its open jobs need plus, for stock ink, its minimum
 (or re-order level), less what is free and on order; at least the least to order, and at least 1
-when it is short with no usual amount set. The buyer unticks or edits, then **Raise ink PO**
-(`raiseInkOrder`) makes one sundry PO to the supplier, in the ink's unit, at the price on file
-unless a price is typed. A sundry PO line for any stocked part takes the supplier's price on file.
+when it is short with no usual amount set; rounded up to whole pails for an ink bought in pails
+(30 L short is 2 pails, 40 L). The row shows the pails beside the amount: the buyer types either
+and the screen works out the other (3 pails = 60 L). The buyer unticks or edits, then **Raise ink
+PO** (`raiseInkOrder`) makes one sundry PO to the supplier, in the ink's unit (pails x pail size,
+so goods in and costing stay in litres), at the price on file unless a price is typed. A sundry PO line for any stocked part takes the supplier's price on file.
 Goods in puts the ink in stock as for any part.
 
 Waiting on you counts **Ink to order** (inks short for jobs) and **Ink below minimum** (stock ink

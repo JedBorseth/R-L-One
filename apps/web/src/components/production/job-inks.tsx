@@ -266,7 +266,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
         </Select>
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-qty`}>Used ({picked?.unitCode ?? "LB"})</Label>
+        <Label htmlFor={`${id}-qty`}>Used ({picked?.unitCode ?? "LTR"})</Label>
         <Input
           id={`${id}-qty`}
           value={quantity}

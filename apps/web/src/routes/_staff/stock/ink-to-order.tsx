@@ -1,5 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
-import { type InkOrderLine, type InkOrderProposal, IsoDate } from "@rl-one/domain";
+import {
+  type InkOrderLine,
+  type InkOrderProposal,
+  IsoDate,
+  inkPails,
+  pailsToQty,
+} from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -10,7 +16,7 @@ import { StatusBadge } from "@/components/app/page";
 import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { inkTypeLabels } from "@/components/stock/ink-model";
+import { inkTypeLabels, pailsLabel, pailsText } from "@/components/stock/ink-model";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -24,14 +30,24 @@ import { inkKeys, inkToOrderAtom, raiseInkOrderAtom } from "@/rpc/ink";
 /**
  * Ink to order (docs/ink.md): inks whose stock and what is on order do not cover the open jobs
  * that print with them, and stock inks below their minimum, by supplier. Each proposes a
- * quantity; the buyer ticks the inks, edits quantities and raises one ink PO (a sundry PO) per
- * supplier, at the price on file. Goods in puts the ink in stock.
+ * quantity, in whole pails for ink bought in pails; the buyer ticks the inks, edits quantities
+ * (as pails or in the ink's unit; each fills in the other) and raises one ink PO (a sundry PO)
+ * per supplier, in the ink's unit, at the price on file. Goods in puts the ink in stock.
  */
 export const Route = createFileRoute("/_staff/stock/ink-to-order")({
   component: InkToOrderPage,
 });
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+/** An amount the buyer typed: as pails, or in the ink's own unit. */
+type Typed = { readonly text: string; readonly as: "pails" | "unit" };
+
+/** A typed number above 0; NaN when it is not one. */
+const amountOf = (text: string) => {
+  const n = Number(text.replace(/,/g, "").trim());
+  return Number.isFinite(n) && n > 0 ? n : Number.NaN;
+};
 
 function InkToOrderPage() {
   return (
@@ -95,7 +111,7 @@ function SupplierInks({ proposal }: { readonly proposal: InkOrderProposal }) {
   const raise = useAtomSet(raiseInkOrderAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
-  const [quantities, setQuantities] = useState<Record<number, string>>({});
+  const [quantities, setQuantities] = useState<Record<number, Typed>>({});
   const [prices, setPrices] = useState<Record<number, string>>({});
   const [dueOn, setDueOn] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -107,12 +123,27 @@ function SupplierInks({ proposal }: { readonly proposal: InkOrderProposal }) {
     dueOn !== "";
   useHoldLiveUpdates(dirty);
 
+  /** What goes on the PO, in the ink's unit: pails typed are pails x the pail size. */
   const quantityOf = (l: InkOrderLine) => {
     const typed = quantities[l.partId];
     if (typed === undefined) return l.quantity;
-    const n = Number(typed.replace(/,/g, ""));
-    return Number.isFinite(n) && n > 0 ? n : Number.NaN;
+    const n = amountOf(typed.text);
+    return typed.as === "pails" ? pailsToQty(n, l.pailSize) : n;
   };
+  const unitText = (l: InkOrderLine) => {
+    const typed = quantities[l.partId];
+    if (typed?.as === "unit") return typed.text;
+    const q = quantityOf(l);
+    return Number.isNaN(q) ? "" : String(q);
+  };
+  const pailText = (l: InkOrderLine) => {
+    const typed = quantities[l.partId];
+    if (typed?.as === "pails") return typed.text;
+    const q = quantityOf(l);
+    return Number.isNaN(q) ? "" : String(inkPails(q, l.pailSize) ?? "");
+  };
+  const type = (l: InkOrderLine, as: Typed["as"], text: string) =>
+    setQuantities((prev) => ({ ...prev, [l.partId]: { text, as } }));
   const priceOf = (l: InkOrderLine) => {
     const typed = prices[l.partId]?.trim();
     if (!typed) return undefined;
@@ -212,6 +243,11 @@ function SupplierInks({ proposal }: { readonly proposal: InkOrderProposal }) {
                 </td>
                 <td className="py-2 pr-3 text-right">
                   {formatNumber(l.free)} {l.unitCode}
+                  {l.pailSize > 0 && (
+                    <div className="text-muted-foreground text-xs">
+                      {pailsLabel(pailsText(l.free, l.pailSize) ?? "0")}
+                    </div>
+                  )}
                 </td>
                 <td className="hidden py-2 pr-3 text-right md:table-cell">
                   {l.onOrder > 0 ? `${formatNumber(l.onOrder)} ${l.unitCode}` : "—"}
@@ -222,19 +258,36 @@ function SupplierInks({ proposal }: { readonly proposal: InkOrderProposal }) {
                 <td className="py-2 pr-3 text-right">
                   {canRaise ? (
                     <div className="flex items-center justify-end gap-1">
+                      {l.pailSize > 0 && (
+                        <>
+                          <Input
+                            aria-label={`Pails of ${l.colour}`}
+                            className="h-8 w-16 text-right"
+                            inputMode="decimal"
+                            value={pailText(l)}
+                            onChange={(e) => type(l, "pails", e.target.value)}
+                          />
+                          <span className="text-muted-foreground mr-1 text-xs">pails =</span>
+                        </>
+                      )}
                       <Input
                         aria-label={`Amount of ${l.colour}`}
                         className="h-8 w-24 text-right"
                         inputMode="decimal"
-                        value={quantities[l.partId] ?? String(l.quantity)}
-                        onChange={(e) =>
-                          setQuantities((prev) => ({ ...prev, [l.partId]: e.target.value }))
-                        }
+                        value={unitText(l)}
+                        onChange={(e) => type(l, "unit", e.target.value)}
                       />
                       <span className="text-muted-foreground text-xs">{l.unitCode}</span>
                     </div>
                   ) : (
-                    `${formatNumber(l.quantity)} ${l.unitCode}`
+                    <>
+                      {formatNumber(l.quantity)} {l.unitCode}
+                      {l.pailSize > 0 && (
+                        <div className="text-muted-foreground text-xs">
+                          {pailsLabel(pailsText(l.quantity, l.pailSize) ?? "0")}
+                        </div>
+                      )}
+                    </>
                   )}
                 </td>
                 {seesCosts && canRaise && (

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { Ink, InkType } from "@rl-one/domain";
+import { DEFAULT_INK_UNIT, defaultPailSize, type Ink, type InkType } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
@@ -63,8 +63,8 @@ function Field({
 
 /**
  * Add an ink (`ink` null) or change one: its colour, whether it is stock or customer ink, the
- * supplier and price on file, the unit it is stocked in, its minimum and what a job usually
- * takes.
+ * supplier and price on file, the unit it is stocked in and its pail, its minimum and what a job
+ * usually takes. A new ink starts as customer ink in litres, bought in 20 litre pails.
  */
 export function InkDialog({
   open,
@@ -90,12 +90,15 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
   const upsert = useAtomSet(upsertInkAtom, { mode: "promiseExit" });
   const [colour, setColour] = useState(ink?.colour ?? "");
   const [partNo, setPartNo] = useState("");
-  const [inkType, setInkType] = useState<InkType>(ink?.inkType ?? "stock");
+  const [inkType, setInkType] = useState<InkType>(ink?.inkType ?? "customer");
   const [customerCode, setCustomerCode] = useState<string | null>(ink?.customerCode ?? null);
   const [supplierCode, setSupplierCode] = useState(ink?.supplierCode ?? "");
   const [price, setPrice] = useState(ink?.price === null || !ink ? "" : String(ink.price));
   const [supplierRef, setSupplierRef] = useState(ink?.supplierRef ?? "");
-  const [unitCode, setUnitCode] = useState(ink?.unitCode ?? "LB");
+  const [unitCode, setUnitCode] = useState(ink?.unitCode ?? DEFAULT_INK_UNIT);
+  const [pailSize, setPailSize] = useState(
+    shown(ink ? ink.pailSize : defaultPailSize(DEFAULT_INK_UNIT)),
+  );
   const [minStock, setMinStock] = useState(shown(ink?.minStock));
   const [reorderLevel, setReorderLevel] = useState(shown(ink?.reorderLevel));
   const [jobQty, setJobQty] = useState(shown(ink?.jobQty));
@@ -104,6 +107,11 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isStock = inkType === "stock";
+  // A pail size still at the old unit's default follows the unit: 20 for litres, else none.
+  const changeUnit = (next: string) => {
+    if (pailSize === shown(defaultPailSize(unitCode))) setPailSize(shown(defaultPailSize(next)));
+    setUnitCode(next);
+  };
 
   const save = async () => {
     setError(null);
@@ -114,6 +122,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
       reorderLevel: numberOf(reorderLevel),
       jobQty: numberOf(jobQty),
       orderQty: numberOf(orderQty),
+      pailSize: numberOf(pailSize),
     };
     if (Object.values(amounts).some((v) => v !== undefined && Number.isNaN(v))) {
       return setError("Amounts are numbers of 0 or more, or blank");
@@ -136,6 +145,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
         reorderLevel: isStock ? (amounts.reorderLevel ?? 0) : 0,
         jobQty: amounts.jobQty ?? 0,
         orderQty: amounts.orderQty ?? 0,
+        pailSize: amounts.pailSize ?? 0,
         active,
       },
       reactivityKeys: inkKeys,
@@ -252,7 +262,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field id={`${id}-unit`} label="Stocked in">
-            <Select value={unitCode} onValueChange={setUnitCode}>
+            <Select value={unitCode} onValueChange={changeUnit}>
               <SelectTrigger id={`${id}-unit`} className="w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -264,6 +274,19 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
                 ))}
               </SelectContent>
             </Select>
+          </Field>
+          <Field
+            id={`${id}-pail`}
+            label={`Pail size (${unitCode})`}
+            hint="Ordered in whole pails; blank if not bought in pails."
+          >
+            <Input
+              id={`${id}-pail`}
+              value={pailSize}
+              inputMode="decimal"
+              autoComplete="off"
+              onChange={(e) => setPailSize(e.target.value)}
+            />
           </Field>
           <Field
             id={`${id}-job`}
@@ -278,10 +301,12 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
               onChange={(e) => setJobQty(e.target.value)}
             />
           </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
           <Field
             id={`${id}-order`}
             label={`Order at least (${unitCode})`}
-            hint="A pail or drum; blank for no least."
+            hint="The least to buy at once; blank for no least."
           >
             <Input
               id={`${id}-order`}
@@ -291,37 +316,37 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
               onChange={(e) => setOrderQty(e.target.value)}
             />
           </Field>
-        </div>
-        {isStock && (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field
-              id={`${id}-min`}
-              label={`Minimum (${unitCode})`}
-              hint="The least to keep, counting what is on order."
-            >
-              <Input
+          {isStock && (
+            <>
+              <Field
                 id={`${id}-min`}
-                value={minStock}
-                inputMode="decimal"
-                autoComplete="off"
-                onChange={(e) => setMinStock(e.target.value)}
-              />
-            </Field>
-            <Field
-              id={`${id}-reorder`}
-              label={`Re-order at (${unitCode})`}
-              hint="Optional: re-order at or below this."
-            >
-              <Input
+                label={`Minimum (${unitCode})`}
+                hint="The least to keep, counting what is on order."
+              >
+                <Input
+                  id={`${id}-min`}
+                  value={minStock}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  onChange={(e) => setMinStock(e.target.value)}
+                />
+              </Field>
+              <Field
                 id={`${id}-reorder`}
-                value={reorderLevel}
-                inputMode="decimal"
-                autoComplete="off"
-                onChange={(e) => setReorderLevel(e.target.value)}
-              />
-            </Field>
-          </div>
-        )}
+                label={`Re-order at (${unitCode})`}
+                hint="Optional: re-order at or below this."
+              >
+                <Input
+                  id={`${id}-reorder`}
+                  value={reorderLevel}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  onChange={(e) => setReorderLevel(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+        </div>
         <Label className="flex items-center gap-2 font-normal">
           <Checkbox checked={active} onCheckedChange={(v) => setActive(v === true)} />
           In use
