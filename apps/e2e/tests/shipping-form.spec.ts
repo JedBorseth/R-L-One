@@ -148,15 +148,16 @@ test("fits a phone, and so do the filters of the lists around it", async ({ page
   await page.goto("/trips/list");
   const head = page.locator("[data-list-head]").first();
   await expect(head).toBeVisible({ timeout: 30_000 });
-  const gap = await head.evaluate((el) => {
-    const next = el.nextElementSibling;
-    return next ? next.getBoundingClientRect().top - el.getBoundingClientRect().bottom : null;
-  });
-  expect(gap).toBeGreaterThanOrEqual(8);
+  const gap = () =>
+    head.evaluate((el) => {
+      const next = el.nextElementSibling;
+      return next ? next.getBoundingClientRect().top - el.getBoundingClientRect().bottom : null;
+    });
+  await expect.poll(gap).toBeGreaterThanOrEqual(8);
 
   // Orders due: the buttons of one filter stay off the next.
   await page.goto("/reports/orders-due");
-  const choice = page.getByRole("group", { name: "Analyse by" });
+  const choice = page.locator('[data-slot="toggle-group"]').first();
   await expect(choice).toBeVisible({ timeout: 30_000 });
   const spill = await choice.evaluate((el) => {
     const slot = el.closest("[data-filter-row] > *")!;
