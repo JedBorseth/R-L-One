@@ -33,6 +33,7 @@ import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/pa
 import { RecordTabs } from "@/components/app/record-tabs";
 import { CustomerLink, OrderLink, SpecLink } from "@/components/links";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
+import { AddressBlock } from "@/components/print/print-page";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
@@ -43,6 +44,7 @@ import {
   sendMethodLabels,
   UnlockPoDialog,
 } from "@/components/purchasing/po-actions";
+import { deliveryAddress } from "@/components/purchasing/po-document";
 import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
   AddPoLineDialog,
@@ -520,7 +522,20 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
         </Row>
         <Row label="Type">{poTypeLabels[order.type]}</Row>
         <Row label="Category">{poCategoryLabels[order.category]}</Row>
-        <Row label="Deliver to">{deliverToLabel[order.deliverTo]}</Row>
+        {order.customerDeliveryAddress === null ? (
+          <Row label="Deliver to">{deliverToLabel[order.deliverTo]}</Row>
+        ) : (
+          // The address wraps, where a row's value is cut to one line.
+          <div className="flex items-start justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">Deliver to</dt>
+            <dd className="min-w-0 text-right">
+              {deliverToLabel[order.deliverTo]}
+              <div className="text-muted-foreground" data-testid="po-delivery-address">
+                <AddressBlock address={deliveryAddress(order.customerDeliveryAddress)} />
+              </div>
+            </dd>
+          </div>
+        )}
         {order.currencyCode !== HOME_CURRENCY && (
           <Row label="Exchange rate">
             {order.exchangeRate === null

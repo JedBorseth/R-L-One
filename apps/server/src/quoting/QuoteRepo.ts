@@ -570,7 +570,10 @@ const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
   if (patch.hiddenQuantities !== undefined) {
     out.copy_hidden_quantities = [
       ...new Set(patch.hiddenQuantities.map((q) => Math.round(q * 100) / 100)),
-    ].sort((a, b) => a - b);
+    ]
+      .sort((a, b) => a - b)
+      // As strings: the client refuses an array that mixes whole and decimal numbers.
+      .map(String);
   }
   return out;
 };

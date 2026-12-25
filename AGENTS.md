@@ -61,6 +61,8 @@ only.
   shadcn components (`pnpm --filter @rl-one/web exec shadcn add <name>`) before writing
   your own.
 - `apps/e2e` holds the Playwright tests. A user-facing change gets a browser test there.
+- Read [docs/testing.md](docs/testing.md) before adding or deleting a test: what earns a place,
+  and the tests that have caught real mistakes.
 - `infra/` and `alchemy.run.ts` declare the cloud resources. Code there also runs inside the
   deployed workers, so it must not depend on deploy-only services.
 

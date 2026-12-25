@@ -1,4 +1,4 @@
-import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import type { StocktakeDetail, StocktakeLine } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -11,10 +11,11 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
@@ -176,24 +177,21 @@ function StocktakePage() {
   return <StocktakeLoader id={id} />;
 }
 
+/** Counters on other devices add counts until it is posted or cancelled. */
+const isCounting = (stocktake: StocktakeDetail) => stocktake.status === "counting";
+
 function StocktakeLoader({ id }: { readonly id: number }) {
   const atom = stocktakeAtom(id);
-  const refresh = useAtomRefresh(atom);
+  useCatchUp(atom, { while: isCounting });
   return (
     <QueryView atom={atom} loading={<DetailPageSkeleton title={`Stocktake ${id}`} />}>
-      {(stocktake) => <StocktakeView stocktake={stocktake} refresh={refresh} />}
+      {(stocktake) => <StocktakeView stocktake={stocktake} />}
     </QueryView>
   );
 }
 
-function StocktakeView({
-  stocktake,
-  refresh,
-}: {
-  readonly stocktake: StocktakeDetail;
-  readonly refresh: () => void;
-}) {
-  const counting = stocktake.status === "counting";
+function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
+  const counting = isCounting(stocktake);
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const canCount = counting && canCall("recordStocktakeCount");
@@ -203,13 +201,6 @@ function StocktakeView({
   const [filter, setFilter] = useState<LineFilter>("all");
   const [sheet, setSheet] = useState<number | undefined>(undefined);
   const [dialog, setDialog] = useState<"post" | "cancel" | "import" | null>(null);
-
-  // Counters on other devices add counts; keep the supervisor's view current.
-  useEffect(() => {
-    if (!counting) return;
-    const timer = setInterval(refresh, 15_000);
-    return () => clearInterval(timer);
-  }, [counting, refresh]);
 
   const lines = stocktake.lines.filter(
     (l) => lineFilters[filter](l) && (sheet === undefined || l.sheetNo === sheet),

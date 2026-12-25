@@ -1819,13 +1819,12 @@
         "pageDespatchableLines",
         "createDespatch"
       ],
-      "gaps": [
-        "No screen can raise a PO that delivers to the customer's delivery address, and the printed PO does not give that address."
-      ],
+      "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
-        "apps/web/src/routes/_staff/despatch/index.tsx"
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
@@ -1833,7 +1832,7 @@
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/despatch-drafts.spec.ts"
       ],
-      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before."
+      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before. A back-to-back PO can be set to deliver to the customer's delivery address when the order is entered or with Edit on the PO: it goes wherever its sales order goes, following the order if its address changes (the account's own address when the order has no delivery address), and the PO page and the printed PO give that address, without the customer's phone number or contact until the owner asks for them."
     },
     "PCKt004": {
       "area": "despatch",
@@ -2142,6 +2141,9 @@
         "apps/e2e/tests/board-stock-reorder.spec.ts",
         "apps/e2e/tests/board-stock-standard-order.spec.ts",
         "apps/e2e/tests/roll-stock.spec.ts"
+      ],
+      "gaps": [
+        "A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner."
       ]
     },
     "PCKt016": {
@@ -3880,8 +3882,7 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/production-access.spec.ts",
         "apps/e2e/tests/orders-access.spec.ts",
-        "apps/e2e/tests/purchasing-access.spec.ts",
-        "apps/e2e/tests/contact-details-access.spec.ts"
+        "apps/e2e/tests/purchasing-access.spec.ts"
       ],
       "gaps": [
         "Programs have no attached help document: RL One has no program registry to hang one on (access is by fixed roles and screens are routes), so per-screen help needs a decision on where it lives."

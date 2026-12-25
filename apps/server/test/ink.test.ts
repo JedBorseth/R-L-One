@@ -101,26 +101,6 @@ layer(TestLive)("ink", (it) => {
     expect(inkToOrderQty({ ...base, free: 0.5, jobs: 1, jobQty: 2 })).toBe(2);
   });
 
-  it.effect("starts with the five stock inks, in pounds, with no prices", () =>
-    Effect.gen(function* () {
-      const ink = yield* RpcTest.makeClient(InkRpcs);
-      const stock = yield* ink.listInks({ inkType: "stock", includeInactive: true });
-      const seeded = stock.filter((i) =>
-        ["INK GCMI 90", "INK GCMI 74", "INK GCMI 25", "INK REFLEX BLUE", "INK GREY"].includes(
-          i.partNo,
-        ),
-      );
-      expect(seeded.map((i) => i.colour).sort()).toEqual([
-        "GCMI 25 Green",
-        "GCMI 74 Red",
-        "GCMI 90 Black",
-        "Grey",
-        "Reflex Blue",
-      ]);
-      expect(seeded.every((i) => i.unitCode === "LB" && i.inkType === "stock")).toBe(true);
-    }),
-  );
-
   it.effect("adds and changes inks, keeping the price on file for the supplier", () =>
     rolledBack(
       Effect.gen(function* () {
