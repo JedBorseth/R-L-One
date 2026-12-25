@@ -297,7 +297,13 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       const plan = yield* sql
         .withTransaction(
           Effect.gen(function* () {
-            // Leave only bitmap lookups, so the plan does not depend on how full the tables are.
+            // Empty copies with the same indexes stand in for the tables for this transaction: the
+            // plan must not depend on what other tests have put in the real ones.
+            yield* sql`CREATE TEMP TABLE tooling (LIKE public.tooling INCLUDING INDEXES)
+                       ON COMMIT DROP`;
+            yield* sql`CREATE TEMP TABLE spec_versions (LIKE public.spec_versions INCLUDING INDEXES)
+                       ON COMMIT DROP`;
+            // Leave only bitmap lookups, the one way both indexes can answer the join.
             yield* sql`SET LOCAL enable_seqscan = off`;
             yield* sql`SET LOCAL enable_indexscan = off`;
             yield* sql`SET LOCAL enable_indexonlyscan = off`;
