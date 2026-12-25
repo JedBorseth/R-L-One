@@ -888,10 +888,14 @@ export const permissionNeeded = (rpc: RpcName): string => {
 
 /**
  * RPCs that write although anyone who may read their area may call them: a driver's
- * deliveries, a salesperson turning down a customer's request, comments on records, and
+ * deliveries, a salesperson turning down a customer's request, a job sent for a board
+ * decision (or taken back), a floor notice closed, comments on records, and
  * each user's own notifications, push subscriptions, settings for them and watched records.
  */
 const WRITES_ON_READ_PERMISSION = [
+  "sendForBoardDecision",
+  "cancelBoardDecision",
+  "closeFloorNotice",
   "declineCustomerRequest",
   "recordDelivery",
   "markStopCalled",

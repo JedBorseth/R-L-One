@@ -21,6 +21,10 @@ second or two.
   to the same record.
 - A refresh doesn't flash a loading screen; rows just change. If the network drops, what's on
   screen stays until it comes back.
+- If a save says "Couldn't reach the server. Check your connection and try again", press the
+  button again when you're back on. If the first press did get through, RL One shows you what it
+  saved and doesn't save a second one. This works while the form is still open. If you closed it or
+  reloaded the page, look for the record before you enter it again.
 - A tab you aren't looking at catches up as soon as you show it.
 - If the live connection is down, RL One checks every ten seconds instead, so a change can take
   that long to appear.
