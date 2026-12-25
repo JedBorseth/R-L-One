@@ -4,7 +4,8 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column: a narrower screen leaves Customer ref out first.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 1080 } });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -23,6 +24,10 @@ test("the delivery schedule shows what the customer calls the item, on screen, p
   const table = page.getByRole("table", { name: "Delivery schedule" });
   const row = table.getByRole("row").filter({ hasText: `PO-${code}` });
   await expect(row).toHaveCount(1, { timeout: 30_000 });
+  const heading = table.getByRole("columnheader", { name: "Customer ref", exact: true });
+  const cell = row.getByRole("cell", { name: customerRef, exact: true });
+  await expect(heading).toBeVisible();
+  await expect(cell).toBeVisible();
 
   // The CSV keeps every column, whatever the screen had room for.
   const saved = page.waitForEvent("download");
@@ -34,8 +39,6 @@ test("the delivery schedule shows what the customer calls the item, on screen, p
 
   // So does paper.
   await page.emulateMedia({ media: "print" });
-  await expect(
-    table.getByRole("columnheader", { name: "Customer ref", exact: true }),
-  ).toBeVisible();
-  await expect(row).toContainText(customerRef);
+  await expect(heading).toBeVisible();
+  await expect(cell).toBeVisible();
 });
