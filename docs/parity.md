@@ -108,8 +108,8 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 5 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 17 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `e2e` | 2 | RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that. |
-| `PCKt018` | Back to Back Order | `phase-1` | `e2e` | 20 | No screen can raise a PO that delivers to the customer's delivery address, and the printed PO does not give that address. |
-| `PCKt005` | Board Stock Orders | `phase-1` | `done` | 20 |  |
+| `PCKt018` | Back to Back Order | `phase-1` | `done` | 20 |  |
+| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 20 | A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 14 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 16 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.; A sundry PO cannot be tied to a job or sales order on screen. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 9 |  |

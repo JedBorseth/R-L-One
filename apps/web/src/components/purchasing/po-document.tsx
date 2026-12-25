@@ -4,6 +4,7 @@ import {
   type CompanySettings,
   combinationText,
   LB_PER_TON,
+  type PrintedAddress,
   type PurchaseOrder,
   type PurchaseOrderLine,
   type Supplier,
@@ -28,8 +29,9 @@ import { formatAmount } from "./po-meta";
 import { EnclosedFiles, toolingLineText } from "./tooling-po";
 
 /**
- * The purchase order as the supplier gets it: who it is from and to, where to deliver, and
- * each line still wanted with its quantity, due date and price. Cancelled lines are left off.
+ * The purchase order as the supplier gets it: who it is from and to, where to deliver (our
+ * works, the customer's delivery address in full, or as arranged), and each line still wanted
+ * with its quantity, due date and price. Cancelled lines are left off.
  * Prices print only for staff who can see costs (the server blanks them otherwise). A board
  * line prints its linerboard combination under the grade and sheet size. A board order prints
  * on one page (`onePage`, with `DOCKET_PAGE`), as OrderlineBOX's does.
@@ -80,6 +82,19 @@ export const companyAddress = (company: CompanySettings | null): AddressLike => 
   postcode: company?.postcode ?? "",
   country: company?.country ?? "CA",
   phone: company?.phone ?? "",
+});
+
+/**
+ * The customer's address a PO delivers to, as the supplier gets it: who and where, without
+ * the customer's phone number or contact, which the owner has not asked to give suppliers.
+ */
+export const deliveryAddress = (address: PrintedAddress): AddressLike => ({
+  name: address.name,
+  lines: address.lines,
+  city: address.city,
+  region: address.region,
+  postcode: address.postcode,
+  country: address.country,
 });
 
 const priceBasisText = (line: PurchaseOrderLine) =>
@@ -182,7 +197,11 @@ export function PurchaseOrderDocument({
         </div>
         <div>
           <SectionHeading>Deliver to</SectionHeading>
-          {order.deliverTo === "customer" ? (
+          {order.customerDeliveryAddress !== null ? (
+            <div data-testid="po-deliver-to">
+              <AddressBlock address={deliveryAddress(order.customerDeliveryAddress)} />
+            </div>
+          ) : order.deliverTo === "customer" ? (
             <p>Our customer's address, as arranged with you{order.notes ? " (see notes)" : ""}.</p>
           ) : order.deliverTo === "blank" ? (
             <p>As arranged with you{order.notes ? " (see notes)" : ""}.</p>
