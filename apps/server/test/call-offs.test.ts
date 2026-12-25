@@ -248,6 +248,7 @@ layer(
         yield* despatch.cancelDraftDespatch({ draftNo: next.draftNo, reason: "ZZ test" });
 
         const shippedOn = day("2033-04-15");
+        const monthBefore = (yield* summaries.morningNumbers({ asOf: shippedOn })).onTime!.month;
         const made = yield* despatch.createDespatch({
           customerCode,
           despatchDate: shippedOn,
@@ -256,8 +257,12 @@ layer(
         expect(made.lines[0]!.dueOn).toBe("2033-05-20");
         const [history] = yield* despatch.listDespatchHistory({ customerCode });
         expect(history).toMatchObject({ dueOn: "2033-05-20", timing: "early", daysLate: -35 });
+        // The month's figures are the whole company's: this delivery adds one, on time.
         const { onTime } = yield* summaries.morningNumbers({ asOf: shippedOn });
-        expect(onTime!.month).toMatchObject({ delivered: 1, onTime: 1 });
+        expect(onTime!.month).toMatchObject({
+          delivered: monthBefore.delivered + 1,
+          onTime: monthBefore.onTime + 1,
+        });
       }),
     ),
   );
