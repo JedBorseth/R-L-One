@@ -27,7 +27,7 @@ async function newPriceList(request: Parameters<typeof rpc>[0]) {
     ],
     reason: "ZZ first prices",
   });
-  return { code, partNo };
+  return { code, partNo, partId: part.id };
 }
 
 /** The price list's row (history rows name the same part, but have no Edit prices action). */
@@ -106,4 +106,43 @@ test("edits prices from the customer's record", async ({ page, request }) => {
   await expect(row).not.toContainText("from 1,000");
   await expect(row).toContainText("Inactive");
   await expect(changes(page, "ZZ single price")).toHaveCount(1);
+});
+
+test("shows a lot's price per piece to 5 decimals and keeps it exact when another band changes", async ({
+  page,
+  request,
+}) => {
+  const { code, partNo, partId } = await newPriceList(request);
+  // $1,000.00 for a lot of 7,500, as a first order at that price leaves it.
+  await rpc(request, "setCustomerPriceBands", {
+    customerCode: code,
+    partId,
+    customerPartNo: `CP-${code}`,
+    bands: [
+      { fromQty: 0, priceEach: 0.13333333 },
+      { fromQty: 10_000, priceEach: 0.12 },
+    ],
+    reason: "ZZ lot price",
+  });
+  await openPrices(page, code);
+  const row = priceListRow(page, code);
+  await expect(row).toContainText("from 0: 0.13333 ·", { timeout: 30_000 });
+  await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
+
+  const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
+  await expect(dialog.getByLabel("Price each, band 1")).toHaveValue("0.13333");
+  await dialog.getByLabel("Price each, band 2").fill("0.11");
+  await dialog.getByLabel("Reason").fill("ZZ larger lots");
+  await dialog.getByRole("button", { name: "Save prices" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Only the band typed over changed.
+  await expect(changes(page, "ZZ larger lots")).toHaveCount(1);
+  const [list] = await rpc<
+    ReadonlyArray<{ bands: ReadonlyArray<{ fromQty: number; priceEach: number }> }>
+  >(request, "listCustomerPrices", { customerCode: code });
+  expect(list?.bands).toEqual([
+    { fromQty: 0, priceEach: 0.13333333 },
+    { fromQty: 10_000, priceEach: 0.11 },
+  ]);
 });

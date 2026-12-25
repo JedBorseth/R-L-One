@@ -235,6 +235,9 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
         `;
         const recost = yield* prices.getDeliverToPricing({ customerPriceId: list.id });
         expect(recost.bands.map(recostedPrice)).toEqual([1.95, 1.76]);
+        // At an unchanged cost a price stays as it is, however many decimals it has.
+        const lot = { fromQty: 0, priceEach: 0.13333333, costEach: 0.1, approvedCostEach: 0.1 };
+        expect(recostedPrice(lot)).toBe(0.13333333);
 
         // Changing a band by hand clears the approval and that band's cost; the other keeps it.
         yield* prices.setCustomerPriceBands({

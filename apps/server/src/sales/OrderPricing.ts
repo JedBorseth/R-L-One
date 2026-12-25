@@ -66,21 +66,24 @@ export const manualPrice = (price: number): LinePricing => ({
   row: null,
 });
 
-/** Prices are kept to 4 decimals. */
-const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
+const roundTo = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
 /**
  * Breaks and bands hold a price per piece, whatever the spec's price unit (`setQtyBreaks`
  * works it out as cost per 1,000 / 1,000 x markup); an order or invoice line holds its price
  * per its price unit. `per` is the unit's `perValue`: 1 each, 100 per hundred, 1,000 per
- * thousand, and 0 for a lot, whose price is the whole quantity's.
+ * thousand, and 0 for a lot, whose price is the whole quantity's: a sum of money, so to the
+ * cent. A line's other prices are kept to 4 decimals.
  */
 export const toUnitPrice = (perPiece: number, per: number, quantity: number) =>
-  round4(per === 0 ? perPiece * quantity : perPiece * per);
+  per === 0 ? roundTo(perPiece * quantity, 2) : roundTo(perPiece * per, 4);
 
-/** A line's price per its unit back to a price per piece, for a price list. */
+/**
+ * A line's price per its unit back to a price per piece, for a price list: to 8 decimals, as
+ * the list keeps it, so that `toUnitPrice` gives a repeat order the same price again.
+ */
 export const toPiecePrice = (price: number, per: number, quantity: number) =>
-  round4(per === 0 ? (quantity > 0 ? price / quantity : 0) : price / per);
+  roundTo(per === 0 ? (quantity > 0 ? price / quantity : 0) : price / per, 8);
 
 /**
  * A row in the sale's currency: as it is when already in it (or for a Canadian dollar sale,
@@ -174,10 +177,10 @@ export class OrderPricing extends Context.Service<
     readonly minimum: (
       specVersionId: number,
       quantity: number,
+      currency: SaleCurrency,
     ) => Effect.Effect<{ readonly breakQuantity: number; readonly minOrderValue: number } | null>;
     /**
      * Refuses a line worth less than the minimum order value, unless `accept`; then returns
-      currency: SaleCurrency,
      * the minimum and who accepted it, to keep on the line. Null when the line meets it.
      */
     readonly checkMinimum: (line: {
@@ -185,11 +188,11 @@ export class OrderPricing extends Context.Service<
       readonly quantity: number;
       readonly price: number;
       readonly priceUnitCode: string;
+      /** What `price` is in. */
+      readonly currency: SaleCurrency;
       readonly accept: boolean;
     }) => Effect.Effect<AcceptedMinimum | null, BelowMinimumOrderValue, CurrentUser>;
     /** The line's value, to the cent (`priced_value`). */
-      /** What `price` is in. */
-      readonly currency: SaleCurrency;
     readonly value: (
       quantity: number,
       price: number,
@@ -369,10 +372,10 @@ export class OrderPricing extends Context.Service<
         readonly quantity: number;
         readonly price: number;
         readonly priceUnitCode: string;
+        readonly currency: SaleCurrency;
         readonly accept: boolean;
       }) {
         const found = yield* minimum(line.specVersionId, line.quantity, line.currency);
-        readonly currency: SaleCurrency;
         if (!found) return null;
         const lineValue = yield* value(line.quantity, line.price, line.priceUnitCode);
         if (lineValue >= found.minOrderValue) return null;

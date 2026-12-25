@@ -315,6 +315,35 @@ layer(
     }),
   );
 
+  it.effect("keeps a price per 1,000 to the cent through an increase and its undo", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { orders, quotes, specs } = yield* clients;
+      const { customerCode, specNo, specVersionId } = yield* setup;
+      yield* sql`UPDATE spec_versions SET price_unit_code = 'THO' WHERE id = ${specVersionId}`;
+      const order = { specNo, quantity: 750, dueOn: DUE };
+      yield* orders.createOrderFromSpec({ ...order, price: 87.65 });
+      expect(yield* bandPrices(customerCode)).toEqual([[0, 0.08765]]);
+
+      const increase = yield* draftIncrease(customerCode, 20);
+      yield* quotes.applyPriceIncrease({ id: increase.id });
+      const priceOn = (orderDate: IsoDate) =>
+        orders
+          .createOrderFromSpec({ ...order, orderDate })
+          .pipe(Effect.map(({ line }) => [line.price, line.preIncreasePrice]));
+      expect(yield* priceOn(BEFORE)).toEqual([87.65, null]);
+      expect(yield* priceOn(EFFECTIVE)).toEqual([105, 87.65]);
+      yield* quotes.undoPriceIncrease({ id: increase.id });
+      expect(yield* bandPrices(customerCode)).toEqual([[0, 0.08765]]);
+      const history = yield* specs.listCustomerPriceHistory({ customerCode });
+      expect(history.map((h) => [h.oldPrice, h.newPrice])).toEqual([
+        [0.105, 0.08765],
+        [0.08765, 0.105],
+        [null, 0.08765],
+      ]);
+    }),
+  );
+
   it.effect("rolls lines back to the pre-increase price, recorded on the line (Q7)", () =>
     Effect.gen(function* () {
       const { orders, quotes } = yield* clients;

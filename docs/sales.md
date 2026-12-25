@@ -98,7 +98,10 @@ price unit**. So the price taken from a break or band is multiplied by the unit'
 (100 for HUN, 1,000 for THO), and for a lot unit (`perValue` 0) by the line's quantity, since a
 lot price is one sum for the whole line. A break of 1,000 at 1.50 each orders as 1,500.00 per
 1,000, or a 1,500.00 lot. A first order's price list starts at the break's own per-piece
-figure; a typed price is divided back (by the quantity for a lot). The migration comment on
+figure; a typed price is divided back (by the quantity for a lot) and kept to 8 decimals, so a
+repeat is charged what was typed: $87.65 per 1,000 is 0.08765 a piece, $1,000.00 for a lot of
+7,500 is 0.13333333. Price-list screens show 5 decimals and save a band nobody typed over as it
+was. The migration comment on
 `spec_qty_breaks.price_each` ("per price unit") predates this and is wrong.
 
 A line must be worth at least the minimum order value of the break its quantity falls in: the

@@ -56,7 +56,7 @@ export const ApproveDeliverToPricesInput = Schema.Struct({
 });
 export type ApproveDeliverToPricesInput = typeof ApproveDeliverToPricesInput.Type;
 
-/** Prices are kept to 4 decimals. */
+/** Prices worked out here are to 4 decimals. */
 const round4 = (v: number) => Math.round(v * 10_000) / 10_000;
 
 /** Markup ("allowance") of a price over its cost, %; null without a cost. */
@@ -82,5 +82,7 @@ export const priceFromMarginPct = (cost: number, marginPct: number): number | nu
 export const recostedPrice = (band: DeliverToPricingBand): number => {
   if (band.costEach === null || band.costEach <= 0) return band.priceEach;
   if (band.approvedCostEach === null || band.approvedCostEach <= 0) return band.priceEach;
+  // The same cost (kept to 6 decimals) leaves the price as it is, unrounded.
+  if (Math.abs(band.costEach - band.approvedCostEach) < 0.000001) return band.priceEach;
   return round4((band.priceEach * band.costEach) / band.approvedCostEach);
 };
