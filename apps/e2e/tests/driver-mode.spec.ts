@@ -136,6 +136,13 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
       contentType: "image/jpeg",
     });
 
+    // The office is told it was signed for before cancelling it.
+    await office.goto(`/despatches/${first.despatchNo}`);
+    await office.getByRole("button", { name: "Cancel BOL" }).click({ timeout: 30_000 });
+    await expect(
+      office.getByRole("dialog").getByText("ZZ Receiver signed for this shipment."),
+    ).toBeVisible();
+
     // No signal at the next stop: the signature waits on the phone.
     await page.context().setOffline(true);
     await page.getByRole("button", { name: `Next stop: ${second.name}` }).click();

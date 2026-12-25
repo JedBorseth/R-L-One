@@ -147,6 +147,15 @@ export function ConfirmDraftBody({
       setError("Enter a quantity above 0 on every line ticked.");
       return;
     }
+    if (
+      picked.some(
+        ({ entry }) =>
+          entry.pallets !== undefined && !(Number.isInteger(entry.pallets) && entry.pallets >= 0),
+      )
+    ) {
+      setError("Pallets must be a whole number, 0 or more.");
+      return;
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(despatchDate)) {
       setError("Pick the ship date.");
       return;

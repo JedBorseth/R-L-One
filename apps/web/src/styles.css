@@ -529,7 +529,8 @@
       > * {
         flex-shrink: 0;
       }
-      > :not(:only-child) {
+      /* Not a choice of buttons, which can't shrink and would spill over its neighbour. */
+      > :not(:only-child, :has([data-slot="toggle-group"])) {
         max-width: 80%;
       }
     }
