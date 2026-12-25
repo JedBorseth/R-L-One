@@ -56,6 +56,7 @@ import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { palletChargeSuite } from "./pallet-charge.suite.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
+import { quoteNumbersSuite } from "./quote-numbers.suite.ts";
 import { fixtures, rolledBack, SqlLive, testUser, zz } from "./support.ts";
 
 // ---------------------------------------------------------------------------------------
@@ -3383,6 +3384,7 @@ layer(TestLayer)("quote RPCs", (it) => {
 });
 
 // Converting each quote type with the real engines: run here, after the tests above, because
-// both change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
+// they change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
 quoteConversionSuite();
 palletChargeSuite();
+quoteNumbersSuite();
