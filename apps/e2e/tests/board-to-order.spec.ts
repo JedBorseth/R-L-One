@@ -365,3 +365,95 @@ test("puts a job on stock board of another grade instead of ordering it", async 
   );
   await expect(decided).toContainText("Use up the other flute");
 });
+
+/** A ZZ grade at $80/MSF from its mill, with 1,500 stock sheets of 48" x 40" free. */
+async function gradeWithStockSheets(request: APIRequestContext) {
+  const mill = async (pricePerMsf: number, materialId: number) => {
+    const code = testCode(10);
+    await rpc(request, "createSupplier", { code, name: `ZZ Mill ${code}` });
+    const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+      materialId,
+      supplierCode: code,
+      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf }],
+    });
+    return { code, priceId: price.id };
+  };
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode(8)} C`,
+    description: "ZZ e2e board",
+  });
+  const { code, priceId } = await mill(80, grade.id);
+  const sheet = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    materialId: grade.id,
+    deckle16ths: 768,
+    chop16ths: 640,
+    isStockBoard: true,
+  });
+  const po = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
+    request,
+    "createPurchaseOrder",
+    {
+      type: "board",
+      supplierCode: code,
+      lines: [{ partId: sheet.id, quantity: 1500, price: 36 }],
+    },
+  );
+  await rpc(request, "receiveGoods", {
+    poNo: po.poNo,
+    lines: [{ poLineId: po.lines[0]!.id, quantity: 1500 }],
+  });
+  return priceId;
+}
+
+/** A job for 1,000 boxes of `pieces` 40" x 40" blanks, one to a sheet. */
+async function jobOfPieces(request: APIRequestContext, supplierMaterialId: number, pieces: number) {
+  const customerCode = testCode();
+  await rpc(request, "createCustomer", { code: customerCode, name: `ZZ Board ${customerCode}` });
+  const style = await newStyle(request, [{ description: "Half box", quantity: pieces }]);
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode,
+    styleId: style.id,
+    description: `ZZ ${pieces}-piece carton`,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    blankWidth16ths: 640,
+    blankLength16ths: 640,
+    numberOutDeckle: 1,
+    supplierMaterialId,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const { line } = await rpc<{ line: { worksOrderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
+  return line.worksOrderNo;
+}
+
+test("offers stock sheets for a job only when there are enough for all its pieces", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const board = await gradeWithStockSheets(request);
+  const onePiece = await jobOfPieces(request, board, 1);
+  const twoPiece = await jobOfPieces(request, board, 2);
+
+  await page.goto("/board-to-order");
+  const hints = (woNo: number) => page.getByRole("list", { name: `Hints for job ${woNo}` });
+  await expect(page.getByLabel(`Sheets for job ${onePiece}`)).toHaveValue("1000", {
+    timeout: 60_000,
+  });
+  await expect(page.getByLabel(`Sheets for job ${twoPiece}`)).toHaveValue("2000");
+  await expect(hints(onePiece)).toContainText("1,000 of the 1,500 free sheets");
+  // The two-piece box needs 2,000 sheets: 1,500 are not enough.
+  await expect(hints(twoPiece)).toContainText("may ship");
+  await expect(hints(twoPiece)).not.toContainText("free sheets");
+});
