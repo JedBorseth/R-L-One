@@ -200,3 +200,21 @@ test("adjusting one pallet leaves the others as somebody else left them", async 
   expect(after.physical).toBe(120);
   await rpc(request, "updatePart", { id: part.id, active: false });
 });
+
+test("outstanding purchase orders values a line at what is still to come", async ({
+  page,
+  request,
+}) => {
+  const { supplierCode, po } = await newOrder(request);
+  await rpc(request, "receiveGoods", {
+    poNo: po.poNo,
+    lines: [{ poLineId: po.lines[0]!.id, quantity: 40 }],
+  });
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto(`/reports/outstanding-purchase-orders?supplier=${supplierCode}`);
+  // 100 at 2.00 with 40 in: 60 to come. The untouched line is still worth all of its 200.
+  const row = (lineNo: number) => page.getByRole("row").filter({ hasText: `${po.poNo}/${lineNo}` });
+  await expect(row(1)).toContainText("120.00", SEEN);
+  await expect(row(2)).toContainText("200.00");
+  await expect(page.getByRole("row").last()).toContainText("320.00");
+});
