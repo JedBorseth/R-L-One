@@ -6,7 +6,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
-import { asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser, ZZ_GRADE, zz } from "./support.ts";
 
 /** The price-increase RPCs on their own; the other quoting RPCs are placeholders here. */
 const IncreaseHandlers = QuoteRpcs.toLayer(
@@ -30,7 +30,7 @@ const bookBody = {
   grades: [
     {
       id: "g1",
-      key: "ECT32",
+      key: ZZ_GRADE,
       label: "ZZ 32",
       wall: "SW",
       flutes: ["C"],
