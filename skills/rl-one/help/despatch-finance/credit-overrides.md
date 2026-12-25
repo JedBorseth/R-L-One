@@ -30,7 +30,8 @@ cancelling needs `credit.override` (Accounts, Manager, Admin).
   up. A manual invoice that ships goods (not **Invoice only**) counts as a shipment, and **Let
   through** shows its invoice number. Order entry and the Create BOL dialog say "… is on stop: a credit override lets this
   shipment through" with who gave it and why.
-- The list keeps who gave it, why, when, and the order or BOL it let through (**Let through**).
+- The list keeps who gave it, why, when, and the order, BOL or manual invoice it let through
+  (**Let through**); click the number to open it.
 
 ## The list
 

@@ -20,9 +20,6 @@ import { label } from "@/lib/format";
 /** "On stop" for `on_stop`; empty for none. */
 const words = (value: string | null | undefined) => (value ? label(value) : "");
 
-/** The day by the business calendar: made at 5 p.m., it is made today. */
-const isoDate = (at: Date) => businessDate(at);
-
 export const customerCsvColumns: ReadonlyArray<CsvColumn<CustomerSummary>> = [
   { header: "Code", value: (c) => c.code },
   { header: "Name", value: (c) => c.name },
@@ -37,7 +34,7 @@ export const customerCsvColumns: ReadonlyArray<CsvColumn<CustomerSummary>> = [
   { header: "Postcode", value: (c) => c.postcode },
   { header: "Country", value: (c) => c.country },
   { header: "Status", value: (c) => (c.inactive ? "Inactive" : "Active") },
-  { header: "Added", value: (c) => isoDate(c.createdAt) },
+  { header: "Added", value: (c) => businessDate(c.createdAt) },
 ];
 
 /** The supplier list's rows (built on the screen from suppliers, POs and the order book). */
@@ -81,7 +78,7 @@ export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> =
   { header: "Outstanding value", value: (o) => o.outstandingValue },
   { header: "Next due", value: (o) => o.nextDueOn },
   { header: "Acknowledgement", value: (o) => words(o.acknowledgement) },
-  { header: "Entered", value: (o) => isoDate(o.createdAt) },
+  { header: "Entered", value: (o) => businessDate(o.createdAt) },
 ];
 
 /**
@@ -126,7 +123,7 @@ const quoteDetailColumns: ReadonlyArray<CsvColumn<QuoteSummary>> = [
   { header: "Sales order", value: (q) => q.salesOrderNo },
   { header: "Replaced by", value: (q) => q.replacedBy },
   { header: "Created by", value: (q) => q.createdByName },
-  { header: "Created", value: (q) => isoDate(q.createdAt) },
+  { header: "Created", value: (q) => businessDate(q.createdAt) },
 ];
 
 /** The stock list's rows (`StockRow`, components/stock/model.ts). */
