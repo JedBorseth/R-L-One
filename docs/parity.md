@@ -89,7 +89,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan cannot be narrowed to one customer (`custcode`) or include completed orders (`comporders`): the RPC takes both, but the screen offers neither (the Production list can search by customer and show completed jobs, without the plan's due range, supplier and board PO columns). |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job.; A job step's operation code, setup time, run speed and crew cannot be changed on the job page (old routing maintenance, `PCKt001ejx`): a step takes them from the item's route or the machine's standards. The server accepts them (`updateJobOperation`), but no screen sends them. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 33 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
