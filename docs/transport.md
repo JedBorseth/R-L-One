@@ -142,10 +142,11 @@ fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts
 
 1. Stops not on the map, or bigger than every truck, are left out and listed.
 2. Many packings are tried: biggest first, and every rotation of the stops by their bearing
-   from the plant, packed one trip after another and first-fit. Trip *k* goes on truck *k*
-   modulo the trucks running, within its floor spots and weight.
+   from the plant, packed one trip after another and first-fit. A trip goes on a truck that
+   can carry it, within that truck's floor spots and weight: of those, the one with the fewest
+   trips. A load that few trucks can carry chooses before one that any can.
 3. Of the packings with the fewest trips, the one with the fewest morning stops (a window
-   ending by noon) beyond the first round of trips wins, then the least time on the road
+   ending by noon) not on their truck's first trip wins, then the least time on the road
    (lateness counting 40 times over) for a day of up to 18 stops, or the least distance for
    a bigger one. Morning stops left on later trips are swapped into the first ones where
    they fit.

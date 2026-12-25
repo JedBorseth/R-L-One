@@ -293,6 +293,34 @@ layer(
     ),
   );
 
+  it.effect("plans each load onto a truck that can carry it", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        const date = testDate();
+        const settings = yield* setup.getTransportSettings();
+        yield* setup.updateTransportSettings({ ...settings, plantLocation: PLANT });
+        const big = yield* truck(12, 20_000);
+        const small = yield* truck(6, 8000);
+        const far = yield* customer({ lat: 49.2, lng: -122.8 });
+        const near = yield* customer({ lat: 49.05, lng: -122.1 });
+        const large = yield* despatch(far, date, { pallets: 10, grossWeight: 9000 });
+        // The morning stop goes out first, and not on the truck the big load needs.
+        const morning = yield* despatch(near, date, {
+          pallets: 5,
+          grossWeight: 2000,
+          deliveryWindow: "am",
+        });
+
+        yield* rpc.planTrips({ date, truckCodes: [big.code, small.code], apply: true });
+        const board = yield* rpc.getTripBoard({ date });
+        const loads = board.trips.map((t) => [t.truckCode, t.stops.map((s) => s.despatchNo)]);
+        expect(Object.fromEntries(loads)).toEqual({ [big.code]: [large], [small.code]: [morning] });
+      }),
+    ),
+  );
+
   it.effect("shows a driver their own trips and records deliveries into the proof", () =>
     Effect.gen(function* () {
       const rpc = yield* RpcTest.makeClient(TripRpcs);
