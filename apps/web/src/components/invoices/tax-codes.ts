@@ -1,5 +1,5 @@
 import type { ReferenceCode } from "@rl-one/domain";
-import { formatNumber } from "@/lib/format";
+import { formatRate } from "@/lib/format";
 
 /**
  * A tax code's rate, or null when it has none: a code imported from OrderlineBOX can arrive
@@ -23,5 +23,5 @@ export const taxCodeLabel = (codes: ReadonlyArray<ReferenceCode>, code: string):
   const named = description !== "" && description !== code ? description : null;
   const rate = taxCodeRate(codes, code);
   if (rate === null) return named ? `${code} · ${named} (no rate set)` : `${code} · no rate set`;
-  return named ? `${code} · ${named}` : `${code} · ${formatNumber(rate)}%`;
+  return named ? `${code} · ${named}` : `${code} · ${formatRate(rate)}%`;
 };

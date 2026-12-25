@@ -10,7 +10,13 @@ import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
-import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
+import {
+  HAS_SECOND_COMPONENT,
+  PIECES_PER_BOX,
+  SECOND_COMPONENT_SHEETS,
+  SECOND_SHEET_CHOP,
+  SECOND_SHEET_DECKLE,
+} from "./pieces.ts";
 import { JOB_STEP_JSON, NEXT_PLACE } from "./stepSql.ts";
 
 /**
@@ -173,10 +179,12 @@ export const NEEDS_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
  */
 export const RACK_TRIM = `EXISTS (SELECT 1 FROM job_rack_trim rt WHERE rt.wo_no = w.wo_no)`;
 
-/** Board and roll issued to job `w`, net of returns. */
-export const BOARD_ISSUED = `coalesce((
+const boardIssued = (which = "") => `coalesce((
     SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
-    WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8`;
+    WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}${which}), 0)::float8`;
+
+/** Board and roll issued to job `w`, net of returns. */
+export const BOARD_ISSUED = boardIssued();
 
 /** Job `w`'s latest board decision to cut it from stock sheets (decided or processed). */
 const DECIDED_STOCK = (column: string) => `(
@@ -191,11 +199,40 @@ const DECIDED_STOCK = (column: string) => `(
  */
 export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
 
+/** The sheets of it decided for job `w`'s first component, else null. */
+export const DECIDED_STOCK_SHEETS = DECIDED_STOCK("sheets");
+
 /**
  * The job's own board part: the stock sheet its spec names, else the one a board decision
  * chose for it.
  */
 export const JOB_BOARD_PART = `coalesce(v.stock_board_part_id, ${DECIDED_STOCK_PART})`;
+
+/** Part `ip` is a sheet of the spec's own (outer) board: its stock sheet or its mill grade. */
+export const ownBoard = (ip: string) => `coalesce(
+  ${ip}.id = v.stock_board_part_id
+  OR ${ip}.material_id = (SELECT jsm.material_id FROM supplier_materials jsm
+                          WHERE jsm.id = v.supplier_material_id), false)`;
+
+/** Part `ip` is a laminated job's inner-sleeve board (and not also its outer board). */
+export const innerBoard = (ip: string) => `coalesce(
+  v.inner_sleeve AND NOT ${ownBoard(ip)} AND ${ip}.id IS DISTINCT FROM ${DECIDED_STOCK_PART}
+  AND (${ip}.id = v.inner_stock_board_part_id
+       OR ${ip}.material_id = (SELECT jsm.material_id FROM supplier_materials jsm
+                               WHERE jsm.id = v.inner_supplier_material_id)), false)`;
+
+/**
+ * The board part of grade `materialId` job `woNo` has most of (net of returns, trim last): what
+ * its leftovers of that grade were cut from. Null when none was issued.
+ */
+export const LEFTOVERS_FROM = (woNo: string, materialId: string) => `(
+  SELECT i.part_id FROM material_issues i JOIN parts ip ON ip.id = i.part_id
+  WHERE i.wo_no = ${woNo} AND ip.kind = 'board' AND ip.material_id = ${materialId}
+  GROUP BY i.part_id, ip.is_trim HAVING sum(i.quantity) > 0
+  ORDER BY ip.is_trim, sum(i.quantity) DESC, i.part_id LIMIT 1)`;
+
+/** `BOARD_ISSUED` less a laminated job's inner sleeves: with only those, its board is not out. */
+export const OUTER_BOARD_ISSUED = boardIssued(` AND NOT ${innerBoard("ip")}`);
 
 /**
  * Press sheets on one order sheet of spec version `v` (Trello card 101): its order sheet layout,
@@ -219,7 +256,7 @@ const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS}
  * decided for its first component, as its job sheet prints. Null when the job needs no board.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
-    coalesce(${DECIDED_STOCK("sheets")}, ceil(w.quantity
+    coalesce(${DECIDED_STOCK_SHEETS}, ceil(w.quantity
          * ${PIECES_PER_BOX}
          / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
             * ${PRESS_PER_ORDER_SHEET})))
@@ -342,6 +379,19 @@ export const ORDER_SHEET_LENGTH = `(CASE WHEN v.stock_board_part_id IS NULL
     THEN ${SHEET_LENGTH} * greatest(coalesce(v.order_along, 1), 1)
          + coalesce(v.order_trim_length_16ths, 0)
     ELSE ${SHEET_LENGTH} END)`;
+
+/**
+ * The spec `v` has a second component cut from a sheet of another size, so each component's
+ * board is counted apart. With one sheet size for both, their board is one pile.
+ */
+export const TWO_SHEETS = `(${HAS_SECOND_COMPONENT}
+  AND (${SECOND_SHEET_DECKLE}, ${SECOND_SHEET_CHOP})
+      IS DISTINCT FROM (${ORDER_SHEET_WIDTH}, ${ORDER_SHEET_LENGTH}))`;
+
+/** Board part `alias` is the second component's sheet. */
+export const isSecondSheet = (alias: string) =>
+  `(${alias}.deckle_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_DECKLE}
+    AND ${alias}.chop_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_CHOP})`;
 
 export const SHEET_COLUMNS = `
   ${SHEET_WIDTH} AS "sheetWidth16ths",

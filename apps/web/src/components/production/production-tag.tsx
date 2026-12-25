@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { JobSheet } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { ItemFlags } from "@/components/item-flags";
 import {
   Barcode,
@@ -186,6 +186,9 @@ const whole = (text: string, max: number) => {
   return Number.isInteger(n) && n > 0 && n <= max ? n : null;
 };
 
+/** Left blank on purpose, not something the browser can't read as a number. */
+const isEmptyBox = (box: HTMLInputElement) => box.value === "" && !box.validity.badInput;
+
 /** The print page: how many pallets and how many on each, then the tags, one to a page. */
 export function ProductionTagsPrint({
   woNo,
@@ -201,6 +204,15 @@ export function ProductionTagsPrint({
   readonly onRunChange: (run: TagRun) => void;
 }) {
   const result = useAtomValue(jobSheetQuery(woNo));
+  // The boxes that can't be read: the tags still show the last good figures, so none print.
+  const [bad, setBad] = useState<ReadonlySet<keyof TagRun>>(new Set());
+  const mark = (field: keyof TagRun, isBad: boolean) =>
+    setBad((was) => {
+      const next = new Set(was);
+      if (isBad) next.add(field);
+      else next.delete(field);
+      return next;
+    });
   const title = `Production tags for job ${woNo}`;
   if (AsyncResult.isFailure(result)) {
     return (
@@ -235,9 +247,11 @@ export function ProductionTagsPrint({
               max={MAX_TAGS}
               className="h-9 w-20"
               aria-label="Pallets"
+              aria-invalid={bad.has("pallets") || undefined}
               defaultValue={run.pallets}
               onChange={(e) => {
                 const pallets = whole(e.target.value, MAX_TAGS);
+                mark("pallets", pallets === null);
                 if (pallets !== null) onRunChange({ ...run, pallets });
               }}
             />
@@ -250,9 +264,14 @@ export function ProductionTagsPrint({
               min={1}
               className="h-9 w-28"
               aria-label="Quantity on each pallet"
+              aria-invalid={bad.has("each") || undefined}
               placeholder="Write in"
               defaultValue={run.each ?? ""}
-              onChange={(e) => onRunChange({ ...run, each: whole(e.target.value, 10_000_000) })}
+              onChange={(e) => {
+                const each = whole(e.target.value, 10_000_000);
+                mark("each", each === null && !isEmptyBox(e.target));
+                onRunChange({ ...run, each });
+              }}
             />
           </Label>
           <Label className="text-sm font-normal">
@@ -263,16 +282,28 @@ export function ProductionTagsPrint({
               min={1}
               className="h-9 w-28"
               aria-label="Quantity on the last pallet"
+              aria-invalid={bad.has("last") || undefined}
               placeholder="Same"
               defaultValue={run.last ?? ""}
-              onChange={(e) => onRunChange({ ...run, last: whole(e.target.value, 10_000_000) })}
+              onChange={(e) => {
+                const last = whole(e.target.value, 10_000_000);
+                mark("last", last === null && !isEmptyBox(e.target));
+                onRunChange({ ...run, last });
+              }}
             />
           </Label>
           <PrinterReminder use="tag" />
-          <PrintButton autoPrint={autoPrint} />
+          <PrintButton autoPrint={autoPrint} disabled={bad.size > 0} />
         </>
       }
     >
+      {bad.size > 0 && (
+        <p role="alert" className="text-critical-ink text-sm print:hidden">
+          {bad.has("pallets")
+            ? `Pallets: a whole number from 1 to ${MAX_TAGS}. Print more in another run.`
+            : "Quantities are whole numbers above 0, or blank to write in."}
+        </p>
+      )}
       <p className="text-muted-foreground text-sm print:hidden">
         A label only: printing tags changes no stock. Finished boxes get their pallet labels when
         they are booked to stock.

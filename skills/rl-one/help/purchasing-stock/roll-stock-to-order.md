@@ -12,7 +12,7 @@ width is short and proposes a full truck, which you can change before raising on
 
 ## Where
 
-Stock → **Roll stock to order**, or **Roll stock to order** on the dashboard's Waiting on you.
+Inventory → **Roll stock to order**, or **Roll stock to order** on the dashboard's Waiting on you.
 Seeing it needs `stock.view`; raising the PO needs `purchasing.edit`.
 
 ## How the truck is worked out
@@ -33,7 +33,8 @@ maximum to cover the shortages says so; shortages are never cut.
 ## Steps
 
 1. Check the **Rolls to order** for each width and change any you want.
-2. Type the **Price per ton**, or leave it blank for the last price paid for each roll.
+2. Type the **Price per ton**, in the supplier's currency, or leave it blank for the last price
+   paid for each roll (converted, when it was paid in another currency).
 3. Pick the **Due** date if you know it.
 4. Click **Raise roll PO**. RL One raises one board PO for the supplier, each width a line in
    pounds priced per ton, to general stock, and opens it. A width with no roll part yet gets

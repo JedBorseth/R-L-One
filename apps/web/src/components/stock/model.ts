@@ -1,5 +1,6 @@
 import type {
   CustomerSummary,
+  ReferenceCode,
   StockCategory,
   StockMovementType,
   StockPart,
@@ -54,6 +55,35 @@ export const categoryLabels: Record<StockCategory, string> = {
   other: "Other",
 };
 
+/**
+ * What a blank "Cost per unit" of a new pallet shows: the cost the pallet takes when none is
+ * typed. A finished part takes its item's cost, which depends on the quantity, so it is named
+ * and not shown; any other part takes its own unit cost.
+ */
+export const newPalletCostPlaceholder = (part: Pick<StockPart, "specVersionId" | "sheetCost">) =>
+  part.specVersionId !== null
+    ? "Item's cost"
+    : part.sheetCost === null
+      ? "0"
+      : String(part.sheetCost);
+
+/**
+ * "No pallet type" in a new pallet's Pallet type choice. A select cannot hold an empty value,
+ * and no code has brackets, so this never clashes with a pallet type.
+ */
+export const NO_PALLET_TYPE = "(none)";
+
+/** A new pallet's Pallet type choices: none, then each pallet type in use (Setup > Codes). */
+export const palletTypeOptions = (
+  types: ReadonlyArray<Pick<ReferenceCode, "code" | "description">>,
+): ReadonlyArray<{ readonly value: string; readonly label: string }> => [
+  { value: NO_PALLET_TYPE, label: "No pallet type" },
+  ...types.map((t) => ({
+    value: t.code,
+    label: t.description ? `${t.code} · ${t.description}` : t.code,
+  })),
+];
+
 /** The categories in the stock team's order, for tabs and filters. */
 export const categoryOptions = stockCategories.map((c) => ({ value: c, label: categoryLabels[c] }));
 
@@ -69,14 +99,14 @@ export const levelTones: Record<StockLevel, Tone> = {
   ok: "success",
 };
 
-/** Matches the server's minimum stock list: free plus on order below the minimum. */
+/** Matches the server's minimum stock list: free plus on order for stock below the minimum. */
 export const stockLevel = (part: {
   readonly minStock: number;
   readonly free: number;
-  readonly onOrder: number;
+  readonly onOrderForStock: number;
   readonly physical: number;
 }): StockLevel =>
-  part.minStock > 0 && part.free + part.onOrder < part.minStock
+  part.minStock > 0 && part.free + part.onOrderForStock < part.minStock
     ? "below"
     : part.physical <= 0
       ? "empty"
@@ -89,6 +119,7 @@ interface RowFigures {
   readonly physical: number;
   readonly allocated: number;
   readonly onOrder: number;
+  readonly onOrderForStock: number;
   readonly minStock: number;
 }
 
@@ -109,6 +140,7 @@ const wholeFigures = (part: StockPart): RowFigures => ({
   physical: part.physical,
   allocated: part.allocated,
   onOrder: part.onOrder,
+  onOrderForStock: part.onOrderForStock,
   minStock: part.minStock,
 });
 
@@ -167,6 +199,7 @@ export function buildStockRows(
       physical: part.overrun,
       allocated: part.overrunAllocated,
       onOrder: 0,
+      onOrderForStock: 0,
       minStock: 0,
     });
     const own: RowFigures = {

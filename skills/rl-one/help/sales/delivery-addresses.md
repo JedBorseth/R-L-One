@@ -1,6 +1,6 @@
 ---
 title: Manage delivery addresses
-summary: Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, and how the tax code is picked for goods going to another province.
+summary: Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, in Canada or the US, and how the tax code is picked for goods going to another province.
 screens: ["/customers/$code"]
 roles: [sales, manager, admin]
 ---
@@ -17,8 +17,10 @@ side; its **Delivery addresses** button opens this tab.
 
 Sales → Customers → the account → **Delivery addresses** tab. Needs `sales.edit` (Sales / CSR,
 Manager, Admin) to add or change. You can also add one while entering an order (**New address**
-beside Deliver to), or enter the first one when you add the customer (untick **Ships to the
-billing address**; see [Add a customer](add-a-customer.md)).
+beside Deliver to), while raising a manual invoice (**New address**; see
+[Raise a manual invoice](../despatch-finance/raise-a-manual-invoice.md)), or enter the first
+one when you add the customer (untick **Ships to the billing address**; see
+[Add a customer](add-a-customer.md)).
 
 ## Add an address
 
@@ -26,19 +28,24 @@ billing address**; see [Add a customer](add-a-customer.md)).
 2. **Name**: the site or consignee (required). A blind BOL shows this name, never the
    customer's.
 3. **Short name** (optional): shown instead of the name when picking an address for an order.
-4. **Address** (street lines, one per row, up to 4), **City**, **Province** (two letters),
-   **Postcode**.
+4. **Address** (street lines, one per row, up to 4), **City**, **Province / state** (two
+   letters, like ON or WA), **Postcode** and **Country** (Canada or United States). Typing a
+   province or state sets the country: a US state makes it US. See
+   [Addresses in the US](#addresses-in-the-us).
 5. **Contact name**, **Contact email** and **Phone** (all optional): who to ask for at this site.
    See [Who to ask for](#who-to-ask-for).
 6. **Location on the map** (optional): a Google Maps link or coordinates, used to plan trips.
 7. **Tax code**: "The customer's tax code", or another one if goods delivered here are taxed
    differently. See [Which tax code is used](#which-tax-code-is-used).
-8. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
+8. **Delivery code** and **Zone** (shown once Setup → Codes has delivery codes or zones): leave
+   them at the customer's, or pick this site's own. They price freight when Setup → Freight
+   works it out by delivery code or zone.
+9. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
    24h booking.
-9. **Trade delivery** if it applies.
-10. **Default address**: new orders and quotes for this customer go here unless changed, and
+10. **Trade delivery** if it applies.
+11. **Default address**: new orders and quotes for this customer go here unless changed, and
     freight is priced to it.
-11. Press **Add address**.
+12. Press **Add address**.
 
 ## Change an address
 
@@ -62,6 +69,20 @@ so every warehouse has the right one. The card shows the name, email and phone.
 - With no phone on the address, the driver and the drop list use the customer's own phone. With no
   contact name, nothing is shown in its place.
 - A change shows on every BOL printed from then on, reprints included.
+
+## Addresses in the US
+
+- The **Country** follows the **Province / state**: WA, NY or any other US state sets it to
+  United States, and a Canadian province sets it back to Canada. With no province or state, it
+  stays Canada unless you choose United States.
+- A state with the wrong country is refused: "WA is a US state: the country is US".
+- The country shows on the address's card and prints under the address on the BOL, draft BOLs
+  and drop lists. Canada is never printed.
+- It works the same when the address is added from order entry (**New address**). A ship-to
+  entered with a new customer has no Country box: a US state there saves it as United States.
+- An address added before this, in a US state but saved as Canadian, shows no country until it
+  is edited: open **Edit**, where Country already reads United States, and press **Save**.
+- The country does not pick the tax code. See [Which tax code is used](#which-tax-code-is-used).
 
 ## Which tax code is used
 
@@ -95,7 +116,7 @@ province on both.
 ## Good to know
 
 - Addresses are numbered (#1, #2…) and never deleted.
-- The card shows the address's tax code, zone, **Trade** and its restrictions as tags.
+- The card shows the address's tax code, delivery code, zone, **Trade** and its restrictions as tags.
 - **Prices** on an address card (for staff with `prices.view`) opens its deliver-to price lists:
   orders delivered there take their price from them first. See
   [Set prices for a delivery address](deliver-to-prices.md).
@@ -103,7 +124,9 @@ province on both.
 
 ## Coming from the old system
 
-Replaces Delivery Addresses (`PCKm015`).
+Replaces Delivery Addresses (`PCKm015`). The old system has no country field on a delivery
+address, only its address lines. Here the country has its own field, set from the province or
+state.
 
 ## Related
 

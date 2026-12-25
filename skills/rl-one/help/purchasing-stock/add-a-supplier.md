@@ -20,7 +20,7 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
 1. Click **New supplier**.
 2. **Code**: 1–10 capital letters or digits, like `ZZBOARD`. It can't be changed later.
 3. **Name**, **Type** (Supplier or Outworker) and **Currency**.
-4. Optional: **Phone**, **Email**, **PO email** (where purchase orders are sent).
+4. Optional: **Phone**, **Fax**, **Email**, **PO email** (where purchase orders are sent).
 5. Board terms:
    - **Board minimum (MSF)**: the smallest board order without a premium.
    - **Small-order premium ($)**: charged per order under the minimum; blank if not known.
@@ -34,7 +34,8 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
      (blank for 8): what [re-ordering stock sheets](reorder-stock-sheets.md) suggests and
      flags. A sheet size can have its own.
 6. **Address** (one line per row, up to 6), **City**, **Province** (two letters, like ON),
-   **Postal code**.
+   **Postal code** and **Country** (two letters; it starts on CA, and typing a US state
+   changes it to US).
    Optional: **Location on the map (for collection stops)**: paste a Google Maps link or
    "lat, lng", so a delivery trip that collects here can estimate its times.
 7. Click **Create supplier**. Its page opens.
@@ -46,6 +47,13 @@ purchases usually go to) and **Notes**. Click **Save changes**.
 ## Good to know
 
 - Making a supplier **Inactive** drops it off the default list; its POs stay.
+- A country other than CA shows under the supplier's address on its page and on its printed
+  POs. In Canada and the US the province or state must agree with the country: "WA is a US
+  state: the country is US", and Save stays off until they do.
+- For a supplier outside Canada and the US, type its country's two letters (like DE). Its
+  province is then not checked against the country; it must still be two letters or blank.
+  Type the country before the province: two letters that are also a state or province change
+  a CA or US country to match.
 - The default nominal is free text: a sundry PO line takes it when its own nominal is left blank.
 - The tolerance is used at goods in: deliveries more than this over the order are refused, and
   lines closed more than this short are flagged to ask for the rest.

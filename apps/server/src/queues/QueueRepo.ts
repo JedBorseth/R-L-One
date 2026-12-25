@@ -14,8 +14,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
+import { buyingRates } from "../purchasing/buyingRate.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
   jobTooling,
@@ -212,7 +214,8 @@ export class QueueRepo extends Context.Service<
                  WHERE pa.part_id = l.part_id AND pa.quantity > 0
                    AND (pa.works_order_no IS NULL
                         OR pa.works_order_no IN (SELECT wo.wo_no FROM works_orders wo
-                                                 WHERE wo.sales_order_line_id = l.id))))
+                                                 WHERE wo.sales_order_line_id = l.id))
+                   AND NOT ${atCustomerLocation(sql, "pa")}))
               AS "linesReadyToShip",
             (SELECT count(*)::int FROM despatch_notes d
              WHERE d.status = 'confirmed'
@@ -310,6 +313,9 @@ export class QueueRepo extends Context.Service<
       const boughtInToOrder = Effect.fn("QueueRepo.boughtInToOrder")(function* (
         salesOrderLineIds?: ReadonlyArray<number>,
       ) {
+        // Cheapest for the goods to order, in Canadian dollars, whatever unit or currency each
+        // supplier prices in.
+        const usd = (yield* buyingRates(sql))("USD").exchangeRate;
         return yield* sql`
           SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -329,7 +335,9 @@ export class QueueRepo extends Context.Service<
                             'supplierCode', su.code, 'supplierName', su.name,
                             'price', spp.price::float8, 'unitCode', spp.unit_code,
                             'packSize', spp.pack_size::float8, 'supplierRef', spp.supplier_ref)
-                          ORDER BY spp.price, su.code)
+                          ORDER BY priced_value(t.to_order::numeric, spp.price, spp.unit_code)
+                                   * (CASE su.currency_code WHEN 'CAD' THEN 1
+                                      WHEN 'USD' THEN ${usd}::numeric END), su.code)
                    FROM supplier_part_prices spp
                    JOIN suppliers su ON su.code = spp.supplier_code
                    WHERE spp.part_id = l.part_id AND NOT su.inactive), '[]'::json) AS suppliers
