@@ -17,6 +17,8 @@ const today = () =>
 
 /** A squiggle on the signature pad. */
 async function sign(page: Page, pad: Locator) {
+  await expect(page).toHaveURL(/[?&]stop=\d/);
+  await pad.scrollIntoViewIfNeeded();
   const box = await pad.boundingBox();
   if (!box) throw new Error("no signature pad");
   await page.mouse.move(box.x + 30, box.y + box.height / 2);
@@ -96,7 +98,14 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
       "href",
       "tel:6045550143",
     );
-    await stop1.getByRole("checkbox", { name: `Called ${first.name}` }).check();
+    // A tick that never reached the office does not stay on screen as if it had.
+    const called = stop1.getByRole("checkbox", { name: `Called ${first.name}` });
+    await page.context().setOffline(true);
+    await called.click();
+    await expect(page.getByText(/The call was not recorded/)).toBeVisible({ timeout: 30_000 });
+    await expect(called).not.toBeChecked();
+    await page.context().setOffline(false);
+    await called.check();
     await expect(stop1.getByRole("checkbox", { name: `Called ${first.name}` })).toBeChecked();
     expect(
       await page.evaluate(
@@ -107,6 +116,9 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     // At the door: short by a pallet, with a photo.
     await stop1.getByRole("button", { name: `Deliver to ${first.name}` }).click();
     const form = page.getByRole("region", { name: `Deliver to ${first.name}` });
+    // No longer than the office can take, or it would never leave the phone.
+    await form.getByLabel("Received by").fill("Z".repeat(150));
+    await expect(form.getByLabel("Received by")).toHaveValue("Z".repeat(100));
     await form.getByLabel("Received by").fill("ZZ Receiver");
     await form.getByRole("radio", { name: "Short" }).click();
     await form.getByRole("button", { name: "Confirm delivery" }).click();
@@ -115,6 +127,11 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await form.getByRole("button", { name: "Confirm delivery" }).click();
     await expect(form.getByRole("alert")).toContainText("Get a signature first");
     await sign(page, form.getByLabel(/^Signature: sign/));
+    // The phone's Back asks before it throws a signature away.
+    await page.goBack();
+    const leave = page.getByRole("dialog", { name: "Leave this delivery?" });
+    await leave.getByRole("button", { name: "Stay" }).click();
+    await expect(form.getByLabel("Received by")).toHaveValue("ZZ Receiver");
     await form.getByLabel("Photo of the delivery").setInputFiles({
       name: "delivery.png",
       mimeType: "image/png",
@@ -136,10 +153,25 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
       contentType: "image/jpeg",
     });
 
+    // The office is told it was signed for before cancelling it.
+    await office.goto(`/despatches/${first.despatchNo}`);
+    await office.getByRole("button", { name: "Cancel BOL" }).click({ timeout: 30_000 });
+    await expect(
+      office.getByRole("dialog").getByText("ZZ Receiver signed for this shipment."),
+    ).toBeVisible();
+
     // No signal at the next stop: the signature waits on the phone.
     await page.context().setOffline(true);
     await page.getByRole("button", { name: `Next stop: ${second.name}` }).click();
     const next = page.getByRole("region", { name: `Deliver to ${second.name}` });
+    // With nothing signed yet, Back goes to the stops.
+    await expect(next).toBeVisible();
+    await page.goBack();
+    await expect(next).toBeHidden();
+    await page
+      .getByRole("listitem", { name: `Stop 2: ${second.name}` })
+      .getByRole("button", { name: `Deliver to ${second.name}` })
+      .click();
     await next.getByLabel("Received by").fill("ZZ Second Receiver");
     await sign(page, next.getByLabel(/^Signature: sign/));
     await next.getByRole("button", { name: "Confirm delivery" }).click();
@@ -170,6 +202,56 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(office.getByText(`delivery-${first.despatchNo}.jpg`)).toBeVisible();
   } finally {
     await page.context().close();
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
+});
+
+test("a driver is told a load was refused, or that the office cancelled it", async ({
+  page,
+  request,
+}) => {
+  const driverCode = testCode().slice(0, 8);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 5000,
+    usualDriverCode: driverCode,
+  });
+  const date = testDate();
+  const refused = await delivery(request, date, { lat: 49.1, lng: -122.3 });
+  const cancelled = await delivery(request, date, { lat: 49.2, lng: -122.4 });
+  await rpc(request, "createTrip", {
+    tripDate: date,
+    truckCode,
+    despatchNos: [refused.despatchNo, cancelled.despatchNo],
+  });
+  try {
+    await page.goto(`/driver?driver=${driverCode}&date=${date}`);
+    await page
+      .getByRole("button", { name: `Deliver to ${refused.name}` })
+      .click({ timeout: 30_000 });
+    let form = page.getByRole("region", { name: `Deliver to ${refused.name}` });
+    await form.getByLabel("Received by").fill("ZZ Receiver");
+    await form.getByRole("radio", { name: "Refused" }).click();
+    await form.getByLabel("What happened? (required)").fill("ZZ wrong size");
+    await sign(page, form.getByLabel(/^Signature: sign/));
+    await form.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(page.getByRole("heading", { name: "Refused" })).toBeVisible();
+
+    // The office cancels the next BOL while the driver is at its door.
+    await page.getByRole("button", { name: `Next stop: ${cancelled.name}` }).click();
+    form = page.getByRole("region", { name: `Deliver to ${cancelled.name}` });
+    await form.getByLabel("Received by").fill("ZZ Receiver");
+    await sign(page, form.getByLabel(/^Signature: sign/));
+    await rpc(request, "cancelDespatch", { despatchNo: cancelled.despatchNo, reason: "ZZ test" });
+    await form.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(page.getByRole("heading", { name: "Not taken" })).toBeVisible();
+    await expect(page.getByText("Call the office before you leave the goods.")).toBeVisible();
+    await expect(page.getByText("It goes to the office by itself")).toBeHidden();
+  } finally {
     await rpc(request, "setTruckActive", { code: truckCode, active: false });
   }
 });

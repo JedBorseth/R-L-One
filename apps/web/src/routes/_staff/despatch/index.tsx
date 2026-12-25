@@ -85,6 +85,8 @@ const despatchSearch = searchParams({
   customer: string,
   /** Ship this order: only its lines are listed, those ready picked ("Ship this order"). */
   order: number,
+  /** Open on this tab: "drafts" for the draft notes. */
+  tab: string,
   ...followSearch,
 });
 
@@ -516,7 +518,7 @@ function DespatchScreen() {
   const [openDespatch, setOpenDespatch] = useState<number | null>(null);
   /** The BOL just made here: its panel offers to ship another. */
   const [created, setCreated] = useState<number | null>(null);
-  const [tab, setTab] = useState("ready");
+  const [tab, setTab] = useState(search.tab === "drafts" ? "drafts" : "ready");
 
   // Drop selections for lines that are no longer ready (shipped, or the stock went).
   const selectedRows = readyRows?.filter((r) => selected.has(r.id)) ?? [];

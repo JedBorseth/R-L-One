@@ -1293,7 +1293,10 @@ export class PurchasingRpcs extends RpcGroup.make(
        * when it has none), and must not name another customer's; any other PO must give it.
        */
       customerDeliveryAddressId: Schema.optionalKey(RowId),
-      /** Back-to-back: defaults to the sales order of the first line. */
+      /**
+       * Back-to-back: defaults to the sales order of the first line. Sundry: the sales order
+       * it is bought for (OrderlineBOX `manorder`), a reference that must exist.
+       */
       salesOrderNo: Schema.optionalKey(Schema.Int),
       orderDate: Schema.optionalKey(IsoDate),
       /** Defaults to the supplier's currency. */

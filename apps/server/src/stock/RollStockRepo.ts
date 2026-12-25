@@ -475,11 +475,15 @@ export class RollStockRepo extends Context.Service<
                  last.currency_code AS "lastPriceCurrency",
                  last.exchange_rate::float8 AS "lastPriceRate"
           FROM parts p
+          -- The newest line's price and its PO's currency. Aggregated, not ORDER BY ol.id DESC
+          -- LIMIT 1: for that Postgres can walk every purchase order line backwards for each
+          -- roll that was never ordered.
           LEFT JOIN LATERAL (
-            SELECT ol.price, po.currency_code, po.exchange_rate
+            SELECT (array_agg(ol.price ORDER BY ol.id DESC))[1] AS price,
+                   (array_agg(po.currency_code ORDER BY ol.id DESC))[1] AS currency_code,
+                   (array_agg(po.exchange_rate ORDER BY ol.id DESC))[1] AS exchange_rate
             FROM purchase_order_lines ol JOIN purchase_orders po ON po.po_no = ol.po_no
             WHERE ol.part_id = p.id AND ol.price_basis = 'per_ton' AND ol.status <> 'cancelled'
-            ORDER BY ol.id DESC LIMIT 1
           ) last ON true
           WHERE p.kind = 'roll'
           ORDER BY p.active DESC, p.id

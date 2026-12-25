@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type FxRate,
   HOME_CURRENCY,
+  IsoDate,
   type PriceCurrency,
   type PurchaseOrderCategory,
   type Supplier,
@@ -9,6 +10,7 @@ import {
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
 import { CircleAlertIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -37,6 +39,7 @@ import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { latestFxRateAtom } from "@/rpc/quoting-setup";
 import { supplierAddressesAtom, suppliersAtom } from "@/rpc/suppliers";
 import { poCategoryLabels } from "./po-meta";
+import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**
  * The PO types raised from this dialog. Job board comes from Board to order and back-to-back
@@ -60,6 +63,10 @@ const defaultCategory: Record<EnteredPoType, PurchaseOrderCategory> = {
 
 const OWN_ADDRESS = "__own__";
 const RATE = /^\s*\d+(\.\d+)?\s*$/;
+const isIsoDate = Schema.is(IsoDate);
+/** A sales order number as typed: digits only, short enough to be one. */
+export const ORDER_NO = /^\d{1,9}$/;
+export const ORDER_NO_PROBLEM = "Enter the sales order number, or leave it blank.";
 
 /** The Bank of Canada's latest rate, for a US$ supplier: its series is US dollars only. */
 export function useBankRateFor(currencyCode: string | undefined): FxRate | null {
@@ -121,6 +128,8 @@ function NewPurchaseOrderBody({
     supplier: useId(),
     address: useId(),
     category: useId(),
+    orderDate: useId(),
+    salesOrder: useId(),
     rate: useId(),
     notes: useId(),
   };
@@ -135,9 +144,13 @@ function NewPurchaseOrderBody({
   const [category, setCategory] = useState<PurchaseOrderCategory>(defaultCategory[initialType]);
   const [supplierCode, setSupplierCode] = useState("");
   const [addressId, setAddressId] = useState(OWN_ADDRESS);
+  // The day the order was placed: today, unless it is keyed after the event.
+  const [orderDate, setOrderDate] = useState(todayIso());
   // Null until typed in: a US$ supplier's rate then shows the bank's latest.
   const [typedRate, setRate] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  // The sales order a sundry PO is bought for (OrderlineBOX's Manual Order box).
+  const [salesOrder, setSalesOrder] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const supplier = suppliers.find((s) => s.code === supplierCode);
@@ -148,15 +161,20 @@ function NewPurchaseOrderBody({
   const submit = async () => {
     setError(null);
     if (!supplier) return setError("Choose the supplier.");
+    if (!isIsoDate(orderDate)) return setError("Pick the order date.");
     if (foreign && rate.trim() !== "" && !(RATE.test(rate) && Number(rate) > 0)) {
       return setError("Enter the exchange rate as a number, like 1.36, or leave it blank.");
     }
+    const orderNo = type === "sundry" ? salesOrder.trim() : "";
+    if (orderNo !== "" && !ORDER_NO.test(orderNo)) return setError(ORDER_NO_PROBLEM);
     setBusy(true);
     const exit = await create({
       payload: {
         type,
         category,
         supplierCode: supplier.code,
+        orderDate,
+        ...(orderNo === "" ? {} : { salesOrderNo: Number(orderNo) }),
         ...(addressId === OWN_ADDRESS ? {} : { supplierAddressId: Number(addressId) }),
         ...(foreign && rate.trim() !== "" ? { exchangeRate: Number(rate) } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -253,6 +271,30 @@ function NewPurchaseOrderBody({
               </SelectContent>
             </Select>
           </Field>
+          <Field>
+            <FieldLabel htmlFor={ids.orderDate}>Order date</FieldLabel>
+            <Input
+              id={ids.orderDate}
+              type="date"
+              value={orderDate}
+              aria-invalid={!isIsoDate(orderDate)}
+              onChange={(e) => setOrderDate(e.target.value)}
+            />
+          </Field>
+          {type === "sundry" && (
+            <Field>
+              <FieldLabel htmlFor={ids.salesOrder}>Sales order</FieldLabel>
+              <Input
+                id={ids.salesOrder}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Optional"
+                value={salesOrder}
+                onChange={(e) => setSalesOrder(e.target.value)}
+              />
+              <FieldDescription>The order this is bought for, if any.</FieldDescription>
+            </Field>
+          )}
           {foreign && (
             <Field>
               <FieldLabel htmlFor={ids.rate}>
@@ -274,7 +316,10 @@ function NewPurchaseOrderBody({
           )}
         </div>
         <Field>
-          <FieldLabel htmlFor={ids.notes}>Notes</FieldLabel>
+          <div className="flex items-end justify-between gap-2">
+            <FieldLabel htmlFor={ids.notes}>Notes</FieldLabel>
+            <StandardNotePicker onPick={(text) => setNotes((n) => appendNote(n, text))} />
+          </div>
           <Textarea
             id={ids.notes}
             rows={3}

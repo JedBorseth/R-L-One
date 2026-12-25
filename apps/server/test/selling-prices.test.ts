@@ -9,7 +9,7 @@ import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser, ZZ_GRADE, zz } from "./support.ts";
 
 /**
  * Selling prices, as the owner answered the go-live questionnaire (2026-12-14):
@@ -53,7 +53,7 @@ const validBook = {
   grades: [
     {
       id: "g1",
-      key: "ECT32",
+      key: ZZ_GRADE,
       label: "ZZ 32",
       wall: "SW",
       flutes: ["C"],
@@ -332,13 +332,13 @@ layer(
           .createOrderFromSpec({ ...order, orderDate })
           .pipe(Effect.map(({ line }) => [line.price, line.preIncreasePrice]));
       expect(yield* priceOn(BEFORE)).toEqual([87.65, null]);
-      expect(yield* priceOn(EFFECTIVE)).toEqual([105, 87.65]);
+      expect(yield* priceOn(EFFECTIVE)).toEqual([105.18, 87.65]);
       yield* quotes.undoPriceIncrease({ id: increase.id });
       expect(yield* bandPrices(customerCode)).toEqual([[0, 0.08765]]);
       const history = yield* specs.listCustomerPriceHistory({ customerCode });
       expect(history.map((h) => [h.oldPrice, h.newPrice])).toEqual([
-        [0.105, 0.08765],
-        [0.08765, 0.105],
+        [0.10518, 0.08765],
+        [0.08765, 0.10518],
         [null, 0.08765],
       ]);
     }),

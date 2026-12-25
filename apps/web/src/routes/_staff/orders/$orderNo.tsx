@@ -1242,8 +1242,9 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
 }
 
 /**
- * Purchase orders bought for this order: board for its jobs and bought-in items for its lines,
- * each linked to its PO. Nothing when there are none, or for staff who can't see purchasing.
+ * Purchase orders bought for this order: board for its jobs, bought-in items for its lines and
+ * sundry POs that name it, each linked to its PO. Nothing when there are none, or for staff who
+ * can't see purchasing.
  */
 function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
   const { canCall } = useAccess();
@@ -1255,7 +1256,7 @@ function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
   return (
     <Panel
       title="Purchase orders"
-      description="Board and bought-in items ordered from suppliers for this order"
+      description="Board, bought-in items and sundries ordered from suppliers for this order"
     >
       <ul className="divide-border/70 -my-2 divide-y" data-testid="order-purchase-lines">
         {lines.map((l) => (

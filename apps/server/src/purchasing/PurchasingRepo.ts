@@ -2319,6 +2319,13 @@ export class PurchasingRepo extends Context.Service<
                 message: `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
               });
             }
+            // Stock is kept to two decimals: a finer figure would round on each pallet alone
+            // and leave the pallets holding more or less than the receipt.
+            if (request.pallets.some((p) => Math.abs(p.quantity - qty(p.quantity)) > 1e-9)) {
+              return yield* new ValidationFailed({
+                message: `The pallets of line ${line.lineNo} take at most 2 decimals`,
+              });
+            }
             // Board is received by the sheet: one total per receipt, no pallets or locations
             // (docs/departures.md, "Board is tracked by the sheet, by PO").
             if (

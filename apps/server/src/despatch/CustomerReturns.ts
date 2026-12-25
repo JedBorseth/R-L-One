@@ -1,4 +1,5 @@
 import {
+  businessDate,
   CUSTOMER_RETURN_REASON_LABELS,
   type CurrentUser,
   CustomerReturn,
@@ -40,6 +41,7 @@ const DespatchRow = Schema.Struct({
   despatchNo: Schema.Int,
   status: Schema.String,
   customerCode: Schema.String,
+  despatchDate: Schema.String,
 });
 const decodeDespatch = Schema.decodeUnknownEffect(Schema.Array(DespatchRow));
 
@@ -233,7 +235,8 @@ export class CustomerReturns extends Context.Service<
           const reopen = input.reopenLines === true;
 
           const [despatch] = yield* sql`
-            SELECT despatch_no AS "despatchNo", status, customer_code AS "customerCode"
+            SELECT despatch_no AS "despatchNo", status, customer_code AS "customerCode",
+                   despatch_date::text AS "despatchDate"
             FROM despatch_notes WHERE despatch_no = ${input.despatchNo}
             FOR UPDATE
           `.pipe(Effect.flatMap(decodeDespatch), Effect.orDie);
@@ -242,6 +245,18 @@ export class CustomerReturns extends Context.Service<
             return yield* refuse(
               `BOL ${input.despatchNo} is cancelled: nothing went out to return`,
             );
+          }
+          if (input.returnedOn !== undefined) {
+            if (input.returnedOn < despatch.despatchDate) {
+              return yield* new ValidationFailed({
+                message: `BOL ${input.despatchNo} shipped on ${despatch.despatchDate}: the goods can't have come back before that`,
+              });
+            }
+            if (input.returnedOn > businessDate()) {
+              return yield* new ValidationFailed({
+                message: "The return date can't be in the future",
+              });
+            }
           }
           // Each line with what is left of it to return and what it cost when it went out: its
           // pallets' cost, else (a drop-shipped line) the cost on its invoice line.
@@ -271,6 +286,11 @@ export class CustomerReturns extends Context.Service<
             if (!row) {
               return yield* new ValidationFailed({
                 message: `Line ${line.despatchLineId} is not on BOL ${input.despatchNo}`,
+              });
+            }
+            if (qty(line.quantity) <= 0) {
+              return yield* new ValidationFailed({
+                message: `Order ${row.orderNo}/${row.lineNo}: enter a quantity of at least 0.01`,
               });
             }
             const left = qty(row.quantity - row.returned);

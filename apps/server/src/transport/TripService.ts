@@ -661,6 +661,16 @@ export class TripService extends Context.Service<
                   row.tripNo,
                   "The trip has left: put it back to planned to change its stops",
                 );
+              if (input.seen !== undefined) {
+                const now = (yield* readOrder(sql, input.tripNo)).flatMap((o) =>
+                  o.kind === "stop" ? [o.despatchNo] : [],
+                );
+                if (now.join() !== input.seen.join())
+                  return yield* tripState(
+                    row.tripNo,
+                    "Someone else has just changed its stops. Look at the trip again, then make your change",
+                  );
+              }
               yield* writeStops(input.tripNo, input.stops, input.pickups);
               yield* touch(input.tripNo);
             }),

@@ -1,6 +1,6 @@
 ---
 title: Print invoices
-summary: Print one invoice or credit note, a ticked batch, or a range by number or date, marked "Copy" for reprints.
+summary: Print one invoice or credit note, a ticked batch, or a range by number, date or customer, marked "Copy" for reprints.
 screens: ["/invoices/print", "/invoices/$invoiceNo/print"]
 roles: [accounts, manager, admin, sales, readonly]
 ---
@@ -11,14 +11,16 @@ roles: [accounts, manager, admin, sales, readonly]
 
 - One: the invoice's page → **Print invoice** (or **Print credit note**).
 - Several: tick them on **Invoices** → **Print** in the batch bar.
-- A range: **Invoices** → **Print a range**.
+- A range, or one customer's: **Invoices** → **Print a range**.
 
 Needs `invoicing.view`.
 
 ## Print a range
 
 1. Click **Print a range**.
-2. Fill in **From invoice no.** / **To invoice no.**, or **Dated from** / **Dated to**.
+2. Pick a **Customer**, fill in **From invoice no.** / **To invoice no.**, or **Dated from** /
+   **Dated to**. Any of them works on its own; together they narrow each other, so a customer
+   and two dates prints that customer's invoices for the month.
 3. Tick **Reprint: mark every page "Copy"** for documents already sent.
 4. Click **Show invoices**. It says how many documents will print.
 5. Click **Print**.
@@ -35,12 +37,15 @@ Needs `invoicing.view`.
 - Each line shows its own order and PO when the invoice covers more than one.
 - A line prints "Your ref …" with what the customer calls the item (BOX32), from the item's
   customer ref.
-- "Too many to print at once": narrow the range.
+- A customer on its own prints every invoice and credit note of theirs, lowest number first,
+  void ones left out. Inactive customers can be picked too.
+- "Too many to print at once": one run prints 100 documents at most. Narrow the range, or add
+  dates to a customer.
 
 ## Coming from the old system
 
 Replaces Print Invoices (`PCKm012`), Print Invoice Batch (`SOPp016`) and Reprint Invoices
-(`SOPp043`).
+(`SOPp043`), which reprints by invoice number range and customer.
 
 ## Related
 

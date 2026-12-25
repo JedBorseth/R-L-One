@@ -39,6 +39,8 @@ Admin).
 - Each covered customer's current selling prices go up by their %: the quantity-break prices of
   their live or approved items, and their customer price lists (deliver-to lists included). A
   raised deliver-to list needs approving against cost again.
+- New prices are rounded in the unit the item is priced in: a price each or per 1,000 to 3
+  decimals under $10 and to the cent from $10, a lot price to the cent.
 - When an item has a newer version still being worked on, the version on sale goes up, and so do
   the newer version's prices that are still the same. A price already changed on it stays.
 - A new version or a copy made after approving carries the increase: the old price until the
@@ -56,6 +58,9 @@ version from a won quote).
 
 ## Good to know
 
+- Leaving with changes you haven't saved asks first. If someone else changed the draft while you
+  had it open, **Save draft** is refused: note your changes, press **Discard** to see theirs, and
+  make yours again.
 - Increases for one customer take effect in date order: one can't be approved with a date before
   another approved increase for that customer.
 - A customer who should keep the old price on an order: roll that order back
