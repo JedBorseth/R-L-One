@@ -5,6 +5,7 @@ import {
   InvoiceRpcs,
   type IsoDate,
   SalesOrderRpcs,
+  SummaryRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,7 +15,8 @@ import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { SummaryHandlers } from "../src/summaries/handlers.ts";
+import { fixtures, rolledBack, testLayer } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -47,7 +49,15 @@ const jobStock = (partId: number, quantity: number, worksOrderNo: number | null)
   });
 
 layer(
-  testLayer(Layer.mergeAll(SalesOrderHandlers, CallOffHandlers, DespatchHandlers, InvoiceHandlers)),
+  testLayer(
+    Layer.mergeAll(
+      SalesOrderHandlers,
+      CallOffHandlers,
+      DespatchHandlers,
+      InvoiceHandlers,
+      SummaryHandlers,
+    ),
+  ),
 )("call-off schedules", (it) => {
   it.effect("schedules instalments, lists each on its date and delivers each on its own", () =>
     Effect.gen(function* () {
@@ -207,6 +217,49 @@ layer(
       expect(closing.lines[0]!.completeLine).toBe(true);
       expect((yield* nextDue)[0]).toBe("complete");
     }),
+  );
+
+  it.effect("counts the quantity no instalment calls off as due with the last instalment", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const callOffs = yield* RpcTest.makeClient(CallOffRpcs);
+        const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+        const summaries = yield* RpcTest.makeClient(SummaryRpcs);
+        // The line's own due date is 2033-04-01.
+        const { customerCode, line } = yield* blanketLine;
+        yield* jobStock(line.partId, 1000, line.worksOrderNo);
+        yield* callOffs.setCallOffs({
+          lineId: line.id,
+          callOffs: [
+            { dueOn: day("2033-04-20"), quantity: 1000 },
+            { dueOn: day("2033-05-20"), quantity: 1000 },
+          ],
+        });
+        const balance = { salesOrderLineId: line.id, callOffId: null, quantity: 1000 };
+        const draft = yield* despatch.createDraftDespatch({ customerCode, lines: [balance] });
+        expect(draft.lines[0]!.dueOn).toBe("2033-05-20");
+        yield* despatch.cancelDraftDespatch({ draftNo: draft.draftNo, reason: "ZZ test" });
+        // Naming no instalment ships the earliest.
+        const next = yield* despatch.createDraftDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: line.id, quantity: 1000 }],
+        });
+        expect(next.lines[0]!.dueOn).toBe("2033-04-20");
+        yield* despatch.cancelDraftDespatch({ draftNo: next.draftNo, reason: "ZZ test" });
+
+        const shippedOn = day("2033-04-15");
+        const made = yield* despatch.createDespatch({
+          customerCode,
+          despatchDate: shippedOn,
+          lines: [balance],
+        });
+        expect(made.lines[0]!.dueOn).toBe("2033-05-20");
+        const [history] = yield* despatch.listDespatchHistory({ customerCode });
+        expect(history).toMatchObject({ dueOn: "2033-05-20", timing: "early", daysLate: -35 });
+        const { onTime } = yield* summaries.morningNumbers({ asOf: shippedOn });
+        expect(onTime!.month).toMatchObject({ delivered: 1, onTime: 1 });
+      }),
+    ),
   );
 
   it.effect("amends a schedule within the line and keeps what was despatched", () =>

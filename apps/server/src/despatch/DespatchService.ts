@@ -35,7 +35,7 @@ import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverr
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
-import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
+import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -110,7 +110,8 @@ const LINE_SELECT = `
          v.version_no AS "versionNo",
          coalesce(v.customer_ref, '') AS "customerRef",
          coalesce(nullif(sol.description, ''), p.description) AS description,
-         sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
+         (${shipmentDueOn("sol", "co")})::text AS "dueOn",
+         sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,
          dl.complete_line AS "completeLine", sol.disposable_pallets AS "disposablePallets",
          CASE WHEN co.id IS NULL THEN NULL
