@@ -208,8 +208,10 @@ const perValue = (units: ReadonlyArray<ReferenceCode>, code: string) => {
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   if (line.price === undefined || Number.isNaN(line.price)) return 0;
   const per = perValue(units, line.priceUnitCode);
-  if (per === 0) return round2(line.price);
-  return round2(((line.quantity ?? 0) / per) * line.price);
+  // Prices are kept to four decimals.
+  const price = Math.round(line.price * 10_000) / 10_000;
+  if (per === 0) return round2(price);
+  return round2(((line.quantity ?? 0) / per) * price);
 };
 
 /** A code with no rate set adds no tax to the preview; the dialog warns about it instead. */
@@ -220,6 +222,7 @@ const taxRate = (taxCodes: ReadonlyArray<ReferenceCode>, code: string | null) =>
 const checkInvoice = (value: ManualInvoiceValues): string | null => {
   if (value.customerCode === "") return "Choose the customer to invoice.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.invoiceDate)) return "Pick the invoice date.";
+  if (value.customerPo.trim().length > 60) return "The customer PO is 60 characters at most.";
   if (value.lines.length === 0) return "Add at least one line.";
   for (const [i, line] of value.lines.entries()) {
     if (line.description.trim() === "") return `Line ${i + 1} needs a description.`;
@@ -351,7 +354,7 @@ function ManualInvoiceBody({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Manual invoice ${exit.value.invoiceNo} created`, {
-        description: `${formatMoney(exit.value.total)} for ${exit.value.customerName}. It waits for accounting to issue.`,
+        description: `${formatMoneyIn(exit.value.total, exit.value.currencyCode)} for ${exit.value.customerName}. It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
     } else {
@@ -406,7 +409,14 @@ function ManualInvoiceBody({
             {(f) => <f.TextField label="Invoice date" type="date" />}
           </form.AppField>
           <form.AppField name="customerPo">
-            {(f) => <f.TextField label="Customer PO" placeholder="Optional" autoComplete="off" />}
+            {(f) => (
+              <f.TextField
+                label="Customer PO"
+                placeholder="Optional"
+                autoComplete="off"
+                maxLength={60}
+              />
+            )}
           </form.AppField>
         </div>
 
@@ -418,11 +428,23 @@ function ManualInvoiceBody({
             </form.Subscribe>
           </Field>
           <form.AppField name="haulier">
-            {(f) => <f.TextField label="Haulier" placeholder="Optional" autoComplete="off" />}
+            {(f) => (
+              <f.TextField
+                label="Haulier"
+                placeholder="Optional"
+                autoComplete="off"
+                maxLength={200}
+              />
+            )}
           </form.AppField>
           <form.AppField name="noteNo">
             {(f) => (
-              <f.TextField label="Delivery note no." placeholder="Optional" autoComplete="off" />
+              <f.TextField
+                label="Delivery note no."
+                placeholder="Optional"
+                autoComplete="off"
+                maxLength={60}
+              />
             )}
           </form.AppField>
         </div>
@@ -650,6 +672,7 @@ function CustomerSection({
   const addresses = AsyncResult.getOrElse(useAtomValue(deliveryAddressesAtom(code)), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
+  const orders = AsyncResult.getOrElse(useAtomValue(invoiceableOrdersAtom(code)), () => []);
   const shipTo = addresses.filter((a) => a.active && a.number !== 0);
   const canAddAddress = useAccess().canCall("createDeliveryAddress");
   const unitOptions: ReadonlyArray<UnitOption> = units.some((u) => u.code === "EAC")
@@ -750,9 +773,15 @@ function CustomerSection({
                         <dd className="tabular" data-testid="manual-invoice-total">
                           {formatMoney(goods + tax)}
                           {customer && (
-                            <span className="text-muted-foreground ml-1 text-xs font-normal">
-                              {customer.currencyCode}
-                            </span>
+                            <form.Subscribe selector={(s) => s.values.salesOrderNo}>
+                              {(orderNo) => (
+                                <span className="text-muted-foreground ml-1 text-xs font-normal">
+                                  {/* An order's invoice is in the order's currency. */}
+                                  {orders.find((o) => o.orderNo === orderNo)?.currencyCode ??
+                                    customer.currencyCode}
+                                </span>
+                              )}
+                            </form.Subscribe>
                           )}
                         </dd>
                       </div>
@@ -966,6 +995,7 @@ function Lines({
                               aria-label={`Description, line ${n}`}
                               className="h-8"
                               placeholder="e.g. Cutting die"
+                              maxLength={200}
                               value={field.state.value}
                               onBlur={field.handleBlur}
                               onChange={(e) => field.handleChange(e.target.value)}

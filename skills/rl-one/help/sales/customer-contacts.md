@@ -32,6 +32,7 @@ and on the tab. Needs `sales.edit` (Sales / CSR, Manager, Admin) to add, edit or
 
 ## Good to know
 
+- Only what you changed is saved, so two people can edit one contact without undoing each other.
 - A contact named on an item can't be deleted. Change the item's contact first, or leave the
   contact in place.
 - Who to ask for at one warehouse goes on that

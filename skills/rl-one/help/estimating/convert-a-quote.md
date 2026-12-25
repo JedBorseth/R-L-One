@@ -45,7 +45,8 @@ requote. Greyed while the quote still needs approval or AI checking.
    the **Quantity**, **Required by** and the **Customer PO / reference**. The order pays the
    price of the break its quantity falls in (the largest quoted quantity at or below it), shown
    under the fields: 2,000 picked off a 5,000 break pays the 1,000 break's price. A quantity
-   under the smallest break can't be ordered from the quote; requote for it.
+   under the smallest break can't be ordered from the quote; requote for it. For a customer billed
+   in US dollars the dialog shows the quote's C$ prices and says they will be converted.
 6. Click **Create item and order** (or **Create item**).
 
 The quote shows "Converted to item … with order …" with links to both.

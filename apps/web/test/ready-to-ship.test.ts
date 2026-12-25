@@ -1,5 +1,6 @@
-import type { DespatchableLine } from "@rl-one/domain";
+import type { DespatchableLine, SalesOrderLine } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
+import { buildReadyRows } from "../src/components/despatch/model.ts";
 import { readyToShip } from "../src/components/despatch/ready-to-ship.tsx";
 
 const TODAY = "2026-12-21";
@@ -64,5 +65,31 @@ describe("what an order could ship now", () => {
     expect(readyToShip(501, [stocked], TODAY)).toMatchObject({ onStop: true, draftNo: 12 });
     const other = line({ salesOrderLineId: 2, allocatedStock: 5 });
     expect(readyToShip(501, [stocked, other], TODAY)).toMatchObject({ draftNo: null });
+  });
+});
+
+describe("what a ready line is worth", () => {
+  it("is in the order's currency, with its Canadian dollars at the order's rate", () => {
+    const priced = (over: Partial<SalesOrderLine>) =>
+      ({
+        quantity: 100,
+        lineValue: 1200,
+        priceUnitCode: "EAC",
+        despatchedQty: 0,
+        ...over,
+      }) as SalesOrderLine;
+    const rows = buildReadyRows(
+      [line({ allocatedStock: 100 }), line({ salesOrderLineId: 2, allocatedStock: 100 })],
+      [
+        priced({ id: 1, currencyCode: "CAD", exchangeRate: null }),
+        priced({ id: 2, currencyCode: "USD", exchangeRate: 1.25 }),
+      ],
+      TODAY,
+      () => false,
+    );
+    expect(rows.map((r) => [r.currencyCode, r.valueReady, r.valueReadyCad])).toEqual([
+      ["CAD", 1200, 1200],
+      ["USD", 1200, 1500],
+    ]);
   });
 });

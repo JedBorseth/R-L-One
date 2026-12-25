@@ -197,6 +197,55 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("switching to the latest vers
     }),
   );
 
+  it.effect("takes the new item's price per pallet with its price", () =>
+    Effect.gen(function* () {
+      const { sql, client, spec, line, to } = yield* ordered;
+      // The corrected item goes on a dearer pallet, at the price each the line already has.
+      yield* sql`
+        UPDATE spec_versions SET pallet_price = 40 WHERE spec_id = ${spec.specId} AND version_no = 2
+      `;
+      yield* sql`
+        UPDATE spec_qty_breaks SET price_each = ${line.price}
+        WHERE quantity = 1000 AND spec_version_id =
+          (SELECT id FROM spec_versions WHERE spec_id = ${spec.specId} AND version_no = 2)
+      `;
+      const target = { lineId: line.id, specNo: spec.specNo, versionNo: 2 };
+      expect(yield* client.previewOrderLineItemChange(target)).toMatchObject({
+        priceDiffers: true,
+        price: line.price,
+        newPrice: line.price,
+        palletPrice: null,
+        newPalletPrice: 40,
+      });
+
+      const asked = yield* client
+        .changeOrderLineItem({ ...target, useNewPrice: true })
+        .pipe(asRoles(["sales"]));
+      expect(asked).toMatchObject({ price: "awaiting_approval", line: { palletPrice: null } });
+      const order = yield* client.getSalesOrder({ orderNo: line.orderNo });
+      expect(order.priceChanges).toMatchObject([
+        { toPartNo: to, oldPalletPrice: null, newPalletPrice: 40 },
+      ]);
+      const hidden = yield* client
+        .getSalesOrder({ orderNo: line.orderNo })
+        .pipe(asRoles(["production"]));
+      expect(hidden.priceChanges).toMatchObject([{ newPrice: null, newPalletPrice: null }]);
+      const approved = yield* client.decideOrderLinePriceChange({
+        id: order.priceChanges[0]!.id,
+        approve: true,
+      });
+      expect(approved).toMatchObject({ price: line.price, palletPrice: 40 });
+
+      // With prices.edit it is taken at once: here back to the first item, which has none.
+      const back = yield* client.changeOrderLineItem({
+        ...target,
+        versionNo: 1,
+        useNewPrice: true,
+      });
+      expect(back).toMatchObject({ price: "changed", line: { palletPrice: null } });
+    }),
+  );
+
   it.effect("asks for the new price without prices.edit, and keeps the line's until approved", () =>
     Effect.gen(function* () {
       const { client, spec, line, to } = yield* ordered;

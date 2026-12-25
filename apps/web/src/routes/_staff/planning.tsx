@@ -8,6 +8,7 @@ import type {
   ReferenceCode,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -25,6 +26,7 @@ import {
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { ConfirmDialog } from "@/components/confirm";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { ArrearsButton } from "@/components/planning/arrears";
 import { boardCsv } from "@/components/planning/export";
@@ -39,6 +41,7 @@ import {
 } from "@/components/planning/workspace";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { RunningTimers } from "@/components/production/running-timers";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -83,6 +86,19 @@ const planningSearch = searchParams({
   machine: code,
   day: string,
 });
+
+/** Saved over whatever the plan has now, once the planner has seen that it changed. */
+const withoutWas = ({ was: _, ...move }: PlanMove): PlanMove => move;
+
+const isInvalidState = (exit: Exit.Failure<unknown, unknown>) => {
+  const failure = Cause.squash(exit.cause);
+  return (
+    typeof failure === "object" &&
+    failure !== null &&
+    "_tag" in failure &&
+    failure._tag === "InvalidState"
+  );
+};
 
 export const Route = createFileRoute("/_staff/planning")({
   validateSearch: planningSearch,
@@ -208,6 +224,9 @@ function PlanningView() {
   // would make, worked out by the server without saving, until they are saved or thrown away.
   const [whatIf, setWhatIf] = useState<ReadonlyArray<PlanMove> | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Refused because somebody else moved a job meanwhile: the reason, and the next Save insists. */
+  const [movedMeanwhile, setMovedMeanwhile] = useState<string | null>(null);
+  const [askDiscard, setAskDiscard] = useState(false);
   const whatIfResult = useAtomValue(
     whatIf === null ? noWhatIf : planWhatIfQuery({ from, to, moves: whatIf }),
   );
@@ -236,16 +255,44 @@ function PlanningView() {
     }
     setSaving(true);
     const exit = await applyMoves({
-      payload: { moves: [first, ...rest] },
+      payload: {
+        moves:
+          movedMeanwhile === null
+            ? [first, ...rest]
+            : [withoutWas(first), ...rest.map((m) => withoutWas(m))],
+      },
       reactivityKeys: [productionKey],
     });
     setSaving(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Saved ${exit.value} move${exit.value === 1 ? "" : "s"} to the plan`);
+      setMovedMeanwhile(null);
       setWhatIf(null);
+    } else if (movedMeanwhile === null && isInvalidState(exit)) {
+      setMovedMeanwhile(describeExit(exit));
     } else {
       toast.error("Couldn't save the what-if", { description: describeExit(exit) ?? undefined });
     }
+  };
+
+  const discardWhatIf = () => {
+    setMovedMeanwhile(null);
+    setWhatIf(null);
+  };
+
+  /** Where the saved plan had a step when its first move was tried, for the save to check. */
+  const wasPlanned = (move: PlanMove, moves: ReadonlyArray<PlanMove>): Pick<PlanMove, "was"> => {
+    const earlier = moves.find((m) => m.operationId === move.operationId);
+    if (earlier) return earlier.was === undefined ? {} : { was: earlier.was };
+    const isIt = (o: { readonly operationId: number }) => o.operationId === move.operationId;
+    const planned = AsyncResult.isSuccess(scheduleResult)
+      ? scheduleResult.value.operations.find(isIt)
+      : undefined;
+    if (planned) return { was: { plannedOn: planned.plannedOn, machineCode: planned.machineCode } };
+    const waiting = AsyncResult.isSuccess(unplannedResult)
+      ? unplannedResult.value.find(isIt)
+      : undefined;
+    return waiting ? { was: { plannedOn: null, machineCode: waiting.machineCode } } : {};
   };
 
   const goTo = (week: string) =>
@@ -340,7 +387,10 @@ function PlanningView() {
         className="h-8"
         aria-pressed={whatIf !== null}
         disabled={whatIf === null && !canCall("planWhatIf")}
-        onClick={() => setWhatIf(whatIf === null ? [] : null)}
+        onClick={() => {
+          if (whatIf !== null && whatIf.length > 0) setAskDiscard(true);
+          else setWhatIf(whatIf === null ? [] : null);
+        }}
       >
         <FlaskConicalIcon />
         What if
@@ -438,6 +488,19 @@ function PlanningView() {
 
   return (
     <div className="flex flex-col gap-4">
+      <LeaveGuard
+        withinPage
+        shouldBlock={() => whatIf !== null && whatIf.length > 0}
+        description="The what-if's moves are not saved to the plan. Leaving now throws them away."
+      />
+      <ConfirmDialog
+        open={askDiscard}
+        onOpenChange={setAskDiscard}
+        title="Discard the what-if?"
+        description={`Its ${whatIf?.length === 1 ? "move is" : `${whatIf?.length ?? 0} moves are`} not saved to the plan.`}
+        confirmLabel="Discard"
+        onConfirm={discardWhatIf}
+      />
       {focus !== null && (
         <div
           role="status"
@@ -491,9 +554,14 @@ function PlanningView() {
             {whatIf.length === 0
               ? "Drag jobs to see the hours and flags they would give; nothing is saved."
               : `${whatIf.length} move${whatIf.length === 1 ? "" : "s"} shown, not saved.`}
+            {movedMeanwhile !== null && (
+              <span role="alert" className="text-critical-ink mt-1 block font-medium">
+                {movedMeanwhile}. Save anyway puts the jobs where they are here.
+              </span>
+            )}
           </span>
           <span className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setWhatIf(null)}>
+            <Button variant="outline" size="sm" onClick={discardWhatIf}>
               Discard
             </Button>
             <Button
@@ -501,7 +569,7 @@ function PlanningView() {
               disabled={saving || whatIf.length === 0 || !canCall("applyPlanMoves")}
               onClick={() => void saveWhatIf()}
             >
-              Save moves
+              {movedMeanwhile === null ? "Save moves" : "Save anyway"}
             </Button>
           </span>
         </div>
@@ -517,7 +585,12 @@ function PlanningView() {
           whatIf === null
             ? null
             : {
-                onMove: (move) => setWhatIf((moves) => (moves === null ? moves : [...moves, move])),
+                onMove: (move) => {
+                  setMovedMeanwhile(null);
+                  setWhatIf((moves) =>
+                    moves === null ? moves : [...moves, { ...move, ...wasPlanned(move, moves) }],
+                  );
+                },
               }
         }
         suggestions={

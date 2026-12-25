@@ -237,6 +237,8 @@ export function LineCard({
                 : (line.priceText ?? (shown?.proposed ? String(shown.proposed.price) : ""))
             }
             onChange={(e) => change({ priceText: e.target.value, acceptBelowMinimum: false })}
+            // Emptied: back to the price on file.
+            onBlur={() => line.priceText?.trim() === "" && change({ priceText: null })}
           />
           {shown && (
             <span className="sr-only">
