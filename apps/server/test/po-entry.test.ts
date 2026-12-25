@@ -98,6 +98,9 @@ layer(testLayer(PurchasingHandlers))("sundry and stocked-product PO entry", (it)
       expect(usd.exchangeRate).toBe(1.25);
       expect([usd.lines[0]?.localPrice, usd.lines[0]?.localValue]).toEqual([50, 100]);
 
+      const [booked] = yield* client.listPurchaseOrderLines({ poNo: usd.poNo });
+      expect([booked?.value, booked?.currencyCode, booked?.homeValue]).toEqual([80, "USD", 100]);
+
       const cleared = yield* client.updatePurchaseOrder({ poNo: usd.poNo, exchangeRate: null });
       expect(cleared.exchangeRate).toBeNull();
       expect(cleared.lines[0]?.localPrice).toBeNull();
@@ -108,7 +111,22 @@ layer(testLayer(PurchasingHandlers))("sundry and stocked-product PO entry", (it)
         .createPurchaseOrder({ type: "sundry", supplierCode, exchangeRate: 1.1 })
         .pipe(Effect.flip);
       expect(home._tag).toBe("ValidationFailed");
-      const cad = yield* client.createPurchaseOrder({ type: "sundry", supplierCode });
+      const cad = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [{ description: "ZZ tape", quantity: 3, price: 5 }],
+      });
+      const [homeLine] = yield* client.listPurchaseOrderLines({ poNo: cad.poNo });
+      expect([homeLine?.localValue, homeLine?.homeValue]).toEqual([null, 15]);
+      // No rate on the PO and none from a bank for this currency: nothing to add up.
+      const euro = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        currencyCode: "EUR",
+        lines: [{ description: "ZZ blade", quantity: 1, price: 9 }],
+      });
+      const [unrated] = yield* client.listPurchaseOrderLines({ poNo: euro.poNo });
+      expect([unrated?.value, unrated?.homeValue]).toEqual([9, null]);
       const cadRate = yield* client
         .updatePurchaseOrder({ poNo: cad.poNo, exchangeRate: 1.1 })
         .pipe(Effect.flip);

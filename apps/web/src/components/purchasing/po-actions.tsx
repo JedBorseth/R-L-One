@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { CircleAlertIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -95,6 +96,7 @@ function MarkSentForm({
   const [method, setMethod] = useState<PurchaseOrderSendMethod>("email");
   const [sentTo, setSentTo] = useState("");
   const [note, setNote] = useState("");
+  useDirtyDialog(sentTo.trim() !== "" || note.trim() !== "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {

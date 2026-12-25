@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OutstandingOrderLine, PurchaseOrderBookLine } from "@rl-one/domain";
+import {
+  HOME_CURRENCY,
+  type OutstandingOrderLine,
+  type PurchaseOrderBookLine,
+} from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -17,6 +21,7 @@ import {
   SpecLink,
   SupplierLink,
 } from "@/components/links";
+import { outstandingHomeValue, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
 import { date, formatDate, formatMoney, formatNumber, label, todayIso } from "@/lib/format";
 import {
@@ -262,6 +267,8 @@ export const outstandingKey = (l: Outstanding) => String(l.lineId);
 
 type PoLine = PurchaseOrderBookLine;
 
+const cents = (value: number | null) => (value === null ? null : Math.round(value * 100) / 100);
+
 export const poColumns = {
   po: {
     header: "PO",
@@ -327,6 +334,30 @@ export const poColumns = {
     header: "Value",
     priority: 2,
     value: (l) => l.value,
+    numeric: true,
+    format: moneyFormat,
+  },
+  /** What the PO's own values are in; only the home-currency columns add up. */
+  currency: { header: "Currency", priority: 2, value: (l) => l.currencyCode },
+  homeValue: {
+    header: `Value (${HOME_CURRENCY})`,
+    priority: 1,
+    value: (l) => l.homeValue,
+    numeric: true,
+    format: moneyFormat,
+    total: "sum",
+  },
+  outstandingValue: {
+    header: "Outstanding value",
+    priority: 2,
+    value: (l) => cents(outstandingValue(l)),
+    numeric: true,
+    format: moneyFormat,
+  },
+  outstandingHomeValue: {
+    header: `Outstanding value (${HOME_CURRENCY})`,
+    priority: 1,
+    value: (l) => cents(outstandingHomeValue(l)),
     numeric: true,
     format: moneyFormat,
     total: "sum",

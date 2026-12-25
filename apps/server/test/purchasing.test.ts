@@ -1,4 +1,5 @@
 import { expect, layer } from "@effect/vitest";
+import type { IsoDate } from "@rl-one/domain";
 import { ProductionRpcs, PurchasingRpcs, StockRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -147,6 +148,29 @@ layer(TestLive)("purchasing RPCs", (it) => {
         })
         .pipe(Effect.flip);
       expect(wrongBasis._tag).toBe("ValidationFailed");
+
+      const half = yield* client
+        .addPurchaseOrderLine({ poNo: po.poNo, line: { partId: stockBoard, quantity: 0.5 } })
+        .pipe(Effect.flip);
+      expect(half).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("whole sheets"),
+      });
+      const toHalf = yield* client
+        .updatePurchaseOrderLine({ id: first!.id, quantity: 12.5 })
+        .pipe(Effect.flip);
+      expect(toHalf).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("whole sheets"),
+      });
+      const future = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          receivedOn: "2099-01-01" as IsoDate,
+          lines: [{ poLineId: first!.id, quantity: 12 }],
+        })
+        .pipe(Effect.flip);
+      expect(future._tag).toBe("ValidationFailed");
 
       const badSplit = yield* client
         .receiveGoods({

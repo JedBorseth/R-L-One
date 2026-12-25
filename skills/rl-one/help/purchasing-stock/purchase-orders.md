@@ -16,7 +16,7 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
 
 ## What it shows
 
-- Tiles: **Open purchase orders** (and lines to receive), **Value on order** (costs only),
+- Tiles: **Open purchase orders** (and lines to receive), **Value on order** in CAD (costs only),
   **Due this week**, and **Overdue lines** (on how many orders: chase those suppliers).
 - With costs: an **Arriving** chart (value still to receive by when it is due: Overdue, This
   week, Next week, In 2–4 weeks, Later, No date) and **On order by supplier** (largest balances).

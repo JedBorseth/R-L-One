@@ -96,7 +96,7 @@ function DaySection({
         </span>
       </div>
       {rows.length > 0 && (
-        <div className="overflow-hidden rounded-xl border">
+        <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-left">
             <thead className="bg-muted/50 text-muted-foreground text-sm">
               <tr>
@@ -105,9 +105,9 @@ function DaySection({
                 <th className="px-3 py-2 font-medium">What</th>
                 <th className="px-3 py-2 text-right font-medium">How many</th>
                 <th className="px-3 py-2 text-right font-medium">Pallets</th>
-                <th className="hidden px-3 py-2 font-medium md:table-cell">Unload to</th>
-                <th className="hidden px-3 py-2 font-medium lg:table-cell">For job</th>
-                {canReceive && <th className="px-3 py-2" />}
+                <th className="hidden px-3 py-2 font-medium xl:table-cell">Unload to</th>
+                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">For job</th>
+                {canReceive && <th className="hidden px-3 py-2 md:table-cell" />}
               </tr>
             </thead>
             <tbody>
@@ -133,6 +133,12 @@ function DaySection({
                       PO {d.poNo}/{d.lineNo}
                       {d.ourPickup ? " · our pickup" : ""}
                     </div>
+                    {/* On a phone the button goes under the supplier, so it is always on screen. */}
+                    {canReceive && (
+                      <div className="mt-2 md:hidden">
+                        <ReceiveButton poNo={d.poNo} size="lg" />
+                      </div>
+                    )}
                   </td>
                   <td className="px-3 py-3">
                     <div className="font-semibold">{whatText(d)}</div>
@@ -151,14 +157,14 @@ function DaySection({
                   <td className="px-3 py-3 text-right font-semibold tabular">
                     {d.pallets === null ? "—" : d.palletsSet ? d.pallets : `~${d.pallets}`}
                   </td>
-                  <td className="hidden px-3 py-3 md:table-cell">
+                  <td className="hidden px-3 py-3 xl:table-cell">
                     {unloadText(d) || (
                       <span className="text-muted-foreground">
                         {d.jobMachineCode ? `${d.jobMachineCode}?` : "—"}
                       </span>
                     )}
                   </td>
-                  <td className="hidden px-3 py-3 lg:table-cell">
+                  <td className="hidden px-3 py-3 2xl:table-cell">
                     {d.worksOrderNo === null ? (
                       "—"
                     ) : (
@@ -179,7 +185,7 @@ function DaySection({
                     )}
                   </td>
                   {canReceive && (
-                    <td className="px-3 py-3 text-right">
+                    <td className="hidden px-3 py-3 text-right md:table-cell">
                       <ReceiveButton poNo={d.poNo} size="lg" />
                     </td>
                   )}

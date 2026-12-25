@@ -75,7 +75,7 @@ function PurchaseOrdersBySupplierPage() {
     c.received,
     c.outstanding,
     c.unit,
-    ...(showCosts ? [c.value] : []),
+    ...(showCosts ? [c.currency, c.value, c.homeValue] : []),
     c.status,
   ];
 

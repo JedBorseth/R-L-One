@@ -287,6 +287,18 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, StocktakeHand
             })
             .pipe(Effect.flip);
           expect(nothing._tag).toBe("ValidationFailed");
+
+          // A quantity typed when the pallet held something else is refused, not put back.
+          const stale = yield* stock
+            .adjustPalletStock({
+              partId,
+              pallets: [{ palletId: a.id, quantity: 95, was: 100 }],
+              reasonText: "recount",
+              confirmSharedStock: true,
+            })
+            .pipe(Effect.flip);
+          expect(stale._tag).toBe("InvalidState");
+          expect((yield* stock.getPart({ id: partId })).physical).toBe(150);
         }),
     );
 

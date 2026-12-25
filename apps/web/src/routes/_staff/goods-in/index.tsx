@@ -7,6 +7,7 @@ import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { date, qty, text } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
@@ -28,13 +29,29 @@ export const Route = createFileRoute("/_staff/goods-in/")({
 });
 
 const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
-  { header: "GRN", cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} /> },
+  {
+    header: "GRN",
+    cell: (r) => (
+      <span className="inline-flex items-center gap-2">
+        <GoodsReceiptLink grnNo={r.grnNo} />
+        {r.cancelledAt && <StatusBadge status="cancelled" />}
+      </span>
+    ),
+  },
   { header: "PO", cell: (r) => <PurchaseOrderLink poNo={r.poNo} /> },
   { header: "Supplier", cell: (r) => <SupplierLink code={r.supplierCode} /> },
   { header: "Received on", cell: (r) => date(r.receivedOn) },
   { header: "Advice no.", cell: (r) => text(r.supplierAdviceNo) },
   { header: "Lines", cell: (r) => r.lineCount, numeric: true },
-  { header: "Quantity", cell: (r) => qty(r.totalQuantity), numeric: true },
+  {
+    header: "Quantity",
+    cell: (r) => (
+      <span className={r.cancelledAt ? "text-muted-foreground line-through" : undefined}>
+        {qty(r.totalQuantity)}
+      </span>
+    ),
+    numeric: true,
+  },
 ];
 
 function GoodsInPage() {
@@ -69,7 +86,7 @@ function GoodsInPage() {
         title="Supplier follow-ups"
         description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."
       >
-        <div className="-mx-6">
+        <div>
           <QueryView atom={purchaseFollowUpsAtom({ openOnly: true })}>
             {(followUps) => (
               <FollowUpList

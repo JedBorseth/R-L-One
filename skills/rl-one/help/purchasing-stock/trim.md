@@ -36,8 +36,9 @@ For stock board nobody will use at full size (an excess after a cancelled order,
 
 1. Click **Move stock board to trim**.
 2. **Stock board**: the board taken out. **From PO**: **Oldest PO first**, or one PO.
-3. **Sheets taken**: full sheets that come out of stock.
+3. **Sheets taken**: full sheets that come out of stock, a whole number.
 4. **Grade**, **Width (in)** and **Length (in)** of the trimmed sheets, and **Trimmed sheets**.
+   A size bigger than the full sheet, or more trimmed sheets than it can make, is refused.
 5. **Reason (written off)** is required: the full sheets' cost is written off.
 6. Click **Move to trim**.
 

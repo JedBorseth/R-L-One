@@ -26,7 +26,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { supplierCsvColumns } from "@/components/exports/list-columns";
-import { outstandingValue, sumValues } from "@/components/purchasing/po-meta";
+import { leftOutText, outstandingHomeValue, sumValues } from "@/components/purchasing/po-meta";
 import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,9 @@ const buildRows = (
   for (const line of lines) {
     onOrder.set(
       line.supplierCode,
-      sumValues([onOrder.get(line.supplierCode) ?? 0, outstandingValue(line)]),
+      line.value === null
+        ? null
+        : sumValues([onOrder.get(line.supplierCode) ?? 0, outstandingHomeValue(line) ?? 0]),
     );
   }
   return suppliers.map((s) => ({
@@ -140,7 +142,7 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor((r) => r.onOrder ?? 0, {
     id: "onOrder",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="On order" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="On order (CAD)" />,
     cell: (info) =>
       info.getValue() > 0 ? (
         <span className="font-medium">{formatMoney(info.getValue())}</span>
@@ -262,6 +264,7 @@ function SuppliersLoaded({
   const outworkers = active.filter((r) => r.kind === "Outworker").length;
   const openPos = orders.filter((o) => o.outstanding).length;
   const withOpen = rows.filter((r) => r.openPos > 0).length;
+  const leftOut = leftOutText(lines);
   const onOrder = rows.reduce((sum, r) => sum + (r.onOrder ?? 0), 0);
 
   return (
@@ -294,7 +297,7 @@ function SuppliersLoaded({
               label="Value on order"
               icon={WalletIcon}
               value={formatMoneyCompact(onOrder)}
-              footer={<span>still to be received</span>}
+              footer={<span>CAD, {leftOut ?? "still to be received"}</span>}
             />
           )}
         </div>

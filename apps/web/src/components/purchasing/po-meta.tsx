@@ -115,6 +115,22 @@ export const outstandingValue = (line: {
       ? (line.value * line.outstandingQty) / line.quantity
       : 0;
 
+/** `outstandingValue` in the home currency, to add up lines of different POs; `null`: no rate. */
+export const outstandingHomeValue = (line: {
+  readonly homeValue: number | null;
+  readonly quantity: number;
+  readonly outstandingQty: number;
+}): number | null => outstandingValue({ ...line, value: line.homeValue });
+
+/** Says how many lines a home-currency total leaves out, for want of an exchange rate. */
+export const leftOutText = (
+  lines: ReadonlyArray<{ readonly value: number | null; readonly homeValue: number | null }>,
+): string | null => {
+  const count = lines.filter((l) => l.value !== null && l.homeValue === null).length;
+  if (count === 0) return null;
+  return `without ${count} ${count === 1 ? "line" : "lines"} with no exchange rate`;
+};
+
 /** Sum of values that may be hidden: `null` if any is. */
 export const sumValues = (values: Iterable<number | null>): number | null => {
   let total = 0;

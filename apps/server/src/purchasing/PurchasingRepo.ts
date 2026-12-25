@@ -2,6 +2,7 @@ import {
   type BoardOrderKind,
   BoardOrderToPrint,
   bandPrice,
+  businessDate,
   type CollectionStatus,
   CurrentUser,
   GoodsReceipt,
@@ -562,6 +563,10 @@ export class PurchasingRepo extends Context.Service<
               WHEN l.price_basis = 'per_ton' THEN l.price / ${LB_PER_TON}::numeric
               WHEN ${perValue} = 0 THEN l.price / l.quantity
               ELSE l.price / ${perValue} END) * (1 - l.discount_pct / 100), 4)`;
+      /** What one unit of PO `po`'s currency is in the home currency; null when nothing says. */
+      const homeRate = sql`(CASE WHEN po.currency_code = ${HOME_CURRENCY} THEN 1
+        ELSE coalesce(po.exchange_rate, CASE WHEN po.currency_code = 'USD' THEN
+          (SELECT fx.rate FROM fx_rates fx ORDER BY fx.rate_date DESC LIMIT 1) END) END)`;
       const unitJoin = sql`LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.unit_code`;
       const outstanding = sql`(CASE WHEN l.status IN ('open', 'part_received')
                                     THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
@@ -941,6 +946,8 @@ export class PurchasingRepo extends Context.Service<
             SELECT ${lineColumns}, po.type AS "poType", po.category,
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
                    s.buyer_code AS "buyerCode", po.order_date::text AS "orderDate",
+                   po.currency_code AS "currencyCode",
+                   round(${lineValue} * ${homeRate}, 2)::float8 AS "homeValue",
                    l.acknowledged_at AS "acknowledgedAt",
                    coalesce(nullif(au.name, ''), au.email) AS "acknowledgedBy",
                    l.expected_value::float8 AS "expectedValue",
@@ -1340,6 +1347,9 @@ export class PurchasingRepo extends Context.Service<
             }
             if (part?.kind !== "board") {
               return yield* refuse("A board PO line needs a board or roll part");
+            }
+            if (!Number.isInteger(line.quantity)) {
+              return yield* refuse("Board is ordered in whole sheets");
             }
             priceBasis = line.priceBasis ?? "per_msf";
             if (priceBasis !== "per_msf") {
@@ -1796,6 +1806,9 @@ export class PurchasingRepo extends Context.Service<
                 message: `The quantity cannot go below the ${line.receivedQty} already received`,
               });
             }
+            if (line.partKind === "board" && !Number.isInteger(input.quantity)) {
+              return yield* new ValidationFailed({ message: "Board is ordered in whole sheets" });
+            }
             patch.quantity = input.quantity;
           }
           if (line.status === "complete") {
@@ -2100,6 +2113,11 @@ export class PurchasingRepo extends Context.Service<
         const ids = input.lines.map((l) => l.poLineId);
         if (new Set(ids).size !== ids.length) {
           return yield* new ValidationFailed({ message: "A PO line appears twice" });
+        }
+        if (input.receivedOn !== undefined && input.receivedOn > businessDate()) {
+          return yield* new ValidationFailed({
+            message: "Goods can't be received on a date still to come",
+          });
         }
         const locked = yield* lockLines(ids);
         const byId = new Map(locked.map((l) => [l.id, l]));

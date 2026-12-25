@@ -301,6 +301,19 @@ layer(
       };
       const noReason = yield* lots.moveToTrim(input).pipe(Effect.flip);
       expect(noReason._tag).toBe("ValidationFailed");
+      // The board is 48 × 80 in: 100 sheets make at most 320 of 30 × 40, none of 50 wide.
+      const wrong = (over: Partial<typeof input>) =>
+        lots.moveToTrim({ ...input, reason: "ZZ excess", ...over }).pipe(Effect.flip);
+      expect(yield* wrong({ width16ths: 800, length16ths: 800 })).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("bigger than the 48 × 80 in sheet"),
+      });
+      expect(yield* wrong({ quantity: 321 })).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("at most 320"),
+      });
+      expect((yield* wrong({ fromQuantity: 0.5, quantity: 50 }))._tag).toBe("ValidationFailed");
+      expect(yield* onHand(board.partId)).toBe(200);
       const move = yield* lots.moveToTrim({ ...input, reason: "ZZ excess after cancelled order" });
       expect(move).toMatchObject({
         source: "stock",

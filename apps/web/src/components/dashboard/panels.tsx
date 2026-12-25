@@ -33,6 +33,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderRef } from "@/components/links";
+import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -512,7 +513,8 @@ export function RecentOrdersPanel({ today }: { readonly today: string }) {
 /** Parts below their minimum stock, the shortest first. */
 export function LowStockPanel() {
   const result = useLowStock();
-  const lines = loaded(result);
+  const toReorder = loaded(result);
+  const lines = useMemo(() => toReorder?.filter(isBelowMinimum) ?? toReorder, [toReorder]);
   const shortest = useMemo(
     () => (lines ? [...lines].sort((a, b) => b.shortfall - a.shortfall).slice(0, 8) : undefined),
     [lines],

@@ -11,6 +11,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -124,6 +125,7 @@ function NewPurchaseOrderBody({
   // Null until typed in: a US$ supplier's rate then shows the bank's latest.
   const [typedRate, setRate] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  useDirtyDialog(supplierCode !== "" || typedRate !== null || notes.trim() !== "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const supplier = suppliers.find((s) => s.code === supplierCode);

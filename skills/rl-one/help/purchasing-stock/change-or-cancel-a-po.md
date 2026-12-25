@@ -29,7 +29,8 @@ printed PO must be unlocked before **Deliver to** can be changed.
 1. Open the line's menu (**Line actions**) and choose **Edit**.
 2. Change the quantity, price, discount, due date or other fields, and **Save**. A board line
    for a job whose item has mill scores has **With mill scores**: untick it to order plain
-   sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
+   sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)). Board is
+   ordered in whole sheets. A line that has a price needs one: type 0 for none.
 
 Saving a complete line keeps it complete, unless you raise its quantity above what was
 received, which reopens it.

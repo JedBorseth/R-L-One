@@ -46,7 +46,7 @@ Columns at the end are left out on a narrow screen; the note under the table bri
 4. Pick the **Supplier**, and type the **Price per** unit and the supplier's code. The price is
    kept on file for that supplier and fills the ink PO.
 5. **Stocked in**: pounds (LB) unless you buy it by the kilogram or litre. Every amount for the ink
-   is in this unit.
+   is in this unit. It can't be changed while the ink has stock or is on order.
 6. **Used per job**: what a job usually takes. Leave it blank if you don't know; then any ink on
    hand counts as enough for a job.
 7. **Order at least**: the least to buy at once, such as a pail.

@@ -37,6 +37,7 @@ import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
+import { checkUnitChange } from "./unitChange.ts";
 
 export interface ListPartsInput {
   readonly kind?: StockPartKind;
@@ -568,7 +569,10 @@ export class StockRepo extends Context.Service<
           patch.lb_per_msf = input.lbPerMsf;
         }
         if (input.description !== undefined) patch.description = input.description;
-        if (input.unitCode !== undefined) patch.unit_code = input.unitCode;
+        if (input.unitCode !== undefined) {
+          yield* checkUnitChange(sql, input.id, input.unitCode);
+          patch.unit_code = input.unitCode;
+        }
         if (input.isStockBoard !== undefined) {
           if (input.isStockBoard && part.isTrim) {
             return yield* new ValidationFailed({
@@ -716,6 +720,13 @@ export class StockRepo extends Context.Service<
             if (pallet.partId !== part.id) {
               return yield* new ValidationFailed({
                 message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+              });
+            }
+            if (change.was !== undefined && change.was !== pallet.quantity) {
+              return yield* new InvalidState({
+                entity: "Pallet",
+                key: String(pallet.id),
+                message: `Pallet ${pallet.id} now holds ${pallet.quantity}, not ${change.was}: somebody else moved stock on it. Check it and type its quantity again`,
               });
             }
             const delta = Math.round((change.quantity - pallet.quantity) * 100) / 100;

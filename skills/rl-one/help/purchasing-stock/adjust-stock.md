@@ -43,7 +43,8 @@ at the top of it.
 
 **Adjust pallet stock** lists each pallet with its location, reference and job.
 
-1. Type a new quantity on any pallet (0 empties it).
+1. Type a new quantity on any pallet (0 empties it). Pallets you don't type on are left alone. If
+   stock moved on one after you typed, saving is refused: check it and type its quantity again.
 2. To add pallets: **Pallets** (how many, 1–100), **Quantity on each**, **Location**,
    **Reference**, **Allocate to job**, and **Cost per unit** (costs only).
 3. **Reason code** (optional) and **Reason** (for example "Recounted the bay").

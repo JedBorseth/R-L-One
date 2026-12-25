@@ -82,9 +82,13 @@ function AdjustPalletsBody({
   const reasons = AsyncResult.getOrElse(useAtomValue(reasonCodesAtom), () => []);
   const shared = isSharedStock(part.kind);
 
-  const [quantities, setQuantities] = useState<Record<number, string>>(() =>
-    Object.fromEntries(part.pallets.map((p) => [p.id, String(p.quantity)])),
-  );
+  /**
+   * The quantities typed, each with what the pallet held at the time. The others follow the
+   * pallet, so stock somebody else moves while this is open is not put back.
+   */
+  const [quantities, setQuantities] = useState<
+    Record<number, { readonly text: string; readonly was: number }>
+  >({});
   const [addCount, setAddCount] = useState("");
   const [addQty, setAddQty] = useState("");
   // New pallets start at the user's default location, else the default cost centre's.
@@ -102,14 +106,25 @@ function AdjustPalletsBody({
 
   const save = async () => {
     setError(null);
+    const gone = Object.keys(quantities).find((id) => !part.pallets.some((p) => p.id === +id));
+    if (gone !== undefined) {
+      setError(
+        `Pallet #${gone} has been emptied by somebody else. Check the stock and start again.`,
+      );
+      return;
+    }
     const changes = [];
     for (const pallet of part.pallets) {
-      const quantity = numberOf(quantities[pallet.id] ?? "");
+      const typed = quantities[pallet.id];
+      if (typed === undefined) continue;
+      const quantity = numberOf(typed.text);
       if (quantity === undefined || quantity < 0) {
         setError(`Enter a quantity of 0 or more for pallet #${pallet.id}.`);
         return;
       }
-      if (quantity !== pallet.quantity) changes.push({ palletId: pallet.id, quantity });
+      if (quantity !== typed.was) {
+        changes.push({ palletId: pallet.id, quantity, was: typed.was });
+      }
     }
     const count = numberOf(addCount);
     const each = numberOf(addQty);
@@ -223,8 +238,13 @@ function AdjustPalletsBody({
                       aria-label={`New quantity for pallet ${p.id}`}
                       inputMode="decimal"
                       className="text-right"
-                      value={quantities[p.id] ?? ""}
-                      onChange={(e) => setQuantities((q) => ({ ...q, [p.id]: e.target.value }))}
+                      value={quantities[p.id]?.text ?? String(p.quantity)}
+                      onChange={(e) =>
+                        setQuantities((q) => ({
+                          ...q,
+                          [p.id]: { text: e.target.value, was: p.quantity },
+                        }))
+                      }
                     />
                   </TableCell>
                 </TableRow>

@@ -437,6 +437,12 @@ export class PurchaseInvoices extends Context.Service<
             });
           }
 
+          if (input.dueDate && input.dueDate < input.invoiceDate) {
+            return yield* new ValidationFailed({
+              message: "The due date is before the invoice date",
+            });
+          }
+
           const by = yield* actorId;
           const header = {
             internalRef: input.internalRef?.trim(),

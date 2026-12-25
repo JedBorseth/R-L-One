@@ -21,9 +21,10 @@ POs, use [Receive by supplier](receive-by-supplier.md).
 
 1. Click **Receive goods**.
 2. Type the **Supplier advice note** (the delivery note number) and **Received on** (today by
-   default; not in the future).
+   default; a date still to come is refused).
 3. For each line that arrived, type the quantity received. Leave lines that didn't come blank.
-4. Tick **Close** on a line that came in short and will get no more.
+4. Tick **Close** on a line that came in short and will get no more. If nothing came on it, close
+   it with **Complete** in the line's menu on the PO instead: a receipt can't close it.
 5. If some of it is damaged, type the damaged quantity and what was wrong.
 6. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
    supplier invoices, otherwise **Open receipt**.
@@ -63,10 +64,13 @@ confirm; the extra weight is flagged to ask for credit.
 ## Receiving against a complete line
 
 Tick **Show complete lines, to receive against one again**. You'll be asked to confirm
-(**Receive anyway**); the line stays complete.
+(**Receive anyway**); the line stays complete. What you have typed on the other lines stays.
 
 ## Good to know
 
+- If somebody else receives, completes or cancels a line while you are typing, what you typed
+  stays. A cancelled line says **Cancelled by somebody else**: clear its quantity to book the
+  rest.
 - Board bought for a job is held (allocated) for that job; stock sheets and bought-in products
   go to free stock (or held for their order or kit).
 - Outwork received back completes the job's step.

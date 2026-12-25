@@ -328,6 +328,14 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   /** The supplier's buyer (a `buyer` reference code), if it has one. */
   buyerCode: Schema.NullOr(Schema.String),
   orderDate: IsoDate,
+  /** The currency the line's price and values are in. */
+  currencyCode: Schema.String,
+  /**
+   * The line's value in the home currency, so lines of different POs can be added up: at the
+   * PO's exchange rate, else the latest daily US dollar rate. `null` when there is no rate, or
+   * for staff without `costs.view`.
+   */
+  homeValue: Schema.NullOr(Schema.Number),
   /** When the supplier acknowledged the line (OrderlineBOX `OrderAckn`), and who recorded it. */
   acknowledgedAt: Schema.NullOr(Schema.Date),
   acknowledgedBy: Schema.NullOr(Schema.String),
