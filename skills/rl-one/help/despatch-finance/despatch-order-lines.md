@@ -51,8 +51,9 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
 - When the button is greyed out, the reason is beside it ("Enter a quantity above 0 on every
   line", "Line … has only … in stock to ship", "These lines go to different delivery addresses").
 - Stock comes off the line's job pallets first, then free pallets of the part, oldest first.
-- A customer **on stop** can't be shipped to: the dialog says so and the button stays off
-  until accounts take it off stop or give a [credit override](credit-overrides.md). Refer,
+- A customer **on stop** can't be shipped to from Shipping: its lines can't be ticked until
+  accounts take it off stop. A [credit override](credit-overrides.md) doesn't unlock them here
+  yet: with one, use **Ship** on the line's trip or on the delivery schedule or board. Refer,
   Over limit and Pro forma show as a warning only.
 - Make-only lines ship without an invoice line; a BOL with nothing to bill raises no invoice.
 - A BOL going on our own truck then waits for a trip on [Trips](trips-day-board.md).
