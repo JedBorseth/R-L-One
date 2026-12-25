@@ -51,6 +51,9 @@ export const formatMoneyIn = (value: number | null | undefined, currencyCode: st
   value == null || currencyCode === "CAD"
     ? formatMoney(value)
     : `${currency.format(value)} ${currencyCode}`;
+/** What a price box is in: "$", or "$ USD" for a supplier or customer not on Canadian dollars. */
+export const moneyUnit = (currencyCode: string | undefined) =>
+  currencyCode === undefined || currencyCode === "CAD" ? "$" : `$ ${currencyCode}`;
 /**
  * The rate a foreign-currency order was priced at, as staff set it on Setup (the US$ selling
  * divisor): "C$1.32 = US$1". Null for Canadian dollars or an unknown rate.

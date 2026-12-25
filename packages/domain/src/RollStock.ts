@@ -328,7 +328,10 @@ export class RollOrderLine extends Schema.Class<RollOrderLine>("RollOrderLine")(
   /** The roll part ordered; null = raising the PO adds one. */
   partId: Schema.NullOr(RowId),
   partNo: Schema.NullOr(Schema.String),
-  /** The last price paid per ton for this roll; null without `costs.view`. */
+  /**
+   * The last price paid per ton for this roll, in the proposal's currency; null without
+   * `costs.view`.
+   */
   lastPricePerTon: Schema.NullOr(Schema.Number),
 }) {}
 
@@ -336,6 +339,8 @@ export class RollOrderLine extends Schema.Class<RollOrderLine>("RollOrderLine")(
 export class RollOrderProposal extends Schema.Class<RollOrderProposal>("RollOrderProposal")({
   supplierCode: Schema.String,
   supplierName: Schema.String,
+  /** The supplier's currency, which its PO is in. */
+  currencyCode: Schema.String,
   minRolls: Schema.Int,
   maxRolls: Schema.NullOr(Schema.Int),
   maxLbs: Schema.NullOr(Schema.Number),
@@ -358,7 +363,7 @@ export const RaiseRollStockOrderInput = Schema.Struct({
       lbs: Schema.optionalKey(Positive),
     }),
   ).pipe(Schema.check(Schema.isMinLength(1))),
-  /** Defaults to the last price paid for each roll, else 0. */
+  /** In the supplier's currency; defaults to the last price paid for each roll, else 0. */
   pricePerTon: Schema.optionalKey(NonNegative),
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),

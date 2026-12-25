@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { type BoardPriceBand, bandPrice, boardLineValue } from "./BoardOrder.ts";
+import { type BoardPriceBand, bandPrice, boardLineValue, moneyText } from "./BoardOrder.ts";
 
 /**
  * Re-ordering stock sheets from usage: how fast each size is used, how many weeks the stock
@@ -198,6 +198,8 @@ export const StockBoardOrderReviewPo = Schema.Struct({
   /** MSF of the lines reviewed plus any already on the PO. */
   msf: Schema.Number,
   value: Schema.NullOr(Schema.Number),
+  /** The currency the supplier's prices, and `value`, are in. */
+  currencyCode: Schema.String,
   /** The supplier's price breaks count the whole order's area, not each line's. */
   breaksPerOrder: Schema.Boolean,
   minMsf: Schema.Number,
@@ -219,6 +221,8 @@ export type StockBoardOrderReview = typeof StockBoardOrderReview.Type;
 export interface StockOrderSupplierTerms {
   readonly supplierCode: string;
   readonly supplierName: string;
+  /** The currency its prices and premium are in; Canadian dollars when absent. */
+  readonly currencyCode?: string;
   readonly minMsf: number;
   readonly smallOrderPremium: number | null;
   readonly breaksPerOrder: boolean;
@@ -257,8 +261,6 @@ export interface StockOrderReviewInput {
   readonly showMoney: boolean;
 }
 
-const money = (v: number) =>
-  `$${v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const count = (v: number) => Math.round(v).toLocaleString("en-CA");
 const msfText = (v: number) => `${r3(v).toLocaleString("en-CA", { maximumFractionDigits: 3 })} MSF`;
 const sheetsText = (n: number) => `${count(n)} ${n === 1 ? "sheet" : "sheets"}`;
@@ -341,7 +343,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
       notes.push(
         `${msfText(extraFt2 / 1000)} more${whose} (+${sheetsText(extraSheets)}, ${count(atSheets)} in all) reaches the next price break` +
           (show
-            ? `: saves ${money(savingPerMsf)} / MSF (${money(saving)} on this order)`
+            ? `: saves ${moneyText(savingPerMsf, supplier?.currencyCode)} / MSF (${moneyText(saving, supplier?.currencyCode)} on this order)`
             : ` at ${msfText(next.fromFt2 / 1000)}`) +
           (over(weeks)
             ? `, but takes it past ${weeksText(settings.maxCoverWeeks)} of cover.`
@@ -443,7 +445,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
           (premium === null
             ? ", or expect a small-order premium."
             : show
-              ? `, or pay the ${money(premium)} set-up / small-order premium.`
+              ? `, or pay the ${moneyText(premium, supplier.currencyCode)} set-up / small-order premium.`
               : ", or pay the set-up / small-order premium."),
       );
     }
@@ -457,6 +459,7 @@ export const reviewStockBoardOrder = (input: StockOrderReviewInput): StockBoardO
         lines: own.length,
         msf: r3(msf),
         value,
+        currencyCode: supplier.currencyCode ?? "CAD",
         breaksPerOrder: supplier.breaksPerOrder,
         minMsf: supplier.minMsf,
         shortOfMinimumMsf: r3(short),

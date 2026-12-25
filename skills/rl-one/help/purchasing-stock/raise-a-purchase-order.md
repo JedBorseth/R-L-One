@@ -51,7 +51,8 @@ Manager, Admin).
      weeks of cover (see [Re-order stock sheets](reorder-stock-sheets.md)). The PO's other
      board lines count to its total. A blank price takes the price the review shows: the
      supplier's band price, or its linked price book's when it has none, and the price for the
-     PO's total when the supplier's breaks count the whole order.
+     PO's total when the supplier's breaks count the whole order. A price on file in another
+     currency than the PO's is converted at the PO's exchange rate.
    - **Tooling**: **What it buys** (**New cutting die**, **New print plates**, **Replacement or spare
      die**, **Replacement or spare plates**, **Repair of a die**, **Repair of plates**). A new one
      takes its **Number** (it can wait until the maker gives it, but must be in before the line

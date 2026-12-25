@@ -36,6 +36,15 @@ So the value still to ship on a lot line (order book, dashboard, Outstanding ord
 order page) is the whole sum until anything ships, then nothing (`OUTSTANDING_VALUE` in
 `apps/server/src/shared/LineValue.ts`).
 
+A purchase order line's lot price is **owed once, in full, when the line is complete**, however
+many came: 900 or 1,050 of 1,000 ordered at $500 the lot are $500 of received goods, of stock,
+and of outwork cost on the job. While the line is open each receipt carries its share of the
+quantity ordered; the receipt that completes the line (or closing it short) carries the rest, so
+the receipts add up to the lot to the cent and the supplier's bill matches without a variance.
+Goods sent back for credit take their share off. Stock booked in before the line was closed
+short keeps the cost it came in at (`purchaseValues.ts`, `PurchasingRepo.receiveGoods`,
+`outworkSql.ts`).
+
 Why: a value is a business rule, and a rule written twice drifts; and one sum for the lot is
 owed once, however many deliveries it takes. Migration `20261213000000_priced_value.sql`;
 `DespatchService.create`, `DespatchService.cancel`.
@@ -405,6 +414,35 @@ change; the bank's published rate is a public reference that needs no one to kee
 staff's hands. A quote keeps its own rates so it prices the same when re-opened or reprinted
 (the owner's decision, 2026-12-18). `FxRateRepo`, `BankOfCanada`, `fx_rates`,
 `quotes.fx_usdcad`, `quotes.usd_sell`; [quoting.md](quoting.md#rates-and-settings).
+
+## Buying in US dollars
+
+**The old system** puts whatever number is on file on the purchase order, in the supplier's
+currency, and costs foreign board at the spec's exchange rate.
+
+**RL One** raises a PO in its supplier's currency, and every price it fills in is in that
+currency. A price kept in another one is converted first: a board grade's supplier price (it
+has its own currency, the supplier's unless set otherwise) or a linked price book's, a kit
+part's cost and set-up on the kit (Canadian dollars), the quote's price a ton for a partition's
+chipboard (Canadian dollars), the last price paid for a roll (in the currency of the PO it was
+paid on, at that PO's rate), and a bought-in item's price on file. The rate is the PO's own
+when it has one, else the Bank of Canada's latest daily rate (at most a week old, the rate a
+US$ PO is costed at when received), else Setup's buying rate. With no rate there is no default
+price, rather than one in the wrong money. A price the buyer types is taken as typed, in the
+PO's currency.
+
+Suppliers are compared in Canadian dollars at the same rate: the cheapest supplier of a grade or
+of a bought-in item (for the quantity to order, so a price per thousand compares with a price
+each), and Board to order's "cheaper supplier" and stock-sheet hints, whose savings are in
+Canadian dollars. The cheaper-supplier hint counts each side's small-order premium.
+
+Why: a number that is Canadian in the cost of a kit or a quote and US on the PO pays the
+supplier 38% too much at a rate of 1.38, and a US$60 price is not cheaper than a C$75 one.
+`buyingRate.ts`, `convertPrice` in `Purchasing.ts`, `BoardOrder.ts` (`cheapestInCad`,
+`boardOrderHints`), `QueueRepo.boughtInToOrder`.
+
+Unit costs of stock are kept to 8 decimals (`20270209100000_unit_cost_decimals.sql`): at 4,
+100,000 labels at $4.54 a thousand went into stock as $450.
 
 ## US dollar orders are priced at the selling divisor and keep it
 
