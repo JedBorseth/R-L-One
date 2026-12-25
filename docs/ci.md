@@ -261,5 +261,10 @@ Every worktree's `pnpm e2e` boots its own stack, and several agents on one machi
 of memory, so locally Playwright uses 6 workers (`E2E_WORKERS`) and at most 2 runs go at once
 (`E2E_MAX_RUNS`); a third waits for a slot. CI keeps Playwright's defaults.
 
+`pnpm typecheck` is incremental: `tsc` keeps what it learned in each package's
+`node_modules/.cache/tsc.tsbuildinfo` and the next run rechecks only what an edit can affect. It
+still reports every error. If a result ever looks wrong, delete those files and run it again. CI
+starts without them, so it always checks everything.
+
 The first `pnpm e2e` on a machine needs Chromium:
 `pnpm --filter @rl-one/e2e exec playwright install chromium`.
