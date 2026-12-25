@@ -38,21 +38,26 @@ export const QueueHandlers = QueueRpcs.toLayer(
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          const counts = yield* repo.counts(asOf, user.email);
-          // The quote list's own "needs my approval" rules, so the count matches its tab.
-          const quotesToApprove = user.can(QUEUE_PERMISSIONS.quotesToApprove)
-            ? (yield* quotes.list({ awaitingMyApproval: true })).length
-            : null;
-          const customerRequests = user.can(QUEUE_PERMISSIONS.customerRequests)
-            ? yield* requests.countNew()
-            : null;
-          const rollStockToOrder = user.can(QUEUE_PERMISSIONS.rollStockToOrder)
-            ? yield* rolls.countToOrder()
-            : null;
+          const others = Effect.gen(function* () {
+            // The quote list's own "needs my approval" rules, so the count matches its tab.
+            const quotesToApprove = user.can(QUEUE_PERMISSIONS.quotesToApprove)
+              ? (yield* quotes.list({ awaitingMyApproval: true })).length
+              : null;
+            const customerRequests = user.can(QUEUE_PERMISSIONS.customerRequests)
+              ? yield* requests.countNew()
+              : null;
+            const rollStockToOrder = user.can(QUEUE_PERMISSIONS.rollStockToOrder)
+              ? yield* rolls.countToOrder()
+              : null;
+            return { quotesToApprove, customerRequests, rollStockToOrder };
+          });
+          // Two at a time, no more: each takes its own connection, and the calls a screen makes
+          // together share a pool of 10.
+          const [counts, rest] = yield* Effect.all([repo.counts(asOf, user.email), others], {
+            concurrency: 2,
+          });
           const all: WorkQueues = {
-            quotesToApprove,
-            customerRequests,
-            rollStockToOrder,
+            ...rest,
             ...counts,
           };
           const visible = { ...all };

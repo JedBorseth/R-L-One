@@ -1403,7 +1403,8 @@ export class WorksOrderRepo extends Context.Service<
         input: MachineScheduleInput,
       ) {
         const span = daysBetween(input.from, input.to);
-        if (span < 0) return yield* new ValidationFailed({ message: "`to` is before `from`" });
+        if (span < 0)
+          return yield* new ValidationFailed({ message: "The first date is after the last date" });
         if (span > MAX_SCHEDULE_DAYS) {
           return yield* new ValidationFailed({
             message: `a schedule covers at most ${MAX_SCHEDULE_DAYS} days`,

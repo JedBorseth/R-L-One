@@ -258,7 +258,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `machineSchedule` | Planned operations per machine and day with hours and capacity, each with its job's route, its step (current, in progress, later and what it waits for) and board (where it is, its stock and location, in stock or short) (works order plan, machine view, work-to list). |
 | `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with its step, loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation (or one of its machine's kept alternates), a day and a place in that day's run order. |
-| `planWhatIf`, `applyPlanMoves` | What-if (`PCKt020c`): the board as it would be after a list of moves, worked out and rolled back; then save the same moves in one go. |
+| `planWhatIf`, `applyPlanMoves` | What-if (`PCKt020`): the board as it would be after a list of moves, worked out and rolled back; then save the same moves in one go. |
 | `planArrears`, `rescheduleArrears` | Arrears: operations still to do that were planned before a day; move them (all or some) to a working day, at the end of its run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs are planned on their suggested days instead). |
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
@@ -302,7 +302,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `pagePurchaseOrderLines` | `listPurchaseOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
 | `getPurchaseOrder` | Header (with who raised it, and the customer's delivery address when the supplier delivers there), lines with values and received quantities, receipts, and each time it was sent. |
-| `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, numbered by type; delivered to our works, the customer, or blank (no address). |
+| `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, all numbered from one series; delivered to our works, the customer, or blank (no address). |
 | `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). A back-to-back PO set to deliver to the customer goes wherever its sales order goes. Refused while the PO is printed (locked). |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
@@ -392,8 +392,8 @@ docs/departures.md, "Outwork".
 | RPC | Purpose |
 | --- | --- |
 | `listOutwork` | Steps and whole items with suppliers, for one job, one order or all open: to order, ordered, out, part back, back; what was sent and received; when it is due back. |
-| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO (50xxx), category out work, linked to the job and step; or, called off against the supplier's blanket PO (`WIPm007`), a new line on that open outwork PO. |
-| `raiseLineOrder` | The back-to-back PO (40xxx) for an order line's whole item; its job, if any, comes off the plan. |
+| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO, category out work, linked to the job and step; or, called off against the supplier's blanket PO (`WIPm007`), a new line on that open outwork PO. |
+| `raiseLineOrder` | The back-to-back PO for an order line's whole item; its job, if any, comes off the plan. |
 | `recordOutworkSend` | Pieces sent out to the supplier against the PO line; a negative quantity corrects. |
 
 ### Shop floor: `FloorRpcs`
@@ -747,9 +747,10 @@ replaced ([departures.md](departures.md), "Bulk price changes and recosts").
 ### Tooling register: `ToolingRpcs`
 
 Every cutting die (the old system's forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
-number, location and condition, as the owner asked (go-live questionnaire Q8). Ownership,
-charging for tooling is not built. A tool lists the specs whose current version names it in
-`dieRef` or `printRef`. Dies and plates are bought on tooling purchase orders (Trello card 69):
+number, location and condition, as the owner asked (go-live questionnaire Q8). Who owns
+a tool is not kept; what it cost shows beside what customers were charged for it. A tool lists
+the specs whose current version names it in `dieRef` or `printRef`. Dies and plates are bought
+on tooling purchase orders (Trello card 69):
 a quote's "New die needed" / "New print plate needed" becomes a tooling need when it converts,
 listed on Tooling to order until a tooling PO is raised for it.
 
@@ -1000,10 +1001,10 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Cross-cutting**
 
-- **A general audit log.** Roles and permissions are enforced (`AccessRpcs`, [auth.md](auth.md))
-  and every change to someone's access is logged. Documents say who created them
-  (`created_by`); who changed them later is not recorded, and there is no audit log beyond the
-  stock ledger and access changes.
+- **A general audit log** has since been built: every change to the business records is kept with
+  who, when and each field before and after (`ChangeHistoryRpcs` above,
+  [change-history.md](change-history.md)). Changes to someone's access have their own log
+  (`AccessRpcs`, [auth.md](auth.md)).
 - **Email** (`PCKz002`). Phase 1 stores the data each document prints; sending email comes
   later. Purchase orders, board orders in a batch (`PCKp005`, `PCKp045`) and supplier quote
   requests (`PCKp023`) print from the browser, as do quotations, job sheets and pallet labels
@@ -1012,30 +1013,37 @@ the functional specs, or depends on something Phase 1 lays down.
   (`getInvoice`) print from the browser.
 - **Reports** (49 report screens). The list RPCs cover the enquiry screens; the spec and
   contact exports (`SpecialExportRpcs`) and the invoice export (`PCKs013`,
-  `exportInvoiceLines`) are built. The production reports people use
-  are built (`ProductionReportRpcs`); the other reports come later.
-- **Data migration from the old system** (customers, specs with versions and prices, open orders,
-  stock). `setNumberSequence` is there so numbering can continue.
+  `exportInvoiceLines`) are built, and so are the reports people use
+  (`ProductionReportRpcs`, `StockReportRpcs`, `OrderReportRpcs`). The others won't be built:
+  nobody uses them (go-live questionnaire R1; [parity.md](parity.md)).
+- **Data migration from the old system** (customers, specs with their latest version and prices, open
+  orders, stock) is built: `pnpm import:orderline` ([old-system-import.md](old-system-import.md),
+  which also lists what it leaves behind). `setNumberSequence` is there so numbering can continue.
 
 **Estimating**
 
-- **The costing engine** (blank size from style formulas, board cost by area band and currency,
-  process cost from the route, charges, markup) and the style formula editor. Phase 1 stores
-  the blank size, cost snapshot, markup and approved price that staff enter; the engine fills
-  them later. Several of its inputs are unknown (minimum job value, uplift matrix, ink).
-- **System parameters** (`PCKs001`): the costing settings belong with the engine. The lead
-  times (`PCKs014`) are kept with them already (`getLeadTimes`).
+- **The style formula editor.** Not built on purpose: a style picks a FEFCO layout instead
+  ([departures.md](departures.md), "Styles follow FEFCO"). The costing engine is built: specs are
+  costed on the quote engine (`SpecCostingRpcs`; [quoting.md](quoting.md), "Costing a spec").
+  Several of the old engine's inputs stay unknown (minimum job value, uplift matrix, ink).
+- **System parameters** (`PCKs001`) have no screen of their own. The quoting and costing settings
+  are on Setup > Quoting rates (`updateQuotingSettings`, `setQuotingRates`), the document numbers
+  and lead times (`PCKs014`, `getLeadTimes`) on Setup > Document numbers.
 - **Import costs** (`PCKm009`, `PCKm010`) and `PCKs021`'s costing prices are not built: RL
   One's costing has no separate costing price or import-cost adder to keep
   ([departures.md](departures.md), "Bulk price changes and recosts"). The
   global price changes are built (price increases, `PriceChangeRpcs`).
-- **Origination** (`PCKt001o`: tooling cost and charge per spec), spec cost history and
-  price audit (`PCKt001c`), board special prices, partition calculator, the outstanding
-  supplier quotes report (`PCKp026`; the requests themselves are built, `SupplierRequestRpcs`),
-  bought-in components on specs (`PCKt001db`).
+- **Board special prices** (`PCKt001z`, switched off in the old system) and the outstanding
+  supplier quotes report (`PCKp026`, which nobody uses; the requests themselves are built,
+  `SupplierRequestRpcs`). The rest of this list has since been built another way: origination
+  (`PCKt001o`) is the tooling register and tooling purchase orders (`ToolingRpcs` above), a spec's
+  cost and price changes (`PCKt001c`) are in its record of changes, the partition calculator is a
+  quote type ([quoting.md](quoting.md)), and bought-in components (`PCKt001db`) are kit
+  components (`KitRpcs` above).
 - **Spec drafts** (suspend/resume of an unsaved working copy). `PCKs004` bulk delete,
   `PCKs020` archive by date and `PCKs022` move a spec to another customer are built.
-- **Automatic CRM task on quote** (T1 after 5 days): needs the parameters above.
+- **Automatic CRM task on quote** has since been built: sending a quote raises a follow-up task
+  after 5 working days and a second after 10, both quoting settings.
 
 **Sales**
 
@@ -1043,16 +1051,19 @@ the functional specs, or depends on something Phase 1 lays down.
   invoices. Quote and order requests (`PCKt022`, `PCKt023`) are built on status links above.
 - **Pro-forma orders and approval** (`PCKt021`). Multi-component orders are kits (`KitRpcs`
   above).
-- **Raising the job's board PO from Create Order** in the same call: Phase 1 raises it with
-  `createPurchaseOrder` linked to the works order.
+- **Raising the job's board PO from Create Order** in the same call has since been built: "Order the
+  board now" on a line in order entry (`orderBoard`).
 
 **Production**
 
 - **Automatic scheduler** (finite capacity, backward scheduling). The planning board
   (`moveOperation`, `machineSchedule`) covers manual planning by drag and drop, with what-if
   (`planWhatIf`, `applyPlanMoves`) and arrears rescheduling (`planArrears`, `rescheduleArrears`).
-- **Quality / NCR reports** (`PCKt035`), quality checkpoints, label printing.
-- **Board requirements and shortages** (`PCKe009`): the netting rules are unknown.
+- **Quality / NCR reports** (`PCKt035`) and quality checkpoints: not wanted (go-live questionnaire
+  P6). Pallet labels and production tags print from the job.
+- **Board requirements and shortages** (`PCKe009`) has since been built: Board to order nets each
+  job's need against its own board on order, held and issued (`listJobBoardProposals`), and stock
+  sheets are re-ordered against their minimums (`listStockBoard`).
 
 **Purchasing and stock**
 
@@ -1068,8 +1079,8 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Despatch, transport and finance**
 
-- **Driver mode for collection trips.** Transport (drivers, trucks, delivery trips, driver
-  mode) moved into phase 1 on 2026-12-15, following the reference app rl-erp
+- **Transport** (drivers, trucks, delivery and collection trips, driver mode for both)
+  moved into phase 1 on 2026-12-15, following the reference app rl-erp
   ([transport.md](transport.md)); collection trips with the collection status of PO lines
   (`PCKm031`, `PCKe019`) followed on the same day, and post codes (`PCKm020`) and freight by
   delivery code, zone or default delivery cost are built, off until the owner picks a method.

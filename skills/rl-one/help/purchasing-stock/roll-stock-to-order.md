@@ -12,7 +12,7 @@ width is short and proposes a full truck, which you can change before raising on
 
 ## Where
 
-Stock → **Roll stock to order**, or **Roll stock to order** on the dashboard's Waiting on you.
+Inventory → **Roll stock to order**, or **Roll stock to order** on the dashboard's Waiting on you.
 Seeing it needs `stock.view`; raising the PO needs `purchasing.edit`.
 
 ## How the truck is worked out

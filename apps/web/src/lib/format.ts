@@ -37,6 +37,7 @@ const compactCurrency = new Intl.NumberFormat("en-CA", {
 const integer = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
 const decimal4 = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 4 });
+const decimal3 = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 3 });
 const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 1 });
 
 /** $1,234.50, or a dash when the value is unknown or hidden (no `prices.view` / `costs.view`). */
@@ -73,6 +74,8 @@ export const formatCompact = (value: number) =>
   Math.abs(value) < 10_000 ? integer.format(value) : compact.format(value);
 export const formatInteger = (value: number) => integer.format(value);
 export const formatNumber = (value: number) => decimal.format(value);
+/** A tax rate as it is set, up to three decimals: Quebec's QST is 9.975 (add the % sign). */
+export const formatRate = (pct: number) => decimal3.format(pct);
 /** 0.125 → 12.5% */
 export const formatPercent = (value: number) => percent.format(value);
 
@@ -80,9 +83,6 @@ const parseIso = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
 };
-
-/** "2026-12-11" from a Date, on the UTC calendar (dates parsed from ISO strings). */
-const utcIso = (value: Date) => value.toISOString().slice(0, 10);
 
 const longDate = new Intl.DateTimeFormat("en-CA", {
   month: "short",
@@ -97,12 +97,15 @@ const monthYear = new Intl.DateTimeFormat("en-CA", {
   timeZone: "UTC",
 });
 
-/** "12/11/26" from an ISO date or a Date, the way every screen shows a date. */
+/**
+ * "12/11/26" from an ISO date, or from an instant by the business calendar (Vancouver): what is
+ * done at 5 p.m. is done today, though it is tomorrow in UTC.
+ */
 export const formatDate = (value: string | Date | null | undefined) =>
-  value == null ? "—" : dateText(typeof value === "string" ? value : utcIso(value));
+  value == null ? "—" : dateText(typeof value === "string" ? value : businessDate(value));
 /** "Dec 11, 2026", spelled out for headings and letters; everywhere else use `formatDate`. */
 export const formatLongDate = (value: string | Date) =>
-  longDate.format(typeof value === "string" ? parseIso(value) : value);
+  longDate.format(parseIso(typeof value === "string" ? value : businessDate(value)));
 /** "Dec" from "2026-12" or an ISO date. */
 export const formatMonth = (yearMonth: string) =>
   monthName.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
