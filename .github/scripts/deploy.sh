@@ -20,6 +20,11 @@ if [[ -z "$url" ]]; then
   exit 1
 fi
 
+# Before the wait, which ends the script. The site works without live updates, so nothing that
+# goes wrong here fails the deploy.
+"$(dirname "$0")/check-realtime-origin.sh" "$stage" "$url" ||
+  echo "::warning::Could not check Neon Realtime's allowed origins on $stage" >&2
+
 # A new hostname (workers.dev or custom domain) can take a few minutes to resolve and get its certificate.
 for _ in $(seq 1 60); do
   if curl -fsS -o /dev/null "$url/"; then

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Where a stage's website follows the database's changes (docs/live-updates.md): finds the
 # stage's Neon branch and prints `export` lines for NEON_REALTIME_URL, NEON_REALTIME_SECRET and
-# NEON_REALTIME_DB, which infra/realtime.ts reads. deploy.sh evaluates them.
+# NEON_REALTIME_DB, which infra/realtime.ts reads, and for NEON_REALTIME_ORIGINS and
+# NEON_REALTIME_BRANCH, which check-realtime-origin.sh reads. deploy.sh evaluates them.
 #
 # Usage: realtime-env.sh <stage>
 #
@@ -47,6 +48,8 @@ realtime="$(neon "/projects/$project/branches/$branch/realtime")"
 [[ "$(jq -r .enabled <<<"$realtime")" == true ]] || skip "Neon Realtime is off on $project_name"
 url="$(jq -r '.invocation_url // ""' <<<"$realtime")"
 [[ "$url" == https://* ]] || skip "Neon gave no Realtime address for $project_name"
+# Separated by spaces; empty when Neon lists none, which allows every origin.
+origins="$(jq -r '[.allowed_origins[]? | strings] | join(" ")' <<<"$realtime")"
 
 database="$(neon "/projects/$project/branches/$branch/databases" |
   jq -r 'if (.databases | length) == 1 then .databases[0].name else "" end')"
@@ -59,4 +62,6 @@ secret="$(neon "/projects/$project/branches/$branch/realtime/secret" | jq -r '.s
 printf 'export NEON_REALTIME_URL=%q\n' "wss://${url#https://}"
 printf 'export NEON_REALTIME_SECRET=%q\n' "$secret"
 printf 'export NEON_REALTIME_DB=%q\n' "$database"
-echo "Live updates on $stage: Neon Realtime on $project_name ($branch)" >&2
+printf 'export NEON_REALTIME_ORIGINS=%q\n' "$origins"
+printf 'export NEON_REALTIME_BRANCH=%q\n' "$project_name, branch $branch"
+echo "Found Neon Realtime for $stage on $project_name ($branch). The deploy checks afterwards that it accepts the site's address." >&2
