@@ -179,7 +179,8 @@ The Worker's URL, and so `BETTER_AUTH_URL`, is the domain. The `workers.dev` add
 answer, but `apps/web/src/start.ts` redirects every request there (308) to the domain, so
 sign-in, QuickBooks and the Claude connector see one origin. Each site's address must be listed
 in the Entra app's redirect URIs ([auth.md](auth.md)), Intuit's ([quickbooks.md](quickbooks.md))
-and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.md)).
+and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.md)); each deploy
+warns when that last one is missing.
 
 ## Credentials and state
 
@@ -187,7 +188,7 @@ and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.m
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive, Workers R2 Storage and Secrets Store (edit), Account Settings (read); on the `rl-one.com` and `sheetplant.com` zones: Zone (read), DNS, Workers Routes and Single Redirect (edit) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
-| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address and secret ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
+| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address, secret and allowed origins ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |
