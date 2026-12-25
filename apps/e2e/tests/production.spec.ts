@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { drop } from "./drag.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -298,7 +299,7 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   await page.mouse.down();
   await page.mouse.move(from.x + 8, from.y - 20, { steps: 5 });
   await page.mouse.move(from.x + 8, onto.y + onto.height / 2, { steps: 10 });
-  await page.mouse.up();
+  await drop(page);
   await expect(page.getByText(`${cutter} is now step 1 of 3`)).toBeVisible();
   await expect.poll(order).toEqual([cutter, machineCode, gluer]);
 

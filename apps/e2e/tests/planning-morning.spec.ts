@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { drop } from "./drag.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 /**
@@ -71,7 +72,7 @@ async function drag(page: Page, handle: Locator, target: Locator) {
   await page.mouse.down();
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + 10, { steps: 5 });
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 });
-  await page.mouse.up();
+  await drop(page);
 }
 
 /** Drags the machine on one line onto another line's machine. */

@@ -23,6 +23,11 @@ A test earns its place by failing when somebody breaks the app. The suite was pu
   random `ZZT1YALE`.
 - Other tests run at the same time on the same database. Don't assert a total, a first row or a
   company-wide setting that another test can change.
+- End a drag with `drop` (`apps/e2e/tests/drag.ts`): dnd-kit ignores clicks for 50 ms after one.
+- Wait for one picker to close before opening the next (`invoice-helpers.ts`): a list still fading
+  out can take the focus back and close the new one.
+- A table leaves out columns that don't fit, and another test's long row can take the room. Set a
+  wide viewport before reading a column on the right.
 - `pnpm e2e` runs against a production build of the website ([ci.md](ci.md)), so waits sized for a
   cold dev server are not needed.
 
