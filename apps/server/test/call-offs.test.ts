@@ -266,33 +266,34 @@ layer(
         yield* callOffs.setCallOffs({
           lineId: line.id,
           callOffs: [
-            { dueOn: day("2033-04-20"), quantity: 1000 },
-            { dueOn: day("2033-05-20"), quantity: 1000 },
+            { dueOn: day("2034-08-23"), quantity: 1000 },
+            { dueOn: day("2034-09-19"), quantity: 1000 },
           ],
         });
         const balance = { salesOrderLineId: line.id, callOffId: null, quantity: 1000 };
         const draft = yield* despatch.createDraftDespatch({ customerCode, lines: [balance] });
-        expect(draft.lines[0]!.dueOn).toBe("2033-05-20");
+        expect(draft.lines[0]!.dueOn).toBe("2034-09-19");
         yield* despatch.cancelDraftDespatch({ draftNo: draft.draftNo, reason: "ZZ test" });
         // Naming no instalment ships the earliest.
         const next = yield* despatch.createDraftDespatch({
           customerCode,
           lines: [{ salesOrderLineId: line.id, quantity: 1000 }],
         });
-        expect(next.lines[0]!.dueOn).toBe("2033-04-20");
+        expect(next.lines[0]!.dueOn).toBe("2034-08-23");
         yield* despatch.cancelDraftDespatch({ draftNo: next.draftNo, reason: "ZZ test" });
 
-        const shippedOn = day("2033-04-15");
+        const shippedOn = day("2034-08-15");
         const monthBefore = (yield* summaries.morningNumbers({ asOf: shippedOn })).onTime!.month;
         const made = yield* despatch.createDespatch({
           customerCode,
           despatchDate: shippedOn,
           lines: [balance],
         });
-        expect(made.lines[0]!.dueOn).toBe("2033-05-20");
+        expect(made.lines[0]!.dueOn).toBe("2034-09-19");
         const [history] = yield* despatch.listDespatchHistory({ customerCode });
-        expect(history).toMatchObject({ dueOn: "2033-05-20", timing: "early", daysLate: -35 });
-        // The month's figures are the whole company's: this delivery adds one, on time.
+        expect(history).toMatchObject({ dueOn: "2034-09-19", timing: "early", daysLate: -35 });
+        // The month's figures are the whole company's: this delivery adds one, on time. No
+        // other test may ship in this month, as they run at the same time.
         const { onTime } = yield* summaries.morningNumbers({ asOf: shippedOn });
         expect(onTime!.month).toMatchObject({
           delivered: monthBefore.delivered + 1,
