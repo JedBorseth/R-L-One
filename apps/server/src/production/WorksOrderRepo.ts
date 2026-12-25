@@ -420,18 +420,27 @@ const BOOKED_TO_STOCK = `coalesce((SELECT sum(r.quantity) FROM job_receipts r
                                    WHERE r.wo_no = w.wo_no), 0)`;
 
 /**
- * Job `w` (with its order line `l`) has finished goods still to book to stock: made beyond
- * what is in stock, or complete with nothing in stock. Not once its order line is closed, nor a
- * kit's assembly (`assembleKits`), a sample's job (its boxes go to the customer, never to stock),
- * a whole item bought in (goods in receives it) or a job brought over from OrderlineBOX (its
- * stock came over as pallets).
+ * Numbers of the jobs with finished goods still to book to stock: made beyond what is in stock,
+ * or complete with nothing in stock. Not once its order line is closed, nor a kit's assembly
+ * (`assembleKits`), a sample's job (its boxes go to the customer, never to stock), a whole item
+ * bought in (goods in receives it) or a job brought over from OrderlineBOX (its stock came over
+ * as pallets).
+ *
+ * It starts from the open order lines and the jobs without a line, so what was made and booked
+ * is never added up for the jobs of finished orders, however many years of them there are.
  */
-export const TO_BOOK_TO_STOCK = `(w.status <> 'cancelled' AND w.spec_sample_id IS NULL
-  AND (l.id IS NULL OR l.status = 'open')
-  AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
-  AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
-  AND ${WHOLE_ITEM_PO} IS NULL
-  AND (${MADE_QTY} > ${BOOKED_TO_STOCK} OR (w.status = 'complete' AND ${BOOKED_TO_STOCK} <= 0)))`;
+const TO_BOOK_TO_STOCK = `
+  SELECT w.wo_no FROM (
+    SELECT lj.* FROM sales_order_lines l JOIN works_orders lj ON lj.sales_order_line_id = l.id
+    WHERE l.status = 'open'
+    UNION ALL
+    SELECT sj.* FROM works_orders sj WHERE sj.sales_order_line_id IS NULL
+  ) w
+  WHERE w.status <> 'cancelled' AND w.spec_sample_id IS NULL
+    AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
+    AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+    AND ${WHOLE_ITEM_PO} IS NULL
+    AND (${MADE_QTY} > ${BOOKED_TO_STOCK} OR (w.status = 'complete' AND ${BOOKED_TO_STOCK} <= 0))`;
 
 /** `%text%` for ILIKE, with the wildcards in `text` taken literally. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -610,7 +619,10 @@ export class WorksOrderRepo extends Context.Service<
         if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
         if (input.jobSheetPrinted === true) where.push(sql`w.job_sheet_printed_at IS NOT NULL`);
         if (input.jobSheetPrinted === false) where.push(sql`w.job_sheet_printed_at IS NULL`);
-        if (input.toBookToStock === true) where.push(sql.literal(TO_BOOK_TO_STOCK));
+        if (input.toBookToStock === true) {
+          // ARRAY(…) finds the jobs once, first; as a join the planner checks every job ever made.
+          where.push(sql`w.wo_no = ANY(ARRAY(${sql.literal(TO_BOOK_TO_STOCK)}))`);
+        }
         const search = input.search?.trim();
         if (search) {
           const like = containing(search);
@@ -630,13 +642,11 @@ export class WorksOrderRepo extends Context.Service<
       });
 
       const counts = Effect.fn("WorksOrderRepo.counts")(function* (asOf: IsoDate) {
-        // Two reads, each through its own partial index: outstanding jobs, and native jobs that
-        // could still need booking to stock, rather than every job ever made.
+        // Two reads: outstanding jobs, and those that could still need booking to stock, rather
+        // than adding up every job ever made.
         const rows = yield* sql`
           SELECT t.*,
-                 (SELECT count(*)::int
-                  FROM works_orders w LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
-                  WHERE ${sql.literal(TO_BOOK_TO_STOCK)}) AS "toBookToStock"
+                 (SELECT count(*)::int FROM (${sql.literal(TO_BOOK_TO_STOCK)}) b) AS "toBookToStock"
           FROM (
             SELECT count(*) FILTER (WHERE w.status = 'open')::int AS open,
                    count(*) FILTER (WHERE w.status = 'in_progress')::int AS "inProgress",
