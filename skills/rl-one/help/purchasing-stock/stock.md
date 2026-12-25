@@ -79,7 +79,7 @@ Buttons, each shown only to those allowed:
 | **Transfer** | [Transfer and allocate](transfer-and-allocate-stock.md) (`stock.edit`, free stock only) |
 | **Allocate** | [Transfer and allocate](transfer-and-allocate-stock.md) (`stock.edit`) |
 | **Edit part** | [Add or edit a stock part](add-or-edit-a-stock-part.md) (`stock.edit`) |
-| **Invoices** | The [invoice register](../despatch-finance/invoices.md) for this part only: every invoice and credit note with a line for it (`invoicing.view`) |
+| **Invoices** | The [invoice register](../despatch-finance/invoices.md) for this part only: every invoice and credit note with a line for it, the newest 500 at most (`invoicing.view`) |
 | **Recost items** | Board parts: recost the items made from this board (`costs.view`) |
 
 ## Good to know

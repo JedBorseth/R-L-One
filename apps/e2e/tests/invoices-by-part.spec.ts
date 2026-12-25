@@ -23,7 +23,10 @@ test("a part's Invoices button lists the invoices with a line for it", async ({
   });
   const withPart = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
     customerCode: code,
-    lines: [{ partId: part.id, description: "ZZ invoiced shipper", quantity: 10, price: 3 }],
+    // A part with no cost of its own needs one on the line.
+    lines: [
+      { partId: part.id, description: "ZZ invoiced shipper", quantity: 10, price: 3, costPrice: 1 },
+    ],
   });
   const without = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
     customerCode: code,

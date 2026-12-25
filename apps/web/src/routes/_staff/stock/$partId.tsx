@@ -327,7 +327,8 @@ function PartDetail({ id }: { id: number }) {
 
 /**
  * Adjust, transfer, allocate and edit, with their dialogs, for the ones the user may do: the
- * same actions as the part's sheet on the stock list.
+ * same actions as the part's sheet on the stock list. Then the links only this page has: the
+ * part's invoices, and recosting for a board.
  */
 function PartActions({ part }: { readonly part: StockPartDetail }) {
   const { canCall } = useAccess();

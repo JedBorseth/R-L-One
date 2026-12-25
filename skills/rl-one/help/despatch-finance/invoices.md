@@ -40,7 +40,8 @@ An order's **All invoices** link opens the register for that order only, headed 
 
 A part's **Invoices** button (on the part's page in Inventory) opens the register for that
 part only, headed **By part**: every invoice and credit note with a line for it, whenever it
-was raised.
+was raised (the newest 500 for a part invoiced more often than that; the line under the
+heading says so).
 
 Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open full page**).
 

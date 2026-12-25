@@ -48,7 +48,12 @@ import {
   todayIso,
 } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
-import { invoiceRegisterAtom, invoiceSummaryAtom, partInvoicesQuery } from "@/rpc/invoices";
+import {
+  invoiceRegisterAtom,
+  invoiceSummaryAtom,
+  PART_INVOICES_LIMIT,
+  partInvoicesQuery,
+} from "@/rpc/invoices";
 import { orderInvoicesQuery } from "@/rpc/orders";
 import { partDetailAtom } from "@/rpc/stock";
 
@@ -628,8 +633,10 @@ function RegisterTable({
                 </>
               ) : part !== undefined ? (
                 <>
-                  Every invoice and credit note with a line for <PartName partId={part} /> ·{" "}
-                  {showAll}
+                  {rows.length >= PART_INVOICES_LIMIT
+                    ? `The newest ${PART_INVOICES_LIMIT} invoices and credit notes`
+                    : "Every invoice and credit note"}{" "}
+                  with a line for <PartName partId={part} /> · {showAll}
                 </>
               ) : (
                 "Last 12 months, plus anything older still waiting on accounting"
