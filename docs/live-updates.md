@@ -34,6 +34,29 @@ rests for four times what it took before it runs again.
 - **Rows with state** (a selection, an open menu) need keys from the record, not its position:
   rows move while someone is looking at them.
 
+## Screens left open all day
+
+Live updates tell a screen that the *data* changed. They can't tell it that a failed fetch is
+worth trying again, or that it is a new day. A screen people leave open and trust without
+touching (a shop-floor tablet, the running timers, an open count) also calls
+`useCatchUp(atom)` (`components/floor/live.ts`; its rules are in `lib/catch-up.ts`), which fetches that one query again:
+
+- 15 seconds after a fetch fails, over and over until one succeeds. An error the RPC declares,
+  such as no such record, is an answer and is not retried;
+- when the plant's date changes (Vancouver, whatever the device is set to), for an answer the
+  server works out from today's date. It waits two minutes past midnight, in case the device's
+  clock is fast;
+- when the tab is shown, when the browser comes online, and at the first touch or key after ten
+  idle minutes.
+
+Otherwise it asks nothing, and a hidden tab never does. Give it `while` when the record stops
+changing for good (a posted stocktake), and `tellOffline` when the screen keeps what it has and
+says that the server can't be reached.
+
+**Never poll on a timer.** The database sleeps after five quiet minutes, and one screen asking
+every few minutes keeps it awake all night. An ordinary screen, which is opened, read and left,
+needs nothing. A clock that counts on the screen (`useTimerClock`) counts in the browser.
+
 ## Neon Realtime
 
 It is in public beta, free during the beta, and needs Postgres 18. It is switched on per Neon
