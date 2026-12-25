@@ -185,6 +185,12 @@ test("adjusting one pallet leaves the others as somebody else left them", async 
   const dialog = page.getByRole("dialog", { name: "Adjust pallet stock" });
   await dialog.getByLabel(`New quantity for pallet ${mine.id}`).fill("90");
   await pallet(-20, theirs.id);
+  // The dialog shows the other change; the box nobody typed in has to follow it.
+  await expect(
+    dialog.getByRole("row").filter({
+      has: page.getByLabel(`New quantity for pallet ${theirs.id}`),
+    }),
+  ).toContainText("30", { timeout: 45_000 });
   await dialog.getByLabel("Reason", { exact: true }).fill("ZZ recount");
   await dialog.getByLabel(/Confirm shared stock/).click();
   await dialog.getByRole("button", { name: "Save adjustment" }).click();
