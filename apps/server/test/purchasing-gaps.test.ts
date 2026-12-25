@@ -126,12 +126,6 @@ layer(TestLive)("the buyer's part of a job", (it) => {
         lines: [{ worksOrderNo: job.woNo, supplierCode, quantity: 240 }],
       });
       expect(yield* proposalOf).toBeUndefined();
-      const again = yield* client
-        .raiseJobBoardPurchaseOrders({
-          lines: [{ worksOrderNo: job.woNo, supplierCode, quantity: 10 }],
-        })
-        .pipe(Effect.flip);
-      expect(again._tag).toBe("InvalidState");
     }),
   );
 

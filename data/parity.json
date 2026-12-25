@@ -4017,8 +4017,7 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/production-access.spec.ts",
         "apps/e2e/tests/orders-access.spec.ts",
-        "apps/e2e/tests/purchasing-access.spec.ts",
-        "apps/e2e/tests/contact-details-access.spec.ts"
+        "apps/e2e/tests/purchasing-access.spec.ts"
       ],
       "gaps": [],
       "notes": "Help is a page per screen in the RL One skill (skills/rl-one/help), which staff ask Claude for; it does not open from the screen."

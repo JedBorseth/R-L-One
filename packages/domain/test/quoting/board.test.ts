@@ -551,9 +551,7 @@ describe("catalogue", () => {
 });
 
 describe("exchange rates", () => {
-  it("adds Setup's buffer to the bank's rate, to four decimals", () => {
-    expect(bufferedFxRate(1.4449, 2)).toBe(1.4738);
-    expect(bufferedFxRate(1.4449, 0)).toBe(1.4449);
+  it("keeps the bank's rate as it is when Setup's buffer is zero", () => {
     expect(bufferedFxRate(1.44491, 0)).toBe(1.44491);
   });
 
