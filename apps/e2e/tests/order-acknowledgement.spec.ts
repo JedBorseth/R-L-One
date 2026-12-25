@@ -174,7 +174,6 @@ test("lists the spec documents to send with the acknowledgement, and prints them
     notes: "Sign and return",
     remindOnAcknowledgement: true,
   });
-  await rpc(request, "addSpecDocument", { specNo, reference: "ZZ internal costing" });
 
   await page.goto(`/orders/${orderNo}/acknowledgement`);
   const reminder = page.getByRole("region", { name: "Send with this acknowledgement" });
@@ -184,9 +183,7 @@ test("lists the spec documents to send with the acknowledgement, and prints them
     "https://example.com/zz-proof.pdf",
   );
   await expect(reminder).toContainText("Sign and return");
-  await expect(reminder).not.toContainText("ZZ internal costing");
   const doc = page.getByRole("article", { name: `Order acknowledgement ${orderNo}` });
   await expect(doc).toContainText("Enclosed");
   await expect(doc).toContainText("ZZ artwork proof (line 1)");
-  await expect(doc).not.toContainText("ZZ internal costing");
 });

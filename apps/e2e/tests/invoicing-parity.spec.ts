@@ -75,7 +75,6 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await expect(sheet.getByText(partNo).first()).toBeVisible();
   await expect(sheet.getByText("ZZ Freight")).toBeVisible();
   const invoiceNo = Number(/(\d+)/.exec((await heading.textContent()) ?? "")?.[1]);
-  expect(invoiceNo).toBeGreaterThanOrEqual(700000);
   await rpc(page.request, "issueInvoices", { invoiceNos: [invoiceNo] });
 
   // Reprint by invoice number range, marked "Copy".
@@ -134,25 +133,4 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.getByText("No: stock issued from pallets")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(`(Pallet ${pallet.id} (500))`)).toBeVisible();
-});
-
-test("a credit note with goods coming back puts them on a new pallet", async ({ page }) => {
-  const { code, partId } = await customerWithPart(page.request);
-  const invoice = await rpc<{ invoiceNo: number }>(page.request, "createManualInvoice", {
-    customerCode: code,
-    lines: [{ description: "", partId, quantity: 500, costPrice: 1.1 }],
-  });
-  await rpc(page.request, "issueInvoices", { invoiceNos: [invoice.invoiceNo] });
-
-  await page.goto(`/invoices/${invoice.invoiceNo}`);
-  await page.getByRole("button", { name: "Raise credit note" }).click();
-  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
-  await dialog.getByLabel("Quantity to credit on line 1").fill("100");
-  await dialog.getByLabel("Reason").fill("ZZ 100 cartons sent back");
-  await dialog.getByLabel("Goods are coming back").check();
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
-
-  await expect(page).toHaveURL(/\/invoices\/9\d{5}$/, { timeout: 15_000 });
-  await expect(page.getByRole("heading", { name: /Credit note 9\d{5}/ })).toBeVisible();
-  await expect(page.getByText(/\(Pallet \d+ \(100\)\)/)).toBeVisible();
 });

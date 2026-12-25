@@ -4,7 +4,7 @@ import { openCommandMenu } from "./command-menu.ts";
 import { newCustomer, rpc } from "./quotes-helpers.ts";
 
 /**
- * Compact view: on for everyone to start with; each person turns it off or on for themselves,
+ * Compact view: each person turns it off or on for themselves,
  * rows get shorter, the choice holds after a reload and on another computer, and the shop-floor
  * screen ignores it. Made-up ZZ data only.
  */
@@ -95,12 +95,4 @@ test("the Ctrl-K menu and the user menu turn it on and off; the shop floor ignor
   await item.click();
   await expect(toggle(page)).not.toBeChecked();
   await expect(page.locator("html")).not.toHaveAttribute("data-density", "compact");
-});
-
-test("someone who never chose starts in compact view", async ({ page }) => {
-  // A new address each run: nothing kept for them yet.
-  await signIn(page.request, `zz-e2e-compact-new-${Date.now()}@rlpackaging.ca`, ["admin"]);
-  await page.goto("/customers");
-  await expect(toggle(page)).toBeChecked({ timeout: 20_000 });
-  await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 });

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -53,9 +54,7 @@ test("fills a manual invoice from an open order and bills its lines ahead of shi
 
   await page.getByRole("button", { name: "New manual invoice" }).click();
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name: new RegExp(code) }).click();
+  await chooseInvoiceCustomer(page, dialog, code);
 
   // The order picker lists the customer's open order with its PO and value left to invoice.
   await dialog.getByRole("combobox", { name: "Our order no." }).click();
