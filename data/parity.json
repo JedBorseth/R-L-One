@@ -2660,9 +2660,7 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
         "apps/web/src/routes/_staff/invoices/print.tsx"
       ],
-      "gaps": [
-        "Posted invoices cannot be reprinted by customer, only by number and date."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",

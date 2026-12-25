@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 155 | 97% |
 | Has a screen | 155 | 97% |
 | Browser-tested | 155 | 97% |
-| Done | 111 | 70% |
+| Done | 112 | 70% |
 
 Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
@@ -189,7 +189,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `SAGESOPs008` | Update Credit Notes | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
 | `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 6 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `none` | 0 | Supplier invoice matching and posting wait on where matching should happen (A5, open) and what goes to QuickBooks Online (A3, open). Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14). |
-| `SOPp043` | Reprint Invoices | `phase-1` | `e2e` | 2 | Posted invoices cannot be reprinted by customer, only by number and date. |
+| `SOPp043` | Reprint Invoices | `phase-1` | `done` | 2 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 1 |  |
 | `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 3 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15). |
