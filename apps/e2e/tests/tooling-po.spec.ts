@@ -83,6 +83,8 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
 
   // The die is in the register, on its item, bought on the PO.
+  // Wide enough for every column: other tests' dies can make the table drop Bought to fit.
+  await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto("/tooling/dies");
   await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
   await page.getByLabel("Search").fill(dieNumber);
