@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import {
   deleteRollGradeAtom,
@@ -124,6 +126,14 @@ function RollGradeForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [openedWidths] = useState(widths);
+  useDirtyDialog(
+    code !== (grade?.code ?? "") ||
+      directional !== (grade?.directional ?? false) ||
+      supplierCode !== (grade?.supplierCode ?? "") ||
+      active !== (grade?.active ?? true) ||
+      widths !== openedWidths,
+  );
 
   const save = async () => {
     setError(null);
@@ -151,18 +161,30 @@ function RollGradeForm({
       parsed.push({ widthIn, minRolls, rollLbs });
     }
     setBusy(true);
+    const fields = {
+      code: code.trim(),
+      description: description.trim(),
+      lbPerMsf: basis,
+      caliperPt: caliper ?? null,
+      directional,
+      supplierCode: supplierCode === "" ? null : supplierCode,
+      active,
+      widths: parsed,
+    };
     const exit = await upsert({
-      payload: {
-        ...(grade ? { id: grade.id } : {}),
-        code: code.trim(),
-        description: description.trim(),
-        lbPerMsf: basis,
-        caliperPt: caliper ?? null,
-        directional,
-        supplierCode: supplierCode === "" ? null : supplierCode,
-        active,
-        widths: parsed,
-      },
+      payload: grade
+        ? {
+            id: grade.id,
+            ...changedFields(fields, {
+              ...grade,
+              widths: grade.widths.map(({ widthIn, minRolls, rollLbs }) => ({
+                widthIn,
+                minRolls,
+                rollLbs,
+              })),
+            }),
+          }
+        : fields,
       reactivityKeys: rollStockKeys,
     });
     setBusy(false);

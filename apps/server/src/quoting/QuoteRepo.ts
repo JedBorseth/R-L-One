@@ -108,17 +108,17 @@ export const actsAsApprover = (
 
 /**
  * Whether a quote is subject to approval at all: approval is required for every quote, at
- * least one approver is named, its author is not an approver, and its largest break total
- * is not under the auto-approve limit.
+ * least one approver is named, whoever priced it (`pricedByEmail`) is not an approver, and its
+ * largest break total is not under the auto-approve limit.
  */
 export const approvalApplies = (
   rules: ApprovalRules,
-  authorEmail: string | null,
+  pricedByEmail: string | null,
   topTotal: number,
 ) =>
   rules.required === "all" &&
   rules.approvers.length > 0 &&
-  !isApprover(rules, authorEmail) &&
+  !isApprover(rules, pricedByEmail) &&
   !(rules.autoApproveUnder > 0 && topTotal > 0 && topTotal < rules.autoApproveUnder);
 
 /** Approval applies and has not been given, on a quote still going to the customer. */
@@ -127,13 +127,13 @@ export const needsApproval = (
   q: {
     readonly status: QuoteStatus;
     readonly approvalStatus: ApprovalStatus;
-    readonly createdByEmail: string | null;
+    readonly pricedByEmail: string | null;
     readonly topTotal: number;
   },
 ) =>
   (q.status === "draft" || q.status === "sent") &&
   q.approvalStatus !== "approved" &&
-  approvalApplies(rules, q.createdByEmail, q.topTotal);
+  approvalApplies(rules, q.pricedByEmail, q.topTotal);
 
 // ---------------------------------------------------------------------------------------
 // Rows
@@ -195,6 +195,9 @@ const QuoteSummaryRowFields = {
   createdBy: Schema.NullOr(Schema.String),
   createdByName: Schema.NullOr(Schema.String),
   createdByEmail: Schema.NullOr(Schema.String),
+  /** Who last changed its customer, inputs or prices, other than an approver (`save`). */
+  pricedBy: Schema.NullOr(Schema.String),
+  pricedByEmail: Schema.NullOr(Schema.String),
   updatedAt: Schema.Date,
   versionNo: Schema.Int,
   versionCount: Schema.Int,
@@ -425,6 +428,7 @@ const QUOTE_SUMMARY_SELECT = `
   q.approval_status AS "approvalStatus",
   s.item_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
   q.created_by AS "createdBy", cu.name AS "createdByName", cu.email AS "createdByEmail",
+  coalesce(q.priced_by, q.created_by) AS "pricedBy", pu.email AS "pricedByEmail",
   q.updated_at AS "updatedAt",
   (SELECT count(*)::int FROM quotes f
     WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)) AS "versionCount",
@@ -462,6 +466,7 @@ const QUOTE_FROM = `
   LEFT JOIN customers c ON c.code = q.customer_code
   LEFT JOIN specs s ON s.id = q.spec_id
   LEFT JOIN auth_user cu ON cu.id = q.created_by
+  LEFT JOIN auth_user pu ON pu.id = coalesce(q.priced_by, q.created_by)
   LEFT JOIN reference_codes lr ON lr.kind = 'lost_reason' AND lr.code = q.lost_reason_code`;
 
 /** The price a closed row of the list shows: the one at the smallest quantity. */
@@ -1019,6 +1024,7 @@ export class QuoteRepo extends Context.Service<
               }
             : null,
           canApprove: summary.needsApproval && actsAsApprover(rules, user),
+          pricedBy: row!.pricedBy,
           updatedBy: row!.updatedBy,
           aiConversion: aiConversionOf(row!),
         }).pipe(Effect.orDie);
@@ -1029,7 +1035,7 @@ export class QuoteRepo extends Context.Service<
         rules.required !== "all" || rules.approvers.length === 0
           ? sql`false`
           : sql`(q.status IN ('draft', 'sent') AND q.approval_status <> 'approved'
-                 AND NOT coalesce(lower(btrim(cu.email)) IN ${sql.in(rules.approvers)}, false)
+                 AND NOT coalesce(lower(btrim(pu.email)) IN ${sql.in(rules.approvers)}, false)
                  ${
                    rules.autoApproveUnder > 0
                      ? sql`AND NOT (${TOP_TOTAL} > 0
@@ -1915,7 +1921,9 @@ export class QuoteRepo extends Context.Service<
               patch.ship_to_address_id = null;
             }
 
-            // A non-approver's change to customer, inputs or prices after approval clears it.
+            // A non-approver's change to customer, inputs or prices makes the prices theirs, and
+            // clears an approval already given. An approver's leaves whose they are, so a quote
+            // that needed approval still gets it from an approver.
             const changed =
               customerCode !== row.customerCode ||
               priceSignature(
@@ -1924,11 +1932,13 @@ export class QuoteRepo extends Context.Service<
                 locked.breaks,
                 savedRatesOf(row),
               ) !== priceSignature(priced.inputs, overrides, priced.breaks, rates);
+            const reprices = changed && !isApprover(locked.rules, user.email);
+            if (reprices) patch.priced_by = user.id;
             if (
               row.approvalStatus === "approved" &&
               changed &&
               !actsAsApprover(locked.rules, user) &&
-              !isApprover(locked.rules, row.createdByEmail)
+              !isApprover(locked.rules, reprices ? user.email : row.pricedByEmail)
             ) {
               patch.approval_status = "none";
               yield* event(row.id, "edited_after_approval", "Changed after approval");
@@ -2356,7 +2366,7 @@ export class QuoteRepo extends Context.Service<
         return yield* get(quoteNo);
       });
 
-      /** The author or an approver takes a submitted quote back out of approval. */
+      /** The author, whoever priced it or an approver takes a submitted quote out of approval. */
       const withdraw = Effect.fn("QuoteRepo.withdraw")(function* (
         quoteNo: number,
         note: string | undefined,
@@ -2375,8 +2385,14 @@ export class QuoteRepo extends Context.Service<
             if (row.approvalStatus !== "submitted") {
               return yield* refuse("Only a quote waiting for approval can be withdrawn");
             }
-            if (row.createdBy !== user.id && !actsAsApprover(locked.rules, user)) {
-              return yield* refuse("Only its author or an approver can withdraw the quote");
+            if (
+              row.createdBy !== user.id &&
+              row.pricedBy !== user.id &&
+              !actsAsApprover(locked.rules, user)
+            ) {
+              return yield* refuse(
+                "Only its author, whoever last changed its prices or an approver can withdraw the quote",
+              );
             }
             yield* touch(row.id, { approval_status: "none" });
             yield* event(row.id, "withdrawn", note?.trim() ?? "");

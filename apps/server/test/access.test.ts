@@ -147,6 +147,16 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
           yield* client.setExpectedStaffRoles({ email, roles: [] }).pipe(as(admin));
           expect(yield* rolesOf).toBeUndefined();
 
+          // Two people adding the same address: the second is told, and changes nothing.
+          yield* client
+            .setExpectedStaffRoles({ email, roles: ["sales"], seen: [] })
+            .pipe(as(admin));
+          const second = yield* client
+            .setExpectedStaffRoles({ email, roles: ["driver"], seen: [] })
+            .pipe(as(admin), Effect.flip);
+          expect(second._tag).toBe("ValidationFailed");
+          expect(yield* rolesOf).toEqual(["sales"]);
+
           // Someone who has signed in has roles of their own to edit.
           const known = yield* makeUser([]);
           const refused = yield* client
@@ -394,6 +404,49 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
 
           yield* client.setCompactView({ compact: true }).pipe(as(user));
           expect(yield* compact(user)).toBe(true);
+        }),
+      );
+
+      it.effect("adds and removes only the roles ticked or unticked since the form opened", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const user = yield* makeUser(["sales"]);
+          const seen = ["sales"] as const;
+          yield* client
+            .setStaffRoles({ userId: user.id, roles: ["sales", "estimating"], seen })
+            .pipe(as(admin));
+          const both = yield* client
+            .setStaffRoles({ userId: user.id, roles: ["sales", "purchasing"], seen })
+            .pipe(as(admin));
+          expect(both.roles.toSorted()).toEqual(["estimating", "purchasing", "sales"]);
+        }),
+      );
+
+      it.effect("lists a user outside their access hours as restricted", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const user = yield* makeUser(["sales"]);
+          // An hour that starts six hours from now, in Vancouver, whenever this runs.
+          const hour = (add: number) =>
+            new Intl.DateTimeFormat("en-GB", {
+              timeZone: "America/Vancouver",
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23",
+            }).format(new Date(Date.now() + add * 3_600_000));
+          yield* client
+            .setStaffPreferences({
+              userId: user.id,
+              defaultLocationCode: null,
+              printImmediately: false,
+              listPageSize: null,
+              accessHours: { from: hour(6), until: hour(7) },
+            })
+            .pipe(as(admin));
+          const members = yield* client.listStaffMembers().pipe(as(admin));
+          expect(members.find((m) => m.id === user.id)?.status).toBe("restricted");
         }),
       );
 

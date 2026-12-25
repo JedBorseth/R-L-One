@@ -94,7 +94,7 @@ function GoodsInPage() {
         title="Supplier follow-ups"
         description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."
       >
-        <div className="-mx-6">
+        <div>
           <QueryView atom={purchaseFollowUpsAtom({ openOnly: true })}>
             {(followUps) => (
               <FollowUpList

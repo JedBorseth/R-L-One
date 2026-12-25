@@ -93,40 +93,51 @@ function SupplierLines({
   readonly from: string | undefined;
   readonly to: string | undefined;
 }) {
+  // Every line of the supplier's, so narrowing the due dates never drops one typed against.
   const atom = RlOneClient.query(
     "listPurchaseOrderLines",
     {
       supplierCode,
       outstandingOnly: true,
-      ...(from ? { dueFrom: from as IsoDate } : {}),
-      ...(to ? { dueTo: to as IsoDate } : {}),
       limit: 500,
     },
     { reactivityKeys: [purchasingKey] },
   );
   return (
     <QueryView atom={atom}>
-      {(rows) =>
-        rows.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {supplierCode} has nothing outstanding in this range.
-          </p>
-        ) : (
-          <DeliveryForm key={supplierCode} supplierCode={supplierCode} rows={rows} />
-        )
-      }
+      {(rows) => (
+        <DeliveryForm
+          key={supplierCode}
+          supplierCode={supplierCode}
+          rows={rows}
+          from={from}
+          to={to}
+        />
+      )}
     </QueryView>
   );
 }
 
-type Entry = { readonly quantity: string; readonly close: boolean };
+/** What is typed against a line, with the line, in case somebody else closes it meanwhile. */
+type Entry = {
+  readonly quantity: string;
+  readonly close: boolean;
+  readonly row: PurchaseOrderBookLine;
+};
+
+const isTyped = (entry: Entry | undefined) =>
+  entry !== undefined && (entry.quantity.trim() !== "" || entry.close);
 
 function DeliveryForm({
   supplierCode,
-  rows,
+  rows: outstanding,
+  from,
+  to,
 }: {
   readonly supplierCode: string;
   readonly rows: ReadonlyArray<PurchaseOrderBookLine>;
+  readonly from: string | undefined;
+  readonly to: string | undefined;
 }) {
   const canReceive = useAccess().can("purchasing.edit");
   const goodsReceived = useGoodsReceived();
@@ -139,23 +150,58 @@ function DeliveryForm({
   const [busy, setBusy] = useState(false);
   const [idempotencyKey, setKey] = useState(() => crypto.randomUUID());
 
-  const set = (id: number, patch: Partial<Entry>) => {
+  const live = new Set(outstanding.map((r) => r.id));
+  /** Typed against, but no longer outstanding: somebody else received, completed or cancelled it. */
+  const closed = Object.values(entries)
+    .filter((e) => isTyped(e) && !live.has(e.row.id))
+    .map((e) => e.row);
+  const rows = [
+    ...outstanding.filter(
+      (r) =>
+        isTyped(entries[r.id]) ||
+        ((!from || (r.dueOn !== null && r.dueOn >= from)) &&
+          (!to || (r.dueOn !== null && r.dueOn <= to))),
+    ),
+    ...closed,
+  ];
+
+  const set = (row: PurchaseOrderBookLine, patch: Partial<Omit<Entry, "row">>) => {
     setError(null);
     setOvers(null);
     setEntries((prev) => ({
       ...prev,
-      [id]: { quantity: "", close: false, ...prev[id], ...patch },
+      [row.id]: { quantity: "", close: false, ...prev[row.id], ...patch, row },
     }));
   };
 
   const book = async (confirmedOver: boolean) => {
     setError(null);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) {
+      setError("Pick the date it arrived.");
+      return;
+    }
+    if (receivedOn > todayIso()) {
+      setError("Goods can't be received on a date still to come.");
+      return;
+    }
     const lines = [];
     const over: Array<string> = [];
     for (const row of rows) {
       const entry = entries[row.id];
-      const quantity = Number(entry?.quantity ?? "");
-      if (!entry || entry.quantity.trim() === "") continue;
+      if (!entry || !isTyped(entry)) continue;
+      if (!live.has(row.id)) {
+        setError(
+          `PO ${row.poNo}/${row.lineNo} has been closed by somebody else: clear its quantity to book the rest, or receive against it on the purchase order.`,
+        );
+        return;
+      }
+      if (entry.quantity.trim() === "") {
+        setError(
+          `PO ${row.poNo}/${row.lineNo}: nothing is received on it, so this delivery can't close it. Untick “Close” and choose Complete in the line's menu on the purchase order.`,
+        );
+        return;
+      }
+      const quantity = Number(entry.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0) {
         setError(`PO ${row.poNo}/${row.lineNo}: enter a quantity above 0.`);
         return;
@@ -216,6 +262,14 @@ function DeliveryForm({
 
   const count = rows.filter((r) => (entries[r.id]?.quantity ?? "").trim() !== "").length;
 
+  if (rows.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        {supplierCode} has nothing outstanding{from || to ? " in this range" : ""}.
+      </p>
+    );
+  }
+
   return (
     <form
       noValidate
@@ -271,6 +325,11 @@ function DeliveryForm({
                   <PurchaseOrderLink poNo={row.poNo}>
                     {row.poNo}/{row.lineNo}
                   </PurchaseOrderLink>
+                  {!live.has(row.id) && (
+                    <div className="text-critical-ink font-sans text-xs">
+                      Closed by somebody else
+                    </div>
+                  )}
                 </td>
                 <td className="px-3 py-2">{date(row.dueOn)}</td>
                 <td className="max-w-xs truncate px-3 py-2">
@@ -311,7 +370,7 @@ function DeliveryForm({
                       step="any"
                       aria-label={`Quantity received for PO ${row.poNo} line ${row.lineNo}`}
                       value={entries[row.id]?.quantity ?? ""}
-                      onChange={(e) => set(row.id, { quantity: e.target.value })}
+                      onChange={(e) => set(row, { quantity: e.target.value })}
                       className="ml-auto h-8 w-28 text-right tabular"
                     />
                   </td>
@@ -321,7 +380,7 @@ function DeliveryForm({
                     <Checkbox
                       aria-label={`Close PO ${row.poNo} line ${row.lineNo}`}
                       checked={entries[row.id]?.close ?? false}
-                      onCheckedChange={(v) => set(row.id, { close: v === true })}
+                      onCheckedChange={(v) => set(row, { close: v === true })}
                     />
                   </td>
                 )}

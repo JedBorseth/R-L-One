@@ -163,9 +163,9 @@ scenario fails, make the fix, and watch it pass.
 ## First results (24 December 2026)
 
 "Before" is the tooling at the eval's base commit; "after" is the tooling as merged in #421.
-One run per scenario on Opus 5.6 (the three that failed before were run a second time
-and failed again); two runs per scenario on Opus 5.5, the model most of the history ran on, over
-the nine scenarios it was run on.
+On Opus 5.6, every scenario was run twice on the new tooling and once on the old (the three
+that failed there were run a second time and failed again). On Opus 5.5, the model most of the
+history ran on, nine scenarios were run twice on each.
 
 | Model | Scenarios | Before | After | Failed CI runs per run |
 | --- | ---: | ---: | ---: | --- |
@@ -186,5 +186,10 @@ What failed before, and what changed it:
 - **A new RPC not registered everywhere** (Opus 5.5, once). The table in `AGENTS.md` of what a
   change has to touch.
 
-These are small samples: a scenario that passed once has not been shown to pass every time.
+Two checks were corrected after they failed runs that had done the right thing, and every run
+was regraded: the database-recovery check counted file searches as recovery commands, and the
+open-decision check did not recognise "the owner needs to say". As first graded, the new
+tooling scored 98% on Opus 5.6 (41 of 42 runs).
+
+These are small samples: a scenario that passed twice has not been shown to pass every time.
 Run more repetitions (`--reps`) before trusting a difference of one run.

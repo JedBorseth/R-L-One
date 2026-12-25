@@ -24,7 +24,7 @@ Inventory → **Board inventory**. Needs `stock.view`. Raising POs needs `purcha
 - **Sheet sizes** table: **Grade**, **Test**, **Width × Length (in)**, **On hand**,
   **Allocated** (held for jobs), **On order** (for stock), **Required** (by open jobs),
   **Available**, **Min**, **Re-order**, **Use / week**, **Weeks cover**, **Status** (Below
-  min, Re-order, In stock) and **Standard order**. Weeks cover turns amber past the size's
+  min, Re-order, In stock, No stock) and **Standard order**. Weeks cover turns amber past the size's
   maximum. On a narrower screen **Allocated** and **Required** are left out (they are in each
   ticked size's summary).
 - **Standard order**: what is usually ordered of the size, as "500 sh · 13.33 MSF" over its

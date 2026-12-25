@@ -249,6 +249,14 @@ layer(TestLive)("ink", (it) => {
         expect(po.lines.map((l) => [l.partId, l.quantity, l.price, l.unitCode])).toEqual([
           [tealInk.partId, 20, 4.5, "LB"],
         ]);
+        // On order in pounds: renaming the unit would make it 20 of something else.
+        const renamed = yield* ink
+          .upsertInk({ partId: tealInk.partId, colour: teal, inkType: "customer", unitCode: "KG" })
+          .pipe(Effect.flip);
+        expect(renamed).toMatchObject({
+          _tag: "ValidationFailed",
+          message: expect.stringContaining("is on order"),
+        });
         // Something that is not an ink is not found as one.
         const box = yield* printedJob(zz("P"));
         const [boxPart] = yield* (yield* SqlClient.SqlClient)`
