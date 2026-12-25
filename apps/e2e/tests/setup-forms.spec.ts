@@ -320,7 +320,8 @@ test("a supplier's price rise goes on once when its answer is lost", async ({ pa
   await expect(page.getByText(/Couldn't reach the server/).first()).toBeVisible();
   expect(lost).toBe(1);
   await apply.click();
-  await expect(page.getByText(/changed since your preview/)).toBeVisible();
+  // The second press gets the first one's answer (docs/saves-once.md).
+  await expect(page.getByText(/Changed 1 grade for ZZ Mill/)).toBeVisible();
   const prices = await rpc<
     ReadonlyArray<{ id: number; bands: ReadonlyArray<{ pricePerMsf: number }> }>
   >(request, "listSupplierMaterials", { supplierCode: code });
