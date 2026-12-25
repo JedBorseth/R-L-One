@@ -79,6 +79,10 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 ## Good to know
 
 - Codes can't be renamed: add the new code and retire the old one.
+- Capitals don't make a new code: `abc` is refused when the table has `ABC`.
+- Saving a code that was retired keeps it retired: RL One says so, with a **Restore** button.
+- A tax rate is 0 to 100%.
+- Two people can change the same code: each save changes only the fields that person changed.
 - A retired code stays on every record that already uses it; it just isn't offered for new ones.
 - Changes are kept in History like any record.
 

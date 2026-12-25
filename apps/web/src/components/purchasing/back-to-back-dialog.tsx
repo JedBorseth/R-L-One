@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import { CircleAlertIcon, Loader2Icon, MapPinPlusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { Button } from "@/components/ui/button";
@@ -148,6 +149,11 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   const [orderDate, setOrderDate] = useState(todayIso());
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<ReadonlyArray<ItemDraft>>([blankItem()]);
+  const [opened] = useState(items);
+  useDirtyDialog(
+    [customerCode, customerPo, supplierCode, notes].some((v) => v.trim() !== "") ||
+      items !== opened,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

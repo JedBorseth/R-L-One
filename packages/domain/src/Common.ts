@@ -68,6 +68,19 @@ export const PositiveInt = Schema.Int.pipe(
   Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_INT)),
 );
 
+export const NonNegativeInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+);
+/** A whole number that may be a minus, as an `integer` column keeps it (a sort order). */
+export const WholeNumber = Schema.Int.pipe(
+  Schema.check(Schema.isBetween({ minimum: -MAX_INT, maximum: MAX_INT })),
+);
+/** `NonNegative` for a column that holds less: `numeric(12, 2)` takes up to 9,999,999,999. */
+export const NonNegativeUpTo = (max: number) =>
+  Schema.Number.pipe(
+    Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max)),
+  );
+
 /** Surrogate key of a database row. */
 export const RowId = PositiveInt;
 

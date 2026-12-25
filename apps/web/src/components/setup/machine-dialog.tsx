@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
 import {
@@ -413,15 +414,26 @@ function MachineFormBody({
   const canRecost = access.canCall("previewSpecRecost");
   const navigate = useNavigate();
 
+  // The machine is read live: keep what this form opened with, to save only what changed in it.
+  const [opened] = useState(initial);
   const form = useAppForm({
-    defaultValues: initial,
+    defaultValues: opened,
     validators: { onChange: Schema.toStandardSchemaV1(MachineForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const payload = { code: value.code, ...settingsOf(value, seeCosts) };
+      const settings = settingsOf(value, seeCosts);
       const exit = isNew
-        ? await create({ payload, reactivityKeys: [machinesKey] })
-        : await update({ payload, reactivityKeys: [machinesKey] });
+        ? await create({
+            payload: { code: value.code, ...settings },
+            reactivityKeys: [machinesKey],
+          })
+        : await update({
+            payload: {
+              code: value.code,
+              ...changedFields(settings, settingsOf(opened, seeCosts)),
+            },
+            reactivityKeys: [machinesKey],
+          });
       if (Exit.isSuccess(exit)) {
         toast.success(isNew ? `Machine ${value.code} added` : `Machine ${value.code} saved`, {
           // Specs are costed from the quoting rates, so a save changes no item's cost: offer

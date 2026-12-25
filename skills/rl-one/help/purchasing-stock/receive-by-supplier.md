@@ -18,17 +18,21 @@ booking needs `purchasing.edit`.
 
 ## Steps
 
-1. Enter the **Supplier code**. Optionally narrow by **Due from** / **Due to**.
+1. Enter the **Supplier code**. Optionally narrow by **Due from** / **Due to**; a
+   line you have typed on stays on the list.
 2. The **Lines due** list shows each open line with its PO, item, and the job or sales order it
    is for.
-3. Type the **Delivery note no.** and **Received on** date.
+3. Type the **Delivery note no.** and **Received on** date (not one still to come).
 4. Type the quantity received on each line that came; tick **Close** on a line that came in
-   short and will get no more.
+   short and will get no more. A line nothing came on is closed on its PO, with **Complete** in
+   the line's menu.
 5. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
    (**Receive the extra**).
 
 ## Good to know
 
+- If somebody else closes a line you have typed on, it stays on the list marked **Closed by
+  somebody else**. Clear its quantity to book the rest.
 - RL One makes one GRN per PO, each carrying the delivery note number. The message lists them,
   with **Match invoice** if you match supplier invoices.
 - The same tolerance rules as [Receive goods](receive-goods.md) apply: over the order is flagged

@@ -14,6 +14,7 @@ import {
   ListPage,
   ListSort,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   PageRequest,
   Paging,
@@ -38,8 +39,6 @@ import type { Permission } from "./Permissions.ts";
  * the quoting rate tables, with a selling price per quantity break. An approved, accepted
  * quote becomes a spec (and optionally a sales order).
  */
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /** The largest cushion on the Bank of Canada's rate Setup takes, %. */
 export const MAX_FX_BUFFER_PCT = 20;
@@ -250,6 +249,11 @@ export const UpsertPriceBookInput = Schema.Struct({
   effectiveDate: Schema.optionalKey(IsoDate),
   body: PriceBookBody,
   active: Schema.optionalKey(Schema.Boolean),
+  /**
+   * `updatedAt` of the book this was edited from. Given, the save is refused (`InvalidState`)
+   * when someone has saved the book since: a save writes the whole book.
+   */
+  seenUpdatedAt: Schema.optionalKey(Schema.Date),
   /** Kept with the previous version in the history. */
   reason: Schema.optionalKey(Schema.String),
 });
@@ -909,6 +913,11 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   followUp: Schema.NullOr(QuoteFollowUp),
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
+  /**
+   * Whose prices it carries: who last changed its customer, inputs or prices, other than an
+   * approver; its author until then. Approval goes by them, and they may withdraw it.
+   */
+  pricedBy: Schema.NullOr(Schema.String),
   updatedBy: Schema.NullOr(Schema.String),
   /** The quote was read from an old file by AI; null when a person made it. */
   aiConversion: Schema.NullOr(AiConversion),
@@ -1553,10 +1562,18 @@ export class QuoteRpcs extends RpcGroup.make(
     success: QuotingSetup,
     error: ValidationFailed,
   }),
+  /**
+   * Replaces a rate table. With `seen` (the table saved when the edit started, null for none)
+   * it is refused (`InvalidState`) when someone has saved it since.
+   */
   Rpc.make("setQuotingRates", {
-    payload: { ratesKey: Schema.String, value: Json },
+    payload: {
+      ratesKey: Schema.String,
+      value: Json,
+      seen: Schema.optionalKey(Schema.NullOr(Json)),
+    },
     success: QuotingSetup,
-    error: ValidationFailed,
+    error: Schema.Union([InvalidState, ValidationFailed]),
   }),
 
   Rpc.make("listPriceBooks", {
@@ -1566,7 +1583,7 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("upsertPriceBook", {
     payload: UpsertPriceBookInput,
     success: PriceBook,
-    error: Schema.Union([UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, UnknownReference, ValidationFailed]),
   }),
   /**
    * Puts a board on the board list for everyone, all or nothing: its grade (material), the

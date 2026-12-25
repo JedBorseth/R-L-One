@@ -24,7 +24,8 @@ Production → Dies and plates → **Dies** or **Printing plates** → **Retire*
 
 - It stays on record but leaves the list. Tick **Include retired** to see it.
 - Its number is freed, so a remade tool can take the same number.
-- To bring it back, **Edit** it and pick a condition.
+- To bring it back, **Edit** it and pick a condition. Saving an **Edit** window that was open
+  before it was retired is refused, so it is not brought back by accident.
 - Items that name it still name it: change them if a new tool replaces it.
 
 ## Related

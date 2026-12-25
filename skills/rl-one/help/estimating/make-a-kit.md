@@ -37,6 +37,8 @@ The panel then lists each component with its quantity per kit and free stock, an
 - A kitted quote converts into a kit: the convert dialog asks for the components. A partition or
   multi-line custom quote converts into a kit of one item per piece, and so does a custom quote
   with one board line at more than one piece per unit.
+- The kit job's **assembly labour** per kit shows only with `costs.view`; other staff see "hand
+  assembled".
 - An item used in a kit shows "A component of …" on its own page.
 - When the kit is ordered, free stock of a component is held for the kit job first; the rest is
   made or proposed to buy. The kit job assembles the kits into stock.

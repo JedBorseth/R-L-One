@@ -149,6 +149,7 @@ const GradeRow = memo(function GradeRow({
           <NumCell
             label={`${g.label} ${t.label}`}
             value={g.prices[j]}
+            min={0}
             onChange={(v) =>
               onEdit(index, (cur) => {
                 const prices = [...cur.prices];

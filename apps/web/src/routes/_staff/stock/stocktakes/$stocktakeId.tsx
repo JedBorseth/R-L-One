@@ -722,15 +722,20 @@ function ImportDialog({
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [rejected, setRejected] = useState<ReadonlyArray<string>>([]);
+  const [importing, setImporting] = useState(false);
   const rows = parseCountRows(input);
 
   const submit = async () => {
+    // Counts add up, so the same rows must never go in twice.
+    if (importing) return;
     setError(null);
     setRejected([]);
+    setImporting(true);
     const exit = await importCounts({
       payload: { stocktakeId: stocktake.id, rows },
       reactivityKeys: [stocktakeKey],
     });
+    setImporting(false);
     if (Exit.isFailure(exit)) {
       setError(mutationErrorMessage(exit.cause));
       return;
@@ -740,13 +745,20 @@ function ImportDialog({
       setInput("");
       onClose();
     } else {
+      // The others are counted: only these are left to correct and import again.
+      setInput(
+        exit.value.rejected
+          .flatMap((r) => rows[r.row - 1] ?? [])
+          .map((r) => [r.code, r.quantity, ...(r.locationCode ? [r.locationCode] : [])].join(","))
+          .join("\n"),
+      );
       setRejected(exit.value.rejected.map((r) => `Row ${r.row} (${r.code}): ${r.message}`));
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-[560px]">
+      <DialogContent className="sm:max-w-[560px]" dirty={input.trim() !== ""}>
         <DialogHeader>
           <DialogTitle>Import counts</DialogTitle>
           <DialogDescription>
@@ -786,7 +798,9 @@ function ImportDialog({
             role="alert"
             className="bg-critical-soft text-critical-ink rounded-lg px-3 py-2.5 text-sm"
           >
-            <p className="font-medium">These rows were not imported:</p>
+            <p className="font-medium">
+              These rows were not imported. Correct them and import again; the rest are counted.
+            </p>
             <ul className="mt-1 list-disc pl-5">
               {rejected.map((message) => (
                 <li key={message}>{message}</li>
@@ -799,9 +813,9 @@ function ImportDialog({
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={() => void submit()} disabled={rows.length === 0}>
+          <Button onClick={() => void submit()} disabled={rows.length === 0 || importing}>
             <UploadIcon />
-            Import {qty(rows.length)} counts
+            {importing ? "Importing…" : `Import ${qty(rows.length)} counts`}
           </Button>
         </DialogFooter>
       </DialogContent>

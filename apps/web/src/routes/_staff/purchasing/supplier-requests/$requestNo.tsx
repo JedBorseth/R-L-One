@@ -394,6 +394,13 @@ function ReplySummary({ request }: { readonly request: SupplierRequest }) {
   );
 }
 
+/** A price as a supplier writes one, "$1,250.50" included; null when it isn't one. */
+const typedPrice = (text: string): number | null => {
+  const match = /^\$?\s*(\d+|\d{1,3}(?:,\d{3})+)?(\.\d*)?$/.exec(text);
+  if (!match || !(match[1] || (match[2] && match[2].length > 1))) return null;
+  return Number(`${(match[1] ?? "0").replaceAll(",", "")}${match[2] ?? ""}`);
+};
+
 function ReplyForm({ request }: { readonly request: SupplierRequest }) {
   const id = useId();
   const reply = useAtomSet(recordSupplierRequestReplyAtom, { mode: "promiseExit" });
@@ -403,18 +410,29 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
   const [repliedOn, setRepliedOn] = useState(request.repliedOn ?? todayIso());
   const [note, setNote] = useState(request.replyNote);
   const [busy, setBusy] = useState(false);
-  const entered = request.breaks
-    .map((b) => ({ seq: b.seq, price: Number(prices[b.seq] ?? "") }))
-    .filter((p, i) => (prices[request.breaks[i]!.seq] ?? "").trim() !== "" && p.price >= 0);
+  const typed = request.breaks.flatMap((b) => {
+    const text = (prices[b.seq] ?? "").trim();
+    return text === "" ? [] : [{ quantity: b.quantity, seq: b.seq, price: typedPrice(text) }];
+  });
   return (
     <form
       aria-label="Supplier's reply"
       className="grid gap-3"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (entered.length === 0) {
+        if (typed.length === 0) {
           toast.error("Enter the price for at least one quantity");
           return;
+        }
+        const entered: Array<{ seq: number; price: number }> = [];
+        for (const { quantity, seq, price } of typed) {
+          if (price === null) {
+            toast.error(`The price at ${formatNumber(quantity)} can't be read`, {
+              description: "Type it as a number, like 1.25. Nothing has been saved.",
+            });
+            return;
+          }
+          entered.push({ seq, price });
         }
         setBusy(true);
         const exit = await reply({
