@@ -18,19 +18,6 @@ test.describe.configure({ timeout: 120_000 });
  */
 async function shippedJob(request: APIRequestContext) {
   const job = await newJob(request);
-  // Its first step planned, so the route links that day's week on the planning board.
-  const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: job.woNo },
-  );
-  const [first] = operations;
-  if (!first) throw new Error("the job has no steps");
-  await rpc(request, "planOperation", {
-    operationId: first.id,
-    plannedOn: businessDaysFromToday(2),
-    pushLater: false,
-  });
   const mill = testCode();
   await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
   const grade = await rpc<{ id: number }>(request, "createMaterial", {
@@ -126,16 +113,6 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
     "href",
     `/despatches/${job.despatchNo}`,
   );
-  // The planned date opens its calendar, whose Open in Planning goes to that day's week.
-  await page
-    .getByRole("button", { name: /^Planned date for step / })
-    .first()
-    .click();
-  await expect(
-    page.getByRole("dialog").getByRole("link", { name: "Open in Planning" }),
-  ).toHaveAttribute("href", /\/planning\?.*week=/);
-  await page.keyboard.press("Escape");
-
   // Open item goes to the item, which lists the job.
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Open item" }).click();

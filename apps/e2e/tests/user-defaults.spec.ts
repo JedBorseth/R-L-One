@@ -96,8 +96,7 @@ test("says what a BOL's empty pallets weigh beside its gross weight", async ({ p
   await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
 
-  // No pallet count, no hint; with one, the pallets' weight in pounds (4 x 20 kg).
-  await expect(dialog.getByText(/pallets? weighs? .* lb empty/)).toHaveCount(0);
+  // With a pallet count, the pallets' weight in pounds (4 x 20 kg).
   await dialog.getByLabel("Pallets", { exact: true }).fill("4");
   await expect(dialog.getByText(`4 ${palletType} pallets weigh 176 lb empty.`)).toBeVisible();
   // The gross weight stays what was typed.

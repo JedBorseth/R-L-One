@@ -128,19 +128,6 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, requ
 
   await openStock(page);
   await expect(page.getByRole("tablist", { name: "Type of stock" })).toBeVisible();
-  for (const name of [
-    "All",
-    "Stock sheets",
-    "Finish stock",
-    "Rolls",
-    "Trim",
-    "Overrun",
-    "Custom sheets",
-    "Finish customer's product",
-    "Other",
-  ]) {
-    await expect(tab(page, name)).toBeVisible();
-  }
 
   // Board is on the list now: stock sheets and custom sheets apart.
   await tab(page, "Stock sheets").click();

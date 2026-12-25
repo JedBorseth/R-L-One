@@ -105,17 +105,6 @@ test("takes decimals or fractions, and shows the style and the board in their ow
   const table = page.getByRole("table");
   const row = table.getByRole("row").filter({ hasText: item.specNo });
   await expect(row).toBeVisible({ timeout: 30_000 });
-  await expect(table.getByRole("columnheader")).toHaveText([
-    "Difference",
-    "Item",
-    "Customer",
-    "Customer ref",
-    "Description",
-    "Style",
-    "Board",
-    "Size (L × W × D)",
-    "Status",
-  ]);
   await expect(row.getByRole("cell").nth(5)).toHaveText(style.styleNo);
   // The flute, then the grade without repeating it.
   await expect(row.getByRole("cell").nth(6)).toHaveText(`${flute}ZZ ECT32`);

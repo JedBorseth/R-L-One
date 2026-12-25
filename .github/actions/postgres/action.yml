@@ -1,0 +1,33 @@
+name: Start Postgres
+description: Postgres 18 on localhost:5432 (user, password and database `rlone`), for tests only.
+runs:
+  using: composite
+  steps:
+    # Not a `services:` container: those have one image address, and both Docker Hub and AWS's
+    # public mirror limit anonymous pulls by address, which hosted runners share. Each has failed
+    # whole CI runs ("toomanyrequests"), so try the next registry when one refuses.
+    # The database is thrown away with the job, so it skips everything that only protects data
+    # from a crash.
+    - shell: bash
+      run: |
+        for image in public.ecr.aws/docker/library/postgres:18 mirror.gcr.io/library/postgres:18 postgres:18; do
+          for _ in 1 2; do
+            timeout 90 docker pull --quiet "$image" && break 2
+            sleep 3
+          done
+          image=""
+        done
+        if [[ -z "$image" ]]; then
+          echo "::error::No registry would serve the postgres:18 image."
+          exit 1
+        fi
+        docker run --detach --name postgres --publish 5432:5432 --shm-size 256m \
+          --env POSTGRES_USER=rlone --env POSTGRES_PASSWORD=rlone --env POSTGRES_DB=rlone \
+          "$image" -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+        # Over TCP: while the image sets itself up it only answers on its own socket.
+        for _ in $(seq 60); do
+          docker exec postgres pg_isready --quiet --host 127.0.0.1 --username rlone && exit 0
+          sleep 1
+        done
+        docker logs postgres
+        exit 1
