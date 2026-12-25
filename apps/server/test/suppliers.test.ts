@@ -43,7 +43,13 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
         currencyCode: "USD",
         taxCode: tax,
         poEmail: "orders@example.test",
+        fax: "555-0143",
+        region: "WA",
+        country: "US",
       });
+      // A supplier is in Canada unless it says otherwise.
+      expect(created).toMatchObject({ fax: "555-0143", region: "WA", country: "US" });
+      expect((yield* client.getSupplier({ code: yield* fixtures.supplier() })).country).toBe("CA");
       expect(created.addressLines).toHaveLength(6);
       expect(created.currencyCode).toBe("USD");
       expect(created.taxCode).toBe(tax);
@@ -64,6 +70,8 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       expect(updated.isOutworker).toBe(true);
       expect(updated.taxCode).toBeNull();
       expect(updated.poEmail).toBe("orders@example.test");
+      // What a change leaves out is kept.
+      expect(updated).toMatchObject({ fax: "555-0143", country: "US" });
 
       const outworkers = yield* client.listSuppliers({ search: code, isOutworker: true });
       expect(outworkers.map((s) => s.code)).toEqual([code]);
@@ -135,6 +143,14 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
         addressLines: ["9 Collection Way"],
       });
       expect([first.number, second.number]).toEqual([1, 2]);
+      // An address is in Canada until it is given a country.
+      expect(first.country).toBe("CA");
+      const abroad = yield* client.updateSupplierAddress({
+        id: second.id,
+        region: "WA",
+        country: "US",
+      });
+      expect(abroad).toMatchObject({ region: "WA", country: "US" });
 
       const retired = yield* client.updateSupplierAddress({ id: first.id, active: false });
       expect(retired.active).toBe(false);

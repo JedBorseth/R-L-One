@@ -88,8 +88,9 @@ the list and the button waits until you untick it. Up to 20 quotes go on one doc
 - **Account opening** (prospects, and customers converted in RL One): the new customer form and
   credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
 - **Details**: phone, email, rep, home or export, cash account, delivery
-  terms, call ahead, delivery charge, payment terms, credit limit, tax code ("Not set: invoices
-  can't be issued" when missing), currency, whether a PO number is required on every order,
+  terms, call ahead, delivery charge, delivery code (with its description, when the account has
+  one; set on [Edit](edit-a-customer.md)), payment terms, credit limit, tax code ("Not set:
+  invoices can't be issued" when missing), currency, whether a PO number is required on every order,
   tax number, invoices by email, item letters, and its area, classification, sector and market.
 - **Sales**: last contact, last quote, last order, potential per year, and a lapsed reason
   when one is set. These dates are worked out from the contact log, quotes and orders.

@@ -1,18 +1,19 @@
-import type { SpecSizeMatch } from "@rl-one/domain";
+import type { QuoteSizeMatch, SpecSizeMatch } from "@rl-one/domain";
 import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { CustomerLink, SpecLink } from "@/components/links";
+import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { quoteTypeTitle } from "@/components/quotes/editor/badges";
 import { BoardCell } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { inches, size, text } from "@/lib/format";
+import { date, formatDate, inches, qty, size, text } from "@/lib/format";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
@@ -77,7 +78,59 @@ const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
     cell: (m) => size(m.spec.length16ths, m.spec.width16ths, m.spec.depth16ths),
   },
   { header: "Status", cell: (m) => <StatusBadge kind="spec" status={m.spec.status} /> },
+  { header: "Alt ref", cell: (m) => text(m.spec.altRef), priority: 2 },
+  {
+    header: "Stock",
+    cell: (m) => (m.spec.stock > 0 ? qty(m.spec.stock) : text(null)),
+    numeric: true,
+    priority: 2,
+  },
+  { header: "Created", cell: (m) => formatDate(m.spec.createdAt), priority: 3 },
 ];
+
+const quoteColumns: ReadonlyArray<Column<QuoteSizeMatch>> = [
+  { header: "Difference", cell: (m) => inches(m.difference16ths), numeric: true },
+  { header: "Quote", cell: (m) => <QuoteLink quoteNo={m.quoteNo}>{m.reference}</QuoteLink> },
+  {
+    header: "Customer",
+    cell: (m) => (m.customerCode ? <CustomerLink code={m.customerCode} /> : text(null)),
+  },
+  { header: "Your ref", cell: (m) => text(m.yourRef), priority: 2 },
+  {
+    header: "Description",
+    // The title staff gave it, then what the quote worked out: the style and the board.
+    cell: (m) =>
+      m.title && m.description ? (
+        <div className="grid gap-0.5">
+          <span className="truncate">{m.title}</span>
+          <span className="truncate text-muted-foreground text-xs">{m.description}</span>
+        </div>
+      ) : (
+        text(m.title || m.description)
+      ),
+    className: "max-w-xs truncate",
+  },
+  { header: "Type", cell: (m) => quoteTypeTitle(m.quoteType), priority: 3 },
+  {
+    header: "Size (L × W × D)",
+    cell: (m) => size(m.length16ths, m.width16ths, m.depth16ths),
+  },
+  { header: "Status", cell: (m) => <StatusBadge kind="quote" status={m.status} /> },
+  { header: "Quote date", cell: (m) => date(m.quoteDate), priority: 3 },
+];
+
+/** One of the two lists of matches, named so each can be found on its own. */
+function MatchList({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="space-y-2">
+      <h3 id={id} className="font-medium text-sm">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
 
 function SizeInput({
   label,
@@ -121,14 +174,15 @@ function BySizePage() {
   return (
     <Page
       title="Search items by size"
-      description="Items of any customer close to a size. Type inches as decimals, like 18.3125. Fractions, like 18 5/16, work too."
+      description="Items and quotes of any customer close to a size. Type inches as decimals, like 18.3125. Fractions, like 18 5/16, work too."
     >
       <Section
         title="Size"
         description={
-          `Finds items whose length, width and depth are each within the tolerance of the size you ` +
-          `type, closest first. Left blank, the tolerance is ${DEFAULT_TOLERANCE} inch: 8 × 6 × 3 ` +
-          `finds 8 × 6.75 × 3, but not 8 × 8 × 3. Type 0 for an exact match.`
+          `Finds items, and quotes not yet made into items, whose length, width and depth are ` +
+          `each within the tolerance of the size you type, closest first. Left blank, the ` +
+          `tolerance is ${DEFAULT_TOLERANCE} inch: 8 × 6 × 3 finds 8 × 6.75 × 3, but not ` +
+          `8 × 8 × 3. Type 0 for an exact match.`
         }
       >
         <div className="space-y-4">
@@ -210,19 +264,44 @@ function Matches({
     ...(archived ? { includeArchived: true } : {}),
     limit: LIMIT,
   });
+  const quotesAtom = RlOneClient.query("searchQuotesBySize", {
+    length16ths: l,
+    width16ths: w,
+    depth16ths: d,
+    ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
+    ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
+    limit: LIMIT,
+  });
   return (
     <CustomerCodeQuery customer={customer}>
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={columns}
-            rowKey={(m) => m.spec.specNo}
-            limit={LIMIT}
-            empty="No items within the tolerance."
-          />
-        )}
-      </QueryView>
+      <div className="space-y-6">
+        <MatchList title="Items">
+          <QueryView atom={atom}>
+            {(rows) => (
+              <DataTable
+                rows={rows}
+                columns={columns}
+                rowKey={(m) => m.spec.specNo}
+                limit={LIMIT}
+                empty="No items within the tolerance."
+              />
+            )}
+          </QueryView>
+        </MatchList>
+        <MatchList title="Quotes not yet made into items">
+          <QueryView atom={quotesAtom}>
+            {(rows) => (
+              <DataTable
+                rows={rows}
+                columns={quoteColumns}
+                rowKey={(m) => String(m.quoteNo)}
+                limit={LIMIT}
+                empty="No quotes within the tolerance."
+              />
+            )}
+          </QueryView>
+        </MatchList>
+      </div>
     </CustomerCodeQuery>
   );
 }

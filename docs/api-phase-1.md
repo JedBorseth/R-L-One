@@ -132,6 +132,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
 | `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived and with stock on the server ([paging](#paged-lists)). |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
+| `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
 | `createSpec` | The customer's next item number, version 1, status pending; route copied from the style (rows whose conditions the design meets) unless given; glue flap from the flute and blank and scores from the quote engine when the style lays them out. |
 | `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
@@ -145,7 +146,8 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
 | `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/departures.md, "AI-converted items and quotes"). |
-| `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
+| `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. Approving with `transferStock` brings the free stock of the version before it across. |
+| `moveSpecVersionStock` | Move the free stock of one version of an item to another that is approved or live: each pallet is taken off the old version's part and received on the new one, and the stock audit names both. |
 | `archiveSpec` | Archive or restore; archiving is refused while the spec has open orders, jobs, purchases or stock. |
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
@@ -287,7 +289,7 @@ Old program: `PCKe026` (Production Plan / Production Planning).
 
 | RPC | What |
 | --- | --- |
-| `productionPlan` | Jobs due in a range with their order line (customer PO and reference), route, next machine and pallets, and their board: grade, supplier, board PO and when it is due, sheets needed, board in stock and where. Filters on whether the board is in stock (the material availability view). |
+| `productionPlan` | Jobs due in a range with their order line (customer PO and reference), route, next machine and pallets, and their board: grade, supplier, board PO and when it is due, sheets needed, board in stock and where. Filters on whether the board is in stock (the material availability view), and narrows to one customer or one sales order. |
 
 ### Purchasing: `PurchasingRpcs`
 
@@ -313,7 +315,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
-| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
+| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. A stocked line is one pallet unless `pallets` splits it (quantities to 2 decimals that add up to the line's; never on board). Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
 | `receiveSupplierDelivery` | One supplier delivery note over lines of several of the supplier's POs: one GRN per PO, each with the delivery note number, all booked or none. |
 | `enterBackToBackOrder` | A back-to-back order: the sales order and the supplier's back-to-back PO for its lines (sales line n on PO line n), in one transaction, to one of the customer's delivery addresses or the account's own; the supplier delivers to our works, to that address, or as arranged. Needs `orders.edit` too. |
 | `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
@@ -726,7 +728,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |
-| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. |
+| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |
 | `priceIncreaseLetters` | The letter to each customer an increase covers: the %, the date and their prices before and after. |
 

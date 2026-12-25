@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { PackageOpenIcon, PencilIcon, PrinterIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmButton } from "@/components/confirm";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import {
@@ -118,12 +119,14 @@ function TripDetail({ trip }: { readonly trip: CollectionTrip }) {
               </Link>
             </Button>
             {canEdit && trip.status === "planned" && (
-              <Button
+              <ConfirmButton
                 variant="ghost"
                 size="sm"
                 aria-label={`Delete ${label}`}
-                onClick={async () => {
-                  if (!window.confirm(`Delete ${label}? Its lines can go on another trip.`)) return;
+                title={`Delete ${label}?`}
+                description="Its lines can go on another trip."
+                confirmLabel="Delete trip"
+                onConfirm={async () => {
                   const exit = await remove({
                     payload: { tripNo: trip.tripNo },
                     reactivityKeys: collectionKeys,
@@ -131,12 +134,13 @@ function TripDetail({ trip }: { readonly trip: CollectionTrip }) {
                   if (Exit.isSuccess(exit)) {
                     toast.success(`${label} deleted`);
                     void navigate({ to: "/trips/collections" });
-                  } else toast.error(describeExit(exit) ?? "Could not delete the trip");
+                  }
+                  return exit;
                 }}
               >
                 <Trash2Icon />
                 Delete
-              </Button>
+              </ConfirmButton>
             )}
           </>
         }

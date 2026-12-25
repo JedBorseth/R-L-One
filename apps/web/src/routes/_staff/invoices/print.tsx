@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { IsoDate } from "@rl-one/domain";
+import type { CustomerCode, IsoDate } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PrinterIcon } from "lucide-react";
@@ -11,6 +11,7 @@ import {
   parseInvoiceNos,
 } from "@/components/invoices/invoice-print";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -19,9 +20,9 @@ import { invoiceRangeAtom } from "@/rpc/invoices";
 
 /**
  * Several invoices and credit notes in one print run, one a page: picked on the register
- * (`?nos=500001,500002`), or a batch by invoice number range and invoice date
- * (`?fromNo=&toNo=&from=&to=`, Print Invoice Batch / Reprint Invoices). `copy=1` marks every
- * page "Copy", for reprints.
+ * (`?nos=500001,500002`), or a batch by invoice number range, invoice date and customer
+ * (`?fromNo=&toNo=&from=&to=&customer=`, Print Invoice Batch / Reprint Invoices). `copy=1`
+ * marks every page "Copy", for reprints.
  */
 interface InvoicesPrintSearch {
   readonly nos?: string;
@@ -29,6 +30,8 @@ interface InvoicesPrintSearch {
   readonly toNo?: number;
   readonly from?: string;
   readonly to?: string;
+  /** Only this customer's documents. */
+  readonly customer?: string;
   readonly copy?: boolean;
 }
 
@@ -37,17 +40,24 @@ const positive = (v: unknown) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
+/** An account code. One that is all digits arrives from the URL as a number. */
+const accountCode = (v: unknown) => {
+  const text = typeof v === "number" ? String(v) : v;
+  return typeof text === "string" && text.trim() !== "" ? text.trim().toUpperCase() : undefined;
+};
 
 export const Route = createFileRoute("/_staff/invoices/print")({
   validateSearch: (search: Record<string, unknown>): InvoicesPrintSearch => {
     const fromNo = positive(search.fromNo);
     const toNo = positive(search.toNo);
+    const customer = accountCode(search.customer);
     return {
       ...(search.nos === undefined ? {} : { nos: String(search.nos) }),
       ...(fromNo === undefined ? {} : { fromNo }),
       ...(toNo === undefined ? {} : { toNo }),
       ...(isDate(search.from) ? { from: search.from } : {}),
       ...(isDate(search.to) ? { to: search.to } : {}),
+      ...(customer === undefined ? {} : { customer }),
       ...(search.copy === true || search.copy === "1" || search.copy === 1 ? { copy: true } : {}),
     };
   },
@@ -67,7 +77,8 @@ function InvoicesPrintPage() {
     search.fromNo !== undefined ||
     search.toNo !== undefined ||
     search.from !== undefined ||
-    search.to !== undefined;
+    search.to !== undefined ||
+    search.customer !== undefined;
   return (
     <ClientOnly
       fallback={
@@ -93,7 +104,7 @@ function InvoicesPrintPage() {
   );
 }
 
-/** Every invoice and credit note in the range, lowest number first. */
+/** Every invoice and credit note in the range (one customer's, when given), lowest number first. */
 function RangePrint({
   search,
   copy,
@@ -109,6 +120,7 @@ function RangePrint({
       ...(search.toNo === undefined ? {} : { toInvoiceNo: search.toNo }),
       ...(search.from === undefined ? {} : { from: search.from as IsoDate }),
       ...(search.to === undefined ? {} : { to: search.to as IsoDate }),
+      ...(search.customer === undefined ? {} : { customerCode: search.customer as CustomerCode }),
     }),
   );
   const form = <RangeForm search={search} />;
@@ -129,15 +141,22 @@ function RangePrint({
       </PrintShell>
     );
   }
+  const numbersOrDates =
+    search.fromNo !== undefined ||
+    search.toNo !== undefined ||
+    search.from !== undefined ||
+    search.to !== undefined;
   // Void documents are never printed in a batch.
   const rows = result.value.filter((r) => r.status !== "void");
-  if (rows.length > MAX_INVOICES) {
+  // The query asks for one more than a run takes: when it comes back full there are more
+  // than were fetched, void or not, and printing what came would leave the later ones out.
+  if (result.value.length > MAX_INVOICES) {
     return (
       <PrintShell title="Print invoices" back={back}>
         {form}
         <PrintNotice
           title="Too many to print at once"
-          reasons={[`More than ${MAX_INVOICES} documents are in this range. Narrow it down.`]}
+          reasons={[`More than ${MAX_INVOICES} documents match. Narrow it down.`]}
         />
       </PrintShell>
     );
@@ -146,7 +165,16 @@ function RangePrint({
     return (
       <PrintShell title="Print invoices" back={back}>
         {form}
-        <PrintNotice title="Nothing to print" reasons={["No invoices are in this range."]} />
+        <PrintNotice
+          title="Nothing to print"
+          reasons={[
+            search.customer === undefined
+              ? "No invoices are in this range."
+              : numbersOrDates
+                ? `No invoices for ${search.customer} are in this range.`
+                : `${search.customer} has no invoices.`,
+          ]}
+        />
       </PrintShell>
     );
   }
@@ -161,15 +189,16 @@ function RangePrint({
   );
 }
 
-/** Invoice numbers from/to and invoice dates from/to; any may be left blank. */
+/** A customer, invoice numbers from/to and invoice dates from/to; any may be left blank. */
 function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
   const navigate = Route.useNavigate();
   const [fromNo, setFromNo] = useState(search.fromNo?.toString() ?? "");
   const [toNo, setToNo] = useState(search.toNo?.toString() ?? "");
   const [from, setFrom] = useState(search.from ?? "");
   const [to, setTo] = useState(search.to ?? "");
+  const [customer, setCustomer] = useState<string | null>(search.customer ?? null);
   const [copy, setCopy] = useState(search.copy === true);
-  const empty = fromNo === "" && toNo === "" && from === "" && to === "";
+  const empty = fromNo === "" && toNo === "" && from === "" && to === "" && customer === null;
   return (
     <form
       className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-4 print:hidden"
@@ -183,11 +212,23 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
             ...(b === undefined ? {} : { toNo: b }),
             ...(isDate(from) ? { from } : {}),
             ...(isDate(to) ? { to } : {}),
+            ...(customer === null ? {} : { customer }),
             ...(copy ? { copy: true } : {}),
           },
         });
       }}
     >
+      <div className="grid gap-1.5 sm:col-span-4">
+        <Label htmlFor="range-customer">Customer</Label>
+        <CustomerPicker
+          id="range-customer"
+          className="sm:max-w-md"
+          value={customer}
+          onChange={setCustomer}
+          placeholder="All customers"
+          noneLabel="All customers"
+        />
+      </div>
       <div className="grid gap-1.5">
         <Label htmlFor="range-from-no">From invoice no.</Label>
         <Input

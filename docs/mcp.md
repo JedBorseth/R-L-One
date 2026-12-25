@@ -166,6 +166,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | **Estimating** (`estimating.ts`) | | |
 | `listStyles` / `getStyle`, `listFlutes`, `listMaterials` | signed in | box styles, flutes, board grades |
 | `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
+| `searchQuotesBySize` | `estimating.view` | quotes not yet made into items near a size, without prices |
 | `listSpecSamples` | `estimating.view` | sample requests and the customer's answers |
 | `listQuotes` / `getQuote` / `summarizeQuotes` | `estimating.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
 | `listCustomerPrices` / `listCustomerPriceHistory` | `prices.view` | a customer's price lists; price changes |

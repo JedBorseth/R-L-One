@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import { businessDate, type IsoDate, type SupplierRequest } from "@rl-one/domain";
+import { isItemNo } from "@rl-one/domain/literals";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { Loader2Icon, PlusIcon } from "lucide-react";
@@ -7,7 +8,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { SpecLink, SupplierLink } from "@/components/links";
 import {
   blankItem,
@@ -46,7 +47,10 @@ import {
  * each opens to its printable request, where it is marked sent and the reply entered.
  */
 
-const requestsSearch = searchParams({ supplier: string, closed: boolean });
+/** What is typed in the Item no. box. An item number that is all digits arrives as a number. */
+const typedItem = (value: unknown) => (typeof value === "number" ? String(value) : string(value));
+
+const requestsSearch = searchParams({ supplier: string, item: typedItem, closed: boolean });
 
 export const Route = createFileRoute("/_staff/purchasing/supplier-requests/")({
   validateSearch: requestsSearch,
@@ -109,8 +113,14 @@ function SupplierRequestsPage() {
   const navigate = Route.useNavigate();
   const { canCall } = useAccess();
   const [creating, setCreating] = useState(false);
+  // Requests are kept by the item they price (the old system lists them on the item's
+  // pricing): a whole item number finds the requests that ask for it, kit lists included.
+  const item = (search.item ?? "").trim().toUpperCase();
+  // Text that is not an item number finds nothing, rather than every request.
+  const partItem = item !== "" && !isItemNo(item);
   const atom = supplierRequestsAtom({
     ...(search.supplier ? { supplierCode: search.supplier } : {}),
+    ...(isItemNo(item) ? { specNo: item } : {}),
     ...(search.closed ? { includeClosed: true } : {}),
   });
   return (
@@ -144,6 +154,18 @@ function SupplierRequestsPage() {
                 }
               />
             </div>
+            <SearchFilter
+              label="Item no."
+              placeholder="Whole item number"
+              className="grid w-44 gap-1.5"
+              value={search.item ?? ""}
+              onChange={(v) =>
+                navigate({
+                  search: (prev) => ({ ...prev, item: v.trim() || undefined }),
+                  replace: true,
+                })
+              }
+            />
             <CheckboxFilter
               label="Include replied and cancelled"
               checked={search.closed === true}
@@ -155,18 +177,30 @@ function SupplierRequestsPage() {
               }
             />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(r) => r.requestNo}
-                linkRows
-                limit={500}
-                empty="No open quote requests."
-              />
-            )}
-          </QueryView>
+          {partItem ? (
+            <p className="text-muted-foreground py-10 text-center text-sm">
+              Type the whole item number to find its requests.
+            </p>
+          ) : (
+            <QueryView atom={atom}>
+              {(rows) => (
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={(r) => r.requestNo}
+                  linkRows
+                  limit={500}
+                  empty={
+                    item === ""
+                      ? "No open quote requests."
+                      : search.closed
+                        ? `No quote requests for ${item}.`
+                        : `No open quote requests for ${item}. Tick Include replied and cancelled to see the rest.`
+                  }
+                />
+              )}
+            </QueryView>
+          )}
         </div>
       </Panel>
       {creating && <NewRequestDialog onClose={() => setCreating(false)} />}

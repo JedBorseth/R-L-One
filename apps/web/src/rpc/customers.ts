@@ -93,6 +93,13 @@ export const taxCodeChoicesAtom = RlOneClient.query(
   { timeToLive: "5 minutes" },
 );
 
+/** Delivery codes (Setup > Codes) an account can be given: freight can be priced by them. */
+export const deliveryCodeChoicesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "delivery_code", limit: 500 },
+  { timeToLive: "5 minutes" },
+);
+
 /** Currencies a customer can trade in. */
 export const currencyChoicesAtom = RlOneClient.query(
   "listReferenceCodes",
