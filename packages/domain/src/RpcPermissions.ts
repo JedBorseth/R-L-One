@@ -790,6 +790,7 @@ export const RPC_PERMISSIONS = {
   // Sorting by a price or the margin needs the permission to see it (its handler).
   pageQuotes: "estimating.view",
   listQuoteFilterOptions: "estimating.view",
+  searchQuotesBySize: "estimating.view",
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",

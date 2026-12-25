@@ -903,6 +903,98 @@ layer(TestLayer)("quote RPCs", (it) => {
     }),
   );
 
+  it.effect("finds quotes not yet made into items by size, closest first (PCKe027)", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      // A board price typed by hand: no price book is on file, and an unpriced quote
+      // cannot be marked sent.
+      const box = (L: number, W: number, D: number) =>
+        rpc.createQuote({
+          quoteType: "slotted",
+          customerCode,
+          inputs: { L, W, D, msfOverride: 100 },
+        });
+      const far = yield* box(8, 8, 3);
+      const near = yield* box(8, 6.75, 3);
+      const exact = yield* box(8, 6, 3);
+      // No size: a kit, and a box nothing is typed on yet.
+      yield* rpc.createQuote({ quoteType: "kitting", customerCode });
+      yield* rpc.createQuote({ quoteType: "slotted", customerCode, inputs: { L: 0, W: 0, D: 0 } });
+      const at = { length16ths: 8 * 16, width16ths: 6 * 16, depth16ths: 3 * 16, customerCode };
+
+      // Within an inch on every side unless told otherwise, closest first.
+      const found = yield* rpc.searchQuotesBySize(at);
+      expect(found.map((m) => [m.quoteNo, m.difference16ths])).toEqual([
+        [exact.quoteNo, 0],
+        [near.quoteNo, 12],
+      ]);
+      expect(found[1]).toMatchObject({
+        reference: near.reference,
+        quoteType: "slotted",
+        customerCode,
+        status: "draft",
+        length16ths: 128,
+        width16ths: 108,
+        depth16ths: 48,
+      });
+      const only = yield* rpc.searchQuotesBySize({ ...at, tolerance16ths: 0 });
+      expect(only.map((m) => m.quoteNo)).toEqual([exact.quoteNo]);
+      const wide = yield* rpc.searchQuotesBySize({ ...at, tolerance16ths: 32 });
+      expect(wide.map((m) => m.quoteNo)).toEqual([exact.quoteNo, near.quoteNo, far.quoteNo]);
+      // Another customer's search doesn't see them.
+      const other = yield* fixtures.customer();
+      expect(yield* rpc.searchQuotesBySize({ ...at, customerCode: other })).toEqual([]);
+
+      // Saving a new size moves the quote; a lost quote is still found.
+      yield* rpc.saveQuote({
+        quoteNo: near.quoteNo,
+        inputs: { L: 20, W: 6, D: 3, msfOverride: 100 },
+      });
+      yield* rpc.setQuoteStatus({ quoteNo: exact.quoteNo, status: "sent" });
+      yield* rpc.setQuoteStatus({
+        quoteNo: exact.quoteNo,
+        status: "lost",
+        lostReasonCode: "PRICE" as never,
+      });
+      expect((yield* rpc.searchQuotesBySize(at)).map((m) => [m.quoteNo, m.status])).toEqual([
+        [exact.quoteNo, "lost"],
+      ]);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect(
+    "the size search lists a requote for the quote it replaces, and an item for its quote",
+    () =>
+      Effect.gen(function* () {
+        const rpc = yield* quoteClient;
+        const specs = yield* RpcTest.makeClient(SpecRpcs);
+        const customerCode = yield* fixtures.customer();
+        // The test engine's box is 12 x 10 x 8.
+        const big = { length16ths: 192, width16ths: 160, depth16ths: 128, customerCode };
+        const first = yield* rpc.createQuote({
+          quoteType: "custom",
+          customerCode,
+          title: "ZZ size search",
+          inputs: { columns: { mode: "qty", values: [500] }, unitCost: 1, gpPct: 50 },
+        });
+        const sent = yield* rpc.sendQuote({
+          quoteNo: first.quoteNo,
+          recipients: ["zz@example.com"],
+        });
+        const again = yield* rpc.requoteQuote({
+          quoteNo: sent.quoteNo,
+          reason: "pricing",
+          prices: "today",
+        });
+        expect((yield* rpc.searchQuotesBySize(big)).map((m) => m.quoteNo)).toEqual([again.quoteNo]);
+        const converted = yield* rpc.convertQuote({ quoteNo: again.quoteNo });
+        expect(yield* rpc.searchQuotesBySize(big)).toEqual([]);
+        const items = yield* specs.searchSpecsBySize(big);
+        expect(items.map((m) => m.spec.specNo)).toEqual([converted.specNo]);
+      }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
   it.effect("lists quotes by status, type, customer, author, date and search", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

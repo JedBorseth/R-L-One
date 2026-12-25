@@ -885,7 +885,8 @@
       "area": "estimating",
       "plan": "phase-1",
       "rpcs": [
-        "searchSpecsBySize"
+        "searchSpecsBySize",
+        "searchQuotesBySize"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/by-size.tsx"
@@ -893,9 +894,7 @@
       "e2e": [
         "apps/e2e/tests/specs-by-size.spec.ts"
       ],
-      "gaps": [
-        "The search by size finds items only, not quotes, and its results leave out stock, date and alternate reference."
-      ]
+      "notes": "In the old system a quote is a spec, so its size search finds both. RL One lists the items (with their alternate reference, stock and date), then the quotes not yet made into items (`searchQuotesBySize`): every status, a requoted quote once as its newest version. A quote keeps the size its engine describes (`quotes.length_16ths` and so on), stored on every save. The default tolerance is 1 inch, not 3 (docs/departures.md, \"Items by size look within 1 inch, not 3\")."
     },
     "PCKe021": {
       "area": "estimating",
