@@ -1101,18 +1101,20 @@
       "screens": [
         "apps/web/src/routes/_staff/despatches/index.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
-        "apps/web/src/routes/_staff/despatch/index.tsx"
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/despatches/print.tsx"
       ],
       "gaps": [
-        "The despatch history cannot be printed or exported, and BOLs cannot be reprinted as a batch."
+        "The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes)."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/despatch-parity.spec.ts"
+        "apps/e2e/tests/despatch-parity.spec.ts",
+        "apps/e2e/tests/shipping-history-print.spec.ts"
       ],
-      "notes": "BOLs, By shipped line (/despatches?view=lines) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only."
+      "notes": "BOLs, By shipped line (/despatches?view=lines) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only. The shipped lines print as a list (Print list: every line that matches, every column, with the filters and the on-time count), export as CSV (every line that matches, not only the 500 listed) and reprint as a batch: Print BOLs opens every BOL in the list at /despatches/print, a page each, up to 100 a run, cancelled ones left out (the old screen's Print, Export and Batch Reprint)."
     },
     "SOPe016": {
       "area": "reports",
