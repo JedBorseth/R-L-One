@@ -172,7 +172,7 @@ README: what the area is for, its screens and its words.
 - [Print pallet labels](production/pallet-labels.md): Print a label for each pallet a job made, blind or with an address, or print labels ahead of production.
 - [Production calendar](production/production-calendar.md): Set the working week, holidays, closed days, short days and overtime for the plant or one machine, and the planning buffer.
 - [Production efficiency](production/report-production-efficiency.md): Standard setup and run time from each job's route against the time booked, and how much of each machine's working hours were used.
-- [Production plan](production/production-plan.md): Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board.
+- [Production plan](production/production-plan.md): Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board, or narrowed to one customer or one sales order.
 - [Production report](production/report-production.md): Quantities and hours booked, by day, operator, machine and job, with good per run hour and square feet.
 - [Production tags](production/production-tags.md): Print a large work-in-process tag for each pallet a step made, saying which job it is, which pallet, and where it goes next.
 - [Production valuation](production/report-production-valuation.md): The standard labour and fixed overhead value of what was made, by machine or by job.

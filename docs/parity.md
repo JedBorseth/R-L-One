@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 159 | 99% |
 | Has a screen | 159 | 99% |
 | Browser-tested | 158 | 99% |
-| Done | 102 | 64% |
+| Done | 103 | 64% |
 
 Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
@@ -86,7 +86,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
 | `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 5 |  |
 | `PCKe003` | Job Status | `phase-1` | `done` | 5 |  |
-| `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan cannot be narrowed to one customer (`custcode`) or include completed orders (`comporders`): the RPC takes both, but the screen offers neither (the Production list can search by customer and show completed jobs, without the plan's due range, supplier and board PO columns). |
+| `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 4 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |

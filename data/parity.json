@@ -1418,9 +1418,7 @@
         "apps/web/src/routes/_staff/production/$woNo.tsx",
         "apps/web/src/routes/_staff/production/plan.tsx"
       ],
-      "gaps": [
-        "The Production plan cannot be narrowed to one customer (`custcode`) or include completed orders (`comporders`): the RPC takes both, but the screen offers neither (the Production list can search by customer and show completed jobs, without the plan's due range, supplier and board PO columns)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
