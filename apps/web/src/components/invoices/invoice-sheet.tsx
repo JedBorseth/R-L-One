@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { dateTime, formatDate, formatMoney, formatNumber, formatRate, price } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
 import { IncomeAccount } from "./income-account";
@@ -359,7 +359,7 @@ function Lines({
                 </td>
                 <td className="px-3 py-2.5 text-right tabular">{formatNumber(line.quantity)}</td>
                 <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
-                  {formatMoney(line.price)}
+                  {price(line.price)}
                   <span className="text-muted-foreground ml-1 text-xs">/{line.priceUnitCode}</span>
                 </td>
                 <td className="text-muted-foreground px-3 py-2.5 text-right text-xs whitespace-nowrap tabular">
@@ -387,7 +387,7 @@ function Lines({
 const taxLabel = (code: string | null, rate: number) =>
   (code === null || code === "—") && rate === 0
     ? "No tax"
-    : `${code ?? ""} ${formatNumber(rate)}%`.trim();
+    : `${code ?? ""} ${formatRate(rate)}%`.trim();
 
 function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
   const credit = invoice.type === "credit_note";
