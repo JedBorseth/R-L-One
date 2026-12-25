@@ -9,7 +9,7 @@ import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser, ZZ_GRADE, zz } from "./support.ts";
 
 /**
  * Selling prices, as the owner answered the go-live questionnaire (2026-12-14):
@@ -53,7 +53,7 @@ const validBook = {
   grades: [
     {
       id: "g1",
-      key: "ECT32",
+      key: ZZ_GRADE,
       label: "ZZ 32",
       wall: "SW",
       flutes: ["C"],
