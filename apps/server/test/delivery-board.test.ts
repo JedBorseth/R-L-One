@@ -3,6 +3,8 @@ import {
   DeliveryBoardRpcs,
   DespatchRpcs,
   type IsoDate,
+  ROLE_DEFINITIONS,
+  ROLES,
   TransportSetupRpcs,
   TripRpcs,
 } from "@rl-one/domain";
@@ -531,6 +533,75 @@ layer(
           noteDate: wednesday,
           courierTripId: null,
         });
+      }),
+    ),
+  );
+
+  it.effect("shows each delivery's town and route to staff who see contacts", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+        const tripRpc = yield* RpcTest.makeClient(TripRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        const monday = testMonday();
+        const [ours, sent] = yield* Effect.all([orderLine(monday), orderLine(monday)]);
+        for (const l of [ours!, sent!])
+          yield* sql`
+            UPDATE customers SET address_lines = ARRAY['5 ZZ Street'], city = 'ZZ Town',
+                   postcode = 'ZZ1 1ZZ', latitude = 49.2, longitude = -122.3
+            WHERE code = ${l.customerCode}
+          `.pipe(Effect.orDie);
+        const key = (l: { lineId: number }) => ({ salesOrderLineId: l.lineId, callOffSeq: null });
+        const lorry = yield* truck();
+        const trip = yield* tripRpc.createTrip({ tripDate: monday, truckCode: lorry.code });
+        const courier = yield* board.saveCourierTrip({ date: monday });
+        const onDay = { lane: "day" as const, date: monday };
+        yield* board.moveDeliveryCard({ ...key(ours!), ...onDay, tripNo: trip.tripNo });
+        yield* board.moveDeliveryCard({
+          ...key(sent!),
+          ...onDay,
+          courierTripId: courier.courierTripId,
+        });
+        yield* board.setDeliveryCardAppointment({
+          ...key(ours!),
+          appointment: { from: "08:00", to: null, note: "ZZ dock 4, 604-555-0103" },
+        });
+        const note = yield* board.saveDeliveryNote({ lane: "hold", body: "ZZ ring 604-555-0104" });
+
+        for (const role of ROLES.filter((r) =>
+          ROLE_DEFINITIONS[r].permissions.includes("despatch.view"),
+        )) {
+          const seen = yield* board.deliveryBoard({ weekOf: monday }).pipe(asRoles([role]));
+          const card = seen.cards.find((c) => c.salesOrderLineId === ours!.lineId)!;
+          const route = seen.trips.find((t) => t.tripNo === trip.tripNo)!.route;
+          const courierStops = seen.courierRoutes.find(
+            (r) => r.courierTripId === courier.courierTripId,
+          )!.stops;
+          const body = seen.notes.find((n) => n.noteId === note.noteId)!.body;
+          const line = (yield* tripRpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles([role])))
+            .lines[0]!;
+          // Who it is for and when is everyone's.
+          expect(card, role).toMatchObject({ customerCode: ours!.customerCode, plannedOn: monday });
+          expect(card.appointment?.from, role).toBe("08:00");
+          if (role === "shopfloor") {
+            expect(card).toMatchObject({ city: "", postcode: "" });
+            expect(card.appointment?.note).toBe("ZZ dock 4, [contact hidden]");
+            expect(route).toEqual([]);
+            expect(courierStops).toEqual([]);
+            expect(body).toBe("ZZ ring [contact hidden]");
+            expect(line).toMatchObject({ location: null, deliverTo: { lines: [], city: "" } });
+          } else {
+            expect(card, role).toMatchObject({ city: "ZZ Town", postcode: "ZZ1 1ZZ" });
+            expect(card.appointment?.note, role).toBe("ZZ dock 4, 604-555-0103");
+            for (const stops of [route, courierStops]) {
+              expect(stops, role).toHaveLength(1);
+              expect(stops[0]!.location, role).toEqual({ lat: 49.2, lng: -122.3 });
+              expect(stops[0]!.address, role).toContain("5 ZZ Street");
+            }
+            expect(body, role).toBe("ZZ ring 604-555-0104");
+            expect(line.location, role).toEqual({ lat: 49.2, lng: -122.3 });
+          }
+        }
       }),
     ),
   );

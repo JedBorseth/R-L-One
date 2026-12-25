@@ -4,6 +4,9 @@ import {
   DriverRpcs,
   type IsoDate,
   PurchasingRpcs,
+  ROLE_DEFINITIONS,
+  ROLES,
+  type Role,
   TransportSetupRpcs,
   TripRpcs,
 } from "@rl-one/domain";
@@ -298,6 +301,87 @@ layer(
     ),
   );
 
+  it.effect("shows where a stop is and who to call to staff who see contacts", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const board = yield* RpcTest.makeClient(DeliveryBoardRpcs);
+        const trips = yield* RpcTest.makeClient(TripRpcs);
+        const monday = testMonday();
+        const lorry = yield* truck();
+        const trip = yield* trips.createTrip({
+          tripDate: monday,
+          truckCode: lorry.code,
+          notes: "ZZ gate, 604-555-0109",
+        });
+        const { stopId } = yield* board.saveQuickStop({
+          kind: "pickup",
+          description: "ZZ pallets, call 604-555-0101",
+          address: "12 ZZ Road\nZZ Town",
+          contact: "ZZ Sam",
+          phone: "604-555-0102",
+          notes: "ZZ rear door, sam@zz.example",
+          location: { lat: 49.2, lng: -122.3 },
+          lane: "day",
+          date: monday,
+          tripNo: trip.tripNo,
+        });
+        const seenBy = (role: Role) =>
+          Effect.gen(function* () {
+            const week = yield* board.deliveryBoard({ weekOf: monday });
+            const onTrip = yield* trips.getTrip({ tripNo: trip.tripNo });
+            return {
+              stop: week.stops.find((s) => s.stopId === stopId)!,
+              route: week.trips.find((t) => t.tripNo === trip.tripNo)!.route,
+              notes: onTrip.notes,
+              pickup: onTrip.pickups[0]!,
+            };
+          }).pipe(asRoles([role]));
+
+        for (const role of ROLES.filter((r) =>
+          ROLE_DEFINITIONS[r].permissions.includes("despatch.view"),
+        )) {
+          const { stop, route, notes, pickup } = yield* seenBy(role);
+          // What it is, and when, is everyone's.
+          expect(stop, role).toMatchObject({ kind: "pickup", plannedOn: monday, seq: 1 });
+          if (role === "shopfloor") {
+            expect(stop).toMatchObject({
+              description: "ZZ pallets, call [contact hidden]",
+              address: "",
+              contact: "",
+              phone: "",
+              notes: "ZZ rear door, [contact hidden]",
+              location: null,
+            });
+            expect(route).toEqual([]);
+            expect(notes).toBe("ZZ gate, [contact hidden]");
+            expect(pickup).toMatchObject({
+              description: "ZZ pallets, call [contact hidden]",
+              notes: "ZZ rear door, [contact hidden]",
+              location: null,
+              collectFrom: { lines: [], phone: "" },
+            });
+          } else {
+            expect(stop, role).toMatchObject({
+              description: "ZZ pallets, call 604-555-0101",
+              address: "12 ZZ Road\nZZ Town",
+              contact: "ZZ Sam",
+              phone: "604-555-0102",
+              notes: "ZZ rear door, sam@zz.example",
+              location: { lat: 49.2, lng: -122.3 },
+            });
+            expect(route, role).toHaveLength(1);
+            expect(notes, role).toBe("ZZ gate, 604-555-0109");
+            expect(pickup, role).toMatchObject({
+              notes: "ZZ rear door, sam@zz.example",
+              location: { lat: 49.2, lng: -122.3 },
+              collectFrom: { lines: ["12 ZZ Road", "ZZ Town"], phone: "604-555-0102" },
+            });
+          }
+        }
+      }),
+    ),
+  );
+
   it.effect("puts PO lines on the board for pickup, and on a trip collects them", () =>
     rolledBack(
       Effect.gen(function* () {
@@ -333,6 +417,24 @@ layer(
           collected: false,
         });
         const [millStop, shopStop] = made;
+
+        // The supplier's address is for staff who see contacts.
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE suppliers SET address_lines = ARRAY['7 ZZ Road'], phone = '604-555-0105'
+          WHERE code = ${mill.supplierCode}
+        `.pipe(Effect.orDie);
+        for (const [role, address] of [
+          ["readonly", "7 ZZ Road"],
+          ["shopfloor", ""],
+        ] as const) {
+          const seen = yield* board.deliveryBoard({ weekOf: monday }).pipe(asRoles([role]));
+          const stop = seen.stops.find((s) => s.stopId === millStop!.stopId)!;
+          expect(stop.supplierCode).toBe(mill.supplierCode);
+          expect(stop.lines).toHaveLength(2);
+          if (address === "") expect(stop.address).toBe("");
+          else expect(stop.address).toContain(address);
+        }
 
         // A line is in one place: put on another pickup, it leaves the first.
         yield* board.addPoPickup({ poLineIds: [shop.ids[0]!], lane: "hold" });
@@ -384,7 +486,6 @@ layer(
           poLineId: mill.ids[0]!,
           collected: true,
         });
-        const sql = yield* SqlClient.SqlClient;
         yield* sql`UPDATE trips SET status = 'planned' WHERE trip_no = ${trip.tripNo}`;
         expect(
           (yield* board.moveBoardStop({ stopId: millStop!.stopId, lane: "hold" }).pipe(Effect.flip))
