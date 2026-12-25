@@ -66,7 +66,7 @@ function OutstandingPurchaseOrdersPage() {
     c.received,
     c.outstanding,
     c.unit,
-    ...(showCosts ? [c.value, c.currency] : []),
+    ...(showCosts ? [c.outstandingValue, c.currency] : []),
     c.job,
     c.customer,
   ];

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WatchButton, WatcherNames } from "@/components/watching/watch-button";
 import { useAccess } from "@/lib/access";
+import { type CommentDraft, commentDraft, keepCommentDraft } from "@/lib/comment-drafts";
 import { describeCause, describeExit } from "@/lib/errors";
 import { dateTime, initials, timeAgo } from "@/lib/format";
 import type { StaffSuggestion } from "@/lib/staff-suggestions";
@@ -86,7 +87,12 @@ export function CommentThread({
         .onFailure((cause) => <p className="text-destructive text-sm">{describeCause(cause)}</p>)
         .onSuccess((comments) => <CommentList comments={comments} kind={kind} />)
         .render()}
-      <Composer kind={kind} recordKey={recordKey} autoFocus={autoFocus} />
+      <Composer
+        key={`${kind} ${recordKey}`}
+        kind={kind}
+        recordKey={recordKey}
+        autoFocus={autoFocus}
+      />
     </div>
   );
 }
@@ -305,8 +311,15 @@ function Composer({
   readonly recordKey: string;
   readonly autoFocus: boolean;
 }) {
-  const [body, setBody] = useState("");
-  const [picked, setPicked] = useState<ReadonlyArray<StaffSuggestion>>([]);
+  const draftKey = `${kind} ${recordKey}`;
+  const [draft, setDraft] = useState(() => commentDraft(draftKey));
+  const { body, picked } = draft;
+  const latest = useRef(draft);
+  const change = (patch: Partial<CommentDraft>) => {
+    latest.current = { ...latest.current, ...patch };
+    keepCommentDraft(draftKey, latest.current);
+    setDraft(latest.current);
+  };
   const [sending, setSending] = useState(false);
   const add = useAtomSet(addCommentMutation, { mode: "promiseExit" });
 
@@ -320,15 +333,23 @@ function Composer({
         key: recordKey,
         body: text,
         mentions: mentionedIn(text, picked).map((p) => p.email),
+        ...(draft.unanswered === text ? { again: true } : {}),
       },
       reactivityKeys: [commentsKey, notificationsKey],
     });
     setSending(false);
     if (Exit.isSuccess(exit)) {
-      setBody("");
-      setPicked([]);
+      // Words typed while it was sending stay in the box.
+      const now = latest.current.body;
+      change({
+        body: now.startsWith(body) ? now.slice(body.length).trimStart() : now,
+        unanswered: undefined,
+      });
       reportNotNotified(exit.value, kind);
-    } else toast.error(describeExit(exit) ?? "Could not post the comment");
+    } else {
+      change({ unanswered: text });
+      toast.error(describeExit(exit) ?? "Could not post the comment");
+    }
   };
 
   return (
@@ -337,9 +358,9 @@ function Composer({
         aria-label="Add a comment"
         placeholder="Write a comment… type @ to mention someone"
         value={body}
-        onChange={setBody}
+        onChange={(next) => change({ body: next })}
         picked={picked}
-        onPick={(p) => setPicked((all) => [...all, p])}
+        onPick={(p) => change({ picked: [...latest.current.picked, p] })}
         onSubmit={() => void send()}
         autoFocus={autoFocus}
         maxLength={4000}

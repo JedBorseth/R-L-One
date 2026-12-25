@@ -1,4 +1,5 @@
 import {
+  InvalidState,
   NotFound,
   PriceBook,
   type PriceBookBody,
@@ -12,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { canonical } from "../shared/canonical.ts";
 
 /**
  * Board price books (docs/quoting.md, "Board"): one row per supplier list, its body kept as
@@ -58,14 +60,6 @@ export const priceBookProblem = (body: PriceBookBody): string | null => {
   return null;
 };
 
-/** JSON with sorted keys, to compare bodies whatever order their keys come in. */
-const canonical = (v: unknown): string =>
-  JSON.stringify(v, (_k, x: unknown) =>
-    x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : x,
-  );
-
 const bookSelect = `
   code, name, supplier_code AS "supplierCode", currency, effective_date::text AS "effectiveDate",
   body, active, updated_at AS "updatedAt", updated_by AS "updatedBy"
@@ -80,7 +74,7 @@ export class PriceBookRepo extends Context.Service<
     readonly upsert: (
       input: UpsertPriceBookInput,
       actor: string | null,
-    ) => Effect.Effect<PriceBook, UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<PriceBook, InvalidState | UnknownReference | ValidationFailed>;
     readonly history: (code: string) => Effect.Effect<ReadonlyArray<PriceBookVersion>, NotFound>;
     readonly restore: (
       code: string,
@@ -170,6 +164,17 @@ export class PriceBookRepo extends Context.Service<
                 canonical(input.body) === canonical(existing.body);
               // Saving the same book again changes nothing and keeps no history.
               if (unchanged) return existing;
+              if (
+                input.seenUpdatedAt !== undefined &&
+                input.seenUpdatedAt.getTime() !== existing.updatedAt.getTime()
+              ) {
+                return yield* new InvalidState({
+                  entity: "PriceBook",
+                  key: input.code,
+                  message:
+                    "Someone else saved this price book while you were editing it, so yours was not saved",
+                });
+              }
               yield* keepVersion(existing, input.reason?.trim() || "Updated", actor);
               yield* sql`
                 UPDATE board_price_books SET

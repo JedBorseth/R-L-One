@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
@@ -38,6 +39,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
+import { checkUnitChange } from "./unitChange.ts";
 
 export interface ListPartsInput {
   readonly kind?: StockPartKind;
@@ -445,7 +447,7 @@ export class StockRepo extends Context.Service<
           ...(input.warehouseUseOnly ? [sql`p.warehouse_use`] : []),
           ...(input.search
             ? [
-                sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`})`,
+                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)})`,
               ]
             : []),
         ];
@@ -592,7 +594,10 @@ export class StockRepo extends Context.Service<
           patch.lb_per_msf = input.lbPerMsf;
         }
         if (input.description !== undefined) patch.description = input.description;
-        if (input.unitCode !== undefined) patch.unit_code = input.unitCode;
+        if (input.unitCode !== undefined) {
+          yield* checkUnitChange(sql, input.id, input.unitCode);
+          patch.unit_code = input.unitCode;
+        }
         if (input.isStockBoard !== undefined) {
           if (input.isStockBoard && part.isTrim) {
             return yield* new ValidationFailed({
@@ -736,13 +741,23 @@ export class StockRepo extends Context.Service<
           let changed = 0;
           // Lock in id order, so two adjustments of the same pallets cannot deadlock.
           const changes = [...input.pallets].sort((a, b) => a.palletId - b.palletId);
-          yield* ledger.changeMany(
+          yield* ledger.changeMany<ValidationFailed | InvalidState>(
             changes.map((change) => change.palletId),
             (pallet, i) => {
               if (pallet.partId !== part.id) {
                 return Effect.fail(
                   new ValidationFailed({
                     message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+                  }),
+                );
+              }
+              const { was } = changes[i]!;
+              if (was !== undefined && was !== pallet.quantity) {
+                return Effect.fail(
+                  new InvalidState({
+                    entity: "Pallet",
+                    key: String(pallet.id),
+                    message: `Pallet ${pallet.id} now holds ${pallet.quantity}, not ${was}: somebody else moved stock on it. Check it and type its quantity again`,
                   }),
                 );
               }
@@ -1104,8 +1119,8 @@ export class StockRepo extends Context.Service<
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...(input.search
             ? [
-                sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`}
-                     OR v.description ILIKE ${`%${input.search}%`})`,
+                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)}
+                     OR v.description ILIKE ${containsPattern(input.search)})`,
               ]
             : []),
         ];

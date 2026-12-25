@@ -9,15 +9,16 @@ import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm, useFormDirty } from "@/components/form";
+import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
-import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { companyKey, companySettingsAtom, updateCompanySettingsMutation } from "@/rpc/invoices";
 
 /**
@@ -34,7 +35,7 @@ function CompanyPage() {
       description="RL Packaging's name, address, contact details, tax registrations and payment details, as printed on invoices, credit notes and BOLs, and the overage stock board is issued with."
     >
       <QueryView atom={companySettingsAtom}>
-        {(settings) => <CompanyForm key={settings.updatedAt.toISOString()} settings={settings} />}
+        {(settings) => <CompanyForm settings={settings} />}
       </QueryView>
     </Page>
   );
@@ -58,6 +59,78 @@ interface CompanyValues {
 
 const ADDRESS_LINES = 4;
 
+const valuesOf = (settings: CompanySettings): CompanyValues => ({
+  name: settings.name,
+  addressLines: Array.from({ length: ADDRESS_LINES }, (_, i) => settings.addressLines[i] ?? ""),
+  city: settings.city,
+  region: settings.region,
+  postcode: settings.postcode,
+  country: settings.country,
+  phone: settings.phone,
+  email: settings.email,
+  taxRegistrations: settings.taxRegistrations.map((r) => ({ ...r })),
+  paymentInstructions: settings.paymentInstructions,
+  revenueTarget:
+    settings.revenuePerLabourHourTarget === null ? "" : String(settings.revenuePerLabourHourTarget),
+  overagePct: String(settings.stockBoardOveragePct),
+  yieldTolerancePct: String(settings.yieldTolerancePct),
+});
+
+/** What the form saves, or a sentence saying what is wrong with it. */
+const companyFields = (value: CompanyValues, showTarget: boolean) => {
+  if (value.name.trim() === "") {
+    return { error: "The company needs a name." };
+  }
+  const registrations = value.taxRegistrations
+    .map((r) => ({ name: r.name.trim(), number: r.number.trim() }))
+    .filter((r) => r.name !== "" || r.number !== "");
+  if (registrations.some((r) => r.name === "" || r.number === "")) {
+    return { error: "Each tax registration needs a name (such as GST) and a number." };
+  }
+  const targetText = value.revenueTarget.trim().replace(/^\$/, "").replaceAll(",", "");
+  const target = targetText === "" ? null : Number(targetText);
+  if (target !== null && !(Number.isFinite(target) && target >= 1 && target <= 100_000)) {
+    return { error: "The revenue target is an amount per labour hour, such as 150." };
+  }
+  const overageText = value.overagePct.trim().replace(/%$/, "").trim();
+  const overagePct = overageText === "" ? 0 : Number(overageText);
+  if (!(Number.isFinite(overagePct) && overagePct >= 0 && overagePct <= MAX_BOARD_OVERAGE_PCT)) {
+    return {
+      error: `The stock board overage is a percentage from 0 to ${MAX_BOARD_OVERAGE_PCT}, such as 5.`,
+    };
+  }
+  const toleranceText = value.yieldTolerancePct.trim().replace(/%$/, "").trim();
+  const yieldTolerancePct = toleranceText === "" ? 0 : Number(toleranceText);
+  if (
+    !(
+      Number.isFinite(yieldTolerancePct) &&
+      yieldTolerancePct >= 0 &&
+      yieldTolerancePct <= MAX_YIELD_TOLERANCE_PCT
+    )
+  ) {
+    return {
+      error: `The yield tolerance is a percentage from 0 to ${MAX_YIELD_TOLERANCE_PCT}, such as 5.`,
+    };
+  }
+  return {
+    fields: {
+      name: value.name.trim(),
+      addressLines: value.addressLines.map((l) => l.trim()).filter((l) => l !== ""),
+      city: value.city,
+      region: value.region,
+      postcode: value.postcode,
+      country: value.country,
+      phone: value.phone,
+      email: value.email,
+      taxRegistrations: registrations as CompanySettings["taxRegistrations"],
+      paymentInstructions: value.paymentInstructions.trim(),
+      ...(showTarget ? { revenuePerLabourHourTarget: target } : {}),
+      stockBoardOveragePct: overagePct,
+      yieldTolerancePct,
+    },
+  };
+};
+
 function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
   const save = useAtomSet(updateCompanySettingsMutation, { mode: "promiseExit" });
   const { can, canCall } = useAccess();
@@ -65,91 +138,24 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
   // The target is a money figure; staff without `prices.view` neither see nor send it.
   const showTarget = can("prices.view");
   const [error, setError] = useState<string | null>(null);
+  const values = useSavedValues(valuesOf(settings));
   const form = useAppForm({
-    defaultValues: {
-      name: settings.name,
-      addressLines: Array.from({ length: ADDRESS_LINES }, (_, i) => settings.addressLines[i] ?? ""),
-      city: settings.city,
-      region: settings.region,
-      postcode: settings.postcode,
-      country: settings.country,
-      phone: settings.phone,
-      email: settings.email,
-      taxRegistrations: settings.taxRegistrations.map((r) => ({ ...r })),
-      paymentInstructions: settings.paymentInstructions,
-      revenueTarget:
-        settings.revenuePerLabourHourTarget === null
-          ? ""
-          : String(settings.revenuePerLabourHourTarget),
-      overagePct: String(settings.stockBoardOveragePct),
-      yieldTolerancePct: String(settings.yieldTolerancePct),
-    } as CompanyValues,
+    defaultValues: values.opened,
     onSubmit: async ({ value }) => {
       setError(null);
-      if (value.name.trim() === "") {
-        setError("The company needs a name.");
-        return;
-      }
-      const registrations = value.taxRegistrations
-        .map((r) => ({ name: r.name.trim(), number: r.number.trim() }))
-        .filter((r) => r.name !== "" || r.number !== "");
-      if (registrations.some((r) => r.name === "" || r.number === "")) {
-        setError("Each tax registration needs a name (such as GST) and a number.");
-        return;
-      }
-      const targetText = value.revenueTarget.trim().replace(/^\$/, "").replaceAll(",", "");
-      const target = targetText === "" ? null : Number(targetText);
-      if (target !== null && !(Number.isFinite(target) && target >= 1 && target <= 100_000)) {
-        setError("The revenue target is an amount per labour hour, such as 150.");
-        return;
-      }
-      const overageText = value.overagePct.trim().replace(/%$/, "").trim();
-      const overagePct = overageText === "" ? 0 : Number(overageText);
-      if (
-        !(Number.isFinite(overagePct) && overagePct >= 0 && overagePct <= MAX_BOARD_OVERAGE_PCT)
-      ) {
-        setError(
-          `The stock board overage is a percentage from 0 to ${MAX_BOARD_OVERAGE_PCT}, such as 5.`,
-        );
-        return;
-      }
-      const toleranceText = value.yieldTolerancePct.trim().replace(/%$/, "").trim();
-      const yieldTolerancePct = toleranceText === "" ? 0 : Number(toleranceText);
-      if (
-        !(
-          Number.isFinite(yieldTolerancePct) &&
-          yieldTolerancePct >= 0 &&
-          yieldTolerancePct <= MAX_YIELD_TOLERANCE_PCT
-        )
-      ) {
-        setError(
-          `The yield tolerance is a percentage from 0 to ${MAX_YIELD_TOLERANCE_PCT}, such as 5.`,
-        );
-        return;
-      }
+      const checked = companyFields(value, showTarget);
+      if ("error" in checked) return setError(checked.error);
+      const before = companyFields(values.opened, showTarget);
       const exit = await save({
-        payload: {
-          name: value.name.trim(),
-          addressLines: value.addressLines.map((l) => l.trim()).filter((l) => l !== ""),
-          city: value.city,
-          region: value.region,
-          postcode: value.postcode,
-          country: value.country,
-          phone: value.phone,
-          email: value.email,
-          taxRegistrations: registrations as CompanySettings["taxRegistrations"],
-          paymentInstructions: value.paymentInstructions.trim(),
-          ...(showTarget ? { revenuePerLabourHourTarget: target } : {}),
-          stockBoardOveragePct: overagePct,
-          yieldTolerancePct,
-        },
+        payload: changedFields(checked.fields, "error" in before ? {} : before.fields),
         reactivityKeys: [companyKey],
       });
-      if (Exit.isSuccess(exit)) toast.success("Company details saved");
-      else setError(describeExit(exit) ?? "The company details couldn't be saved.");
+      if (Exit.isSuccess(exit)) {
+        values.accept(form, valuesOf(exit.value));
+        toast.success("Company details saved");
+      } else setError(describeExit(exit) ?? "The company details couldn't be saved.");
     },
   });
-  useHoldLiveUpdates(useFormDirty(form));
 
   return (
     <form
@@ -158,6 +164,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         void form.handleSubmit();
       }}
     >
+      <SavedFormGuard form={form} values={values} what="The company details have" />
       {/* Read-only for staff who can't change setup (`updateCompanySettings`). */}
       <fieldset disabled={!canEdit} className="space-y-6">
         <Section title="Name and address" description="Printed under the logo.">
