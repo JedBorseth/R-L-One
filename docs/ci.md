@@ -71,6 +71,9 @@ on pushes to `main` and merge queue entries. Locally: `git fetch origin &&
 
 To run the browser tests against staging, use Actions → **Deploy** → Run workflow → stage
 `staging` with **browser_tests** ticked: it redeploys staging, then runs the suite against it.
+Read failures in that step's log. Such a run signs in to a deployed site, so it records no
+Playwright traces and uploads no report (`apps/e2e/playwright.config.ts`): anyone can download a
+public repository's artifacts. To get a trace, reproduce the failure under `pnpm e2e`.
 
 Production is deployed by hand: Actions → **Deploy** → Run workflow → stage `prod`
 (`.github/workflows/deploy.yml`). The browser tests are not run against production, because
