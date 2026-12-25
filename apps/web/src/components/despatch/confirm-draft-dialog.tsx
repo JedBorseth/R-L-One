@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -117,6 +118,7 @@ export function ConfirmDraftBody({
   const [despatchDate, setDespatchDate] = useState<string>(draft.despatchDate);
   const [dateConfirmed, setDateConfirmed] = useState(false);
   const [busy, setBusyState] = useState(false);
+  useSavingDialog(busy);
   const setBusy = (next: boolean) => {
     setBusyState(next);
     onBusyChange?.(next);

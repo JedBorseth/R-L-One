@@ -17,6 +17,8 @@ const today = () =>
 
 /** A squiggle on the signature pad. */
 async function sign(page: Page, pad: Locator) {
+  await expect(page).toHaveURL(/[?&]stop=\d/);
+  await pad.scrollIntoViewIfNeeded();
   const box = await pad.boundingBox();
   if (!box) throw new Error("no signature pad");
   await page.mouse.move(box.x + 30, box.y + box.height / 2);

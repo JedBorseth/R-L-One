@@ -21,7 +21,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { useDirtyDialog } from "@/components/confirm";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { creditStatusMeta } from "@/components/customers/customer-meta";
 import {
   type DeliveryTermsDraft,
@@ -312,6 +312,7 @@ export function CreateDespatchBody({
   type FormValues = typeof form.state.values;
 
   useDirtyDialog(useFormDirty(form));
+  useSavingDialog(busy);
   // A line that has gone needs no quantity: check again without it.
   useEffect(() => {
     if (goneCount > 0) void form.validate("change");

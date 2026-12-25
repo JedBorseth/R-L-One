@@ -228,6 +228,8 @@ export function TripCard({
   const [changed, setChanged] = useState<StopChanges | null>(null);
   const latest = useRef<StopChanges | null>(null);
   const saving = useRef(false);
+  // The stops as last saved here, until the saved trip has loaded.
+  const known = useRef<ReadonlyArray<number> | null>(null);
   const rows = changed?.rows ?? tripRows(trip);
   const saveRows = async (
     next: ReadonlyArray<TripRow>,
@@ -239,7 +241,7 @@ export function TripCard({
     setChanged(latest.current);
     if (saving.current) return;
     saving.current = true;
-    let seen = trip.stops.map((s) => s.despatchNo);
+    let seen = known.current ?? trip.stops.map((s) => s.despatchNo);
     let sent: StopChanges | null = null;
     while (latest.current !== null && latest.current !== sent) {
       sent = latest.current;
@@ -260,9 +262,12 @@ export function TripCard({
       if (Exit.isFailure(exit)) {
         latest.current = null;
         setChanged(null);
+        known.current = null;
         report(exit);
+        break;
       }
       seen = stops;
+      known.current = stops;
     }
     saving.current = false;
   };
@@ -270,6 +275,7 @@ export function TripCard({
   useEffect(() => {
     if (saving.current) return;
     latest.current = null;
+    known.current = null;
     setChanged(null);
   }, [trip]);
   const [pickupTarget, setPickupTarget] = useState<PickupTarget | null>(null);

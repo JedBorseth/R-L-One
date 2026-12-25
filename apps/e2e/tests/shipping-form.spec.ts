@@ -116,7 +116,7 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/rpc", async (route) => {
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
     if (route.request().postData()?.includes('"createDespatch"')) await held;
     await route.continue();
   });
@@ -124,8 +124,8 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await expect(draft).toBeDisabled();
   await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await expect(discard).toBeHidden();
-  await expect(dialog).toBeVisible();
   release();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   const bol = page.getByRole("dialog", { name: /^BOL \d+$/ });

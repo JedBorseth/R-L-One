@@ -292,6 +292,10 @@ in a `Dialog` or `Sheet` opened from the page header.
 corner × ask "Discard changes?" instead of closing; the form's own Cancel button is a
 deliberate choice and closes without asking.
 
+**While it saves.** A dialog's `SubmitButton` keeps the dialog open until the save is answered,
+so a refusal is not lost behind an Escape. A dialog that saves without one calls
+`useSavingDialog(saving)`.
+
 **Confirming destructive actions.** Deleting, cancelling, removing or replacing something
 goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when
 a menu opens it), never `window.confirm` or a bare click. Return the mutation's exit from

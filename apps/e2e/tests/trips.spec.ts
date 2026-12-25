@@ -194,8 +194,8 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/rpc", async (route) => {
-      if (route.request().postData()?.includes('"setTripStops"')) await held;
+    await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+      await held;
       await route.continue();
     });
     await trip.getByRole("button", { name: `Move BOL ${b} up` }).click();

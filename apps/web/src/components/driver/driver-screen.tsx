@@ -409,6 +409,11 @@ function TripStops({
   const markCalled = useAtomSet(markStopCalledMutation, { mode: "promiseExit" });
   // The tick shows at once; the server catches up.
   const [ticked, setTicked] = useState<Readonly<Record<number, boolean>>>({});
+  // A call the office didn't get: said under its tick, as a toast covers the delivery form.
+  const [uncalled, setUncalled] = useState<{
+    readonly despatchNo: number;
+    readonly reason: string;
+  } | null>(null);
   // Collection stops come in their place among the drops (docs/transport.md, "Collection stops").
   const rows = tripRows(trip);
   const collected = pickupDone;
@@ -527,6 +532,7 @@ function TripStops({
                     aria-label={`Called ${stop.customerName}`}
                     onCheckedChange={async (checked) => {
                       setTicked((prev) => ({ ...prev, [stop.despatchNo]: checked === true }));
+                      setUncalled(null);
                       const exit = await markCalled({
                         payload: {
                           tripNo: trip.tripNo,
@@ -537,14 +543,20 @@ function TripStops({
                       });
                       if (Exit.isSuccess(exit)) return;
                       setTicked(({ [stop.despatchNo]: _, ...prev }) => prev);
-                      toast.error(
-                        `The call was not recorded. ${describeExit(exit) ?? "Tick it again when there is signal."}`,
-                      );
+                      setUncalled({
+                        despatchNo: stop.despatchNo,
+                        reason: describeExit(exit) ?? "Tick it again when there is signal.",
+                      });
                     }}
                   />
                   <span>
                     <span className="font-medium">Call ahead</span>
                     {stop.callAheadNote && <span className="block">{stop.callAheadNote}</span>}
+                    {uncalled?.despatchNo === stop.despatchNo && (
+                      <span role="alert" className="text-destructive block">
+                        The call was not recorded. {uncalled.reason}
+                      </span>
+                    )}
                   </span>
                 </label>
               )}
