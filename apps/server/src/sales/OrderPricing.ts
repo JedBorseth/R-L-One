@@ -200,8 +200,11 @@ export class OrderPricing extends Context.Service<
       priceUnitCode: string,
       quantity: number,
     ) => Effect.Effect<number>;
-    /** Cost per each from the matching or nearest lower quantity break; 0 if unknown. */
-    readonly cost: (specVersionId: number, quantity: number) => Effect.Effect<number>;
+    /**
+     * Cost per each at a quantity, in Canadian dollars: the spec's costed break at or below
+     * it, else the smallest above it. Null when the spec has no costed break.
+     */
+    readonly cost: (specVersionId: number, quantity: number) => Effect.Effect<number | null>;
   }
 >()("rl-one/sales/OrderPricing") {
   static readonly layer = Layer.effect(
@@ -379,11 +382,13 @@ export class OrderPricing extends Context.Service<
       const cost = (specVersionId: number, quantity: number) =>
         sql`
           SELECT (total_cost_per_1000 / 1000)::float8 AS value FROM spec_qty_breaks
-          WHERE spec_version_id = ${specVersionId} AND quantity <= ${quantity}
-          ORDER BY quantity DESC LIMIT 1
+          WHERE spec_version_id = ${specVersionId} AND total_cost_per_1000 IS NOT NULL
+          ORDER BY (quantity <= ${quantity}) DESC,
+                   CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
+          LIMIT 1
         `.pipe(
           Effect.flatMap(decodeNumbers),
-          Effect.map((rows) => rows[0]?.value ?? 0),
+          Effect.map((rows) => rows[0]?.value ?? null),
           Effect.orDie,
         );
 

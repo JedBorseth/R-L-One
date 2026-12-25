@@ -178,20 +178,13 @@ export class OrderLineAmendments extends Context.Service<
         Option.fromNullishOr(rows[0]?.value);
 
       /**
-       * Cost per each at a quantity: the spec's quantity break at or below it, else the
-       * smallest break above it. None when the spec has no costed break (the line keeps its
-       * cost price rather than dropping to nothing).
+       * Cost per each at a quantity (`OrderPricing.cost`). None when the spec has no costed
+       * break: the line keeps its cost price rather than dropping to nothing.
        */
       const costAt = (specVersionId: number | null, quantity: number) =>
         specVersionId === null
           ? Effect.succeed(Option.none<number>())
-          : sql`
-              SELECT (total_cost_per_1000 / 1000)::float8 AS value FROM spec_qty_breaks
-              WHERE spec_version_id = ${specVersionId} AND total_cost_per_1000 IS NOT NULL
-              ORDER BY (quantity <= ${quantity}) DESC,
-                       CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
-              LIMIT 1
-            `.pipe(Effect.flatMap(decodeNumbers), Effect.map(firstValue), Effect.orDie);
+          : prices.cost(specVersionId, quantity).pipe(Effect.map(Option.fromNullishOr));
 
       /**
        * The price at a new quantity, as order entry prices it (`OrderPricing.price`): as of

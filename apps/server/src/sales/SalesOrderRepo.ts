@@ -1137,7 +1137,7 @@ export class SalesOrderRepo extends Context.Service<
           priceUnitCode,
           accept: input.acceptBelowMinimum ?? false,
         });
-        const costPrice = yield* pricing.cost(spec.specVersionId, input.quantity);
+        const costPrice = (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0;
 
         // The customer's price list for the part starts at the first order's price: the
         // ordering customer's, a stock item's too, so each customer has their own.
@@ -1331,7 +1331,7 @@ export class SalesOrderRepo extends Context.Service<
             pricing: priced,
             currency: { code: order.currencyCode, rate: order.exchangeRate },
             priceUnitCode: spec.priceUnitCode,
-            costPrice: yield* pricing.cost(spec.specVersionId, input.quantity),
+            costPrice: (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0,
             belowMinimum,
             dueOn: input.dueOn,
             planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
@@ -1701,7 +1701,7 @@ export class SalesOrderRepo extends Context.Service<
         }
         // The line keeps its price unless asked otherwise: it is what the customer agreed. Its
         // cost follows the item. The new item's price is what order entry would give it.
-        const costPrice = yield* pricing.cost(spec.specVersionId, old!.quantity);
+        const costPrice = (yield* pricing.cost(spec.specVersionId, old!.quantity)) ?? 0;
         const offered =
           old!.unitPer === 0
             ? null
