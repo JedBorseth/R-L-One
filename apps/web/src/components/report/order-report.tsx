@@ -18,7 +18,15 @@ import {
   SupplierLink,
 } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { date, formatDate, formatMoney, formatNumber, label, todayIso } from "@/lib/format";
+import {
+  date,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  price as formatPrice,
+  label,
+  todayIso,
+} from "@/lib/format";
 import {
   ReportActions,
   type ReportColumn,
@@ -145,6 +153,7 @@ export const rangeText = (from: string | undefined, to: string | undefined) => {
 
 const qtyFormat = (value: number) => formatNumber(value);
 const moneyFormat = (value: number) => formatMoney(value);
+const priceFormat = (value: number) => formatPrice(value);
 
 // ---------------------------------------------------------------------------------------
 // Outstanding sales order lines
@@ -323,6 +332,27 @@ export const poColumns = {
     format: qtyFormat,
   },
   unit: { header: "Unit", priority: 3, value: (l) => l.unitCode },
+  // The line's price and what it is for (OrderlineBOX `PCKe007` lists "price and unit").
+  price: {
+    header: "Price",
+    priority: 2,
+    value: (l) => l.price,
+    numeric: true,
+    format: priceFormat,
+  },
+  pricePer: {
+    header: "Per",
+    priority: 2,
+    value: (l) =>
+      l.priceBasis === "per_msf" ? "MSF" : l.priceBasis === "per_ton" ? "ton" : l.unitCode,
+  },
+  discount: {
+    header: "Disc %",
+    priority: 3,
+    value: (l) => (l.discountPct > 0 ? l.discountPct : null),
+    numeric: true,
+    format: qtyFormat,
+  },
   value: {
     header: "Value",
     priority: 2,

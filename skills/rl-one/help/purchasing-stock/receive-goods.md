@@ -13,7 +13,8 @@ pallets, split over as many pallets as it came on.
 
 ## Where
 
-The PO's page → **Receive goods** (shown while lines are still to come). Needs
+The PO's page → **Receive goods** (shown while a line is still to come or complete; not on a
+cancelled PO). Needs
 `purchasing.edit` (Purchasing / Stores, Manager, Admin). For one delivery note covering several
 POs, use [Receive by supplier](receive-by-supplier.md).
 
@@ -23,6 +24,8 @@ POs, use [Receive by supplier](receive-by-supplier.md).
 2. Type the **Supplier advice note** (the delivery note number) and **Received on** (today by
    default; not in the future).
 3. For each line that arrived, type the quantity received. Leave lines that didn't come blank.
+   Under each item the form says what it is for (job, order line, customer, and the item the
+   board is for), how much was ordered and when it is due, so two lines for the same board can be told apart.
 4. Tick **Close** on a line that came in short and will get no more.
 5. If some of it is damaged, type the damaged quantity and what was wrong.
 6. If a line came on more than one pallet, click **Split into pallets** under it and type the
@@ -81,7 +84,9 @@ confirm; the extra weight is flagged to ask for credit.
 ## Receiving against a complete line
 
 Tick **Show complete lines, to receive against one again**. You'll be asked to confirm
-(**Receive anyway**); the line stays complete.
+(**Receive anyway**); the line stays complete. On a PO with every line complete the button
+is still there and the complete lines show without the tick. The supplier's tolerance over
+the ordered quantity still applies.
 
 ## Good to know
 

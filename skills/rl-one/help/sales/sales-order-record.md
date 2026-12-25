@@ -77,8 +77,8 @@ Then the panels:
   Each BOL shows its number, the delivery trip it went on (**RT-105**, which opens that day's
   trip board on the trip) and its invoice, all links. **All shipments** and **All invoices**
   open those lists for this order only.
-- **Purchase orders**: PO lines raised for the order, such as board for its jobs or bought-in
-  goods: the PO, supplier, the order line and job it is for, quantity, due date and status (for
+- **Purchase orders**: PO lines raised for the order, such as board for its jobs, bought-in
+  goods, or a sundry PO that names the order: the PO, supplier, the order line and job it is for, quantity, due date and status (for
   staff with `purchasing.view`).
 - **Details**: customer, account, order date, **Customer PO** (pencil to edit), acknowledgement
   (Not sent, sent date, or **Changed since sent**), **Delivery** (pencil to edit), entered and

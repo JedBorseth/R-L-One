@@ -1,17 +1,20 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   IsoDate,
   isBeyondOverReceiptTolerance,
   isOverReceived,
   isShortBeyondTolerance,
+  itemNumber,
   LB_PER_TON,
   maxReceivableQty,
   type PurchaseOrder,
+  type PurchaseOrderBookLine,
   type PurchaseOrderLine,
   refusesBeyondOverReceiptTolerance,
 } from "@rl-one/domain";
 import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -42,11 +45,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
-import { receiveGoodsAtom } from "@/rpc/purchasing";
+import { purchaseOrderBookLinesAtom, receiveGoodsAtom } from "@/rpc/purchasing";
 
 /**
  * Goods in against one purchase order: how much of each open line arrived, and whether to
@@ -165,6 +170,37 @@ const checkLine = (
   return { kind: "ok" };
 };
 
+/**
+ * What tells one line from the next on the receipt form. OrderlineBOX's shows the job, the
+ * item (Spec Ref) and the customer a line is for, what was ordered and when it is due; the
+ * order line is RL One's addition, since a job no longer shares its order's number.
+ */
+const lineFacts = (
+  line: PurchaseOrderLine,
+  bought: PurchaseOrderBookLine | undefined,
+): ReadonlyArray<string> => [
+  ...(line.worksOrderNo === null ? [] : [`Job ${line.worksOrderNo}`]),
+  ...(bought?.linkedOrderNo == null
+    ? []
+    : [
+        bought.linkedOrderLineNo === null
+          ? `Order ${bought.linkedOrderNo}`
+          : `Order ${bought.linkedOrderNo}/${bought.linkedOrderLineNo}`,
+      ]),
+  ...(bought?.customerName ? [bought.customerName] : []),
+  // The item the goods are for, where the line's own part is not it (board for a job).
+  ...(bought?.specNo == null ||
+  [bought.specNo, itemNumber(bought.specNo, bought.specVersionNo)].includes(line.partNo ?? "")
+    ? []
+    : [`Item ${itemNumber(bought.specNo, bought.specVersionNo)}`]),
+  `Ordered ${
+    isRoll(line)
+      ? formatTons(line.quantity / LB_PER_TON)
+      : `${formatNumber(line.quantity)} ${line.unitCode}`
+  }`,
+  ...(line.dueOn === null ? [] : [`Due ${formatDate(line.dueOn)}`]),
+];
+
 const failureMessage = (cause: Cause.Cause<unknown>) =>
   describeCause(cause, {
     OverReceiptRefused: (e) => `Refused: ${e.message}.`,
@@ -187,6 +223,9 @@ export function ReceiveGoodsDialog({
 }) {
   // Complete lines join the form only when asked: receiving on one needs a confirmation.
   const [includeComplete, setIncludeComplete] = useState(false);
+  // With nothing still to come, the complete lines are all there is to receive against.
+  const allComplete = !order.lines.some((l) => l.status === "open" || l.status === "part_received");
+  const withComplete = includeComplete || allComplete;
   return (
     <Dialog
       open={open}
@@ -198,9 +237,10 @@ export function ReceiveGoodsDialog({
       <DialogContent className="sm:max-w-2xl">
         {open && (
           <ReceiveGoodsBody
-            key={includeComplete ? "with-complete" : "open-only"}
+            key={withComplete ? "with-complete" : "open-only"}
             order={order}
-            includeComplete={includeComplete}
+            includeComplete={withComplete}
+            allComplete={allComplete}
             onIncludeCompleteChange={setIncludeComplete}
             onDone={() => onOpenChange(false)}
           />
@@ -213,15 +253,26 @@ export function ReceiveGoodsDialog({
 function ReceiveGoodsBody({
   order,
   includeComplete,
+  allComplete,
   onIncludeCompleteChange,
   onDone,
 }: {
   readonly order: PurchaseOrder;
   readonly includeComplete: boolean;
+  /** No line is still to come: the complete lines show without being asked for. */
+  readonly allComplete: boolean;
   readonly onIncludeCompleteChange: (include: boolean) => void;
   readonly onDone: () => void;
 }) {
   const receiveGoods = useAtomSet(receiveGoodsAtom, { mode: "promiseExit" });
+  // What each line is for, as the PO's page says it: the order line and the customer.
+  const { canCall } = useAccess();
+  const booked = useAtomValue(
+    queryIf(canCall("listPurchaseOrderLines"), () => purchaseOrderBookLinesAtom(order.poNo)),
+  );
+  const lineFor = new Map(
+    (AsyncResult.isSuccess(booked) ? (booked.value ?? []) : []).map((l) => [l.id, l]),
+  );
   const tolerancePct = order.receiptTolerancePct;
   const [serverError, setServerError] = useState<string | null>(null);
   // Lines over the outstanding quantity wait for a second click before they are booked.
@@ -438,7 +489,12 @@ function ReceiveGoodsBody({
         </form.AppField>
       </div>
 
-      {hasComplete && (
+      {allComplete && (
+        <p className="text-muted-foreground text-sm">
+          Every line is complete. You can still receive against one: it asks you to confirm.
+        </p>
+      )}
+      {hasComplete && !allComplete && (
         <div className="text-muted-foreground flex items-center gap-2 text-sm">
           <Checkbox
             id="receive-include-complete"
@@ -475,6 +531,9 @@ function ReceiveGoodsBody({
                     className="text-muted-foreground text-[11.5px]"
                   />
                 )}
+                <div className="text-muted-foreground text-[11.5px]">
+                  {lineFacts(line, lineFor.get(line.id)).join(" · ")}
+                </div>
               </div>
               <span className="text-muted-foreground text-right text-sm tabular">
                 {isRoll(line) ? (

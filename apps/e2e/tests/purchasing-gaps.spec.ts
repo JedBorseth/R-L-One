@@ -406,11 +406,14 @@ async function backToBack(request: APIRequestContext) {
 
 test("splits bought-in goods over pallets as they are received", async ({ page, request }) => {
   test.setTimeout(90_000);
-  const { poNo } = await backToBack(request);
+  const { poNo, orderNo } = await backToBack(request);
   await openPo(page, poNo);
   await page.getByRole("button", { name: "Receive goods" }).click();
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
   await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("250");
+  // The line says which order line and customer it is bought for.
+  await expect(dialog).toContainText(`Order ${orderNo}/1`);
+  await expect(dialog).toContainText("ZZ Bought In");
 
   // The breakdown starts as the one pallet the line would be booked as.
   await dialog.getByRole("button", { name: "Split line 1 into pallets" }).click();

@@ -154,15 +154,16 @@
         "setReferenceCodeActive"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/setup/codes.tsx"
+        "apps/web/src/routes/_staff/setup/codes.tsx",
+        "apps/web/src/routes/_staff/purchasing/index.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/po-entry.spec.ts"
       ],
-      "notes": "Reference code kind standard_po_note.",
-      "gaps": [
-        "The standard PO notes on Setup cannot be put on a purchase order."
-      ]
+      "notes": "Reference code kind standard_po_note; the note's text is the code's description. Add standard note on New PO, a PO's Edit and the back-to-back dialog copies a note's text into the PO's notes (docs/departures.md, \"Standard PO notes are picked into the PO's notes\").",
+      "gaps": []
     },
     "PCKm006": {
       "area": "sales",
@@ -508,7 +509,7 @@
         "apps/e2e/tests/suppliers.spec.ts",
         "apps/e2e/tests/record-files.spec.ts"
       ],
-      "notes": "A supplier's page has a Files panel for its documents (docs/attachments.md), shared with the other record pages and browser-tested there."
+      "notes": "A supplier's page has a Files panel for its documents (docs/attachments.md), shared with the other record pages and browser-tested there. The supplier form takes the fax number and the country (two letters; in Canada and the US it follows the province or state and may not disagree with it, and any other country keeps its province as typed), and so does an order address's country, so a US or other import supplier's printed PO address gives its country."
     },
     "WIPm001": {
       "area": "production",
@@ -1278,7 +1279,8 @@
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/order-reports.spec.ts"
-      ]
+      ],
+      "notes": "One supplier's PO lines with their price are the PO order book filtered to the supplier and the Purchase orders by supplier report: both show each line's price before discount, what it is for (per MSF, per ton or the line's unit) and its discount to staff who see costs."
     },
     "PCKe009": {
       "area": "purchasing",
@@ -1865,7 +1867,7 @@
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts"
       ],
-      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before. A back-to-back PO can be set to deliver to the customer's delivery address when the order is entered or with Edit on the PO: it goes wherever its sales order goes, following the order if its address changes (the account's own address when the order has no delivery address), and the PO page and the printed PO give that address, without the customer's phone number or contact until the owner asks for them."
+      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before. A back-to-back PO can be set to deliver to the customer's delivery address when the order is entered or with Edit on the PO: it goes wherever its sales order goes, following the order if its address changes (the account's own address when the order has no delivery address), and the PO page and the printed PO give that address, without the customer's phone number or contact until the owner asks for them. The back-to-back dialog takes the order date (today unless changed), which goes on the sales order and its PO."
     },
     "PCKt004": {
       "area": "despatch",
@@ -2272,8 +2274,8 @@
       ],
       "gaps": [
         "RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.",
-        "A sundry PO raised by hand cannot be linked to a sales order or job on screen, as the old system's Manual Order field does: only outwork POs, raised from the job, carry one.",
-        "A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock."
+        "A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.",
+        "A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
@@ -2284,7 +2286,7 @@
         "apps/e2e/tests/ink.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
-      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file."
+      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
     },
     "PCKt029": {
       "area": "purchasing",
@@ -2344,7 +2346,8 @@
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "gaps": []
+      "gaps": [],
+      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt."
     },
     "PCKt025": {
       "area": "purchasing",
@@ -2386,16 +2389,14 @@
       "screens": [
         "apps/web/src/routes/_staff/po-lines.tsx"
       ],
-      "gaps": [
-        "The PO order book lists only the first 200 lines that match, with no next page, and its CSV download holds only those 200 without saying so, where the old system lists and exports every line in the range."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts",
         "apps/e2e/tests/order-reports.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\")."
+      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\"). The order book loads lines a page at a time as it is scrolled, with no cap, and Download CSV exports every line that matches the filters (docs/departures.md, \"Lists have no pages\")."
     },
     "PCKt017": {
       "area": "finance",
@@ -2727,9 +2728,10 @@
         "apps/e2e/tests/po-documents.spec.ts"
       ],
       "gaps": [
-        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent."
+        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.",
+        "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick)."
     },
     "PCKp007": {
       "area": "production",
