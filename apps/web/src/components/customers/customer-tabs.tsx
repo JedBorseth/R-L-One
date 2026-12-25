@@ -795,6 +795,7 @@ function AddressCard({
       )}
       {(a.phone ||
         a.deliveryRestrictions.length > 0 ||
+        a.deliveryCode ||
         a.zoneCode ||
         a.taxCode ||
         a.tradeDelivery) && (
@@ -808,6 +809,11 @@ function AddressCard({
           {a.taxCode && (
             <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
               Tax {a.taxCode}
+            </span>
+          )}
+          {a.deliveryCode && (
+            <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
+              Delivery {a.deliveryCode}
             </span>
           )}
           {a.zoneCode && (

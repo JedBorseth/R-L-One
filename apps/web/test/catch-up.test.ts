@@ -53,6 +53,7 @@ const answers: Record<string, unknown> = {
     varianceLines: 0,
     varianceValue: 0,
     bookValue: 0,
+    countedValue: 0,
     counters: 0,
     sheets: 0,
     linesPerSheet: null,

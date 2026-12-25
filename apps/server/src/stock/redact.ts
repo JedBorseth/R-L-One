@@ -58,12 +58,13 @@ export const blankTransfer = (result: StockTransferResult) =>
  * "not shown" for staff without `costs.view`, and the screens leave them out.
  */
 export const blankStocktake = (take: Stocktake) =>
-  new Stocktake({ ...take, varianceValue: 0, bookValue: 0 });
+  new Stocktake({ ...take, varianceValue: 0, bookValue: 0, countedValue: 0 });
 
 export const blankStocktakeLine = (line: StocktakeLine) =>
   new StocktakeLine({
     ...line,
     unitCost: 0,
+    countedValue: line.countedValue === null ? null : 0,
     varianceValue: line.varianceValue === null ? null : 0,
   });
 
@@ -72,6 +73,7 @@ export const blankStocktakeDetail = (take: StocktakeDetail) =>
     ...take,
     varianceValue: 0,
     bookValue: 0,
+    countedValue: 0,
     lines: take.lines.map(blankStocktakeLine),
   });
 

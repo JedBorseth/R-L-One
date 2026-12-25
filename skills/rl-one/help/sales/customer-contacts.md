@@ -19,8 +19,8 @@ and on the tab. Needs `sales.edit` (Sales / CSR, Manager, Admin) to add, edit or
 ## Add a contact
 
 1. Press **Add contact**.
-2. Fill in **Last name** (required) and any of **First name**, **Job title**, **Position**,
-   **Phone**, **Mobile**, **Fax**, **Email** and **Notes**.
+2. Fill in **Last name** (required) and any of **First name**, **Salutation** (Mr, Ms, Dr),
+   **Job title**, **Position**, **Phone**, **Mobile**, **Fax**, **Email** and **Notes**.
 3. Tick **Leave out of mailshots** if they shouldn't get marketing.
 4. Press **Add contact**. "… added" confirms it.
 
@@ -37,6 +37,8 @@ and on the tab. Needs `sales.edit` (Sales / CSR, Manager, Admin) to add, edit or
   contact in place.
 - Who to ask for at one warehouse goes on that
   [delivery address](delivery-addresses.md), not here: it prints on the BOL.
+- A **Salutation** shows in front of the contact's name on the Contacts tab, and is a column of
+  the Customer contacts and Marketing campaign exports (not of "Email addresses only").
 - **No mailshots** shows as a tag on the row, and the contacts export (Reports → Exports)
   carries the flag so a mailing list can leave them out.
 - Staff without `contacts.view` (Shop floor) never see contact people, phone numbers or emails.

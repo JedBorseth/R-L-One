@@ -69,6 +69,11 @@ Buttons: **Board inventory**, **New part** (`stock.edit`), **Adjust stock** (`st
   **Job** (or Free), **Created**. **All pallets of this part** opens [Pallets](pallets.md).
 - **Recent movements**: **When**, **Type**, **Quantity**, **Reference**, **Reason**, **By**
   (who made it), **Stock after**. **Full stock audit** opens the [Inventory audit](stock-audit.md).
+- **Stocktakes**: every [stocktake](run-a-stocktake.md) that listed the part, newest first, one
+  row for each location (the latest 50). **Stocktake** (its number, which opens it),
+  **Description**, **Status** (Counting, Posted or Cancelled), **Location**, **Book**,
+  **Counted** (or "Not counted"), **Variance**, **Last counted** (when and by whom) and
+  **Posted** (when and by whom). The section is left out for a part no stocktake has listed.
 
 Buttons, each shown only to those allowed:
 
@@ -87,6 +92,11 @@ Buttons, each shown only to those allowed:
 - **Free** is on hand less what is allocated to jobs. A part is **Below min** when free plus on
   order is under its minimum.
 - Stock values are each pallet's own unit cost.
+- A count that agreed with stock makes no movement, so **Stocktakes** on the part's page is
+  where to see when a part was last counted and that it was found right. **Variance** there is
+  what posting changed stock by. While the stocktake is still counting it is the count less the
+  stock there now, and on a cancelled stocktake the count less the book. A line nobody counted
+  that was posted as zero shows "Not counted" with the stock taken off as its variance.
 - An item is finish stock because its customer is the house account. Its part appears with its
   first order, as any item's does. Make more of it with a
   [stock job](../production/raise-a-stock-job.md).
@@ -95,7 +105,8 @@ Buttons, each shown only to those allowed:
 
 Replaces spec stock (`PCKt001s`) and the stock enquiries. The old system has no Trim or Overrun
 types; RL One adds them at the stock team's request. The old system's "stocked specs" of the
-`STOCK` customer are **Finish stock**.
+`STOCK` customer are **Finish stock**. A part's stocktake history (`PCKt001sa`) is **Stocktakes**
+on the part's page.
 
 ## Related
 

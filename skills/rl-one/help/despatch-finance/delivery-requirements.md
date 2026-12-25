@@ -49,7 +49,9 @@ The screen lists the first 500 rows; Print list and Export CSV take all of them.
 
 1. Tick the lines the customer moved.
 2. In the bar at the bottom, set **New due date** and click **Reschedule**.
-3. RL One says "… lines rescheduled to …".
+3. RL One says "… lines rescheduled to …". When some of them are planned on a delivery trip
+   it adds how many, and that they stay on it: move them on the
+   [delivery schedule](plan-an-order-line-onto-a-trip.md) if the trip's day no longer suits.
 
 ## Note an order
 

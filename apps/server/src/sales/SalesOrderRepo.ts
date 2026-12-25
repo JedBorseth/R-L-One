@@ -91,6 +91,17 @@ const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 
 /** When a line `l` is next due: an open line's next unshipped call-off, else its due date. */
 const NEXT_DUE = `(CASE WHEN l.status = 'open' THEN ${nextDueOn("l")} ELSE l.due_on END)`;
 
+/**
+ * The trip an open line `l` with something left to ship is planned on (docs/transport.md,
+ * "Planned order lines"); a line despatched in full has dropped off it.
+ */
+const PLANNED_TRIP = `(
+  SELECT json_build_object('tripNo', tr.trip_no, 'tripDate', tr.trip_date::text,
+                           'status', tr.status)
+  FROM trip_order_lines tol JOIN trips tr ON tr.trip_no = tol.trip_no
+  WHERE tol.sales_order_line_id = l.id AND tr.status <> 'done'
+    AND l.status = 'open' AND l.quantity > l.despatched_qty)`;
+
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
   l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
@@ -109,6 +120,7 @@ const LINE_COLUMNS = `
     AS "outstandingQty",
   l.status, (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)
     AS "worksOrderNo",
+  ${PLANNED_TRIP} AS "plannedTrip",
   l.price_source AS "priceSource", l.price_increase_id AS "priceIncreaseId",
   (SELECT pi.name FROM price_increases pi WHERE pi.id = l.price_increase_id) AS "priceIncreaseName",
   l.pre_increase_price::float8 AS "preIncreasePrice",

@@ -93,12 +93,22 @@ export const taxCodeChoicesAtom = RlOneClient.query(
   { timeToLive: "5 minutes" },
 );
 
-/** Delivery codes (Setup > Codes) an account can be given: freight can be priced by them. */
-export const deliveryCodeChoicesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "delivery_code", limit: 500 },
-  { timeToLive: "5 minutes" },
-);
+/**
+ * A code table an account or delivery address takes a code from (Setup > Codes): its
+ * classification, area, market, sector and enquiry source, why it lapsed, and the delivery code
+ * and zone that price its freight.
+ */
+export const accountCodesAtom = (
+  kind:
+    | "classification"
+    | "area"
+    | "market"
+    | "sector"
+    | "enquiry_source"
+    | "lapsed_reason"
+    | "delivery_code"
+    | "zone",
+) => RlOneClient.query("listReferenceCodes", { kind, limit: 500 }, { timeToLive: "5 minutes" });
 
 /** Currencies a customer can trade in. */
 export const currencyChoicesAtom = RlOneClient.query(
@@ -154,10 +164,12 @@ export const customerSpecsAtom = (code: CustomerCode) =>
 
 export const createCustomerMutation = RlOneClient.mutation("createCustomer");
 export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");
+export const renameCustomerMutation = RlOneClient.mutation("renameCustomer");
 export const createContactMutation = RlOneClient.mutation("createContact");
 export const createCrmTaskMutation = RlOneClient.mutation("createCrmTask");
 export const updateCrmTaskMutation = RlOneClient.mutation("updateCrmTask");
 export const completeCrmTaskMutation = RlOneClient.mutation("completeCrmTask");
+export const deleteCrmTaskMutation = RlOneClient.mutation("deleteCrmTask");
 export const logCustomerActivityMutation = RlOneClient.mutation("logCustomerActivity");
 export const updateContactMutation = RlOneClient.mutation("updateContact");
 export const deleteContactMutation = RlOneClient.mutation("deleteContact");

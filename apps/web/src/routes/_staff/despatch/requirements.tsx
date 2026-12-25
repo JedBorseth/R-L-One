@@ -558,8 +558,19 @@ function RescheduleBar({
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
+      // A line planned onto a trip keeps its place there when its due date moves from here.
+      const onTrips = rows.filter((r) => r.tripNo !== null).length;
+      const tripNote =
+        onTrips === 0
+          ? undefined
+          : rows.length === 1
+            ? "It is planned on a trip and stays on it."
+            : onTrips === 1
+              ? "1 of them is planned on a trip and stays on it."
+              : `${onTrips} of them are planned on a trip and stay on it.`;
       toast.success(
         `${exit.value.moved} ${exit.value.moved === 1 ? "line" : "lines"} rescheduled to ${date(dueOn)}`,
+        tripNote === undefined ? undefined : { description: tripNote },
       );
       onDone();
     } else {

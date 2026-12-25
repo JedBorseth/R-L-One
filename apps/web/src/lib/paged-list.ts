@@ -204,6 +204,11 @@ const wholeRows = (list: Entry["list"]) => {
   if (existing) return existing;
   const atom = Atom.make((get) => {
     const result = get(list);
+    // A later page failed: the list is not whole, so it fails instead of answering part of it.
+    if (AsyncResult.isSuccess(result) && result.value.failedPage !== undefined) {
+      const failed = get(result.value.failedPage) as AsyncResult.AsyncResult<never, unknown>;
+      if (AsyncResult.isFailure(failed)) return failed;
+    }
     return AsyncResult.map(result, (value) => value.rows);
   });
   rowsOnly.set(list, atom);
