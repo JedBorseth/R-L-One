@@ -45,7 +45,8 @@ only: two values for one query make two wrappers, and both refetch.
 Live updates tell a screen that the *data* changed. They can't tell it that a failed fetch is
 worth trying again, or that it is a new day. A screen people leave open and trust without
 touching (a shop-floor tablet, the running timers, an open count) also calls
-`useCatchUp(atom)` (`components/floor/live.ts`; its rules are in `lib/catch-up.ts`), which fetches that one query again:
+`useCatchUp(atom)` (`components/floor/live.ts`; its rules are in `lib/catch-up.ts`), which
+fetches that one query again:
 
 - 15 seconds after a fetch fails, over and over until one succeeds. An error the RPC declares,
   such as no such record, is an answer and is not retried;
@@ -57,7 +58,10 @@ touching (a shop-floor tablet, the running timers, an open count) also calls
 
 Otherwise it asks nothing, and a hidden tab never does. Give it `while` when the record stops
 changing for good (a posted stocktake), and `tellOffline` when the screen keeps what it has and
-says that the server can't be reached.
+says that the server can't be reached. With `tellOffline` it also fetches once when the
+connection drops, and once when asking `/api/live` starts to fail or be refused. So a tablet
+nobody touches says that the server is down, or goes to the sign-in page, within ten seconds,
+or within about a minute over Neon Realtime, which asks less often.
 
 **Never poll on a timer.** The database sleeps after five quiet minutes, and one screen asking
 every few minutes keeps it awake all night. An ordinary screen, which is opened, read and left,
