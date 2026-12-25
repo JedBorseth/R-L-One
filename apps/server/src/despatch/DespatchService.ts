@@ -628,10 +628,14 @@ export class DespatchService extends Context.Service<
         request: CreateDespatchPayload["lines"][number],
       ) {
         const reference = `BOL ${despatchNo}`;
-        const record = (palletId: number, quantity: number) =>
+        const record = (pallets: ReadonlyArray<{ palletId: number; quantity: number }>) =>
           sql`
             INSERT INTO despatch_pallets (despatch_line_id, pallet_id, quantity)
-            VALUES (${despatchLineId}, ${palletId}, ${quantity})
+            SELECT ${despatchLineId}::int, x."palletId", x.quantity
+            FROM ROWS FROM (json_to_recordset(${JSON.stringify(pallets)}::json)
+                            AS ("palletId" int, quantity numeric))
+              WITH ORDINALITY AS x("palletId", quantity, n)
+            ORDER BY x.n
           `.pipe(Effect.orDie);
 
         if (request.pallets !== undefined) {
@@ -647,34 +651,24 @@ export class DespatchService extends Context.Service<
               message: `Order line ${line.orderNo}/${line.lineNo}: pallet quantities add up to ${total / 100}, not ${request.quantity}`,
             });
           }
-          for (const pallet of request.pallets) {
-            const locked = yield* ledger
-              .lockPallet(pallet.palletId)
-              .pipe(
-                Effect.catchTag("NotFound", () =>
-                  Effect.fail(
-                    new ValidationFailed({ message: `Pallet ${pallet.palletId} does not exist` }),
+          const pallets = request.pallets;
+          yield* ledger
+            .changeMany(ids, (pallet, i) =>
+              pallet.partId === line.partId &&
+              (pallet.worksOrderNo === null || pallet.worksOrderNo === line.worksOrderNo)
+                ? Effect.succeed({ type: "despatch_issue", take: pallets[i]!.quantity, reference })
+                : Effect.fail(
+                    new ValidationFailed({
+                      message: `Pallet ${pallet.id} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
+                    }),
                   ),
-                ),
-              );
-            const usable =
-              locked.partId === line.partId &&
-              (locked.worksOrderNo === null || locked.worksOrderNo === line.worksOrderNo);
-            if (!usable) {
-              return yield* new ValidationFailed({
-                message: `Pallet ${pallet.palletId} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
-              });
-            }
-            yield* ledger
-              .take({
-                type: "despatch_issue",
-                palletId: pallet.palletId,
-                quantity: pallet.quantity,
-                reference,
-              })
-              .pipe(Effect.catchTag("NotFound", Effect.die));
-            yield* record(pallet.palletId, pallet.quantity);
-          }
+            )
+            .pipe(
+              Effect.catchTag("NotFound", ({ key }) =>
+                Effect.fail(new ValidationFailed({ message: `Pallet ${key} does not exist` })),
+              ),
+            );
+          yield* record(pallets);
           return;
         }
 
@@ -702,15 +696,21 @@ export class DespatchService extends Context.Service<
             available: available / 100,
           });
         }
+        const takes: Array<{ palletId: number; quantity: number }> = [];
         for (const pallet of candidates) {
           if (remaining === 0) break;
           const quantity = Math.min(remaining, cents(pallet.quantity)) / 100;
-          yield* ledger
-            .take({ type: "despatch_issue", palletId: pallet.id, quantity, reference })
-            .pipe(Effect.catchTag("NotFound", Effect.die));
-          yield* record(pallet.id, quantity);
+          takes.push({ palletId: pallet.id, quantity });
           remaining -= cents(quantity);
         }
+        yield* ledger
+          .changeMany(
+            takes.map((t) => t.palletId),
+            (_, i) =>
+              Effect.succeed({ type: "despatch_issue", take: takes[i]!.quantity, reference }),
+          )
+          .pipe(Effect.catchTag("NotFound", Effect.die));
+        yield* record(takes);
       });
 
       /** The over/under % from the quoting settings (10 unless changed). */

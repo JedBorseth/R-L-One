@@ -72,7 +72,7 @@ import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
-import { StockLedger } from "../shared/StockLedger.ts";
+import { type ReceiveInput, StockLedger } from "../shared/StockLedger.ts";
 import {
   attachNeeds,
   type ResolvedToolingLine,
@@ -2374,8 +2374,50 @@ export class PurchasingRepo extends Context.Service<
           return yield* new IdempotentReplay({ key: input.idempotencyKey ?? "" });
         }
 
+        const grnLines = yield* sql`
+          INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity, mark_complete,
+                                           damaged_qty, damage_note)
+          SELECT ${grnNo}::int, x.po_line_id, x.quantity, x.mark_complete, x.damaged_qty,
+                 x.damage_note
+          FROM json_to_recordset(${JSON.stringify(
+            input.lines.map((l, n) => ({
+              n,
+              po_line_id: l.poLineId,
+              quantity: l.quantity,
+              mark_complete: l.markComplete ?? false,
+              damaged_qty: l.damagedQty ?? 0,
+              damage_note: l.damageNote?.trim() ?? "",
+            })),
+          )}::json) AS x(n int, po_line_id int, quantity numeric, mark_complete boolean,
+                         damaged_qty numeric, damage_note text)
+          ORDER BY x.n
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        // Ids are handed out in the order of the lines.
+        const grnLineIds = grnLines.map((l) => l.id).sort((a, b) => a - b);
+
+        // The lines' pallets and totals are written together: at the end, and before a step that
+        // passes a line on to its job or the tooling register, which reads them.
+        let arrived: Array<ReceiveInput> = [];
+        let totals: Array<{ id: number; quantity: number; complete: boolean }> = [];
+        const writeArrived = Effect.gen(function* () {
+          if (totals.length === 0) return;
+          yield* ledger.receiveMany(arrived);
+          yield* sql`
+            UPDATE purchase_order_lines l
+            SET received_qty = l.received_qty + x.quantity,
+                status = CASE WHEN x.complete THEN 'complete' ELSE 'part_received' END,
+                completed_at = CASE WHEN x.complete THEN coalesce(l.completed_at, now()) END
+            FROM json_to_recordset(${JSON.stringify(totals)}::json)
+              AS x(id int, quantity numeric, complete boolean)
+            WHERE l.id = x.id
+          `.pipe(Effect.orDie);
+          arrived = [];
+          totals = [];
+        });
+
         const reference = `GRN ${grnNo} / PO ${input.poNo}`;
-        for (const request of input.lines) {
+        for (const [index, request] of input.lines.entries()) {
           const line = byId.get(request.poLineId)!;
           const received = line.receivedQty + request.quantity;
           // A line received against after it was complete stays complete.
@@ -2384,13 +2426,7 @@ export class PurchasingRepo extends Context.Service<
             request.markComplete === true ||
             received >= line.quantity;
           const damageNote = request.damageNote?.trim() ?? "";
-          const [grnLine] = yield* sql`
-              INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity, mark_complete,
-                                               damaged_qty, damage_note)
-              VALUES (${grnNo}, ${line.id}, ${request.quantity}, ${request.markComplete ?? false},
-                      ${request.damagedQty ?? 0}, ${damageNote})
-              RETURNING id
-            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          const grnLineId = grnLineIds[index]!;
           if (line.partId !== null) {
             const pallets = request.pallets ?? [{ quantity: request.quantity }];
             const lotCost =
@@ -2401,7 +2437,7 @@ export class PurchasingRepo extends Context.Service<
                     line.lotValue) /
                   request.quantity;
             for (const pallet of pallets) {
-              yield* ledger.receive({
+              arrived.push({
                 type: "goods_receipt",
                 partId: line.partId,
                 quantity: pallet.quantity,
@@ -2410,7 +2446,7 @@ export class PurchasingRepo extends Context.Service<
                 locationCode: pallet.locationCode,
                 palletTypeCode: pallet.palletTypeCode ?? null,
                 worksOrderNo: line.worksOrderNo,
-                sourceGrnLineId: grnLine!.id,
+                sourceGrnLineId: grnLineId,
                 reference,
                 palletReference: `PO ${line.poNo}/${line.lineNo}`,
                 // Board is traced by the PO on its load tag.
@@ -2418,15 +2454,8 @@ export class PurchasingRepo extends Context.Service<
               });
             }
           }
-          yield* sql`
-              UPDATE purchase_order_lines
-              SET received_qty = received_qty + ${request.quantity},
-                  status = ${complete ? "complete" : "part_received"},
-                  completed_at = CASE WHEN ${complete} THEN coalesce(completed_at, now()) END
-              WHERE id = ${line.id}
-            `.pipe(Effect.orDie);
+          totals.push({ id: line.id, quantity: request.quantity, complete });
 
-          const grnLineId = grnLine!.id;
           if (request.damagedQty !== undefined) {
             yield* raiseFollowUp({
               poLineId: line.id,
@@ -2454,12 +2483,20 @@ export class PurchasingRepo extends Context.Service<
             yield* flagIfShort({ ...line, receivedQty: received, grnLineId });
           }
           const damaged = request.damagedQty ?? 0;
+          if (
+            line.jobOperationId !== null ||
+            line.poType === "back_to_back" ||
+            line.poType === "tooling"
+          ) {
+            yield* writeArrived;
+          }
           yield* passOnReturn(line, { good: request.quantity - damaged, damaged, complete });
           // A die or plates that arrived go in the tooling register and onto their items.
           if (line.poType === "tooling" && request.quantity > damaged) {
             yield* receiveToolingLine(sql, line.id, (yield* CurrentUser).id);
           }
         }
+        yield* writeArrived;
         yield* refreshStatus(input.poNo);
         return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
       });
