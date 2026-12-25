@@ -1116,19 +1116,20 @@
       "screens": [
         "apps/web/src/routes/_staff/despatches/index.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
-        "apps/web/src/routes/_staff/despatch/index.tsx"
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/despatches/print.tsx"
       ],
       "gaps": [
-        "Despatched lines cannot be exported to CSV or printed: the old system's Despatch History has Export, Print and \"Print By Ontime/Early/Late\", and RL One's By shipped line view only shows them on screen.",
-        "BOLs cannot be reprinted as a batch (the old system's Batch Reprint): each is opened and printed on its own."
+        "The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes)."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/despatch-parity.spec.ts"
+        "apps/e2e/tests/despatch-parity.spec.ts",
+        "apps/e2e/tests/shipping-history-print.spec.ts"
       ],
-      "notes": "BOLs, By shipped line (/despatches?view=lines) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only."
+      "notes": "BOLs, By shipped line (/despatches?view=lines) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only. The shipped lines print as a list (Print list: every line that matches, every column, with the filters, each line's On time column and the early, on time and late count, which stands in for the old Print By Ontime/Early/Late), export as CSV (every line that matches, not only the 500 listed) and reprint as a batch: Print BOLs opens every BOL in the list at /despatches/print, a page each, up to 100 a run, cancelled ones left out (the old screen's Print, Export and Batch Reprint)."
     },
     "SOPe016": {
       "area": "reports",
