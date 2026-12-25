@@ -1,6 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, MachineJob, ProductionBooking } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ListChecksIcon } from "lucide-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { DownloadIcon, ListChecksIcon, PrinterIcon } from "lucide-react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
@@ -8,12 +10,18 @@ import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { StepLine } from "@/components/production/job-step";
 import { stepSentence } from "@/components/production/job-step-text";
+import {
+  bookableText,
+  isOverdue,
+  machineJobsCsv,
+} from "@/components/production/machine-jobs-export";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { downloadCsv } from "@/lib/csv";
 import { date, dateTime, qty, text, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
-import { productionKey } from "@/rpc/production";
+import { machineJobsQuery } from "@/rpc/production";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
@@ -53,15 +61,14 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   },
 ];
 
-/** Whether an operation could be booked as OrderlineBOX has it, and why not. */
-const bookableText = (j: MachineJob) =>
-  j.bookable ? "Bookable" : !j.jobSheetPrinted ? "Sheet not printed" : "Not loaded";
-
 const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => [
   {
     header: "Planned",
     cell: (j) => (
-      <span className={j.plannedOn < today ? "text-critical-ink font-medium" : undefined}>
+      <span
+        className={isOverdue(j, today) ? "text-critical-ink font-medium" : undefined}
+        title={isOverdue(j, today) ? "Overdue" : undefined}
+      >
         {date(j.plannedOn)}
       </span>
     ),
@@ -104,7 +111,8 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
 
 /**
  * Bookings By Machine / Jobs By Machine: what is still to run on one machine, planned on or
- * before a day, arrears included, in plan order.
+ * before a day, arrears included, in plan order. Print opens the list as a sheet and Export
+ * CSV saves it (OrderlineBOX's `Print`).
  */
 function MachineJobs({
   machineCode,
@@ -117,15 +125,38 @@ function MachineJobs({
 }) {
   const today = todayIso();
   const day = through ?? today;
-  const atom = RlOneClient.query(
-    "machineJobs",
-    { machineCode, through: day as IsoDate },
-    { reactivityKeys: [productionKey] },
-  );
+  const atom = machineJobsQuery(machineCode, day as IsoDate);
+  const result = useAtomValue(atom);
+  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
   return (
     <Section
       title={`Outstanding on ${machineCode}`}
       description="Operations planned on or before the day, late ones included, not yet fully booked or ticked complete."
+      actions={
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={rows === undefined || rows.length === 0}
+            onClick={() => {
+              if (rows === undefined) return;
+              downloadCsv(
+                `machine-jobs-${machineCode}-through-${day}.csv`,
+                machineJobsCsv(rows, today),
+              );
+            }}
+          >
+            <DownloadIcon />
+            Export CSV
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/bookings/print" search={{ machine: machineCode, through: day }}>
+              <PrinterIcon />
+              Print
+            </Link>
+          </Button>
+        </>
+      }
     >
       <div className="space-y-4">
         <FilterBar>

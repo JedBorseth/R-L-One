@@ -15,6 +15,7 @@ import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/p
 import { type RecordTab, RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
+import { useDeliveryCodeOptions } from "@/components/customers/code-choices";
 import {
   AccountTypeBadge,
   CashAccountBadge,
@@ -487,6 +488,12 @@ function Highlight({
 /* Sidebar                                                                                      */
 /* -------------------------------------------------------------------------------------------- */
 
+/** A delivery code with its description from Setup > Codes: "ZZA · ZZ north run". */
+function DeliveryCodeLabel({ code }: { readonly code: string }) {
+  const options = useDeliveryCodeOptions(code);
+  return <>{options.find((o) => o.value === code)?.label ?? code}</>;
+}
+
 function Facts({ children }: { readonly children: ReactNode }) {
   return <dl className="divide-border/70 -my-1 divide-y">{children}</dl>;
 }
@@ -544,6 +551,11 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
           <Fact label="Call ahead">{c.callAheadNote || "Phone before arriving"}</Fact>
         )}
         <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
+        {c.deliveryCode && (
+          <Fact label="Delivery code">
+            <DeliveryCodeLabel code={c.deliveryCode} />
+          </Fact>
+        )}
         <Fact label="Payment terms">{c.paymentTerms}</Fact>
         <Fact label="Credit limit">
           {c.creditLimit > 0 ? (

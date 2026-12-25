@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 159 | 99% |
 | Has a screen | 159 | 99% |
 | Browser-tested | 158 | 99% |
-| Done | 102 | 64% |
+| Done | 109 | 68% |
 
 Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
@@ -24,7 +24,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm006` | Prospect Details | `phase-1` | `e2e` | 13 | A prospect's delivery code, area, sector and enquiry source cannot be entered or changed on any screen (they are stored and imported only), and the delivery code and enquiry source are not shown on the record either. RL had delivery codes on file, but no areas, sectors or enquiry sources. |
-| `SLPm010` | Customer Details | `phase-1` | `e2e` | 17 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; The account's delivery code, classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none and Freight's "Delivery code price" method finds no code for it.; "Email invoices?" and the alternate code are shown on the customer's record but no screen can change them: a customer added in RL One always reads "Invoices by email: No" and never gets the invoice list's email mark.; The account's own delivery restrictions (40 ft trailer, short vehicle, tail lift, pallet truck, 24-hour booking) are neither shown nor editable, only those of its delivery addresses, though trips read them for goods going to the account's own address.; "No further contact" and the lapsed reason (the sales diary, PCKm008d) cannot be recorded on any screen: the customer's record only displays them, and the marketing export's "Lapsed accounts only" and no-further-contact rules read them.; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does.; A customer contact's salutation cannot be typed or changed on the contact dialog, though it is imported, shown and exported. |
+| `SLPm010` | Customer Details | `phase-1` | `e2e` | 17 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).; The account's classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none.; "Email invoices?" and the alternate code are shown on the customer's record but no screen can change them: a customer added in RL One always reads "Invoices by email: No" and never gets the invoice list's email mark.; The account's own delivery restrictions (40 ft trailer, short vehicle, tail lift, pallet truck, 24-hour booking) are neither shown nor editable, only those of its delivery addresses, though trips read them for goods going to the account's own address.; "No further contact" and the lapsed reason (the sales diary, PCKm008d) cannot be recorded on any screen: the customer's record only displays them, and the marketing export's "Lapsed accounts only" and no-further-contact rules read them.; "Last quote" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does.; A customer contact's salutation cannot be typed or changed on the contact dialog, though it is imported, shown and exported. |
 | `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 3 |  |
 | `SLPm002` | Areas | `phase-1` | `done` | 3 |  |
 | `PCKm018` | Classification Types | `phase-1` | `done` | 3 |  |
@@ -53,9 +53,9 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 5 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 51 | Raising a new version of an item does not offer to move the old version's finished stock to it, as the old system's Save does (Transfer Stock): the item page shows no stock figures and no link to the stock part, and Transfer on the part's Inventory page can move the stock only once the new version has a part of its own, which its first order makes. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 52 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
-| `PCKe027` | Search Specifications By Size | `phase-1` | `e2e` | 1 | Search items by size does not show each match's finished stock or date, as the old system does: staff look the item up on the item list to see what is in stock. It finds items only, not quotes, and leaves out the alternate reference. |
+| `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 2 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 16 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 14 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 5 |  |
@@ -86,14 +86,14 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
 | `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 5 |  |
 | `PCKe003` | Job Status | `phase-1` | `done` | 5 |  |
-| `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan cannot be narrowed to one customer (`custcode`) or include completed orders (`comporders`): the RPC takes both, but the screen offers neither (the Production list can search by customer and show completed jobs, without the plan's due range, supplier and board PO columns). |
+| `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan has no option to include completed jobs. The old screen has a `comporders` box, read as completed orders when the tracker was checked against the code; the screen dump does not say what it does, so the owner should confirm. The RPC takes `includeComplete`, but the screen does not send it (the Production list shows completed jobs, without the plan's due range, supplier and board PO columns). |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job.; A job step's operation code, setup time, run speed and crew cannot be changed on the job page (old routing maintenance, `PCKt001ejx`): a step takes them from the item's route or the machine's standards. The server accepts them (`updateJobOperation`), but no screen sends them. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 33 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
-| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `e2e` | 5 | A machine's outstanding jobs (the Bookings page) cannot be printed or exported (old `Print`). The work-to print covers one day's plan and leaves out arrears; the Production plan prints by current machine, but without the jobs whose step there comes later. |
+| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 24 | A job's start time within the day (`PCKt020za`, start hours and minutes) cannot be set; RL One plans a step by day and run order only. |
@@ -103,7 +103,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm013` | Std Order Notes | `phase-1` | `e2e` | 3 | The standard PO notes on Setup cannot be put on a purchase order. |
+| `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
 | `POPm004` | Supplier Details | `phase-1` | `done` | 17 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 17 |  |
@@ -111,14 +111,14 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 20 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 20 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 14 |  |
-| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 16 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.; A sundry PO raised by hand cannot be linked to a sales order or job on screen, as the old system's Manual Order field does: only outwork POs, raised from the job, carry one.; A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock. |
-| `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 9 | Receive by supplier books a line as one quantity on one pallet: the old receipt form it opens splits a line into up to four groups of pallets x quantity per pallet, and RL One's screen has no pallet split. |
-| `PCKt006` | Receive Orders | `phase-1` | `e2e` | 10 | Goods-in cannot split a received line over pallets: the old receipt form takes up to four groups of pallets x quantity per pallet, and RL One puts a bought-in finished item into stock as one pallet of the whole quantity, to be split one pallet at a time afterwards from stock. |
+| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 16 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.; A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.; A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner. |
+| `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 9 | Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here. |
+| `PCKt006` | Receive Orders | `phase-1` | `done` | 10 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 9 |  |
-| `PCKt008` | PO Order Book | `phase-1` | `e2e` | 5 | The PO order book lists only the first 200 lines that match, with no next page, and its CSV download holds only those 200 without saying so, where the old system lists and exports every line in the range. |
+| `PCKt008` | PO Order Book | `phase-1` | `done` | 5 |  |
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 3 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 4 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
-| `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent. |
+| `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list. |
 | `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
 | `PCKe019` | Collection Schedule | `phase-1` | `done` | 9 |  |
 | `PCKs003` | Delete Board Orders | `phase-1` | `done` | 2 |  |
@@ -150,9 +150,9 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm017` | Delivery Codes | `phase-1` | `done` | 7 |  |
+| `PCKm017` | Delivery Codes | `phase-1` | `done` | 8 |  |
 | `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as the old system's do. |
-| `SOPe018` | Despatch History | `phase-1` | `e2e` | 4 | Despatched lines cannot be exported to CSV or printed: the old system's Despatch History has Export, Print and "Print By Ontime/Early/Late", and RL One's By shipped line view only shows them on screen.; BOLs cannot be reprinted as a batch (the old system's Batch Reprint): each is opened and printed on its own. |
+| `SOPe018` | Despatch History | `phase-1` | `e2e` | 4 | The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes). |
 | `SOPe017` | Delivery Requirements | `phase-1` | `done` | 7 |  |
 | `PCKt004` | Despatch Order | `phase-1` | `e2e` | 13 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
 | `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 8 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
@@ -178,18 +178,18 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm008` | Sage Customer Details | `later` | `e2e` | 6 | Customers are not matched to QuickBooks customers or sent to QuickBooks (the old system's 'Upload Customer To XERO').; "Email Invoices?" cannot be set on any screen: RL One stores the flag and shows it on the customer's record and the invoice register, but neither the new customer dialog nor the Edit sheet has it. |
-| `SOPe002` | Invoice/Credit Notes | `phase-1` | `e2e` | 7 | Invoices cannot be looked up by item: the old system's invoice lookup lists them by customer, order or part, and RL One's register and item pages have no such list (`listInvoices` can filter by part, but no screen asks it to). |
+| `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 7 |  |
 | `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 6 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
 | `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 6 | Printing does not email invoices to customers with `emailInvoices` set (left for later). |
 | `PCKm012` | Print Invoices | `phase-1` | `e2e` | 5 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own. |
-| `PCKt007` | Create Manual Invoice | `phase-1` | `done` | 4 |  |
+| `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 4 | Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision). |
 | `SAGESOPs001` | Update Invoices | `later` | `e2e` | 2 | Posting does not send invoices to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks the batch posted and downloads its export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 7 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `ui` | 2 | Posting does not send credit notes to the accounting system: the old system's Update can write them to it (switched to N/A at RL), and RL One marks them posted and downloads their export file, with nothing sent to QuickBooks Online until the owner says what to send (A3, A4). |
 | `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 6 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `e2e` | 1 | Supplier invoices are not sent to the accounting system and have no export file: the old system's Update can write them to it (PO invoices are N/A at RL), and RL One only marks one posted once accounting has keyed it (what goes to QuickBooks Online is open, A3). |
-| `SOPp043` | Reprint Invoices | `phase-1` | `e2e` | 2 | Invoices cannot be reprinted for one customer: the old system's Reprint Invoices takes a customer as well as a number range, and RL One's Print invoices takes numbers and dates only (posted invoices cannot be ticked in the register to print together either). |
+| `SOPp043` | Reprint Invoices | `phase-1` | `done` | 2 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 1 |  |
 | `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 3 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).; A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no "Ship this order" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it. |

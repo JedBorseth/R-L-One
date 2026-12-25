@@ -23,6 +23,7 @@ import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
+import type { SaleCurrency } from "./currency.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
 import { OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 
@@ -174,24 +175,22 @@ export class OrderLineAmendments extends Context.Service<
               }),
             );
 
+      const currencyOf = (line: LineRow): SaleCurrency => ({
+        code: line.currencyCode,
+        rate: line.exchangeRate,
+      });
+
       const firstValue = (rows: ReadonlyArray<{ value: number | null }>) =>
         Option.fromNullishOr(rows[0]?.value);
 
       /**
-       * Cost per each at a quantity: the spec's quantity break at or below it, else the
-       * smallest break above it. None when the spec has no costed break (the line keeps its
-       * cost price rather than dropping to nothing).
+       * Cost per each at a quantity (`OrderPricing.cost`). None when the spec has no costed
+       * break: the line keeps its cost price rather than dropping to nothing.
        */
       const costAt = (specVersionId: number | null, quantity: number) =>
         specVersionId === null
           ? Effect.succeed(Option.none<number>())
-          : sql`
-              SELECT (total_cost_per_1000 / 1000)::float8 AS value FROM spec_qty_breaks
-              WHERE spec_version_id = ${specVersionId} AND total_cost_per_1000 IS NOT NULL
-              ORDER BY (quantity <= ${quantity}) DESC,
-                       CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
-              LIMIT 1
-            `.pipe(Effect.flatMap(decodeNumbers), Effect.map(firstValue), Effect.orDie);
+          : prices.cost(specVersionId, quantity).pipe(Effect.map(Option.fromNullishOr));
 
       /**
        * The price at a new quantity, as order entry prices it (`OrderPricing.price`): as of
@@ -215,7 +214,7 @@ export class OrderLineAmendments extends Context.Service<
           asOf: line.orderDate,
           deliveryAddressId: line.deliveryAddressId,
           priceUnitCode: line.priceUnitCode,
-          currency: { code: line.currencyCode, rate: line.exchangeRate },
+          currency: currencyOf(line),
         });
         return {
           pricing,
@@ -281,7 +280,7 @@ export class OrderLineAmendments extends Context.Service<
           minimum:
             line.specVersionId === null
               ? null
-              : yield* prices.minimum(line.specVersionId, quantity),
+              : yield* prices.minimum(line.specVersionId, quantity, currencyOf(line)),
           priceUnitPer: line.unitPer,
           costPrice: line.costPrice,
           newCostPrice: Option.getOrElse(cost, () => line.costPrice),
@@ -391,6 +390,7 @@ export class OrderLineAmendments extends Context.Service<
             quantity,
             price,
             priceUnitCode: line.priceUnitCode,
+            currency: currencyOf(line),
             accept: options.acceptBelowMinimum ?? false,
           });
           priceColumns = {

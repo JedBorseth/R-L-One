@@ -19,8 +19,9 @@ import { as, fixtures, testLayer, testUser, zz } from "./support.ts";
  * Purchasing parity with OrderlineBOX: the collection schedule's linked order, pallets and
  * area (PCKe019, PCKt025, PCKt029), one delivery note over several POs (PCKt029), receiving
  * against a complete line and costing a foreign PO's stock at home prices (PCKt006),
- * back-to-back orders and POs delivered to the customer (PCKt018), board POs held to the supplier's grades and the blank
- * deliver-to (PCKt005), and Board Shortages' due range and stock list (PCKe009).
+ * back-to-back orders and POs delivered to the customer (PCKt018), a sundry PO's sales order
+ * (POPt001), board POs held to the supplier's grades and the blank deliver-to (PCKt005), and
+ * Board Shortages' due range and stock list (PCKe009).
  */
 
 const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, SalesOrderHandlers));
@@ -135,6 +136,27 @@ layer(TestLive)("purchasing parity", (it) => {
         SELECT count(*)::int AS value FROM sales_orders WHERE customer_code = ${customerCode}
       `);
       expect(afterRefusal).toBe(before);
+    }),
+  );
+
+  it.effect("dates a back-to-back order and its PO the day the order was placed", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const sales = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const customerCode = yield* fixtures.customer();
+      const supplierCode = yield* fixtures.supplier();
+      const item = yield* boughtInItem(customerCode);
+      const placed = "2026-11-02" as IsoDate;
+
+      const made = yield* client.enterBackToBackOrder({
+        customerCode,
+        supplierCode,
+        orderDate: placed,
+        lines: [{ specNo: item.specNo, quantity: 100, sellPrice: 2, supplierPrice: 1, dueOn: DUE }],
+      });
+      expect(made.purchaseOrder.orderDate).toBe(placed);
+      const order = yield* sales.getSalesOrder({ orderNo: made.salesOrderNo });
+      expect(order.orderDate).toBe(placed);
     }),
   );
 
@@ -304,6 +326,64 @@ layer(TestLive)("purchasing parity", (it) => {
         customerDeliveryAddressId: site,
       });
       expect(toSite.customerDeliveryAddress?.name).toBe("ZZ Site");
+    }),
+  );
+
+  it.effect("ties a sundry PO to the sales order it is bought for, as a reference", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const customerCode = yield* fixtures.customer();
+      const supplierCode = yield* fixtures.supplier();
+      const item = yield* boughtInItem(customerCode);
+      const orderNo = (yield* client.enterBackToBackOrder({
+        customerCode,
+        supplierCode,
+        lines: [{ specNo: item.specNo, quantity: 100, sellPrice: 2, dueOn: DUE }],
+      })).salesOrderNo;
+
+      // OrderlineBOX's Manual Order box: the order is named on the PO, and must exist.
+      const unknown = yield* client
+        .createPurchaseOrder({ type: "sundry", supplierCode, salesOrderNo: 999_999_999 })
+        .pipe(Effect.flip);
+      expect(unknown).toMatchObject({ _tag: "NotFound", entity: "SalesOrder" });
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        salesOrderNo: orderNo,
+        lines: [{ description: "ZZ corner protectors", quantity: 20, price: 1.5 }],
+      });
+      expect(po).toMatchObject({ type: "sundry", salesOrderNo: orderNo, deliverTo: "company" });
+      expect(po.lines[0]).toMatchObject({
+        partId: null,
+        worksOrderNo: null,
+        salesOrderLineId: null,
+      });
+
+      // Its lines show among the order's purchases, through the PO: no order line is named.
+      const ofOrder = yield* client.listPurchaseOrderLines({ salesOrderNo: orderNo });
+      expect(ofOrder.find((l) => l.poNo === po.poNo)).toMatchObject({
+        description: "ZZ corner protectors",
+        linkedOrderNo: orderNo,
+        linkedOrderLineNo: null,
+      });
+
+      // A reference only: it does not make the PO one that follows the order to the customer.
+      const toCustomer = yield* client
+        .updatePurchaseOrder({ poNo: po.poNo, deliverTo: "customer" })
+        .pipe(Effect.flip);
+      expect(toCustomer._tag).toBe("ValidationFailed");
+
+      // Changed, checked and cleared on the header.
+      const wrong = yield* client
+        .updatePurchaseOrder({ poNo: po.poNo, salesOrderNo: 999_999_999 })
+        .pipe(Effect.flip);
+      expect(wrong).toMatchObject({ _tag: "NotFound", entity: "SalesOrder" });
+      const cleared = yield* client.updatePurchaseOrder({ poNo: po.poNo, salesOrderNo: null });
+      expect(cleared.salesOrderNo).toBeNull();
+      const offOrder = yield* client.listPurchaseOrderLines({ salesOrderNo: orderNo });
+      expect(offOrder.some((l) => l.poNo === po.poNo)).toBe(false);
+      const again = yield* client.updatePurchaseOrder({ poNo: po.poNo, salesOrderNo: orderNo });
+      expect(again.salesOrderNo).toBe(orderNo);
     }),
   );
 

@@ -437,6 +437,12 @@ customer and for staff, a requirements page (blocks), a status (`draft`, `sent`,
 and an approval status (`none`, `submitted`, `approved`, `changes`, `rejected`). `quote_events`
 records each step with who and when.
 
+**Size.** Every save stores the size the quote's engine describes (`describe().dims`, inside
+dimensions) in `quotes.length_16ths`, `width_16ths` and `depth_16ths`, beside `description`;
+null when the type has no size (kitting, a laminated sheet) or no length and width are typed.
+`searchQuotesBySize` reads them, so Items by size lists the quotes not yet made into items
+under the items (the old system's `PCKe027`, where a quote is a spec).
+
 **Quote numbers.** A quote takes the number its item will have: the customer's letters + that
 customer's own count from 1000, shared with items entered without a quote (CPP1000, CPP1001). The
 rules are in [the departures](departures.md#item-numbers); rl-erp's one sequence for
@@ -1126,7 +1132,10 @@ a % per customer (with a reason whenever it differs), is checked for impact (rev
 board cost increase), then approved: it sets those customers' selling prices (spec
 quantity-break prices and customer price bands) to the new prices, keeping what it changed so it
 can be undone, and takes effect on its effective date (orders dated before it keep the old
-prices). This is the old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
+prices). A raised price is rounded as staff and the customer read it: per the item's price unit
+(each, per 100, per 1,000) by the unit price rule above, and a lot's total to the cent. A draft
+saved over one somebody else has changed since it was opened is refused (`seen`). This is the
+old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
 each customer, with their prices before and after, prints from the increase, and order lines can
 be rolled back to the old price as an exception (docs/departures.md, "Price increases
 can be undone, and take effect on their date").
@@ -1138,7 +1147,8 @@ lists each grade's prices before and after. A customer increase (`PCKm004`) can 
 one style, corrugated or non-corrugated products (the style's flag), live or pending specs
 (`specStatus`), specs with stock on hand, and specs raised before a date; a customer price list
 follows its part's spec, and with any limit a list for a part with no spec is left alone.
-Prospects can be covered only when the increase includes them (`includeProspects`).
+Prospects can be covered only when the increase includes them (`includeProspects`). The impact of
+a limited increase counts only the sales of the items it raises.
 
 A customer increase can also be **recorded only** (`recordOnly`), for one the prices already
 include, such as an increase from before RL One: recording it changes no price and sends no

@@ -37,11 +37,13 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { todayIso } from "@/lib/format";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { outworkKeys } from "@/rpc/outwork";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { RlOneClient } from "@/rpc-client";
 import { deliverToLabel } from "./po-header-dialog";
+import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**
  * A back-to-back order (OrderlineBOX `PCKt018`): the customer's sales order and the supplier's
@@ -113,6 +115,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   const ids = {
     customer: useId(),
     customerPo: useId(),
+    orderDate: useId(),
     address: useId(),
     supplier: useId(),
     deliverTo: useId(),
@@ -141,6 +144,8 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
     ? (addresses.value.find((a) => a.isDefault && a.active)?.id ?? null)
     : null;
   const deliveryAddressId = picked === undefined ? usual : picked;
+  // The day the order was placed, on the sales order and its PO alike.
+  const [orderDate, setOrderDate] = useState(todayIso());
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<ReadonlyArray<ItemDraft>>([blankItem()]);
   const [busy, setBusy] = useState(false);
@@ -156,6 +161,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
     const typed = customerCode.trim().toUpperCase();
     if (typed === "") return setError("Enter the customer's account code.");
     if (supplierCode === "") return setError("Choose the supplier.");
+    if (!isIsoDate(orderDate)) return setError("Pick the order date.");
     // The order goes to the address shown, so wait for the customer's addresses to show.
     const addressKnown = typed === lookedUp && found && AsyncResult.isSuccess(addresses);
     const lookingUp =
@@ -208,6 +214,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
         customerCode: typed,
         supplierCode,
         deliverTo,
+        orderDate,
         ...(addressKnown ? { deliveryAddressId } : {}),
         lines: [first, ...rest],
         ...(customerPo.trim() ? { customerPo: customerPo.trim() } : {}),
@@ -338,6 +345,17 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             </FieldDescription>
           )}
         </Field>
+        <Field>
+          <FieldLabel htmlFor={ids.orderDate}>Order date</FieldLabel>
+          <Input
+            id={ids.orderDate}
+            type="date"
+            value={orderDate}
+            aria-invalid={!isIsoDate(orderDate)}
+            onChange={(e) => setOrderDate(e.target.value)}
+          />
+          <FieldDescription>On the sales order and its PO.</FieldDescription>
+        </Field>
       </div>
 
       <div className="-mx-1 overflow-x-auto px-1">
@@ -453,7 +471,10 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       </div>
 
       <Field>
-        <FieldLabel htmlFor={ids.notes}>PO notes</FieldLabel>
+        <div className="flex items-end justify-between gap-2">
+          <FieldLabel htmlFor={ids.notes}>PO notes</FieldLabel>
+          <StandardNotePicker onPick={(text) => setNotes((n) => appendNote(n, text))} />
+        </div>
         <Textarea
           id={ids.notes}
           rows={2}

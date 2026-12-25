@@ -6,7 +6,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
-import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
 
 /** The price-increase RPCs on their own; the other quoting RPCs are placeholders here. */
 const IncreaseHandlers = QuoteRpcs.toLayer(
@@ -107,19 +107,34 @@ const invoice = (
   customerCode: string,
   goodsTotal: number,
   daysAgo: number,
-  options: { type?: string; status?: string; credits?: number } = {},
+  options: {
+    type?: string;
+    status?: string;
+    credits?: number;
+    /** C$ per US$1, for an invoice in US dollars. */
+    usdRate?: number;
+    /** Invoice every dollar of goods as a line for this part. */
+    partId?: number;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql<{ id: number }>`
       INSERT INTO invoices (invoice_no, type, customer_code, invoice_date, goods_total, total,
-                            status, credited_invoice_id)
+                            status, credited_invoice_id, currency_code, exchange_rate)
       VALUES (next_number('manual_invoice'),
               ${options.type ?? "manual_invoice"}, ${customerCode},
               current_date - ${daysAgo}::int, ${goodsTotal}, ${goodsTotal},
-              ${options.status ?? "pending"}, ${options.credits ?? null})
+              ${options.status ?? "pending"}, ${options.credits ?? null},
+              ${options.usdRate === undefined ? "CAD" : "USD"}, ${options.usdRate ?? null})
       RETURNING id
     `;
+    if (options.partId !== undefined) {
+      yield* sql`
+        INSERT INTO invoice_lines (invoice_id, line_no, part_id, quantity, price, goods_value)
+        VALUES (${row!.id}, 1, ${options.partId}, ${goodsTotal}, 1, ${goodsTotal})
+      `;
+    }
     return row!.id;
   }).pipe(Effect.orDie);
 
@@ -453,6 +468,100 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     }),
   );
 
+  it.effect("raises a price per 1,000 or for a lot by the %, not in steps of a dollar", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const perThousand = yield* fixtures.spec(customer);
+      const lot = yield* fixtures.spec(customer);
+      const lotUnit = yield* fixtures.referenceCode("unit", zz("L"), {
+        unitType: "quantity",
+        perValue: 0,
+      });
+      const price = (id: number, unit: string, prices: ReadonlyArray<number>) =>
+        Effect.gen(function* () {
+          yield* sql`UPDATE spec_versions SET price_unit_code = ${unit} WHERE id = ${id}`;
+          for (const [i, each] of prices.entries()) {
+            yield* sql`
+              UPDATE spec_qty_breaks SET price_each = ${each}
+              WHERE spec_version_id = ${id} AND seq = ${i + 1}
+            `;
+          }
+        });
+      // $45.70 and $10.40 per 1,000; $1,000.00 and $1,100.00 for lots of 500 and 1,000.
+      yield* price(perThousand.specVersionId, "THO", [0.0457, 0.0104]);
+      yield* price(lot.specVersionId, lotUnit, [2, 1.1]);
+      const inc = yield* rpc.savePriceIncrease({
+        kind: "customer",
+        name: "ZZ per 1,000",
+        effectiveDate: day("2020-01-01"),
+        defaultPct: 4,
+        customers: [{ customerCode: customer, pct: 4, reason: "" }],
+      });
+
+      // The letter says what approving it then does.
+      const [letter] = yield* rpc.priceIncreaseLetters({ id: inc.id });
+      const told = letter!.items.map((i) => i.newPrice);
+      expect(told.toSorted()).toEqual([0.01082, 0.04753, 1.144, 2.08]);
+      yield* rpc.applyPriceIncrease({ id: inc.id });
+      const each = (id: number) => Effect.map(breaks(id), (rows) => rows.map((b) => b.priceEach));
+      expect(yield* each(perThousand.specVersionId)).toEqual([0.04753, 0.01082]);
+      expect(yield* each(lot.specVersionId)).toEqual([2.08, 1.144]);
+      yield* rpc.undoPriceIncrease({ id: inc.id });
+      expect(yield* each(perThousand.specVersionId)).toEqual([0.0457, 0.0104]);
+    }),
+  );
+
+  it.effect("refuses to save a draft over a colleague's change", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customer = yield* fixtures.customer();
+      const fields = {
+        kind: "customer" as const,
+        name: "ZZ two people",
+        effectiveDate: day("2020-01-01"),
+        defaultPct: 5,
+        customers: [{ customerCode: customer, pct: 5, reason: "" }],
+      };
+      const { id } = yield* rpc.savePriceIncrease(fields);
+      const theirs = {
+        ...fields,
+        defaultPct: 8,
+        customers: [{ customerCode: customer, pct: 8, reason: "" }],
+      };
+      yield* rpc.savePriceIncrease({ ...theirs, id, seen: fields });
+      const late = yield* rpc
+        .savePriceIncrease({ ...fields, id, notes: "ZZ mine", seen: fields })
+        .pipe(Effect.flip);
+      expect(late._tag).toBe("InvalidState");
+      // Their own save sent again after a lost answer is not somebody else's.
+      const again = yield* rpc.savePriceIncrease({ ...theirs, id, seen: fields });
+      expect(again).toMatchObject({ defaultPct: 8, notes: "" });
+      yield* rpc.deletePriceIncrease({ id });
+    }),
+  );
+
+  it.effect("writes letters only to customers whose prices change", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const raised = yield* fixtures.customer();
+      const without = yield* fixtures.customer();
+      yield* fixtures.spec(raised);
+      const { id } = yield* rpc.savePriceIncrease({
+        kind: "customer",
+        name: "ZZ letters",
+        effectiveDate: day("2020-01-01"),
+        defaultPct: 5,
+        customers: [raised, without].map((customerCode) => ({ customerCode, pct: 5, reason: "" })),
+      });
+      const letters = yield* rpc.priceIncreaseLetters({ id });
+      expect(letters.map((l) => l.customerCode)).toEqual([raised]);
+      expect(yield* rpc.priceIncreaseLetters({ id, customerCode: without })).toEqual([]);
+      yield* rpc.deletePriceIncrease({ id });
+    }),
+  );
+
   it.effect("only undoes an increase whose prices have not changed since", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -566,6 +675,77 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       const missing = yield* rpc.priceIncreaseImpact({ id: 999999999 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
     }),
+  );
+
+  it.effect("counts only the sales of the items a limited increase raises", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* client;
+        const sql = yield* SqlClient.SqlClient;
+        const a = yield* fixtures.customer();
+        const flute = zz().slice(0, 6);
+        const styleNo = zz("S");
+        yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
+        const [style] = yield* sql<{ id: number }>`
+          INSERT INTO styles (style_no, flute_code, description)
+          VALUES (${styleNo}, ${flute}, 'ZZ tray') RETURNING id
+        `;
+        const tray = yield* fixtures.spec(a, { status: "live" });
+        const box = yield* fixtures.spec(a, { status: "live" });
+        yield* sql`UPDATE spec_versions SET style_id = ${style!.id} WHERE id = ${tray.specVersionId}`;
+        const trayPart = yield* fixtures.finishedPart(tray.specVersionId, a);
+        const first = yield* invoice(a, 6000, 30, { partId: trayPart });
+        yield* invoice(a, 1000, 20, { partId: trayPart, type: "credit_note", credits: first });
+        yield* invoice(a, 95_000, 30, {
+          partId: yield* fixtures.finishedPart(box.specVersionId, a),
+        });
+
+        const impactOf = (limits: { readonly styleNo?: string }) =>
+          Effect.gen(function* () {
+            const inc = yield* rpc.savePriceIncrease({
+              kind: "customer",
+              name: "ZZ 10%",
+              effectiveDate: day("2099-01-01"),
+              defaultPct: 10,
+              customers: [{ customerCode: a, pct: 10, reason: "" }],
+              ...limits,
+            });
+            return yield* rpc.priceIncreaseImpact({ id: inc.id });
+          });
+        expect((yield* impactOf({})).rows[0]).toMatchObject({
+          annualSales: 100_000,
+          revenueIncrease: 10_000,
+          specCount: 2,
+        });
+        const trays = yield* impactOf({ styleNo });
+        expect(trays.rows[0]).toMatchObject({
+          annualSales: 5000,
+          revenueIncrease: 500,
+          specCount: 1,
+        });
+        expect(trays.totalRevenueIncrease).toBe(500);
+      }),
+    ),
+  );
+
+  it.effect("counts US dollar sales at the rate they were invoiced at", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* client;
+        const a = yield* fixtures.customer();
+        yield* invoice(a, 10_000, 30, { usdRate: 1.25 });
+        yield* invoice(a, 1000, 30, { usdRate: 1.3 });
+        const inc = yield* rpc.savePriceIncrease({
+          kind: "customer",
+          name: "ZZ 10%",
+          effectiveDate: day("2099-01-01"),
+          defaultPct: 10,
+          customers: [{ customerCode: a, pct: 10, reason: "" }],
+        });
+        const impact = yield* rpc.priceIncreaseImpact({ id: inc.id });
+        expect(impact.rows[0]).toMatchObject({ annualSales: 13_800, revenueIncrease: 1380 });
+      }),
+    ),
   );
 
   it.effect("hides the board cost without costs.view and refuses changes without prices.edit", () =>

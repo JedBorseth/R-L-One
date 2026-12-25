@@ -43,6 +43,10 @@ export const GetDriverDayPayload = Schema.Struct({
 });
 export type GetDriverDayPayload = typeof GetDriverDayPayload.Type;
 
+/** The longest receiver's name and note a delivery can have. */
+export const RECEIVER_NAME_MAX = 100;
+export const RECEIPT_NOTE_MAX = 500;
+
 /**
  * A delivery recorded at the door. `receipt` is the proof of delivery the phone draws (a
  * JPEG with the despatch, who signed, the outcome, the signature, the photo and the
@@ -52,9 +56,9 @@ export const RecordDeliveryPayload = Schema.Struct({
   tripNo: TripNo,
   despatchNo: RowId,
   outcome: DeliveryOutcome,
-  receiverName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+  receiverName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(RECEIVER_NAME_MAX)),
   /** Required when the outcome is not "delivered". */
-  note: Schema.String.check(Schema.isMaxLength(500)),
+  note: Schema.String.check(Schema.isMaxLength(RECEIPT_NOTE_MAX)),
   location: Schema.NullOr(GeoPoint),
   capturedAt: Schema.Date,
   receipt: Schema.Uint8ArrayFromBase64.check(
@@ -98,7 +102,7 @@ export class DriverRpcs extends RpcGroup.make(
       quantity: Schema.optionalKey(Schema.Number.check(Schema.isGreaterThan(0))),
     },
     success: CollectionTrip,
-    error: NotFound,
+    error: Schema.Union([NotFound, ValidationFailed]),
   }),
   /**
    * A quick stop on a delivery trip (docs/transport.md, "Board stops") ticked done, or not

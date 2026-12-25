@@ -1164,28 +1164,25 @@ export class ConvertQuote extends Context.Service<
                 ? { ...todays, rate: ctx.settings.usdSell }
                 : todays;
             const created = yield* orders
-              .createFromSpec({
-                ...specRef,
-                quantity: orderQty,
-                price: r4(
-                  piecePriceIn(Math.max(0, (priceBreak ?? orderBreak).unitPrice), currency),
-                ),
-                dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
-                ...(input.order.customerOrderRef === undefined
-                  ? {}
-                  : { customerPo: input.order.customerOrderRef }),
-              })
+              .createFromSpec(
+                {
+                  ...specRef,
+                  quantity: orderQty,
+                  price: r4(
+                    piecePriceIn(Math.max(0, (priceBreak ?? orderBreak).unitPrice), currency),
+                  ),
+                  dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
+                  ...(input.order.customerOrderRef === undefined
+                    ? {}
+                    : { customerPo: input.order.customerOrderRef }),
+                },
+                currency.rate ?? undefined,
+              )
               .pipe(
                 // A new spec's breaks carry no minimum order value, so this cannot happen.
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
-            if (isForeign(currency)) {
-              yield* sql`
-                UPDATE sales_orders SET exchange_rate = ${currency.rate}
-                WHERE order_no = ${orderNo} AND currency_code = ${currency.code}
-              `.pipe(Effect.orDie);
-            }
             const inOrderCurrency = yield* orderCurrency(sql, orderNo);
             // Plates, dies and tooling are billed once, on the order's first invoice
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on

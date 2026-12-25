@@ -5,6 +5,7 @@ import {
   ItemNo,
   NotFound,
   PriceIncrease,
+  type PriceIncreaseDraft,
   PriceIncreaseGradeChange,
   PriceIncreaseImpact,
   PriceIncreaseImpactRow,
@@ -24,6 +25,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { accountCurrency, HOME_CURRENCY, piecePriceIn } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 
 /**
@@ -37,10 +39,12 @@ import { actorId } from "../shared/Actor.ts";
  *   The previous body goes to `board_price_book_history`. `recordOnly` records an increase
  *   the list already has (it counts in the impact check) without touching the book.
  * - A **customer increase** raises each covered customer's current selling prices: the
- *   quantity-break `price_each` of the latest version of every live or approved, unarchived
+ *   quantity-break `price_each` of the newest live or approved version of every unarchived
  *   spec (the markup is recomputed from the cost snapshot when there is one), and the bands
- *   of their live customer prices (with a `customer_price_history` row each). Unit prices
- *   are rounded like `roundUnitPrice` (3 dp under $10, else cents).
+ *   of their live customer prices (with a `customer_price_history` row each). A newer version
+ *   still being worked on has each break raised that is at the price on sale; one priced
+ *   again since is left as it is. Unit prices are rounded like `roundUnitPrice` (3 dp under
+ *   $10, else cents).
  *   `recordOnly` records an increase the prices already include, such as one from before
  *   RL One: it changes no price and sends no letter, takes no part in the date order below,
  *   and counts in the increases since a quote or a last order (`customerIncreasesSince`).
@@ -54,7 +58,9 @@ import { actorId } from "../shared/Actor.ts";
  *
  * Every changed price is kept in `price_increase_changes`, so undo restores exactly what was
  * there. Undo refuses (InvalidState) when any of those prices has changed since, which also
- * covers a later increase on the same prices: only the most recent one can be undone.
+ * covers a later increase on the same prices: only the most recent one can be undone. A
+ * version or copy made after the increase carries its changes (`SpecRepo.copyIncreases`), so
+ * undo puts that back too.
  *
  * A customer increase takes effect on its effective date (go-live questionnaire Q7): it is
  * drafted, then approved (`apply`, status `applied`), which writes the new prices and the
@@ -150,9 +156,52 @@ export const roundPrice =
     }
   };
 
-/** Selling price rounding in SQL, the same as `roundUnitPrice` (common.ts). */
-const unitPriceSql = (raw: string) =>
-  `CASE WHEN ${raw} < 10 THEN round(${raw}, 3) ELSE round(${raw}, 2) END`;
+const roundedSql = (price: string) =>
+  `CASE WHEN ${price} < 10 THEN round(${price}, 3) ELSE round(${price}, 2) END`;
+
+/**
+ * A price per piece, raised by `c.pct` and rounded like `roundUnitPrice` (common.ts), as the
+ * price staff and the customer read: per the item's price unit. Rounding the piece instead
+ * moved a price per 1,000 a dollar at a time ($10.40 + 4% was $11.00). A lot price is a sum of
+ * money for `quantity`, so to the cent.
+ */
+const raisedSql = (price: string, unitCode: string, quantity: string) => {
+  const raised = `(${price} * (1 + c.pct / 100))`;
+  return `(SELECT round(CASE WHEN u.per > 0 THEN (${roundedSql(`${raised} * u.per`)}) / u.per
+                             WHEN ${quantity} > 0 THEN round(${raised} * ${quantity}, 2) / ${quantity}
+                             ELSE ${roundedSql(raised)} END, 8)
+           FROM (SELECT coalesce((SELECT (r.attributes->>'perValue')::numeric FROM reference_codes r
+                                  WHERE r.kind = 'unit' AND r.code = ${unitCode}), 1) AS per) u)`;
+};
+
+/** The price unit of a price list's part (`cp`): its item's, else the part's own. */
+const BAND_UNIT = `(SELECT coalesce(bv.price_unit_code, bp.unit_code) FROM parts bp
+                    LEFT JOIN spec_versions bv ON bv.id = bp.spec_version_id
+                    WHERE bp.id = cp.part_id)`;
+
+/** What a draft says, however it was sent, to tell whether two are the same. */
+const draftKey = (d: PriceIncreaseDraft) =>
+  JSON.stringify([
+    d.kind,
+    d.name.trim(),
+    d.effectiveDate,
+    d.defaultPct,
+    d.bookCode ?? null,
+    d.recordOnly ?? false,
+    d.includeSetup ?? false,
+    d.notes ?? "",
+    [...(d.gradeIds ?? [])].sort(),
+    d.rounding ?? "none",
+    d.styleNo?.trim().toUpperCase() || null,
+    d.productType ?? "all",
+    d.specStatus ?? "current",
+    d.stockedOnly ?? false,
+    d.raisedBefore ?? null,
+    d.includeProspects ?? false,
+    (d.customers ?? [])
+      .map((c) => [c.customerCode, c.pct, differs(c.pct, d.defaultPct) ? c.reason.trim() : ""])
+      .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+  ]);
 
 const Header = Schema.Struct({
   id: Schema.Int,
@@ -259,6 +308,7 @@ const LetterItemRow = Schema.Struct({
   quantity: Schema.Number,
   oldPrice: Schema.Number,
   newPrice: Schema.Number,
+  currencyCode: Schema.String,
   priceUnitCode: Schema.String,
 });
 
@@ -356,9 +406,22 @@ export class PriceIncreaseRepo extends Context.Service<
         });
 
       /**
-       * The limits on the specs a customer increase raises, for a spec `s` and its latest
-       * version `v`, without the status limit (OrderlineBOX PCKm004: style, corrugated or not,
-       * stocked specs, specs raised before a date).
+       * Joins the version `v` of spec `s` an increase goes by: the newest that can be ordered,
+       * which order entry sells while a newer one is worked on, else the latest. An increase
+       * of pending specs goes by the latest.
+       */
+      const joinVersion = (h: Header) =>
+        h.specStatus === "pending"
+          ? sql`JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version`
+          : sql`JOIN LATERAL (
+              SELECT * FROM spec_versions o WHERE o.spec_id = s.id
+              ORDER BY o.status IN ('approved', 'live') DESC, o.version_no DESC LIMIT 1
+            ) v ON true`;
+
+      /**
+       * The limits on the specs a customer increase raises, for a spec `s` and its version
+       * `v` (`joinVersion`), without the status limit (OrderlineBOX PCKm004: style, corrugated
+       * or not, stocked specs, specs raised before a date).
        */
       const specLimits = (h: Header) =>
         sql.and([
@@ -400,7 +463,8 @@ export class PriceIncreaseRepo extends Context.Service<
        * Which live customer price lists `cp` a customer increase raises. With no limits, every
        * one (as before). With any, only those whose part's spec passes them: a pending-only
        * increase raises no list (pending specs have never been ordered), a live-only one those
-       * of specs whose latest version is live, and a list for a part with no spec is left alone.
+       * of specs whose version on sale is live, and a list for a part with no spec is left
+       * alone.
        */
       const bandScope = (h: Header) =>
         !hasSpecLimits(h)
@@ -411,7 +475,7 @@ export class PriceIncreaseRepo extends Context.Service<
                 SELECT 1 FROM parts bp
                 JOIN spec_versions pv ON pv.id = bp.spec_version_id
                 JOIN specs s ON s.id = pv.spec_id
-                JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                ${joinVersion(h)}
                 WHERE bp.id = cp.part_id
                   AND ${h.specStatus === "live" ? sql`v.status = 'live'` : sql`true`}
                   AND ${specLimits(h)})`;
@@ -560,6 +624,17 @@ export class PriceIncreaseRepo extends Context.Service<
                 );
               }
               id = header.id;
+              // Somebody else saved the draft since this one was opened: refuse to undo that,
+              // unless it is this same save sent again after a lost answer.
+              if (input.seen !== undefined) {
+                const now = draftKey(yield* byId(id));
+                if (now !== draftKey(input.seen) && now !== draftKey(input)) {
+                  return yield* stateError(
+                    header,
+                    "Someone else changed this draft since you opened it, so yours was not saved. Note your changes, then press Discard to see theirs",
+                  );
+                }
+              }
               yield* sql`UPDATE price_increases SET ${sql.update(columns)} WHERE id = ${id}`.pipe(
                 Effect.orDie,
               );
@@ -746,17 +821,32 @@ export class PriceIncreaseRepo extends Context.Service<
         `);
         if (!header) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
         const fx = yield* fxUSDCAD;
+        // With limits, only the goods of the items they let through bring anything in.
+        const goods = hasSpecLimits(header)
+          ? sql`
+              SELECT coalesce(sum(l.goods_value), 0) AS goods
+              FROM invoice_lines l
+              JOIN parts p ON p.id = l.part_id
+              JOIN spec_versions pv ON pv.id = p.spec_version_id
+              JOIN specs s ON s.id = pv.spec_id
+              ${joinVersion(header)}
+              WHERE l.invoice_id = i.id AND NOT l.is_charge
+                AND NOT s.archived AND ${specScope(header)}`
+          : sql`SELECT i.goods_total AS goods`;
         const base =
           header.kind === "supplier"
             ? []
             : yield* decodeImpact(sql`
                 WITH sales AS (
                   SELECT i.customer_code,
-                         sum(CASE WHEN i.type = 'credit_note' THEN -i.goods_total ELSE i.goods_total END
-                             * CASE WHEN i.currency_code = 'USD' THEN ${fx}::numeric ELSE 1 END) AS total
+                         sum(CASE WHEN i.type = 'credit_note' THEN -g.goods ELSE g.goods END
+                             * CASE WHEN i.currency_code = 'USD'
+                                    THEN coalesce(i.exchange_rate, ${fx}::numeric)
+                                    ELSE 1 END) AS total
                   FROM invoices i
                   JOIN price_increase_customers c
                     ON c.customer_code = i.customer_code AND c.increase_id = ${id}
+                  CROSS JOIN LATERAL (${goods}) g
                   WHERE i.status <> 'void'
                     AND i.invoice_date > current_date - 365 AND i.invoice_date <= current_date
                   GROUP BY i.customer_code
@@ -766,7 +856,7 @@ export class PriceIncreaseRepo extends Context.Service<
                   FROM specs s
                   JOIN price_increase_customers c
                     ON c.customer_code = s.customer_code AND c.increase_id = ${id}
-                  JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                  ${joinVersion(header)}
                   WHERE NOT s.archived AND ${specScope(header)}
                     AND EXISTS (SELECT 1 FROM spec_qty_breaks b
                                 WHERE b.spec_version_id = v.id AND b.price_each IS NOT NULL)
@@ -842,6 +932,18 @@ export class PriceIncreaseRepo extends Context.Service<
           `.pipe(Effect.orDie);
         });
 
+      /**
+       * A changed deliver-to price is no longer the one approved against cost, as after an edit
+       * (`CustomerPriceRepo.setBands`): a recost would pass the same cost rise on again.
+       */
+      const clearApprovals = (h: Header) =>
+        sql`
+          UPDATE customer_prices SET prices_approved_at = NULL, prices_approved_by = NULL
+          WHERE prices_approved_at IS NOT NULL
+            AND id IN (SELECT customer_price_id FROM price_increase_changes
+                       WHERE increase_id = ${h.id} AND target = 'customer_band')
+        `.pipe(Effect.orDie);
+
       const applyCustomer = (h: Header, by: string) =>
         Effect.gen(function* () {
           const [covered] = yield* decodeCounts(sql`
@@ -887,19 +989,29 @@ export class PriceIncreaseRepo extends Context.Service<
               `"${clash.name}" is approved for ${clash.customerCode} from ${dateText(clash.effectiveDate)}, after this increase's date; undo it first or give this one a date on or after it`,
             );
           }
-          // Spec quantity breaks: the latest version of each live or approved spec.
-          const newBreak = sql.literal(unitPriceSql("b.price_each * (1 + c.pct / 100)"));
+          // Spec quantity breaks: the version on sale, and with it any newer one being worked
+          // on, whose breaks started as its copy. One priced again since is not raised twice.
+          const newBreak = sql.literal(
+            raisedSql("b.price_each", "rv.price_unit_code", "b.quantity"),
+          );
           yield* sql`
             WITH raised AS (
               SELECT b.spec_version_id, b.seq, s.customer_code, b.price_each AS old_price,
                      b.markup_pct AS old_markup, b.total_cost_per_1000 AS cost,
                      ${newBreak} AS new_price
-              FROM spec_qty_breaks b
-              JOIN spec_versions v ON v.id = b.spec_version_id
-              JOIN specs s ON s.id = v.spec_id AND s.latest_version = v.version_no
+              FROM specs s
+              ${joinVersion(h)}
               JOIN price_increase_customers c
                 ON c.customer_code = s.customer_code AND c.increase_id = ${h.id}
+              JOIN spec_versions rv ON rv.spec_id = s.id
+                AND (rv.id = v.id
+                     OR rv.version_no > v.version_no AND rv.status IN ('pending', 'unapproved'))
+              JOIN spec_qty_breaks b ON b.spec_version_id = rv.id
               WHERE NOT s.archived AND ${specScope(h)}
+                AND (rv.id = v.id
+                     OR EXISTS (SELECT 1 FROM spec_qty_breaks sold
+                                WHERE sold.spec_version_id = v.id AND sold.quantity = b.quantity
+                                  AND sold.price_each = b.price_each))
                 AND b.price_each IS NOT NULL AND c.pct <> 0
               ORDER BY b.spec_version_id, b.seq
               FOR UPDATE OF b
@@ -921,7 +1033,7 @@ export class PriceIncreaseRepo extends Context.Service<
             WHERE b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
           `.pipe(Effect.orDie);
           // Customer price bands of live customer prices, with their price history.
-          const newBand = sql.literal(unitPriceSql("bd.price_each * (1 + c.pct / 100)"));
+          const newBand = sql.literal(raisedSql("bd.price_each", BAND_UNIT, "bd.from_qty"));
           yield* sql`
             WITH raised AS (
               SELECT bd.customer_price_id, bd.from_qty, cp.customer_code,
@@ -946,10 +1058,11 @@ export class PriceIncreaseRepo extends Context.Service<
               SELECT customer_price_id, from_qty, old_price, new_price, ${reasonFor(h.name)}, ${by}
               FROM changes
             )
-            UPDATE customer_price_bands bd SET price_each = ch.new_price
+            UPDATE customer_price_bands bd SET price_each = ch.new_price, approved_cost_each = NULL
             FROM changes ch
             WHERE bd.customer_price_id = ch.customer_price_id AND bd.from_qty = ch.from_qty
           `.pipe(Effect.orDie);
+          yield* clearApprovals(h);
         });
 
       const apply = Effect.fn("PriceIncreaseRepo.apply")(function* (id: number) {
@@ -1036,12 +1149,19 @@ export class PriceIncreaseRepo extends Context.Service<
                LEFT JOIN spec_qty_breaks b
                  ON b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
                LEFT JOIN spec_versions v ON v.id = ch.spec_version_id
-               LEFT JOIN specs s ON s.id = v.spec_id
                WHERE ch.increase_id = ${h.id} AND ch.target = 'spec_break'
                  AND (b.spec_version_id IS NULL
                       OR b.price_each IS DISTINCT FROM ch.new_price
                       OR b.markup_pct IS DISTINCT FROM ch.new_markup_pct
-                      OR s.latest_version IS DISTINCT FROM v.version_no))
+                      -- A version made since that does not carry the increase (a won requote,
+                      -- say) may be priced on it, and undo could not put that back.
+                      OR EXISTS (SELECT 1 FROM spec_versions nv
+                                 JOIN price_increases pi ON pi.id = ch.increase_id
+                                 WHERE nv.spec_id = v.spec_id AND nv.version_no > v.version_no
+                                   AND nv.created_at > pi.applied_at
+                                   AND NOT EXISTS (SELECT 1 FROM price_increase_changes nc
+                                                   WHERE nc.increase_id = ch.increase_id
+                                                     AND nc.spec_version_id = nv.id))))
               + (SELECT count(*)
                  FROM price_increase_changes ch
                  LEFT JOIN customer_price_bands bd
@@ -1053,7 +1173,7 @@ export class PriceIncreaseRepo extends Context.Service<
           if (moved!.n > 0) {
             return yield* stateError(
               h,
-              `${moved!.n} of the prices it raised ${moved!.n === 1 ? "has" : "have"} changed since (a later increase, a price edit or a new item version), so it cannot be undone`,
+              `${moved!.n} of the prices it raised ${moved!.n === 1 ? "has" : "have"} changed since (a later increase, a price edit or a new item version that does not carry it), so it cannot be undone`,
             );
           }
           yield* sql`
@@ -1065,7 +1185,7 @@ export class PriceIncreaseRepo extends Context.Service<
           `.pipe(Effect.orDie);
           yield* sql`
             WITH restored AS (
-              UPDATE customer_price_bands bd SET price_each = ch.old_price
+              UPDATE customer_price_bands bd SET price_each = ch.old_price, approved_cost_each = NULL
               FROM price_increase_changes ch
               WHERE ch.increase_id = ${h.id} AND ch.target = 'customer_band'
                 AND bd.customer_price_id = ch.customer_price_id AND bd.from_qty = ch.from_qty
@@ -1076,6 +1196,7 @@ export class PriceIncreaseRepo extends Context.Service<
             SELECT customer_price_id, from_qty, new_price, old_price, ${undoReasonFor(h.name)}, ${by}
             FROM restored
           `.pipe(Effect.orDie);
+          yield* clearApprovals(h);
         });
 
       const undo = Effect.fn("PriceIncreaseRepo.undo")(function* (id: number) {
@@ -1106,6 +1227,9 @@ export class PriceIncreaseRepo extends Context.Service<
       /**
        * Each price the increase changed (approved) or would change now (draft), per
        * customer: their price bands, then the quoted breaks of their live and approved specs.
+       * Per piece, bands in their list's currency and breaks in Canadian dollars. A spec shows
+       * the version that was on sale when the increase was approved, not a newer one or a copy
+       * that carries the increase as well.
        */
       const letterItems = (h: Header, customerCode: string | undefined) => {
         const only =
@@ -1119,6 +1243,7 @@ export class PriceIncreaseRepo extends Context.Service<
                      coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
                      'band' AS basis, ch.from_qty::float8 AS quantity,
                      ch.old_price::float8 AS "oldPrice", ch.new_price::float8 AS "newPrice",
+                     cp.currency_code AS "currencyCode",
                      coalesce(v.price_unit_code, p.unit_code) AS "priceUnitCode"
               FROM price_increase_changes ch
               JOIN customer_prices cp ON cp.id = ch.customer_price_id
@@ -1129,19 +1254,24 @@ export class PriceIncreaseRepo extends Context.Service<
               UNION ALL
               SELECT ch.customer_code, s.id, ${sql.literal(partNo)}, s.item_no, v.description,
                      v.customer_ref, 'break', b.quantity::float8, ch.old_price::float8,
-                     ch.new_price::float8, v.price_unit_code
+                     ch.new_price::float8, ${HOME_CURRENCY}, v.price_unit_code
               FROM price_increase_changes ch
+              JOIN price_increases pi ON pi.id = ch.increase_id
               JOIN spec_qty_breaks b ON b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
               JOIN spec_versions v ON v.id = ch.spec_version_id
-              JOIN specs s ON s.id = v.spec_id
+              JOIN specs s ON s.id = v.spec_id AND s.created_at <= pi.applied_at
               WHERE ch.increase_id = ${h.id} AND ch.target = 'spec_break'
+                AND v.version_no = (SELECT min(ov.version_no) FROM price_increase_changes oc
+                                    JOIN spec_versions ov ON ov.id = oc.spec_version_id
+                                    WHERE oc.increase_id = ch.increase_id
+                                      AND ov.spec_id = v.spec_id)
             ) x
             WHERE ${only}
             ORDER BY x."customerCode", x."partNo", x.basis, x.quantity
           `);
         }
-        const newBand = sql.literal(unitPriceSql("bd.price_each * (1 + c.pct / 100)"));
-        const newBreak = sql.literal(unitPriceSql("b.price_each * (1 + c.pct / 100)"));
+        const newBand = sql.literal(raisedSql("bd.price_each", BAND_UNIT, "bd.from_qty"));
+        const newBreak = sql.literal(raisedSql("b.price_each", "v.price_unit_code", "b.quantity"));
         return decodeLetterItems(sql`
           SELECT * FROM (
             SELECT cp.customer_code AS "customerCode", s.id AS "specId",
@@ -1150,6 +1280,7 @@ export class PriceIncreaseRepo extends Context.Service<
                    coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
                    'band' AS basis, bd.from_qty::float8 AS quantity,
                    bd.price_each::float8 AS "oldPrice", (${newBand})::float8 AS "newPrice",
+                   cp.currency_code AS "currencyCode",
                    coalesce(v.price_unit_code, p.unit_code) AS "priceUnitCode"
             FROM customer_price_bands bd
             JOIN customer_prices cp ON cp.id = bd.customer_price_id
@@ -1162,10 +1293,10 @@ export class PriceIncreaseRepo extends Context.Service<
             UNION ALL
             SELECT s.customer_code, s.id, ${sql.literal(partNo)}, s.item_no, v.description,
                    v.customer_ref, 'break', b.quantity::float8, b.price_each::float8,
-                   (${newBreak})::float8, v.price_unit_code
-            FROM spec_qty_breaks b
-            JOIN spec_versions v ON v.id = b.spec_version_id
-            JOIN specs s ON s.id = v.spec_id AND s.latest_version = v.version_no
+                   (${newBreak})::float8, ${HOME_CURRENCY}, v.price_unit_code
+            FROM specs s
+            ${joinVersion(h)}
+            JOIN spec_qty_breaks b ON b.spec_version_id = v.id
             JOIN price_increase_customers c
               ON c.customer_code = s.customer_code AND c.increase_id = ${h.id}
             WHERE NOT s.archived AND ${specScope(h)}
@@ -1201,27 +1332,41 @@ export class PriceIncreaseRepo extends Context.Service<
           ORDER BY cu.name, c.customer_code
         `);
         const items = yield* letterItems(h, customerCode);
-        return heads.map((head) => {
-          const mine = items.filter((i) => i.customerCode === head.customerCode);
-          // A spec with a price list shows that (what repeat orders pay); else its quoted breaks.
-          const listed = new Set(mine.filter((i) => i.basis === "band").map((i) => i.specId));
-          return new PriceIncreaseLetter({
-            increaseId: h.id,
-            increaseName: h.name,
-            status: h.status,
-            effectiveDate: h.effectiveDate as PriceIncreaseLetter["effectiveDate"],
-            customerCode: head.customerCode as PriceIncreaseLetter["customerCode"],
-            customerName: head.customerName,
-            address: head.address,
-            currencyCode: head.currencyCode,
-            pct: head.pct,
-            items: mine
-              .filter((i) => i.basis === "band" || !listed.has(i.specId))
-              .map(
-                ({ customerCode: _c, specId: _s, ...item }) => new PriceIncreaseLetterItem(item),
-              ),
-          });
-        });
+        const letters = yield* Effect.forEach(heads, (head) =>
+          Effect.gen(function* () {
+            // What an order is priced at: a Canadian dollar price is converted for a customer on
+            // US dollars (`OrderPricing`), a list already in theirs is not.
+            const currency = yield* accountCurrency(sql, head.currencyCode);
+            const inCurrency = (price: number, from: string) =>
+              from === HOME_CURRENCY ? piecePriceIn(price, currency) : price;
+            const mine = items.filter((i) => i.customerCode === head.customerCode);
+            // A spec with a price list shows that (what repeat orders pay); else its quoted breaks.
+            const listed = new Set(mine.filter((i) => i.basis === "band").map((i) => i.specId));
+            return new PriceIncreaseLetter({
+              increaseId: h.id,
+              increaseName: h.name,
+              status: h.status,
+              effectiveDate: h.effectiveDate as PriceIncreaseLetter["effectiveDate"],
+              customerCode: head.customerCode as PriceIncreaseLetter["customerCode"],
+              customerName: head.customerName,
+              address: head.address,
+              currencyCode: head.currencyCode,
+              pct: head.pct,
+              items: mine
+                .filter((i) => i.basis === "band" || !listed.has(i.specId))
+                .map(
+                  ({ customerCode: _c, specId: _s, currencyCode, ...item }) =>
+                    new PriceIncreaseLetterItem({
+                      ...item,
+                      oldPrice: inCurrency(item.oldPrice, currencyCode),
+                      newPrice: inCurrency(item.newPrice, currencyCode),
+                    }),
+                ),
+            });
+          }),
+        );
+        // A customer whose prices all stay as they are is not told of an increase.
+        return letters.filter((letter) => letter.items.length > 0);
       });
 
       return PriceIncreaseRepo.of({ list, save, remove, impact, apply, undo, letters });

@@ -192,6 +192,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     (order.type === "back_to_back" || order.lines.some((l) => l.jobOperationId !== null));
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
+  // A complete line can still take a delivery, once confirmed (OrderlineBOX asks the same).
+  const receivable = outstanding.length > 0 || live.some((l) => l.status === "complete");
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
   const canCancel = notCancelled && !anyReceived && canCall("cancelPurchaseOrder");
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
@@ -282,8 +284,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
                 Add line
               </Button>
             )}
-            {canReceive && outstanding.length > 0 && (
-              <Button onClick={() => setReceiving(true)}>
+            {canReceive && notCancelled && receivable && (
+              <Button
+                variant={outstanding.length > 0 ? "default" : "outline"}
+                onClick={() => setReceiving(true)}
+              >
                 <PackageCheckIcon />
                 Receive goods
               </Button>

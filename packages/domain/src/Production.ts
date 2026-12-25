@@ -1270,7 +1270,12 @@ export const UpdateJobOperationInput = Schema.Struct({
   operationId: RowId,
   /** Not on an operation with bookings; takes the new machine's standards unless given. */
   machineCode: Schema.optionalKey(JobMachineCode),
+  /** Not changed while a timer runs on the step, nor once it has bookings. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /**
+   * The step's own setup, speed and crew; its planned day stays and its hours follow. Not
+   * changed once the step has bookings.
+   */
   setupMinutes: Schema.optionalKey(NonNegativeInt),
   runSpeed: Schema.optionalKey(NonNegative),
   operators: Schema.optionalKey(NonNegativeInt),
