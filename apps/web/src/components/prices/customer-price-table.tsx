@@ -4,7 +4,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, PartLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
-import { dateTime, price, qty, text } from "@/lib/format";
+import { dateTime, priceEach, qty, text } from "@/lib/format";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
 import {
   DeliverToPriceButton,
@@ -50,7 +50,7 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
     header: "Bands",
     cell: (p) =>
       p.bands.length
-        ? p.bands.map((b) => `from ${qty(b.fromQty)}: ${price(b.priceEach)}`).join(" · ")
+        ? p.bands.map((b) => `from ${qty(b.fromQty)}: ${priceEach(b.priceEach)}`).join(" · ")
         : "—",
     className: "whitespace-normal",
   },
@@ -134,8 +134,8 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
       ),
   },
   { header: "From qty", priority: 1, cell: (c) => qty(c.fromQty), numeric: true },
-  { header: "Old price", cell: (c) => price(c.oldPrice), numeric: true },
-  { header: "New price", cell: (c) => price(c.newPrice), numeric: true },
+  { header: "Old price", cell: (c) => priceEach(c.oldPrice), numeric: true },
+  { header: "New price", cell: (c) => priceEach(c.newPrice), numeric: true },
   { header: "Reason", cell: (c) => text(c.reason), className: "max-w-xs whitespace-normal" },
 ];
 

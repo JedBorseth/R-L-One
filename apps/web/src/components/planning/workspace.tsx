@@ -320,6 +320,7 @@ export function PlanningWorkspace({
         description: describeExit(exit) ?? undefined,
       });
     }
+    return Exit.isSuccess(exit);
   };
 
   const copyLastWeek = async () => {
@@ -560,7 +561,7 @@ export function PlanningWorkspace({
     operators,
     crewBusy,
     hiddenJobs,
-    onCrewChange: canCrew ? (code, codes) => void changeCrew(code, codes) : null,
+    onCrewChange: canCrew ? changeCrew : null,
   };
 
   return (

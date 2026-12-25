@@ -413,6 +413,16 @@ export class BoardDecisions extends Context.Service<
         function* (input: DecideBoardSourcingInput) {
           const by = yield* actorId;
           const row = yield* lock(input.id, ["awaiting_decision", "decided"], "decide");
+          if (input.wasDecidedAt !== undefined) {
+            const now = yield* get(input.id);
+            if ((now.decidedAt?.getTime() ?? null) !== (input.wasDecidedAt?.getTime() ?? null)) {
+              return yield* new InvalidState({
+                entity: "BoardDecision",
+                key: String(input.id),
+                message: `${now.decidedByName ?? "Somebody else"} has just decided the board for job ${row.woNo}. Close this to see it, then change it if you need to`,
+              });
+            }
+          }
           const job = yield* jobFacts(row.woNo);
           const note = input.note?.trim() ?? "";
           if (input.choice === "stock") {

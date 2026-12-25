@@ -52,8 +52,8 @@ On **Details**:
 - **Job status**: one table, a row for each stage of the job:
   - **Material in**: the board needed and issued ("500 needed + 5% = 525 sheets · 200 issued ·
     325 to issue"), with **Issue**.
-  - **Each machine step**, in order: Seq, Machine, Step (the machine's name, its speed, setup
-    and crew, and the hours to go), Planned (the day, or "No date yet"; a lock means the day is locked.
+  - **Each machine step**, in order: Seq, Machine, Step (the machine's name, the operation code,
+    its speed, setup and crew, and the hours to go), Planned (the day, or "No date yet"; a lock means the day is locked.
     Press it to plan the step: see [Plan a step's day](#plan-a-steps-day) below), Planned qty, Issued / loaded (what has reached the step, and
     whether it is bookable), Good booked, Scrap, Status (Complete, Running, Planned, Not planned,
     Outwork; "Behind plan" or "After due date" when late) and **Done**, a tick box. On a job of

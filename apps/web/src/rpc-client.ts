@@ -1,4 +1,4 @@
-import { RlOneRpcs } from "@rl-one/domain";
+import { RlOneRpcs, SAVE_KEY_HEADER } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -11,6 +11,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
+import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
 import {
   clearCachedSessionUser,
   handleForbidden,
@@ -118,7 +119,16 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
   Effect.map(
     (client) =>
       ((tag, payload, options) => {
-        const result = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
+        const saveCall = mutationTags.has(tag) ? callKey(tag, payload) : undefined;
+        const saveKey = saveKeyFor(tag, saveCall);
+        const sent = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
+        const result =
+          saveKey === undefined
+            ? sent
+            : sent.pipe(
+                RpcClient.withHeaders({ [SAVE_KEY_HEADER]: saveKey }),
+                Effect.tap(() => Effect.sync(() => saveAnswered(saveCall))),
+              );
         const quietOn =
           quietCalls.size > 0 ? quietCalls.get(callKey(tag, payload) ?? "")?.path : undefined;
         const call = Effect.tapError(result, (error) =>
@@ -148,11 +158,12 @@ const isStale = (result: AsyncResult.AsyncResult<unknown, unknown>, staleMs: num
 };
 
 /**
- * A refetch nobody asked for failed in a way that says nothing about the record: the server
- * could not be reached or broke, or the session ended. The screen keeps what it shows. An
- * error the RPC declares (the record is gone, access was taken away) is shown.
+ * A fetch failed in a way that says nothing about the record: the server could not be reached
+ * or broke, or the session ended. A refetch nobody asked for then keeps what the screen shows,
+ * and `keepCaughtUp` (`lib/catch-up.ts`) tries again. An error the RPC declares (the record is
+ * gone, access was taken away) is an answer, and is shown.
  */
-const saysNothing = (cause: Cause.Cause<unknown>): boolean => {
+export const saysNothing = (cause: Cause.Cause<unknown>): boolean => {
   const error = Cause.findErrorOption(cause);
   return (
     Option.isNone(error) ||

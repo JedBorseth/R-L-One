@@ -26,9 +26,15 @@ export const numOr = (v: unknown, fallback: number): number => {
   const x = typeof v === "number" ? v : Number(String(v).replace(/[$,\s]/g, ""));
   return Number.isFinite(x) ? x : fallback;
 };
+/**
+ * Rounds to `dp` decimals, a half away from zero, as Postgres rounds a `numeric`: a quote's total
+ * and its order's line are worked out on either side and must match to the cent. The 15 digits
+ * take out the noise of binary arithmetic first (25 × 1.005 is 25.124999999999996).
+ */
 export const round = (v: number, dp: number): number => {
   const f = 10 ** dp;
-  return Math.round((v + Number.EPSILON) * f) / f;
+  const n = Math.round(Number((Math.abs(v) * f).toPrecision(15))) / f;
+  return v < 0 ? 0 - n : n;
 };
 export const r2 = (v: number) => round(v, 2);
 export const r4 = (v: number) => round(v, 4);
@@ -48,7 +54,8 @@ export const parseInches = (text: string): number => {
     .replace(/["”]/g, "")
     .replace(/\s*-\s*(?=\d+\/)/, " ");
   if (s === "") return NaN;
-  const m = s.match(/^(\d+(?:\.\d+)?)?\s*(?:(\d+)\/(\d+))?$/);
+  // A space parts the whole inches from the fraction: "15/16" is not 1 and 5/16.
+  const m = s.match(/^(?:(\d+(?:\.\d+)?)(?:\s+|$))?(?:(\d+)\/(\d+))?$/);
   if (!m || (m[1] === undefined && m[2] === undefined)) return NaN;
   const whole = m[1] === undefined ? 0 : Number(m[1]);
   const part = m[2] === undefined ? 0 : Number(m[2]) / Number(m[3]);
@@ -386,7 +393,28 @@ export interface PricedBreak {
 }
 
 /** Override key for a column: its quantity. */
-export const overrideKey = (col: CalcColumn) => String(round(col.qty, 2));
+export const overrideKey = (col: Pick<CalcColumn, "qty">) => String(round(col.qty, 2));
+
+/** Beside a price carried over from a break sent at a minimum: that break's exact total. */
+const sentTotalKey = (key: string) => `total:${key}`;
+
+/**
+ * The prices of a sent quote's breaks as manual prices. A break sent at a minimum has a 4 decimal
+ * price that does not multiply out to its total, so its total goes with it.
+ */
+export const sentPriceOverrides = (
+  breaks: ReadonlyArray<Pick<PricedBreak, "quantity" | "unitPrice" | "total">>,
+): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const b of breaks) {
+    const key = overrideKey({ qty: b.quantity });
+    out[key] = b.unitPrice;
+    if (roundUnitPrice(b.unitPrice) !== b.unitPrice || r2(b.unitPrice * b.quantity) !== b.total) {
+      out[sentTotalKey(key)] = b.total;
+    }
+  }
+  return out;
+};
 
 /**
  * The quote's breaks: each column's price, or the manual price typed for its quantity
@@ -395,7 +423,8 @@ export const overrideKey = (col: CalcColumn) => String(round(col.qty, 2));
  * Unit prices are rounded as rl-erp rounds them (`roundUnit` in its calc.js and
  * modules/quotes.js): 3 dp under $10, cents from $10, which is also what the customer's copy
  * prints. A manual price is rounded the same way (rl-erp keeps it as typed; RL One rounds it so
- * the customer's copy shows the price it bills). Totals are `r2(unitPrice * qty)` so every
+ * the customer's copy shows the price it bills), unless a requote carried it over from a break
+ * sent at a minimum (`sentPriceOverrides`). Totals are `r2(unitPrice * qty)` so every
  * printed line multiplies out. When a minimum applies
  * (the custom engine's minimum order charge, or the minimum order value) and there is no
  * override, the exact minimum total is kept and the unit price is minimum ÷ quantity to 4 dp,
@@ -410,13 +439,17 @@ export const priceBreaks = (
   overrides: Readonly<Record<string, number>>,
 ): ReadonlyArray<PricedBreak> =>
   result.columns.map((col, i) => {
-    const o = overrides[overrideKey(col)];
+    const key = overrideKey(col);
+    const o = overrides[key];
     // A typed $0 is never a price (the server refuses one): the calculated price stands.
     const hasOverride = o !== undefined && Number.isFinite(o) && o > 0;
     const minApplied = !hasOverride && col.values.minApplied === 1;
     const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
-    const unitPrice = hasOverride ? roundUnitPrice(o) : calcUnitPrice;
-    const total = minApplied ? r2(col.total) : r2(unitPrice * col.qty);
+    // The sent total counts only while its price stands: a price typed since is a price like any.
+    const sent = hasOverride ? overrides[sentTotalKey(key)] : undefined;
+    const sentTotal = sent !== undefined && r4(sent / col.qty) === o ? sent : null;
+    const unitPrice = hasOverride ? (sentTotal === null ? roundUnitPrice(o) : o) : calcUnitPrice;
+    const total = minApplied ? r2(col.total) : (sentTotal ?? r2(unitPrice * col.qty));
     const freightPc = col.values.freightPc;
     return {
       seq: i + 1,
@@ -427,7 +460,9 @@ export const priceBreaks = (
       priceOverride: hasOverride,
       total,
       marginPct: r2(
-        minApplied ? marginOf(total, col.costPerPc * col.qty) : marginOf(unitPrice, col.costPerPc),
+        minApplied || sentTotal !== null
+          ? marginOf(total, col.costPerPc * col.qty)
+          : marginOf(unitPrice, col.costPerPc),
       ),
       labourHours: r2(col.labourHrs),
       deliveredUnitPrice:
@@ -480,19 +515,20 @@ export const breakForQuantity = <B extends { readonly quantity: number }>(
   return best;
 };
 
-/** An empty result (an engine that cannot price yet, or a failed calculation). */
 /**
  * The company's minimum order value per quantity break (`settings.minBreakValue`, 0 = none;
- * owner decision, go-live questionnaire Q6). A break whose total comes to less is billed at
- * the minimum: its unit price becomes minimum / quantity and `values.minApplied` marks it, so
- * `priceBreaks` keeps the exact minimum total (as the custom engine's minimum order charge
- * does). A higher minimum the engine already applied is left alone.
+ * owner decision, go-live questionnaire Q6). A break whose total, at the rounded unit price it
+ * is billed at, comes to less is billed at the minimum: its unit price becomes minimum / quantity
+ * and `values.minApplied` marks it, so `priceBreaks` keeps the exact minimum total (as the custom
+ * engine's minimum order charge does). A higher minimum the engine already applied is left alone.
  */
 export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcResult => {
   if (!(minimum > 0)) return result;
   const hit: Array<number> = [];
   const columns = result.columns.map((col) => {
-    if (col.qty <= 0 || col.total >= minimum) return col;
+    const billed =
+      col.values.minApplied === 1 ? col.total : r2(roundUnitPrice(col.pricePerPc) * col.qty);
+    if (col.qty <= 0 || billed >= minimum) return col;
     hit.push(col.qty);
     const cost = col.costPerPc * col.qty;
     return {
@@ -523,6 +559,7 @@ export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcR
   };
 };
 
+/** An empty result (an engine that cannot price yet, or a failed calculation). */
 export const emptyResult = (warning?: string): CalcResult => ({
   columns: [],
   rows: [],

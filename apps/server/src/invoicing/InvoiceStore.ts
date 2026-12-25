@@ -376,7 +376,7 @@ export class InvoiceStore extends Context.Service<
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
-                 ${input.description}, ${input.quantity}, g.price, ${input.priceUnitCode},
+                 ${input.description}, g.quantity, g.price, ${input.priceUnitCode},
                  g.goods, ${input.taxCode}, ${input.taxRatePct},
                  coalesce(${input.taxValue ?? null}::numeric,
                           round(g.goods * ${input.taxRatePct}::numeric / 100, 2)),
@@ -399,16 +399,17 @@ export class InvoiceStore extends Context.Service<
                              AND a.attributes @> '{"isDefault": true}')),
                  ${input.billsAhead ?? false}, ${input.prebillReleasedQty ?? 0}
           FROM (
-            -- The price as stored (4 decimals), so the printed price times the quantity
-            -- comes to the goods value.
-            SELECT p.price,
+            -- The quantity and price as stored (2 and 4 decimals), so the printed price times
+            -- the printed quantity comes to the goods value.
+            SELECT p.price, p.quantity,
                    coalesce(
                      ${input.goodsValue ?? null}::numeric,
-                     round(priced_value(${input.quantity}::numeric, p.price,
+                     round(priced_value(p.quantity, p.price,
                                         ${input.priceUnitCode})
                            * (1 + ${plussage}::numeric / 100)
                            * (1 - ${discount}::numeric / 100), 2)) AS goods
-            FROM (SELECT round(${input.price}::numeric, 4) AS price) p
+            FROM (SELECT round(${input.price}::numeric, 4) AS price,
+                         round(${input.quantity}::numeric, 2) AS quantity) p
           ) g
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);

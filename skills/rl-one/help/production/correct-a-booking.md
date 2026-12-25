@@ -22,6 +22,9 @@ On the job → **Bookings** → **Edit** on the row. Needs `production.book`.
 
 ## Good to know
 
+- **Good** can't be left empty: enter 0 to cancel the booking.
+- If somebody else corrects the same booking while you have it open, yours is refused and says
+  what the booking stands at now. Close it, open it again and correct from there.
 - The difference is booked as a new correction row, under the original. Edit the original, not
   the correction.
 - In reports, a correction counts on the day, and under the operator, of the booking it

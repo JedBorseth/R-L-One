@@ -386,10 +386,12 @@ const importItemPrefixes = Effect.fn("OrderlineImport.itemPrefixes")(function* (
       "customers",
       code,
       Effect.gen(function* () {
-        if ((yield* ensureCustomer(run, code)) === null) return;
+        // The account's code now: staff may have changed it in RL One since it was imported.
+        const account = yield* ensureCustomer(run, code);
+        if (account === null) return;
         yield* run.sql`
           UPDATE customers SET item_prefix = ${prefix}
-          WHERE code = ${code} AND item_prefix IS NULL
+          WHERE code = ${account} AND item_prefix IS NULL
             AND NOT EXISTS (SELECT 1 FROM customers WHERE item_prefix = ${prefix})
         `;
       }),

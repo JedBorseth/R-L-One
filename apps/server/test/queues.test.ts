@@ -18,7 +18,7 @@ import { QueueHandlers } from "../src/queues/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { as, asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
   Layer.mergeAll(QueueHandlers, SalesOrderHandlers, PurchasingHandlers, StockHandlers),
@@ -392,21 +392,27 @@ layer(TestLive)("queues", (it) => {
 
   it.effect("counts plan arrears and jobs with no route", () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const client = yield* RpcTest.makeClient(QueueRpcs);
-      const counts = () => client.workQueues({ asOf: today });
-      const before = yield* counts();
-      yield* boardJob();
       const machine = yield* fixtures.machine();
+      const unrouted = yield* boardJob({ machine });
       const planned = yield* boardJob({ machine });
-      yield* sql`
-        UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
-        WHERE wo_no = ${planned.woNo}
-      `.pipe(Effect.orDie);
-      const after = yield* counts();
-      // Other test files add jobs to the same database in parallel: at least these two.
-      expect(after.jobsWithoutRoute!).toBeGreaterThanOrEqual(before.jobsWithoutRoute! + 1);
-      expect(after.planArrears!).toBeGreaterThanOrEqual(before.planArrears! + 1);
+      // Other test files add, route and close jobs in the same database in parallel. One
+      // snapshot for both counts leaves only what this test changes between them.
+      yield* rolledBack(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;
+          const client = yield* RpcTest.makeClient(QueueRpcs);
+          const before = yield* client.workQueues({ asOf: today });
+          yield* sql`DELETE FROM job_operations WHERE wo_no = ${unrouted.woNo}`;
+          yield* sql`
+            UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
+            WHERE wo_no = ${planned.woNo}
+          `;
+          const after = yield* client.workQueues({ asOf: today });
+          expect(after.jobsWithoutRoute).toBe(before.jobsWithoutRoute! + 1);
+          expect(after.planArrears).toBe(before.planArrears! + 1);
+        }),
+      );
     }),
   );
 
@@ -429,5 +435,67 @@ layer(TestLive)("queues", (it) => {
       // only be checked to have gone up by at least this one.
       expect(yield* count()).toBeGreaterThanOrEqual(before + 1);
     }),
+  );
+});
+
+/** Two suppliers' prices on file for a bought-in item; the suppliers the order line lists, cheapest first. */
+const listed = (
+  prices: Record<
+    "first" | "second",
+    { readonly price: number; readonly unitCode: string; readonly currency: "CAD" | "USD" }
+  >,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const queues = yield* RpcTest.makeClient(QueueRpcs);
+    const customer = yield* fixtures.customer();
+    const { specVersionId } = yield* fixtures.spec(customer, { boughtIn: true });
+    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const names = new Map<string, string>();
+    for (const [name, p] of Object.entries(prices)) {
+      const code = yield* fixtures.supplier();
+      names.set(code, name);
+      yield* sql`UPDATE suppliers SET currency_code = ${p.currency} WHERE code = ${code}`;
+      yield* sql`
+        INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code)
+        VALUES (${code}, ${partId}, ${p.price}, ${p.unitCode})
+      `;
+    }
+    const { orderNo } = yield* order(customer, partId, "bought_in");
+    const line = (yield* queues.listBoughtInLinesToOrder({})).find((l) => l.orderNo === orderNo)!;
+    return line.suppliers.map((s) => names.get(s.supplierCode));
+  });
+
+layer(TestLive)("the cheapest supplier of a bought-in item", (it) => {
+  it.effect("compares a price per thousand with a price each", () =>
+    Effect.gen(function* () {
+      // $900 a thousand is 90 cents.
+      expect(
+        yield* listed({
+          first: { price: 900, unitCode: "THO", currency: "CAD" },
+          second: { price: 1.25, unitCode: "EAC", currency: "CAD" },
+        }),
+      ).toEqual(["first", "second"]);
+    }),
+  );
+
+  it.effect("compares US and Canadian prices in Canadian dollars", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* fixtures.referenceCode("currency", "USD");
+        yield* sql`
+          INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.38)
+          ON CONFLICT (rate_date) DO UPDATE SET rate = 1.38
+        `;
+        // US$1.00 is C$1.38.
+        expect(
+          yield* listed({
+            first: { price: 1.2, unitCode: "EAC", currency: "CAD" },
+            second: { price: 1, unitCode: "EAC", currency: "USD" },
+          }),
+        ).toEqual(["first", "second"]);
+      }),
+    ),
   );
 });

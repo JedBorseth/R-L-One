@@ -65,7 +65,12 @@ Production → **Planning** → **Daily tasks**. Looking needs `production.view`
   gets a line with no employee.
 - Temp labour typed as a count on a machine on an older sheet shows as that many temp rows.
 - Machines doing the same kind of work share a colour stripe.
-- **Start again** throws the day's changes away and fills it in again.
+- Another planner's changes show on your screen by themselves. If you both change it at once, the
+  second save is refused and says who changed it: **Show theirs** drops your last change, **Keep
+  mine** puts your sheet in its place.
+- **Start again** asks, then throws the day's changes away, whoever made them, and fills it in
+  again.
+- Without `production.edit` the sheet can be read and printed, not changed.
 - It never changes the plan or the crew: putting a job on a line does not plan it on a machine
   or day. Use the planning board for that.
 
