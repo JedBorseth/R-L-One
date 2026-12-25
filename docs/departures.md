@@ -171,6 +171,19 @@ undone. Raising a version per spec on every yearly increase would bury the real 
 changes, and the owner wants the spec's prices to follow the increase ("specs should be
 recosted after a price increase", go-live questionnaire Q5, 2026-12-14). `PriceIncreaseRepo`.
 
+Stock of the old version. The old system's save screen (`PCKt001f`) has a **Transfer Stock** tick
+beside "Raise To Next Version": the new version is in use the moment it is saved, and the tick
+moves the old version's free stock to it. In RL One a raised version is pending, to be changed
+and then approved, so the offer is made when it is approved (`setSpecStatus`'s `transferStock`:
+**Move the … in stock** on the Approve dialog) and stays open afterwards (**Move here** on the
+item's Stock panel, `moveSpecVersionStock`). Stock goes only to an approved or live version:
+taking stock gives the version its stock part, and a version with one counts as used and can no
+longer be reopened, which is right for a version that holds goods and wrong for one still being
+drawn. As in the old system only free stock moves, pallet by pallet, and the stock audit says
+"TO" and "FROM" the other part. Whoever keeps the item (`estimating.edit`, as in the old system,
+where saving the spec moves it) or keeps stock (`stock.edit`) may move it.
+`specs/versionStock.ts`.
+
 ## Spec clean-up
 
 **The old system** moves a spec to another customer with Amend Specification Customer
