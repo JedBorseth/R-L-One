@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
-import { isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
+import { amountIn, isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 
 /** A price as it stood on a date (`price_on`), and the price row it came from. */
 const PricedRow = Schema.Struct({
@@ -168,7 +168,8 @@ export class OrderPricing extends Context.Service<
     }>;
     /**
      * The minimum order value of the break a quantity falls in: the highest at or below it,
-     * else the smallest (go-live questionnaire Q6). Null when that break has none.
+     * else the smallest (go-live questionnaire Q6), in the sale's currency (a break's own is
+     * in Canadian dollars). Null when that break has none.
      */
     readonly minimum: (
       specVersionId: number,
@@ -176,6 +177,7 @@ export class OrderPricing extends Context.Service<
     ) => Effect.Effect<{ readonly breakQuantity: number; readonly minOrderValue: number } | null>;
     /**
      * Refuses a line worth less than the minimum order value, unless `accept`; then returns
+      currency: SaleCurrency,
      * the minimum and who accepted it, to keep on the line. Null when the line meets it.
      */
     readonly checkMinimum: (line: {
@@ -186,6 +188,8 @@ export class OrderPricing extends Context.Service<
       readonly accept: boolean;
     }) => Effect.Effect<AcceptedMinimum | null, BelowMinimumOrderValue, CurrentUser>;
     /** The line's value, to the cent (`priced_value`). */
+      /** What `price` is in. */
+      readonly currency: SaleCurrency;
     readonly value: (
       quantity: number,
       price: number,
@@ -331,7 +335,7 @@ export class OrderPricing extends Context.Service<
         };
       });
 
-      const minimum = (specVersionId: number, quantity: number) =>
+      const minimum = (specVersionId: number, quantity: number, currency: SaleCurrency) =>
         sql`
           SELECT quantity::float8 AS quantity, min_order_value::float8 AS "minOrderValue"
           FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}
@@ -343,7 +347,10 @@ export class OrderPricing extends Context.Service<
           Effect.map(([row]) =>
             !row || row.minOrderValue === null
               ? null
-              : { breakQuantity: row.quantity, minOrderValue: row.minOrderValue },
+              : {
+                  breakQuantity: row.quantity,
+                  minOrderValue: amountIn(row.minOrderValue, currency),
+                },
           ),
           Effect.orDie,
         );
@@ -364,7 +371,8 @@ export class OrderPricing extends Context.Service<
         readonly priceUnitCode: string;
         readonly accept: boolean;
       }) {
-        const found = yield* minimum(line.specVersionId, line.quantity);
+        const found = yield* minimum(line.specVersionId, line.quantity, line.currency);
+        readonly currency: SaleCurrency;
         if (!found) return null;
         const lineValue = yield* value(line.quantity, line.price, line.priceUnitCode);
         if (lineValue >= found.minOrderValue) return null;

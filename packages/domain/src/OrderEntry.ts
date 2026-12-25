@@ -37,7 +37,10 @@ import {
 // ---------------------------------------------------------------------------------------
 // What can be ordered
 
-/** A quantity break of an orderable spec, at today's price per piece (not per price unit). */
+/**
+ * A quantity break of an orderable spec, at today's price per piece (not per price unit). In
+ * Canadian dollars, as breaks are.
+ */
 export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak")({
   quantity: PositiveInt,
   price: Schema.NullOr(NonNegative),
@@ -48,7 +51,8 @@ export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak
  * A one-time charge from the won quote the spec came from, not yet billed on any order.
  * `value` is its price below the first of `amounts`, which give it per quantity break
  * (OrderlineBOX `PCKt001dcp`): order entry offers the amount of the break the line's
- * quantity falls in (`specChargeAt`).
+ * quantity falls in (`specChargeAt`). In the currency the customer would be ordered in, at
+ * today's rate, or in that of the order named in `ListOrderItemsInput`.
  */
 export class OrderItemCharge extends Schema.Class<OrderItemCharge>("OrderItemCharge")({
   description: Schema.String,
@@ -97,6 +101,8 @@ export const ListOrderItemsInput = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
   /** Only this spec. */
   specNo: Schema.optionalKey(ItemNo),
+  /** The saved order the item is for: its quoted charges come in that order's currency. */
+  orderNo: Schema.optionalKey(PositiveInt),
   ...Paging,
 });
 export type ListOrderItemsInput = typeof ListOrderItemsInput.Type;

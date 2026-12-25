@@ -23,6 +23,7 @@ import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { MADE_STOCK_WHERE } from "../production/madeStock.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
+import type { SaleCurrency } from "./currency.ts";
 import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
 import { OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 
@@ -174,6 +175,11 @@ export class OrderLineAmendments extends Context.Service<
               }),
             );
 
+      const currencyOf = (line: LineRow): SaleCurrency => ({
+        code: line.currencyCode,
+        rate: line.exchangeRate,
+      });
+
       const firstValue = (rows: ReadonlyArray<{ value: number | null }>) =>
         Option.fromNullishOr(rows[0]?.value);
 
@@ -208,7 +214,7 @@ export class OrderLineAmendments extends Context.Service<
           asOf: line.orderDate,
           deliveryAddressId: line.deliveryAddressId,
           priceUnitCode: line.priceUnitCode,
-          currency: { code: line.currencyCode, rate: line.exchangeRate },
+          currency: currencyOf(line),
         });
         return {
           pricing,
@@ -274,7 +280,7 @@ export class OrderLineAmendments extends Context.Service<
           minimum:
             line.specVersionId === null
               ? null
-              : yield* prices.minimum(line.specVersionId, quantity),
+              : yield* prices.minimum(line.specVersionId, quantity, currencyOf(line)),
           priceUnitPer: line.unitPer,
           costPrice: line.costPrice,
           newCostPrice: Option.getOrElse(cost, () => line.costPrice),
@@ -384,6 +390,7 @@ export class OrderLineAmendments extends Context.Service<
             quantity,
             price,
             priceUnitCode: line.priceUnitCode,
+            currency: currencyOf(line),
             accept: options.acceptBelowMinimum ?? false,
           });
           priceColumns = {

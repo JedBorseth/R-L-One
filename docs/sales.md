@@ -125,7 +125,10 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
   in US dollars, as it is; else the quote's US$ price when the line comes from a quote (its
   Canadian price ÷ the divisor); else the break or a Canadian dollar list ÷ the divisor. Each is
   rounded as the customer's copy of a quote rounds US$ unit prices (3 decimals under $10, else
-  2), then fixed on the line. A typed price, charge or freight is taken as US dollars. The first
+  2), then fixed on the line. A typed price, charge or freight is taken as US dollars. The
+  item's pallet price, the one-time charges of its quote that order entry offers and the
+  minimum order value of a break are in Canadian dollars, and converted at the order's rate to
+  the cent (`amountIn`); the line keeps an accepted minimum in US dollars. The first
   order of an item starts the customer's price list in the order's currency.
 - **Invoices follow the order.** A despatch's invoice carries the order's prices, currency and
   rate, with no re-conversion; lines of a US$ order and a C$ order cannot go on one shipment. A
