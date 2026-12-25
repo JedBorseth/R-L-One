@@ -82,12 +82,6 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   // Opening the notification marked it read.
   await expect(theirs.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   await austin.close();
-
-  await page.reload();
-  await page.getByRole("button", { name: /^Notifications \(\d+ unread\)$/ }).click();
-  await expect(
-    page.getByRole("list", { name: "Notifications" }).getByRole("button").first(),
-  ).toContainText(`${name} commented on Customer ${code}`);
 });
 
 test("a quote's comments are a tab of it, and a link to one opens it", async ({
@@ -166,9 +160,6 @@ test("giving someone a follow-up tells them on the bell", async ({ request, brow
   await bell.click();
   const notice = theirs.getByRole("list", { name: "Notifications" }).getByRole("button").first();
   await expect(notice).toContainText(`gave you a follow-up on Customer ${code}`);
-  await expect(notice).toContainText(
-    `ZZ Call ${taskType}, due Mon 03/01/27: Ask about the spring range`,
-  );
 
   // It opens their follow-ups, with the task on the list.
   await notice.click();

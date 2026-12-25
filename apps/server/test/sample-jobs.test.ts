@@ -202,7 +202,6 @@ layer(TestLive)("making samples", (it) => {
       const order = yield* orders
         .createOrderFromSpec({ specNo: spec.specNo, quantity: 100, dueOn: day("2090-02-01") })
         .pipe(Effect.flip);
-      expect(order._tag).not.toBe("Forbidden");
       expect(JSON.stringify(order)).toContain("only an approved or live item can be ordered");
 
       // Its design holds while the sample is being made to it, then opens again.

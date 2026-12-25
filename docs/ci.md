@@ -7,8 +7,8 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
-| Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard's tests take about 10 minutes on a quick runner and have passed 15 on a slow one, which used to fail the shard with tests left unrun. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
+| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 container (`.github/actions/postgres`), and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
+| Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, builds the website, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the job's Postgres, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard's tests take about 10 minutes on a quick runner and have passed 15 on a slow one, which used to fail the shard with tests left unrun. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Deploy staging | pushes to `main`, after the check job passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
 The **Protect main** ruleset (GitHub, Settings > Rules) refuses direct and force pushes to
@@ -54,7 +54,25 @@ running. Each run therefore uses few jobs:
   every job.
 
 Each shard keeps Playwright's default of 2 workers. 4 was tried (PR #189): the dev stack then
-answered too slowly and tests across the suite failed on their 15-second waits.
+answered too slowly and tests across the suite failed on their 15-second waits. With the built
+website 3 and 4 workers pass, but no sooner: 2 already keep the runner's CPUs busy.
+
+### The browser tests run against a build
+
+`pnpm e2e` builds the website (`tools/vite.e2e.config.ts`, about 15 seconds) and `alchemy dev`
+serves that build (`BuiltWebsite` in `alchemy.run.ts`), with the same database, backend and
+settings as the dev server. Vite's dev server answers one request per source file, and each
+browser test starts with an empty cache, so every test used to download the whole app again; that
+was about half the suite's time and why tests timed out on "a cold dev server".
+`E2E_DEV_SERVER=1 pnpm e2e …` uses the dev server, to debug with source files.
+
+### Postgres
+
+Jobs start Postgres with `.github/actions/postgres`, not a `services:` container. A service has
+one image address, and both Docker Hub and AWS's public mirror limit anonymous pulls from the
+addresses hosted runners share ("toomanyrequests"), which failed 52 jobs in two weeks. The action
+tries AWS, Google's mirror, then Docker Hub, and turns off crash safety, which a throwaway
+database does not need.
 
 ### Migration file names
 

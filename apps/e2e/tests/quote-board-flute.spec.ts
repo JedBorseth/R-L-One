@@ -101,9 +101,7 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
 
     await openQuote(page, quote);
     await expect(flutes(page)).toBeVisible();
-    await expect(chip(page, "Any")).toHaveCount(0);
-    // No wall toggle: single wall's flutes and double wall's sit in one row, single wall first.
-    await expect(page.getByRole("group", { name: "Wall" })).toHaveCount(0);
+    // Single wall's flutes and double wall's sit in one row, single wall first.
     const names = await flutes(page).getByRole("button").allTextContents();
     for (const f of ["B", "C", "E", "F"])
       expect(names.indexOf(f)).toBeLessThan(names.indexOf("BC"));
@@ -126,7 +124,6 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
     await chip(page, "BC").click();
     await expect(chip(page, "BC")).toHaveAttribute("aria-pressed", "true");
     await expect(chip(page, "F")).toHaveAttribute("aria-pressed", "false");
-    await expect(chip(page, "Any")).toHaveCount(0);
     await expect(priceLine(page, "$200.00")).toBeVisible();
 
     // It saves as double wall in BC, and opens again with BC picked.

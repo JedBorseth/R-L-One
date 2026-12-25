@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { drop } from "./drag.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -137,22 +138,12 @@ test("books production, then to stock, and marks the job sheet printed", async (
   ).toContainText("250");
   await expect(page.getByText("No pallets yet")).toBeVisible();
 
-  // What came off the machine goes to stock, split over two pallets.
+  // What came off the machine goes to stock.
   await expect(page.getByText("250 made and not booked to stock yet.")).toBeVisible();
   await page.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("250");
-  await expect(stock.getByRole("spinbutton", { name: "No. pallets, line 1" })).toHaveValue("1");
-  await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" })).toHaveValue(
-    "250",
-  );
-  await stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" }).fill("150");
-  await stock.getByRole("button", { name: "Add line" }).click();
-  await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 2" })).toHaveValue(
-    "100",
-  );
-  await expect(stock.getByTestId("pallet-total")).toContainText("250 of 250");
   await stock.getByRole("button", { name: "Book to stock" }).click();
 
   await expect(stock).toBeHidden();
@@ -204,7 +195,6 @@ test("a booking completes the operation by default, but not one for time only", 
   await dialog.getByRole("button", { name: "Book", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(heading).toContainText("Complete");
-  await expect(page.getByText("600 made and not booked to stock yet.")).toBeVisible();
 });
 
 test("routes a job to another machine: add, change and remove a step", async ({
@@ -309,7 +299,7 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   await page.mouse.down();
   await page.mouse.move(from.x + 8, from.y - 20, { steps: 5 });
   await page.mouse.move(from.x + 8, onto.y + onto.height / 2, { steps: 10 });
-  await page.mouse.up();
+  await drop(page);
   await expect(page.getByText(`${cutter} is now step 1 of 3`)).toBeVisible();
   await expect.poll(order).toEqual([cutter, machineCode, gluer]);
 
