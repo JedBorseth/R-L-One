@@ -1,6 +1,6 @@
 ---
 title: Delivery requirements
-summary: Open order lines due to ship between two dates, stock or not; reschedule them and note the order.
+summary: Open order lines due to ship between two dates, stock or not; reschedule them, note the order, and print or export the list.
 screens: ["/despatch/requirements"]
 roles: [purchasing, manager, admin, sales, production, readonly]
 ---
@@ -33,6 +33,17 @@ a row follows its order ([Follow orders to delivery](../sales/follow-orders.md))
 
 The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
 
+## Print or export the list
+
+- **Print list** prints every row that matches the filters, landscape, with the filters in
+  words above it. The printed list has its own columns: Due, Notes (how many the order has),
+  Order, Customer PO, Customer, Deliver to, Post code, Customer ref, Item, Draft note, Quantity
+  and Pallets, and Value with a total when **Show order value** is ticked.
+- **Export CSV** saves every row that matches as a file Excel opens, with each of those fields
+  in its own column. Value is left out without `prices.view`.
+
+The screen lists the first 500 rows; Print list and Export CSV take all of them.
+
 ## Reschedule lines
 
 1. Tick the lines the customer moved.
@@ -46,7 +57,8 @@ The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
 
 ## Coming from the old system
 
-Replaces Delivery Requirements (`SOPe017`), with its three report types.
+Replaces Delivery Requirements (`SOPe017`), with its three report types, its Print (the
+Delivery Requirements By Date Report) and its Export.
 
 ## Related
 

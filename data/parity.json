@@ -1149,9 +1149,10 @@
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/despatch-parity.spec.ts",
-        "apps/e2e/tests/despatch-drafts.spec.ts"
+        "apps/e2e/tests/despatch-drafts.spec.ts",
+        "apps/e2e/tests/delivery-requirements-print.spec.ts"
       ],
-      "notes": "Delivery requirements (/despatch/requirements) lists open order lines (one row per call-off instalment) due between two dates, stock or not, with post code, customer reference, pallets required (at the item's quantity per pallet) and, on request, the order value. Selected rows move to a new due date in one action: an order line as when amended (its job follows when it can, recorded on the line), a call-off instalment alone. A note can be added to the order from its row; the Note column shows how many it has. The report type filters to rows on no open draft despatch note ('Despatch Note Not Printed') or on one not yet confirmed ('Despatch Not Confirmed'), whose number shows in the Draft note column (`listDespatchableLines` `onDraft`, `draftNo`)."
+      "notes": "Delivery requirements (/despatch/requirements) lists open order lines (one row per call-off instalment) due between two dates, stock or not, with post code, customer reference, pallets required (at the item's quantity per pallet) and, on request, the order value. Selected rows move to a new due date in one action: an order line as when amended (its job follows when it can, recorded on the line), a call-off instalment alone. A note can be added to the order from its row; the Note column shows how many it has. The report type filters to rows on no open draft despatch note ('Despatch Note Not Printed') or on one not yet confirmed ('Despatch Not Confirmed'), whose number shows in the Draft note column (`listDespatchableLines` `onDraft`, `draftNo`). Print list prints every row that matches, laid out for paper with the filters in words (the old Delivery Requirements By Date Report), and Export CSV saves them (the old screen's Print and Export)."
     },
     "SOPe011": {
       "area": "reports",

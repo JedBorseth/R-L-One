@@ -3,17 +3,34 @@ import type { DespatchableLine, IsoDate } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CalendarClockIcon, MessageSquareTextIcon, StickyNoteIcon, XIcon } from "lucide-react";
+import {
+  CalendarClockIcon,
+  DownloadIcon,
+  Loader2Icon,
+  MessageSquareTextIcon,
+  PrinterIcon,
+  StickyNoteIcon,
+  XIcon,
+} from "lucide-react";
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { ListHead } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderRef } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { PrintStyles } from "@/components/print/print-page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import {
+  REPORT_PAGE,
+  type ReportColumn,
+  ReportParameters,
+  ReportTable,
+} from "@/components/report/report";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,15 +45,20 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
+import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, money, qty, todayIso } from "@/lib/format";
+import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
+import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 
+/**
+ * The rows the screen lists, and the most the server sends at once. Print list and Export CSV
+ * take every row that matches.
+ */
 const LIMIT = 500;
 
 const requirementsSearch = searchParams({
@@ -69,9 +91,88 @@ const addNoteAtom = RlOneClient.mutation("addOrderNote");
 const notesAtom = (orderNo: number) =>
   RlOneClient.query("listOrderNotes", { orderNo }, { ...keys, timeToLive: "1 minute" });
 
+/** The rows again, asked for on demand: every one that matches, to print or export. */
+const requirementsLookup = RlOneClient.lookup("listDespatchableLines");
+
 /** One row of the list: an order line, or one call-off instalment of it. */
 const rowKey = (l: DespatchableLine) =>
   l.callOffId === null ? String(l.salesOrderLineId) : `${l.salesOrderLineId}-${l.callOffId}`;
+
+const orderLine = (l: DespatchableLine) =>
+  `${l.orderNo}/${l.lineNo}${l.callOffSeq === null ? "" : ` call-off ${l.callOffSeq}`}`;
+
+/**
+ * The printed list's columns: the old Delivery Requirements By Date Report's, without the
+ * screen's tick boxes, stars and note buttons. Order value prints when the screen shows it.
+ */
+const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<DespatchableLine>> => [
+  { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
+  { header: "Notes", numeric: true, value: (l) => l.orderNoteCount || null },
+  { header: "Order", value: orderLine },
+  { header: "Customer PO", value: (l) => l.customerPo },
+  {
+    header: "Customer",
+    value: (l) => l.customerCode,
+    cell: (l) => `${l.customerCode} ${l.customerName}`,
+  },
+  { header: "Deliver to", value: deliverToLabel },
+  { header: "Post code", value: (l) => l.postcode },
+  { header: "Customer ref", value: (l) => l.customerRef },
+  { header: "Item", value: (l) => l.partNo, cell: (l) => `${l.partNo} ${l.description}` },
+  {
+    header: "Draft note",
+    value: (l) => (l.draftNo === null ? null : `D${l.draftNo}`),
+  },
+  { header: "Quantity", numeric: true, value: (l) => l.outstanding, format: qty },
+  { header: "Pallets", numeric: true, value: (l) => l.palletsRequired },
+  ...(withValue
+    ? [
+        {
+          header: "Value",
+          numeric: true,
+          value: (l: DespatchableLine) => l.outstandingValue,
+          format: money,
+          total: "sum",
+        } as const,
+      ]
+    : []),
+];
+
+/**
+ * The export's columns: every field of a row. Value is left out for staff without
+ * `prices.view`, who are sent none.
+ */
+const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>> => [
+  { header: "Due", value: (l) => l.dueOn },
+  { header: "Order", value: (l) => l.orderNo },
+  { header: "Line", value: (l) => l.lineNo },
+  { header: "Call-off", value: (l) => l.callOffSeq },
+  { header: "Customer PO", value: (l) => l.customerPo },
+  { header: "Customer", value: (l) => l.customerCode },
+  { header: "Customer name", value: (l) => l.customerName },
+  { header: "Deliver to", value: deliverToLabel },
+  { header: "Post code", value: (l) => l.postcode },
+  { header: "Customer ref", value: (l) => l.customerRef },
+  { header: "Item", value: (l) => l.partNo },
+  { header: "Description", value: (l) => l.description },
+  { header: "Draft note", value: (l) => (l.draftNo === null ? null : `D${l.draftNo}`) },
+  { header: "Quantity", value: (l) => l.outstanding },
+  { header: "Pallets", value: (l) => l.palletsRequired },
+  { header: "Order notes", value: (l) => l.orderNoteCount },
+  ...(prices
+    ? [{ header: "Value", value: (l: DespatchableLine) => l.outstandingValue } as const]
+    : []),
+];
+
+/** What the due dates in force cover, in words. */
+const dueBetween = (from: string | undefined, to: string | undefined) =>
+  from && to
+    ? `${formatDate(from)} to ${formatDate(to)}`
+    : from
+      ? `from ${formatDate(from)}`
+      : to
+        ? `up to ${formatDate(to)}`
+        : "All dates";
 
 function DeliveryRequirementsPage() {
   const search = Route.useSearch();
@@ -87,19 +188,66 @@ function DeliveryRequirementsPage() {
   const [selected, setSelected] = useState<ReadonlyMap<string, DespatchableLine>>(new Map());
   const [noteFor, setNoteFor] = useState<DespatchableLine | null>(null);
 
-  const atom = RlOneClient.query(
-    "listDespatchableLines",
-    {
-      includeWithoutStock: true,
-      ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
-      ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
-      ...(search.to ? { dueTo: search.to as IsoDate } : {}),
-      ...(search.report ? { onDraft: search.report === "not_confirmed" } : {}),
-      ...followPayload(search),
-      limit: LIMIT,
-    },
-    keys,
-  );
+  const payload = {
+    includeWithoutStock: true,
+    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
+    ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
+    ...(search.to ? { dueTo: search.to as IsoDate } : {}),
+    ...(search.report ? { onDraft: search.report === "not_confirmed" } : {}),
+    ...followPayload(search),
+  };
+  const atom = RlOneClient.query("listDespatchableLines", { ...payload, limit: LIMIT }, keys);
+  const result = useAtomValue(atom);
+  const listed = AsyncResult.isSuccess(result) ? result.value : [];
+  // The screen lists the first `LIMIT`: when it is full, more may match.
+  const cutOff = listed.length >= LIMIT;
+
+  const fetchPage = useAtomSet(requirementsLookup, { mode: "promiseExit" });
+  /** Every row that matches the filters, not only those listed: a page at a time. */
+  const fetchAll = async (): Promise<ReadonlyArray<DespatchableLine>> => {
+    const rows = new Map<string, DespatchableLine>();
+    for (let offset = 0; ; offset += LIMIT) {
+      const exit = await fetchPage({ payload: { ...payload, limit: LIMIT, offset } });
+      if (Exit.isFailure(exit)) throw exit.cause;
+      // A row that moved to the next page while the pages came is listed once.
+      for (const row of exit.value) rows.set(rowKey(row), row);
+      if (exit.value.length < LIMIT) break;
+    }
+    return [...rows.values()];
+  };
+  const [busy, setBusy] = useState<"export" | "print" | null>(null);
+  // Every matching row, while the list prints.
+  const [printing, setPrinting] = useState<ReadonlyArray<DespatchableLine> | null>(null);
+
+  const exportAll = async () => {
+    setBusy("export");
+    try {
+      const rows = cutOff ? await fetchAll() : listed;
+      downloadCsv(`delivery-requirements-${todayIso()}.csv`, csvOf(csvColumns(prices), rows));
+    } catch {
+      toast.error("Couldn't export the delivery requirements. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const printList = async () => {
+    if (cutOff) {
+      setBusy("print");
+      try {
+        const rows = await fetchAll();
+        // On the page before the print dialog opens.
+        flushSync(() => setPrinting(rows));
+      } catch {
+        toast.error("Couldn't load every row to print. Try again.");
+        return;
+      } finally {
+        setBusy(null);
+      }
+    }
+    window.print();
+    setPrinting(null);
+  };
 
   const toggle = (line: DespatchableLine) =>
     setSelected((prev) => {
@@ -246,62 +394,117 @@ function DeliveryRequirementsPage() {
       title="Delivery requirements"
       description="Open order lines due to ship, whether or not their stock is ready."
       actions={
-        <Button asChild variant="outline" size="sm">
-          <Link to="/despatch">Shipping</Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/despatch">Shipping</Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={listed.length === 0 || busy !== null}
+            onClick={() => void exportAll()}
+          >
+            {busy === "export" ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            disabled={listed.length === 0 || busy !== null}
+            onClick={() => void printList()}
+          >
+            {busy === "print" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+            Print list
+          </Button>
+        </div>
       }
     >
+      <PrintStyles page={REPORT_PAGE} />
       <Section title="Due to ship">
         <div className="space-y-4">
-          <FilterBar>
-            <div className="grid w-full gap-1.5 sm:w-64">
-              <Label htmlFor={customerId}>Customer</Label>
-              <CustomerPicker
-                id={customerId}
-                value={search.customer?.toUpperCase() ?? null}
-                onChange={(customer) => setSearch({ customer: customer ?? undefined })}
-                placeholder="All customers"
-                noneLabel="All customers"
+          <ReportParameters
+            facts={[
+              ["Customer", search.customer?.toUpperCase() ?? "All"],
+              ["Due", dueBetween(search.from, search.to)],
+              [
+                "Report",
+                reportOptions.find(([value]) => value === search.report)?.[1] ?? "All requirements",
+              ],
+              ...(search.rep ? ([["Rep", <RepName key="rep" rep={search.rep} />]] as const) : []),
+              ...(search.starred ? ([["Starred", "Only"]] as const) : []),
+              ["Printed", formatDate(todayIso())],
+            ]}
+          />
+          <ListHead className="print:hidden">
+            <FilterBar>
+              <div className="grid w-full gap-1.5 sm:w-64">
+                <Label htmlFor={customerId}>Customer</Label>
+                <CustomerPicker
+                  id={customerId}
+                  value={search.customer?.toUpperCase() ?? null}
+                  onChange={(customer) => setSearch({ customer: customer ?? undefined })}
+                  placeholder="All customers"
+                  noneLabel="All customers"
+                />
+              </div>
+              <DateFilter
+                label="Due from"
+                value={search.from}
+                onChange={(from) => setSearch({ from })}
               />
-            </div>
-            <DateFilter
-              label="Due from"
-              value={search.from}
-              onChange={(from) => setSearch({ from })}
+              <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
+              <SelectFilter
+                label="Report"
+                value={search.report}
+                options={reportOptions}
+                allLabel="All requirements"
+                onChange={(report) => setSearch({ report })}
+              />
+              <FollowFilterFields search={search} onChange={setSearch} />
+              {prices && (
+                <CheckboxFilter
+                  label="Show order value"
+                  checked={search.value === true}
+                  onChange={(value) => setSearch({ value: value || undefined })}
+                />
+              )}
+            </FilterBar>
+          </ListHead>
+          {/* The screen's list: its tick boxes, stars and note buttons are not for paper. */}
+          <div className="print:hidden">
+            <QueryView atom={atom}>
+              {(rows) => (
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={rowKey}
+                  rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
+                  limit={LIMIT}
+                  empty="No open order lines are due in these dates."
+                />
+              )}
+            </QueryView>
+          </div>
+          {/* The printed list: every column, sized for the page. */}
+          <div className="hidden space-y-2 print:block" data-testid="printed-requirements">
+            <ReportTable
+              label="Delivery requirements, printed"
+              rows={printing ?? listed}
+              columns={printColumns(prices && search.value === true)}
+              rowKey={rowKey}
+              empty="Nothing is due to ship in these dates."
             />
-            <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
-            <SelectFilter
-              label="Report"
-              value={search.report}
-              options={reportOptions}
-              allLabel="All requirements"
-              onChange={(report) => setSearch({ report })}
-            />
-            <FollowFilterFields search={search} onChange={setSearch} />
-            {prices && (
-              <CheckboxFilter
-                label="Show order value"
-                checked={search.value === true}
-                onChange={(value) => setSearch({ value: value || undefined })}
-              />
+            {cutOff && printing === null && (
+              <p className="text-xs">
+                The first {LIMIT} rows only: Print list on the screen prints every row.
+              </p>
             )}
-          </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={rowKey}
-                rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
-                limit={LIMIT}
-                empty="No open order lines are due in these dates."
-              />
-            )}
-          </QueryView>
+          </div>
         </div>
       </Section>
       {selected.size > 0 && (
-        <RescheduleBar rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
+        <div className="print:hidden">
+          <RescheduleBar rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
+        </div>
       )}
       <NotesDialog line={noteFor} canAdd={canNote} onClose={() => setNoteFor(null)} />
     </Page>
