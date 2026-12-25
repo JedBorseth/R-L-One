@@ -7,6 +7,7 @@ import {
   boardGradeName,
   boardTestOfName,
   boardTestOptionLabel,
+  businessDate,
   CalendarDay,
   type CalendarDayClass,
   CalendarRangeResult,
@@ -1124,7 +1125,7 @@ export class EstimatingRepo extends Context.Service<
           readonly includeWorkingWeek?: boolean;
         }) {
           yield* getMachine(input.machineCode);
-          const from = input.from ?? new Date().toISOString().slice(0, 10);
+          const from = input.from ?? businessDate();
           const withWeek = input.includeWorkingWeek ?? true;
           return yield* transaction(
             Effect.gen(function* () {

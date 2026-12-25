@@ -199,7 +199,7 @@ const isLineLate = (line: SalesOrderLine) =>
  * The value still to ship on a line: its share by quantity, except that a lot price is billed
  * whole on the line's first despatch, so a lot line owes nothing once anything has shipped.
  */
-const outstandingValue = (l: SalesOrderLine, units: PriceUnits) => {
+const valueToShip = (l: SalesOrderLine, units: PriceUnits) => {
   if (l.quantity <= 0) return 0;
   if (units.isLot(l.priceUnitCode)) return l.despatchedQty > 0 ? 0 : (l.lineValue ?? 0);
   return ((l.lineValue ?? 0) * l.outstandingQty) / l.quantity;
@@ -207,7 +207,8 @@ const outstandingValue = (l: SalesOrderLine, units: PriceUnits) => {
 
 /**
  * How much of the order is still to ship, by value, or by quantity for staff who can't see
- * prices (the server sends them no line values).
+ * prices (the server sends them no line values). A make-only line ships but is never invoiced,
+ * so it counts towards what has shipped and not towards the value outstanding.
  */
 const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, units: PriceUnits) => {
   const live = lines.filter((l) => l.status !== "cancelled");
@@ -215,14 +216,21 @@ const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, uni
   const sum = (rows: ReadonlyArray<SalesOrderLine>, f: (l: SalesOrderLine) => number) =>
     rows.reduce((s, l) => s + f(l), 0);
   const total = prices ? sum(live, (l) => l.lineValue ?? 0) : sum(live, (l) => l.quantity);
+  const left = prices
+    ? (l: SalesOrderLine) => valueToShip(l, units)
+    : (l: SalesOrderLine) => l.outstandingQty;
+  const toShip = sum(open, left);
   const outstanding = prices
-    ? sum(open, (l) => outstandingValue(l, units))
-    : sum(open, (l) => l.outstandingQty);
+    ? sum(
+        open.filter((l) => l.orderType !== "works_only"),
+        left,
+      )
+    : toShip;
   return {
     live,
     total,
     outstanding,
-    shippedPct: total > 0 ? (total - outstanding) / total : 0,
+    shippedPct: total > 0 ? (total - toShip) / total : 0,
   };
 };
 

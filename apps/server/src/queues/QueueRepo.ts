@@ -17,6 +17,7 @@ import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrd
 import { buyingRates } from "../purchasing/buyingRate.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
   jobTooling,
@@ -213,7 +214,8 @@ export class QueueRepo extends Context.Service<
                  WHERE pa.part_id = l.part_id AND pa.quantity > 0
                    AND (pa.works_order_no IS NULL
                         OR pa.works_order_no IN (SELECT wo.wo_no FROM works_orders wo
-                                                 WHERE wo.sales_order_line_id = l.id))))
+                                                 WHERE wo.sales_order_line_id = l.id))
+                   AND NOT ${atCustomerLocation(sql, "pa")}))
               AS "linesReadyToShip",
             (SELECT count(*)::int FROM despatch_notes d
              WHERE d.status = 'confirmed'

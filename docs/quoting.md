@@ -1034,14 +1034,15 @@ needs `prices.view`.
   the item's price as it is. A kit has one for the kit; its pieces have none.
 - **The order.** `SalesOrderRepo.insertLine`, which every way of entering a line goes through,
   copies the item's price onto the line (`sales_order_lines.pallet_price`), so a later change to
-  the item leaves it alone. Staff with `prices.edit` change it on the line. The order's Charges
+  the item leaves it alone. Staff with `prices.edit` change it on the line. Putting the line on
+  another item or version at the new item's price takes its price per pallet too. The order's Charges
   panel and the acknowledgement show `palletEstimate`: whole pallets of the line's quantity × the
   price, labelled an estimate and left out of the total. It is worked out when shown, so it follows
   an amended quantity. With no quantity per pallet it is the price alone.
 - **The invoice** (`DespatchService.palletCharges`). A despatch's invoice gets a "Pallets" charge
   line per order and price, with the pallets as its quantity. A line's pallets are its typed count,
-  else the stock pallets it came from, as on the BOL; the consignment's own count has the last word,
-  so a pallet two lines share is billed once, at the dearer price (`palletsToBill`). Each part
+  else the stock pallets it came from, and the BOL counts the same; the consignment's own count,
+  typed for the whole BOL or by its pallet breakdown, has the last word, so a pallet two lines share is billed once, at the dearer price (`palletsToBill`). Each part
   shipment or call-off bills its own. Make-only lines and free pallets bill none, and so does a
   drop-ship with no count typed: add it by hand. The line is a charge like any other (tax, the
   charges total, credit notes, the accounting export). Its count can be corrected while the

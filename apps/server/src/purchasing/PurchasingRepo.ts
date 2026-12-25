@@ -995,6 +995,7 @@ export class PurchasingRepo extends Context.Service<
         // else the part's.
         return yield* sql`
             SELECT ${lineColumns}, po.type AS "poType", po.category,
+                   po.currency_code AS "currencyCode",
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
                    s.buyer_code AS "buyerCode", po.order_date::text AS "orderDate",
                    l.acknowledged_at AS "acknowledgedAt",

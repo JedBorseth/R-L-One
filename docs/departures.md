@@ -29,9 +29,9 @@ line's value whatever the quantity.
 An order line's lot price is **billed once, on its first despatch invoice**. When the line ships
 in parts (or call-offs), each later invoice lists what shipped at 0, marked "(lot price already
 invoiced)". Cancelling the despatch that billed it moves the sum to the line's earliest invoice
-still pending; with none pending, the line's next despatch bills it. Once credit notes for
-returned goods (not price credits) have taken back the whole sum, the line's next despatch
-bills it again: those goods replace the ones returned.
+still pending; with none pending, the line's next despatch bills it. Once credit notes have taken
+back all the goods it billed, the line's next despatch bills it again: those goods replace the
+ones returned. A price credit takes no goods back, so on its own it leaves the lot billed.
 So the value still to ship on a lot line (order book, dashboard, Outstanding orders report,
 order page) is the whole sum until anything ships, then nothing (`OUTSTANDING_VALUE` in
 `apps/server/src/shared/LineValue.ts`).
@@ -192,7 +192,7 @@ it and rolling it back (`previewOrderLineItemChange`). When the job moves after 
 printed, that copy is recorded as void (`works_orders.job_sheet_void_note`): the job page and
 the floor tablets warn until the sheet is printed again, and the new sheet's footer says which
 copy it replaces. The line keeps its price unless staff choose the new version's (its break,
-else the customer's price list); with `prices.edit` it takes it, without it the line keeps its
+else the customer's price list, and its price per pallet); with `prices.edit` it takes it, without it the line keeps its
 price and the new one awaits approval by someone with `prices.edit`
 (`order_line_price_changes`, `decideOrderLinePriceChange`), recorded as an amendment and in
 History. Approving a sample does not lock a line to its version, as the card asked: RL One
@@ -2924,7 +2924,9 @@ docs do not record what its despatch does.
 
 **RL One** despatches a make-only (`works_only`) line like any other (stock off its pallets,
 the line closed) but gives it no invoice line, and a despatch with nothing to bill raises no
-invoice. Order charges are billed with an order's lines that are invoiced.
+invoice. Order charges are billed with an order's lines that are invoiced. The line is no part of
+the money still to come, so the acknowledgement's total and the outstanding value (order book,
+dashboard, Outstanding orders report, order page) leave it out; the order's own value counts it.
 
 Why: the order type exists to make goods that are not billed through the order
 (docs/quote-to-invoice-gaps.md 6.6). Check this against the old system's live behaviour when a
