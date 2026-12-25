@@ -368,13 +368,14 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
           const prices = yield* RpcTest.makeClient(SpecRpcs);
-          const { customerCode, partId } = yield* repeatPart;
-          const depot = yield* deliveryAddress(customerCode, 2);
+          // The company's settings first, as every test that sets them: one order of locks.
           yield* sql`
             INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
             ON CONFLICT (id) DO UPDATE
             SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
           `;
+          const { customerCode, partId } = yield* repeatPart;
+          const depot = yield* deliveryAddress(customerCode, 2);
           // The item costs C$1.00 at 1,000, which is US$0.80.
           const marginAt = (currencyCode: "CAD" | "USD", priceEach: number) =>
             Effect.gen(function* () {
