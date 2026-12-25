@@ -208,7 +208,10 @@ function AddOverrideForm({
   readonly onDone: () => void;
 }) {
   const create = useAtomSet(createCreditOverrideMutation, { mode: "promiseExit" });
-  const [customerCode, setCustomerCode] = useState(initialCustomer);
+  // A code from the URL that could not be an account's is not shown as a chosen customer.
+  const [customerCode, setCustomerCode] = useState(
+    /^[A-Z0-9]{1,10}$/.test(initialCustomer) ? initialCustomer : "",
+  );
   const [kind, setKind] = useState<CreditOverrideKind>("order");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -242,36 +245,35 @@ function AddOverrideForm({
   return (
     <form
       noValidate
-      className="grid gap-4"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="override-customer">Customer</Label>
-          {/* Found by name or code, as the old screen's customer search does (PCKs017). */}
-          <CustomerPicker
-            id="override-customer"
-            value={customerCode || null}
-            allowNone={false}
-            placeholder="Choose a customer"
-            onChange={(code) => setCustomerCode(code ?? "")}
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="override-kind">Lets through</Label>
-          <Select value={kind} onValueChange={(v) => setKind(v as CreditOverrideKind)}>
-            <SelectTrigger id="override-kind" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="order">One order</SelectItem>
-              <SelectItem value="despatch">One shipment</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      {/* Customer has the dialog's width, so its name shows beside the code; a longer one is cut short. */}
+      <div className="grid grid-cols-1 gap-2">
+        <Label htmlFor="override-customer">Customer</Label>
+        {/* Found by name or code, as the old screen's customer search does (PCKs017). */}
+        <CustomerPicker
+          id="override-customer"
+          value={customerCode || null}
+          allowNone={false}
+          placeholder="Choose a customer"
+          onChange={(code) => setCustomerCode(code ?? "")}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="override-kind">Lets through</Label>
+        <Select value={kind} onValueChange={(v) => setKind(v as CreditOverrideKind)}>
+          <SelectTrigger id="override-kind" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="order">One order</SelectItem>
+            <SelectItem value="despatch">One shipment</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       <div className="grid gap-2">
         <Label htmlFor="override-reason">Reason</Label>
