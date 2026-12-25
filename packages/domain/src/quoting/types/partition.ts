@@ -1677,7 +1677,8 @@ const partitionToSpec = (
   const desc = partitionDescribe(I, ctx);
   const board = I.material === "board" ? clone(I.board) : null;
   // Long and short pieces have their own size and sheet: each is an item of its own, and the
-  // partition a kit of them (docs/quoting.md, "Pieces"). A pad is one piece.
+  // partition a kit of them (docs/quoting.md, "Pieces"), also when it is several of one size,
+  // so the job counts every piece. A pad is one piece.
   const pieces: Array<SpecPieceDraft> = g.parts.flatMap((p) => {
     if (p.key === "pad" || !(p.ppu > 0)) return [];
     const line = C.lines.find((l) => l.key === p.key);
@@ -1733,7 +1734,7 @@ const partitionToSpec = (
     sheets,
     ...(rolls.length > 0 ? { rolls } : {}),
     jobNotes,
-    ...(pieces.length >= 2 && !asOne
+    ...((pieces.length >= 2 || pieces.some((p) => p.perUnit !== 1)) && !asOne
       ? { kit: { pieces, route: route.filter((_, i) => stepPiece[i] === "unit") } }
       : {}),
     ...(perPallet > 0 ? { palletQty: perPallet } : {}),

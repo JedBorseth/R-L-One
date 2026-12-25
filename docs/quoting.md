@@ -689,7 +689,9 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
 - **Pieces.** A product of pieces that each need their own blank and sheet becomes a kit of an
   item per piece (`toSpec().kit`): a partition's long and short pieces when each is on its own
   sheet (whole partitions on one sheet, and a divider pad, stay one item), and a custom quote with two or more board lines (one item per line
-  with a sheet). Each piece item is for the same customer and carries its blank, number out,
+  with a sheet). Several of one piece a unit (a custom line at 2 pieces a unit, a partition of
+  long pieces only) are a kit of that one piece, so its job orders and times them all. Each piece
+  item is for the same customer and carries its blank, number out,
   ordered sheet, board, die cut and the steps that cut it, with no depth, so its job prints a
   flat docket and Board to order proposes its board. Its quantity breaks are the kit's times the
   pieces a unit, with no price: it is sold only in the kit. The kit keeps the quote's prices,
@@ -702,7 +704,8 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   nothing on file is refused until one is picked. Raising the order approves the pieces with
   the kit; converting without one leaves them pending, to approve with the kit (an order takes
   only approved components). A custom line's blank, other than the first line's typed blank, is
-  its sheet shared by its number out, and the internal notes say to check it.
+  its sheet shared by its number out, and the internal notes say to check it; so is the blank of
+  a custom quote made as one item.
 - **A laminated box** stays one item with an inner sleeve, and the sleeve gets the board the
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
   matches). The job sheet prints it and Board to order proposes its sheets, one a box. An inner
