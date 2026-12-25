@@ -65,7 +65,7 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
 | Typecheck | `pnpm typecheck` |
 | Parity with the old system | `pnpm parity` (`next`, `show <program>`, `check`) |
 | User guide (Claude skill) | `pnpm skill index` after editing a help page; `pnpm skill zip` builds the upload |
-| Tests | `pnpm test` (needs the migrated local database). It stops at the first package that fails: run the rest by name, `pnpm --filter @rl-one/web test` |
+| Tests | `pnpm test` (needs the migrated local database). It runs every package even when one fails, so read the whole output; one package alone is `pnpm --filter @rl-one/web test` |
 | Generated route tree | `pnpm routes` after adding, renaming or removing a file under `apps/web/src/routes` |
 | Pull request | `pnpm pr status`, `pnpm pr wait`, `pnpm pr merge`, `pnpm pr landed` (the ship-pr skill says when) |
 | Browser tests | GitHub Actions runs the whole suite on every pull request; don't run it locally before you push. `pnpm e2e <spec files>` boots the stack to write or debug a test |

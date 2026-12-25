@@ -79,11 +79,11 @@ here costs seconds. In a fresh worktree run `pnpm install` first (without it not
   `db:migrate` creates this checkout's own database on it). If `db:migrate` refuses, run
   `pnpm db:reset`. If neither Docker nor Podman can start the server, say so and leave the
   tests to CI. Never start a Postgres of your own.
-- `pnpm test` and `pnpm typecheck` **stop at the first package that fails**, so the packages
-  after it never ran. When one fails for a reason that is not yours, run the others by name
-  (`pnpm --filter @rl-one/web test`) before you conclude anything, and report what you did not
-  run. Do not pipe a check into `tail` or `grep` and then push on the same line: the pipe hides
-  the exit code.
+- `pnpm test` and `pnpm typecheck` run **every package, even after one fails**, and exit
+  non-zero if any did. Read the result of each package, not only the last lines: a failure
+  that is not yours in one package says nothing about the others, and a failure of yours may
+  sit above another package's pass. Report what failed and what you did not run. Do not pipe a
+  check into `tail` or `grep` and then push on the same line: the pipe hides the exit code.
 - A screen changed (a label, a button, a column, a route): the browser tests assert on that
   text, often in a spec named after a different screen. Search for the old text before you
   push, `grep -rn "<old text>" apps/e2e/tests`, update every spec that uses it, and run those

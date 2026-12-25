@@ -27,8 +27,8 @@
     "parity": "node tools/parity.ts",
     "pr": "node tools/pr.ts",
     "routes": "node tools/routes.ts",
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm -r --no-bail test",
+    "typecheck": "pnpm -r --no-bail typecheck && tsc -p tsconfig.json --noEmit",
     "skill": "node tools/skill.ts"
   },
   "devDependencies": {
