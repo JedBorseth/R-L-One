@@ -25,7 +25,8 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    [Invoice from an open order](#invoice-from-an-open-order)), **Haulier** and **Delivery note
    no.** (optional).
 3. **Delivered to**: Account address or a delivery address. Tax follows the delivery address
-   when it has its own tax code.
+   when it has its own tax code. **New address** adds a delivery address to the customer
+   without leaving the invoice, and picks it (needs `sales.edit`).
 4. **Invoice only** is ticked. Untick it only when the goods ship with this invoice: each
    part's quantity then comes off its free pallets, oldest first.
 5. **Lines** (**Add line** for more): in **Part or charge**, pick a charge item (an admin fee,
