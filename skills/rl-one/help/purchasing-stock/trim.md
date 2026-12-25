@@ -49,7 +49,7 @@ board cost: leftovers moved to trim are not a return.
 
 **Cut from (full sheets)** is how many of the job's unused sheets the trim came from; leave it
 blank when it is one for one. Those sheets no longer count as with the job, so
-[Reconcile job](../production/reconcile-a-job.md) does not also return them to stock.
+[Reconcile job](../production/reconcile-job.md) does not also return them to stock.
 
 ## The trim cut-off
 
