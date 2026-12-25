@@ -310,3 +310,73 @@ describe("partition engine: whole partitions and pallets", () => {
     expect(res.warnings.some((w) => w.startsWith("5 whole partitions don’t fit"))).toBe(true);
   });
 });
+
+describe("partition engine: buying the board", () => {
+  // A made-up book: $100/MSF, $115 for a sheet under 24" wide.
+  const resolve = (s: BoardSpec): BoardResolution => {
+    const perMSF = (s.sheetW ?? 99) < 24 ? 115 : 100;
+    return { ...noBoard, basePerMSF: 100, perMSF, perMSFCAD: perMSF };
+  };
+  const sized: QuotingContext = { ...ctx, board: { ...fakeBoard, resolve } };
+  const perMsf = (patch: Partial<PartitionInputs>) =>
+    partitionEngine.calc(
+      card({ material: "board", cellType: "4 cell", wastePct: 0, L: 24, W: 20, H: 20, ...patch }),
+      sized,
+    ).columns[0]!;
+
+  it("prices the sheet laid out, so a small one pays the supplier's small-sheet price", () => {
+    const sheet = { ...base.sheet, mode: "custom" as const, layout: "sets" as const };
+    // One a sheet: 20 × (24 + 20), the same price as costed from the ordered sheets.
+    const one = perMsf({ sheet: { ...sheet, sets: 1 } });
+    expect(one.orderSheets[0]).toMatchObject({ sheetW: 20, sheetL: 44, sheets: 1000 });
+    expect(one.values.msfPrice).toBe(115);
+    const ordered = perMsf({ sheet: { ...sheet, sets: 1 }, costFromSheets: true });
+    expect(one.costPerPc).toBeCloseTo(ordered.costPerPc, 9);
+    // Two a sheet is 40 × 44.
+    expect(perMsf({ sheet: { ...sheet, sets: 2 } }).values.msfPrice).toBe(100);
+  });
+
+  it("prices each piece's own sheet, averaged over the board they take", () => {
+    // Long pieces 2 up on 24 × 40 (480 sq in each) at $100, short ones 4 up on 20 × 40 (200) at $115.
+    const c = perMsf({
+      W: 10,
+      sheet: { ...base.sheet, mode: "custom", layout: "pieces", stockW: 24, stockL: 40 },
+    });
+    expect(c.orderSheets.map((s) => [s.sheetW, s.sheetL, s.up])).toEqual([
+      [24, 40, 2],
+      [20, 40, 4],
+    ]);
+    expect(c.values.msfPrice).toBeCloseTo((480 * 100 + 200 * 115) / 680, 9);
+    expect(c.values.matPart).toBeCloseTo((480 * 100 + 200 * 115) / 144000, 9);
+  });
+
+  it("buys chipboard by the roll's full width, whatever the sheet is trimmed to", () => {
+    const roll = (sheetW: number) => {
+      const I = card({
+        orderSheets: [{ key: "set", auto: false, sheetW, sheetL: 60, up: 4, oversPct: null }],
+      });
+      const [r] = partitionEngine.toSpec(I, partitionEngine.calc(I, ctx).columns[0]!, ctx).rolls!;
+      return [r!.rollW, r!.sheets, r!.linFt, r!.msf];
+    };
+    // 250 sheets × 60 in are 1,250 ft of the 42" roll: 4.375 MSF.
+    expect(roll(42)).toEqual([42, 250, 1250, 4.375]);
+    expect(roll(39)).toEqual([42, 250, 1250, 4.375]);
+    // Wider than the roll laid out: the narrowest roll that takes it.
+    expect(roll(45)).toEqual([48, 250, 1250, 5]);
+  });
+
+  it("converts several of one piece to a kit, so the job cuts them all", () => {
+    const kit = (long: number, layout: "sets" | "pieces") => {
+      const I = card({
+        cellType: "custom",
+        custom: { long, short: 0, manual: 0 },
+        sheet: { ...base.sheet, layout },
+      });
+      const spec = partitionEngine.toSpec(I, partitionEngine.calc(I, ctx).columns[0]!, ctx);
+      return spec.kit?.pieces.map((p) => [p.key, p.perUnit]);
+    };
+    expect(kit(3, "pieces")).toEqual([["long", 3]]);
+    expect(kit(1, "pieces")).toBeUndefined();
+    expect(kit(3, "sets")).toBeUndefined();
+  });
+});

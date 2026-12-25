@@ -826,7 +826,9 @@ Pads are one piece and lay out as before. `types/partition/sets.ts`:
   a sheet typed.
 - **What follows.** One sheet line, "Whole partitions": sheets = ⌈partitions ÷ partitions a
   sheet⌉, with no overs by default. Sq ft per partition = the sheet's area ÷ partitions a sheet ×
-  (1 + waste). Machines counted by the sheet run 1 ÷ partitions a sheet per partition; the
+  (1 + waste). Corrugated is priced for the sheet laid out, short side as its width, so a small
+  sheet pays the book's small-sheet adder (pieces on their own sheets each pay their sheet's
+  price). Machines counted by the sheet run 1 ÷ partitions a sheet per partition; the
   stock-or-custom suggestion prices the other sheet the same way. The form draws the sheet.
 - **Convert.** A partition laid out this way becomes one item cut from that sheet (number out =
   partitions a sheet), not a kit of pieces (docs/departures.md, "Partition sheet layout"): a
@@ -1071,7 +1073,8 @@ converts the weight to the area and length it holds.
   Purchasing's **New roll PO** orders rolls for stock in tons, MSF or linear feet.
 - **From a won partition.** The partition engine lays chipboard across the roll width that
   trims least (`rollWidths`, 36, 42 and 48 in by default) and `SpecDraft.rolls` lists the rolls
-  for a column (width, sheets, linear feet, MSF and the rates' lb/MSF and $/ton).
+  for a column (width, sheets, linear feet, MSF at the roll's full width whatever the sheet is
+  trimmed to, and the rates' lb/MSF and $/ton).
   `rollNeeds` (PurchasingRpcs, `RollPurchasing`) re-runs a won quote's engine for one break
   (the ordered break by default) and groups the lines by grade and width, matching each to the
   roll part of that grade and width with its free stock and stock on order.

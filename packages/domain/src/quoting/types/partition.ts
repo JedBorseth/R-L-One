@@ -713,6 +713,32 @@ const boardPrice = (
   };
 };
 
+interface SheetSize {
+  readonly sheetW: number;
+  readonly sheetL: number;
+}
+/** A sheet as the books price it: its short side is the width. */
+const shortSideFirst = (s: SheetSize): SheetSize => ({
+  sheetW: Math.min(s.sheetW, s.sheetL),
+  sheetL: Math.max(s.sheetW, s.sheetL),
+});
+
+/**
+ * The laid-out sheets the board is bought in, each with its share of the partition's board: a
+ * book may charge more for a small sheet. Empty when nothing is laid out (typed by hand).
+ */
+const boardSheets = (
+  g: PartitionGeometry,
+): ReadonlyArray<{ readonly size: SheetSize; readonly area: number }> => {
+  if (!g.laid) return [];
+  if (g.set !== null) return [{ size: shortSideFirst(g.set), area: 1 }];
+  return g.parts.flatMap((p) =>
+    p.lay !== null && p.ppu > 0
+      ? [{ size: shortSideFirst(p.lay), area: (p.ppu * p.lay.sheetW * p.lay.sheetL) / p.lay.up }]
+      : [],
+  );
+};
+
 const perPalletOf = (C: Ctx) => C.pallet?.facts.perPallet ?? 0;
 
 const priceColumn = (C: Ctx, c: ColSpec): Priced => {
@@ -735,9 +761,8 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     os.forEach((o, i) => {
       let perMSF = 0;
       if (I.material === "board") {
-        const a = Math.min(o.l.sheetW, o.l.sheetL);
-        const b = Math.max(o.l.sheetW, o.l.sheetL);
-        const spec = a > 0 && b > 0 ? { ...I.board, sheetW: a, sheetL: b } : I.board;
+        const size = shortSideFirst(o.l);
+        const spec = size.sheetW > 0 ? { ...I.board, ...size } : I.board;
         const r = boardPrice(I, ctx, spec, orderMsf);
         if (r.ok) {
           perMSF = r.perMSF;
@@ -758,13 +783,23 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     boardSetup = I.material === "board" ? setupOnce : 0;
   } else {
     if (I.material === "board") {
-      const r = boardPrice(I, ctx, I.board, (c.bracket || sqftTotal) / 1000);
-      firstBp = r.bp;
-      if (r.ok) {
-        msfPrice = r.perMSF;
-        boardSetup = r.setup;
-      } else unpriced = unpricedWhy(r.bp);
-      boardWarnings.push(...r.warnings);
+      const msf = (c.bracket || sqftTotal) / 1000;
+      const sheets = boardSheets(g);
+      const prices = (sheets.length ? sheets : [{ size: {}, area: 1 }]).map(({ size, area }) => {
+        const r = boardPrice(I, ctx, { ...I.board, ...size }, msf);
+        if (r.ok) boardSetup = Math.max(boardSetup, r.setup);
+        else unpriced ??= unpricedWhy(r.bp);
+        firstBp ??= r.bp;
+        boardWarnings.push(...r.warnings);
+        return { area, perMSF: r.perMSF };
+      });
+      // Pieces on sheets of different sizes can differ in price: the average over their board.
+      msfPrice = prices.every((p) => p.perMSF === prices[0]?.perMSF)
+        ? (prices[0]?.perMSF ?? 0)
+        : div(
+            prices.reduce((a, p) => a + p.perMSF * p.area, 0),
+            prices.reduce((a, p) => a + p.area, 0),
+          );
     } else {
       msfPrice = chipPrice(I, R, c.bIdx);
     }
@@ -1439,13 +1474,23 @@ export const partitionRollOrders = (
   const tonLbs = numOr(R.chipRoll?.tonLbs, d.tonLbs) || d.tonLbs;
   const perTon = numOr(R.chipRoll?.perTon, d.perTon);
   const grade = I.chipLabel || R.chip.label || "40pt chipboard";
+  const widths = num(I.sheet.rollW) > 0 ? [num(I.sheet.rollW)] : R.rollWidths;
   return sheets
     .filter((s) => s.sheetW > 0 && s.sheetL > 0 && s.sheets > 0)
     .map((s) => {
       const lay = s.key === PARTITION_SET_KEY ? g.set : g.parts.find((p) => p.key === s.key)?.lay;
-      const rollW = lay?.roll && num(lay.rollW) > 0 ? num(lay.rollW) : s.sheetW;
+      const laidW = lay?.roll ? num(lay.rollW) : 0;
+      // A sheet typed wider than the roll laid out comes off the narrowest roll that takes it.
+      const wider = widths.filter((w) => w >= s.sheetW - 1e-9);
+      const rollW =
+        laidW > 0 && laidW >= s.sheetW - 1e-9
+          ? laidW
+          : wider.length > 0
+            ? Math.min(...wider)
+            : s.sheetW;
       const linFt = (s.sheets * s.sheetL) / 12;
-      const msf = (s.sheets * s.sheetW * s.sheetL) / 144 / 1000;
+      // Bought by weight at the roll's full width, whatever the sheet is trimmed to.
+      const msf = (s.sheets * rollW * s.sheetL) / 144 / 1000;
       const lbs = msf * lbPerMSF;
       return {
         key: s.key,
@@ -1736,6 +1781,8 @@ export const partitionHints = (inputs: PartitionInputs, ctx: QuotingContext) => 
     setupTotal: C.setupTotal,
     sheetsPerPartition: C.sheetsPer,
     orderLines: C.lines,
+    /** The (first) sheet the board is priced in, short side first; undefined when none is laid out. */
+    boardSheet: C.fromSheets ? C.lines[0] && shortSideFirst(C.lines[0]) : boardSheets(C.g)[0]?.size,
     cellSize: C.g.cell.pad ? null : partitionCellSize(inputs, C.g, C.R, ctx),
     layoutText: (p: PartitionPart) => (p.lay && p.lay.up > 0 ? layText(p) : null),
     /** Whole partitions on one sheet: the layout in words, null when none fits. */
