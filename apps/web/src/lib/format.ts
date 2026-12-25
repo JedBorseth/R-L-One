@@ -59,6 +59,11 @@ export const formatExchangeRate = (currencyCode: string, rate: number | null | u
   currencyCode === "CAD" || rate == null
     ? null
     : `C$${decimal4.format(rate)} = ${currencyCode === "USD" ? "US$" : `${currencyCode} `}1`;
+/** An order's or invoice's figure in Canadian dollars, at the rate the order was entered at. */
+export const inCad = (
+  value: number | null | undefined,
+  { exchangeRate }: { readonly exchangeRate: number | null },
+) => (value ?? 0) * (exchangeRate ?? 1);
 /**
  * Said under figures that add orders or invoices up: they are in Canadian dollars, a US
  * dollar one counted at the rate its order was entered at (docs/sales.md).
