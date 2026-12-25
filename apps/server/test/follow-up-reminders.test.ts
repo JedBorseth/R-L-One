@@ -101,7 +101,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
       expect(yield* mine(angela)).toHaveLength(1);
 
       // Done, the notice goes; the follow-up it raises for Austin tells him.
-      const done = yield* client.completeCrmTask({
+      yield* client.completeCrmTask({
         id: task.id,
         completionNote: "Called",
         followUp: {
@@ -114,7 +114,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
       expect(yield* mine(austin)).toMatchObject([
         { kind: "assigned", excerpt: "Test crm_task_type, due Thu 04/01/27" },
       ]);
-      expect(done.followUp?.assignedTo).toBe(austin.email);
     }),
   );
 

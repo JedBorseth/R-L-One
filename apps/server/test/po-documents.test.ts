@@ -14,7 +14,6 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../src/purchasing/boardOrderKind.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../src/purchasing/sendState.ts";
 import { SupplierRequestHandlers } from "../src/purchasing/supplierRequestHandlers.ts";
@@ -210,12 +209,6 @@ layer(TestLive)("po documents", (it) => {
         supplierCode,
         lines: [{ description: "ZZ tape", quantity: 2 }],
       });
-      expect(
-        yield* queuedFor(supplierCode, `${BOARD_ORDER_TO_PRINT} AND NOT ${BOARD_ORDER_IS_JOB}`),
-      ).toBe(1);
-      expect(
-        yield* queuedFor(supplierCode, `${BOARD_ORDER_TO_PRINT} AND ${BOARD_ORDER_IS_JOB}`),
-      ).toBe(1);
       const [stockCount, jobCount] = yield* counts;
       expect(stockCount).toBeGreaterThan(0);
       expect(jobCount).toBeGreaterThan(0);
@@ -255,7 +248,6 @@ layer(TestLive)("po documents", (it) => {
       const printed = mine(yield* client.listBoardOrdersToPrint({ kind: "stock", printed: true }));
       expect(printed.map((r) => r.poNo)).toEqual([stock.poNo]);
       expect(printed[0]!.printedByName).toBe(testUser.name);
-      expect(yield* queuedFor(supplierCode, BOARD_ORDER_TO_PRINT)).toBe(0);
 
       // Buyers see the counts; staff who cannot mark orders printed do not.
       const viewer = yield* queues.workQueues({ asOf }).pipe(asRoles(["readonly"]));

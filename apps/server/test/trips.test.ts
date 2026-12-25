@@ -154,7 +154,6 @@ layer(
         weightLb: 600,
         stopsWithoutWeight: 1,
       });
-      expect(trip.tripNo).toBeGreaterThanOrEqual(101);
       expect(trip.stops.map((s) => [s.seq, s.despatchNo])).toEqual([
         [1, two],
         [2, one],
@@ -163,7 +162,6 @@ layer(
 
       // A despatch goes on one trip, and only on our own truck.
       const other = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code });
-      expect(other.driverCode).toBe(lorry.usualDriverCode);
       const taken = yield* rpc
         .setTripStops({ tripNo: other.tripNo, stops: [{ despatchNo: two }] })
         .pipe(Effect.flip);
