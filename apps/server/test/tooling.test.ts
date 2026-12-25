@@ -120,6 +120,37 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps a tool retired when a form opened before then is saved", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const number = zz("D");
+      const opened = yield* rpc.createTooling({ kind: "die", number });
+      yield* rpc.retireTooling({ id: opened.id, note: "Rule broken, scrapped" });
+      const stale = yield* rpc
+        .updateTooling({
+          id: opened.id,
+          seenUpdatedAt: opened.updatedAt,
+          location: "Shelf 1",
+          condition: "good",
+        })
+        .pipe(Effect.flip);
+      expect(stale).toMatchObject({ _tag: "InvalidState" });
+      const [kept] = yield* rpc.listTooling({ search: number, includeRetired: true });
+      expect(kept).toMatchObject({
+        condition: "retired",
+        conditionNote: "Rule broken, scrapped",
+        location: "",
+      });
+      // Opened retired, picking a condition puts it back.
+      const back = yield* rpc.updateTooling({
+        id: opened.id,
+        seenUpdatedAt: kept!.updatedAt,
+        condition: "worn",
+      });
+      expect(back).toMatchObject({ condition: "worn", retiredOn: null });
+    }),
+  );
+
   it.effect("lists the items whose current version names the die or plate", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -266,7 +297,13 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       const plan = yield* sql
         .withTransaction(
           Effect.gen(function* () {
-            // Leave only bitmap lookups, so the plan does not depend on how full the tables are.
+            // Empty copies with the same indexes stand in for the tables for this transaction: the
+            // plan must not depend on what other tests have put in the real ones.
+            yield* sql`CREATE TEMP TABLE tooling (LIKE public.tooling INCLUDING INDEXES)
+                       ON COMMIT DROP`;
+            yield* sql`CREATE TEMP TABLE spec_versions (LIKE public.spec_versions INCLUDING INDEXES)
+                       ON COMMIT DROP`;
+            // Leave only bitmap lookups, the one way both indexes can answer the join.
             yield* sql`SET LOCAL enable_seqscan = off`;
             yield* sql`SET LOCAL enable_indexscan = off`;
             yield* sql`SET LOCAL enable_indexonlyscan = off`;

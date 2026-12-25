@@ -93,6 +93,9 @@ Edge show an install button in the address bar.
 
 ## Good to know
 
+- A comment you haven't sent stays in its box while you look at another tab or screen, until you
+  reload the page or sign out.
+- If the connection drops while a comment is sending, click **Comment** again: it's posted once.
 - **Who is told**: everyone you mention, and everyone already in the conversation (who
   commented there before, or was mentioned there). So if Angela asks you something and you
   reply, Angela hears about it without you mentioning her. Everyone watching the record is told
