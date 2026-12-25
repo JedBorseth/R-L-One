@@ -1354,6 +1354,23 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("does not send a box with a size missing", () =>
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(QuoteRpcs);
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({
+        quoteType: "slotted",
+        customerCode,
+        inputs: { L: 0, W: 9, D: 13 },
+      });
+      const refused = yield* rpc
+        .sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz@example.com"] })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).status).toBe("draft");
+    }),
+  );
+
   it.effect("a draft's number follows its customer; sent, won and lost quotes keep theirs", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

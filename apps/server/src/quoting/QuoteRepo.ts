@@ -40,6 +40,7 @@ import {
   blankOverrideChange,
   type CalcResult,
   clamp,
+  missingBoxSize,
   type PricedBreak,
   priceBreaks,
   type QuoteDescription,
@@ -1709,6 +1710,20 @@ export class QuoteRepo extends Context.Service<
             );
       };
 
+      /** Refuses to send a box with no length, width or depth: "0 × 9 × 13" is no box. */
+      const refuseUnsized = (row: QuoteRow) => {
+        const missing = missingBoxSize(row.inputs);
+        return missing === null
+          ? Effect.void
+          : Effect.fail(
+              new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: `The box has no ${missing}. Enter it and save the quote before it is sent.`,
+              }),
+            );
+      };
+
       const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
         const row = yield* findRow(quoteNo, true);
         const breaks = yield* breaksOf([row.id]);
@@ -2046,6 +2061,7 @@ export class QuoteRepo extends Context.Service<
               );
             } else {
               yield* refuseUnchecked(row, "sent");
+              yield* refuseUnsized(row);
               yield* refuseUnpriced(locked, "sent");
               yield* refuseWhileSubmitted(locked, user, "send");
               yield* touch(row.id);
@@ -2214,6 +2230,7 @@ export class QuoteRepo extends Context.Service<
             yield* refuseWhileSubmitted(locked, user, "change");
             if (to === "sent" || to === "won") {
               yield* refuseUnchecked(row, `marked ${to}`);
+              if (to === "sent") yield* refuseUnsized(row);
               yield* refuseUnpriced(locked, `marked ${to}`);
               if (row.customerCode === null) {
                 return yield* new InvalidState({
