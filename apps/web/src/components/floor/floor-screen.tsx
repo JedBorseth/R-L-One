@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
-  BUSINESS_TIME_ZONE,
+  businessFormat,
   type FloorJob,
   type FloorMachine,
   type ProductionTimer,
@@ -247,16 +247,14 @@ function MachineScreen({
   );
 }
 
-const clockFormat = new Intl.DateTimeFormat("en-CA", {
+const clockFormat = businessFormat("en-CA", {
   hour: "numeric",
   minute: "2-digit",
-  timeZone: BUSINESS_TIME_ZONE,
 });
-const dateFormat = new Intl.DateTimeFormat("en-CA", {
+const dateFormat = businessFormat("en-CA", {
   weekday: "short",
   month: "short",
   day: "numeric",
-  timeZone: BUSINESS_TIME_ZONE,
 });
 
 /** Jobs the tablet lists on each day, for the calendar. */

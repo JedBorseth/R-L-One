@@ -3,7 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
-  BUSINESS_TIME_ZONE,
+  businessFormat,
   Code,
   NotFound,
   StaffEmail,
@@ -71,8 +71,7 @@ export type AccessHours = typeof AccessHours.Type;
 
 /** The time of day `now` is at the plant, "HH:MM". */
 export const plantTimeOfDay = (now: Date): string =>
-  new Intl.DateTimeFormat("en-GB", {
-    timeZone: BUSINESS_TIME_ZONE,
+  businessFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",

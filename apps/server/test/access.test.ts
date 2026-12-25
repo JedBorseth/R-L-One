@@ -1,6 +1,7 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
   permissionsFor,
+  plantTimeOfDay,
   RlOneRpcs,
   ROLES,
   type Role,
@@ -448,13 +449,7 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
           const admin = yield* makeUser(["admin"]);
           const user = yield* makeUser(["sales"]);
           // An hour that starts six hours from now, in Vancouver, whenever this runs.
-          const hour = (add: number) =>
-            new Intl.DateTimeFormat("en-GB", {
-              timeZone: "America/Vancouver",
-              hour: "2-digit",
-              minute: "2-digit",
-              hourCycle: "h23",
-            }).format(new Date(Date.now() + add * 3_600_000));
+          const hour = (add: number) => plantTimeOfDay(new Date(Date.now() + add * 3_600_000));
           yield* client
             .setStaffPreferences({
               userId: user.id,
