@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { BUSINESS_TIME_ZONE, type FloorNotice } from "@rl-one/domain";
+import { businessFormat, type FloorNotice } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { MegaphoneIcon } from "lucide-react";
@@ -22,11 +22,10 @@ const isNotFound = (failure: unknown) =>
   "_tag" in failure &&
   failure._tag === "NotFound";
 
-const sentAt = new Intl.DateTimeFormat("en-CA", {
+const sentAt = businessFormat("en-CA", {
   weekday: "short",
   hour: "numeric",
   minute: "2-digit",
-  timeZone: BUSINESS_TIME_ZONE,
 });
 
 /**
