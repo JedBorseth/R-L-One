@@ -3350,7 +3350,8 @@
         "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
       "gaps": [
-        "A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, \"When trips are built\")."
+        "A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, \"When trips are built\").",
+        "Changing the due date of an order line that is planned on a trip neither warns nor takes it off the trip (the old system asks \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\" and removes it); whether RL One should, when its board lets a trip's day differ from the due date, is the owner's decision."
       ]
     },
     "PCKe019": {
@@ -3769,7 +3770,8 @@
         "apps/e2e/tests/finance.spec.ts"
       ],
       "gaps": [
-        "Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15)."
+        "Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).",
+        "A draft BOL (Save as draft, or the delivery board's Print BOL) is refused for an account on stop even while an unused shipment override is open; only making the BOL itself uses the override. Whether a draft should be let through is a credit rule for the owner."
       ],
       "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/departures.md)."
     },

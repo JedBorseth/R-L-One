@@ -170,7 +170,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 21 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
-| `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 16 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
+| `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 16 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built").; Changing the due date of an order line that is planned on a trip neither warns nor takes it off the trip (the old system asks "ORDER PLANNED - AMEND AND DELETE FROM TRIP?" and removes it); whether RL One should, when its board lets a trip's day differ from the due date, is the owner's decision. |
 | `PCKm031` | Collection Trips | `phase-1` | `done` | 12 |  |
 
 ## finance
@@ -192,7 +192,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `SOPp043` | Reprint Invoices | `phase-1` | `e2e` | 2 | Posted invoices cannot be reprinted by customer, only by number and date. |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 1 |  |
-| `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 3 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15). |
+| `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 3 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).; A draft BOL (Save as draft, or the delivery board's Print BOL) is refused for an account on stop even while an unused shipment override is open; only making the BOL itself uses the override. Whether a draft should be let through is a credit rule for the owner. |
 | `SOPs010` | Period End | `phase-1` | `e2e` | 2 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
 | `UTLm009` | Create Accounting Calendar | `phase-1` | `done` | 3 |  |
 | `UTLm009a` | Update Accounting Calendar | `phase-1` | `done` | 2 |  |
