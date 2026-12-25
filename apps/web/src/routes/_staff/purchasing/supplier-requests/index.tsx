@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { IsoDate, SupplierRequest } from "@rl-one/domain";
+import { businessDate, type IsoDate, type SupplierRequest } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { Loader2Icon, PlusIcon } from "lucide-react";
@@ -101,7 +101,7 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
         : r.breaks.map((b) => qty(b.quantity)).join(" / "),
   },
   { header: "Reply by", cell: (r) => date(r.replyBy) },
-  { header: "Sent", cell: (r) => (r.sentAt ? date(r.sentAt.toISOString().slice(0, 10)) : "—") },
+  { header: "Sent", cell: (r) => (r.sentAt ? date(businessDate(r.sentAt)) : "—") },
 ];
 
 function SupplierRequestsPage() {
