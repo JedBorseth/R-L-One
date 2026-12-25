@@ -122,7 +122,8 @@ test("receive by supplier keeps a delivery through a date filter and another per
   await expect(page.getByRole("alert")).toContainText("Pick the date it arrived");
   await receivedOn.fill(today);
   await book.click();
-  await expect(first).toHaveValue("", SEEN);
+  // Booked, line 1 is an ordinary line again: not due by the date asked for.
+  await expect(first).toHaveCount(0, SEEN);
   const order = await rpc<{ lines: ReadonlyArray<{ receivedQty: number }> }>(
     request,
     "getPurchaseOrder",
