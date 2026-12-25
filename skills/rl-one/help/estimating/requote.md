@@ -23,7 +23,8 @@ edit it) or on a quote already replaced by a requote (open the newest version).
    quantities, Quote expired, or Other. (A sent quote past its validity starts on Quote
    expired.)
 3. Pick where the prices **Start from**:
-   - **The prices sent**: keeps the customer's prices as typed prices, to adjust from.
+   - **The prices sent**: keeps the customer's prices as typed prices, to adjust from. A break
+     sent at the minimum order value keeps its exact price and total.
    - **The prices sent plus the price increase since** (only when a customer price increase has
      taken effect since the quote): raises each price by that increase.
    - **Today's costs**: reprices on today's board prices, labour and rates.

@@ -195,7 +195,8 @@ text" print unit prices the same way (rl-erp's PDF `m4`: 3 decimals under $10, e
 same rounding applies to:
 
 - a price typed over the engine's (RL One rounds it; rl-erp keeps what was typed, which can
-  print a unit price that does not multiply out to its total);
+  print a unit price that does not multiply out to its total). A requote at the prices sent keeps
+  the 4 decimals and the exact total of a break that was sent at a minimum (`sentPriceOverrides`);
 - a break raised to a minimum (the custom engine's minimum order charge, the minimum order
   value): the total is the exact minimum and the unit price minimum ÷ quantity to 4 decimals,
   as rl-erp's `calc.js` does;

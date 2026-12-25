@@ -393,7 +393,28 @@ export interface PricedBreak {
 }
 
 /** Override key for a column: its quantity. */
-export const overrideKey = (col: CalcColumn) => String(round(col.qty, 2));
+export const overrideKey = (col: Pick<CalcColumn, "qty">) => String(round(col.qty, 2));
+
+/** Beside a price carried over from a break sent at a minimum: that break's exact total. */
+const sentTotalKey = (key: string) => `total:${key}`;
+
+/**
+ * The prices of a sent quote's breaks as manual prices. A break sent at a minimum has a 4 decimal
+ * price that does not multiply out to its total, so its total goes with it.
+ */
+export const sentPriceOverrides = (
+  breaks: ReadonlyArray<Pick<PricedBreak, "quantity" | "unitPrice" | "total">>,
+): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const b of breaks) {
+    const key = overrideKey({ qty: b.quantity });
+    out[key] = b.unitPrice;
+    if (roundUnitPrice(b.unitPrice) !== b.unitPrice || r2(b.unitPrice * b.quantity) !== b.total) {
+      out[sentTotalKey(key)] = b.total;
+    }
+  }
+  return out;
+};
 
 /**
  * The quote's breaks: each column's price, or the manual price typed for its quantity
@@ -402,7 +423,8 @@ export const overrideKey = (col: CalcColumn) => String(round(col.qty, 2));
  * Unit prices are rounded as rl-erp rounds them (`roundUnit` in its calc.js and
  * modules/quotes.js): 3 dp under $10, cents from $10, which is also what the customer's copy
  * prints. A manual price is rounded the same way (rl-erp keeps it as typed; RL One rounds it so
- * the customer's copy shows the price it bills). Totals are `r2(unitPrice * qty)` so every
+ * the customer's copy shows the price it bills), unless a requote carried it over from a break
+ * sent at a minimum (`sentPriceOverrides`). Totals are `r2(unitPrice * qty)` so every
  * printed line multiplies out. When a minimum applies
  * (the custom engine's minimum order charge, or the minimum order value) and there is no
  * override, the exact minimum total is kept and the unit price is minimum ÷ quantity to 4 dp,
@@ -417,13 +439,17 @@ export const priceBreaks = (
   overrides: Readonly<Record<string, number>>,
 ): ReadonlyArray<PricedBreak> =>
   result.columns.map((col, i) => {
-    const o = overrides[overrideKey(col)];
+    const key = overrideKey(col);
+    const o = overrides[key];
     // A typed $0 is never a price (the server refuses one): the calculated price stands.
     const hasOverride = o !== undefined && Number.isFinite(o) && o > 0;
     const minApplied = !hasOverride && col.values.minApplied === 1;
     const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
-    const unitPrice = hasOverride ? roundUnitPrice(o) : calcUnitPrice;
-    const total = minApplied ? r2(col.total) : r2(unitPrice * col.qty);
+    // The sent total counts only while its price stands: a price typed since is a price like any.
+    const sent = hasOverride ? overrides[sentTotalKey(key)] : undefined;
+    const sentTotal = sent !== undefined && r4(sent / col.qty) === o ? sent : null;
+    const unitPrice = hasOverride ? (sentTotal === null ? roundUnitPrice(o) : o) : calcUnitPrice;
+    const total = minApplied ? r2(col.total) : (sentTotal ?? r2(unitPrice * col.qty));
     const freightPc = col.values.freightPc;
     return {
       seq: i + 1,
@@ -434,7 +460,9 @@ export const priceBreaks = (
       priceOverride: hasOverride,
       total,
       marginPct: r2(
-        minApplied ? marginOf(total, col.costPerPc * col.qty) : marginOf(unitPrice, col.costPerPc),
+        minApplied || sentTotal !== null
+          ? marginOf(total, col.costPerPc * col.qty)
+          : marginOf(unitPrice, col.costPerPc),
       ),
       labourHours: r2(col.labourHrs),
       deliveredUnitPrice:
