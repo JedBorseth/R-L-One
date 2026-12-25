@@ -1,4 +1,5 @@
 import {
+  AlreadyExists,
   Driver,
   InvalidState,
   NotFound,
@@ -34,13 +35,17 @@ export class TransportSetupRepo extends Context.Service<
   TransportSetupRepo,
   {
     readonly listDrivers: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Driver>>;
-    readonly saveDriver: (input: SaveDriverPayload) => Effect.Effect<Driver, ValidationFailed>;
+    readonly saveDriver: (
+      input: SaveDriverPayload,
+    ) => Effect.Effect<Driver, AlreadyExists | ValidationFailed>;
     readonly setDriverActive: (
       code: string,
       active: boolean,
     ) => Effect.Effect<Driver, NotFound | InvalidState>;
     readonly listTrucks: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Truck>>;
-    readonly saveTruck: (input: SaveTruckPayload) => Effect.Effect<Truck, ValidationFailed>;
+    readonly saveTruck: (
+      input: SaveTruckPayload,
+    ) => Effect.Effect<Truck, AlreadyExists | ValidationFailed>;
     readonly setTruckActive: (code: string, active: boolean) => Effect.Effect<Truck, NotFound>;
     readonly settings: Effect.Effect<TransportSettings>;
     readonly updateSettings: (input: TransportSettings) => Effect.Effect<TransportSettings>;
@@ -86,6 +91,15 @@ export class TransportSetupRepo extends Context.Service<
             return yield* new ValidationFailed({
               message: `${email} already signs in as driver ${other.code} (${other.name})`,
             });
+          }
+        }
+        if (input.create) {
+          const added = yield* sql`
+            INSERT INTO drivers (code, name) VALUES (${input.code}, ${name})
+            ON CONFLICT (code) DO NOTHING RETURNING code
+          `.pipe(Effect.orDie);
+          if (added.length === 0) {
+            return yield* new AlreadyExists({ entity: "Driver", key: input.code });
           }
         }
         yield* sql`
@@ -144,6 +158,16 @@ export class TransportSetupRepo extends Context.Service<
             return yield* new ValidationFailed({
               message: `${input.usualDriverCode} is not an active driver`,
             });
+          }
+        }
+        if (input.create) {
+          const added = yield* sql`
+            INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
+            VALUES (${input.code}, ${name}, ${input.floorSpots}, ${input.maxWeightLb})
+            ON CONFLICT (code) DO NOTHING RETURNING code
+          `.pipe(Effect.orDie);
+          if (added.length === 0) {
+            return yield* new AlreadyExists({ entity: "Truck", key: input.code });
           }
         }
         yield* sql`

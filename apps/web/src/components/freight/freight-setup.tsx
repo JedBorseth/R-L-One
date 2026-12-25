@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
   Dialog,
@@ -243,6 +244,7 @@ function PostCodeForm({
       const exit = await save({
         payload: {
           postcode: value.postcode.trim(),
+          ...(row === null ? { create: true } : {}),
           allCodes: value.allCodes,
           zoneCode: value.zoneCode,
           ...(prices
@@ -261,6 +263,7 @@ function PostCodeForm({
       } else setError(describeExit(exit));
     },
   });
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       noValidate

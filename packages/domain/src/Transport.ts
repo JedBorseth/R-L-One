@@ -2,7 +2,14 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { Code, InvalidState, NotFound, StaffEmail, ValidationFailed } from "./Common.ts";
+import {
+  AlreadyExists,
+  Code,
+  InvalidState,
+  NotFound,
+  StaffEmail,
+  ValidationFailed,
+} from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
 /**
@@ -36,6 +43,8 @@ export type Driver = typeof Driver.Type;
 
 export const SaveDriverPayload = Schema.Struct({
   code: TransportCode,
+  /** Adding one: refused (`AlreadyExists`) when the code is taken, by a retired one too. */
+  create: Schema.optionalKey(Schema.Boolean),
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   mobile: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(40))),
   email: Schema.optionalKey(Schema.NullOr(StaffEmail)),
@@ -82,6 +91,8 @@ export type Truck = typeof Truck.Type;
 
 export const SaveTruckPayload = Schema.Struct({
   code: TransportCode,
+  /** Adding one: refused (`AlreadyExists`) when the code is taken, by a retired one too. */
+  create: Schema.optionalKey(Schema.Boolean),
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   floorSpots: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 })),
   maxWeightLb: Schema.Number.check(Schema.isGreaterThan(0)),
@@ -133,11 +144,11 @@ export class TransportSetupRpcs extends RpcGroup.make(
     payload: ListTransportPayload,
     success: Schema.Array(Driver),
   }),
-  /** Adds the driver, or changes the one with that code. */
+  /** Adds the driver, or, without `create`, changes the one with that code. */
   Rpc.make("saveDriver", {
     payload: SaveDriverPayload,
     success: Driver,
-    error: ValidationFailed,
+    error: Schema.Union([AlreadyExists, ValidationFailed]),
   }),
   /** A driver usual on an active truck can't be made inactive. */
   Rpc.make("setDriverActive", {
@@ -149,11 +160,11 @@ export class TransportSetupRpcs extends RpcGroup.make(
     payload: ListTransportPayload,
     success: Schema.Array(Truck),
   }),
-  /** Adds the truck, or changes the one with that code. */
+  /** Adds the truck, or, without `create`, changes the one with that code. */
   Rpc.make("saveTruck", {
     payload: SaveTruckPayload,
     success: Truck,
-    error: ValidationFailed,
+    error: Schema.Union([AlreadyExists, ValidationFailed]),
   }),
   Rpc.make("setTruckActive", {
     payload: { code: TransportCode, active: Schema.Boolean },

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  AlreadyExists,
   Code,
   NonNegative,
   NotFound,
@@ -167,6 +168,8 @@ export const normalisePostCode = (postcode: string) =>
 
 export const SaveDeliveryPostCodePayload = Schema.Struct({
   postcode: PostCodeInput,
+  /** Adding one: refused (`AlreadyExists`) when the post code is already listed. */
+  create: Schema.optionalKey(Schema.Boolean),
   allCodes: Schema.optionalKey(Schema.Boolean),
   zoneCode: Code,
   /** Omitted keeps the price already saved; null clears it. Both or neither. */
@@ -187,11 +190,11 @@ export class FreightRpcs extends RpcGroup.make(
   Rpc.make("listDeliveryPostCodes", {
     success: Schema.Array(DeliveryPostCode),
   }),
-  /** Adds the post code, or changes the one already there. */
+  /** Adds the post code, or, without `create`, changes the one already there. */
   Rpc.make("saveDeliveryPostCode", {
     payload: SaveDeliveryPostCodePayload,
     success: DeliveryPostCode,
-    error: Schema.Union([UnknownReference, ValidationFailed]),
+    error: Schema.Union([AlreadyExists, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("deleteDeliveryPostCode", {
     payload: { postcode: PostCodeInput },

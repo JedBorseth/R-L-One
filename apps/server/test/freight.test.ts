@@ -442,6 +442,14 @@ layer(
         });
         expect((yield* freight.listDeliveryPostCodes()).map((p) => p.postcode)).toContain(code);
 
+        // New never replaces a post code already listed.
+        const again = yield* freight
+          .saveDeliveryPostCode({ postcode: code, zoneCode: zone, colour: "blue", create: true })
+          .pipe(Effect.flip);
+        expect(again._tag).toBe("AlreadyExists");
+        const listed = (yield* freight.listDeliveryPostCodes()).find((p) => p.postcode === code);
+        expect(listed?.colour).toBe("green");
+
         const unknown = yield* freight
           .saveDeliveryPostCode({ postcode: code, zoneCode: "ZZNOZONE" })
           .pipe(Effect.flip);

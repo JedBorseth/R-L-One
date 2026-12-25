@@ -5,13 +5,14 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import {
   LocationField,
   LocationText,
   locationOf,
   locationText,
 } from "@/components/delivery/location-field";
-import { useAppForm } from "@/components/form";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,6 +109,7 @@ function DriverFields({
       const exit = await save({
         payload: {
           code: value.code.trim().toUpperCase(),
+          ...(row === null ? { create: true } : {}),
           name: value.name.trim(),
           mobile: value.mobile.trim(),
           email: value.email.trim() === "" ? null : value.email.trim().toLowerCase(),
@@ -122,6 +124,7 @@ function DriverFields({
       }
     },
   });
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       noValidate
@@ -295,6 +298,7 @@ function TruckFields({
       const exit = await save({
         payload: {
           code: value.code.trim().toUpperCase(),
+          ...(row === null ? { create: true } : {}),
           name: value.name.trim(),
           floorSpots: value.floorSpots ?? 0,
           maxWeightLb: value.maxWeightLb ?? 0,
@@ -322,6 +326,7 @@ function TruckFields({
       }
     },
   });
+  useDirtyDialog(useFormDirty(form));
   const driverOptions = [
     { value: NO_DRIVER, label: "No usual driver" },
     ...drivers.map((d) => ({ value: d.code, label: `${d.name} (${d.code})` })),

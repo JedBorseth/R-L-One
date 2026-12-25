@@ -1,4 +1,5 @@
 import {
+  AlreadyExists,
   DeliveryPostCode,
   type FreightLineInput,
   type FreightLineMethod,
@@ -151,7 +152,7 @@ export class FreightService extends Context.Service<
     readonly listPostCodes: Effect.Effect<ReadonlyArray<DeliveryPostCode>>;
     readonly savePostCode: (
       input: SaveDeliveryPostCodePayload,
-    ) => Effect.Effect<DeliveryPostCode, UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<DeliveryPostCode, AlreadyExists | UnknownReference | ValidationFailed>;
     readonly deletePostCode: (postcode: string) => Effect.Effect<void, NotFound>;
     /** The freight the settings give for a despatch about to be made. */
     readonly propose: (input: ProposalInput) => Effect.Effect<WorkedFreight, NotFound>;
@@ -233,15 +234,23 @@ export class FreightService extends Context.Service<
         ]);
         const allCodes = input.allCodes ?? existing?.allCodes ?? false;
         const colour = input.colour === undefined ? (existing?.colour ?? null) : input.colour;
-        yield* sql`
+        const saved = yield* sql`
           INSERT INTO delivery_post_codes (postcode, all_codes, zone_code, price, price_unit,
                                            colour)
           VALUES (${code}, ${allCodes}, ${input.zoneCode}, ${price}, ${priceUnit}, ${colour})
-          ON CONFLICT (postcode) DO UPDATE
-          SET all_codes = EXCLUDED.all_codes, zone_code = EXCLUDED.zone_code,
-              price = EXCLUDED.price, price_unit = EXCLUDED.price_unit,
-              colour = EXCLUDED.colour, updated_at = now()
+          ON CONFLICT (postcode) ${
+            input.create
+              ? sql`DO NOTHING`
+              : sql`DO UPDATE
+                SET all_codes = EXCLUDED.all_codes, zone_code = EXCLUDED.zone_code,
+                    price = EXCLUDED.price, price_unit = EXCLUDED.price_unit,
+                    colour = EXCLUDED.colour, updated_at = now()`
+          }
+          RETURNING postcode
         `.pipe(Effect.orDie);
+        if (saved.length === 0) {
+          return yield* new AlreadyExists({ entity: "DeliveryPostCode", key: code });
+        }
         return (yield* postCode(code))!;
       });
 
