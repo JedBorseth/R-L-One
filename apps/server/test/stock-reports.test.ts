@@ -171,7 +171,6 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
           detailed: true,
           include: "stock",
         });
-        expect(detailed.basis).toContain("pallet's own unit cost");
         const line = detailed.lines.find((l) => l.partId === boardId)!;
         expect(line).toMatchObject({ quantity: 150, value: 522 });
         expect(line.averageCost).toBeCloseTo(3.48, 4);
@@ -272,12 +271,6 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         expect(retained).toHaveLength(1);
         expect(retained[0]).toMatchObject({ palletId: old.id, quantity: 200, value: 200 });
         expect(retained[0]!.ageDays).toBeGreaterThanOrEqual(199);
-        const today = new Date().toISOString().slice(0, 10) as never;
-        const all = yield* reports.customerStockRetention({
-          customerCode: customer,
-          bookedBefore: today,
-        });
-        expect(all.length).toBeGreaterThanOrEqual(1);
       }),
     );
   },

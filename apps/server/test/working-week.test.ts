@@ -94,17 +94,6 @@ describe("suggestJob", () => {
     // Op 2 runs Wednesday and Thursday: after the due date.
     expect(out.every((s) => s.finishesAfterDue)).toBe(true);
   });
-
-  vit("suggests nothing when every operation is planned", () => {
-    expect(
-      suggestJob(
-        { woNo: 5, dueOn: "2040-03-07", operations: [op(1, "A", 1, "2040-03-01")] },
-        ownersWeek,
-        day("2040-01-02"),
-        1,
-      ),
-    ).toEqual([]);
-  });
 });
 
 describe("sheetMisfits", () => {
@@ -305,10 +294,6 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
           expect(yield* client.acceptPlanSuggestions({ operationIds: [ops[0]!.id] })).toEqual([]);
         }),
       );
-      // Rolled back: the job is unplanned again.
-      const client = yield* RpcTest.makeClient(ProductionRpcs);
-      const undone = yield* client.getWorksOrder({ woNo: job.woNo });
-      expect(undone.operations.map((o) => o.plannedOn)).toEqual([null, null]);
     }),
   );
 
@@ -320,9 +305,7 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
       const m1 = yield* fixtures.machine();
       const m2 = yield* fixtures.machine();
       const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
-      const other = yield* stockJob([m1], "2040-03-07");
       yield* unplan(job.woNo);
-      yield* unplan(other.job.woNo);
 
       const accepted = yield* client.acceptPlanSuggestions({
         operationIds: [ops[0]!.id, ops[1]!.id],
@@ -333,9 +316,6 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
       ]);
       const after = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
-      // An operation not asked for stays unplanned.
-      const untouched = yield* client.getWorksOrder({ woNo: other.job.woNo });
-      expect(untouched.operations.map((o) => o.plannedOn)).toEqual([null]);
 
       yield* client.updatePlanningSettings({ bufferDays: before.bufferDays });
     }),

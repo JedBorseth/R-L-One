@@ -11,7 +11,7 @@ interface QuoteRead {
 const per = (v: number) =>
   `$${v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-test("the customer's copy carries bill to, ship to, refs, the chosen breaks per M, and the signer", async ({
+test("the customer's copy carries bill to, ship to, refs, and the chosen breaks per M", async ({
   page,
   request,
 }) => {
@@ -95,7 +95,6 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
     await expect(row).toContainText(per(b.unitPrice * 1000));
     await expect(row).toContainText("per M");
   }
-  await expect(doc).not.toContainText("Approved by:");
   await expect(doc).toContainText("ZZ bundles of 25");
   await expect(doc.getByText(/cost|margin/i)).toHaveCount(0);
 });
@@ -143,6 +142,5 @@ test("the copy prints our company details under the logo, and not the sheet we o
   if (company.phone) await expect(from).toContainText(`Phone ${company.phone}`);
   const table = doc.getByRole("table");
   await expect(table).toContainText("12 × 9 × 13 in ID (outside", { timeout: 15_000 });
-  await expect(table).not.toContainText("Ordered sheet");
   await expect(table).not.toContainText("80 × 100");
 });

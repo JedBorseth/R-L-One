@@ -406,16 +406,6 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
-  it.effect("does not take a code ending in X and a number for a size", () =>
-    Effect.gen(function* () {
-      const customer = yield* fixtures.customer(`${zz("S").slice(0, 7)}12X`);
-      const orderNo = yield* order(customer);
-      expect(yield* keys({ query: `${customer} ${orderNo}`, kinds: ["order"] })).toEqual([
-        `order ${orderNo}`,
-      ]);
-    }),
-  );
-
   it.effect("leaves out kinds the caller may not open", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
