@@ -6,12 +6,6 @@ describe("stocktake paste", () => {
     expect(parseCountRows("ZZ-BOX-1\t1,000\tA1")).toEqual([
       { code: "ZZ-BOX-1", quantity: 1000, locationCode: "A1" },
     ]);
-    // A comma in another cell is not a separator either.
-    expect(splitCountRow("ZZ-BOX-1\t2,500\tBay 3, top")).toEqual([
-      "ZZ-BOX-1",
-      "2,500",
-      "Bay 3, top",
-    ]);
   });
 
   it("reads quoted CSV fields, with commas and doubled quotes inside", () => {

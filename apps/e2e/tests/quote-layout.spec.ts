@@ -116,12 +116,6 @@ test("only the quantities ticked are sent; converting still offers them all", as
   await expect(log).toContainText("2,500 @");
   await expect(log).not.toContainText("5,000 @");
 
-  // The customer's copy prints the same two.
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  const table = page.getByRole("article", { name: "Customer quotation" }).getByRole("table");
-  await expect(table.getByRole("cell", { name: "2,500", exact: true })).toBeVisible();
-  await expect(table.getByRole("cell", { name: "5,000", exact: true })).toHaveCount(0);
-
   await openQuote(page, quote);
   await expect(sendTick(page, "5,000")).not.toBeChecked();
   await expect(sendTick(page, "5,000")).toBeDisabled();

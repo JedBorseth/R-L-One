@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
 import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -72,9 +73,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "New manual invoice" }).click();
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name: new RegExp(code) }).click();
+  await chooseInvoiceCustomer(page, dialog, code);
   await dialog.getByRole("combobox", { name: "Our order no." }).click();
   const option = page.getByRole("option", { name: new RegExp(`^${order.orderNo}`) });
   await expect(option).toContainText("USD");

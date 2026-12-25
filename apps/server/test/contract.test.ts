@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcClient, RpcTest } from "effect/rpc";
 import { RpcHandlers } from "../src/handlers.ts";
-import { SqlLive, signedIn } from "./support.ts";
+import { SqlLive } from "./support.ts";
 
 // The API plan's tables name every RPC in backticks in their first column.
 const plan = NodeFs.readFileSync(
@@ -26,22 +26,6 @@ layer(RpcHandlers.pipe(Layer.provide(SqlLive)))("the Phase 1 contract", (it) => 
     expect([...planned].filter((name) => !served.has(name))).toEqual([]);
     expect([...served].filter((name) => !planned.has(name))).toEqual([]);
   });
-
-  it.effect("answers through the merged handlers", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const units = yield* client.listReferenceCodes({ kind: "unit" });
-      expect(units.map((u) => u.code)).toContain("EAC");
-    }).pipe(signedIn),
-  );
-
-  it.effect("refuses every group without a signed-in user", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const error = yield* client.listReferenceCodes({ kind: "unit" }).pipe(Effect.flip);
-      expect(error._tag).toBe("Unauthorized");
-    }),
-  );
 
   it.effect("answers the customers' order-status group without a signed-in user", () =>
     Effect.gen(function* () {

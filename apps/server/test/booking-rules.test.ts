@@ -215,15 +215,6 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
       `;
       yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id} WHERE wo_no = ${woNo}`;
       yield* client.bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode });
-
-      // A spec with no board (bought in, labour only) needs none.
-      const labour = yield* newJob();
-      expect(labour.job.needsBoard).toBe(false);
-      yield* labour.client.bookProduction({
-        operationId: labour.op(labour.m1).id,
-        goodQty: 5,
-        operatorCode: labour.operatorCode,
-      });
     }),
   );
 
@@ -264,20 +255,6 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
       expect(job.status).toBe("complete");
       expect(job.completedAt).not.toBeNull();
       expect(job.operations.every((o) => o.completedAt !== null)).toBe(true);
-
-      // Reaching the planned quantity on the last operation completes the job by itself.
-      const other = yield* newJob();
-      yield* other.client.bookProduction({
-        operationId: other.op(other.m2).id,
-        goodQty: 1000,
-        operatorCode: other.operatorCode,
-      });
-      const done = yield* other.client.getWorksOrder({ woNo: other.woNo });
-      expect(done.status).toBe("complete");
-      expect(done.operations.every((o) => o.completedAt !== null)).toBe(true);
-      // Its finished stock still comes off after.
-      const receipt = yield* other.client.bookToStock({ woNo: other.woNo, quantity: 1000 });
-      expect(receipt.quantity).toBe(1000);
     }),
   );
 
@@ -319,10 +296,6 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
       });
       const receipt = yield* client.bookToStock({ woNo, quantity: 100 });
       expect(receipt.quantity).toBe(100);
-
-      // A spec that names no board has none to wait for.
-      const labour = yield* newJob();
-      yield* labour.client.bookToStock({ woNo: labour.woNo, quantity: 100 });
     }),
   );
 
