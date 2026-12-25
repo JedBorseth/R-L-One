@@ -27,15 +27,20 @@ Manager, Admin).
    **New tooling PO** on [Tooling to order](tooling-to-order.md) opens this with Tooling
    already picked.
 3. **Supplier**, then **Order address** (the supplier's own address, or one of its order
-   addresses).
+   addresses). **Order date** starts on today: change it when the order was placed on another
+   day. It can't be changed once the PO is raised.
 4. For a supplier in another currency: optionally an **Exchange rate** (CAD per the supplier's
    currency, like 1.36); lines then also show their value in CAD. For a US$ supplier it starts
    filled in with the Bank of Canada's latest daily rate, with "Bank of Canada, *date*" under
    it; change it or clear it if you bought at another rate. Other currencies start blank (the
    bank rate RL One fetches is US dollars only). Goods are never received on a foreign PO
    with no rate: see [Receive goods](receive-goods.md).
-5. **Notes**, then **Raise PO**. The PO's page opens: add its lines next.
-6. Click **Add line** and fill in the form:
+5. On a sundry PO, optionally the **Sales order** it is bought for (the order's number).
+6. **Notes**: type them, or click **Add standard note** to add one of the notes kept on
+   Setup → [Code tables](../general/code-tables.md) → Standard PO notes, after anything
+   already typed. The button shows only when there is a standard note with text; Admin and
+   Manager add the notes. Then **Raise PO**. The PO's page opens: add its lines next.
+7. Click **Add line** and fill in the form:
    - **Sundry**: **Description**, quantity, **Unit**, price, **Discount %**, **Due**, and
      optionally **Department**, **Cost centre** and **Nominal** (blank nominal takes the
      supplier's default).
@@ -51,7 +56,8 @@ Manager, Admin).
      weeks of cover (see [Re-order stock sheets](reorder-stock-sheets.md)). The PO's other
      board lines count to its total. A blank price takes the price the review shows: the
      supplier's band price, or its linked price book's when it has none, and the price for the
-     PO's total when the supplier's breaks count the whole order.
+     PO's total when the supplier's breaks count the whole order. A price on file in another
+     currency than the PO's is converted at the PO's exchange rate.
    - **Tooling**: **What it buys** (**New cutting die**, **New print plates**, **Replacement or spare
      die**, **Replacement or spare plates**, **Repair of a die**, **Repair of plates**). A new one
      takes its **Number** (it can wait until the maker gives it, but must be in before the line
@@ -61,7 +67,7 @@ Manager, Admin).
      **Colours**. **For items**: the item numbers it is for. Then quantity, price, discount,
      due and the expense coding, as a sundry. See
      [Tooling to order and tooling POs](tooling-to-order.md).
-7. Click **Add line**. Repeat for each line.
+8. Click **Add line**. Repeat for each line.
 
 ## Good to know
 
@@ -72,6 +78,13 @@ Manager, Admin).
 - A board size not found in the picker has to be added first on Stock (see
   [Add or edit a stock part](add-or-edit-a-stock-part.md)).
 - The price is never reset when you change the quantity.
+- A sundry PO's **Sales order** must be an order that exists ("Order … was not found"
+  otherwise). It is a reference: the PO's Details and the printed PO ("Our order") give the
+  number, the PO's lines show under **Purchase orders** on the order, and the
+  [PO order book](po-order-book.md) shows it in its **Sales order** column. It adds nothing to
+  a job's cost and holds no stock. Change or clear it with **Edit** on the PO. To have a
+  supplier do a step of a job, use **Send to a supplier** on the job instead (see
+  [Send work out](../production/outwork.md)).
 - Printing or sending the PO locks it; see [Send a PO](send-a-purchase-order.md).
 
 ## Coming from the old system
@@ -81,6 +94,10 @@ stock board orders (`PCKt005`) with one dialog. Department, cost centre and nomi
 text (the ledger is in QuickBooks). One optional exchange rate is held on the PO; there is no
 rate table. RL One fetches the Bank of Canada's daily US dollar rate (see
 [Quoting rates and settings](../estimating/quoting-rates.md)) and offers it on new US$ POs.
+Use **Sales order** where you filled in the sundry PO's **Manual Order** box with an order
+number; RL One checks the order exists. **Add standard note** replaces the **Std Narr**
+button and the standard notes A to D (`PCKm013`): there can be any number of notes, on any
+type of PO, and a note is added to what is typed.
 
 ## Related
 
@@ -88,3 +105,4 @@ rate table. RL One fetches the Bank of Canada's daily US dollar rate (see
 - [Change or cancel a PO](change-or-cancel-a-po.md)
 - [Supplier prices](supplier-prices.md)
 - [Re-order stock sheets](reorder-stock-sheets.md)
+- [Code tables](../general/code-tables.md)

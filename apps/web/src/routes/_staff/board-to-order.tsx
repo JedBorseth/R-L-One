@@ -39,6 +39,12 @@ import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
+  badPriceText,
+  dayPassedText,
+  isBadPrice,
+  manyTimesText,
+} from "@/components/purchasing/order-checks";
+import {
   ChosenStockSheet,
   type StockBoardJob,
   StockBoardPicker,
@@ -67,7 +73,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { date, formatMoney, formatNumber, qty } from "@/lib/format";
+import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -391,7 +397,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
         const sheets = d.sheets ?? 0;
         const option = p.suppliers.find((s) => s.supplierCode === d.supplierCode);
         const listPrice = option ? bandPrice(option.bands, sheets * p.sheetFt2) : null;
-        const price = d.price ?? listPrice;
+        const price = isBadPrice(d.price) ? null : (d.price ?? listPrice);
         return {
           proposal: p,
           draft: d,
@@ -406,12 +412,13 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
   const pos = useMemo(() => {
     const bySupplier = new Map<
       string,
-      { name: string; lines: number; msf: number; value: number }
+      { name: string; currencyCode: string; lines: number; msf: number; value: number }
     >();
     for (const l of lines) {
       if (!l.draft.ticked || l.proposal.problem !== null || !l.option) continue;
       const po = bySupplier.get(l.option.supplierCode) ?? {
         name: l.option.supplierName,
+        currencyCode: l.option.currencyCode,
         lines: 0,
         msf: 0,
         value: 0,
@@ -435,6 +442,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
       if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
         return setError(`Enter a whole number of sheets for ${nameOf(p)}.`);
       }
+      if (isBadPrice(l.draft.price)) return setError(`${nameOf(p)}: ${badPriceText}`);
       payload.push({
         worksOrderNo: p.worksOrderNo,
         component: p.component,
@@ -474,7 +482,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
           {raised.map((po) => (
             <span key={po.poNo}>
               <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {formatMoney(po.totalValue)})
+              {formatMoneyIn(po.totalValue, po.currencyCode)})
             </span>
           ))}
         </div>
@@ -575,7 +583,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                       <li key={code}>
                         <span className="font-medium">{po.name}</span>: {po.lines}{" "}
                         {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF,{" "}
-                        {formatMoney(po.value)}
+                        {formatMoneyIn(po.value, po.currencyCode)}
                       </li>
                     ))}
                   </ul>
@@ -628,13 +636,15 @@ function ProposalCard({
   readonly onChange: (patch: Partial<Draft>) => void;
 }) {
   const option = p.suppliers.find((s) => s.supplierCode === d.supplierCode);
+  /** The supplier's prices are in its own currency. */
+  const money = (v: number) => formatMoneyIn(v, option?.currencyCode ?? "CAD");
   const hints =
     p.problem === null
       ? boardOrderHints({
           sheets: d.sheets ?? 0,
           sheetFt2: p.sheetFt2,
           // A top-up only has to cover what the job is still short of.
-          jobQuantity: Math.min(p.jobQuantity, p.sheets * p.numberUp),
+          jobQuantity: p.shortBlanks,
           blankW: p.blankW,
           blankL: p.blankL,
           rotate: p.rotate,
@@ -813,13 +823,18 @@ function ProposalCard({
                     onChange({ sheets: e.target.value === "" ? undefined : e.target.valueAsNumber })
                   }
                 />
+                {manyTimesText(d.sheets, p.sheets) !== null && (
+                  <span role="status" className="text-warning-ink text-xs">
+                    {manyTimesText(d.sheets, p.sheets)}
+                  </span>
+                )}
               </Field>
               <Field className="gap-1.5">
                 <FieldLabel
                   htmlFor={`${id}-price`}
                   className="text-muted-foreground text-xs font-normal"
                 >
-                  $ / MSF
+                  {moneyUnit(option?.currencyCode)} / MSF
                 </FieldLabel>
                 <Input
                   type="number"
@@ -829,6 +844,7 @@ function ProposalCard({
                   className="tabular"
                   id={`${id}-price`}
                   aria-label={`Price per MSF for ${name}`}
+                  aria-invalid={isBadPrice(d.price) || undefined}
                   placeholder={price === null ? "No price" : String(price)}
                   value={d.price ?? ""}
                   onChange={(e) =>
@@ -850,13 +866,18 @@ function ProposalCard({
                   value={d.dueOn}
                   onChange={(e) => onChange({ dueOn: e.target.value })}
                 />
+                {dayPassedText(d.dueOn) !== null && (
+                  <span role="status" className="text-warning-ink text-xs">
+                    {dayPassedText(d.dueOn)}
+                  </span>
+                )}
               </Field>
               <div className="grid gap-0.5 text-sm tabular sm:text-right">
                 <span className="text-muted-foreground text-xs">
-                  {formatNumber(msf)} MSF{price === null ? "" : ` at ${formatMoney(price)}`}
+                  {formatNumber(msf)} MSF{price === null ? "" : ` at ${money(price)}`}
                 </span>
                 <span className="font-semibold" data-testid={`value-${tag}`}>
-                  {value === null ? "No price" : formatMoney(value)}
+                  {value === null ? "No price" : money(value)}
                 </span>
               </div>
             </div>

@@ -205,6 +205,17 @@ layer(
       yield* receiveLot(600, 3, po);
       const a = yield* newJob;
       const b = yield* newJob;
+      const [spare] = yield* jobs.issueMaterial({
+        woNo: a.woNo,
+        partId: board.partId,
+        quantity: 10,
+      });
+      // Returned twice with one key, after a lost answer: back in stock once.
+      const back = { issueId: spare!.id, quantity: 4, idempotencyKey: `zz-return-${a.woNo}` };
+      const returned = yield* jobs.reverseMaterialIssue(back);
+      expect((yield* jobs.reverseMaterialIssue(back)).id).toBe(returned.id);
+      // So the other 6 can still be returned.
+      yield* jobs.reverseMaterialIssue({ issueId: spare!.id, quantity: 6 });
       yield* jobs.issueMaterial({ woNo: a.woNo, partId: board.partId, quantity: 250 });
       yield* jobs.issueMaterial({ woNo: b.woNo, partId: board.partId, quantity: 200 });
       const trace = yield* lots.traceBoardPo({ poRef: po });
@@ -413,6 +424,73 @@ layer(
       const trim = yield* lots.getJobTrim({ woNo });
       expect(trim.movedToTrim.map((m) => [m.quantity, m.poRef])).toEqual([[60, po]]);
       expect(trim.rackTrim.map((r) => r.poRef)).toEqual([null]);
+    }),
+  );
+
+  // 600 issued at $3 and 500 run: the 100 left over are trim, and the job keeps their cost.
+  it.effect("never returns leftovers moved to trim, however the job is reconciled after", () =>
+    Effect.gen(function* () {
+      const { sql, jobs, lots, closeOuts, board, newJob, receiveLot, onHand } = yield* setup;
+      const reconcile = (woNo: number, toTrim?: { quantity: number; fromSheets?: number }) =>
+        closeOuts.closeOutJob({
+          woNo,
+          boardPartId: board.partId,
+          sheets: 500,
+          goodQty: 0,
+          scrapQty: 0,
+          pallets: 0,
+          reason: "ZZ test",
+          ...(toTrim ? { toTrim: { ...trim, ...toTrim } } : {}),
+        });
+      const trim = {
+        materialId: board.materialId,
+        width16ths: 480,
+        length16ths: 640,
+        poRef: null,
+      };
+      const issuedJob = Effect.gen(function* () {
+        yield* receiveLot(600, 3, null);
+        const { woNo } = yield* newJob;
+        yield* jobs.issueMaterial({ woNo, partId: board.partId, quantity: 600 });
+        return woNo;
+      });
+      const figures = (woNo: number) =>
+        Effect.gen(function* () {
+          const facts = yield* closeOuts.jobCheckFacts({ woNo });
+          return {
+            inStock: yield* onHand(board.partId),
+            cost: (yield* jobs.getWorksOrder({ woNo })).costs?.material,
+            withJob: facts.boards.map((b) => b.sheets),
+          };
+        });
+      const kept = { inStock: 0, cost: 1800, withJob: [500] };
+
+      const again = yield* issuedJob;
+      yield* reconcile(again, { quantity: 100 });
+      expect(yield* figures(again)).toEqual(kept);
+      yield* reconcile(again);
+      expect(yield* figures(again)).toEqual(kept);
+
+      // Moved on the job page first, two pieces to a sheet.
+      const before = yield* issuedJob;
+      yield* lots.moveToTrim({
+        source: "job",
+        woNo: before,
+        ...trim,
+        quantity: 200,
+        fromQuantity: 100,
+      });
+      yield* reconcile(before);
+      expect(yield* figures(before)).toEqual(kept);
+
+      // A move saved before trim kept the board it was cut from.
+      const old = yield* issuedJob;
+      yield* lots.moveToTrim({ source: "job", woNo: old, ...trim, quantity: 100 });
+      yield* sql`
+        UPDATE trim_moves SET from_part_id = NULL, from_quantity = 0 WHERE from_wo_no = ${old}
+      `;
+      yield* reconcile(old);
+      expect(yield* figures(old)).toEqual(kept);
     }),
   );
 

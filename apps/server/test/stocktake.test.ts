@@ -1,8 +1,9 @@
 import { expect, layer } from "@effect/vitest";
-import { StockRpcs, StocktakeRpcs } from "@rl-one/domain";
+import { type PartStocktake, StockRpcs, StocktakeRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { StockHandlers, StocktakeHandlers } from "../src/stock/handlers.ts";
 import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
@@ -10,6 +11,56 @@ import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 const location = () => fixtures.referenceCode("location", zz("L"));
 
 layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RPCs", (it) => {
+  it.effect("names finished stock on the count list by the customer's reference", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const where = yield* location();
+      const customer = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customer);
+      yield* sql`UPDATE spec_versions SET customer_ref = 'ZZ-REF-9' WHERE id = ${specVersionId}`;
+      const finished = yield* fixtures.finishedPart(specVersionId, customer);
+      yield* stock.adjustStock({
+        partId: finished,
+        quantityDelta: 40,
+        reasonText: "opening",
+        locationCode: where,
+      });
+      // Material, and an item the customer has no reference for, have none.
+      const plain = yield* stock.createPart({ kind: "other", partNo: zz("R") });
+      yield* stock.adjustStock({
+        confirmSharedStock: true,
+        partId: plain.id,
+        quantityDelta: 5,
+        reasonText: "opening",
+        locationCode: where,
+      });
+      const other = yield* fixtures.spec(customer);
+      const noRef = yield* fixtures.finishedPart(other.specVersionId, customer);
+      yield* stock.adjustStock({
+        partId: noRef,
+        quantityDelta: 7,
+        reasonText: "opening",
+        locationCode: where,
+      });
+
+      const take = yield* client.createStocktake({ scope: "all", locationCode: where });
+      const refs = new Map(take.lines.map((l) => [l.partId, l.customerRef]));
+      expect([refs.get(finished), refs.get(plain.id), refs.get(noRef)]).toEqual([
+        "ZZ-REF-9",
+        null,
+        null,
+      ]);
+      const counted = yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        lineId: take.lines.find((l) => l.partId === finished)!.id,
+        quantity: 40,
+      });
+      expect(counted.line.customerRef).toBe("ZZ-REF-9");
+    }),
+  );
+
   it.effect("freezes a count list, takes counts from scans and posts the variances", () =>
     Effect.gen(function* () {
       const stock = yield* RpcTest.makeClient(StockRpcs);
@@ -354,6 +405,80 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
     }),
   );
 
+  it.effect("values the stock counted, and gives a line nobody counted no value", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const where = yield* location();
+      const short = yield* stock.createPart({ kind: "other", partNo: zz("C"), sheetCost: 2.5 });
+      const gone = yield* stock.createPart({ kind: "other", partNo: zz("G"), sheetCost: 1 });
+      const missed = yield* stock.createPart({ kind: "other", partNo: zz("X"), sheetCost: 4 });
+      for (const [part, quantity] of [
+        [short, 20],
+        [gone, 5],
+        [missed, 10],
+      ] as const) {
+        yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          quantityDelta: quantity,
+          reasonText: "opening",
+          locationCode: where,
+        });
+      }
+
+      // Nothing is counted yet: the book has a value, the count has none.
+      const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+      expect(take.bookValue).toBeCloseTo(20 * 2.5 + 5 * 1 + 10 * 4, 2);
+      expect(take.countedValue).toBe(0);
+      expect(take.lines.map((l) => l.countedValue)).toEqual([null, null, null]);
+      const lineOf = (partId: number) => take.lines.find((l) => l.partId === partId)!.id;
+
+      // 18 of the 20 are there, at the line's book unit cost.
+      const counted = yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        lineId: lineOf(short.id),
+        quantity: 18,
+      });
+      expect(counted.line.countedValue).toBeCloseTo(45, 2);
+      expect(counted.line.varianceValue).toBeCloseTo(-5, 2);
+      // A count of nothing is a count: worth zero, where an uncounted line has no value.
+      const none = yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        lineId: lineOf(gone.id),
+        quantity: 0,
+      });
+      expect(none.line.countedValue).toBe(0);
+
+      const during = yield* client.getStocktake({ id: take.id });
+      expect(during.countedValue).toBeCloseTo(45, 2);
+      expect(during.bookValue).toBeCloseTo(95, 2);
+      expect(during.varianceValue).toBeCloseTo(-10, 2);
+      const countedValueOf = (lines: typeof during.lines, partId: number) =>
+        lines.find((l) => l.partId === partId)?.countedValue;
+      expect(countedValueOf(during.lines, short.id)).toBeCloseTo(45, 2);
+      expect(countedValueOf(during.lines, gone.id)).toBe(0);
+      expect(countedValueOf(during.lines, missed.id)).toBeNull();
+      const listed = yield* client.listStocktakes({ status: "counting" });
+      expect(listed.find((s) => s.id === take.id)?.countedValue).toBeCloseTo(45, 2);
+
+      // The value is a cost: zero, and null where there is none, without costs.view.
+      const readonly = asRoles(["readonly"]);
+      const seen = yield* client.getStocktake({ id: take.id }).pipe(readonly);
+      expect(seen.countedValue).toBe(0);
+      expect(countedValueOf(seen.lines, short.id)).toBe(0);
+      expect(countedValueOf(seen.lines, missed.id)).toBeNull();
+      const seenList = yield* client.listStocktakes({ status: "counting" }).pipe(readonly);
+      expect(seenList.find((s) => s.id === take.id)?.countedValue).toBe(0);
+
+      // Posting the uncounted line as zero takes its stock off, but nobody counted it.
+      const posted = yield* client.postStocktake({ id: take.id, zeroUncounted: true });
+      expect(posted.countedValue).toBeCloseTo(45, 2);
+      expect(countedValueOf(posted.lines, missed.id)).toBeNull();
+      expect(posted.lines.find((l) => l.partId === missed.id)?.postedDelta).toBe(-10);
+    }),
+  );
+
   it.effect(
     "blanks stocktake values for staff without costs.view and keeps posting to stock.adjust",
     () =>
@@ -394,5 +519,111 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         expect(posting).toMatchObject({ _tag: "Forbidden", permission: "stock.adjust" });
         yield* client.cancelStocktake({ id: take.id });
       }),
+  );
+
+  it.effect("lists the stocktakes a part was counted on, agreed counts included", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const here = yield* location();
+      const there = yield* location();
+      const part = yield* stock.createPart({ kind: "other", partNo: zz("H") });
+      for (const [where, quantity] of [
+        [here, 20],
+        [there, 8],
+      ] as const) {
+        yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          quantityDelta: quantity,
+          reasonText: "opening",
+          locationCode: where,
+        });
+      }
+      const figures = (rows: ReadonlyArray<PartStocktake>) =>
+        rows.map((s) => [
+          s.stocktakeId,
+          s.status,
+          s.locationCode,
+          s.bookQty,
+          s.countedQty,
+          s.variance,
+        ]);
+
+      // Counted and found right: posting moves nothing, so the list is the only record of it.
+      const agreed = yield* client.createStocktake({
+        scope: "material",
+        locationCode: here,
+        description: "ZZ first count",
+      });
+      yield* client.recordStocktakeCount({
+        stocktakeId: agreed.id,
+        lineId: agreed.lines[0]!.id,
+        quantity: 20,
+      });
+      yield* client.postStocktake({ id: agreed.id });
+      expect(yield* stock.listStockMovements({ partId: part.id, type: "stocktake" })).toEqual([]);
+      const first = yield* client.listPartStocktakes({ partId: part.id });
+      expect(first).toMatchObject([
+        {
+          lineId: agreed.lines[0]!.id,
+          stocktakeId: agreed.id,
+          description: "ZZ first count",
+          status: "posted",
+          locationCode: here,
+          bookQty: 20,
+          countedQty: 20,
+          variance: 0,
+          postedBy: "ZZ Test",
+          lastCountedBy: "ZZ Test",
+        },
+      ]);
+      expect(first[0]?.postedAt).not.toBeNull();
+      expect(first[0]?.lastCountedAt).not.toBeNull();
+
+      // Counted short on a second stocktake, and listed but not counted on a third.
+      const short = yield* client.createStocktake({ scope: "material", locationCode: here });
+      const uncounted = yield* client.createStocktake({ scope: "material", locationCode: there });
+      yield* client.recordStocktakeCount({
+        stocktakeId: short.id,
+        lineId: short.lines[0]!.id,
+        quantity: 17,
+      });
+      const counting = yield* client.listPartStocktakes({ partId: part.id });
+      expect(figures(counting)).toEqual([
+        [uncounted.id, "counting", there, 8, null, null],
+        [short.id, "counting", here, 20, 17, -3],
+        [agreed.id, "posted", here, 20, 20, 0],
+      ]);
+      expect(counting[0]).toMatchObject({
+        lastCountedAt: null,
+        lastCountedBy: null,
+        postedAt: null,
+        postedBy: null,
+      });
+
+      // Posted and cancelled stocktakes stay on the list, newest first, a page at a time.
+      yield* client.postStocktake({ id: short.id });
+      yield* client.cancelStocktake({ id: uncounted.id });
+      const newest = yield* client.listPartStocktakes({ partId: part.id, limit: 2 });
+      expect(figures(newest)).toEqual([
+        [uncounted.id, "cancelled", there, 8, null, null],
+        [short.id, "posted", here, 20, 17, -3],
+      ]);
+      const older = yield* client.listPartStocktakes({ partId: part.id, limit: 2, offset: 2 });
+      expect(older.map((s) => s.stocktakeId)).toEqual([agreed.id]);
+
+      // A part no stocktake has listed has none; the list is for anyone who can see stock.
+      const never = yield* stock.createPart({ kind: "other", partNo: zz("N") });
+      expect(yield* client.listPartStocktakes({ partId: never.id })).toEqual([]);
+      const seen = yield* client
+        .listPartStocktakes({ partId: part.id })
+        .pipe(asRoles(["readonly"]));
+      expect(seen).toHaveLength(3);
+      const refused = yield* client
+        .listPartStocktakes({ partId: part.id })
+        .pipe(asRoles(["driver"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "stock.view" });
+    }),
   );
 });

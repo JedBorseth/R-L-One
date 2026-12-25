@@ -1,6 +1,6 @@
 import type { SalesOrderLine } from "@rl-one/domain";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { dateTime, formatMoney } from "@/lib/format";
+import { dateTime, formatMoneyIn } from "@/lib/format";
 
 /**
  * What staff should know about a line's price, under it: rolled back from a price increase
@@ -13,7 +13,9 @@ export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
       label: "Rolled back",
       detail: [
         `Back to the price before ${line.rolledBackIncreaseName ? `"${line.rolledBackIncreaseName}"` : "the increase"}`,
-        line.rolledBackFrom !== null ? `(was ${formatMoney(line.rolledBackFrom)})` : "",
+        line.rolledBackFrom !== null
+          ? `(was ${formatMoneyIn(line.rolledBackFrom, line.currencyCode)})`
+          : "",
         `by ${line.rolledBackBy ?? "someone"} on ${dateTime(line.rolledBackAt)}: ${line.rollbackReason}`,
       ]
         .filter(Boolean)
@@ -23,14 +25,14 @@ export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
   } else if (line.priceIncreaseName !== null && line.preIncreasePrice !== null) {
     notes.push({
       label: "New price",
-      detail: `Includes "${line.priceIncreaseName}" (was ${formatMoney(line.preIncreasePrice)})`,
+      detail: `Includes "${line.priceIncreaseName}" (was ${formatMoneyIn(line.preIncreasePrice, line.currencyCode)})`,
       tone: "text-muted-foreground",
     });
   }
   if (line.belowMinOrderValue !== null) {
     notes.push({
       label: "Below minimum",
-      detail: `Below the ${formatMoney(line.belowMinOrderValue)} minimum order value; accepted by ${line.belowMinAcceptedBy ?? "someone"}`,
+      detail: `Below the ${formatMoneyIn(line.belowMinOrderValue, line.currencyCode)} minimum order value; accepted by ${line.belowMinAcceptedBy ?? "someone"}`,
       tone: "text-warning-ink",
     });
   }

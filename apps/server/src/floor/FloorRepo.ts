@@ -227,8 +227,10 @@ export class FloorRepo extends Context.Service<
             runningOn(found),
             jobs(
               sql.and([
-                sql`o.id IN (SELECT job_operation_id FROM production_timers
-                             WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL)`,
+                // Not `o.id IN (SELECT …)`: with this many joins Postgres then reads every job
+                // step there has ever been, where an array is looked up in the primary key.
+                sql`o.id = ANY(ARRAY(SELECT job_operation_id FROM production_timers
+                             WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL))`,
               ]),
             ),
             jobs(

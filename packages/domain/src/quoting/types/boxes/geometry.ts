@@ -321,6 +321,24 @@ export interface Dims {
   readonly D: number;
 }
 
+/**
+ * The sizes a box quote needs that are not above 0 ("length", "length and depth"); null when
+ * it has them all, and for the inputs of another kind of quote. Reads stored inputs
+ * tolerantly (`unknown` JSON).
+ */
+export const missingBoxSize = (inputs: unknown): string | null => {
+  if (typeof inputs !== "object" || inputs === null) return null;
+  const { boxType: key, L, W, D } = inputs as Readonly<Record<string, unknown>>;
+  const type = BOX_TYPES.find((t) => t.key === key);
+  if (type === undefined) return null;
+  const missing = [
+    ...(num(L) > 0 ? [] : ["length"]),
+    ...(num(W) > 0 ? [] : ["width"]),
+    ...(type.uses === "LW" || num(D) > 0 ? [] : ["depth"]),
+  ];
+  return missing.length === 0 ? null : missing.join(" and ");
+};
+
 /** Board layers under the depth: RSC 4, HSC 2, FOL 6, sleeve 0, tray 1, wrap 2, mailer 2, roll-over tray 1. */
 export const depthLayers = (inp: BoxesInputs): number => {
   const fl = flapSpecOf(inp);

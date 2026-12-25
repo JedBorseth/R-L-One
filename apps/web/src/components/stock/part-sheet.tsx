@@ -271,6 +271,8 @@ function PalletTable({
   readonly roll: RollSpecOrNull;
   readonly showCosts: boolean;
 }) {
+  // Pallet types are optional: the column is there once a pallet has one.
+  const showTypes = pallets.some((p) => p.palletTypeCode !== null);
   return (
     <div className="overflow-hidden rounded-lg border">
       <table className="w-full text-sm">
@@ -278,6 +280,7 @@ function PalletTable({
           <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
             <th className="text-left">Pallet</th>
             <th className="text-left">Location</th>
+            {showTypes && <th className="text-left">Type</th>}
             <th className="text-left">Job</th>
             <th className="text-right">Qty</th>
             {showCosts && <th className="text-right">Unit cost</th>}
@@ -300,6 +303,7 @@ function PalletTable({
                 </div>
               </td>
               <td className="text-muted-foreground">{p.locationCode}</td>
+              {showTypes && <td className="text-muted-foreground">{p.palletTypeCode}</td>}
               <td>
                 {p.worksOrderNo !== null ? (
                   <StatusBadge tone="info">Job {p.worksOrderNo}</StatusBadge>

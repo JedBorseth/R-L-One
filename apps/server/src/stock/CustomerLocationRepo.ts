@@ -68,6 +68,7 @@ const decodePallets = Schema.decodeUnknownEffect(
       warehouseCode: Schema.NullOr(Schema.String),
       palletTypeCode: Schema.NullOr(Schema.String),
       reference: Schema.String,
+      firstSplit: Schema.Int,
     }),
   ),
 );
@@ -203,8 +204,9 @@ export class CustomerLocationRepo extends Context.Service<
                    AS allocated,
                  coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL), 0)::float8
                    AS free,
-                 min(pl.created_at) AS "oldestPalletAt"
+                 min(src.created_at) AS "oldestPalletAt"
           FROM pallets pl
+          JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
           JOIN parts p ON p.id = pl.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN reference_codes l ON l.kind = 'location' AND l.code = pl.location_code
@@ -257,16 +259,18 @@ export class CustomerLocationRepo extends Context.Service<
               });
             }
 
-            // Free pallets first, then pallets held for a job; oldest first.
+            // Free pallets first, then pallets held for a job; oldest first, a split pallet as
+            // old as the one it came off.
             const pallets = yield* sql`
-              SELECT id, quantity::float8 AS quantity, unit_cost::float8 AS "unitCost",
-                     works_order_no AS "worksOrderNo", warehouse_code AS "warehouseCode",
-                     pallet_type_code AS "palletTypeCode", reference
-              FROM pallets
-              WHERE part_id = ${part.id} AND location_code = ${line.fromLocationCode}
-                AND quantity > 0
-              ORDER BY (works_order_no IS NOT NULL), created_at, id
-              FOR UPDATE
+              SELECT pl.id, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
+                     pl.works_order_no AS "worksOrderNo", pl.warehouse_code AS "warehouseCode",
+                     pl.pallet_type_code AS "palletTypeCode", pl.reference,
+                     src.id AS "firstSplit"
+              FROM pallets pl JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+              WHERE pl.part_id = ${part.id} AND pl.location_code = ${line.fromLocationCode}
+                AND pl.quantity > 0
+              ORDER BY (pl.works_order_no IS NOT NULL), src.created_at, pl.id
+              FOR UPDATE OF pl
             `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
             const available = pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
             let remaining = cents(line.quantity);
@@ -305,6 +309,7 @@ export class CustomerLocationRepo extends Context.Service<
                   worksOrderNo: pallet.worksOrderNo,
                   reference: into,
                   palletReference: pallet.reference,
+                  splitFrom: pallet.firstSplit,
                 });
                 remaining = 0;
               }

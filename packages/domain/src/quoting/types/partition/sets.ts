@@ -66,6 +66,11 @@ export interface PartitionSetPieces {
 
 const EPS = 1e-9;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/**
+ * A sheet or strip length to 0.001", never shorter than the pieces on it: a size in millimetres
+ * has more decimals, and rounded down it would no longer hold them.
+ */
+const r3Up = (v: number) => Math.ceil(v * 1000 - 1e-6) / 1000;
 const fit = (span: number, piece: number) =>
   piece > 0 && span > 0 ? Math.max(0, Math.floor(span / piece + EPS)) : 0;
 
@@ -183,13 +188,13 @@ const planFor = (
           patterns: [
             { n: single.m, long: single.pt.a, short: single.pt.b, used: r3(single.pt.used) },
           ],
-          used: r3(single.pt.used),
+          used: single.pt.used,
         };
       }
       return {
         strips: j,
         patterns: list,
-        used: Math.max(...list.map((x) => x.used)),
+        used: Math.max(...[...counts.keys()].map((pi) => (patterns[pi] as Pattern).used)),
       };
     }
   }
@@ -325,7 +330,9 @@ const usedLengths = (p: PartitionSetPieces, S: number): ReadonlyArray<number> =>
   const maxA = p.longN > 0 ? fit(S, p.longL) : 0;
   for (let a = 0; a <= maxA; a++) {
     const maxB = p.shortN > 0 ? fit(S - a * p.longL + EPS, p.shortL) : 0;
-    for (let b = a === 0 ? 1 : 0; b <= maxB; b++) out.add(r3(a * p.longL + b * p.shortL));
+    for (let b = a === 0 ? 1 : 0; b <= maxB; b++) {
+      out.add(Math.min(S, r3Up(a * p.longL + b * p.shortL)));
+    }
   }
   return [...out];
 };
@@ -350,9 +357,10 @@ const lengthsToTry = (
   if (cost <= LENGTH_BUDGET) return all;
   const setLen = p.longN * p.longL + p.shortN * p.shortL;
   const rows = Array.from({ length: setLen > 0 ? fit(S, setLen) : 0 }, (_, i) =>
-    r3((i + 1) * setLen),
+    Math.min(S, r3Up((i + 1) * setLen)),
   );
-  return [...new Set([r3(S), ...rows, ...stripPatterns(p, S).map((x) => r3(x.used))])];
+  const fullest = stripPatterns(p, S).map((x) => Math.min(S, r3Up(x.used)));
+  return [...new Set([S, ...rows, ...fullest])];
 };
 
 /**
@@ -396,8 +404,8 @@ const layoutOf = (
   const s = sheet(plan);
   return {
     sets: c.sets,
-    sheetW: r3(s.w),
-    sheetL: r3(s.l),
+    sheetW: r3Up(s.w),
+    sheetL: r3Up(s.l),
     run: c.run,
     strips: plan.strips,
     patterns: plan.patterns,

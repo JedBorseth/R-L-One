@@ -60,10 +60,23 @@ row deleted along with its record keeps the record it was filed under.
 ## Who sees what
 
 Reading a kind's history needs the permission that opens the record
-(`HISTORY_KIND_PERMISSIONS` in `packages/domain/src/ChangeHistory.ts`). Within it, values of
-price fields need `prices.view`, cost fields `costs.view`, and phone numbers, email
-addresses and a delivery address's contact `contacts.view`; without them History shows that the field changed but not its
-values.
+(`HISTORY_KIND_PERMISSIONS` in `packages/domain/src/ChangeHistory.ts`). Within it, a field's
+values show to the staff its record's page shows them to. `HISTORY_FIELDS`
+(`apps/server/src/history/fields.ts`) lists every column by table and says which:
+
+| Group | Needs |
+| --- | --- |
+| `open` | nothing more |
+| `price` | `prices.view`: selling prices and values |
+| `cost` | `costs.view`: costs, markups, and supplier and purchase order prices |
+| `margin` | both: margins, and a quote's results |
+| `workings` | seeing a quote's workings (`seesQuoteWorkings`): its inputs and buying exchange rate |
+| `contact` | `contacts.view`: addresses, phone numbers, emails, contact people, credit standing |
+| `never` | shown to nobody: storage keys and digests |
+
+Everyone else sees that the field changed but not its values. So does everyone for a column that
+isn't listed, and a test fails until it is. A child row's label follows its column too. Without
+`contacts.view`, phone numbers and emails inside notes and other text read "[contact hidden]".
 
 ## Which tables
 
@@ -92,7 +105,8 @@ SELECT record_history('my_thing_lines', 'my_things', 'thing_id', 'line_no');  --
 The arguments are the table, the record it belongs to, the column naming that record (or an
 expression over `$1`, the row as `jsonb`, for a grandchild:
 `'(SELECT spec_id FROM spec_versions WHERE id = ($1->>''spec_version_id'')::int)'`), and the
-column that names a row in History. `record_history` adds the table to `change_history_tables`
+column that names a row in History. List its columns in `HISTORY_FIELDS`, as
+for any column added to a recorded table. `record_history` adds the table to `change_history_tables`
 and (re)creates its trigger; `SELECT track_change_history();` recreates every one, after a table
 gains a column that should be left out or hashed. A test fails if a listed table has no trigger.
 A new kind of record page shows History by adding its kind to `HISTORY_KINDS`

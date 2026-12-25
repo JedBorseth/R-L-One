@@ -194,8 +194,20 @@ layer(TestLive)("board sourcing decisions", (it) => {
         supplierCode: s.supplier,
         sheets: 350,
         withMillScores: false,
+        wasDecidedAt: null,
       });
       expect(decided.withMillScores).toBe(false);
+      // Somebody with the dialog still open from before is told, and changes nothing.
+      const late = yield* c.decisions
+        .decideBoardSourcing({
+          id: sent.id,
+          choice: "order",
+          supplierCode: s.supplier,
+          sheets: 90,
+          wasDecidedAt: null,
+        })
+        .pipe(Effect.flip);
+      expect(late).toMatchObject({ _tag: "InvalidState" });
       const { purchaseOrder } = yield* c.decisions.processBoardDecision({ id: sent.id });
       expect(purchaseOrder!.lines).toEqual([
         expect.objectContaining({ millScores16ths: [94, 70, 94], withMillScores: false }),

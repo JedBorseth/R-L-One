@@ -17,7 +17,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { date, formatDate, qty, todayIso } from "@/lib/format";
+import { date, formatDate, formatInteger, qty, todayIso } from "@/lib/format";
+import { MAX_ASKED_QUANTITY, parseQuantityList, parseWholeQuantity } from "@/lib/quantity";
 import { cn } from "@/lib/utils";
 import {
   portalKey,
@@ -249,17 +250,18 @@ function FormShell({
   );
 }
 
-/** "500, 1000" → [500, 1000]; null when any isn't a whole number. */
-const parseQuantities = (text: string): Array<number> | null => {
-  const parts = text
-    .split(/[\s,/]+/)
-    .map((p) => p.replace(/[^\d]/g, ""))
-    .filter((p) => p !== "");
-  const values = parts.map(Number);
-  return values.length > 0 && values.every((v) => Number.isInteger(v) && v > 0 && v <= 10_000_000)
-    ? values
-    : null;
-};
+/** What the form will ask for, so a figure read another way than it was meant is seen. */
+function ReadAs({ text, values }: { text: string; values: ReadonlyArray<number> | null }) {
+  // Said only when it is written differently from what was typed.
+  if (values === null || values.map(String).join(", ") === text.trim()) return null;
+  const words = values.map(formatInteger);
+  const last = words.pop();
+  return (
+    <p className="text-muted-foreground text-xs" data-testid="read-as">
+      We read this as {words.length > 0 ? `${words.join(", ")} and ${last}` : last}.
+    </p>
+  );
+}
 
 function QuoteForm({ token, onDone }: { readonly token: string; readonly onDone: () => void }) {
   const send = useAtomSet(requestQuoteAtom, { mode: "promiseExit" });
@@ -275,8 +277,10 @@ function QuoteForm({ token, onDone }: { readonly token: string; readonly onDone:
   const [notes, setNotes] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const parsed = parseQuantities(quantities);
-  const ready = contact.ready && description.trim() !== "" && parsed !== null && parsed.length <= 6;
+  const read = parseQuantityList(quantities);
+  const parsed =
+    read !== null && read.length <= 6 && read.every((q) => q <= MAX_ASKED_QUANTITY) ? read : null;
+  const ready = contact.ready && description.trim() !== "" && parsed !== null;
   const optional = (value: string) => (value.trim() ? value.trim() : undefined);
 
   const submit = async () => {
@@ -404,9 +408,12 @@ function QuoteForm({ token, onDone }: { readonly token: string; readonly onDone:
           )}
         </Field>
       </div>
-      {quantities.trim() !== "" && (parsed === null || parsed.length > 6) && (
-        <p className="text-destructive text-xs">Give up to six whole quantities.</p>
+      {quantities.trim() !== "" && parsed === null && (
+        <p className="text-destructive text-xs">
+          Give up to six whole quantities, like 500, 1000, 2500.
+        </p>
       )}
+      <ReadAs text={quantities} values={parsed} />
       <Field label="Anything else (optional)">
         {(id) => (
           <Textarea
@@ -441,17 +448,17 @@ function OrderForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const today = todayIso();
-  const qtyValue = Number(quantity.replace(/[^\d]/g, ""));
+  const read = parseWholeQuantity(quantity);
+  const qtyValue = read !== null && read <= MAX_ASKED_QUANTITY ? read : null;
   const ready =
     contact.ready &&
     specNo !== "" &&
-    Number.isInteger(qtyValue) &&
-    qtyValue > 0 &&
-    qtyValue <= 10_000_000 &&
+    qtyValue !== null &&
     /^\d{4}-\d{2}-\d{2}$/.test(wantedOn) &&
     wantedOn >= today;
 
   const submit = async () => {
+    if (qtyValue === null) return;
     setPending(true);
     setError(null);
     const exit = await send({
@@ -532,6 +539,10 @@ function OrderForm({
           )}
         </Field>
       </div>
+      {quantity.trim() !== "" && qtyValue === null && (
+        <p className="text-destructive text-xs">Give a whole quantity, like 2500.</p>
+      )}
+      <ReadAs text={quantity} values={qtyValue === null ? null : [qtyValue]} />
       <Field label="Anything else (optional)">
         {(id) => (
           <Textarea

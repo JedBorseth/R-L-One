@@ -465,6 +465,47 @@ export const palletChargeSuite = () =>
       }),
     );
 
+    it.effect("counts a line's stock pallets where the shipper typed only the others'", () =>
+      Effect.gen(function* () {
+        const { orders, despatches, invoices } = yield* clients;
+        const customerCode = yield* customer;
+        const small = yield* item(customerCode, 12);
+        const large = yield* item(customerCode, 30);
+        const one = yield* orders.createOrderFromSpec({
+          specNo: small.specNo,
+          quantity: 1000,
+          dueOn,
+        });
+        const two = yield* orders.createOrderFromSpec({
+          specNo: large.specNo,
+          quantity: 1000,
+          dueOn,
+          orderNo: one.order.orderNo,
+        });
+        const lines = [one.line, two.line];
+        // Each shipment takes two stock pallets of each item; one line's count is left blank.
+        for (const typed of [0, 1]) {
+          for (const line of lines) yield* stock(line.partId, [250, 250]);
+          const despatch = yield* despatches.createDespatch({
+            customerCode: customerCode as never,
+            lines: lines.map((line, i) => ({
+              salesOrderLineId: line.id,
+              quantity: 500,
+              ...(i === typed ? { palletCount: 3 } : {}),
+            })),
+          });
+          expect(despatch.palletCount).toBe(5);
+          const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.invoiceNo! });
+          expect(invoice.lines.filter((l) => l.isCharge).map((l) => [l.quantity, l.price])).toEqual(
+            [
+              [typed === 0 ? 3 : 2, 12],
+              [typed === 1 ? 3 : 2, 30],
+            ],
+          );
+        }
+      }),
+    );
+
     it.effect("can be changed on the line, which marks a sent acknowledgement out of date", () =>
       Effect.gen(function* () {
         const { orders } = yield* clients;

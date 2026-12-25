@@ -141,6 +141,9 @@ function ScheduleView({
   readonly schedule: CallOffSchedule;
   readonly onEdit: (() => void) | undefined;
 }) {
+  // Nothing more ships on a line that is cancelled, or completed short.
+  const open = s.lineStatus === "open";
+  const ended = s.lineStatus === "cancelled" ? "Cancelled" : "Closed";
   return (
     <section aria-label={`Call-offs for line ${s.lineNo}`} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -161,7 +164,7 @@ function ScheduleView({
         <Balance label="Scheduled" value={s.scheduledQty} />
         <Balance label="Unscheduled" value={s.unscheduledQty} />
         <Balance label="Shipped" value={s.despatchedQty} />
-        <Balance label="Remaining" value={s.remainingQty} strong />
+        <Balance label="Remaining" value={open ? s.remainingQty : 0} strong />
       </dl>
       <Table>
         <TableHeader>
@@ -186,10 +189,14 @@ function ScheduleView({
               <TableCell className="text-right tabular">{formatInteger(c.quantity)}</TableCell>
               <TableCell className="text-right tabular">{formatInteger(c.despatchedQty)}</TableCell>
               <TableCell className="text-right font-medium tabular">
-                {formatInteger(c.outstandingQty)}
+                {formatInteger(open ? c.outstandingQty : 0)}
               </TableCell>
               <TableCell>
-                <StatusBadge tone={statusTone[c.status]}>{statusLabel[c.status]}</StatusBadge>
+                {open || c.outstandingQty === 0 ? (
+                  <StatusBadge tone={statusTone[c.status]}>{statusLabel[c.status]}</StatusBadge>
+                ) : (
+                  <StatusBadge tone="neutral">{ended}</StatusBadge>
+                )}
               </TableCell>
             </TableRow>
           ))}
@@ -240,6 +247,15 @@ function ScheduleEditor({
   const [rows, setRows] = useState<ReadonlyArray<CallOffRow>>(() =>
     existing ? callOffRows(existing.callOffs) : [emptyCallOff(0)],
   );
+  /** The schedule as the editor opened, so a colleague's save since then is noticed. */
+  const [seen] = useState(() =>
+    (existing?.callOffs ?? []).map(({ id, dueOn, quantity, reference }) => ({
+      id,
+      dueOn,
+      quantity,
+      reference,
+    })),
+  );
   const [touched, setTouched] = useState(false);
   const [pending, setPending] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -258,6 +274,7 @@ function ScheduleEditor({
           ...(r.id === undefined ? {} : { id: r.id }),
           ...callOffInput(r),
         })),
+        seen,
       },
       reactivityKeys: [salesOrdersKey, despatchKey],
     });
