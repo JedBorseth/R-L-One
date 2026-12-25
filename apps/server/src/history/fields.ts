@@ -177,7 +177,8 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       family_id requote_reason win_rating_pct item_no item_version our_ref your_ref join_type
       printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
       copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
-      ai_reviewed_by pallet_size new_die_needed new_plate_needed new_plate_colours
+      ai_reviewed_by pallet_size new_die_needed new_plate_needed new_plate_colours length_16ths
+      width_16ths depth_16ths
     `),
     price: fields("price_overrides ai_notes pallet_price usd_sell"),
     margin: fields("results"),
