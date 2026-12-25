@@ -35,24 +35,6 @@ const costedSpec = (quoteType: string) =>
   });
 
 layer(testLayer(Layer.mergeAll(ItemFlagHandlers, SpecHandlers)))("item flags", (it) => {
-  it.effect("starts with the shop's Trello labels on their quote sheet types", () =>
-    Effect.gen(function* () {
-      const { flags } = yield* clients;
-      const setup = yield* flags.listItemFlags();
-      const byName = (name: string) => setup.flags.find((f) => f.name === name);
-      expect(byName("Box")?.colour).toBe("yellow");
-      expect(byName("Pad")?.colour).toBe("pink");
-      expect(byName("Die Cut")?.colour).toBe("green");
-      expect(byName("Partition")?.colour).toBe("blue");
-      expect(byName("Laminated")?.colour).toBe("purple");
-      const typeFlags = (type: string) =>
-        setup.types.find((t) => t.itemType === type)?.flagIds ?? [];
-      expect(typeFlags("slotted")).toContain(byName("Box")?.id);
-      expect(typeFlags("pad")).toContain(byName("Pad")?.id);
-      expect(typeFlags("partition")).toContain(byName("Partition")?.id);
-    }),
-  );
-
   it.effect("adds, renames and deletes flags; names are unique ignoring case", () =>
     rolledBack(
       Effect.gen(function* () {

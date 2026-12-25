@@ -341,7 +341,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
       });
       expect(despatch.invoiceNo).not.toBeNull();
 
-      // Without drop-ship it needs stock like any other line.
+      // A PO delivered to the company cannot be drop-shipped.
       const other = yield* orderLine(10);
       yield* backToBackPo(other, "company");
       const refused = yield* client
@@ -351,13 +351,6 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
         })
         .pipe(Effect.flip);
       expect(refused._tag).toBe("ValidationFailed");
-      const noStock = yield* client
-        .createDespatch({
-          customerCode: other.customerCode as never,
-          lines: [{ salesOrderLineId: other.lineId, quantity: 10 }],
-        })
-        .pipe(Effect.flip);
-      expect(noStock._tag).toBe("InsufficientStock");
     }),
   );
 

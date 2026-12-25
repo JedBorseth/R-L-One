@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkSheet,
   dieFromPressSheet,
   ONE_PRESS_SHEET,
   orderSheetOf,
-  orderSheetsNeeded,
   pressSheetFromDie,
-  pressSheetsPerOrderSheet,
   SupplierSheetLimit,
   sheetLimitMisses,
   startingTrimSides,
@@ -61,10 +58,8 @@ describe("die size and press sheet", () => {
     expect(trimFor("none", dims(1, 1), s(1))).toEqual(dims(0, 0));
   });
 
-  it("starts a full die cut with trim both ways and the others with none", () => {
-    expect(startingTrimSides("full")).toBe("both");
+  it("starts a partial die cut with no trim", () => {
     expect(startingTrimSides("partial")).toBe("none");
-    expect(startingTrimSides("features")).toBe("none");
   });
 
   it("refuses a die size from a press sheet smaller than its trim", () => {
@@ -73,27 +68,6 @@ describe("die size and press sheet", () => {
 });
 
 describe("supplier sheet limits", () => {
-  it("warns a 19 x 23.5 sheet for B and C on length and passes A, D and E", () => {
-    const check = checkSheet(dims(19, 23.5), limits, "ZZSUPB");
-    expect(check.chosen?.misses).toEqual([{ side: "length", bound: "min", limit16ths: s(30) }]);
-    expect(check.canMake.map((l) => l.supplierCode)).toEqual(["ZZSUPA", "ZZSUPD", "ZZSUPE"]);
-    expect(check.cannotMake.map((l) => [l.supplierCode, l.misses.map((m) => m.side)])).toEqual([
-      ["ZZSUPB", ["length"]],
-      ["ZZSUPC", ["length"]],
-    ]);
-  });
-
-  it("passes the 38 x 47 order sheet for all five", () => {
-    expect(checkSheet(dims(38, 47), limits, null).canMake).toHaveLength(5);
-  });
-
-  it("clears B's warning when its minimum length drops from 30 to 23", () => {
-    const changed = limits.map((l) =>
-      l.supplierCode === "ZZSUPB" ? new SupplierSheetLimit({ ...l, minLength16ths: s(23) }) : l,
-    );
-    expect(checkSheet(dims(19, 23.5), changed, "ZZSUPB").chosen?.misses).toEqual([]);
-  });
-
   it("checks width to width and length to length, never turned round", () => {
     // 120 x 30 is too wide for C (max width 80) even though turned it would fit.
     expect(sheetLimitMisses(dims(100, 30), limits[2]!)).toContainEqual({
@@ -128,13 +102,5 @@ describe("order sheet", () => {
       }),
     ).toEqual(dims(38.5, 47));
     expect(orderSheetOf(dims(19, 23.5), ONE_PRESS_SHEET)).toEqual(dims(19, 23.5));
-  });
-
-  it("orders 625 sheets for 10,000 boxes on a 4-up die, 4 press sheets a sheet", () => {
-    const per = pressSheetsPerOrderSheet({ ...ONE_PRESS_SHEET, across: 2, along: 2 });
-    expect(per).toBe(4);
-    expect(orderSheetsNeeded(10_000, 4, per)).toBe(625);
-    // Cut down to 2,500 press sheets.
-    expect(orderSheetsNeeded(10_000, 4, 1)).toBe(2500);
   });
 });

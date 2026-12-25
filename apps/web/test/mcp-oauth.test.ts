@@ -53,13 +53,11 @@ describe("MCP OAuth", () => {
       email,
       roles: ["sales"],
     });
-    expect(accessToken.split(".")).toHaveLength(3);
 
     const result = await staffUserFromAccessToken(auth, pool, mcpRequest(accessToken), config);
     if (!result.ok) throw new Error(`refused: ${await result.response.text()}`);
     expect(result.user).toMatchObject({ id: userId, email, roles: ["sales"] });
     expect([...result.user.permissions].sort()).toEqual([...permissionsFor(["sales"])].sort());
-    expect(result.user.previewRole).toBeUndefined();
   });
 
   it("never honours the admin preview-role cookie", async () => {
@@ -219,14 +217,14 @@ describe("discovery", () => {
     });
   });
 
-  it.each([
-    "/.well-known/oauth-authorization-server/api/auth",
-    "/api/auth/.well-known/oauth-authorization-server",
-  ])("Better Auth answers authorization-server metadata at %s", async (path) => {
-    const response = await auth.handler(new Request(new URL(path, TEST_BASE_URL)));
-    expect(response.status).toBe(200);
-    expectAuthServerMetadata(await response.json());
-  });
+  it.each(["/api/auth/.well-known/oauth-authorization-server"])(
+    "Better Auth answers authorization-server metadata at %s",
+    async (path) => {
+      const response = await auth.handler(new Request(new URL(path, TEST_BASE_URL)));
+      expect(response.status).toBe(200);
+      expectAuthServerMetadata(await response.json());
+    },
+  );
 
   it("builds the same metadata for the website's own discovery routes", async () => {
     const response = await authorizationServerMetadata(

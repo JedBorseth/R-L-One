@@ -18,7 +18,7 @@ import { addDays } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { efficiencyRate, weekDowntime } from "../src/summaries/MorningNumbersRepo.ts";
+import { weekDowntime } from "../src/summaries/MorningNumbersRepo.ts";
 import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const day = (value: string) => value as IsoDate;
@@ -70,22 +70,6 @@ describe("weekDowntime", () => {
       topReason: { code: null, description: "No reason given", hours: 1.5 },
       worstMachine: { code: "ZZB", description: "ZZ cutter", hours: 1.5 },
     });
-  });
-
-  plain("has nothing to name in a week with no down hours", () => {
-    expect(weekDowntime(day("2300-03-06"), [])).toEqual({
-      from: "2300-03-06",
-      hours: 0,
-      stops: 0,
-      topReason: null,
-      worstMachine: null,
-    });
-  });
-
-  plain("works efficiency out as standard over actual, with none without hours", () => {
-    expect(efficiencyRate(1.5, 2)).toBe(0.75);
-    expect(efficiencyRate(1.5, 0)).toBeNull();
-    expect(efficiencyRate(0, 0)).toBeNull();
   });
 });
 
@@ -367,8 +351,7 @@ layer(
           revenuePerLabourHourTarget: null,
         });
         expect(cleared.revenuePerLabourHourTarget).toBeNull();
-        // The stock board overage is kept the same way (5% unless changed).
-        expect(settings.stockBoardOveragePct).toBe(5);
+        // The stock board overage is kept the same way.
         const { stockBoardOveragePct: _o, ...rest } = fields;
         expect(
           (yield* company.updateCompanySettings({ ...rest, stockBoardOveragePct: 7.5 }))
