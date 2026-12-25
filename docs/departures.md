@@ -2065,12 +2065,12 @@ given the reason their note names, else Other. Migration `20261220910000_quote_c
 ## Reprints are marked "Copy" when asked
 
 **The old system** prints a batch of invoices by number range and date (`SOPp016`), which marks
-them printed, and reprints by number range (`SOPp043`), which knows from the invoice's status
-that it is a reprint.
+them printed, and reprints by number range and customer (`SOPp043`), which knows from the
+invoice's status that it is a reprint.
 
-**RL One** prints any number range and invoice date range from Invoices > Print a range
-(`/invoices/print`, `listInvoices` with `fromInvoiceNo`, `toInvoiceNo`, `from`, `to`), lowest
-number first, up to 100 documents, leaving void ones out. Printing records nothing (see
+**RL One** prints any number range, invoice date range and customer from Invoices > Print a
+range (`/invoices/print`, `listInvoices` with `fromInvoiceNo`, `toInvoiceNo`, `from`, `to`,
+`customerCode`), lowest number first, up to 100 documents, leaving void ones out. Printing records nothing (see
 "Invoices are issued, not printed"), so RL One cannot tell a first print from a reprint: the
 person printing ticks "Reprint" on the range form, or "Mark as copy" on any print page
 (`?copy=1`), and every page then carries **COPY**. Company name, address, phone, email and tax
