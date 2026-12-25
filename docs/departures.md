@@ -865,6 +865,30 @@ looking at, and is refused if the steps have changed since.
 
 Why: staff asked, after having to delete and add steps put in the wrong place (2026-12-17).
 
+## A job step's figures are changed without re-planning the job
+
+**The old system** changes one step of a job on Maintain Works Operation (`PCKt001ejx`): its
+operation code, setup in hours and minutes, run speed, crew, cost centre and stock unit. Every
+save re-plans the whole job's dates, with no way to skip it.
+
+**RL One** has **Edit step** on the job's step menu (`updateJobOperation`): operation code, setup
+in minutes, run speed and crew.
+
+- The step keeps its planned day. Its hours on the job, the planning board and the suggested days
+  are worked out from the step as they are read, so they follow.
+- It is offered until work starts on the step (nothing booked, not ticked complete), like
+  **Change machine** and Setup > Machines' update of open jobs, and the server refuses it after:
+  booked time is costed with the step's crew and speed, so a change after that would re-cost
+  work already done.
+- An operation a supplier does is not in the list: **Send to a supplier** sends a step out
+  ("Outwork").
+- The operation does not change while a timer runs on the step, since the timer started under
+  the old operation's rules (timed at all, timed beside other jobs).
+- A job step has no cost centre or stock unit of its own.
+
+Why: the functional review asks for the routing editor "without the forced re-plan"
+(docs/functional/02-production-planning.md, 2.4); the planner moves days on the planning board.
+
 ## Pallet labels fold into the pallet and carry no barcode
 
 **The old system** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,

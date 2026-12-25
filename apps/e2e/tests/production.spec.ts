@@ -250,6 +250,42 @@ test("routes a job to another machine: add, change and remove a step", async ({
   await expect(page.getByText("Material in, 1 operation, stock out")).toBeVisible();
 });
 
+test("changes a step's operation, setup, speed and crew on the job", async ({ page, request }) => {
+  const { code, woNo, machineCode } = await newJob(request);
+  const operationCode = `ZZST${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operation_code",
+    code: operationCode,
+    description: "ZZ test operation",
+  });
+  await page.goto(`/production/${woNo}`);
+  const route = page.getByRole("table", { name: "Job status" });
+  await expect(route).toContainText(machineCode);
+
+  await route.getByRole("button", { name: `Change step 10 (${machineCode})` }).click();
+  await page.getByRole("menuitem", { name: "Edit step" }).click();
+  const edit = page.getByRole("dialog");
+  await expect(edit.getByRole("heading", { name: "Edit step 10" })).toBeVisible();
+  await edit.getByRole("combobox", { name: "Operation" }).click();
+  await page.getByRole("option", { name: `${operationCode} · ZZ test operation` }).click();
+  await edit.getByRole("spinbutton", { name: "Setup (min)" }).fill("45");
+  await edit.getByRole("spinbutton", { name: "Run speed (/h)" }).fill("500");
+  await edit.getByRole("spinbutton", { name: "Crew" }).fill("3");
+  await edit.getByRole("button", { name: "Save step" }).click();
+  await expect(edit).toBeHidden();
+  // 45 min setup + 1,000 at 500/h x crew 3.
+  await expect(route).toContainText(
+    `${operationCode} · 500/h · 45 min setup · 3 crew · ~6.8h to go`,
+  );
+
+  // The dialog opens on what was saved.
+  await route.getByRole("button", { name: `Change step 10 (${machineCode})` }).click();
+  await page.getByRole("menuitem", { name: "Edit step" }).click();
+  await expect(edit.getByRole("spinbutton", { name: "Setup (min)" })).toHaveValue("45");
+  await expect(edit.getByRole("spinbutton", { name: "Crew" })).toHaveValue("3");
+  await expect(edit.getByRole("combobox", { name: "Operation" })).toContainText(operationCode);
+});
+
 test("puts a step added in the wrong place where it belongs", async ({ page, request }) => {
   test.slow();
   const { woNo, machineCode } = await newJob(request);

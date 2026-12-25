@@ -89,7 +89,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan cannot be narrowed to one customer or order. |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job.; A job step's operation code, setup time, run speed and crew cannot be changed on screen (Maintain Works Operation). |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 33 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
