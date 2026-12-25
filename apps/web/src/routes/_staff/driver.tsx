@@ -1,7 +1,7 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DriverScreen } from "@/components/driver/driver-screen";
 import { Skeleton } from "@/components/ui/skeleton";
-import { searchParams, string } from "@/lib/search-params";
+import { number, searchParams, string } from "@/lib/search-params";
 import { useSignOut } from "@/lib/use-sign-out";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -13,6 +13,8 @@ const driverSearch = searchParams({
     const s = string(value);
     return s && ISO.test(s) ? s : undefined;
   },
+  /** The BOL whose delivery form is open: Back closes it. */
+  stop: number,
 });
 
 /**
@@ -44,6 +46,10 @@ function DriverPage() {
         canCover={user.permissions.includes("despatch.edit")}
         driverParam={search.driver}
         dateParam={search.date}
+        stopParam={search.stop}
+        onStopChange={(stop) =>
+          navigate({ search: (prev) => ({ ...prev, stop }), replace: stop === undefined })
+        }
         onSignOut={signOut}
         onDriverChange={(driver) =>
           navigate({ search: (prev) => ({ ...prev, driver }), replace: true })

@@ -44,8 +44,9 @@ On **Details**:
   received and to come).
 - **Cost vs charge** (tooling POs, costs only): each line's cost next to the charge billed to
   the customer for it, and the difference.
-- **Details**: Supplier, Type, Category, **Deliver to**, Exchange rate (foreign POs), Sales
-  order (back-to-back), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
+- **Details**: Supplier, Type, Category, **Deliver to** (with the customer's address when the
+  supplier delivers there; the printed PO gives it too), Exchange rate (foreign POs), Sales
+  order (back-to-back, and a sundry PO bought for an order), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
 
 ## Buttons
 
@@ -54,9 +55,9 @@ On **Details**:
 | **Print** | Opens the printable PO | Not cancelled |
 | **Mark as sent** | Records how it went to the supplier | `purchasing.edit` |
 | **Cancel PO** | Cancels every line | Nothing received yet |
-| **Edit** | Order address, deliver to, exchange rate, notes | Not locked |
+| **Edit** | Order address, deliver to, exchange rate, notes (with **Add standard note**, when there is a standard note), and a sundry PO's sales order | Not locked |
 | **Add line** | Adds a sundry, product or board line | Sundry, stocked-product or board PO, not locked |
-| **Receive goods** | Books a receipt | Lines still to come |
+| **Receive goods** | Books a receipt | A line still to come, or complete |
 | **Unlock** | Unlocks a printed or sent PO | Locked |
 
 Each line has a menu (**Line actions**) with **Edit**, **Complete** and **Cancel line**. An

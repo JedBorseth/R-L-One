@@ -139,6 +139,38 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("sets and clears an account's lapsed reason and no further contact", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const reason = yield* fixtures.referenceCode("lapsed_reason", zz("LR"));
+      const code = newCode();
+      yield* client.createCustomer({ code, name: "Lapsing" });
+
+      const lapsed = yield* client.updateCustomer({
+        code,
+        noFurtherContact: true,
+        lapsedReasonCode: reason,
+      });
+      expect(lapsed.sales).toMatchObject({ noFurtherContact: true, lapsedReasonCode: reason });
+
+      // A save that names neither leaves both as they were.
+      const kept = yield* client.updateCustomer({ code, name: "Lapsed" });
+      expect(kept.sales).toMatchObject({ noFurtherContact: true, lapsedReasonCode: reason });
+
+      const cleared = yield* client.updateCustomer({
+        code,
+        noFurtherContact: false,
+        lapsedReasonCode: null,
+      });
+      expect(cleared.sales).toMatchObject({ noFurtherContact: false, lapsedReasonCode: null });
+
+      const unknown = yield* client
+        .updateCustomer({ code, lapsedReasonCode: zz("NO") })
+        .pipe(Effect.flip);
+      expect(unknown).toMatchObject({ _tag: "UnknownReference", field: "lapsedReasonCode" });
+    }),
+  );
+
   it.effect("keeps a customer's delivery terms, defaulting to our own truck", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);
@@ -376,17 +408,24 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         customerCode: code,
         surname: "Smith",
         forename: "Pat",
+        salutation: "Dr",
         email: "pat@example.test",
       });
       const jones = yield* client.createContact({ customerCode: code, surname: "Jones" });
       expect(smith.excludeFromMailshots).toBe(false);
+      expect([smith.salutation, jones.salutation]).toEqual(["Dr", ""]);
       expect([smith.position, smith.fax]).toEqual(["", ""]);
       const placed = yield* client.updateContact({
         id: jones.id,
+        salutation: "Ms",
         position: "Goods in",
         fax: "555-0177",
       });
-      expect([placed.position, placed.fax]).toEqual(["Goods in", "555-0177"]);
+      expect([placed.salutation, placed.position, placed.fax]).toEqual([
+        "Ms",
+        "Goods in",
+        "555-0177",
+      ]);
 
       const renamed = yield* client.updateContact({ id: smith.id, surname: "Smyth" });
       expect(renamed.surname).toBe("Smyth");
@@ -464,6 +503,77 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         .updateDeliveryAddress({ id: 2_000_000_000, name: "X" })
         .pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("puts a delivery address in the country of its province or state", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = (yield* fixtures.customer()) as CustomerCode;
+
+      // A US state with no country given is in the US, not the CA an address starts as.
+      const yard = yield* client.createDeliveryAddress({
+        customerCode: code,
+        name: "ZZ Yard",
+        region: "WA",
+      });
+      expect(yard.country).toBe("US");
+      const plant = yield* client.createDeliveryAddress({
+        customerCode: code,
+        name: "ZZ Plant",
+        region: "ON",
+      });
+      expect(plant.country).toBe("CA");
+      // With no province or state it is Canadian, as before.
+      const bare = yield* client.createDeliveryAddress({ customerCode: code, name: "ZZ Bare" });
+      expect(bare.country).toBe("CA");
+
+      // A state given with the other country is refused, and nothing is added.
+      const wrong = yield* client
+        .createDeliveryAddress({
+          customerCode: code,
+          name: "ZZ Wrong",
+          region: "WA",
+          country: "CA",
+        })
+        .pipe(Effect.flip);
+      expect(wrong).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "WA is a US state: the country is US",
+      });
+      const listed = yield* client.listDeliveryAddresses({ customerCode: code });
+      expect(listed.map((a) => a.name)).toEqual(["ZZ Yard", "ZZ Plant", "ZZ Bare"]);
+
+      // An address moved to another province or state takes its country.
+      const moved = yield* client.updateDeliveryAddress({ id: plant.id, region: "NY" });
+      expect([moved.region, moved.country]).toEqual(["NY", "US"]);
+      // A country sent on its own is checked against the state on file.
+      const back = yield* client
+        .updateDeliveryAddress({ id: plant.id, country: "CA" })
+        .pipe(Effect.flip);
+      expect(back).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "NY is a US state: the country is US",
+      });
+      const home = yield* client.updateDeliveryAddress({
+        id: plant.id,
+        region: "BC",
+        country: "CA",
+      });
+      expect([home.region, home.country]).toEqual(["BC", "CA"]);
+      // Any other change leaves the country alone.
+      const renamed = yield* client.updateDeliveryAddress({ id: yard.id, name: "ZZ Yard 2" });
+      expect([renamed.name, renamed.country]).toEqual(["ZZ Yard 2", "US"]);
+
+      // The ship-to entered with a new account follows the same rule.
+      const account = newCode();
+      yield* client.createCustomer({
+        code: account,
+        name: "ZZ Stateside Co",
+        shipTo: { name: "ZZ Dock", region: "OR" },
+      });
+      const [dock] = yield* client.listDeliveryAddresses({ customerCode: account });
+      expect([dock?.region, dock?.country]).toEqual(["OR", "US"]);
     }),
   );
 
@@ -694,6 +804,14 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         dueOn: date("2027-05-01"),
       });
       expect(own.assignedTo).toBe(testUser.email);
+
+      // A task raised by mistake is deleted; a completed one is history and stays.
+      yield* client.deleteCrmTask({ id: own.id });
+      const afterDelete = yield* client.listCrmTasks({ customerCode: code, status: "all" });
+      expect(afterDelete.map((t) => t.id)).not.toContain(own.id);
+      expect((yield* client.deleteCrmTask({ id: own.id }).pipe(Effect.flip))._tag).toBe("NotFound");
+      const kept = yield* client.deleteCrmTask({ id: specTask.id }).pipe(Effect.flip);
+      expect(kept).toMatchObject({ _tag: "InvalidState" });
     }),
   );
 
@@ -885,6 +1003,69 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         .renameCustomer({ code: newCode("NOPE"), newCode: newCode("R") })
         .pipe(Effect.flip);
       expect(missing._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("renames an account an order-status link, a stocktake and a deleted item name", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const code = (yield* fixtures.customer()) as CustomerCode;
+      yield* sql`
+        INSERT INTO status_links (token_hash, token_hint, customer_code)
+        VALUES (encode(sha256(convert_to(${code}, 'UTF8')), 'hex'), 'ZZ00', ${code})
+      `;
+      yield* sql`
+        INSERT INTO stocktakes (description, scope, customer_code, status)
+        VALUES ('ZZ rename', 'finished', ${code}, 'cancelled')
+      `;
+      // The deleted items list keeps the code as plain text: a trigger moves it.
+      yield* sql`
+        INSERT INTO spec_deletions (item_no, customer_code, versions, snapshot, reason)
+        VALUES (${zz("D")}, ${code}, 1, '{}'::jsonb, 'ZZ rename')
+      `;
+      // A past recost names the account in its scope and in its heading.
+      const [recost] = yield* sql<{ id: number }>`
+        INSERT INTO spec_recosts (scope, scope_label, reason)
+        VALUES (jsonb_build_object('customerCode', ${code}::text),
+                ${`Items that belong to ${code} ZZ Renamed`}, 'ZZ rename')
+        RETURNING id
+      `;
+
+      const renamed = yield* client.renameCustomer({ code, newCode: newCode("R") });
+      const count = (c: string) => sql<{ links: number; stocktakes: number; deletions: number }>`
+        SELECT (SELECT count(*)::int FROM status_links WHERE customer_code = ${c}) AS links,
+               (SELECT count(*)::int FROM stocktakes WHERE customer_code = ${c}) AS stocktakes,
+               (SELECT count(*)::int FROM spec_deletions WHERE customer_code = ${c}) AS deletions
+      `;
+      expect((yield* count(renamed.code))[0]).toEqual({ links: 1, stocktakes: 1, deletions: 1 });
+      expect((yield* count(code))[0]).toEqual({ links: 0, stocktakes: 0, deletions: 0 });
+      const heading = yield* sql<{ customerCode: string; label: string }>`
+        SELECT scope ->> 'customerCode' AS "customerCode", scope_label AS label
+        FROM spec_recosts WHERE id = ${recost!.id}
+      `;
+      expect(heading).toEqual([
+        { customerCode: renamed.code, label: `Items that belong to ${renamed.code} ZZ Renamed` },
+      ]);
+    }),
+  );
+
+  it.effect("has every foreign key to an account code follow a rename", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      // A table that names a customer or supplier declares its key ON UPDATE CASCADE, or
+      // `renameCustomer` and `renameSupplier` are refused for an account it names.
+      const stuck = yield* sql<{ key: string }>`
+        SELECT conrelid::regclass::text || '.' || conname AS key
+        FROM pg_constraint
+        WHERE contype = 'f'
+          AND confrelid IN ('customers'::regclass, 'suppliers'::regclass)
+          AND confupdtype <> 'c'
+      `;
+      expect(
+        stuck.map((r) => r.key),
+        "declare these foreign keys ON UPDATE CASCADE in the migration that adds them",
+      ).toEqual([]);
     }),
   );
 

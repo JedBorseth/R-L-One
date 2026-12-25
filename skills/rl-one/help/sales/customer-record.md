@@ -20,6 +20,9 @@ The account's name, code, Type (Customer or Prospect), credit status (hover it f
 means), **Cash account** and **Export** badges when set, **Inactive** when it is, and how long it
 has been an account ("Since March 2024").
 
+The pencil beside the code is **Change code** (`setup.edit`), for a code keyed wrong: see
+[Change the account code](edit-a-customer.md#change-the-account-code).
+
 Buttons, each shown only to those who may use it:
 
 - **New order**: starts a sales order for this account (`orders.edit`).
@@ -33,6 +36,8 @@ Buttons, each shown only to those who may use it:
 
 Four tiles: **Ordered, 12 months** (with the date of the last order), **Open orders** (value
 left to ship), **Invoiced, 12 months** (goods, net of credit notes) and **Open CRM tasks**.
+The money is in C$: US dollar orders and invoices count at their order's rate, and a note under the
+tiles says so when there are any.
 Without `prices.view` the tiles count orders and invoices instead of showing money.
 
 ## Addresses and standing instructions
@@ -86,11 +91,15 @@ the list and the button waits until you untick it. Up to 20 quotes go on one doc
 - **Account opening** (prospects, and customers converted in RL One): the new customer form and
   credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
 - **Details**: phone, email, rep, home or export, cash account, delivery
-  terms, call ahead, delivery charge, payment terms, credit limit, tax code ("Not set: invoices
-  can't be issued" when missing), currency, whether a PO number is required on every order,
-  tax number, invoices by email, item letters, and its area, classification, sector and market.
+  terms, call ahead, delivery charge, delivery code (with its description), zone and delivery
+  restrictions (each when set), payment terms, credit limit, tax code ("Not set: invoices can't
+  be issued" when missing), currency, whether a PO number is required on every order, tax
+  number, invoices by email, item letters, alternate code, and its area, classification, sector,
+  market and enquiry source. All are set on [Edit](edit-a-customer.md).
 - **Sales**: last contact, last quote, last order, potential per year, and a lapsed reason
-  when one is set. These dates are worked out from the contact log, quotes and orders.
+  when one is set. An account marked no further contact says so in place of its last contact.
+  The dates are worked out from the contact log, quotes and orders; no further contact and the
+  lapsed reason are set on [Edit](edit-a-customer.md).
 - **Customer status link**: links that show this customer all their open orders. See
   [Send a customer an order-status link](order-status-links.md).
 
@@ -111,4 +120,4 @@ Delivery Addresses (`PCKm015`), Specifications By Customer (`PCKe006`) and Order
 - [Edit a customer's details](edit-a-customer.md)
 - [Log a call, visit or email](log-customer-contact.md)
 - [Manage delivery addresses](delivery-addresses.md)
-- [Add, edit and complete a CRM task](manage-a-crm-task.md)
+- [Add, edit, complete or delete a CRM task](manage-a-crm-task.md)

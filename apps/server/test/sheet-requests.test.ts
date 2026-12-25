@@ -167,6 +167,62 @@ layer(testLayer(Layer.mergeAll(SheetRequestHandlers, FloorHandlers, ProductionHa
       }),
     );
 
+    it.effect("asks for board as it was bought: order sheets, not the press sheets in them", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(SheetRequestRpcs);
+        const job = yield* newJob({ board: false });
+        const board = yield* fixtures.boardPart();
+        const supplies = yield* fixtures.supplies(yield* fixtures.supplier(), board.materialId);
+        yield* job.sql`
+          UPDATE spec_versions v
+          SET supplier_material_id = ${supplies}, sheet_deckle_16ths = 320,
+              sheet_chop_16ths = 640, order_across = 2, number_out_deckle = 1, number_out_chop = 1
+          FROM parts p JOIN works_orders w ON w.part_id = p.id
+          WHERE v.id = p.spec_version_id AND w.wo_no = ${job.woNo}
+        `;
+        yield* client.setSheetRequestsOn({ machineCode: job.m1, on: true });
+        const asked = yield* client.requestSheets({
+          machineCode: job.m1,
+          what: "load",
+          operationId: job.op(job.m1),
+          inMinutes: 0,
+        });
+        // 1,000 boxes, a press sheet each, 2 press sheets across an order sheet.
+        expect(asked).toMatchObject({
+          quantity: 500,
+          sheetWidth16ths: 640,
+          sheetLength16ths: 640,
+        });
+      }),
+    );
+
+    it.effect("drops sheets asked for a job that was cancelled, and keeps its scrap", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(SheetRequestRpcs);
+        const production = yield* RpcTest.makeClient(ProductionRpcs);
+        const job = yield* newJob();
+        yield* client.setSheetRequestsOn({ machineCode: job.m1, on: true });
+        const ask = (what: "load" | "scrap") =>
+          client.requestSheets({
+            machineCode: job.m1,
+            what,
+            operationId: job.op(job.m1),
+            inMinutes: 0,
+          });
+        const sheets = yield* ask("load");
+        const scrap = yield* ask("scrap");
+        const shown = client
+          .forkliftBoard()
+          .pipe(Effect.map((board) => board.requests.map((r) => r.id)));
+        expect(yield* shown).toEqual(expect.arrayContaining([sheets.id, scrap.id]));
+
+        yield* production.cancelWorksOrder({ woNo: job.woNo });
+        const after = yield* shown;
+        expect(after).not.toContain(sheets.id);
+        expect(after).toContain(scrap.id);
+      }),
+    );
+
     it.effect("asks a later machine for the work of the machine before", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(SheetRequestRpcs);

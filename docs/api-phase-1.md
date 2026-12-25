@@ -90,9 +90,9 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |
 | `recordOnboardingCheck` | Record (or clear) when the new customer form or credit application came in; who recorded it is stamped. |
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
-| `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses, each with its own phone, contact name and contact email, restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). |
+| `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses, each with its own phone, contact name and contact email, restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). With no country given, the address takes its province's or state's (a US state is in the US); a state given with the other country is `ValidationFailed`. |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
-| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee, with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction. |
+| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask`, `deleteCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee, with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction. |
 
 ### Suppliers: `SupplierRpcs`
 
@@ -132,6 +132,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
 | `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived and with stock on the server ([paging](#paged-lists)). |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
+| `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
 | `createSpec` | The customer's next item number, version 1, status pending; route copied from the style (rows whose conditions the design meets) unless given; glue flap from the flute and blank and scores from the quote engine when the style lays them out. |
 | `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
@@ -145,7 +146,8 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
 | `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/departures.md, "AI-converted items and quotes"). |
-| `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
+| `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. Approving with `transferStock` brings the free stock of the version before it across. |
+| `moveSpecVersionStock` | Move the free stock of one version of an item to another that is approved or live: each pallet is taken off the old version's part and received on the new one, and the stock audit names both. |
 | `archiveSpec` | Archive or restore; archiving is refused while the spec has open orders, jobs, purchases or stock. |
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
@@ -166,7 +168,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `pageSalesOrders` | The order book a page at a time with no cap: `listSalesOrders`' filters plus a search (order, customer PO, customer), statuses and acknowledgement states, sorted by date, number, customer or PO ([paging](#paged-lists)). |
 | `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates, converted quotes only. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `pageOrderLines` | `listOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
-| `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
+| `getSalesOrder` | Header, lines (with despatched quantity, works order and the delivery trip an open line is planned on, `plannedTrip`), charges. |
 | `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
 | `listOrderItems` | What a customer can order: their approved and live specs that are not archived, most recently ordered first, with the breaks, and the quote's one-time charges until the first order. |
 | `previewOrderLine` | What a new line would cost: the proposed price with its source (break, band or deliver-to band) and any price increase it carries, the other prices on file, the minimum order value, and whether it is the first order. |
@@ -175,13 +177,13 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `addOrderLine` | Repeat order of an existing part, priced as any line is ([sales.md](sales.md), "How a line is priced"); works order optional. |
 | `updateSalesOrder` | Customer PO, delivery address, special instructions. |
 | `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. Quantity, due date and price changes are recorded as amendments. Refused below the minimum order value unless accepted. `purchaseLines` changes the PO lines staff confirmed in the same transaction (`purchasing.edit`). |
-| `previewOrderLineAmendment` | What amending a line to a new quantity or due date would do: the re-priced price, the new cost price, whether its works order can follow, and the back-to-back and board PO lines bought for it, each at the quantity it would take or with why it can't change (received on, or its PO printed and locked). |
-| `amendOrderLine` | Amend a line's quantity, due date or price with options: whether the job's quantity and due date follow, and whether the price is kept, re-priced or typed. The cost price follows; the change is kept on the line's history. Refused below the minimum order value unless accepted. |
+| `previewOrderLineAmendment` | What amending a line to a new quantity or due date would do: the re-priced price, the new cost price, whether its works order can follow, and the back-to-back and board PO lines bought for it, each at the quantity it would take or with why it can't change (received on, or its PO printed and locked). Also the delivery trip the line is planned on (`plannedTrip`), planned or already left. |
+| `amendOrderLine` | Amend a line's quantity, due date or price with options: whether the job's quantity and due date follow, and whether the price is kept, re-priced or typed. The cost price follows; the change is kept on the line's history. Refused below the minimum order value unless accepted. A line planned onto a delivery trip stays on it when its due date moves, unless `removeFromTrip` asks for it to come off a trip still planned (kept on the history as "Taken off RT-…"); a trip that has left keeps its lines. |
 | `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order and frees its board. A job already booked, issued or received on is completed as it stands instead, and stock it made is written off or kept as free stock as `madeStock` says (`ValidationFailed` without it). Board on order for the job fails with `BoardOnOrder` unless `boardPo` says to cancel the PO lines not yet received (`purchasing.edit`) or keep them as free stock. A bought-in line's back-to-back PO line is cancelled with it when `boughtInPo` says so, and the line is refused while that PO line is received on or locked. |
-| `changeOrderLineItem` | Put an open line with nothing despatched on another approved or live version of its item, or another of the order's customer's items; dates stay, cost follows the item, and the price stays unless `useNewPrice` (with `prices.edit` the line takes the new item's price; without, it keeps its own and the new one awaits approval). Its job follows while nothing is booked, issued or received on it: the job sheet prints the new item and is marked unprinted (a printed copy is recorded void in `job_sheet_void_note`), and its steps are replaced when the new route differs. Refused (`InvalidState`) for a started or complete job, a bought-in or kit line, or outwork on the job, with what to do instead; returns notes on what to check. |
-| `previewOrderLineItemChange` | What `changeOrderLineItem` would do, worked out and rolled back: the refusal if any, whether the job follows, what to check, and the line's price and cost beside the new item's. |
+| `changeOrderLineItem` | Put an open line with nothing despatched on another approved or live version of its item, or another of the order's customer's items; dates stay, cost follows the item, and the price stays unless `useNewPrice` (with `prices.edit` the line takes the new item's price and price per pallet; without, it keeps its own and the new one awaits approval). Its job follows while nothing is booked, issued or received on it: the job sheet prints the new item and is marked unprinted (a printed copy is recorded void in `job_sheet_void_note`), and its steps are replaced when the new route differs. Refused (`InvalidState`) for a started or complete job, a bought-in or kit line, or outwork on the job, with what to do instead; returns notes on what to check. |
+| `previewOrderLineItemChange` | What `changeOrderLineItem` would do, worked out and rolled back: the refusal if any, whether the job follows, what to check, and the line's price, price per pallet and cost beside the new item's. |
 | `listOutdatedOrderLines` | Open lines (of an order, a job's line or an item) on an older version than the item's latest approved or live one, with why any must stay on it. |
-| `decideOrderLinePriceChange` | Approve (the line takes the new item's price, recorded as an amendment) or reject a price awaiting approval after an item change; needs `prices.edit`. |
+| `decideOrderLinePriceChange` | Approve (the line takes the new item's price and price per pallet, recorded as an amendment) or reject a price awaiting approval after an item change; needs `prices.edit`. |
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines and charges with prices, total, the over/under %. |
@@ -258,7 +260,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `machineSchedule` | Planned operations per machine and day with hours and capacity, each with its job's route, its step (current, in progress, later and what it waits for) and board (where it is, its stock and location, in stock or short) (works order plan, machine view, work-to list). |
 | `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with its step, loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation (or one of its machine's kept alternates), a day and a place in that day's run order. |
-| `planWhatIf`, `applyPlanMoves` | What-if (`PCKt020c`): the board as it would be after a list of moves, worked out and rolled back; then save the same moves in one go. |
+| `planWhatIf`, `applyPlanMoves` | What-if (`PCKt020`): the board as it would be after a list of moves, worked out and rolled back; then save the same moves in one go. |
 | `planArrears`, `rescheduleArrears` | Arrears: operations still to do that were planned before a day; move them (all or some) to a working day, at the end of its run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs are planned on their suggested days instead). |
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
@@ -287,7 +289,7 @@ Old program: `PCKe026` (Production Plan / Production Planning).
 
 | RPC | What |
 | --- | --- |
-| `productionPlan` | Jobs due in a range with their order line (customer PO and reference), route, next machine and pallets, and their board: grade, supplier, board PO and when it is due, sheets needed, board in stock and where. Filters on whether the board is in stock (the material availability view). |
+| `productionPlan` | Jobs due in a range with their order line (customer PO and reference), route, next machine and pallets, and their board: grade, supplier, board PO and when it is due, sheets needed, board in stock and where. Filters on whether the board is in stock (the material availability view), and narrows to one customer or one sales order. |
 
 ### Purchasing: `PurchasingRpcs`
 
@@ -301,9 +303,9 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule), or by collection status. Each line carries its acknowledgement, expected and received values, the customer and spec it is for, the sales order line it is bought for (with its due date and the customer's PO), the pallets and area still to come, its collection status and the collection trip it is on (with that trip's date). |
 | `pagePurchaseOrderLines` | `listPurchaseOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
-| `getPurchaseOrder` | Header (with who raised it), lines with values and received quantities, receipts, and each time it was sent. |
-| `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, numbered by type; delivered to our works, the customer, or blank (no address). |
-| `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). Refused while the PO is printed (locked). |
+| `getPurchaseOrder` | Header (with who raised it, and the customer's delivery address when the supplier delivers there), lines with values and received quantities, receipts, and each time it was sent. |
+| `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, all numbered from one series; delivered to our works, the customer, or blank (no address). |
+| `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). A back-to-back PO set to deliver to the customer goes wherever its sales order goes. Refused while the PO is printed (locked). |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
 | `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. The first send locks the PO. |
@@ -313,9 +315,9 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, a kit list of up to twenty items (`PCKt001dk`), each an item or a description with up to eight quantities, and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
-| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
+| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. A stocked line is one pallet unless `pallets` splits it (quantities to 2 decimals that add up to the line's; never on board). Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
 | `receiveSupplierDelivery` | One supplier delivery note over lines of several of the supplier's POs: one GRN per PO, each with the delivery note number, all booked or none. |
-| `enterBackToBackOrder` | A back-to-back order: the sales order and the supplier's back-to-back PO for its lines (sales line n on PO line n), in one transaction. Needs `orders.edit` too. |
+| `enterBackToBackOrder` | A back-to-back order: the sales order and the supplier's back-to-back PO for its lines (sales line n on PO line n), in one transaction, to one of the customer's delivery addresses or the account's own; the supplier delivers to our works, to that address, or as arranged. Needs `orders.edit` too. |
 | `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
 | `cancelGoodsReceipt` | Cancels a GRN booked by mistake: its pallets are emptied, its quantities come off the PO lines (which reopen), its follow-ups are cleared, and outwork it booked comes off the job step, which reopens. Refused once its stock has been issued, moved, allocated, adjusted or despatched, or when its job is no longer open. The GRN is kept, marked cancelled. |
 | `listPurchaseFollowUps`, `clearPurchaseFollowUp` | What to take up with suppliers: damaged or over-received goods (ask for credit) and lines closed more than 10% short (ask them to send the rest); cleared by staff, recording who and when. |
@@ -392,8 +394,8 @@ docs/departures.md, "Outwork".
 | RPC | Purpose |
 | --- | --- |
 | `listOutwork` | Steps and whole items with suppliers, for one job, one order or all open: to order, ordered, out, part back, back; what was sent and received; when it is due back. |
-| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO (50xxx), category out work, linked to the job and step; or, called off against the supplier's blanket PO (`WIPm007`), a new line on that open outwork PO. |
-| `raiseLineOrder` | The back-to-back PO (40xxx) for an order line's whole item; its job, if any, comes off the plan. |
+| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO, category out work, linked to the job and step; or, called off against the supplier's blanket PO (`WIPm007`), a new line on that open outwork PO. |
+| `raiseLineOrder` | The back-to-back PO for an order line's whole item; its job, if any, comes off the plan. |
 | `recordOutworkSend` | Pieces sent out to the supplier against the PO line; a negative quantity corrects. |
 
 ### Shop floor: `FloorRpcs`
@@ -445,7 +447,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `pageParts` | `listParts` a page at a time with no cap ([paging](#paged-lists)). |
 | `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
 | `listPallets` | Pallets by part, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
-| `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference and a job. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
+| `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference, a job and a cost. With no cost, a new pallet of a finished part takes its item's cost (the costing of the break at or below the quantity, else of the smallest break) and any other part its own unit cost; `adjustPalletStock` does the same. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
 | `adjustPalletStock` | Adjust Pallet Stock (`PCKt010`): new quantities for several of a part's pallets and new pallets (number × quantity, location, reference, job, cost), with one reason, all or nothing. |
 | `recordWarehouseUse` | Used in warehouse: take stock out for RL's own warehouse team, from a chosen free pallet or free pallets oldest first (never a job's), as `warehouse_use` movements with an optional note. Parts are marked with `updatePart` `warehouseUse` and listed with `listParts` `warehouseUseOnly`. |
 | `transferStock` | Move stock from one part to another (e.g. to a new spec version), onto a new pallet at a chosen location and warehouse. |
@@ -481,6 +483,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 | `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
 | `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |
+| `pageLocationStock`, `pageCustomerLocationStock`, `pageLocatedStock` | `locationStock`, `customerLocationStock` and `locatedStock` a page at a time with no cap ([paging](#paged-lists)): the screens load every page, so the whole report shows, prints and downloads as CSV. |
 | `transferCustomerLocationStock` | Transfer Customer Location Stock (`PCKt019`): move a customer's finished stock between locations, to and from its customer locations, all lines or none. |
 
 A customer location is a stock location (`location` code) whose attributes name a customer: a
@@ -513,7 +516,8 @@ taken on a scanner or tablet (go-live questionnaire K1, 2026-12-14).
 | RPC | What |
 | --- | --- |
 | `createStocktake` | Freeze a count list: the book stock of every part in scope (finished, material or all; a location; a customer) per part and location, split into numbered count sheets (each location starts one; optionally at most so many lines each). A part and location is on one open stocktake at a time. |
-| `listStocktakes`, `getStocktake` | Stocktakes with progress, and the count list with book, current, counted, variance and variance value per line. |
+| `listStocktakes`, `getStocktake` | Stocktakes with progress and their book, counted and variance values (`PCKp029`/`PCKp030`), and the count list with book, current, counted, variance, counted value and variance value per line (an uncounted line has no counted value). |
+| `listPartStocktakes` | The stocktakes a part was counted on (`PCKt001sa`), newest first: one row per stocktake and location with its status, book, counted, variance, who counted last and when it was posted. A count that agreed with stock is here and nowhere else. |
 | `recordStocktakeCount` | Add a count to a line by a scanned or typed part or pallet number (or a line picked from the list); stock found off the list gets a line with a book of 0. Several counters count at once. |
 | `importStocktakeCounts` | Counts from a scanner file or spreadsheet, row by row, with each refused row's reason. |
 | `listStocktakeCounts`, `deleteStocktakeCount` | The counts entered, and removing a mistaken one while counting. |
@@ -726,7 +730,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |
-| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. |
+| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |
 | `priceIncreaseLetters` | The letter to each customer an increase covers: the %, the date and their prices before and after. |
 
@@ -747,9 +751,10 @@ replaced ([departures.md](departures.md), "Bulk price changes and recosts").
 ### Tooling register: `ToolingRpcs`
 
 Every cutting die (the old system's forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
-number, location and condition, as the owner asked (go-live questionnaire Q8). Ownership,
-charging for tooling is not built. A tool lists the specs whose current version names it in
-`dieRef` or `printRef`. Dies and plates are bought on tooling purchase orders (Trello card 69):
+number, location and condition, as the owner asked (go-live questionnaire Q8). Who owns
+a tool is not kept; what it cost shows beside what customers were charged for it. A tool lists
+the specs whose current version names it in `dieRef` or `printRef`. Dies and plates are bought
+on tooling purchase orders (Trello card 69):
 a quote's "New die needed" / "New print plate needed" becomes a tooling need when it converts,
 listed on Tooling to order until a tooling PO is raised for it.
 
@@ -1000,10 +1005,10 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Cross-cutting**
 
-- **A general audit log.** Roles and permissions are enforced (`AccessRpcs`, [auth.md](auth.md))
-  and every change to someone's access is logged. Documents say who created them
-  (`created_by`); who changed them later is not recorded, and there is no audit log beyond the
-  stock ledger and access changes.
+- **A general audit log** has since been built: every change to the business records is kept with
+  who, when and each field before and after (`ChangeHistoryRpcs` above,
+  [change-history.md](change-history.md)). Changes to someone's access have their own log
+  (`AccessRpcs`, [auth.md](auth.md)).
 - **Email** (`PCKz002`). Phase 1 stores the data each document prints; sending email comes
   later. Purchase orders, board orders in a batch (`PCKp005`, `PCKp045`) and supplier quote
   requests (`PCKp023`) print from the browser, as do quotations, job sheets and pallet labels
@@ -1012,30 +1017,37 @@ the functional specs, or depends on something Phase 1 lays down.
   (`getInvoice`) print from the browser.
 - **Reports** (49 report screens). The list RPCs cover the enquiry screens; the spec and
   contact exports (`SpecialExportRpcs`) and the invoice export (`PCKs013`,
-  `exportInvoiceLines`) are built. The production reports people use
-  are built (`ProductionReportRpcs`); the other reports come later.
-- **Data migration from the old system** (customers, specs with versions and prices, open orders,
-  stock). `setNumberSequence` is there so numbering can continue.
+  `exportInvoiceLines`) are built, and so are the reports people use
+  (`ProductionReportRpcs`, `StockReportRpcs`, `OrderReportRpcs`). The others won't be built:
+  nobody uses them (go-live questionnaire R1; [parity.md](parity.md)).
+- **Data migration from the old system** (customers, specs with their latest version and prices, open
+  orders, stock) is built: `pnpm import:orderline` ([old-system-import.md](old-system-import.md),
+  which also lists what it leaves behind). `setNumberSequence` is there so numbering can continue.
 
 **Estimating**
 
-- **The costing engine** (blank size from style formulas, board cost by area band and currency,
-  process cost from the route, charges, markup) and the style formula editor. Phase 1 stores
-  the blank size, cost snapshot, markup and approved price that staff enter; the engine fills
-  them later. Several of its inputs are unknown (minimum job value, uplift matrix, ink).
-- **System parameters** (`PCKs001`): the costing settings belong with the engine. The lead
-  times (`PCKs014`) are kept with them already (`getLeadTimes`).
+- **The style formula editor.** Not built on purpose: a style picks a FEFCO layout instead
+  ([departures.md](departures.md), "Styles follow FEFCO"). The costing engine is built: specs are
+  costed on the quote engine (`SpecCostingRpcs`; [quoting.md](quoting.md), "Costing a spec").
+  Several of the old engine's inputs stay unknown (minimum job value, uplift matrix, ink).
+- **System parameters** (`PCKs001`) have no screen of their own. The quoting and costing settings
+  are on Setup > Quoting rates (`updateQuotingSettings`, `setQuotingRates`), the document numbers
+  and lead times (`PCKs014`, `getLeadTimes`) on Setup > Document numbers.
 - **Import costs** (`PCKm009`, `PCKm010`) and `PCKs021`'s costing prices are not built: RL
   One's costing has no separate costing price or import-cost adder to keep
   ([departures.md](departures.md), "Bulk price changes and recosts"). The
   global price changes are built (price increases, `PriceChangeRpcs`).
-- **Origination** (`PCKt001o`: tooling cost and charge per spec), spec cost history and
-  price audit (`PCKt001c`), board special prices, partition calculator, the outstanding
-  supplier quotes report (`PCKp026`; the requests themselves are built, `SupplierRequestRpcs`),
-  bought-in components on specs (`PCKt001db`).
+- **Board special prices** (`PCKt001z`, switched off in the old system) and the outstanding
+  supplier quotes report (`PCKp026`, which nobody uses; the requests themselves are built,
+  `SupplierRequestRpcs`). The rest of this list has since been built another way: origination
+  (`PCKt001o`) is the tooling register and tooling purchase orders (`ToolingRpcs` above), a spec's
+  cost and price changes (`PCKt001c`) are in its record of changes, the partition calculator is a
+  quote type ([quoting.md](quoting.md)), and bought-in components (`PCKt001db`) are kit
+  components (`KitRpcs` above).
 - **Spec drafts** (suspend/resume of an unsaved working copy). `PCKs004` bulk delete,
   `PCKs020` archive by date and `PCKs022` move a spec to another customer are built.
-- **Automatic CRM task on quote** (T1 after 5 days): needs the parameters above.
+- **Automatic CRM task on quote** has since been built: sending a quote raises a follow-up task
+  after 5 working days and a second after 10, both quoting settings.
 
 **Sales**
 
@@ -1043,16 +1055,19 @@ the functional specs, or depends on something Phase 1 lays down.
   invoices. Quote and order requests (`PCKt022`, `PCKt023`) are built on status links above.
 - **Pro-forma orders and approval** (`PCKt021`). Multi-component orders are kits (`KitRpcs`
   above).
-- **Raising the job's board PO from Create Order** in the same call: Phase 1 raises it with
-  `createPurchaseOrder` linked to the works order.
+- **Raising the job's board PO from Create Order** in the same call has since been built: "Order the
+  board now" on a line in order entry (`orderBoard`).
 
 **Production**
 
 - **Automatic scheduler** (finite capacity, backward scheduling). The planning board
   (`moveOperation`, `machineSchedule`) covers manual planning by drag and drop, with what-if
   (`planWhatIf`, `applyPlanMoves`) and arrears rescheduling (`planArrears`, `rescheduleArrears`).
-- **Quality / NCR reports** (`PCKt035`), quality checkpoints, label printing.
-- **Board requirements and shortages** (`PCKe009`): the netting rules are unknown.
+- **Quality / NCR reports** (`PCKt035`) and quality checkpoints: not wanted (go-live questionnaire
+  P6). Pallet labels and production tags print from the job.
+- **Board requirements and shortages** (`PCKe009`) has since been built: Board to order nets each
+  job's need against its own board on order, held and issued (`listJobBoardProposals`), and stock
+  sheets are re-ordered against their minimums (`listStockBoard`).
 
 **Purchasing and stock**
 
@@ -1068,8 +1083,8 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Despatch, transport and finance**
 
-- **Driver mode for collection trips.** Transport (drivers, trucks, delivery trips, driver
-  mode) moved into phase 1 on 2026-12-15, following the reference app rl-erp
+- **Transport** (drivers, trucks, delivery and collection trips, driver mode for both)
+  moved into phase 1 on 2026-12-15, following the reference app rl-erp
   ([transport.md](transport.md)); collection trips with the collection status of PO lines
   (`PCKm031`, `PCKe019`) followed on the same day, and post codes (`PCKm020`) and freight by
   delivery code, zone or default delivery cost are built, off until the owner picks a method.

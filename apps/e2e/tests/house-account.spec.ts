@@ -129,4 +129,15 @@ test("sells the house account's stock items to any customer, with their stock as
   }>(request, "getSalesOrder", { orderNo });
   expect(order.customerCode).toBe(buyer.code);
   expect(order.lines.map((l) => [l.partId, l.price])).toEqual([[first.line.partId, 1.5]]);
+
+  // The item's order history says who ordered each line, and what each paid.
+  await page.goto(`/specs/${specNo}`);
+  const history = page
+    .locator("section", { has: page.getByRole("heading", { name: "Order history" }) })
+    .last();
+  await expect(history.getByRole("columnheader", { name: "Customer", exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(history.getByRole("row").filter({ hasText: buyer.code })).toContainText("$1.50 ea");
+  await expect(history.getByRole("row").filter({ hasText: other.code })).toContainText("$2.00 ea");
 });

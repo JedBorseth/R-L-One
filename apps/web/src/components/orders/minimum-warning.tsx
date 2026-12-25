@@ -2,7 +2,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { formatInteger, formatMoney } from "@/lib/format";
+import { formatInteger, formatMoneyIn } from "@/lib/format";
 
 /**
  * A line worth less than the minimum order value of its quantity break (go-live questionnaire
@@ -11,11 +11,14 @@ import { formatInteger, formatMoney } from "@/lib/format";
 export function MinimumWarning({
   lineValue,
   minimum,
+  currencyCode,
   accepted,
   onAccept,
 }: {
   readonly lineValue: number;
   readonly minimum: { readonly breakQuantity: number; readonly minOrderValue: number };
+  /** The order's: both figures are in it. */
+  readonly currencyCode: string;
   readonly accepted: boolean;
   readonly onAccept: (accepted: boolean) => void;
 }) {
@@ -28,8 +31,9 @@ export function MinimumWarning({
       <p className="flex gap-2">
         <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span>
-          {formatMoney(lineValue)} is below the {formatMoney(minimum.minOrderValue)} minimum order
-          value at {formatInteger(minimum.breakQuantity)}.
+          {formatMoneyIn(lineValue, currencyCode)} is below the{" "}
+          {formatMoneyIn(minimum.minOrderValue, currencyCode)} minimum order value at{" "}
+          {formatInteger(minimum.breakQuantity)}.
         </span>
       </p>
       <div className="flex items-center gap-2 pl-6">

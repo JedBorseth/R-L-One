@@ -87,10 +87,13 @@ export const OutstandingOrderLine = Schema.Struct({
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
   outstandingQty: Schema.Number,
-  /** Selling price per `priceUnitCode`; `null` for staff without `prices.view`. */
+  /** Selling price per `priceUnitCode`, in the order's currency; `null` for staff without `prices.view`. */
   price: Schema.NullOr(Schema.Number),
   priceUnitCode: Code,
-  /** The outstanding quantity's share of the line value; `null` without `prices.view`. */
+  /**
+   * The outstanding quantity's share of the line value, in Canadian dollars at the order's rate;
+   * `null` without `prices.view`.
+   */
   outstandingValue: Schema.NullOr(Schema.Number),
   /** The part's finished stock not held for a job or kit (stock − allocated), now. */
   freeStock: Schema.Number,
@@ -165,7 +168,10 @@ export const OrderDueRow = Schema.Struct({
   callOffReference: Schema.NullOr(Schema.String),
   dueOn: IsoDate,
   quantity: Schema.Number,
-  /** What the quantity is worth at the line's price; `null` without `prices.view`. */
+  /**
+   * What the quantity is worth at the line's price, in Canadian dollars at the order's rate;
+   * `null` without `prices.view`.
+   */
   value: Schema.NullOr(Schema.Number),
   worksOrderNo: Schema.NullOr(Schema.Int),
   /** The machine of the job's next step not complete; null with no job or none left. */
