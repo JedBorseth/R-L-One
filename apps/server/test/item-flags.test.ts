@@ -117,6 +117,95 @@ layer(testLayer(Layer.mergeAll(ItemFlagHandlers, SpecHandlers)))("item flags", (
     ),
   );
 
+  it.effect("reads the same flags in SQL whichever way an item gets its type", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { flags } = yield* clients;
+        const newFlag = () =>
+          flags.saveItemFlag({ name: zz("F"), colour: "grey" }).pipe(Effect.map((f) => f.id));
+        const slotted = [yield* newFlag(), yield* newFlag()];
+        const pad = yield* newFlag();
+        const tray = yield* newFlag();
+        const own = yield* newFlag();
+        yield* flags.setItemTypeFlags({ itemType: "slotted", flagIds: slotted });
+        // The pad flag is also given to an item by hand below: it must come out once.
+        yield* flags.setItemTypeFlags({ itemType: "pad", flagIds: [pad] });
+        yield* flags.setItemTypeFlags({ itemType: "tray", flagIds: [tray] });
+
+        const flagIds = (specId: number | null, itemType: string | null = null) =>
+          sql<{ flagIds: ReadonlyArray<number> }>`
+            SELECT item_flag_ids(${specId}::integer, ${itemType}::text) AS "flagIds"
+          `.pipe(Effect.map((rows) => rows[0]?.flagIds));
+        const giveOwn = (specId: number, flagId: number) =>
+          sql`INSERT INTO spec_flags (spec_id, flag_id) VALUES (${specId}, ${flagId})`;
+        const quote = (specId: number, quoteType: string) =>
+          sql`
+            INSERT INTO quotes (quote_no, quote_type, spec_id)
+            SELECT max(quote_no) + 1, ${quoteType}, ${specId}
+              FROM (SELECT quote_no FROM quotes UNION ALL SELECT 0) q
+          `;
+        const customerCode = yield* fixtures.customer(zz("C"));
+
+        // Costed: the costing beats a quote, and the item's own flags join its type's in order.
+        const costed = yield* costedSpec("slotted");
+        yield* quote(costed.specId, "tray");
+        expect(yield* flagIds(costed.specId)).toEqual(slotted);
+        yield* giveOwn(costed.specId, own);
+        expect(yield* flagIds(costed.specId)).toEqual([...slotted, own]);
+
+        // Quoted, not costed: its latest quote says.
+        const quoted = yield* fixtures.spec(customerCode);
+        yield* quote(quoted.specId, "tray");
+        yield* quote(quoted.specId, "pad");
+        expect(yield* flagIds(quoted.specId)).toEqual([pad]);
+        yield* giveOwn(quoted.specId, pad);
+        expect(yield* flagIds(quoted.specId)).toEqual([pad]);
+
+        // Neither: its style's layout says, unless the style's sizes are typed in by hand.
+        const styled = yield* fixtures.spec(customerCode);
+        const flute = zz("").slice(0, 6);
+        yield* sql`INSERT INTO flutes (code, description) VALUES (${flute}, 'ZZ flute')`;
+        const [style] = yield* sql<{ id: number }>`
+          INSERT INTO styles (style_no, flute_code, description, blank_layout)
+          VALUES (${zz("S")}, ${flute}, 'ZZ tray style', 'tray')
+          RETURNING id
+        `;
+        yield* sql`UPDATE spec_versions SET style_id = ${style!.id} WHERE id = ${styled.specVersionId}`;
+        expect(yield* flagIds(styled.specId)).toEqual([tray]);
+        yield* sql`UPDATE styles SET dims_mode = 'manual' WHERE id = ${style!.id}`;
+        expect(yield* flagIds(styled.specId)).toEqual([]);
+
+        // Nothing says what these are: an item with no versions, a deleted one, one that
+        // never was, and none at all. They get their own flags at most, never a null.
+        const [versionless] = yield* sql<{ id: number }>`
+          INSERT INTO specs (item_no, customer_code) VALUES (${zz("V")}, ${customerCode})
+          RETURNING id
+        `;
+        expect(yield* flagIds(versionless!.id)).toEqual([]);
+        yield* giveOwn(versionless!.id, own);
+        expect(yield* flagIds(versionless!.id)).toEqual([own]);
+        const [deleted] = yield* sql<{ id: number }>`
+          INSERT INTO specs (item_no, customer_code) VALUES (${zz("D")}, ${customerCode})
+          RETURNING id
+        `;
+        yield* giveOwn(deleted!.id, own);
+        yield* sql`DELETE FROM specs WHERE id = ${deleted!.id}`;
+        const missing = 2_000_000_000;
+        for (const specId of [deleted!.id, missing, null]) {
+          expect(yield* flagIds(specId)).toEqual([]);
+          expect(yield* flagIds(specId, "slotted")).toEqual(slotted);
+        }
+
+        // A type passed in (the quotes list) beats the item's; one with no flags gives none.
+        expect(yield* flagIds(costed.specId, "pad")).toEqual([pad, own]);
+        expect(yield* flagIds(quoted.specId, "tray")).toEqual([pad, tray]);
+        expect(yield* flagIds(versionless!.id, "tray")).toEqual([tray, own]);
+        expect(yield* flagIds(costed.specId, "zz_no_such_type")).toEqual([own]);
+      }),
+    ),
+  );
+
   it.effect("refuses unknown flags, and changes by staff without setup or item rights", () =>
     rolledBack(
       Effect.gen(function* () {
