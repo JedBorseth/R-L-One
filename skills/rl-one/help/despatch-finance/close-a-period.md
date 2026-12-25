@@ -15,7 +15,7 @@ Manager, Admin).
 ## Before you start
 
 - Issue the period's invoices and post what you can. The Current period box says how many are
-  issued and not posted, and how many pending invoices are dated in the period.
+  issued and not posted, and how many pending invoices are dated up to its last day.
 - If it is the last period of the year, **Create next year** first.
 
 ## Steps

@@ -104,7 +104,7 @@ test("the planning board flags short board, shows ten days, prints the work-to l
 
   // The board as CSV.
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "CSV" }).click();
+  await page.getByRole("button", { name: "CSV", exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/^planning-.*\.csv$/);
 
   // The day's work-to list, from the day's heading.

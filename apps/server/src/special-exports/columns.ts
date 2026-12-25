@@ -1,4 +1,4 @@
-import { type CsvColumn, inchesOf16ths, yesNo } from "@rl-one/domain";
+import { businessDate, type CsvColumn, inchesOf16ths, yesNo } from "@rl-one/domain";
 import type { CustomerContactRow, SpecExportRow, SupplierContactRow } from "./SpecialExportRepo.ts";
 
 /*
@@ -47,7 +47,7 @@ export const specColumns: ReadonlyArray<CsvColumn<SpecExportRow>> = [
   { header: "Quantity", value: (r) => r.quantity },
   { header: "Price each", value: (r) => r.priceEach },
   { header: "Price unit", value: (r) => r.priceUnitCode },
-  { header: "Created", value: (r) => r.createdAt.toISOString().slice(0, 10) },
+  { header: "Created", value: (r) => businessDate(r.createdAt) },
 ];
 
 const accountType = (t: string) => (t === "prospect" ? "Prospect" : "Customer");
