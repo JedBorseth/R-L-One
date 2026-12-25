@@ -90,6 +90,22 @@ const main = async (): Promise<unknown> => {
       case "clone":
         await admin.query(`DROP DATABASE IF EXISTS ${mine(second)} WITH (FORCE)`);
         await admin.query(`CREATE DATABASE ${mine(second)} TEMPLATE ${mine(first)}`);
+        // A copy has the template's tables but not the options set on the database itself
+        // (the business time zone, `jit`), so carry those over as well.
+        for (const row of (
+          await admin.query(
+            "SELECT unnest(s.setconfig) AS setting FROM pg_db_role_setting s " +
+              "JOIN pg_database d ON d.oid = s.setdatabase WHERE s.setrole = 0 AND d.datname = $1",
+            [first],
+          )
+        ).rows) {
+          const setting = String(row.setting);
+          const at = setting.indexOf("=");
+          const option = setting.slice(0, at);
+          if (!/^[A-Za-z_.]+$/.test(option)) continue;
+          const value = setting.slice(at + 1).replaceAll("'", "''");
+          await admin.query(`ALTER DATABASE ${mine(second)} SET ${option} TO '${value}'`);
+        }
         return true;
       case "drop":
         await admin.query(`DROP DATABASE IF EXISTS ${mine(first)} WITH (FORCE)`);
