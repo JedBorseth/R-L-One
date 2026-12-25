@@ -518,6 +518,10 @@
 
   /* On a phone the filters are one row that scrolls sideways, so they don't fill the screen. */
   @media (width < 40rem) {
+    /* Keeps the row's outer margin inside, or it pulls the list up under the head. */
+    [data-slot="sidebar-inset"] [data-list-head]:has(> [data-slot="filter-bar"]) {
+      display: flow-root;
+    }
     [data-slot="sidebar-inset"] [data-list-head] [data-filter-row] {
       flex-wrap: nowrap;
       overflow-x: auto;
@@ -529,7 +533,8 @@
       > * {
         flex-shrink: 0;
       }
-      > :not(:only-child) {
+      /* Not a choice of buttons, which can't shrink and would spill over its neighbour. */
+      > :not(:only-child, :has([data-slot="toggle-group"])) {
         max-width: 80%;
       }
     }
