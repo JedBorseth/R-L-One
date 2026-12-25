@@ -6,6 +6,7 @@ import {
   type FreightProposalResult,
   FreightSettings,
   InvalidState,
+  LB_PER_TON,
   NotFound,
   normalisePostCode,
   type ProposeDespatchFreightPayload,
@@ -111,12 +112,35 @@ const money = (value: number) => value.toFixed(2);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString("en-CA")} ${value === 1 ? one : many}`;
 
+/** Why there is no freight per pallet yet, when the pallets are not known. */
+const palletsMissing = (load: Load, priced: string) =>
+  load.somePallets
+    ? "Enter the pallets on every line, or for the whole shipment, to see the freight: a line left blank is counted from the stock pallets it ships on"
+    : `Enter how many pallets the shipment goes on: ${priced}`;
+
+/**
+ * Pounds in one of each weight unit: a BOL's gross weight is in pounds. A weight unit not here
+ * is priced by the pound.
+ */
+const WEIGHT_UNITS: Readonly<Record<string, { readonly lb: number; readonly label: string }>> = {
+  LB: { lb: 1, label: "lb" },
+  LBS: { lb: 1, label: "lb" },
+  KG: { lb: 2.204_622_6, label: "kg" },
+  KGS: { lb: 2.204_622_6, label: "kg" },
+  TON: { lb: LB_PER_TON, label: "tons" },
+  TNE: { lb: 2204.622_6, label: "tonnes" },
+};
+/** Litres in a cubic foot, which a BOL's volume is in. */
+const LITRES_PER_FT3 = 28.316_847;
+
 type Proposal = { readonly amount: number; readonly basis: string } | { readonly reason: string };
 
 /** What a despatch carries, for a price per unit. */
 interface Load {
   readonly quantity: number;
+  /** Null when not known: none typed, or only some lines' (`somePallets`). */
   readonly pallets: number | null;
+  readonly somePallets: boolean;
   readonly grossWeight: number | null;
   readonly volume: number | null;
 }
@@ -314,23 +338,31 @@ export class FreightService extends Context.Service<
                 amount: roundCents((amount / perValue) * price),
                 basis: `${what} at ${per}`,
               };
-        switch (unit.unitType) {
+        const number = (value: number) =>
+          value.toLocaleString("en-CA", { maximumFractionDigits: 2 });
+        const weight = WEIGHT_UNITS[unit.code] ?? { lb: 1, label: "lb" };
+        const weighed = load.grossWeight === null ? null : load.grossWeight / weight.lb;
+        const litres = unit.code === "LTR";
+        const volume =
+          load.volume === null ? null : litres ? load.volume * LITRES_PER_FT3 : load.volume;
+        // The pound came in as a unit chipboard rolls are bought by, not marked as a weight.
+        switch (unit.code in WEIGHT_UNITS ? "weight" : unit.unitType) {
           case "pallet":
             return measured(
               load.pallets,
               count(load.pallets ?? 0, "pallet"),
-              "Enter how many pallets the shipment goes on: the freight is priced per pallet",
+              palletsMissing(load, "the freight is priced per pallet"),
             );
           case "weight":
             return measured(
-              load.grossWeight,
-              `${(load.grossWeight ?? 0).toLocaleString("en-CA")} lb`,
+              weighed,
+              `${number(weighed ?? 0)} ${weight.label}`,
               "Enter the gross weight: the freight is priced by weight",
             );
           case "volume":
             return measured(
-              load.volume,
-              `${(load.volume ?? 0).toLocaleString("en-CA")} ft³`,
+              volume,
+              `${number(volume ?? 0)} ${litres ? "litres" : "ft³"}`,
               "Enter the volume: the freight is priced by volume",
             );
           case "quantity":
@@ -374,14 +406,19 @@ export class FreightService extends Context.Service<
             `${shipment.customerName} does not have Apply Delivery Charge ticked, so no freight is added.`,
           );
         }
-        const linePallets = input.lines.map((l) => l.palletCount);
+        // Pallets typed on some lines only are not the shipment's: the rest go on some too.
+        const linePallets = input.lines.flatMap((l) =>
+          l.palletCount == null ? [] : [l.palletCount],
+        );
+        const pallets =
+          input.palletCount ??
+          (linePallets.length > 0 && linePallets.length === input.lines.length
+            ? linePallets.reduce((sum, p) => sum + p, 0)
+            : null);
         const load: Load = {
           quantity: input.lines.reduce((sum, l) => sum + l.quantity, 0),
-          pallets:
-            input.palletCount ??
-            (linePallets.some((p) => p !== undefined && p !== null)
-              ? linePallets.reduce<number>((sum, p) => sum + (p ?? 0), 0)
-              : null),
+          pallets,
+          somePallets: pallets === null && linePallets.length > 0,
           grossWeight: input.grossWeight ?? null,
           volume: input.volume ?? null,
         };
@@ -456,7 +493,7 @@ export class FreightService extends Context.Service<
             if (load.pallets === null || load.pallets === 0) {
               return result(
                 null,
-                "Enter how many pallets the shipment goes on: the default delivery cost is per pallet.",
+                `${palletsMissing(load, "the default delivery cost is per pallet")}.`,
               );
             }
             const ids = input.lines.map((l) => l.salesOrderLineId);

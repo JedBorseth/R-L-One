@@ -70,9 +70,10 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Outstanding orders with stock and job progress",
     description:
       "Every open order line with something left to ship, with the customer's name, the item's " +
-      "free finished stock now (freeStock; lines for the same item share it), and the status of " +
-      "its job. includeRouting true adds each job's steps with machine, planned day, quantity " +
-      "booked and whether done. Use it for where a customer's orders are in production, what " +
+      "free finished stock now (freeStock; lines for the same item share it), what is left to " +
+      "ship in Canadian dollars (outstandingValue), and the status of its job. includeRouting " +
+      "true adds each job's steps with machine, planned day, quantity booked and whether done. " +
+      "Use it for where a customer's orders are in production, what " +
       "could ship from stock, or what is part shipped (partDespatchedOnly). There is no limit and " +
       "too many rows are refused, so narrow it: the same code in customerFrom and customerTo for " +
       "one customer, or dueFrom and dueTo. These dates are the line's own due date and ignore " +

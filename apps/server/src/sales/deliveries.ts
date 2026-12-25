@@ -49,6 +49,16 @@ export const outstandingDeliveries = (l: string) => `
 export const nextDueOn = (l: string) => `
   coalesce((SELECT min(nd.due_on) FROM (${outstandingDeliveries(l)}) nd), ${l}.due_on)`;
 
+/**
+ * The day a shipment of line `l` was due: that of the instalment it delivered (`co`, its
+ * `sales_order_call_offs` row or nulls), else, for quantity no instalment calls off, the last
+ * instalment's or the line's if that is later. A line with no schedule keeps its own date.
+ */
+export const shipmentDueOn = (l: string, co: string) => `
+  coalesce(${co}.due_on,
+           greatest(${l}.due_on, (SELECT max(sd.due_on) FROM sales_order_call_offs sd
+                                  WHERE sd.sales_order_line_id = ${l}.id)))`;
+
 /** Whether line `l` has a call-off schedule. */
 export const hasSchedule = (l: string) => `
   EXISTS (SELECT 1 FROM sales_order_call_offs sc WHERE sc.sales_order_line_id = ${l}.id)`;

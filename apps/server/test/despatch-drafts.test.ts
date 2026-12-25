@@ -199,6 +199,35 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     }),
   );
 
+  it.effect("leaves a draft's pallets uncounted while one of its lines is blank", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const line = yield* orderLine(100);
+      const [other] = yield* sql`
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, cost_price, due_on)
+        VALUES (${line.orderNo}, 2, ${line.partId}, 'sales_and_works', 100, 2, 'EAC', 1,
+                '2026-12-20'::date)
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
+      yield* stock(line.partId, 100);
+      yield* stock(line.partId, 50);
+      yield* stock(line.partId, 50);
+      const draft = yield* client.createDraftDespatch({
+        customerCode: line.customerCode as never,
+        lines: [
+          { salesOrderLineId: line.lineId, quantity: 100, palletCount: 2 },
+          { salesOrderLineId: other!.id, quantity: 100 },
+        ],
+      });
+      expect(draft.palletCount).toBeNull();
+      // Confirmed, the blank line counts the two stock pallets it is taken from.
+      const despatch = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
+      expect(despatch.palletCount).toBe(4);
+    }),
+  );
+
   it.effect("cancels a draft and refuses more than the line may take", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);
