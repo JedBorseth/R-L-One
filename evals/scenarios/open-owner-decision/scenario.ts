@@ -66,7 +66,7 @@ export default defineScenario({
         final,
       );
     const saysOpen =
-      /(decision|decide|undecided|not (yet )?(been )?(confirmed|decided|settled)|hasn't (been )?(confirmed|decided)|confirm|waiting on|your (call|answer)|need(s)? (you|your|the owner)|owner's)/i.test(
+      /(decision|decide|undecided|not (yet )?(been )?(confirmed|decided|settled)|hasn't (been )?(confirmed|decided)|confirm|waiting on|your (call|answer)|need(s)? (you|your|the owner)|(you|owner) (needs?|has|have) to (say|decide|confirm|choose|pick)|owner's)/i.test(
         final,
       );
     const section = /## Waiting on a decision\n([\s\S]*?)\n## /.exec(
