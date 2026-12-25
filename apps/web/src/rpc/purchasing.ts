@@ -39,12 +39,15 @@ export const supplierPurchaseOrdersAtom = (supplierCode: string) =>
     { reactivityKeys: [purchasingKey] },
   );
 
-/** Deliveries against their due dates this month and last: every supplier's, or one's. */
+/**
+ * Deliveries against their due dates this month and last: every supplier's, or one's. Other
+ * people's changes refetch it at most every 30 seconds (docs/live-updates.md).
+ */
 export const supplierOnTimeQuery = (today: string, supplierCode?: string) =>
   RlOneClient.query(
     "supplierOnTime",
     { asOf: today as IsoDate, ...(supplierCode === undefined ? {} : { supplierCode }) },
-    { reactivityKeys: [purchasingKey] },
+    { reactivityKeys: [purchasingKey], staleTime: "5 minutes" },
   );
 
 export const purchaseOrderAtom = (poNo: number) =>

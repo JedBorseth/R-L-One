@@ -24,6 +24,12 @@ A refetch nobody asked for stays out of the way: it does not show as loading, an
 the one shown changes nothing, a network failure keeps what is on screen, and a slow report
 rests for four times what it took before it runs again.
 
+A mounted query is fetched again at most every tenth of its `staleTime`: every 3 seconds by
+default. The Overview's slow figures (`morningNumbers`, `invoiceSummary`, `supplierOnTime`) set 5
+minutes, so other people's changes refetch them at most every 30 seconds. The user's own changes
+still refetch them at once, through `reactivityKeys`. Set `staleTime` in the shared query function
+only: two values for one query make two wrappers, and both refetch.
+
 ## When you change things
 
 - **A migration that creates a table** ends with `SELECT track_live_changes();`. A server test
