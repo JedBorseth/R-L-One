@@ -2,11 +2,13 @@ import {
   AlreadyExists,
   bestRollFit,
   type CurrentUser,
+  convertPrice,
   DEFAULT_TRUCK_ROLLS,
   type InvalidState,
   IsoDate,
   linFtToLbs,
   NotFound,
+  type PriceCurrency,
   type PurchaseOrder,
   proposeTruck,
   type RaiseRollStockOrderInput,
@@ -20,6 +22,7 @@ import {
   RollSupplierRule,
   RollWidthStock,
   rollFigures,
+  roundPrice,
   type SetRollSupplierRuleInput,
   UnknownReference,
   type UpsertRollGradeInput,
@@ -37,6 +40,7 @@ import {
   PRESS_PER_ORDER_SHEET,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { buyingRates, supplierCurrency } from "../purchasing/buyingRate.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { rollHolds } from "./jobRolls.ts";
 import { StockRepo } from "./StockRepo.ts";
@@ -64,6 +68,7 @@ const GradeRow = Schema.Struct({
 const RuleRow = Schema.Struct({
   supplierCode: Schema.String,
   supplierName: Schema.String,
+  currencyCode: Schema.String,
   minRolls: Schema.NullOr(Schema.Int),
   maxRolls: Schema.NullOr(Schema.Int),
   maxLbs: Schema.NullOr(Schema.Number),
@@ -91,6 +96,9 @@ const PartRow = Schema.Struct({
   onOrderLbs: Schema.Number,
   usedLbs: Schema.Number,
   lastPricePerTon: Schema.NullOr(Schema.Number),
+  /** The currency of the PO it was paid on, and that PO's own rate. */
+  lastPriceCurrency: Schema.NullOr(Schema.String),
+  lastPriceRate: Schema.NullOr(Schema.Number),
 });
 const JobRow = Schema.Struct({
   woNo: Schema.Int,
@@ -387,6 +395,7 @@ export class RollStockRepo extends Context.Service<
       const ruleRows = (supplierCode?: string) =>
         sql`
           SELECT su.code AS "supplierCode", su.name AS "supplierName",
+                 su.currency_code AS "currencyCode",
                  r.min_rolls AS "minRolls", r.max_rolls AS "maxRolls", r.max_lbs::float8 AS "maxLbs",
                  coalesce((SELECT array_agg(g.code || ' ' || trim_scale(gw.width_in)::text || '"'
                                             ORDER BY lower(g.code), gw.width_in)
@@ -462,16 +471,40 @@ export class RollStockRepo extends Context.Service<
                   WHERE mi.part_id = p.id
                     AND mi.issued_at >= now() - make_interval(days => ${USAGE_DAYS}))::float8
                    AS "usedLbs",
-                 -- Aggregated, not ORDER BY ol.id DESC LIMIT 1: for that Postgres can walk every
-                 -- purchase order line backwards for each roll that was never ordered.
-                 (SELECT (array_agg(ol.price ORDER BY ol.id DESC))[1]::float8
-                  FROM purchase_order_lines ol
-                  WHERE ol.part_id = p.id AND ol.price_basis = 'per_ton'
-                    AND ol.status <> 'cancelled') AS "lastPricePerTon"
+                 last.price::float8 AS "lastPricePerTon",
+                 last.currency_code AS "lastPriceCurrency",
+                 last.exchange_rate::float8 AS "lastPriceRate"
           FROM parts p
+          -- The newest line's price and its PO's currency. Aggregated, not ORDER BY ol.id DESC
+          -- LIMIT 1: for that Postgres can walk every purchase order line backwards for each
+          -- roll that was never ordered.
+          LEFT JOIN LATERAL (
+            SELECT (array_agg(ol.price ORDER BY ol.id DESC))[1] AS price,
+                   (array_agg(po.currency_code ORDER BY ol.id DESC))[1] AS currency_code,
+                   (array_agg(po.exchange_rate ORDER BY ol.id DESC))[1] AS exchange_rate
+            FROM purchase_order_lines ol JOIN purchase_orders po ON po.po_no = ol.po_no
+            WHERE ol.part_id = p.id AND ol.price_basis = 'per_ton' AND ol.status <> 'cancelled'
+          ) last ON true
           WHERE p.kind = 'roll'
           ORDER BY p.active DESC, p.id
         `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
+
+      /**
+       * The last price paid for a roll, in the currency of the PO it is wanted for: what was paid
+       * came to at its own PO's rate, at today's. Null when it was never bought, or there is no
+       * rate.
+       */
+      const lastPriceIn = (
+        part: typeof PartRow.Type | null | undefined,
+        currencyCode: string,
+        rates: (currencyCode: string) => PriceCurrency,
+      ) => {
+        if (part?.lastPricePerTon == null || part.lastPriceCurrency === null) return null;
+        const today = rates(part.lastPriceCurrency);
+        const paid = { ...today, exchangeRate: part.lastPriceRate ?? today.exchangeRate };
+        const price = convertPrice(part.lastPricePerTon, paid, rates(currencyCode));
+        return price === null ? null : roundPrice(price);
+      };
 
       const rollsOnHand = () =>
         sql`
@@ -606,7 +639,10 @@ export class RollStockRepo extends Context.Service<
           const a = entry(r.grade, r.widthIn, r.lbPerMsf);
           a.rolls += 1;
           a.lbs += r.lbs;
-          for (const h of held.byPallet.get(r.palletId) ?? []) a.heldLbs += Math.min(h.lbs, r.lbs);
+          // Feet planned past what the roll holds are still to come off another: demand.
+          const planned = (held.byPallet.get(r.palletId) ?? []).reduce((sum, h) => sum + h.lbs, 0);
+          a.heldLbs += Math.min(planned, r.lbs);
+          a.demandLbs += Math.max(0, planned - r.lbs);
         }
         for (const d of demand) {
           if (d.widthIn === null) continue;
@@ -696,6 +732,7 @@ export class RollStockRepo extends Context.Service<
           ruleRows(input.supplierCode),
         ]);
         const byKey = new Map(entries.map((a) => [keyOf(a.grade, a.widthIn), a]));
+        const rates = yield* buyingRates(sql);
         return suppliers.map((s) => {
           const rule = toRule(s);
           // The supplier's stocked widths: those set up on its active grades.
@@ -736,12 +773,13 @@ export class RollStockRepo extends Context.Service<
               lbs: r1(t.lbs),
               partId: part?.id ?? null,
               partNo: part?.partNo ?? null,
-              lastPricePerTon: input.showCosts ? (part?.lastPricePerTon ?? null) : null,
+              lastPricePerTon: input.showCosts ? lastPriceIn(part, s.currencyCode, rates) : null,
             });
           });
           return new RollOrderProposal({
             supplierCode: s.supplierCode,
             supplierName: s.supplierName,
+            currencyCode: s.currencyCode,
             minRolls: rule.minRolls,
             maxRolls: rule.maxRolls,
             maxLbs: rule.maxLbs,
@@ -769,6 +807,8 @@ export class RollStockRepo extends Context.Service<
         function* (input: RaiseRollStockOrderInput) {
           const all = yield* grades();
           const parts = yield* rollParts();
+          const rates = yield* buyingRates(sql);
+          const { currencyCode } = yield* supplierCurrency(sql, input.supplierCode);
           const lines = [];
           let totalRolls = 0;
           for (const line of input.lines) {
@@ -821,7 +861,7 @@ export class RollStockRepo extends Context.Service<
             lines.push({
               partId,
               quantity: Math.round(lbs),
-              price: input.pricePerTon ?? part?.lastPricePerTon ?? 0,
+              price: input.pricePerTon ?? lastPriceIn(part, currencyCode, rates) ?? 0,
               priceBasis: "per_ton" as const,
               description: `${line.rolls} ${line.rolls === 1 ? "roll" : "rolls"} ${grade.code} ${widthText(line.widthIn)} wide: ${r3(f.tons)} t, ${intText(f.linFt)} lin ft`,
               ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),

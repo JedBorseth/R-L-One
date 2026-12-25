@@ -36,6 +36,27 @@ import { DieType, ToolingColours, ToolingKind } from "./Tooling.ts";
 /** The currency RL Packaging keeps its books in; other POs can carry an exchange rate. */
 export const HOME_CURRENCY = "CAD";
 
+/** A currency prices are in, and CAD per one unit of it; null when there is no rate. */
+export interface PriceCurrency {
+  readonly currencyCode: string;
+  readonly exchangeRate: number | null;
+}
+export const HOME_PRICE_CURRENCY: PriceCurrency = { currencyCode: HOME_CURRENCY, exchangeRate: 1 };
+
+/** A price in one currency as it is in another, unrounded; null without a rate for either. */
+export const convertPrice = (
+  price: number,
+  from: PriceCurrency,
+  to: PriceCurrency,
+): number | null => {
+  if (from.currencyCode === to.currencyCode) return price;
+  return from.exchangeRate && to.exchangeRate
+    ? (price * from.exchangeRate) / to.exchangeRate
+    : null;
+};
+/** Purchase order prices are kept to 4 decimals. */
+export const roundPrice = (price: number) => Math.round(price * 10_000) / 10_000;
+
 /** Sets the PO number series: board 70xxx, sundry 50xxx, the two bought-in types 40xxx. */
 export const PurchaseOrderType = Schema.Literals(purchaseOrderTypes);
 export type PurchaseOrderType = typeof PurchaseOrderType.Type;
@@ -754,7 +775,7 @@ export class RollNeed extends Schema.Class<RollNeed>("RollNeed")({
   lbPerMsf: Schema.Number,
   lbs: Schema.Number,
   tons: Schema.Number,
-  /** $ per ton from the partition rates. */
+  /** CAD per ton from the partition rates. */
   quotedPerTon: Schema.Number,
   /** The active roll part of this grade and width; `null` = raising the PO adds one. */
   partId: Schema.NullOr(RowId),
@@ -810,7 +831,7 @@ export class BoardProposalHint extends Schema.Class<BoardProposalHint>("BoardPro
   quantity: Schema.NullOr(Schema.Number),
   /** The supplier to order from if the buyer takes the hint. */
   supplierCode: Schema.NullOr(Schema.String),
-  /** What taking it saves against the line as proposed (negative: it costs more). */
+  /** What taking it saves against the line as proposed, in CAD (negative: it costs more). */
   saving: Schema.NullOr(Schema.Number),
   /** Stock sheet hints: the stock board part to use instead. */
   partId: Schema.NullOr(RowId),
@@ -829,7 +850,10 @@ export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("Boar
   /** The spec's board supplier. */
   preferred: Schema.Boolean,
   supplierRef: Schema.String,
+  /** The supplier's own currency, which its POs are in: every price here is in it. */
   currencyCode: Schema.String,
+  /** CAD per one unit of `currencyCode` today, to compare suppliers in; null without a rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   bands: Schema.Array(BoardPriceBandRow),
   minMsf: Schema.Number,
   smallOrderPremium: Schema.NullOr(Schema.Number),
@@ -944,6 +968,8 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   issuedSheets: Schema.Number,
   /** What to order: the needed sheets less those covered, rounded up. */
   sheets: Schema.Int,
+  /** Blanks those sheets are for (two a box for a two-piece box), for laying out stock sheets. */
+  shortBlanks: Schema.Number,
   msf: Schema.Number,
   supplierCode: Schema.NullOr(Schema.String),
   pricePerMsf: Schema.NullOr(Schema.Number),
@@ -1086,12 +1112,15 @@ export class KitPartProposal extends Schema.Class<KitPartProposal>("KitPartPropo
   /** When it is wanted: the kit job's first planned operation, else its due date. */
   requiredBy: IsoDate,
   /**
-   * The usual supplier, and what one costs: the supplier's price on file, else the cost on the
-   * kit's spec. Null when there is none.
+   * The usual supplier, and what one costs in its currency: the supplier's price on file, else
+   * the cost on the kit's spec, converted from CAD. Null when there is none.
    */
   supplierCode: Schema.NullOr(Schema.String),
   unitCost: Schema.NullOr(Schema.Number),
-  /** The part's buying terms on the kit's spec: fewest sold (0 for none), overs %, set-up. */
+  /** The supplier's currency, and CAD per one unit of it today; null without a rate. */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+  /** The part's buying terms on the kit's spec: fewest sold (0 for none), overs %, set-up (CAD). */
   moq: NonNegative,
   oversPct: NonNegative,
   setupCost: NonNegative,
@@ -1109,9 +1138,24 @@ export const kitPartBuyQty = (
     ? 0
     : Math.max(Math.round(terms.moq), Math.ceil(short * (1 + terms.oversPct / 100) - 1e-9));
 
-/** The price each on a kit part's PO line: the unit cost plus its set-up spread over the line. */
-export const kitPartPriceEach = (unitCost: number, setupCost: number, quantity: number): number =>
-  Math.round((unitCost + (quantity > 0 ? setupCost / quantity : 0)) * 10_000) / 10_000;
+/**
+ * The price each on a kit part's PO line, in the currency of the supplier it is ordered from
+ * (`to`): the unit cost plus its set-up spread over the line. Null when the part has no cost, or
+ * there is no rate to put it in that currency at.
+ */
+export const kitPartPriceEach = (
+  part: Pick<KitPartProposal, "unitCost" | "currencyCode" | "exchangeRate" | "setupCost">,
+  to: PriceCurrency,
+  quantity: number,
+): number | null => {
+  if (part.unitCost === null) return null;
+  const unit = convertPrice(part.unitCost, part, to);
+  const setup =
+    part.setupCost > 0 && quantity > 0
+      ? convertPrice(part.setupCost / quantity, HOME_PRICE_CURRENCY, to)
+      : 0;
+  return unit === null || setup === null ? null : roundPrice(unit + setup);
+};
 
 /** A proposed kit part line the buyer confirmed, as reviewed. */
 export const ConfirmedKitPartLine = Schema.Struct({
@@ -1121,8 +1165,8 @@ export const ConfirmedKitPartLine = Schema.Struct({
   /** May be rounded up to what the supplier sells; what the kits leave over becomes free stock. */
   quantity: Positive,
   /**
-   * Each; defaults to the proposal's unit cost with its set-up spread over the quantity
-   * (`kitPartPriceEach`), and is needed when it has no unit cost.
+   * Each, in the supplier's currency; defaults to the proposal's unit cost with its set-up
+   * spread over the quantity (`kitPartPriceEach`), and is needed when that comes to nothing.
    */
   price: Schema.optionalKey(NonNegative),
   /** Defaults to the proposal's required-by date. */
@@ -1611,7 +1655,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     payload: {
       ...RollSource,
       supplierCode: AccountCode,
-      /** Defaults to the partition rates' $/ton. */
+      /** In the supplier's currency; defaults to the partition rates' price, converted from CAD. */
       pricePerTon: Schema.optionalKey(NonNegative),
       dueOn: Schema.optionalKey(IsoDate),
       notes: Schema.optionalKey(Schema.String),

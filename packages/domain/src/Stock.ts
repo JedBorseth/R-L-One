@@ -114,6 +114,8 @@ const stockPartFields = {
   free: Schema.Number,
   /** Outstanding quantity of open and part-received PO lines. */
   onOrder: Schema.Number,
+  /** Of `onOrder`, what is not for a job: what counts towards the minimum. */
+  onOrderForStock: Schema.Number,
   /** Of `physical`, the stock on overrun pallets (a completed job's leftovers sent to stock). */
   overrun: Schema.Number,
   /** Of `allocated`, the stock on overrun pallets. */
@@ -199,8 +201,8 @@ export class StockValuation extends Schema.Class<StockValuation>("StockValuation
 
 /**
  * Which parts the minimum stock list shows (`PCKp042`): `all` = every part with a minimum;
- * `physical` = physical stock below it; `available` = free stock plus on order below it;
- * `availableLessOrders` = free plus on order less open requirements below it.
+ * `physical` = physical stock below it; `available` = free stock plus on order for stock below
+ * it; `availableLessOrders` = that less the open requirements no stock is held or on order for.
  */
 export const MinimumStockMode = Schema.Literals(minimumStockModes);
 export type MinimumStockMode = typeof MinimumStockMode.Type;
@@ -219,6 +221,7 @@ export class MinimumStockLine extends Schema.Class<MinimumStockLine>("MinimumSto
   reorderLevel: Schema.Number,
   physical: Schema.Number,
   free: Schema.Number,
+  /** On order for stock, not for a job. */
   onOrder: Schema.Number,
   /** Open requirements: outstanding order lines (finished parts) or open jobs' sheets (board). */
   required: Schema.Number,

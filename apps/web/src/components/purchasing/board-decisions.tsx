@@ -72,7 +72,15 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, formatMoney, formatNumber, qty } from "@/lib/format";
+import {
+  date,
+  dateTime,
+  formatMoney,
+  formatMoneyIn,
+  formatNumber,
+  moneyUnit,
+  qty,
+} from "@/lib/format";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
@@ -912,7 +920,9 @@ function DecideForm({
             </Field>
             {seeCosts && (
               <Field className="gap-1.5">
-                <FieldLabel htmlFor={`${id}-price`}>$ / MSF</FieldLabel>
+                <FieldLabel htmlFor={`${id}-price`}>
+                  {moneyUnit(option?.currencyCode)} / MSF
+                </FieldLabel>
                 <Input
                   id={`${id}-price`}
                   type="number"
@@ -948,7 +958,9 @@ function DecideForm({
           <p className="text-muted-foreground text-sm tabular">
             {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)} sheets ·{" "}
             {formatNumber(boardMsf(orderSheets ?? 0, p.sheetFt2))} MSF
-            {seeCosts && value !== null ? ` · ${formatMoney(value)}` : ""}
+            {seeCosts && value !== null
+              ? ` · ${formatMoneyIn(value, option?.currencyCode ?? "CAD")}`
+              : ""}
           </p>
           {p.millScores16ths.length > 0 && (
             <div className="flex items-center gap-2 text-sm">

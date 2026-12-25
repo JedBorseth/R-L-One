@@ -420,7 +420,7 @@ export class StocktakeRepo extends Context.Service<
           yield* sql`
             INSERT INTO stocktake_lines (stocktake_id, part_id, location_code, book_qty, unit_cost)
             SELECT ${id}, pl.part_id, pl.location_code, sum(pl.quantity),
-                   round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 4)
+                   round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 8)
             FROM pallets pl JOIN parts p ON p.id = pl.part_id
             WHERE ${sql.and(where)}
             GROUP BY pl.part_id, pl.location_code
@@ -539,7 +539,7 @@ export class StocktakeRepo extends Context.Service<
           INSERT INTO stocktake_lines (stocktake_id, part_id, location_code, book_qty, unit_cost,
                                        added_during_count)
           SELECT ${header.id}, p.id, ${location}, 0,
-                 coalesce((SELECT round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 4)
+                 coalesce((SELECT round(sum(pl.quantity * pl.unit_cost) / sum(pl.quantity), 8)
                            FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0),
                           p.sheet_cost),
                  true

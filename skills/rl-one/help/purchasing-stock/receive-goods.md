@@ -93,6 +93,9 @@ the ordered quantity still applies.
 - Board bought for a job is held (allocated) for that job; stock sheets and bought-in products
   go to free stock (or held for their order or kit).
 - Outwork received back completes the job's step.
+- A line priced for the **lot** is worth its one price once it is complete, however many came:
+  900 of 1,000 at $500 the lot, closed short, are $500 received, and the supplier's $500 bill
+  matches. While the line is open, each receipt carries its share.
 - Every follow-up raised shows on the PO, the GRN and [Supplier follow-ups](supplier-follow-ups.md).
 - Booked the wrong thing? [Cancel the receipt](cancel-a-goods-receipt.md).
 - Stock is costed in CAD at the PO's **Exchange rate**. A US$ PO with no rate takes the Bank of
