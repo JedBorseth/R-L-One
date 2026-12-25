@@ -125,7 +125,13 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   stop; a BOL made outside the trip waits for one, marked "Planned for RT-…", to go on as a stop.
   The line leaves the trip once it is despatched in full. Deleting the trip or marking it done
   puts lines that didn't ship back to unplanned (the old system's Complete). A line on a trip
-  that has left stays there.
+  that has left stays there. The order shows the trip on the line (`SalesOrderLine.plannedTrip`).
+  The planned day is the planner's, so a new due date never moves the line by itself: amending
+  the line says it is planned and offers to take it off a trip still planned
+  (`amendOrderLine`'s `removeFromTrip`, the old system's "ORDER PLANNED - AMEND AND DELETE
+  FROM TRIP?"), which the line's history keeps as "Taken off RT-…". Sales does that in SQL
+  of its own (`OrderLineAmendments`), with no dependency on `TripService`. Rescheduling from
+  delivery requirements leaves lines on their trips and says how many.
 - **Documents.** Each trip prints a **pick list**, its goods in loading order (the last drop
   first) with the pallets each BOL line was despatched from and where they are, then the
   planned lines with the pallets to pick (the job's first, then free stock, oldest first),

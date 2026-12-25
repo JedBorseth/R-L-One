@@ -187,10 +187,8 @@
         "apps/web/src/routes/_staff/customers/index.tsx",
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
-      "gaps": [
-        "A prospect's delivery code, area, sector and enquiry source cannot be entered or changed on any screen (they are stored and imported only), and the delivery code and enquiry source are not shown on the record either. RL had delivery codes on file, but no areas, sectors or enquiry sources."
-      ],
-      "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/departures.md, \"Prospects become customers at their first purchase order\"). The convert box asks for the tax code when the prospect has none, and can change its currency. Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
+      "gaps": [],
+      "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/departures.md, \"Prospects become customers at their first purchase order\"). The convert box asks for the tax code when the prospect has none, and can change its currency. Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them. The old Delete on a prospect is answered by Change code on the record (renameCustomer) plus Inactive; a prospect's code can also change at conversion. A prospect's area, sector, enquiry source, delivery code and zone are set on the same Edit sheet as a customer's and show in the record's Details panel; the New customer dialog stays short and does not ask for them.",
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/data-table.spec.ts",
@@ -239,14 +237,9 @@
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).",
-        "The account's classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none.",
-        "\"Email invoices?\" and the alternate code are shown on the customer's record but no screen can change them: a customer added in RL One always reads \"Invoices by email: No\" and never gets the invoice list's email mark.",
-        "The account's own delivery restrictions (40 ft trailer, short vehicle, tail lift, pallet truck, 24-hour booking) are neither shown nor editable, only those of its delivery addresses, though trips read them for goods going to the account's own address.",
-        "\"No further contact\" and the lapsed reason (the sales diary, PCKm008d) cannot be recorded on any screen: the customer's record only displays them, and the marketing export's \"Lapsed accounts only\" and no-further-contact rules read them.",
-        "\"Last quote\" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does.",
-        "A customer contact's salutation cannot be typed or changed on the contact dialog, though it is imported, shown and exported."
+        "\"Last quote\" on the customer's record is the date the account's last item version was made, not its last quote: writing or sending a quote in Quotes does not move it, and importing or revising an item does."
       ],
-      "notes": "Tax code (the old system `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/departures.md, \"PO number required\"). Of the old system's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The old-system import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md). One account can be the house account, which holds RL's generic stock items (the old system's STOCK customer): a House account box on the Edit sheet for setup.edit, a badge on the record, and a houseAccount filter on listCustomers. The account's own address is its bill-to; adding an account can take a separate ship-to (createCustomer shipTo), saved in the same transaction as its default delivery address, which new orders, quotes and freight use (else the bill-to), and the buyer's name, email and phone (createCustomer buyer), saved as its first contact. The record shows Bill to and Default ship to side by side, and the account's delivery instructions as Standing instructions, editable in place and shown in order entry and on each sales order as well as on every BOL. A US state as the province / state makes the country US (a mismatch is refused), and a US account is pointed to the zero-rated export tax code."
+      "notes": "Tax code (the old system `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/departures.md, \"PO number required\"). Of the old system's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The old-system import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md). One account can be the house account, which holds RL's generic stock items (the old system's STOCK customer): a House account box on the Edit sheet for setup.edit, a badge on the record, and a houseAccount filter on listCustomers. The account's own address is its bill-to; adding an account can take a separate ship-to (createCustomer shipTo), saved in the same transaction as its default delivery address, which new orders, quotes and freight use (else the bill-to), and the buyer's name, email and phone (createCustomer buyer), saved as its first contact. The record shows Bill to and Default ship to side by side, and the account's delivery instructions as Standing instructions, editable in place and shown in order entry and on each sales order as well as on every BOL. A US state as the province / state makes the country US (a mismatch is refused), and a US account is pointed to the zero-rated export tax code. The account's classification, area, market, sector, enquiry source, alternate code, Email Invoices? tick, delivery code, zone and its own delivery restrictions (the Access button's res1..res5) are set on Edit customer; each code select but the delivery code shows once its code table has codes. The Sales Diary's No Further Contact tick and Lapsed Reason are set on Edit customer (the Lapsed reason select shows once Setup > Codes has lapsed reasons), and a contact's Salutation on the contact dialog. The old Delete, for an account keyed under the wrong code, is answered by Change code beside the code on the customer's record (renameCustomer, which needs setup.edit until the owner says who may change a code) plus Inactive; no account is deleted (docs/departures.md, \"Account codes can change\"). A rename also carries order-status links, stocktakes, draft despatches, ink parts, past recost lines and the deleted items list. An account an import brought is remembered by its former code (account_former_codes), so the next old-system import lands on the renamed account instead of adding it again."
     },
     "PCKm008": {
       "area": "finance",
@@ -268,8 +261,7 @@
         "apps/e2e/tests/quickbooks.spec.ts"
       ],
       "gaps": [
-        "Customers are not matched to QuickBooks customers or sent to QuickBooks (the old system's 'Upload Customer To XERO').",
-        "\"Email Invoices?\" cannot be set on any screen: RL One stores the flag and shows it on the customer's record and the invoice register, but neither the new customer dialog nor the Edit sheet has it."
+        "Customers are not matched to QuickBooks customers or sent to QuickBooks (the old system's 'Upload Customer To XERO')."
       ]
     },
     "SLPm001": {
@@ -468,15 +460,13 @@
         "apps/web/src/routes/_staff/customers/index.tsx",
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
-      "gaps": [
-        "A delivery address's country cannot be chosen: one added in the US on the customer's Delivery addresses tab or from order entry is saved as Canadian, so its BOL prints no country."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker and from the manual invoice (New address). Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen: an address with no zone takes the one its post code maps to, and Freight's delivery code method falls back to the account's code, set on the customer's Edit sheet. An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/departures.md)."
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker and from the manual invoice (New address). Every address has a name, which a blind despatch note prints instead of the customer's. An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/departures.md). A delivery address's own delivery code and zone are set on its dialog (an address with no delivery code takes the customer's; one with no zone takes the zone its post code maps to, then the customer's). A delivery address has a country, Canada or the US, set from its province or state on its dialog (on the record, from order entry and from a manual invoice) and by the server for every caller; a state given with the other country is refused. The BOL, draft BOL and drop list print a country other than Canada."
     },
     "POPm004": {
       "area": "purchasing",
@@ -848,7 +838,8 @@
         "getSheetSizeSetup",
         "saveSupplierSheetLimit",
         "removeSupplierSheetLimit",
-        "saveSheetSizeSettings"
+        "saveSheetSizeSettings",
+        "listPartStocktakes"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -859,7 +850,7 @@
         "apps/web/src/routes/_staff/setup/sheet-limits.tsx"
       ],
       "gaps": [],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute. Documents (PCKt001g) are kept on the spec page as a reference, a link to where the document is (a web address or a file share) and notes, with remind on job sheet and remind on acknowledgement; the job sheet lists those marked for it, and the order acknowledgement prints those marked for it as enclosed and lists them, with their links, for staff to send with it (docs/departures.md, \"Spec documents are links\"). The files themselves (artwork, drawings, PDFs, photos) are uploaded on the spec page's Files panel, which customers, quotes, sales orders, jobs, purchase orders, suppliers and despatches have too (docs/attachments.md). Ordering a bought-in item can raise its supplier PO in the same transaction (PCKt001ebp), from the cheapest supplier with a price on file or one picked. Deliver-to prices have a Margins step (PCKt015a): each band shows the spec's cost at its quantity, the markup and margin, an allowance, Recost (price moved by the change in cost since approval) and Approve, which records the costs and who approved them. Every design field of a version is shown on the spec page and set on its edit sheet: the delivery address and contact (picked from the customer's), classification, selling price unit, trims, the ordered sheet (deckle, chop, custom size) and each component's scores, which the job sheet prints. Like the old system's Dimensions, Update Blank Sizes and Reset Scores actions, Edit item works the blank, scores and ordered sheet out again from the style, sizes and glue flap (the quote's calculation) whenever they change; a value typed over stays, marked manual, with Recalculate (docs/departures.md, \"Edit item recalculates the blank unless it is typed over\"). Scores are edited a row each (add, delete, drag into order) against a running total and a drawing of the blank. The Production sheet on Edit item plans the sheet the item's jobs run on (a stock sheet size or a typed one with the blanks laid out on it, or a different number up) with its trim, waste and the sheets a quantity needs; the job sheet, Board to order, board decisions and material issue use it. Like the old system's Internal notes on Maintain Specifications, an item keeps internal notes for the office, never printed; converting a quote writes what it worked out there (its notes, sheets to order, scores, custom inks, charges to confirm), so the job sheet prints only the job notes and special requirements staff write. Die-cut sheet sizes (Trello card 101; docs/sheet-sizes.md): the die-cut trim popup (PCKt001t) is the Sheet sizes section of Edit item, with four named sizes (blank, die size, press sheet, order sheet), separate width and length trim each of which can be 0, a die-cut type that sets the starting trim (full, partial, box with die-cut features), the order sheet with suggested layouts near 40 x 48, and Setup > Supplier sheet limits (each board supplier's smallest and largest sheet) to check it against. Stock (the header's stock quantity and previous versions' stock, and the stock icons PCKt001l/v/s): the item page's Stock panel shows the finished stock of the version shown (free and held for jobs) with a link to its stock part (pallets, minimum stock, movements), and each other version's stock; the version list shows each version's stock. Transfer Stock on saving a new version (PCKt001f) is the Move stock tick on approving a new version and Move here on the Stock panel afterwards (moveSpecVersionStock): free stock only, to an approved or live version (docs/departures.md, \"Spec versions are frozen\").",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute. Documents (PCKt001g) are kept on the spec page as a reference, a link to where the document is (a web address or a file share) and notes, with remind on job sheet and remind on acknowledgement; the job sheet lists those marked for it, and the order acknowledgement prints those marked for it as enclosed and lists them, with their links, for staff to send with it (docs/departures.md, \"Spec documents are links\"). The files themselves (artwork, drawings, PDFs, photos) are uploaded on the spec page's Files panel, which customers, quotes, sales orders, jobs, purchase orders, suppliers and despatches have too (docs/attachments.md). Ordering a bought-in item can raise its supplier PO in the same transaction (PCKt001ebp), from the cheapest supplier with a price on file or one picked. Deliver-to prices have a Margins step (PCKt015a): each band shows the spec's cost at its quantity, the markup and margin, an allowance, Recost (price moved by the change in cost since approval) and Approve, which records the costs and who approved them. Every design field of a version is shown on the spec page and set on its edit sheet: the delivery address and contact (picked from the customer's), classification, selling price unit, trims, the ordered sheet (deckle, chop, custom size) and each component's scores, which the job sheet prints. Like the old system's Dimensions, Update Blank Sizes and Reset Scores actions, Edit item works the blank, scores and ordered sheet out again from the style, sizes and glue flap (the quote's calculation) whenever they change; a value typed over stays, marked manual, with Recalculate (docs/departures.md, \"Edit item recalculates the blank unless it is typed over\"). Scores are edited a row each (add, delete, drag into order) against a running total and a drawing of the blank. The Production sheet on Edit item plans the sheet the item's jobs run on (a stock sheet size or a typed one with the blanks laid out on it, or a different number up) with its trim, waste and the sheets a quantity needs; the job sheet, Board to order, board decisions and material issue use it. Like the old system's Internal notes on Maintain Specifications, an item keeps internal notes for the office, never printed; converting a quote writes what it worked out there (its notes, sheets to order, scores, custom inks, charges to confirm), so the job sheet prints only the job notes and special requirements staff write. Die-cut sheet sizes (Trello card 101; docs/sheet-sizes.md): the die-cut trim popup (PCKt001t) is the Sheet sizes section of Edit item, with four named sizes (blank, die size, press sheet, order sheet), separate width and length trim each of which can be 0, a die-cut type that sets the starting trim (full, partial, box with die-cut features), the order sheet with suggested layouts near 40 x 48, and Setup > Supplier sheet limits (each board supplier's smallest and largest sheet) to check it against. Stock (the header's stock quantity and previous versions' stock, and the stock icons PCKt001l/v/s): the item page's Stock panel shows the finished stock of the version shown (free and held for jobs) with a link to its stock part (pallets, minimum stock, movements), and each other version's stock; the version list shows each version's stock. Transfer Stock on saving a new version (PCKt001f) is the Move stock tick on approving a new version and Move here on the Stock panel afterwards (moveSpecVersionStock): free stock only, to an approved or live version (docs/departures.md, \"Spec versions are frozen\"). The part's stocktake history (PCKt001sa) is the Stocktakes section of the stock part page: every stocktake that listed the part, per location, with status, book, counted, variance, who counted last and when it was posted (listPartStocktakes). A count that agreed with stock posts no movement, so this is where it shows. The old screen's columns were never dumped, so the columns are RL One's choice.",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
         "apps/e2e/tests/customer-prices.spec.ts",
@@ -881,7 +872,8 @@
         "apps/e2e/tests/edit-item-recalc.spec.ts",
         "apps/e2e/tests/edit-item-production-sheet.spec.ts",
         "apps/e2e/tests/sheet-sizes.spec.ts",
-        "apps/e2e/tests/item-stock.spec.ts"
+        "apps/e2e/tests/item-stock.spec.ts",
+        "apps/e2e/tests/stocktake.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1202,11 +1194,11 @@
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
         "apps/e2e/tests/spec-order-history.spec.ts",
-        "apps/e2e/tests/record-links.spec.ts"
+        "apps/e2e/tests/record-links.spec.ts",
+        "apps/e2e/tests/house-account.spec.ts"
       ],
-      "gaps": [
-        "An item's order history loads only 100 order lines, the earliest due first, so an item with more leaves out its newest orders, and its line count, value, cost and last-ordered date are wrong, with nothing on screen to say so."
-      ]
+      "gaps": [],
+      "notes": "The item page's Order history pages every order line of the item (it used to stop at the 100 earliest due), and shows each line's selling price under its value and its cost each under its cost; on a stock item a Customer column says who ordered each line."
     },
     "SOPe002": {
       "area": "finance",
@@ -1332,7 +1324,8 @@
         "listPallets",
         "listStockMovements",
         "locationStock",
-        "traceBoardPo"
+        "traceBoardPo",
+        "pageLocationStock"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/pallets.tsx",
@@ -1345,8 +1338,10 @@
         "apps/e2e/tests/stock.spec.ts",
         "apps/e2e/tests/stock-parity.spec.ts",
         "apps/e2e/tests/stock-categories.spec.ts",
-        "apps/e2e/tests/board-trim.spec.ts"
-      ]
+        "apps/e2e/tests/board-trim.spec.ts",
+        "apps/e2e/tests/located-stock-reports.spec.ts"
+      ],
+      "notes": "The By part view of Inventory by location lists every row (pageLocationStock), downloads as CSV and prints."
     },
     "PCKe008d": {
       "area": "sales",
@@ -1372,7 +1367,8 @@
         "deleteComment",
         "getRecordWatch",
         "setRecordWatch",
-        "listWatchedRecords"
+        "listWatchedRecords",
+        "deleteCrmTask"
       ],
       "screens": [
         "apps/web/src/routes/_staff/crm.tsx",
@@ -1389,9 +1385,8 @@
         "apps/e2e/tests/comments.spec.ts",
         "apps/e2e/tests/watching.spec.ts"
       ],
-      "gaps": [
-        "A CRM task raised by mistake cannot be deleted (the old task screen's Delete), only completed."
-      ]
+      "gaps": [],
+      "notes": "The task screen's Delete (PCKt001na) is Delete on an open task's menu (deleteCrmTask): a completed task stays as history, and a quote's follow-up closes with its quote."
     },
     "PCKe011": {
       "area": "purchasing",
@@ -1823,9 +1818,10 @@
         "apps/e2e/tests/order-line-jobs.spec.ts",
         "apps/e2e/tests/usd-orders.spec.ts",
         "apps/e2e/tests/order-line-item-change.spec.ts",
-        "apps/e2e/tests/item-version-switch.spec.ts"
+        "apps/e2e/tests/item-version-switch.spec.ts",
+        "apps/e2e/tests/order-line-trip.spec.ts"
       ],
-      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A customer on US dollars is ordered in US dollars: the order keeps its currency and the manual US$ selling divisor of the day it was entered, and its lines are priced from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor (docs/sales.md, \"Orders in US dollars\"; docs/departures.md, \"US dollar orders are priced at the selling divisor and keep it\"). A line drawn wrong is moved to the corrected item with Change item or version: the ordered version stays frozen, the line and its job (while nothing is booked, issued or received on it) move to the new version or another of the customer's approved items, and the job sheet prints the new design and is marked unprinted; the old system let staff save over the ordered version instead (docs/departures.md, \"Spec versions are frozen\"). Cancelling a line whose job has started completes the job as it stands and writes off or frees the stock it made, as staff choose. A line or job on an older version than the item's latest approved one shows Switch to latest version on the order, the job and the item page (Switch all that can there); the dialog previews price and cost either side, a printed job sheet is recorded void until reprinted (job page and floor warn), and a new version's price needs prices.edit or waits for approval (Trello card 60; docs/departures.md, \"Spec versions are frozen\")."
+      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A customer on US dollars is ordered in US dollars: the order keeps its currency and the manual US$ selling divisor of the day it was entered, and its lines are priced from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor (docs/sales.md, \"Orders in US dollars\"; docs/departures.md, \"US dollar orders are priced at the selling divisor and keep it\"). A line drawn wrong is moved to the corrected item with Change item or version: the ordered version stays frozen, the line and its job (while nothing is booked, issued or received on it) move to the new version or another of the customer's approved items, and the job sheet prints the new design and is marked unprinted; the old system let staff save over the ordered version instead (docs/departures.md, \"Spec versions are frozen\"). Cancelling a line whose job has started completes the job as it stands and writes off or frees the stock it made, as staff choose. A line or job on an older version than the item's latest approved one shows Switch to latest version on the order, the job and the item page (Switch all that can there); the dialog previews price and cost either side, a printed job sheet is recorded void until reprinted (job page and floor warn), and a new version's price needs prices.edit or waits for approval (Trello card 60; docs/departures.md, \"Spec versions are frozen\"). An open order line shows the delivery trip it is planned on, and amending the due date of a planned line says so and offers to take it off the trip (amendOrderLine removeFromTrip, ticked by default in the dialog: the old \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\"); the line's history keeps \"Taken off RT-n\". A trip that has left keeps its lines."
     },
     "PCKt018": {
       "area": "purchasing",
@@ -2954,36 +2950,36 @@
       "area": "stock",
       "plan": "phase-1",
       "rpcs": [
-        "customerLocationStock"
+        "customerLocationStock",
+        "pageCustomerLocationStock"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/customer-locations.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/customer-location-stock.spec.ts"
+        "apps/e2e/tests/customer-location-stock.spec.ts",
+        "apps/e2e/tests/located-stock-reports.spec.ts"
       ],
-      "gaps": [
-        "The Customer location inventory report cannot be downloaded as CSV or printed as a report (old CSV/PDF), and shows at most 500 rows."
-      ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/departures.md, \"Customer locations are RL's stock at the customer\"). Customers' finished stock per part and location with the customer's sales area, by customer, area range, location range or only at customer locations."
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/departures.md, \"Customer locations are RL's stock at the customer\"). Customers' finished stock per part and location with the customer's sales area, by customer, area range, location range or only at customer locations. The report lists every row (pageCustomerLocationStock, a page at a time with no cap), downloads the rows as CSV with the customer's name, and prints landscape from the browser without the transfer boxes (the old CSV/PDF)."
     },
     "PCKp078": {
       "area": "stock",
       "plan": "phase-1",
       "rpcs": [
-        "locatedStock"
+        "locatedStock",
+        "pageLocatedStock"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/locations.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/customer-location-stock.spec.ts",
-        "apps/e2e/tests/stock-parity.spec.ts"
+        "apps/e2e/tests/stock-parity.spec.ts",
+        "apps/e2e/tests/located-stock-reports.spec.ts"
       ],
-      "gaps": [
-        "Located stock (Inventory by location, By warehouse bin) cannot be downloaded as CSV or printed as a report (old CSV/PDF), and shows at most 500 rows."
-      ],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/departures.md, \"Customer locations are RL's stock at the customer\"). Stock per warehouse and location bin (a pallet with no warehouse is in the default one), finished or material, with customer locations marked. It is the By warehouse bin view of Inventory by location, one screen with Location Stock (PCKp046) since staff could not tell the two apart (Trello card #26; docs/departures.md, \"One stock by location screen\"); /stock/located redirects there."
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/departures.md, \"Customer locations are RL's stock at the customer\"). Stock per warehouse and location bin (a pallet with no warehouse is in the default one), finished or material, with customer locations marked. It is the By warehouse bin view of Inventory by location, one screen with Location Stock (PCKp046) since staff could not tell the two apart (Trello card #26; docs/departures.md, \"One stock by location screen\"); /stock/located redirects there. The By warehouse bin view lists every row (pageLocatedStock, a page at a time with no cap), downloads the rows as CSV and prints landscape from the browser with a line saying what it was run for (the old CSV/PDF)."
     },
     "PCKp047": {
       "area": "reports",
@@ -3104,10 +3100,8 @@
       "e2e": [
         "apps/e2e/tests/stocktake.spec.ts"
       ],
-      "gaps": [
-        "The finished stocktake is not valued by count sheet: RL One gives the whole stocktake's book value and variance value and each line's variance value, but not the value of the stock counted, per line or per sheet."
-      ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). The stocktake screen values the frozen book stock and each variance at the book unit cost (the average cost of the frozen pallets); the month-end valuation method is still open (A17)."
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). The stocktake screen values the frozen book stock and each variance at the book unit cost (the average cost of the frozen pallets); the month-end valuation method is still open (A17). The stocktake page values the stock counted (counted quantity at the book unit cost) per line, per count sheet and for the whole stocktake, beside book value and variance value, on screen, in print and in the CSV; a line nobody counted has no counted value. Costs only (`costs.view`)."
     },
     "PCKp030": {
       "area": "stock",
@@ -3123,10 +3117,8 @@
       "e2e": [
         "apps/e2e/tests/stocktake.spec.ts"
       ],
-      "gaps": [
-        "The material stocktake is not valued by count sheet: RL One gives the whole stocktake's book value and variance value and each line's variance value, but not the value of the stock counted, per line or per sheet."
-      ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). The stocktake screen values the frozen book stock and each variance at the book unit cost (the average cost of the frozen pallets); the month-end valuation method is still open (A17)."
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). The stocktake screen values the frozen book stock and each variance at the book unit cost (the average cost of the frozen pallets); the month-end valuation method is still open (A17). The stocktake page values the stock counted (counted quantity at the book unit cost) per line, per count sheet and for the whole stocktake, beside book value and variance value, on screen, in print and in the CSV; a line nobody counted has no counted value. Costs only (`costs.view`)."
     },
     "PCKp021": {
       "area": "stock",
@@ -3440,7 +3432,7 @@
     "PCKm028": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). Statuses are planned, out and done (docs/departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\"). Each trip prints a pick list (in loading order, the last drop first, with the pallets and their locations) and a drop list (stops in driving order with ETAs, addresses, windows and a receipt column). All trips (`/trips/list`) lists trips across days by status (outstanding, planned, out, done), truck and driver. Open order lines can be planned onto a planned trip before they ship (from the delivery schedule); they count in its load, show on its pick list, leave it once despatched in full, and go back to unplanned when the trip is done or deleted. A stop counts the pallets recorded on its BOL (Create BOL's pallet count, breakdown or lines' pallets), else the stock pallets it was taken from. Truck has left on a trip with no stops or with planned lines not shipped first lists those lines (order, customer, item, quantity still to ship) with a Ship button each, then Go back or Truck has left anyway; a trip with no stops can only go back (Trello card uzbqB2qN). Ship on a planned line makes the BOL and invoice for the customer's lines on the trip and puts the BOL on it (the old system's despatch by trip); whether BOLs should be made before loading is still an owner decision (docs/transport.md, \"When trips are built\").",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). Statuses are planned, out and done (docs/departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\"). Each trip prints a pick list (in loading order, the last drop first, with the pallets and their locations) and a drop list (stops in driving order with ETAs, addresses, windows and a receipt column). All trips (`/trips/list`) lists trips across days by status (outstanding, planned, out, done), truck and driver. Open order lines can be planned onto a planned trip before they ship (from the delivery schedule); they count in its load, show on its pick list, leave it once despatched in full, and go back to unplanned when the trip is done or deleted. A stop counts the pallets recorded on its BOL (Create BOL's pallet count, breakdown or lines' pallets), else the stock pallets it was taken from. Truck has left on a trip with no stops or with planned lines not shipped first lists those lines (order, customer, item, quantity still to ship) with a Ship button each, then Go back or Truck has left anyway; a trip with no stops can only go back (Trello card uzbqB2qN). Ship on a planned line makes the BOL and invoice for the customer's lines on the trip and puts the BOL on it (the old system's despatch by trip); whether BOLs should be made before loading is still an owner decision (docs/transport.md, \"When trips are built\"). An order line amendment that changes the due date can take the line off its planned trip; rescheduling from delivery requirements leaves lines on their trips and says how many.",
       "rpcs": [
         "getTripBoard",
         "getTrip",
@@ -3473,9 +3465,7 @@
         "apps/e2e/tests/transport-planning.spec.ts",
         "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
-      "gaps": [
-        "Changing the due date of an order line planned on a trip leaves it on the trip and says nothing: the old system asks \"ORDER PLANNED - AMEND AND DELETE FROM TRIP?\" and takes it off."
-      ]
+      "gaps": []
     },
     "PCKe019": {
       "area": "purchasing",
@@ -3733,10 +3723,8 @@
         "apps/e2e/tests/warehouse-use.spec.ts",
         "apps/e2e/tests/board-trim.spec.ts"
       ],
-      "gaps": [
-        "A pallet type cannot be given to pallets added by an adjustment (old `newpallettype`): the RPCs take one, but neither Adjust stock dialog asks for it."
-      ],
-      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Pallets, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\")."
+      "gaps": [],
+      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Pallets, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Pallets, the part's sheet and the Adjust pallet stock list."
     },
     "PCKt012": {
       "area": "stock",
@@ -3775,7 +3763,7 @@
         "apps/e2e/tests/stocktake.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (the old system updates per row). Posting sets each line's stock to its count from the stock there now, and lines whose stock moved since the list was frozen must be confirmed as counted after the movement first. Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (the old system updates per row). Posting sets each line's stock to its count from the stock there now, and lines whose stock moved since the list was frozen must be confirmed as counted after the movement first. Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason. The count list, its printed sheets and CSV export, show each finished item's customer reference, as the old system's entry rows do; the counting screen shows it when a part number is entered."
     },
     "PCKs028": {
       "area": "stock",
