@@ -109,6 +109,17 @@ test("a prefix looks for one kind of record", async ({ page, request }) => {
   await expect(menu.getByRole("option")).toHaveCount(0);
 });
 
+// The database offers names at 0.6 likeness or more until the search lowers that to 0.4 for
+// itself. "merdian" is 0.545 like "Meridian", so it is found only if the settings the server
+// sends reach the search. Server tests can't tell: their database client isn't the worker's.
+test("offers a customer whose name is misspelled", async ({ page, request }) => {
+  const { name } = await newCustomer(request, "ZZ Meridian Coffee");
+  await page.goto("/");
+  const { menu, input } = await openCommandMenu(page);
+  await input.fill("customer merdian");
+  await expect(menu.getByRole("group", { name: "Similar names" })).toContainText(name);
+});
+
 test("leaves out records the user can't open", async ({ browser, request }) => {
   const { code, customerPo, orderNo } = await newOrder(request);
   // The shop floor sees orders but not customers.
