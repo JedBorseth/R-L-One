@@ -17,6 +17,7 @@ import {
   Paging,
   Positive,
   PositiveInt,
+  PrintedAddress,
   RowId,
   UnknownReference,
   ValidationFailed,
@@ -545,6 +546,13 @@ export class PurchaseOrderSend extends Schema.Class<PurchaseOrderSend>("Purchase
 
 export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")({
   ...purchaseOrderHeaderFields,
+  /**
+   * Where the supplier delivers when `deliverTo` is `customer`: the address the PO names
+   * (`customerDeliveryAddressId`), else where its sales order goes now (the order's delivery
+   * address, or the account's own). `null` for any other `deliverTo`. Staff without
+   * `contacts.view` get its name only.
+   */
+  customerDeliveryAddress: Schema.NullOr(PrintedAddress),
   lines: Schema.Array(PurchaseOrderLine),
   receipts: Schema.Array(GoodsReceiptSummary),
   /** Every supplier follow-up on its lines, open first, then cleared. */
@@ -1001,8 +1009,8 @@ export const EnterBackToBackOrderInput = Schema.Struct({
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   supplierCode: AccountCode,
   /**
-   * Default `company`. `customer` sends it straight to the order's delivery address, which
-   * must then be one of the customer's delivery addresses.
+   * Default `company`. `customer` sends it straight to where the order goes: its delivery
+   * address, or the account's own address when it has none.
    */
   deliverTo: Schema.optionalKey(PurchaseDeliverTo),
   notes: Schema.optionalKey(Schema.String),
@@ -1235,7 +1243,11 @@ export class PurchasingRpcs extends RpcGroup.make(
       supplierCode: AccountCode,
       supplierAddressId: Schema.optionalKey(RowId),
       deliverTo: Schema.optionalKey(PurchaseDeliverTo),
-      /** Required when delivering to the customer. */
+      /**
+       * Where it goes when delivering to the customer. A back-to-back PO may leave it out to
+       * go wherever its sales order goes (the order's delivery address, or the account's own
+       * when it has none), and must not name another customer's; any other PO must give it.
+       */
       customerDeliveryAddressId: Schema.optionalKey(RowId),
       /** Back-to-back: defaults to the sales order of the first line. */
       salesOrderNo: Schema.optionalKey(Schema.Int),
@@ -1262,7 +1274,12 @@ export class PurchasingRpcs extends RpcGroup.make(
       poNo: PositiveInt,
       notes: Schema.optionalKey(Schema.String),
       supplierAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+      /**
+       * `customer` on a back-to-back PO that names no address goes wherever its sales order
+       * goes. Moving off `customer` forgets an address the PO named.
+       */
       deliverTo: Schema.optionalKey(PurchaseDeliverTo),
+      /** null on a back-to-back PO: follow its sales order. */
       customerDeliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
       salesOrderNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
       /** Foreign-currency POs only; null clears it. */

@@ -1018,6 +1018,17 @@ delivers to the customer, the line can be marked to ship direct from the supplie
 stock off pallets, and the BOL and invoice are raised as for any despatch. A back-to-back PO
 delivered to us is received into stock and despatched from it like anything else.
 
+A back-to-back PO set to deliver to the customer goes where its sales order goes: the order's
+delivery address, or the account's own address when the order has none (the old `delseq` with
+`podeladdress` D, a flag on the PO and not an address of its own). It is chosen when the
+back-to-back order is entered, or later with Edit on the PO (the old system offers it only when
+the order is entered, on PCKt018's header and the bought-in Create Order, never on the PO
+afterwards; its Create Order board section offers it for a job's board PO too, which RL One
+does not: see the PCKt005 gap in the tracker). The PO follows its order: point the order at
+another address and the PO page and the printed PO give the new one, the name and address
+without the customer's phone number or contact. A PO already sent is not flagged when that
+happens; whether it should be is with the owner.
+
 Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
 or completed on the PO, as before.
