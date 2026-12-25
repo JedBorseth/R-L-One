@@ -51,6 +51,26 @@ const physicalAt = (
   lines: ReadonlyArray<{ readonly locationCode: string; readonly physical: number }>,
 ) => Object.fromEntries(lines.map((l) => [l.locationCode, l.physical]));
 
+/** Every page of a `page*` RPC, following `next` until the last; `sizes` is each page's rows. */
+const allPages = <Row, E, R>(
+  page: (
+    after: string | undefined,
+  ) => Effect.Effect<{ rows: ReadonlyArray<Row>; next: string | null }, E, R>,
+) =>
+  Effect.gen(function* () {
+    const rows: Array<Row> = [];
+    const sizes: Array<number> = [];
+    let after: string | undefined;
+    for (let i = 0; i < 50; i++) {
+      const result = yield* page(after);
+      rows.push(...result.rows);
+      sizes.push(result.rows.length);
+      if (result.next === null) break;
+      after = result.next;
+    }
+    return { rows, sizes };
+  });
+
 layer(
   testLayer(
     Layer.mergeAll(
@@ -235,6 +255,78 @@ layer(
         })
         .pipe(Effect.flip);
       expect(refused._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("pages the location reports with no cap, every row once and in order", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      // Three bins of the one part, their codes in the order made.
+      const stem = zz("L").slice(0, 9);
+      const bins = [`${stem}1`, `${stem}2`, `${stem}3`] as const;
+      for (const [i, bin] of bins.entries()) {
+        yield* fixtures.referenceCode("location", bin);
+        yield* stock.adjustStock({
+          partId,
+          quantityDelta: 10 + i,
+          reasonText: "found",
+          locationCode: bin,
+        });
+      }
+
+      // By part (Location Stock): pages of two, the last one short.
+      const byPart = yield* allPages((after) =>
+        stock.pageLocationStock({ partId, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(byPart.sizes).toEqual([2, 1]);
+      expect(byPart.rows.map((l) => [l.locationCode, l.physical])).toEqual([
+        [bins[0], 10],
+        [bins[1], 11],
+        [bins[2], 12],
+      ]);
+      // The pages together are the list itself.
+      expect(byPart.rows).toEqual(yield* stock.locationStock({ partId }));
+
+      // By warehouse bin (Located Stock), with its filters on every page.
+      const byBin = yield* allPages((after) =>
+        stock.pageLocatedStock({ customerCode, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(byBin.sizes).toEqual([2, 1]);
+      expect(byBin.rows.map((l) => [l.locationCode, l.partId, l.physical])).toEqual([
+        [bins[0], partId, 10],
+        [bins[1], partId, 11],
+        [bins[2], partId, 12],
+      ]);
+      expect(
+        (yield* stock.pageLocatedStock({ customerCode, stockClass: "material" })).rows,
+      ).toEqual([]);
+
+      // Customer Location Stock.
+      const byCustomer = yield* allPages((after) =>
+        stock.pageCustomerLocationStock({ customerCode, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(byCustomer.sizes).toEqual([2, 1]);
+      expect(physicalAt(byCustomer.rows)).toEqual({
+        [bins[0]]: 10,
+        [bins[1]]: 11,
+        [bins[2]]: 12,
+      });
+      // A full page may be the last: the page after it is empty and says there is no more.
+      const ranged = yield* allPages((after) =>
+        stock.pageCustomerLocationStock({
+          customerCode,
+          locationFrom: bins[1],
+          limit: 1,
+          ...(after ? { after } : {}),
+        }),
+      );
+      expect(ranged.rows.map((l) => l.locationCode)).toEqual([bins[1], bins[2]]);
+      expect(ranged.sizes).toEqual([1, 1, 0]);
+      // One page holds them all when it is big enough, and has no next.
+      const whole = yield* stock.pageCustomerLocationStock({ customerCode });
+      expect(whole.rows).toHaveLength(3);
+      expect(whole.next).toBeNull();
     }),
   );
 

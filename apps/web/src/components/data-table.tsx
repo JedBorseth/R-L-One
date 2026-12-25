@@ -59,6 +59,7 @@ export function DataTable<T>({
   onRowClick,
   linkRows = false,
   groupBy,
+  printAll = false,
 }: {
   rows: ReadonlyArray<T>;
   columns: ReadonlyArray<Column<T>>;
@@ -86,6 +87,11 @@ export function DataTable<T>({
     readonly key: (row: T) => string;
     readonly label: (rows: ReadonlyArray<T>) => ReactNode;
   };
+  /**
+   * For a list that is printed as a report: columns left out to fit the screen are still
+   * printed, since paper has room the window did not.
+   */
+  printAll?: boolean;
 }) {
   const instance = useRef({});
   const scroller = useRef<HTMLDivElement>(null);
@@ -105,8 +111,19 @@ export function DataTable<T>({
     })),
     rows.length > 0,
   );
-  const shown = all.flatMap((column, i) => (fit.hidden.has(String(i)) ? [] : [{ column, i }]));
+  const leftOutOf = (i: number) => fit.hidden.has(String(i));
+  const shown = all.flatMap((column, i) => (leftOutOf(i) && !printAll ? [] : [{ column, i }]));
   const columns = shown.map(({ column }) => column);
+  /** With `printAll` a left-out column stays in the table, hidden until it is printed. */
+  const lastOnScreen = all.findLastIndex((_, i) => !leftOutOf(i));
+  const leftOutClass = (i: number | undefined, heading = false) =>
+    printAll && i !== undefined && leftOutOf(i)
+      ? "hidden print:table-cell"
+      : printAll && i === lastOnScreen && i !== all.length - 1
+        ? heading
+          ? "rounded-r-md border-r pr-(--row-px-edge) print:rounded-none print:border-r-0"
+          : "pr-(--row-px-edge)"
+        : undefined;
   const leftOut = all.flatMap((_, i) => (fit.hidden.has(String(i)) ? [i] : []));
   if (rows.length === 0) {
     return <p className="text-muted-foreground py-10 text-center text-sm">{empty}</p>;
@@ -117,7 +134,7 @@ export function DataTable<T>({
         scrollerRef={scroller}
         footer={
           leftOut.length > 0 && (
-            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
               <span>
                 Left out to fit the screen:{" "}
                 {leftOut
@@ -137,7 +154,12 @@ export function DataTable<T>({
           )
         }
       >
-        <table className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]">
+        <table
+          className={cn(
+            "w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]",
+            printAll && "print:text-[10px]",
+          )}
+        >
           <thead>
             <tr>
               {columns.map((column, i) => (
@@ -150,6 +172,7 @@ export function DataTable<T>({
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     column.numeric && "text-right",
                     column.wrap && "whitespace-normal",
+                    leftOutClass(shown[i]?.i, true),
                     column.className,
                   )}
                 >
@@ -198,6 +221,7 @@ export function DataTable<T>({
                             "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)",
                             column.numeric && "text-right tabular",
                             column.wrap && "min-w-32 whitespace-normal",
+                            leftOutClass(shown[i]?.i),
                             column.className,
                           )}
                         >

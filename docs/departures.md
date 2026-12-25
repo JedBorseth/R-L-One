@@ -112,15 +112,42 @@ and five digits beat eight. Migration `20261228180000_document_number_series.sql
 ## Account codes can change
 
 **The old system** has no way to rename a customer or supplier code once records use it; a
-mistyped code stays.
+mistyped code stays. Its only answer is `Delete` on Customer Details (`SLPm010`) and Prospect
+Details (`PCKm006`), "Delete - Are You Sure?", and keying the account again.
 
-**RL One** can rename an account with `renameCustomer` and `renameSupplier`. Every foreign key to
-an account code cascades on update, so specs, orders, invoices and everything else follow. These
-are server calls only: no screen or Claude tool makes them yet. A prospect can take a new code on
-screen when it is converted to a customer.
+**RL One** renames an account with `renameCustomer` and `renameSupplier`. Every foreign key to
+an account code cascades on update, so specs, orders, invoices and everything else follow, and
+the records that keep a code as plain text or inside JSON (a past recost and its lines, the
+deleted items list, supplier material price history, a board price typed on a quote) take the
+new code by trigger. For a customer it is **Change code**, the
+pencil beside the code on the customer's record. It needs `setup.edit`, the stricter choice
+until the owner says who may change a code. A supplier's code changes through
+`renameSupplier` only: no screen makes that call yet. No account is ever deleted: one keyed by mistake
+has its code changed, or is set inactive. A prospect can also take a new code when it is
+converted to a customer.
+
+A test (`customers.test.ts`, "has every foreign key to an account code follow a rename") fails
+when a new table names an account without `ON UPDATE CASCADE`.
+
+The old system goes on sending a renamed account under its old code while its records are
+still imported. So a rename of an account that an import brought is remembered
+(`account_former_codes`, kept by the same trigger: renamed again, the first code leads to the
+newest; renamed back, the row goes), and the import reads an old code as the account's code
+now (`currentCode` in `apps/server/src/orderline-import/Run.ts`). The account, its contacts and
+every spec, order, despatch and invoice that names it land on the renamed account, no second
+account is made, and the import's report lists each renamed account in the snapshot under
+"Accounts renamed in RL One (imported under their new code)". An account made in RL One that
+the old system also has under the same code is remembered from the first import that meets it
+(the import leaves such an account as it is but puts the old system's records on it). A code
+only RL One ever used is not remembered: the old system never knew the account by it. An
+account renamed before this table existed (a prospect converted under a new code), or an
+account in both systems renamed before any import met it, is not in it and comes back under
+its old code. A prospect that RL One made a customer stays a customer when the old system
+still sends it as a prospect.
 
 Why: codes are keyed by people and people make mistakes; customers merge and rebrand.
-Migration `20261213000700_rename_account_codes.sql`.
+Migrations `20261213000700_rename_account_codes.sql` and
+`20270209090000_account_codes_follow_everywhere.sql`.
 
 ## Spec versions are frozen
 
@@ -1855,6 +1882,15 @@ decided the reports use the cost the system already holds. The six stock reports
 (R1) are screens under `/reports`, next to the production reports, that print and export
 CSV, not a report runner.
 
+A pallet added on Adjust stock therefore needs a cost. Adjust Pallet Stock (`PCKt010`) fills
+"Cost/PO Price / Unit" with the spec cost for a finished part. RL One leaves **Cost per unit**
+blank (it shows "Item's cost") and the server gives the pallet the item's cost when nothing
+is typed: the costing of the quantity break at or below the pallet's quantity, the smallest
+costed break for a smaller pallet. The number is not
+filled in because it depends on the quantity, and staff without `costs.view`, who never see
+the field, get the same cost. Any other part, and an item never costed, takes the part's own
+unit cost. `newPalletCost` in `StockRepo`; `specCostEach` in `apps/server/src/shared/specCost.ts`.
+
 ## Working week and catch-up Mondays
 
 **The old system** stores every day of every machine's year in its production calendar
@@ -2874,6 +2910,14 @@ one unless set by hand) and maximum weight, and Plan the day packs the day into 
 fewest trips, morning deliveries first, each in driving order. Distances are straight lines
 times a road factor; RL One calls no map service, and links to Google Maps for directions.
 
+Changing the due date of a line planned on a trip asks, in the old system, "ORDER PLANNED -
+AMEND AND DELETE FROM TRIP?". RL One asks the same on Amend an order line, as a tick (**Take
+it off RT-…**, ticked) beside the job's choices, so one Save settles the date, the job and
+the trip. It differs in two ways: a trip that has left keeps its lines, and rescheduling
+several lines at once from Delivery requirements leaves them on their trips and says how
+many, because the day a line is planned for is the planner's and that screen is theirs.
+`OrderLineAmendments.apply`.
+
 Deliveries are confirmed by the driver at the door, on their phone, where the old system's
 office confirms drops after the trip. Driver mode records who received the goods, whether any
 were short, damaged or refused, a signature, a photo and where it was signed, and the signed
@@ -3655,6 +3699,12 @@ customer, part); the bin view adds the warehouse filter and the **Oldest pallet*
 marks a location at a customer's site. The old `/stock/located` address opens the bin view.
 The two RPCs stay (`locationStock`, `locatedStock`); `locatedStock` gained the customer and part
 filters so both views filter alike.
+
+Both views, and Customer location inventory (`PCKp048`), list every row (`pageLocationStock`,
+`pageLocatedStock` and `pageCustomerLocationStock` fetch a page at a time, with no cap),
+download the rows as CSV and print from the browser, landscape, with a line saying what the
+report was run for. The old CSV is the download; the old PDF is the browser's Print or Save as
+PDF, as on the other reports.
 
 Why: staff feedback (Trello card #26, "What is the difference between Location Stock and Located
 Stock?"). Two screens with near-identical names and nearly the same columns read as one screen

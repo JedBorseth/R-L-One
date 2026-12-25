@@ -290,9 +290,28 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       `;
       expect(stamp[0]!.createdBy).toBe(testUser.id);
 
+      // A board price typed on a quote names its supplier inside the quote's inputs.
+      const [quote] = yield* sql<{ id: number }>`
+        INSERT INTO quotes (quote_no, quote_type, inputs)
+        VALUES (next_number('quote'), 'custom',
+                jsonb_build_object('board', jsonb_build_object('custom',
+                  jsonb_build_object('supplierCode', ${code}::text, 'grade', 'ZZ 32C'))))
+        RETURNING id
+      `;
+      // Its inputs are not a whole quote, so its page could not open: leave none behind.
+      yield* Effect.addFinalizer(() =>
+        sql`DELETE FROM quotes WHERE id = ${quote!.id}`.pipe(Effect.orDie),
+      );
+
       const newCode = zz("S");
       const renamed = yield* client.renameSupplier({ code, newCode });
       expect(renamed).toMatchObject({ code: newCode, name: "Old Code Mill", city: "Testville" });
+      const typed = yield* sql<{ supplierCode: string; grade: string }>`
+        SELECT inputs #>> '{board,custom,supplierCode}' AS "supplierCode",
+               inputs #>> '{board,custom,grade}' AS grade
+        FROM quotes WHERE id = ${quote!.id}
+      `;
+      expect(typed).toEqual([{ supplierCode: newCode, grade: "ZZ 32C" }]);
       const gone = yield* client.getSupplier({ code }).pipe(Effect.flip);
       expect(gone._tag).toBe("NotFound");
       const clash = yield* client

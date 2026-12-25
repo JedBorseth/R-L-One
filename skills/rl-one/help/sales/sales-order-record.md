@@ -68,7 +68,10 @@ Then the panels:
 - **Lines**: #, Part, **Production**, Ordered, Shipped, **To ship**, Price, Value, Due and
   Status, with the description, **Customer ref** (what the customer calls the item, BOX32) when
   the item has one, and the line's flags (Exact quantity, Disposable pallets…). Price and value
-  are hidden without `prices.view`. Click a line to open its menu. **Production** is shown when
+  are hidden without `prices.view`. Under the due date, an open line planned on a delivery trip
+  shows **Planned on RT-105** and the trip's day (**Out on RT-105** once the truck has left);
+  with `despatch.view` the trip number opens that day's trip board on the trip. It goes when
+  the line has shipped in full or comes off the trip. Click a line to open its menu. **Production** is shown when
   a line has a job: see [A line's job](#a-lines-job).
 - **Line changes**: every quantity, due date and price amendment, newest first.
 - **Kit on line n**: each kit's components and their progress (kits only).

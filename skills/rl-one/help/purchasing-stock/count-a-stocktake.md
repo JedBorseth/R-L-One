@@ -18,6 +18,9 @@ Inventory → Stocktakes → the stocktake → **Count**. Needs `stock.edit`.
 
 1. In **Part or pallet number**, scan or type the code. A scanner presses Enter itself and
    moves you on to the quantity. A pallet number can be typed as `1234` or `P1234`.
+   For a part number on the list, the screen names it under the field: its description, the
+   customer's reference for a finished item, its location and its book quantity. A pallet number
+   is looked up when you save.
 2. Type the **Quantity counted** and press Enter (or click **Add count**).
 3. Carry on with the next one. **Clear** empties the fields.
 
