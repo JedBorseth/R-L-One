@@ -706,10 +706,11 @@ export class StocktakeRepo extends Context.Service<
             posted.push({ id: line.id, applied });
           }
           if (posted.length > 0) {
+            // As strings: the client refuses an array that mixes whole and decimal numbers.
             yield* sql`
               UPDATE stocktake_lines l SET posted_delta = x.applied
               FROM unnest(${posted.map((p) => p.id)}::int[],
-                          ${posted.map((p) => p.applied)}::numeric[]) AS x(id, applied)
+                          ${posted.map((p) => String(p.applied))}::numeric[]) AS x(id, applied)
               WHERE l.id = x.id
             `.pipe(Effect.orDie);
           }

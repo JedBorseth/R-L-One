@@ -45,6 +45,7 @@ import {
   r2,
   ratesOfQuote,
   roundUnitPrice,
+  sentPriceOverrides,
   setupRates,
   unpricedBoardMessage,
   withQuoteRates,
@@ -570,7 +571,10 @@ const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
   if (patch.hiddenQuantities !== undefined) {
     out.copy_hidden_quantities = [
       ...new Set(patch.hiddenQuantities.map((q) => Math.round(q * 100) / 100)),
-    ].sort((a, b) => a - b);
+    ]
+      .sort((a, b) => a - b)
+      // As strings: the client refuses an array that mixes whole and decimal numbers.
+      .map(String);
   }
   return out;
 };
@@ -2037,12 +2041,14 @@ export class QuoteRepo extends Context.Service<
             const overrides: Record<string, number> =
               input.prices === "today"
                 ? {}
-                : Object.fromEntries(
-                    breaks.map((b) => [
-                      String(Math.round(b.quantity * 100) / 100),
-                      factor === 1 ? b.unitPrice : roundUnitPrice(b.unitPrice * factor),
-                    ]),
-                  );
+                : factor === 1
+                  ? sentPriceOverrides(breaks)
+                  : Object.fromEntries(
+                      breaks.map((b) => [
+                        String(Math.round(b.quantity * 100) / 100),
+                        roundUnitPrice(b.unitPrice * factor),
+                      ]),
+                    );
             // Setup's exchange rates today, unless the quoter keeps the quote's.
             yield* price(
               created.id,

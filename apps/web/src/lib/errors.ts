@@ -129,6 +129,22 @@ const isTagged = (error: unknown): error is { readonly _tag: string } =>
   "_tag" in error &&
   typeof (error as { _tag: unknown })._tag === "string";
 
+/**
+ * What was typed doesn't fit the contract, so the call never left the browser: which box, and
+ * what it takes. "Expected … at ["lines"][0]["quantity"]" → "Line 1: check the quantity. It
+ * takes a value less than or equal to 999999999999."
+ */
+const describeRefusedInput = (message: string): string | null => {
+  const [expected = "", at = ""] = message.split("\n");
+  const path = [...at.matchAll(/\["([^"]+)"\]|\[(\d+)\]/g)];
+  const field = path.findLast((part) => part[1] !== undefined)?.[1];
+  if (!field || !expected.startsWith("Expected ")) return null;
+  const line = path.find((part) => part[2] !== undefined)?.[2];
+  const name = fieldNames[field] ?? entityName(field);
+  const check = `heck the ${name}. It takes ${expected.slice("Expected ".length)}.`;
+  return line === undefined ? `C${check}` : `Line ${Number(line) + 1}: c${check}`;
+};
+
 /** `fetch` rejects with a TypeError when the browser is offline or the server is unreachable. */
 const isNetworkFailure = (error: unknown) =>
   error instanceof TypeError && /fetch|network|load failed/i.test(error.message);
@@ -141,6 +157,10 @@ const isNetworkFailure = (error: unknown) =>
 export function describeError(error: unknown, overrides?: ErrorOverrides): string {
   if (isTagged(error)) {
     if (error._tag === "RpcClientError") return overrides?.RpcClientError?.() ?? OFFLINE;
+    if (error._tag === "SchemaError" && error instanceof Error) {
+      const refused = describeRefusedInput(error.message);
+      if (refused) return refused;
+    }
     if (Object.hasOwn(messages, error._tag)) {
       const tag = error._tag as ContractErrorTag;
       const message = (overrides?.[tag] ?? messages[tag]) as (e: unknown) => string;

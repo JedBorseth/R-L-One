@@ -1112,6 +1112,11 @@ export class InvoiceService extends Context.Service<
                 const goodsLeft = cents(line.goodsValue) - cents(line.creditedGoods);
                 const taxLeft = cents(line.taxValue) - cents(line.creditedTax);
                 const quantity = cents(request.quantity);
+                if (quantity === 0) {
+                  return yield* new ValidationFailed({
+                    message: `Line ${line.lineNo}: the smallest quantity to credit is 0.01`,
+                  });
+                }
                 if (request.price !== undefined) {
                   // A price credit: `quantity` at its own price, up to the value left.
                   if (quantity > cents(line.quantity)) {
@@ -1536,7 +1541,10 @@ export class InvoiceService extends Context.Service<
                 return yield* new InvalidState({
                   entity: "Invoice",
                   key: String(invoice.invoiceNo),
-                  message: `Invoice ${invoice.invoiceNo} is ${statusLabel[invoice.status]}: correct it with a credit note`,
+                  message:
+                    invoice.status === "issued"
+                      ? `Invoice ${invoice.invoiceNo} has been issued since: amend it instead, with a reason`
+                      : `Invoice ${invoice.invoiceNo} is ${statusLabel[invoice.status]}: correct it with a credit note`,
                 });
               }
               const lines = yield* sql`

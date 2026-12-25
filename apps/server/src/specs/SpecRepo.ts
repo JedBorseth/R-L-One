@@ -95,6 +95,12 @@ const specSortKeys: Record<(typeof specSorts)[number], ReadonlyArray<SortKey<Spe
   ],
 };
 
+/** An item as `get` reads it, less its last order and the prices it was quoted at. */
+export type SpecWithoutHistory = Omit<
+  typeof SpecDetail.Type,
+  "lastOrder" | "priceHistory" | "lastPriced"
+>;
+
 export interface SpecListQuery {
   readonly customerCode?: string;
   readonly status?: SpecStatus;
@@ -353,6 +359,8 @@ export class SpecRepo extends Context.Service<
     readonly page: (query: PageSpecsInput) => Effect.Effect<ListPageOf<SpecSummary>>;
     readonly searchBySize: (query: SpecSizeQuery) => Effect.Effect<ReadonlyArray<SpecSizeMatch>>;
     readonly get: (ref: SpecRef) => Effect.Effect<SpecDetail, NotFound>;
+    /** `get` without the last order and price history, each of which is another trip. */
+    readonly getWithoutHistory: (ref: SpecRef) => Effect.Effect<SpecWithoutHistory, NotFound>;
     /**
      * Locks a version for a design change, inside the caller's transaction: the latest
      * version of a current spec, not yet approved and never ordered.
@@ -556,7 +564,7 @@ export class SpecRepo extends Context.Service<
       });
 
       /** A version with its prices, route, charges and the spec's versions, in one statement. */
-      const readDetail = (where: Statement.Fragment) =>
+      const readVersion = (where: Statement.Fragment) =>
         Effect.gen(function* () {
           const [row] = yield* sql`
             SELECT s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -599,34 +607,43 @@ export class SpecRepo extends Context.Service<
             decodeJsonCharges(row.charges),
             decodeJsonVersions(row.versions),
           ]);
-          return new SpecDetail({
+          return {
             ...withoutAiColumns(version!),
             aiConversion: aiConversionOf(version!),
             qtyBreaks,
             route,
             charges,
             versions,
-            lastOrder: yield* lastOrderOf(sql, version!.specNo),
-            ...(yield* priceHistoryOf(sql, version!.specNo)),
+          } satisfies SpecWithoutHistory;
+        });
+
+      const withHistory = (version: SpecWithoutHistory) =>
+        Effect.gen(function* () {
+          return new SpecDetail({
+            ...version,
+            lastOrder: yield* lastOrderOf(sql, version.specNo),
+            ...(yield* priceHistoryOf(sql, version.specNo)),
           });
         });
 
       const detail = Effect.fn("SpecRepo.detail")(function* (versionId: number) {
-        const found = yield* readDetail(sql`v.id = ${versionId}`);
-        return found ?? (yield* Effect.die(new Error(`item version ${versionId} is missing`)));
+        const found = yield* readVersion(sql`v.id = ${versionId}`);
+        return found
+          ? yield* withHistory(found)
+          : yield* Effect.die(new Error(`item version ${versionId} is missing`));
       });
 
-      const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
+      const getWithoutHistory = Effect.fn("SpecRepo.getWithoutHistory")(function* (ref: SpecRef) {
         // A version asked for by its whole number (CPP1001.1), as it is typed or read out.
         const whole =
           ref.versionNo === undefined ? /^(.+)\.([1-9]\d{0,3})$/.exec(ref.specNo) : null;
         const found =
-          (yield* readDetail(
+          (yield* readVersion(
             sql`s.item_no = ${ref.specNo}
                 AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)`,
           )) ??
           (whole
-            ? yield* readDetail(
+            ? yield* readVersion(
                 sql`s.item_no = ${whole[1]!} AND v.version_no = ${Number(whole[2]) + 1}`,
               )
             : undefined);
@@ -635,6 +652,10 @@ export class SpecRepo extends Context.Service<
           return yield* new NotFound({ entity: "Spec", key });
         }
         return found;
+      });
+
+      const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
+        return yield* withHistory(yield* getWithoutHistory(ref));
       });
 
       /** Finished stock on hand of spec `s`: open pallets of every version's part. */
@@ -2003,6 +2024,7 @@ export class SpecRepo extends Context.Service<
         markAiReviewed,
         searchBySize,
         get,
+        getWithoutHistory,
         findEditable,
         create,
         update,

@@ -22,6 +22,7 @@ import {
   NotLatestSpecVersion,
   OverReceiptRefused,
   type PagePurchaseOrdersInput,
+  PrintedAddress,
   type PurchaseDeliverTo,
   PurchaseFollowUp,
   type PurchaseFollowUpReason,
@@ -72,6 +73,7 @@ import {
   resolveToolingLine,
 } from "../tooling/toolingLines.ts";
 import { toCollectSql } from "../transport/collectionSql.ts";
+import { SHIP_TO_ADDRESS } from "../transport/planningSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 import { PO_SEND_STATE } from "./sendState.ts";
 
@@ -418,6 +420,10 @@ const decodeReceiptLines = rowsOf(GoodsReceiptLine);
 const decodeFollowUps = rowsOf(PurchaseFollowUp);
 const decodeJsonFollowUps = decodeJsonRows(PurchaseFollowUp);
 const decodeJsonSends = decodeJsonRows(PurchaseOrderSend);
+const decodeJsonAddress = Schema.decodeUnknownEffect(
+  Schema.toCodecJson(Schema.NullOr(PrintedAddress)),
+);
+const decodeAddressOwners = rowsOf(Schema.Struct({ customerCode: Schema.String }));
 
 const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0);
 /** A quantity to 2 decimals, as stored. */
@@ -762,7 +768,14 @@ export class PurchasingRepo extends Context.Service<
                           ps.sent_at AS "sentAt",
                           (SELECT u.name FROM auth_user u WHERE u.id = ps.sent_by) AS "sentByName"
                    FROM purchase_order_sends ps WHERE ps.po_no = h."poNo"
-                 ) x), '[]'::json) AS sends
+                 ) x), '[]'::json) AS sends,
+                 (SELECT ${sql.literal(SHIP_TO_ADDRESS)}
+                  FROM (SELECT 1) one
+                  LEFT JOIN sales_orders so ON so.order_no = h."salesOrderNo"
+                  LEFT JOIN delivery_addresses da
+                    ON da.id = coalesce(h."customerDeliveryAddressId", so.delivery_address_id)
+                  JOIN customers c ON c.code = coalesce(da.customer_code, so.customer_code)
+                  WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress"
           FROM (${summarySelect} WHERE ${where}) h
           ORDER BY h."poNo"
         `.pipe(Effect.orDie);
@@ -773,6 +786,9 @@ export class PurchasingRepo extends Context.Service<
             const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
             const followUps = yield* decodeJsonFollowUps(row.followUps);
             const sends = yield* decodeJsonSends(row.sends);
+            const customerDeliveryAddress = yield* decodeJsonAddress(
+              row.customerDeliveryAddress,
+            ).pipe(Effect.orDie);
             const {
               lineCount: _lineCount,
               outstanding: _outstanding,
@@ -780,7 +796,14 @@ export class PurchasingRepo extends Context.Service<
               lastSentAt: _lastSentAt,
               ...header
             } = summaries[i]!;
-            return new PurchaseOrder({ ...header, lines, receipts, followUps, sends });
+            return new PurchaseOrder({
+              ...header,
+              customerDeliveryAddress,
+              lines,
+              receipts,
+              followUps,
+              sends,
+            });
           }),
         );
       });
@@ -1116,6 +1139,45 @@ export class PurchasingRepo extends Context.Service<
         if (rows.length === 0) {
           return yield* new NotFound({ entity: "DeliveryAddress", key: String(id) });
         }
+      });
+
+      /**
+       * The delivery address a PO delivered to the customer is kept with: `addressId` when
+       * one is named, else null for a back-to-back PO with a sales order, which then goes
+       * wherever that order goes (OrderlineBOX `podeladdress` D is a flag, not an address).
+       * Refused with neither, and when a back-to-back PO names an address of another
+       * customer than its order's.
+       */
+      const customerDeliveryOf = Effect.fn("PurchasingRepo.customerDeliveryOf")(function* (
+        type: string,
+        salesOrderNo: number | null,
+        addressId: number | null,
+      ) {
+        const [order] =
+          type === "back_to_back" && salesOrderNo !== null
+            ? yield* sql`
+                SELECT customer_code AS "customerCode" FROM sales_orders
+                WHERE order_no = ${salesOrderNo}
+              `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie)
+            : [];
+        if (addressId === null) {
+          if (order) return null;
+          return yield* new ValidationFailed({
+            message: "Delivering to the customer needs the customer's delivery address",
+          });
+        }
+        const [address] = yield* sql`
+          SELECT customer_code AS "customerCode" FROM delivery_addresses WHERE id = ${addressId}
+        `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
+        if (!address) {
+          return yield* new NotFound({ entity: "DeliveryAddress", key: String(addressId) });
+        }
+        if (order && address.customerCode !== order.customerCode) {
+          return yield* new ValidationFailed({
+            message: `That delivery address is not one of the customer's on order ${salesOrderNo}`,
+          });
+        }
+        return addressId;
       });
 
       const checkSupplierAddress = Effect.fn("PurchasingRepo.checkSupplierAddress")(function* (
@@ -1563,11 +1625,6 @@ export class PurchasingRepo extends Context.Service<
           }
           yield* checkSupplierAddress(supplier.code, input.supplierAddressId);
           const deliverTo = input.deliverTo ?? "company";
-          if (deliverTo === "customer" && input.customerDeliveryAddressId === undefined) {
-            return yield* new ValidationFailed({
-              message: "Delivering to the customer needs the customer's delivery address",
-            });
-          }
           yield* checkDeliveryAddress(input.customerDeliveryAddressId);
           yield* checkSalesOrder(input.salesOrderNo);
           const currencyCode = input.currencyCode ?? supplier.currencyCode;
@@ -1594,6 +1651,16 @@ export class PurchasingRepo extends Context.Service<
             });
           }
 
+          // Decided once the lines have named the sales order a back-to-back PO is for.
+          const customerDeliveryAddressId =
+            deliverTo === "customer"
+              ? yield* customerDeliveryOf(
+                  input.type,
+                  salesOrderNo,
+                  input.customerDeliveryAddressId ?? null,
+                )
+              : (input.customerDeliveryAddressId ?? null);
+
           const poNo = yield* sequences.next("purchase");
           yield* sql`
             INSERT INTO purchase_orders ${sql.insert({
@@ -1603,7 +1670,7 @@ export class PurchasingRepo extends Context.Service<
               supplier_code: supplier.code,
               supplier_address_id: input.supplierAddressId ?? null,
               deliver_to: deliverTo,
-              customer_delivery_address_id: input.customerDeliveryAddressId ?? null,
+              customer_delivery_address_id: customerDeliveryAddressId,
               sales_order_no: salesOrderNo,
               currency_code: currencyCode,
               exchange_rate: input.exchangeRate ?? null,
@@ -1628,26 +1695,34 @@ export class PurchasingRepo extends Context.Service<
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
           yield* checkSupplierAddress(header.supplierCode, input.supplierAddressId);
           const deliverTo = input.deliverTo ?? header.deliverTo;
-          const addressId =
-            input.customerDeliveryAddressId === undefined
-              ? header.customerDeliveryAddressId
-              : input.customerDeliveryAddressId;
-          if (deliverTo === "customer" && addressId === null) {
-            return yield* new ValidationFailed({
-              message: "Delivering to the customer needs the customer's delivery address",
-            });
-          }
           yield* checkDeliveryAddress(input.customerDeliveryAddressId);
           yield* checkSalesOrder(input.salesOrderNo);
           const patch: Record<string, unknown> = {};
+          if (
+            deliverTo === "customer" &&
+            (input.deliverTo !== undefined ||
+              input.customerDeliveryAddressId !== undefined ||
+              input.salesOrderNo !== undefined)
+          ) {
+            // The address it names, or already has; null follows its sales order.
+            patch.customer_delivery_address_id = yield* customerDeliveryOf(
+              header.type,
+              input.salesOrderNo === undefined ? header.salesOrderNo : input.salesOrderNo,
+              input.customerDeliveryAddressId === undefined
+                ? header.customerDeliveryAddressId
+                : input.customerDeliveryAddressId,
+            );
+          } else if (input.customerDeliveryAddressId !== undefined) {
+            patch.customer_delivery_address_id = input.customerDeliveryAddressId;
+          } else if (input.deliverTo !== undefined && header.deliverTo === "customer") {
+            // Off the customer's address: a later switch back starts from the order's again.
+            patch.customer_delivery_address_id = null;
+          }
           if (input.notes !== undefined) patch.notes = input.notes;
           if (input.supplierAddressId !== undefined) {
             patch.supplier_address_id = input.supplierAddressId;
           }
           if (input.deliverTo !== undefined) patch.deliver_to = input.deliverTo;
-          if (input.customerDeliveryAddressId !== undefined) {
-            patch.customer_delivery_address_id = input.customerDeliveryAddressId;
-          }
           if (input.salesOrderNo !== undefined) patch.sales_order_no = input.salesOrderNo;
           if (input.exchangeRate !== undefined) {
             if (input.exchangeRate !== null && header.currencyCode === HOME_CURRENCY) {

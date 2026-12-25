@@ -843,7 +843,11 @@ export class Quote extends Schema.Class<Quote>("Quote")({
    * it is null.
    */
   results: Json,
-  /** Manual unit prices keyed by quantity ("1000"). Empty for staff without `prices.view`. */
+  /**
+   * Manual unit prices keyed by quantity ("1000"); on a requote at the prices sent, also the
+   * totals of breaks sent at a minimum ("total:1000", `sentPriceOverrides`). Empty for staff
+   * without `prices.view`.
+   */
   priceOverrides: Schema.Record(Schema.String, NonNegative),
   /**
    * The US$ buying rate (CA$ per US$) the quote is costed at, saved with it so it prices the

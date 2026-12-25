@@ -81,9 +81,11 @@ A deploy refuses a migration that sorts before one already applied
 it. On pull requests the first job runs `.github/scripts/check-migrations.sh HEAD^1` (in the
 merge commit, `HEAD^1` is the base branch's tip). It fails when the pull request adds a
 migration whose name does not sort after every migration on the base branch, or edits, renames
-or deletes one that is already there; rename the new file with a later timestamp. It is skipped
-on pushes to `main` and merge queue entries. Locally: `git fetch origin &&
-.github/scripts/check-migrations.sh` (compares with `origin/main`).
+or deletes one that is already there, or shares a timestamp with the newest one. It is skipped
+on pushes to `main` and merge queue entries. Locally, `pnpm migration new <name>` creates a
+migration with a timestamp that sorts last, `pnpm migration check` runs the same check against
+`origin/main` (uncommitted files included), and `pnpm migration restamp` renames a branch's
+migrations to sort last again after `main` gains a later one.
 
 ## Production
 
@@ -200,7 +202,8 @@ The Worker's URL, and so `BETTER_AUTH_URL`, is the domain. The `workers.dev` add
 answer, but `apps/web/src/start.ts` redirects every request there (308) to the domain, so
 sign-in, QuickBooks and the Claude connector see one origin. Each site's address must be listed
 in the Entra app's redirect URIs ([auth.md](auth.md)), Intuit's ([quickbooks.md](quickbooks.md))
-and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.md)).
+and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.md)); each deploy
+warns when that last one is missing.
 
 ## Credentials and state
 
@@ -208,7 +211,7 @@ and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.m
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive, Workers R2 Storage and Secrets Store (edit), Account Settings (read); on the `rl-one.com` and `sheetplant.com` zones: Zone (read), DNS, Workers Routes and Single Redirect (edit) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
-| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address and secret ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
+| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address, secret and allowed origins ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |
@@ -233,7 +236,11 @@ Several finished pull requests can be combined into one so they share a test run
 `main` (lint, typecheck, Vitest and the seed) catches pull requests that pass alone but break
 together there, and staging deploys only if it passes; the next pull request's browser tests
 catch the rest. GitHub auto-merge stays off: it would not wait for the browser tests. Agents follow the
-[ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
+[ship-pr](../.agents/skills/ship-pr/SKILL.md) skill, which does all of this with `pnpm pr`
+(`tools/pr.ts`): `pnpm pr wait` and `pnpm pr status` show every check and the failing part of a
+failed job's log while the rest of the run goes on, `pnpm pr merge` makes the checks above
+against a freshly fetched `main` and merges only if they pass, and `pnpm pr landed` reports
+`main`'s run and the staging deploy for the merge commit.
 
 ## Running it locally
 
@@ -243,7 +250,8 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e quotes.spec.ts       # Playwright against alchemy dev; args go to playwright
 pnpm e2e --shard=2/4          # one quarter of the suite, as one CI job runs it
 pnpm e2e --only-changed=origin/main   # only spec files changed since main (and files they import)
-.github/scripts/check-migrations.sh   # migration names, after `git fetch origin`
+pnpm migration check          # migration names against origin/main
+pnpm routes --check           # the generated route tree matches the route files
 ```
 
 The whole browser suite runs on GitHub Actions for every pull request, so there is no need to

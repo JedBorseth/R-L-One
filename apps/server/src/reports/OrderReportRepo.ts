@@ -145,7 +145,8 @@ export class OrderReportRepo extends Context.Service<
       const purchaseOrders = Effect.fn("OrderReportRepo.purchaseOrders")(function* (
         input: PurchaseOrderReportInput,
       ) {
-        if (backwards(input.from, input.to)) return yield* fail("`to` is before `from`");
+        if (backwards(input.from, input.to))
+          return yield* fail("The first date is after the last date");
         if (!input.outstandingOnly) {
           if (input.from === undefined || input.to === undefined) {
             return yield* fail("a report of every line needs a date range");

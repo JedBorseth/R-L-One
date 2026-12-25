@@ -30,6 +30,10 @@ describe("inchesText", () => {
       expect(inchesText(parseInches(typed)), typed).toBe("18.3125");
     }
     expect(inchesText(parseInches("5/8"))).toBe("0.625");
+    for (let s = 1; s < 32; s++) {
+      expect(parseInches(`${s}/16`), `${s}/16`).toBe(s / 16);
+      expect(parseInches(`2 ${s}/16`), `2 ${s}/16`).toBe(2 + s / 16);
+    }
     expect(dimsText(12.25, 10, 8.0625)).toBe("12.25 × 10 × 8.0625");
   });
 

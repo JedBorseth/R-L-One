@@ -6,7 +6,7 @@ import {
   type InvalidState,
   type NotFound,
   type UnknownReference,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -50,12 +50,6 @@ export class BackToBackOrders extends Context.Service<
         return yield* Effect.gen(function* () {
           const deliverTo = input.deliverTo ?? "company";
           const deliveryAddressId = input.deliveryAddressId ?? null;
-          if (deliverTo === "customer" && deliveryAddressId === null) {
-            return yield* new ValidationFailed({
-              message:
-                "Delivering straight to the customer needs one of the customer's delivery addresses",
-            });
-          }
           const salesLines = input.lines.map((l) => ({
             specNo: l.specNo,
             ...(l.versionNo === undefined ? {} : { versionNo: l.versionNo }),
@@ -90,10 +84,8 @@ export class BackToBackOrders extends Context.Service<
               type: "back_to_back",
               supplierCode: input.supplierCode,
               salesOrderNo: order.orderNo,
+              // Delivered to the customer, the PO goes wherever the order goes.
               deliverTo,
-              ...(deliverTo === "customer" && deliveryAddressId !== null
-                ? { customerDeliveryAddressId: deliveryAddressId }
-                : {}),
               ...(input.notes === undefined ? {} : { notes: input.notes }),
               ...(input.orderDate === undefined ? {} : { orderDate: input.orderDate }),
               lines: input.lines.map((l, index) => {
