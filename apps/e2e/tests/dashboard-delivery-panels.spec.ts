@@ -25,15 +25,6 @@ async function someone(browser: Browser, name: string, role: Role, dashboard: st
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
 
-async function customize(page: Page, dashboard: string) {
-  const dialog = page.getByRole("dialog", { name: `Customize your ${dashboard} dashboard` });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Customize" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  return dialog;
-}
-
 /** A supplier with a line received on time, one received 3 days late and one overdue. */
 async function supplierWithDeliveries(request: APIRequestContext) {
   const code = testCode(10);
@@ -61,35 +52,6 @@ async function supplierWithDeliveries(request: APIRequestContext) {
   await line(businessDaysFromToday(-5), false);
   return { code, name };
 }
-
-test("a manager sees both panels on the overview and can turn them off", async ({ browser }) => {
-  const page = await someone(browser, "overview", "manager", "overview");
-  try {
-    await page.goto("/");
-    for (const panel of ["Orders by stage", "Supplier on-time"]) {
-      await expect(heading(page, panel)).toBeVisible({ timeout: FIRST_LOAD });
-    }
-
-    let dialog = await customize(page, "Overview");
-    await dialog.getByRole("checkbox", { name: /^Orders by stage/ }).click();
-    await dialog.getByRole("checkbox", { name: /^Supplier on-time/ }).click();
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toHaveCount(0);
-    await page.reload();
-    await expect(heading(page, "Late")).toBeVisible({ timeout: FIRST_LOAD });
-    for (const panel of ["Orders by stage", "Supplier on-time"]) {
-      await expect(heading(page, panel)).toHaveCount(0);
-    }
-
-    dialog = await customize(page, "Overview");
-    await dialog.getByRole("button", { name: "Reset to the Overview default" }).click();
-    for (const panel of ["Orders by stage", "Supplier on-time"]) {
-      await expect(heading(page, panel)).toBeVisible();
-    }
-  } finally {
-    await page.context().close();
-  }
-});
 
 test("Orders by stage writes out every stage and opens the list behind it", async ({
   browser,

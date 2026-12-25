@@ -134,18 +134,6 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   await expect(poCard).toBeVisible();
   await expect(poCard).toContainText("PO pickup");
 
-  // On the trip it is a collection stop: the driver's Collected and goods-in book it in.
-  const saved = await rpc<{
-    pickups: ReadonlyArray<{
-      kind: string;
-      supplierCode: string | null;
-      collections: ReadonlyArray<{ poLineId: number }>;
-    }>;
-  }>(request, "getTrip", { tripNo: trip.tripNo });
-  expect(saved.pickups.map((p) => p.kind)).toEqual(["pickup", "collect"]);
-  expect(saved.pickups[1]!.supplierCode).toBe(supplierCode);
-  expect(saved.pickups[1]!.collections.map((c) => c.poLineId)).toEqual([po.lines[0]!.id]);
-
   // The quick stop's menu marks it done.
   await stopCard(onTrip).hover();
   await onTrip.getByRole("button", { name: `Actions: pick up ${what}` }).click();

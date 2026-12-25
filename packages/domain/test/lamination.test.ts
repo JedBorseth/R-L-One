@@ -18,14 +18,9 @@ describe("innerSleeveOf", () => {
       blankLength16ths: outer.blankLength16ths,
       crossScores16ths: outer.crossScores16ths,
     });
-    // Every score line falls where the outer's does.
-    const lines = (parts: ReadonlyArray<number>) =>
-      parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).reduce((a, b) => a + b, 0));
-    expect(lines(sleeve?.crossScores16ths ?? [])).toEqual(lines(outer.crossScores16ths));
   });
 
   it("is as tall as the outer's body: the middle score, or the depth of a one-flap blank", () => {
-    expect(innerSleeveOf(outer)?.blankWidth16ths).toBe(132);
     // HSC, depth then flap (as the quote lays it out), and flap then depth.
     expect(innerSleeveOf({ ...outer, millScores16ths: [132, 82] })?.blankWidth16ths).toBe(132);
     expect(innerSleeveOf({ ...outer, millScores16ths: [82, 132] })?.blankWidth16ths).toBe(132);

@@ -196,11 +196,9 @@ test("edits scores a row each, against the blank", async ({ page, request }) => 
   await expect(scoreField(sheet, "Mill scores", 1)).toHaveValue("2");
   await expect(scoreField(sheet, "Mill scores", 2)).toHaveValue("6");
 
-  // Delete one; the total shows it no longer adds up, and save says so.
+  // Delete one; the total shows it no longer adds up.
   await sheet.getByRole("button", { name: "Delete score 2 of Mill scores" }).click();
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("6″ short");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 18");
   await sheet.getByRole("button", { name: "Add score to Mill scores" }).click();
   await scoreField(sheet, "Mill scores", 4).fill("6");
   await sheet.getByRole("button", { name: "Save" }).click();

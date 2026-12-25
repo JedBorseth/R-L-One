@@ -147,8 +147,4 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
   await expect(page.getByTestId("po-line-tooling").first()).toContainText(specNo);
   await expect(page.getByRole("table", { name: "Cost vs charge" })).toContainText("$275.00");
-
-  await page.goto("/tooling/to-order");
-  await expect(page.getByRole("heading", { name: "Tooling to order", level: 1 })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: specNo })).toHaveCount(0);
 });

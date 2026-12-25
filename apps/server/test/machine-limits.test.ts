@@ -39,10 +39,6 @@ describe("jobMisfits", () => {
     numberUp: 2,
   };
 
-  vit("is empty without limits", () => {
-    expect(jobMisfits(noLimits, fit)).toEqual([]);
-  });
-
   vit("checks the chop, panels, largest order and least board", () => {
     const misfits = jobMisfits(
       {

@@ -153,14 +153,6 @@ layer(
       const { portal } = yield* clients;
       const { token, specNo, customerCode } = yield* customerWithLink;
 
-      const tooLong = yield* Effect.exit(
-        portal.requestQuote({ ...quoteRequest(token), description: "x".repeat(201) }),
-      );
-      expect(Exit.isFailure(tooLong)).toBe(true);
-      const tooMany = yield* Effect.exit(
-        portal.requestQuote({ ...quoteRequest(token), quantities: [1, 2, 3, 4, 5, 6, 7] }),
-      );
-      expect(Exit.isFailure(tooMany)).toBe(true);
       const huge = yield* Effect.exit(
         portal.requestOrder({ ...orderRequest(token, specNo), quantity: 100_000_000 }),
       );

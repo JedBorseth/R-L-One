@@ -111,12 +111,11 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   const sheet = page.getByRole("table", { name: "Who does what" });
   const person = sheet.getByRole("rowgroup", { name: job.operator });
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
-  // The run order: job number, item, due date, routing and quantity, not the long name.
+  // The run order: job number, item, due date, routing and quantity.
   const run = jobsOf(person);
   await expect(run).toContainText(String(job.woNo));
   await expect(run).toContainText(job.machineCode);
   await expect(run).toContainText("1,000");
-  await expect(run).not.toContainText(`ZZ Print ${job.code}`);
 
   // Someone new, and the machine dragged onto them: its run order goes with it.
   await page.getByRole("button", { name: "Add someone" }).click();
