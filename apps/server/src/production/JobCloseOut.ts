@@ -371,7 +371,8 @@ export class JobCloseOutService extends Context.Service<
                      (r.quantity + coalesce((SELECT sum(ra.quantity) FROM job_receipts ra
                                              WHERE ra.amends_id = r.id), 0))::float8 AS net,
                      coalesce((SELECT sum(pl.quantity) FROM pallets pl
-                               WHERE pl.source_job_receipt_id = r.id AND pl.quantity > 0
+                               JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+                               WHERE src.source_job_receipt_id = r.id AND pl.quantity > 0
                                  AND NOT EXISTS (SELECT 1 FROM despatch_pallets dp
                                                  WHERE dp.pallet_id = pl.id)), 0)::float8
                        AS "inStock"

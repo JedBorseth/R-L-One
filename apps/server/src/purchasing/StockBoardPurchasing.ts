@@ -229,7 +229,7 @@ export class StockBoardPurchasing extends Context.Service<
                  m.burst_lbs AS "burstLbs",
                  p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
                  s.physical::float8 AS "onHand", s.allocated::float8 AS allocated,
-                 so.on_order::float8 AS "onOrder", r.required::float8 AS required,
+                 o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  p.sheet_cost::float8 AS "sheetCost",
                  last.supplier_code AS "lastSupplierCode",
@@ -245,12 +245,6 @@ export class StockBoardPurchasing extends Context.Service<
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           ${partFigures(sql)}
-          CROSS JOIN LATERAL (
-            SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order
-            FROM purchase_order_lines ol
-            WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
-              AND ol.works_order_no IS NULL
-          ) so
           LEFT JOIN LATERAL (
             SELECT po.supplier_code, po.order_date,
                    CASE WHEN ol.price_basis = 'per_msf' THEN ol.price::float8 END AS price_per_msf

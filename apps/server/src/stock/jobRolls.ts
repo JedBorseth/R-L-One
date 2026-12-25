@@ -5,6 +5,7 @@ import {
   JobRollPlan,
   type JobRollProblem,
   JobRolls,
+  type JobRollUsed,
   linFtToLbs,
   NotFound,
   type PlanJobRollInput,
@@ -18,7 +19,12 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
-import { SHEET_LENGTH, SHEET_WIDTH, WORKS_ORDER_JOINS } from "../production/rows.ts";
+import {
+  ORDER_SHEET_LENGTH,
+  ORDER_SHEET_WIDTH,
+  PRESS_PER_ORDER_SHEET,
+  WORKS_ORDER_JOINS,
+} from "../production/rows.ts";
 
 /**
  * The roll a job is sheeted off (Trello card 99, docs/roll-stock.md "Planning a job's roll").
@@ -38,6 +44,14 @@ const JobFactsRow = Schema.Struct({
   sheetWidth16ths: Schema.NullOr(Schema.Number),
   sheetLength16ths: Schema.NullOr(Schema.Number),
   sheets: Schema.Number,
+  issued: Schema.Array(
+    Schema.Struct({
+      widthIn: Schema.Number,
+      lbPerMsf: Schema.Number,
+      grade: Schema.NullOr(Schema.String),
+      lbs: Schema.Number,
+    }),
+  ),
 });
 const PlanRow = Schema.Struct({
   id: Schema.Int,
@@ -104,7 +118,11 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const sameGrade = (a: string | null, b: string | null) =>
   a !== null && b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A job's sheet, sheets and roll grade, for `woNos`. */
+/**
+ * A job's sheet, sheets and roll grade, for `woNos`: order sheets, as roll demand counts them
+ * and board is issued (docs/sheet-sizes.md). `issued` is the rolls it has been issued, planned
+ * or not, less what came back: one row an issue, in the order used.
+ */
 const jobFacts = (
   sql: SqlClient.SqlClient,
   woNos: ReadonlyArray<number>,
@@ -114,11 +132,27 @@ const jobFacts = (
     : sql`
         SELECT w.wo_no AS "woNo", w.status, w.roll_waste_ft::float8 AS "wasteLinFt",
                g.code AS grade, coalesce(g.directional, false) AS directional,
-               ${sql.literal(SHEET_WIDTH)}::float8 AS "sheetWidth16ths",
-               ${sql.literal(SHEET_LENGTH)}::float8 AS "sheetLength16ths",
+               ${sql.literal(ORDER_SHEET_WIDTH)}::float8 AS "sheetWidth16ths",
+               ${sql.literal(ORDER_SHEET_LENGTH)}::float8 AS "sheetLength16ths",
                coalesce(ceil(w.quantity * ${sql.literal(PIECES_PER_BOX)}
-                    / greatest(coalesce(v.number_out_deckle, 1)
-                               * coalesce(v.number_out_chop, 1), 1)), 0)::float8 AS sheets
+                    / (greatest(coalesce(v.number_out_deckle, 1)
+                                * coalesce(v.number_out_chop, 1), 1)
+                       * ${sql.literal(PRESS_PER_ORDER_SHEET)})), 0)::float8 AS sheets,
+               coalesce((
+                 SELECT json_agg(json_build_object(
+                          'widthIn', ri.width_in, 'lbPerMsf', ri.lb_per_msf, 'grade', ri.grade,
+                          'lbs', ri.lbs) ORDER BY ri.first)
+                 FROM (
+                   SELECT coalesce(rmi.reversal_of, rmi.id) AS first,
+                          rip.roll_width_in::float8 AS width_in,
+                          rip.lb_per_msf::float8 AS lb_per_msf, rip.roll_grade AS grade,
+                          sum(rmi.quantity)::float8 AS lbs
+                   FROM material_issues rmi JOIN parts rip ON rip.id = rmi.part_id
+                   WHERE rmi.wo_no = w.wo_no AND rip.kind = 'roll'
+                     AND rip.roll_width_in > 0 AND rip.lb_per_msf > 0
+                   GROUP BY coalesce(rmi.reversal_of, rmi.id), rip.id
+                   HAVING sum(rmi.quantity) > 0
+                 ) ri), '[]'::json) AS issued
         FROM works_orders w ${sql.literal(WORKS_ORDER_JOINS)}
         LEFT JOIN supplier_materials rsm ON rsm.id = v.supplier_material_id
         LEFT JOIN materials rmm ON rmm.id = rsm.material_id
@@ -151,14 +185,24 @@ const planRows = (sql: SqlClient.SqlClient, woNo: number | null) =>
 type Plan = typeof PlanRow.Type;
 type Facts = typeof JobFactsRow.Type;
 
+/** The feet of its grade a job has taken off rolls already, first first. */
+const usedOf = (facts: Facts | undefined): ReadonlyArray<JobRollUsed> =>
+  (facts?.issued ?? [])
+    .filter((r) => sameGrade(r.grade, facts?.grade ?? null))
+    .map((r) => ({ widthIn: r3(r.widthIn), linFt: r1(rollLinFt(r)) }));
+
 interface Worked {
   readonly plan: Plan;
   readonly figures: ReturnType<typeof planJobRolls>["rolls"][number] | null;
 }
 
-/** One job's unused plans with their feet worked out, given what each roll has free to it. */
+/**
+ * One job's unused plans with their feet worked out, given the rolls it has used and what each
+ * planned roll has free to it.
+ */
 const workJob = (
   facts: Facts | undefined,
+  used: ReadonlyArray<JobRollUsed>,
   plans: ReadonlyArray<Plan>,
   free: (p: Plan) => number,
 ) => {
@@ -176,6 +220,7 @@ const workJob = (
     sheets: facts.sheets,
     directional: facts.directional,
     wasteLinFt: facts.wasteLinFt,
+    used,
     rolls: plans.map((p) => ({ widthIn: p.widthIn, availableLinFt: free(p), linFt: p.linFt })),
   });
   return {
@@ -204,7 +249,7 @@ export const rollHolds = Effect.fn("jobRolls.holds")(
       Array<{ woNo: number; linFt: number; lbs: number; widthIn: number }>
     >();
     for (const [woNo, own] of byJob) {
-      const { worked } = workJob(facts.get(woNo), own, (p) => rollLinFt(p));
+      const { worked } = workJob(facts.get(woNo), usedOf(facts.get(woNo)), own, rollLinFt);
       for (const w of worked) {
         const linFt = heldOf(w);
         const list = holds.get(w.plan.palletId) ?? [];
@@ -250,7 +295,13 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(
       const byJob = byWoNo(open.filter((p) => p.woNo !== woNo));
       const otherFacts = new Map((yield* jobFacts(sql, [...byJob.keys()])).map((f) => [f.woNo, f]));
       for (const [other, own] of byJob) {
-        for (const w of workJob(otherFacts.get(other), own, (p) => rollLinFt(p)).worked) {
+        const { worked } = workJob(
+          otherFacts.get(other),
+          usedOf(otherFacts.get(other)),
+          own,
+          rollLinFt,
+        );
+        for (const w of worked) {
           others.set(w.plan.palletId, (others.get(w.plan.palletId) ?? 0) + heldOf(w));
         }
       }
@@ -262,7 +313,8 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(
     const unused = mine.filter((p) => p.usedOn === null);
     const sheetWidthIn = facts.sheetWidth16ths ? facts.sheetWidth16ths / 16 : null;
     const sheetLengthIn = facts.sheetLength16ths ? facts.sheetLength16ths / 16 : null;
-    const { worked, shortSheets } = workJob(facts, unused, freeTo);
+    const issued = usedOf(facts);
+    const { worked, shortSheets } = workJob(facts, issued, unused, freeTo);
 
     const toPlan = (w: Worked) => {
       const f = w.figures;
@@ -301,6 +353,7 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(
       sheets: Math.round(facts.sheets),
       wasteLinFt: facts.wasteLinFt,
       used: mine.filter((p) => p.usedOn !== null).map((plan) => toPlan({ plan, figures: null })),
+      issued,
     };
     if (facts.grade === null) {
       return new JobRolls({
@@ -315,6 +368,9 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(
       });
     }
 
+    // What the rolls already used leave to run; they took the set-up waste.
+    const sheetsLeft = workJob(facts, issued, [], freeTo).shortSheets;
+    const wasteLeft = issued.length > 0 ? 0 : facts.wasteLinFt;
     const rolls = yield* rollsOf(sql, facts.grade, woNo);
     const mineOpen = new Set(unused.map((p) => p.palletId));
     const choices = rolls.map((r) => {
@@ -323,13 +379,13 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(
           ? rollFitAt({
               sheetWidthIn,
               sheetLengthIn,
-              sheets: Math.max(1, facts.sheets),
+              sheets: Math.max(1, sheetsLeft),
               widthIn: r.widthIn,
               directional: facts.directional,
             })
           : null;
       const free = freeTo(r);
-      const linFt = fit ? fit.linFt + facts.wasteLinFt : null;
+      const linFt = fit ? fit.linFt + wasteLeft : null;
       return {
         fit,
         planned: mineOpen.has(r.palletId),

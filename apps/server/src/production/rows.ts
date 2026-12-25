@@ -199,6 +199,9 @@ const DECIDED_STOCK = (column: string) => `(
  */
 export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
 
+/** The sheets of it decided for job `w`'s first component, else null. */
+export const DECIDED_STOCK_SHEETS = DECIDED_STOCK("sheets");
+
 /**
  * The job's own board part: the stock sheet its spec names, else the one a board decision
  * chose for it.
@@ -253,7 +256,7 @@ const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS}
  * decided for its first component, as its job sheet prints. Null when the job needs no board.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
-    coalesce(${DECIDED_STOCK("sheets")}, ceil(w.quantity
+    coalesce(${DECIDED_STOCK_SHEETS}, ceil(w.quantity
          * ${PIECES_PER_BOX}
          / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
             * ${PRESS_PER_ORDER_SHEET})))

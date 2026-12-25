@@ -120,13 +120,14 @@ const decodeJsonLeftovers = decodeJsonRows(JobLeftover);
 /**
  * Finished stock of job `w`'s part still on its pallets: allocated to it (an order's or a
  * kit's job; what a close-out clears), or for a stock job, whose stock is free stock, the
- * pallets its receipts made.
+ * pallets its receipts made and those split off them.
  */
 const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
   AND (pl.works_order_no = w.wo_no
        OR (pl.works_order_no IS NULL AND w.sales_order_line_id IS NULL AND w.kit_wo_no IS NULL
-           AND EXISTS (SELECT 1 FROM job_receipts r
-                       WHERE r.id = pl.source_job_receipt_id AND r.wo_no = w.wo_no)))`;
+           AND EXISTS (SELECT 1 FROM pallets src
+                       JOIN job_receipts r ON r.id = src.source_job_receipt_id
+                       WHERE src.id = coalesce(pl.split_from, pl.id) AND r.wo_no = w.wo_no)))`;
 
 /**
  * Pallets of board or roll still held for job `w` (bought or received for it, or returned to
