@@ -38,6 +38,10 @@ References (order and BOL), Items, Goods excl. charges, Charges, Goods, Total an
 An order's **All invoices** link opens the register for that order only, headed **Order 123**;
 **Show all invoices** goes back to the whole register.
 
+A part's **Invoices** button (on the part's page in Inventory) opens the register for that
+part only, headed **By part**: every invoice and credit note with a line for it, whenever it
+was raised.
+
 Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open full page**).
 
 ## Buttons

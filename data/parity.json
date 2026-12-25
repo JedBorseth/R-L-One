@@ -1200,9 +1200,10 @@
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/finance.spec.ts"
+        "apps/e2e/tests/finance.spec.ts",
+        "apps/e2e/tests/invoices-by-part.spec.ts"
       ],
-      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this."
+      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this. Invoices are looked up by part from the part's page: its Invoices button opens the register for that part only (/invoices?part=, `listInvoices` `partId`), the old invoice lookup's list by part."
     },
     "PCKe013": {
       "area": "finance",

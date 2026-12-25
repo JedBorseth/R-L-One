@@ -104,6 +104,13 @@ export const invoiceRangeAtom = (range: {
     { reactivityKeys: [invoicesKey] },
   );
 
+/**
+ * Invoices and credit notes with a line for one part, newest first (OrderlineBOX's invoice
+ * lookup by part).
+ */
+export const partInvoicesQuery = (partId: number) =>
+  RlOneClient.query("listInvoices", { partId, limit: 500 }, { reactivityKeys: [invoicesKey] });
+
 /** Price units for manual invoice lines (EAC, THO, LOT, ...). */
 export const priceUnitsAtom = RlOneClient.query(
   "listReferenceCodes",

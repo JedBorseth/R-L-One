@@ -11,6 +11,7 @@ import {
   ArrowLeftRightIcon,
   LinkIcon,
   PencilIcon,
+  ReceiptTextIcon,
   RefreshCwIcon,
   ScissorsIcon,
   SlidersHorizontalIcon,
@@ -370,6 +371,15 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
         <Button variant="outline" onClick={() => setOpen("edit")}>
           <PencilIcon />
           Edit part
+        </Button>
+      )}
+      {canCall("listInvoices") && (
+        // OrderlineBOX's invoice lookup by part: every invoice and credit note with a line for it.
+        <Button variant="outline" asChild>
+          <Link to="/invoices" search={{ part: part.id }}>
+            <ReceiptTextIcon />
+            Invoices
+          </Link>
         </Button>
       )}
       {part.kind === "board" && canCall("previewSpecRecost") && (
