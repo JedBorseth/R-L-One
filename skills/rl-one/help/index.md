@@ -256,7 +256,7 @@ README: what the area is for, its screens and its words.
 
 - [Delivery, invoicing and finance](despatch-finance/README.md): How finished goods ship, get to the customer, are invoiced and posted, and how accounts close the period.
 - [A BOL's page](despatch-finance/bol-page.md): One shipment: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
-- [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet and booking in.
+- [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet (the trip's or one supplier's) and booking in.
 - [Accounting periods](despatch-finance/accounting-periods.md): The account years and their periods, the current period invoices are issued into, and setting up the calendar.
 - [All trips](despatch-finance/all-trips.md): Delivery trips across days, by status, truck and driver, with each trip's load and drops.
 - [Amend an issued invoice](despatch-finance/amend-an-issued-invoice.md): Change an issued but unposted invoice's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.

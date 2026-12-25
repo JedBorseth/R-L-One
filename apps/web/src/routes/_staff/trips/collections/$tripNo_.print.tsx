@@ -3,6 +3,7 @@ import { tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
+import { SelectFilter } from "@/components/filters";
 import {
   DocumentSkeleton,
   PrintButton,
@@ -10,12 +11,16 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { CollectionSheetDocument } from "@/components/trips/collection-sheet";
-import { searchParams, string } from "@/lib/search-params";
+import { code, searchParams } from "@/lib/search-params";
 import { collectionTripAtom } from "@/rpc/collection-trips";
 
-const printSearch = searchParams({ supplier: string });
+/** `supplier`: one supplier's own sheet; the whole trip's without it. */
+const printSearch = searchParams({ supplier: code });
 
-/** A collection trip's collection sheet, ready to print (OrderlineBOX's SupplierSheet). */
+/**
+ * A collection trip's collection sheet, ready to print: the whole trip's for the driver, or
+ * one supplier's (OrderlineBOX's SupplierSheet), picked on the page.
+ */
 export const Route = createFileRoute("/_staff/trips/collections/$tripNo_/print")({
   validateSearch: printSearch,
   component: CollectionSheetPage,
@@ -60,6 +65,7 @@ function CollectionSheetPage() {
 
 function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title: string }) {
   const { supplier } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const result = useAtomValue(collectionTripAtom(tripNo));
   const back = <Back tripNo={String(tripNo)} />;
   if (AsyncResult.isFailure(result))
@@ -75,12 +81,45 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
       </PrintShell>
     );
   const trip = result.value;
+  // The suppliers the truck calls at, in calling order, each once.
+  const suppliers = [
+    ...new Map(trip.collections.map((c) => [c.supplierCode, c.supplierName] as const)),
+  ];
+  const known =
+    supplier === undefined || suppliers.some(([supplierCode]) => supplierCode === supplier);
   return (
-    <PrintShell title={title} back={back} actions={<PrintButton />}>
+    <PrintShell
+      title={title}
+      back={back}
+      actions={
+        <>
+          {suppliers.length > 1 && (
+            <SelectFilter
+              label="Sheet for"
+              value={known ? supplier : undefined}
+              options={suppliers}
+              allLabel="Whole trip"
+              onChange={(next) =>
+                void navigate({
+                  search: next === undefined ? {} : { supplier: next },
+                  replace: true,
+                })
+              }
+            />
+          )}
+          <PrintButton disabled={trip.collections.length === 0 || !known} />
+        </>
+      }
+    >
       {trip.collections.length === 0 ? (
         <PrintNotice
           title="Nothing to print"
           reasons={[`${tripLabel(tripNo)} collects nothing yet.`]}
+        />
+      ) : !known ? (
+        <PrintNotice
+          title="Nothing to print"
+          reasons={[`${tripLabel(tripNo)} collects nothing from ${supplier}.`]}
         />
       ) : (
         <CollectionSheetDocument trip={trip} supplierCode={supplier} />

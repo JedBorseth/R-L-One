@@ -1,6 +1,6 @@
 ---
 title: A collection trip
-summary: One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet and booking in.
+summary: One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet (the trip's or one supplier's) and booking in.
 screens: ["/trips/collections/$tripNo", "/trips/collections/$tripNo/print"]
 roles: [purchasing, manager, admin]
 ---
@@ -24,7 +24,9 @@ Collection trips → click the trip. Needs `despatch.view`; changes need `despat
 
 1. Order the lines and set quantities ("collect 600 of the 1,000") while the trip is Planned.
 2. **Collection sheet** prints the driver's sheet: suppliers in calling order, what to collect,
-   pallets and a column for who handed it over.
+   pallets and a column for who handed it over. When the truck calls at more than one
+   supplier, **Sheet for** on the print page picks one supplier's own sheet: only what the
+   truck collects from them, to send ahead or hand over at the dock. **Whole trip** goes back.
 3. **Truck has left** when it goes (the trip is locked). **Back to planned** to change it.
 4. **Back with the goods** marks it Done: every line records what it collected and becomes
    Collected if nothing is left. **Not back yet** reopens it.
