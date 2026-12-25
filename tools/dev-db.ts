@@ -14,9 +14,9 @@
  *
  * A new database is copied from a template instead of built by running every migration, which
  * takes minutes on a busy machine. Templates are databases named
- * `rlone_tpl_<count>_<hash of the first <count> migration files>`: the first build from
- * scratch keeps one, and a checkout whose first files match copies it and applies only what
- * it has on top. With DATABASE_URL set (CI, or a database somewhere else) none of this
+ * `rlone_tpl_<count>_<hash of the first <count> migration files>`: a build of main's own
+ * migrations that had none near it keeps one (the newest three are kept), and a checkout
+ * whose first files match copies it and applies only what it has on top. With DATABASE_URL set (CI, or a database somewhere else) none of this
  * applies and the migrations simply run.
  */
 import { spawnSync } from "node:child_process";
@@ -132,6 +132,20 @@ const copySettings = async (server: Client, from: string, to: string) => {
   }
 };
 
+/** True when every migration file here is also on origin/main (as last fetched). */
+const onlyMainsMigrations = (): boolean => {
+  const listed = spawnSync(
+    "git",
+    ["ls-tree", "--name-only", "origin/main", "apps/server/migrations/"],
+    { cwd: repoRoot, encoding: "utf8" },
+  );
+  if (listed.status !== 0) return false;
+  const onMain = new Set(listed.stdout.split("\n").map((path) => NodePath.basename(path)));
+  return readdirSync(NodePath.join(serverDir, "migrations"))
+    .filter((file) => file.endsWith(".sql"))
+    .every((file) => onMain.has(file));
+};
+
 const runMigrations = (): number =>
   spawnSync(process.execPath, ["src/migrate.ts"], { cwd: serverDir, stdio: "inherit" }).status ?? 1;
 
@@ -173,14 +187,26 @@ const migrate = async () => {
   }
   const status = runMigrations();
   // Keep a template when this build had none near it, so the next new database is a copy.
+  // Only of main's own migrations: a branch's extra ones make a template nothing else can use.
   const newest = candidates[0];
-  if (status === 0 && newest && copied !== -1 && total - copied >= 3 && !process.env.CI) {
+  if (
+    status === 0 &&
+    newest &&
+    copied !== -1 &&
+    total - copied >= 3 &&
+    !process.env.CI &&
+    onlyMainsMigrations()
+  ) {
     try {
       await server.query(`CREATE DATABASE "${newest.name}" TEMPLATE "${name}"`);
       await copySettings(server, name, newest.name);
+      // A template whose comment starts "keep" is someone else's to drop (the agent eval pins
+      // the one for its base commit that way).
       const all = (
         (await server.query(
-          "SELECT datname FROM pg_database WHERE datname LIKE 'rlone_tpl_%' ORDER BY datname DESC",
+          "SELECT datname FROM pg_database WHERE datname LIKE 'rlone_tpl_%' " +
+            "AND coalesce(shobj_description(oid, 'pg_database'), '') NOT LIKE 'keep%' " +
+            "ORDER BY datname DESC",
         )) as QueryResult
       ).rows.map((row) => String(row.datname));
       for (const old of all.slice(KEEP)) await server.query(`DROP DATABASE IF EXISTS "${old}"`);
