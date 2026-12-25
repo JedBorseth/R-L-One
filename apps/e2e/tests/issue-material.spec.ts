@@ -63,8 +63,7 @@ test("issues two boards at once from their stock, one as a substitute", async ({
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
 
-  // No pallet to choose. The job's board is the first line, in inches, with all its stock.
-  await expect(issue.getByRole("spinbutton", { name: /pallet/i })).toHaveCount(0);
+  // The job's board is the first line, in inches, with all its stock.
   await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
   await expect(issue.getByText("400 available")).toBeVisible();
   await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("400");

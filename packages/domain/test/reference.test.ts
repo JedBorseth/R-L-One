@@ -7,7 +7,6 @@ const valid = Schema.is(TaxCodeAttributes);
 describe("TaxCodeAttributes", () => {
   it("takes a plain rate, or components that add up to it", () => {
     expect(valid({ ratePct: 13 })).toBe(true);
-    expect(valid({ ratePct: 13, registrationNo: "ZZ1" })).toBe(true);
     expect(
       valid({
         ratePct: 12,

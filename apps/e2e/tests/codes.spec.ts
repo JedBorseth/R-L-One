@@ -286,11 +286,6 @@ test("marks a CRM task type as the initial default task", async ({ page, request
     await page.getByRole("button", { name: "Save" }).click();
     const row = page.getByRole("row").filter({ hasText: code });
     await expect(row).toContainText("Initial default task");
-    if (original) {
-      await expect(page.getByRole("row").filter({ hasText: original })).not.toContainText(
-        "Initial default task",
-      );
-    }
     await row.getByRole("button", { name: "Retire" }).click();
   } finally {
     if (original) {

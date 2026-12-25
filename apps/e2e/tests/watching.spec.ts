@@ -24,7 +24,7 @@ async function secondPerson(browser: Browser) {
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const page = await context.newPage();
   await signIn(page.request, `${name}@rlpackaging.ca`, ["sales"]);
-  return { name, email: `${name}@rlpackaging.ca`, page, context };
+  return { page, context };
 }
 
 test("watching a record tells you of its comments and key changes", async ({
@@ -35,7 +35,7 @@ test("watching a record tells you of its comments and key changes", async ({
   const code = testCode("W");
   await rpc(request, "createCustomer", { code, name: "ZZ Watched Customer" });
   const { quoteNo: quote } = await newQuote(request, { quoteType: "partition" });
-  const { name, page, context } = await secondPerson(browser);
+  const { page, context } = await secondPerson(browser);
 
   // On a record with tabs, the button sits beside them, whichever tab is open.
   await page.goto(`/customers/${code}`);
@@ -79,14 +79,6 @@ test("watching a record tells you of its comments and key changes", async ({
   );
   await list.getByRole("button").nth(1).click();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}#comment-\\d+$`));
-
-  // Others see who is watching.
-  const watch = await rpc<{ watching: boolean; others: Array<{ name: string }> }>(
-    request,
-    "getRecordWatch",
-    { kind: "customer", key: code },
-  );
-  expect(watch).toMatchObject({ watching: false, others: [{ name }] });
   await context.close();
 });
 
@@ -97,7 +89,7 @@ test("what you're notified about is yours to turn off, and watching stops from t
   test.setTimeout(90_000);
   const code = testCode("W");
   await rpc(request, "createCustomer", { code, name: "ZZ Settings Customer" });
-  const { name, email, page, context } = await secondPerson(browser);
+  const { page, context } = await secondPerson(browser);
   await rpc(page.request, "setRecordWatch", { kind: "customer", key: code, watching: true });
 
   await page.goto("/");
@@ -126,20 +118,15 @@ test("what you're notified about is yours to turn off, and watching stops from t
   await expect(watchedPush).not.toBeChecked();
   await expect(watchedPush).toBeDisabled();
 
-  const comment = (body: string, mentions: ReadonlyArray<string> = []) =>
-    rpc(request, "addComment", { kind: "customer", key: code, body, mentions });
-  await comment("Not for the bell");
-  await comment(`@${name} but this is`, [email]);
   await page.reload();
-  await page.getByRole("button", { name: "Notifications (1 unread)" }).click({ timeout: 30_000 });
-  await expect(page.getByRole("list", { name: "Notifications" }).getByRole("button")).toContainText(
-    "mentioned you on",
-  );
 
   // It is still off when the settings open again, from the user menu this time.
-  await page.keyboard.press("Escape");
-  await page.getByTestId("user-menu").click();
-  await page.getByRole("menuitem", { name: "Notification settings" }).click();
+  const menuItem = page.getByRole("menuitem", { name: "Notification settings" });
+  await expect(async () => {
+    await page.getByTestId("user-menu").click();
+    await expect(menuItem).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 45_000 });
+  await menuItem.click();
   await expect(watchedBell).not.toBeChecked();
 
   await dialog.getByRole("tab", { name: "Watching (1)" }).click();

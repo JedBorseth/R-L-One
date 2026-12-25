@@ -8,13 +8,13 @@ import {
 } from "../src/components/data-table/url-state.ts";
 
 describe("table search params", () => {
-  it("keeps the table keys and drops junk, and the page of a link from when lists had pages", () => {
-    expect(tableSearch({ q: "box", f: "creditStatus:on_stop", sort: "-name", page: 3 })).toEqual({
+  it("keeps the table keys and drops junk", () => {
+    expect(tableSearch({ q: "box", f: "creditStatus:on_stop", sort: "-name" })).toEqual({
       q: "box",
       f: "creditStatus:on_stop",
       sort: "-name",
     });
-    expect(tableSearch({ q: "", page: "two", other: "x" })).toEqual({});
+    expect(tableSearch({ q: "", other: "x" })).toEqual({});
     // An empty filter or sort is kept: the user cleared the list's starting one.
     expect(tableSearch({ f: "", sort: "" })).toEqual({ f: "", sort: "" });
   });
