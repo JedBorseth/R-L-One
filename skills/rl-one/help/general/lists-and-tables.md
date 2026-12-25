@@ -66,7 +66,10 @@ the machine column stays in view as they scroll.
 
 - There are no pages: more rows appear as you scroll down. The foot of the list says how many
   there are ("First 50 of 214 suppliers", or "First 100 orders" on the longest lists).
-  **Load more** there does the same.
+  **Load more** there does the same. Tooling, reports, setup lists and Board inventory show their
+  first 100 rows this way; totals, CSV files and printing always cover every row, and Ctrl+F
+  brings them all in to search. On Board inventory, once a size is ticked, use **Load more** for
+  the next rows, as Re-order sits under the list.
 - The search box, filters, view tabs and column headings stay at the top as you scroll, so you
   can search, filter or sort from anywhere in the list. Doing so takes you back to its first row.
 - On a phone the filters are one row: swipe it sideways for the rest. A wide table swipes

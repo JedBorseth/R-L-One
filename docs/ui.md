@@ -212,6 +212,10 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   (`infinite.tsx`): it shows the first rows and more as the user scrolls, as many at a time as
   their "Rows to load at a time" preference, and says how many there are. Pass `auto={false}`
   where more of the page follows the table, and `limit` when the RPC stops at a number of rows.
+  The plain `DataTable` (`components/data-table.tsx`) and `ReportTable` do the same by themselves
+  past 100 rows, and so can a hand-made table with `useGrowingRows` (`growing.tsx`). They draw
+  every row before the page prints and when the user presses Ctrl+F. Work totals, exports and
+  tick-all out from the rows, never from what is drawn.
 - **The head stays in view.** A list's search box, filters and column headings stay under the
   top bar as its rows scroll (`data-table/frozen.tsx`). `DataTableToolbar` and `FilterBar` do it
   by themselves when they come before the table in the same parent (or before whatever holds the

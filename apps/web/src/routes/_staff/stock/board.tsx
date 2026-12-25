@@ -40,6 +40,7 @@ import {
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { TableFrame } from "@/components/data-table/frozen";
+import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
@@ -292,6 +293,12 @@ function BoardStockLoaded({
         (found(l.grade) || found(l.partNo) || found(l.description) || found(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
+  // With sizes ticked, Re-order is under the table: more rows then wait for Load more.
+  const { drawn, foot } = useGrowingRows(shown.length, {
+    id: "board",
+    auto: drafts.size === 0,
+    className: "px-5 py-2",
+  });
   const byId = useMemo(() => new Map(lines.map((l) => [l.partId, l])), [lines]);
   const orderable = (l: StockBoardLine) => l.isStockBoard && l.active;
   const due = lines.filter((l) => l.level !== "ok" && orderable(l));
@@ -491,7 +498,7 @@ function BoardStockLoaded({
             }
           />
         ) : (
-          <TableFrame>
+          <TableFrame footer={foot}>
             <table className="w-full text-sm" aria-label="Board inventory">
               <thead data-slot="table-header" className="text-muted-foreground text-xs">
                 <tr className="border-b text-left">
@@ -521,7 +528,7 @@ function BoardStockLoaded({
                 </tr>
               </thead>
               <tbody>
-                {shown.map((l) => {
+                {shown.slice(0, drawn).map((l) => {
                   const label = `${l.grade} ${sizeText(l)}`;
                   const standard = standardOrderOf(l);
                   return (
