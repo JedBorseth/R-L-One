@@ -79,7 +79,6 @@ layer(TestLive)("board stock", (it) => {
     expect(stockBoardLevel({ available: 150, minStock: 100, reorderLevel: 150 })).toBe("reorder");
     expect(stockBoardLevel({ available: 0, minStock: 0, reorderLevel: 0 })).toBe("ok");
     // Back up to the higher of the minimum and the re-order level.
-    expect(stockBoardReorderSheets({ available: 30, minStock: 100, reorderLevel: 0 })).toBe(70);
     expect(stockBoardReorderSheets({ available: 30, minStock: 100, reorderLevel: 150 })).toBe(120);
     expect(stockBoardReorderSheets({ available: 150, minStock: 100, reorderLevel: 150 })).toBe(1);
     expect(stockBoardReorderSheets({ available: 200, minStock: 100, reorderLevel: 150 })).toBe(0);

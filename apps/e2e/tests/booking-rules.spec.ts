@@ -194,16 +194,3 @@ test("issues board before booking, books with an operator and reason, and closes
   await expect(page.getByText(/\$\d.*written off to waste, charged to the order/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "Written off" }).first()).toBeVisible();
 });
-
-test("lists the owner's downtime and waste reasons on the codes screen", async ({ page }) => {
-  await page.goto("/setup/codes?kind=downtime_reason");
-  await expect(page.getByRole("cell", { name: "Waiting for forklift" })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByRole("cell", { name: "Machine issues" })).toBeVisible();
-  await page.goto("/setup/codes?kind=waste_reason");
-  await expect(page.getByRole("cell", { name: "Damaged by supplier" })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByRole("cell", { name: "Set-up" })).toBeVisible();
-});

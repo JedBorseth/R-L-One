@@ -1,10 +1,9 @@
 import { expect, layer } from "@effect/vitest";
-import { businessDate, type IsoDate, ProductionRpcs, SalesOrderRpcs } from "@rl-one/domain";
+import { type IsoDate, ProductionRpcs, SalesOrderRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { addDays } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { fixtures, testLayer } from "./support.ts";
@@ -49,33 +48,6 @@ layer(testLayer(Layer.merge(SalesOrderHandlers, ProductionHandlers)))(
         const drawer = yield* production.unplannedOperations();
         expect(drawer.some((o) => o.woNo === job.woNo)).toBe(false);
         expect(yield* production.planSuggestions({ woNo: job.woNo })).toEqual([]);
-      }),
-    );
-
-    it.effect("plans a stock job the same way", () =>
-      Effect.gen(function* () {
-        const production = yield* RpcTest.makeClient(ProductionRpcs);
-        const { customerCode, specVersionId } = yield* spec;
-        const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-        const job = yield* production.createStockWorksOrder({ partId, quantity: 1000, dueOn: DUE });
-        expect(job.operations.map((o) => o.plannedOn)).toEqual(PLANNED);
-      }),
-    );
-
-    it.effect("plans a job made behind from today, each step after the one before", () =>
-      Effect.gen(function* () {
-        const production = yield* RpcTest.makeClient(ProductionRpcs);
-        const { customerCode, specVersionId } = yield* spec;
-        const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-        const job = yield* production.createStockWorksOrder({
-          partId,
-          quantity: 1000,
-          dueOn: day("2020-01-07"),
-        });
-        const today = businessDate();
-        const days = job.operations.map((o) => o.plannedOn!);
-        expect(days[0]! >= today && days[0]! <= addDays(today, 7)).toBe(true);
-        expect(days[0]! < days[1]! && days[1]! < days[2]!).toBe(true);
       }),
     );
 

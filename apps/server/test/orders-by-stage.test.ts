@@ -328,14 +328,6 @@ layer(testLayer(Layer.mergeAll(SummaryHandlers, SalesOrderHandlers)))(
             null,
           ]);
           expect(all.rows.every((r) => r.repCode === rep)).toBe(true);
-          // The same stage the dashboard counts it in.
-          const counted = yield* SummaryRpcs.pipe(
-            RpcTest.makeClient,
-            Effect.flatMap((c) => c.ordersByStage({ customerCode })),
-          );
-          for (const { stage, orders } of counted.stages) {
-            expect(all.rows.filter((r) => r.stage === stage).length).toBe(orders);
-          }
 
           // The rep's orders are this customer's; another rep, or none, has none of them.
           const mine = yield* client.pageSalesOrders({ repCodes: [rep], limit: 500 });

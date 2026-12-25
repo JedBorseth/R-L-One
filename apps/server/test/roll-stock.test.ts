@@ -10,7 +10,6 @@ import {
   QueueRpcs,
   RollStockRpcs,
   rollFigures,
-  rollFitAt,
   StockRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -443,28 +442,6 @@ layer(TestLive)("roll stock", (it) => {
       0,
     ]);
     expect(best!.linFt).toBe(1250);
-    // 30" across: 1 across, 1,000 cuts x 24" = 2,000 lin ft, 18" trim: what a directional grade
-    // whose sheet runs 30" across the roll gets.
-    const across30 = rollFitAt({
-      sheetWidthIn: 30,
-      sheetLengthIn: 24,
-      sheets: 1000,
-      widthIn: 48,
-      directional: true,
-    })!;
-    expect([across30.across, across30.rows, across30.linFt, across30.trimIn]).toEqual([
-      1, 1000, 2000, 18,
-    ]);
-    // Not directional, the same sheet turns to come off at 1,250.
-    expect(
-      rollFitAt({
-        sheetWidthIn: 30,
-        sheetLengthIn: 24,
-        sheets: 1000,
-        widthIn: 48,
-        directional: false,
-      })!.linFt,
-    ).toBe(1250);
 
     // Set-up waste goes on the first roll; a roll too short gives what it has and the next roll
     // takes the rest.

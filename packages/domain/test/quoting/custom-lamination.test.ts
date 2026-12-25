@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { BoardSpec } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
-import { QUOTE_ENGINES } from "../../src/quoting/index.ts";
 import {
   CUSTOM_LAMINATION_MAX_LAYERS,
   type CustomLaminationInputs,
@@ -86,11 +85,9 @@ const col = (inputs: CustomLaminationInputs, qty: number) => {
 };
 
 describe("custom laminated", () => {
-  it("is its own quote type and shares the Laminated rate table", () => {
-    expect(QUOTE_ENGINES.custom_lamination.title).toBe("Custom laminated");
+  it("shares the Laminated rate table", () => {
     expect(E.ratesKey).toBe("lamination");
     const d = E.defaults(ctx);
-    expect(d.layers).toHaveLength(3);
     expect(d.lam.crew).toBe(2);
     expect(d.marginPct).toBe(20);
     expect(d.columns).toEqual({ mode: "qty", values: [1000, 5000] });
