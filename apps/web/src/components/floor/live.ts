@@ -21,7 +21,7 @@ export function usePolling(atom: Atom.Atom<unknown>, ms: number) {
   }, [refresh, ms]);
 }
 
-/** The last good value of a query and when it was fetched, kept through a failed refetch. */
+/** The last good value of a query and when it first came, kept through a failed refetch. */
 export const lastKnown = <A, E>(
   result: AsyncResult.AsyncResult<A, E>,
 ): { readonly value: A; readonly fetchedAt: number } | null => {
