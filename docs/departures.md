@@ -3793,7 +3793,9 @@ on a rack nobody counts, and a job that runs on them books nothing.
 - **Move to trim** takes sheets into trim stock at $0, as a tracked trim part for the grade and
   size (in inches), keeping the PO they were bought on. A job's leftovers (the job page, or
   Reconcile job) stay costed to the job: they are not a return, so the job's cost does not
-  change. Stock board excess (Inventory › Trim) is taken out of stock and its cost written off, with
+  change. The unused sheets they were cut from (as many as the trim, unless staff say
+  otherwise) are no longer counted as with the job, so reconciling it, then or later, does not
+  also return them to stock. Stock board excess (Inventory › Trim) is taken out of stock and its cost written off, with
   a reason, shown on the move.
 - The **trim cut-off** (Inventory › Trim › Settings; default 50 sheets, and an optional minimum
   sheet Width and Length, blank for no check) warns before tracking less: under it, trim
