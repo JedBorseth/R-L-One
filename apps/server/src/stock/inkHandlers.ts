@@ -2,9 +2,8 @@ import { CurrentUser, InkRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { blankOrder } from "../purchasing/redact.ts";
+import { visibleOrder } from "../purchasing/redact.ts";
 import { InkRepo } from "./InkRepo.ts";
-import { withCosts } from "./redact.ts";
 
 /** Ink's service, with what it raises POs through. */
 export const InkLive = InkRepo.layer.pipe(Layer.provide(PurchasingRepo.layer));
@@ -27,7 +26,7 @@ export const InkHandlers = InkRpcs.toLayer(
       jobInks: ({ woNo, asOf }) => repo.jobInks(woNo, asOf),
       inkToOrder: () => Effect.flatMap(showCosts, (costs) => repo.toOrder({ showCosts: costs })),
       // The PO's prices are costs: blanked without `costs.view`.
-      raiseInkOrder: (input) => repo.raise(input).pipe(withCosts(blankOrder)),
+      raiseInkOrder: (input) => repo.raise(input).pipe(visibleOrder),
     };
   }),
 ).pipe(Layer.provide(InkLive));

@@ -67,6 +67,9 @@ const decodeLockedLines = Schema.decodeUnknownEffect(Schema.Array(LockedLine));
 const ExistingCallOff = Schema.Struct({
   id: Schema.Int,
   seq: Schema.Int,
+  dueOn: Schema.String,
+  quantity: Schema.Number,
+  reference: Schema.String,
   despatchedQty: Schema.Number,
 });
 const decodeExisting = Schema.decodeUnknownEffect(Schema.Array(ExistingCallOff));
@@ -141,13 +144,34 @@ export class CallOffRepo extends Context.Service<
           }
 
           const existing = yield* sql`
-            SELECT co.id, co.seq, ${sql.literal(CALL_OFF_DESPATCHED)}::float8 AS "despatchedQty"
+            SELECT co.id, co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
+                   co.reference, ${sql.literal(CALL_OFF_DESPATCHED)}::float8 AS "despatchedQty"
             FROM sales_order_call_offs co
             WHERE co.sales_order_line_id = ${line.id}
             ORDER BY co.seq
             FOR UPDATE OF co
           `.pipe(Effect.flatMap(decodeExisting), Effect.orDie);
           const byId = new Map(existing.map((c) => [c.id, c]));
+          const { seen } = input;
+          const asSeen =
+            seen === undefined ||
+            (seen.length === existing.length &&
+              seen.every((s) => {
+                const now = byId.get(s.id);
+                return (
+                  now !== undefined &&
+                  now.dueOn === s.dueOn &&
+                  cents(now.quantity) === cents(s.quantity) &&
+                  now.reference === s.reference
+                );
+              }));
+          if (!asSeen) {
+            return yield* new InvalidState({
+              entity: "SalesOrderLine",
+              key: String(line.id),
+              message: `the call-offs of order line ${ref} changed since you opened them; reopen them and check`,
+            });
+          }
           for (const callOff of input.callOffs) {
             if (callOff.id === undefined) continue;
             const current = byId.get(callOff.id);

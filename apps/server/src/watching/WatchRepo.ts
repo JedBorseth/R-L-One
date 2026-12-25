@@ -16,7 +16,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
+import {
+  canOpen,
+  decodeStaff,
+  type StaffRow,
+  staffRows,
+  staffWhere,
+} from "../notifications/recipients.ts";
 import { NotificationSettingsRepo } from "../notifications/SettingsRepo.ts";
 import { findRecords, type RecordRef, recordKey } from "../shared/recordNames.ts";
 
@@ -117,12 +123,24 @@ export class WatchRepo extends Context.Service<
         rawKey: string,
       ) {
         const key = recordKey(kind, rawKey) ?? "";
-        const [mine] = yield* sql`
-          SELECT watching FROM record_watches
-          WHERE user_id = ${user.id} AND record_kind = ${kind} AND record_key = ${key}
-        `.pipe(Effect.flatMap(decodeWatching), Effect.orDie);
+        // One statement: every record page reads this. `me` is always one row, so whether they
+        // watch it comes back when nobody else does (one row, its staff columns null), and
+        // holds even for someone `staffRows` or `canOpen` leaves out.
+        const rows = yield* sql`
+          SELECT me.watching, s.id, s.email, s.name, s.roles
+          FROM (SELECT EXISTS (SELECT 1 FROM record_watches
+                               WHERE user_id = ${user.id} AND record_kind = ${kind}
+                                 AND record_key = ${key} AND watching) AS watching) me
+          LEFT JOIN (${staffRows(
+            sql,
+            sql`u.id IN (SELECT user_id FROM record_watches
+                         WHERE record_kind = ${kind} AND record_key = ${key} AND watching)`,
+          )}) s ON true
+        `.pipe(Effect.orDie);
+        const [mine] = yield* decodeWatching(rows).pipe(Effect.orDie);
+        const staff = yield* decodeStaff(rows.filter((row) => row.id !== null)).pipe(Effect.orDie);
         const throughOrderNo = kind === "job" ? yield* watchedOrderOf(user, key) : null;
-        const others = (yield* watchers(kind, key)).filter((person) => person.id !== user.id);
+        const others = staff.filter((person) => person.id !== user.id && canOpen(kind, person));
         return new RecordWatch({
           watching: mine?.watching ?? false,
           throughOrderNo,

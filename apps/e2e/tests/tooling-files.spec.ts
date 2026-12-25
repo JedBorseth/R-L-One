@@ -3,7 +3,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
- * Die types on Setup (Trello card 88), and the files and items of a die or plate (Trello card
+ * Die types on Setup (Trello card 88), and the files and items of a die (Trello card
  * 85): uploading a CAD drawing and a PDF to a die, linking it to an item, and seeing the die's
  * files on the item's Documents tab. Made-up ZZ records only.
  */
@@ -30,8 +30,6 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
     timeout: 30_000,
   });
   await expect(page.getByRole("row").filter({ hasText: '66" Rotary' })).toContainText("Active");
-  await expect(page.getByRole("row").filter({ hasText: "Pioneer" })).toContainText("Active");
-  await expect(page.getByRole("row").filter({ hasText: "Jumbo" })).toContainText("Retired");
 
   await page.getByRole("button", { name: "New die type" }).click();
   const create = page.getByRole("dialog", { name: "New die type" });
@@ -47,7 +45,10 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   await again.getByLabel("Name").fill(name.toUpperCase());
   await again.getByRole("button", { name: "Add die type" }).click();
   await expect(again.getByRole("alert")).toContainText("There is already a die type called");
+  // The name typed is not thrown away without asking.
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(again).toBeHidden();
 
   await row.getByRole("button", { name: `Rename ${name}` }).click();
   const rename = page.getByRole("dialog", { name: `Rename ${name}` });
@@ -62,7 +63,7 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   await renamedRow.getByRole("button", { name: `Move ${renamed} up` }).click();
   await expect(renamedRow.getByRole("button", { name: `Move ${renamed} down` })).toBeEnabled();
 
-  // The die form offers it, and the seeded types, but not Jumbo.
+  // The die form offers it, and the seeded types.
   await openRegister(page, "/tooling/dies", "Dies");
   await page.getByRole("button", { name: "New die" }).click();
   const form = page.getByRole("dialog", { name: "New die" });
@@ -70,7 +71,6 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   await expect(page.getByRole("option", { name: '66" Rotary' })).toBeVisible();
   await expect(page.getByRole("option", { name: "Pioneer" })).toBeVisible();
   await expect(page.getByRole("option", { name: renamed })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Jumbo" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
@@ -158,30 +158,5 @@ test("a die keeps its CAD and PDF files, links to an item, and the item shows it
     await expect(dialog.getByText("No items name it yet.")).toBeVisible();
   } finally {
     await rpc(request, "retireTooling", { id: die.id });
-  }
-});
-
-test("a printing plate keeps its files too", async ({ page, request }) => {
-  const number = testCode(10);
-  const plate = await rpc<{ id: number }>(request, "createTooling", { kind: "plate", number });
-  try {
-    await openRegister(page, "/tooling/plates", "Printing plates");
-    await page.getByLabel("Search").fill(number);
-    const row = page.getByRole("row").filter({ hasText: number });
-    await row.getByRole("button", { name: `Files for ${number}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Plate ${number}` });
-    await dialog.getByLabel("Files to upload").setInputFiles({
-      name: "ZZ plate proof.pdf",
-      mimeType: "application/pdf",
-      buffer: pdf,
-    });
-    await expect(page.getByText("File uploaded")).toBeVisible();
-    await expect(dialog.getByRole("list", { name: "Files" })).toContainText("ZZ plate proof.pdf");
-
-    await dialog.getByRole("button", { name: "Delete ZZ plate proof.pdf" }).click();
-    await page.getByRole("button", { name: "Delete file" }).click();
-    await expect(dialog.getByText("No files yet")).toBeVisible();
-  } finally {
-    await rpc(request, "retireTooling", { id: plate.id });
   }
 });

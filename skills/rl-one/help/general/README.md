@@ -98,7 +98,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - **Files**: documents kept on a record (artwork, POs, photos).
 - **Retire**: switch off a setup code so it isn't offered any more. Codes are never deleted.
 - **Series**: a run of document numbers (jobs, invoices, BOLs…).
-- **Lead time**: days added to today to propose a due date.
+- **Lead time**: days added to the order date (sales) or today (purchase) to propose a due date.
 - **Access hours**: the hours of the day an admin lets someone use RL One.
 - **Preview as role**: an admin seeing RL One exactly as a role sees it.
 - **Production / staging**: the real RL One, and a copy with made-up data for trying things.

@@ -95,33 +95,6 @@ test("rejects a supplier code that is taken", async ({ page, request }) => {
   await expect(dialog).toBeVisible();
 });
 
-test("shows a supplier's contacts and addresses", async ({ page, request }) => {
-  const code = testCode();
-  await rpc(request, "createSupplier", { code, name: "ZZ Contact Test Co" });
-  await rpc(request, "createSupplierContact", {
-    supplierCode: code,
-    surname: "Example",
-    forename: "Robin",
-    jobTitle: "Sales desk",
-    email: "robin@zz-test.example",
-  });
-  await rpc(request, "createSupplierAddress", {
-    supplierCode: code,
-    name: "ZZ Collection yard",
-    addressLines: ["1 Test Lane"],
-  });
-
-  await page.goto(`/suppliers/${code}`);
-  await expect(page.getByRole("heading", { name: "ZZ Contact Test Co" })).toBeVisible({
-    timeout: 30_000,
-  });
-  await page.getByRole("tab", { name: /Contacts/ }).click();
-  await expect(page.getByText("Robin Example")).toBeVisible();
-  await expect(page.getByText("Sales desk")).toBeVisible();
-  await page.getByRole("tab", { name: /Addresses/ }).click();
-  await expect(page.getByText("ZZ Collection yard")).toBeVisible();
-});
-
 test("maintains a supplier's contacts, addresses, buyer and terms on screen", async ({
   page,
   request,
@@ -198,9 +171,14 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   dialog = page.getByRole("dialog", { name: "Add address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Collection yard");
   await dialog.getByLabel("Address", { exact: true }).fill("1 Test Lane");
+  // A US state sets the country, which then shows under the address.
+  await dialog.getByLabel("City", { exact: true }).fill("ZZ Harbour");
+  await dialog.getByLabel("Province", { exact: true }).fill("wa");
+  await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue("US");
   await dialog.getByRole("button", { name: "Add address" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("ZZ Collection yard")).toBeVisible();
+  await expect(page.locator("address").filter({ hasText: "ZZ Harbour WA" })).toContainText("US");
   await page.getByRole("button", { name: "Actions for address 1 · ZZ Collection yard" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   dialog = page.getByRole("dialog", { name: "Edit address" });
@@ -221,9 +199,25 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await sheet.getByLabel("Home or import").click();
   await page.getByRole("option", { name: "Import" }).click();
   await sheet.getByLabel("Default nominal code").fill("5000-ZZ");
+  // Fax and country: in Canada and the US the country follows the state and must agree.
+  await sheet.getByLabel("Fax", { exact: true }).fill("555-0143");
+  await sheet.getByLabel("City", { exact: true }).fill("ZZ Mill Town");
+  await sheet.getByLabel("Province", { exact: true }).fill("OR");
+  await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("US");
+  await sheet.getByLabel("Country", { exact: true }).fill("CA");
+  const mismatch = sheet.getByText("OR is a US state: the country is US");
+  await expect(mismatch).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  // Abroad, a region is kept as typed: MI is Milan's province as well as Michigan.
+  await sheet.getByLabel("Country", { exact: true }).fill("IT");
+  await expect(mismatch).toBeHidden();
+  await sheet.getByLabel("Province", { exact: true }).fill("MI");
+  await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("IT");
   await sheet.getByRole("button", { name: "Save changes" }).click();
   await expect(sheet).toBeHidden();
   const details = page.locator("dl").first();
+  await expect(details).toContainText("555-0143");
+  await expect(page.locator("address").filter({ hasText: "ZZ Mill Town MI" })).toContainText("IT");
   await expect(details).toContainText(buyer);
   await expect(details).toContainText("Import");
   await expect(details).toContainText("5000-ZZ");

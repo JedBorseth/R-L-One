@@ -20,8 +20,7 @@ test("a laminated quote is priced by its blank size", async ({ page }) => {
   await page.getByRole("button", { name: /^Laminated/ }).click();
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
 
-  // The outer has its own inside size, always shown: no "same as the box inside" tick.
-  await expect(page.getByText("Same as the box inside")).toHaveCount(0);
+  // The outer has its own inside size, always shown.
   await expect(page.getByText("the box inside until you type the outer's size")).toBeVisible();
   const msf = page.getByRole("textbox", { name: "Your $/MSF" });
   await expect(msf).toHaveCount(2);

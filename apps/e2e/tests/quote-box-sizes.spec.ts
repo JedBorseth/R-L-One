@@ -56,8 +56,6 @@ test("a box shows its sizes the other way round, and the sheet with its mill sco
   const scores = (m?.[3] ?? "").split(" – ").map(Number);
   expect(scores).toHaveLength(3);
   expect(scores.reduce((a, b) => a + b, 0)).toBeCloseTo(Number(m?.[1]), 4);
-  // The inside/outside lines it replaces are gone.
-  await expect(page.getByText(/^Inside 12 × 9 × 13 in/)).toHaveCount(0);
 
   // Typed as outside sizes: the same box, with its inside sizes under them.
   await sizesAre.selectOption("OD");

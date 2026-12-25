@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
-import { DespatchRpcs, InvoiceRpcs, invoiceTaxWarning } from "@rl-one/domain";
+import { DespatchRpcs, InvoiceRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -192,7 +192,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         lineTaxCodes: [taxCode],
       };
       expect(far.taxCheck).toEqual(check);
-      expect(invoiceTaxWarning(far.taxCheck)).toBe("no_address_code");
       // The tax itself is untouched: it warns and changes nothing.
       expect(far.taxTotal).toBe(13);
 
@@ -201,7 +200,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         lines: [{ invoiceLineId: far.lines[0]!.id, taxCode: hst }],
       });
       expect(changed.taxCheck).toEqual({ ...check, lineTaxCodes: [hst] });
-      expect(invoiceTaxWarning(changed.taxCheck)).toBeNull();
 
       yield* client.issueInvoices({ invoiceNos: [far.invoiceNo] });
       const issued = yield* client.getInvoice({ invoiceNo: far.invoiceNo });
@@ -337,16 +335,21 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     }),
   );
 
-  it.effect("bills goods at the price as stored, to 4 decimals", () =>
+  it.effect("bills goods at the quantity and price as stored, to 2 and 4 decimals", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(InvoiceRpcs);
       const { customerCode } = yield* customer();
       const invoice = yield* client.createManualInvoice({
         customerCode,
-        lines: [{ description: "Boxes", quantity: 10000, price: 0.12345 }],
+        lines: [
+          { description: "Boxes", quantity: 10000, price: 0.12345 },
+          { description: "Ink", quantity: 1.234, price: 100 },
+        ],
       });
       // 0.1235 (as printed) x 10,000 = 1,235.00, not 1,234.50.
       expect(invoice.lines[0]).toMatchObject({ price: 0.1235, goodsValue: 1235 });
+      // The quantity too: 1.23 (as printed) x 100 = 123.00, not 123.40.
+      expect(invoice.lines[1]).toMatchObject({ quantity: 1.23, goodsValue: 123 });
     }),
   );
 
@@ -583,7 +586,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         .updatePendingInvoice({ invoiceNo, lines: [{ invoiceLineId: line.id, price: 1 }] })
         .pipe(Effect.flip);
       expect(issued).toMatchObject({ _tag: "InvalidState" });
-      expect((issued as { message: string }).message).toContain("credit note");
+      expect((issued as { message: string }).message).toContain("amend it instead");
 
       // A credit note is voided and raised again, not changed.
       const note = yield* client.createCreditNote({

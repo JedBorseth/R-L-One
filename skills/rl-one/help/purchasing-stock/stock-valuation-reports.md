@@ -32,7 +32,8 @@ Customers' finished stock on hand at the end of a day.
 2. Columns: **Customer**, **Part**, **Item**, **Quantity**, **Average cost**, **Value**, **Last
    movement**. **Total value** and **Parts** at the top.
 
-Stock at a customer's own site is included: it is still RL's.
+Stock at a customer's own site is included: it is still RL's. The location is where the stock was
+at the end of the day picked, not where it is now.
 
 ## On screen
 

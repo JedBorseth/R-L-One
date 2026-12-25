@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,7 +29,22 @@ interface PickedLine {
   readonly include: boolean;
   readonly quantity: number | undefined;
   readonly pallets: number | undefined;
+  /** Close the order line although less than it is owed was loaded (PCKt028's complete tick). */
+  readonly close: boolean;
+  /** The customer's PO, for an order line that has none. */
+  readonly customerPo: string;
 }
+
+/** What the order line is still owed after this, when the line may be closed on it. */
+const shortBy = (line: DraftDespatch["lines"][number], entry: PickedLine | undefined): number =>
+  entry?.include !== true ||
+  entry.quantity === undefined ||
+  entry.quantity <= 0 ||
+  // One instalment of a call-off schedule: closing the line would drop the others.
+  line.callOffId !== null ||
+  line.unscheduled
+    ? 0
+    : Math.max(Math.round((line.outstanding - entry.quantity) * 100) / 100, 0);
 
 /**
  * Confirm the draft with what was loaded (PCKt028): quantities and pallets as picked, lines
@@ -95,23 +111,29 @@ export function ConfirmDraftBody({
       include: !l.closed,
       quantity: l.quantity,
       pallets: l.palletCount ?? undefined,
+      close: l.completeLine,
+      customerPo: "",
     })),
   );
   const [despatchDate, setDespatchDate] = useState<string>(draft.despatchDate);
   const [dateConfirmed, setDateConfirmed] = useState(false);
   const [busy, setBusyState] = useState(false);
+  useSavingDialog(busy);
   const setBusy = (next: boolean) => {
     setBusyState(next);
     onBusyChange?.(next);
   };
   const [error, setError] = useState<string | null>(null);
 
-  const changed = lines.some(
+  const loadedDifferently = lines.some(
     (l, i) =>
       !l.include ||
       l.quantity !== draft.lines[i]?.quantity ||
       (l.pallets ?? null) !== (draft.lines[i]?.palletCount ?? null),
   );
+  const changed =
+    loadedDifferently ||
+    lines.some((l, i) => l.close !== draft.lines[i]?.completeLine || l.customerPo.trim() !== "");
 
   const submit = async () => {
     setError(null);
@@ -125,6 +147,15 @@ export function ConfirmDraftBody({
     }
     if (picked.some(({ entry }) => entry.quantity === undefined || entry.quantity <= 0)) {
       setError("Enter a quantity above 0 on every line ticked.");
+      return;
+    }
+    if (
+      picked.some(
+        ({ entry }) =>
+          entry.pallets !== undefined && !(Number.isInteger(entry.pallets) && entry.pallets >= 0),
+      )
+    ) {
+      setError("Pallets must be a whole number, 0 or more.");
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(despatchDate)) {
@@ -146,6 +177,10 @@ export function ConfirmDraftBody({
               lines: picked.map(({ line, entry }) => ({
                 salesOrderLineId: line.salesOrderLineId,
                 quantity: entry.quantity ?? 0,
+                completeLine: entry.close && shortBy(line, entry) > 0,
+                ...(!line.customerPo.trim() && entry.customerPo.trim()
+                  ? { customerPo: entry.customerPo.trim() }
+                  : {}),
                 ...(entry.pallets === undefined ? {} : { palletCount: entry.pallets }),
               })),
             }
@@ -208,6 +243,18 @@ export function ConfirmDraftBody({
                     <p className="text-muted-foreground max-w-56 truncate text-xs">
                       {line.closed ? "Order line no longer open" : line.description}
                     </p>
+                    {line.customerPo.trim() ? (
+                      <p className="text-muted-foreground text-xs">PO {line.customerPo}</p>
+                    ) : (
+                      <Input
+                        className="mt-1 h-7 w-40 text-xs"
+                        aria-label={`Customer PO for line ${ref}`}
+                        placeholder="No customer PO: add it"
+                        disabled={!entry?.include}
+                        value={entry?.customerPo ?? ""}
+                        onChange={(e) => update({ customerPo: e.target.value })}
+                      />
+                    )}
                   </td>
                   <td className="text-muted-foreground text-right tabular">{qty(line.quantity)}</td>
                   <td className="text-right">
@@ -226,6 +273,16 @@ export function ConfirmDraftBody({
                         })
                       }
                     />
+                    {shortBy(line, entry) > 0 && (
+                      <Label className="mt-1 justify-end text-xs font-normal">
+                        <Checkbox
+                          checked={entry?.close ?? false}
+                          onCheckedChange={(v) => update({ close: v === true })}
+                          aria-label={`Close line ${ref} short`}
+                        />
+                        Close {qty(shortBy(line, entry))} short
+                      </Label>
+                    )}
                   </td>
                   <td className="text-right">
                     <Input
@@ -270,7 +327,7 @@ export function ConfirmDraftBody({
           anyway
         </Label>
       )}
-      {changed && draft.palletGroups.length > 0 && (
+      {loadedDifferently && draft.palletGroups.length > 0 && (
         <p className="text-muted-foreground text-xs">
           The draft's pallet breakdown no longer matches what is loaded, so it is left off.
         </p>

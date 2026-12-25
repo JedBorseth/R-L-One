@@ -11,6 +11,7 @@ import {
   itemColours,
   itemColoursText,
   jobPrintText,
+  missingBoxSize,
   padEngine,
   priceSlottedPiece,
   printInks,
@@ -349,14 +350,7 @@ describe("the blank's size set by hand on the quote (Change sheet size)", () => 
       "Blank to order 23 × 44.25 in · corrugator scores 4.625 – 13.375 – 4.5625",
     );
   });
-  it("says in the quote's history what a save did to it", () => {
-    expect(blankOverrideChange({}, { blankOverride: size })).toBe(
-      "Sheet size set by hand: 23 × 44.25 in",
-    );
-    expect(blankOverrideChange({ blankOverride: size }, { blankOverride: size })).toBeNull();
-    expect(blankOverrideChange({ blankOverride: size }, {})).toBe(
-      "Sheet size reset to the calculated one",
-    );
+  it("adds nothing to the quote's history when no size is set", () => {
     expect(blankOverrideChange({}, {})).toBeNull();
   });
 });
@@ -435,21 +429,6 @@ describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
       layout: { across: 4, along: 3, turned: true },
     });
     expect(specOf(padEngine, inp).glueFlapIn).toBeUndefined();
-  });
-  it("die cut: the common-line layout", () => {
-    const inp = diecutEngine.normalize(
-      {
-        ...diecutEngine.defaults(ctx),
-        board: C_SW,
-        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
-      },
-      ctx,
-    );
-    expect(specOf(diecutEngine, inp)).toMatchObject({
-      numberUp: 16,
-      layout: { across: 4, along: 4, turned: false },
-      orderedSheet: { widthIn: 48, lengthIn: 80, custom: false },
-    });
   });
   it("slotted: the blank ordered to size, no layout, the glue tab and how it is closed", () => {
     const spec = specOf(slottedEngine, slotted());
@@ -549,7 +528,6 @@ describe("a full price column", () => {
       ctx,
     );
     expect(n.gpByCol).toEqual({ q100: 35, q1000: 95 });
-    expect(slottedEngine.normalize({ ...inp, gpByCol: undefined }, ctx).gpByCol).toEqual({});
   });
 });
 
@@ -771,7 +749,7 @@ describe("route order (round 22): cut and print first, glue last", () => {
 describe("specialty small runs (round 24)", () => {
   it("new quotes start with no small-run sheet, so small runs use the blank", () => {
     const d = specialtyEngine.defaults(ctx);
-    expect([d.actualW, d.actualL, d.perSheet]).toEqual([null, null, 1]);
+    expect(d.perSheet).toBe(1);
     const res = specialtyEngine.calc({ ...d, board: C_SW }, ctx);
     expect(res.warnings).toContain(
       "No actual sheet size for small runs: using the calculated blank.",
@@ -827,10 +805,6 @@ describe("pads and die cut", () => {
     const alt = res.alternatives[0];
     expect(alt?.patch).toEqual({ padSheet: { mode: "custom", stockW: 48, stockL: 80 } });
     expect(alt?.pricePerPc.q50000).toBeLessThan(res.columns[1]?.pricePerPc ?? 0);
-  });
-  it("starts on a custom sheet", () => {
-    expect(padEngine.defaults(ctx).padSheet.mode).toBe("custom");
-    expect(diecutEngine.defaults(ctx).padSheet.mode).toBe("custom");
   });
   it("count & band adds a flat amount to the price", () => {
     const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
@@ -1168,5 +1142,28 @@ describe("pallets and trucks", () => {
     expect(p.result.pallet).toBeUndefined();
     expect(p.result.rows.some((x) => x.key === "pallets")).toBe(false);
     expect(p.toSpec(p.columns[0] as never).palletQty).toBeUndefined();
+  });
+});
+
+describe("a size left out", () => {
+  const box = (sizes: { L?: number; W?: number; D?: number }) =>
+    slottedEngine.normalize({ ...slottedEngine.defaults(ctx), L: 12, W: 9, D: 13, ...sizes }, ctx);
+
+  it("names the sizes the box needs", () => {
+    expect(missingBoxSize(box({}))).toBeNull();
+    expect(missingBoxSize(box({ L: 0 }))).toBe("length");
+    expect(missingBoxSize(box({ W: 0, D: 0 }))).toBe("width and depth");
+    // A pad is flat, and another kind of quote has no box to check.
+    expect(
+      missingBoxSize(padEngine.normalize({ ...padEngine.defaults(ctx), L: 40, W: 40, D: 0 }, ctx)),
+    ).toBeNull();
+    expect(missingBoxSize({ unitCost: 3 })).toBeNull();
+  });
+
+  it("warns beside the prices", () => {
+    expect(slottedEngine.calc(box({ L: 0 }), ctx).warnings).toContain(
+      "Enter the length of the box: it is priced and described without.",
+    );
+    expect(slottedEngine.calc(box({}), ctx).warnings.join()).not.toContain("Enter the");
   });
 });

@@ -66,7 +66,9 @@ export function PageHeader({
         )}
       </div>
       {actions && (
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 print:hidden">
+          {actions}
+        </div>
       )}
     </header>
   );
@@ -98,14 +100,14 @@ export function Panel({
     >
       {(title || action) && (
         // Over a frozen filter row, whose background reaches up here and would trim the buttons.
-        <div className="relative z-13 flex items-start justify-between gap-4 px-(--panel-p) pt-(--panel-head-pt) compact:items-center">
+        <div className="relative z-13 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-(--panel-p) sm:flex-nowrap pt-(--panel-head-pt) compact:items-center">
           <div className="min-w-0 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
             {title && <h2 className="text-sm font-semibold tracking-[-0.01em]">{title}</h2>}
             {description && (
               <p className="text-muted-foreground mt-0.5 text-xs compact:mt-0">{description}</p>
             )}
           </div>
-          {action && <div className="shrink-0">{action}</div>}
+          {action && <div className="min-w-0 sm:shrink-0">{action}</div>}
         </div>
       )}
       <div

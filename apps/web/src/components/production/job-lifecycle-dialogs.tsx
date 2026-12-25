@@ -5,7 +5,8 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -138,14 +139,27 @@ export function ReopenJobDialog({
 
 /* Edit job ----------------------------------------------------------------------------------- */
 
-const EditJobSchema = Schema.Struct({
-  quantity: Schema.Number.annotate({ message: "Enter the quantity" }).check(
-    Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
-  ),
-  dueOn: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" })),
-  jobNotes: Schema.String,
-  specialRequirements: Schema.String,
-});
+/** A job for more than this is a slipped digit; customer requests stop here too. */
+export const MAX_JOB_QUANTITY = 10_000_000;
+
+/** An imported job may be for part of a piece: that figure stays, a new one is whole. */
+const editJobSchema = (job: WorksOrder) =>
+  Schema.Struct({
+    quantity: Schema.Number.annotate({ message: "Enter the quantity" }).check(
+      Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
+      Schema.isLessThanOrEqualTo(Math.max(MAX_JOB_QUANTITY, job.quantity), {
+        message: `At most ${formatInteger(MAX_JOB_QUANTITY)} on one job`,
+      }),
+      Schema.makeFilter((n: number) => Number.isInteger(n) || n === job.quantity, {
+        message: "Whole numbers only",
+      }),
+    ),
+    dueOn: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" }),
+    ),
+    jobNotes: Schema.String,
+    specialRequirements: Schema.String,
+  });
 
 interface EditJobValues {
   quantity: number | undefined;
@@ -176,6 +190,7 @@ export function EditJobDialog({
 function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone: () => void }) {
   const update = useAtomSet(updateWorksOrderAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
+  const [schema] = useState(() => Schema.toStandardSchemaV1(editJobSchema(job)));
   const defaultValues: EditJobValues = {
     quantity: job.quantity,
     dueOn: job.dueOn,
@@ -184,7 +199,7 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
   };
   const form = useAppForm({
     defaultValues,
-    validators: { onChange: Schema.toStandardSchemaV1(EditJobSchema) },
+    validators: { onChange: schema },
     onSubmit: async ({ value }) => {
       setServerError(null);
       const quantity = value.quantity ?? job.quantity;
@@ -211,6 +226,7 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {
@@ -269,7 +285,9 @@ const nonNegative = (message: string) =>
   );
 
 const EditBookingSchema = Schema.Struct({
-  goodQty: nonNegative("Good can't be negative"),
+  goodQty: Schema.Number.annotate({
+    message: "Enter the good quantity, or 0 to cancel the booking",
+  }).check(Schema.isGreaterThanOrEqualTo(0, { message: "Good can't be negative" })),
   scrapQty: nonNegative("Scrap can't be negative"),
   setupHours: nonNegative("Setup can't be negative"),
   runHours: nonNegative("Run can't be negative"),
@@ -339,9 +357,12 @@ function EditBookingForm({
 }) {
   const correct = useAtomSet(correctBookingAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
-  const now = netBooking(booking, job.bookings);
+  // As the form opened: only what is changed from here is sent, and the server refuses it when
+  // somebody else has corrected the booking since.
+  const [was] = useState(() => netBooking(booking, job.bookings));
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const crew = booking.crewSize !== null;
-  const defaultValues: EditBookingValues = { ...now, notes: "" };
+  const defaultValues: EditBookingValues = { ...was, notes: "" };
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(EditBookingSchema) },
@@ -349,7 +370,7 @@ function EditBookingForm({
       setServerError(null);
       const deltas: Partial<Record<Figure, number>> = {};
       for (const figure of FIGURES) {
-        const delta = round2((value[figure] ?? 0) - now[figure]);
+        const delta = round2((value[figure] ?? 0) - was[figure]);
         if (delta !== 0) deltas[figure] = delta;
       }
       if (Object.keys(deltas).length === 0) {
@@ -360,13 +381,15 @@ function EditBookingForm({
         payload: {
           bookingId: booking.id,
           ...deltas,
+          was,
+          idempotencyKey,
           ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
         },
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {
         toast.success("Booking corrected", {
-          description: `Job ${job.woNo}, step ${booking.seq} (${booking.machineCode})`,
+          description: `Job ${job.woNo}, step ${booking.seq} (${booking.machineCode}): now ${formatInteger(value.goodQty ?? 0)} good, ${formatInteger(value.scrapQty ?? 0)} scrap`,
         });
         onDone();
       } else {
@@ -381,6 +404,7 @@ function EditBookingForm({
     </form.AppField>
   );
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {
@@ -462,6 +486,7 @@ function ReturnIssueForm({
   readonly onDone: () => void;
 }) {
   const reverse = useAtomSet(reverseMaterialIssueAtom, { mode: "promiseExit" });
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [serverError, setServerError] = useState<string | null>(null);
   const most = issue.returnableQty;
   const schema = Schema.Struct({
@@ -478,7 +503,7 @@ function ReturnIssueForm({
       setServerError(null);
       const quantity = value.quantity ?? most;
       const exit = await reverse({
-        payload: { issueId: issue.id, quantity },
+        payload: { issueId: issue.id, quantity, idempotencyKey },
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {
@@ -495,6 +520,7 @@ function ReturnIssueForm({
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {

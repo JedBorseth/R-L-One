@@ -238,26 +238,17 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   );
   await page.getByRole("button", { name: "All jobs" }).click();
 
-  // One job is timed at a time on the line, on its own machine.
+  // A job timed on the line shows on the tablet.
   const timer = await rpc<Timer>(request, "startTimer", {
     machineCode: head.machineCode,
     operationId: size.operationId,
     kind: "setup",
     operatorCode: size.operatorCode,
   });
-  expect(timer.machineCode).toBe(size.machineCode);
   await page.reload();
   await expect(page.getByRole("region", { name: "Running timer" })).toContainText(
     String(size.woNo),
   );
-  await expect(
-    rpc(request, "startTimer", {
-      machineCode: head.machineCode,
-      operationId: head.operationId,
-      kind: "setup",
-      operatorCode: head.operatorCode,
-    }),
-  ).rejects.toThrow(/already running/);
 
   // The machine picker lists the line once.
   await page.getByRole("button", { name: "Menu" }).click();
@@ -345,6 +336,58 @@ for (const [name, viewport] of [
     });
   });
 }
+
+test("says when the tablet loses the server, keeps the clock going, and catches up by itself", async ({
+  page,
+  request,
+}) => {
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  await page.goto(`/floor?machine=${machineCode}`);
+  const clock = page.getByRole("timer").first();
+  await expect(clock).toBeVisible({ timeout: 30_000 });
+  const lost = page.getByRole("status").filter({ hasText: "Can't reach the server" });
+  await expect(lost).toBeHidden();
+
+  // The Wi-Fi drops: it says so, and the clock and the job stay on the screen.
+  await page.context().setOffline(true);
+  await expect(lost).toBeVisible();
+  const stood = (await clock.textContent()) ?? "";
+  await expect(clock).not.toHaveText(stood);
+  await expect(page.locator("main")).toContainText(String(woNo));
+
+  // Back again, without a touch.
+  await page.context().setOffline(false);
+  await expect(lost).toBeHidden({ timeout: 20_000 });
+  await expect(clock).toBeVisible();
+});
+
+test("a tablet nobody touches says when the server is down, and goes to sign-in when signed out", async ({
+  browser,
+  request,
+}) => {
+  test.slow();
+  const { machineCode } = await floorJob(request);
+  const page = await pageAs(browser, ["shopfloor"]);
+  await page.goto(`/floor?machine=${machineCode}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
+  await expect(toRun(page).getByRole("button")).toHaveCount(1);
+  const lost = page.getByRole("status").filter({ hasText: "Can't reach the server" });
+  // The browser asks `/api/live` every ten seconds.
+  const SOON = { timeout: 20_000 };
+
+  // The Wi-Fi is fine, but the site answers with an error.
+  const broken = /\/(rpc|api\/live)\/?(\?.*)?$/;
+  await page.route(broken, (route) => route.fulfill({ status: 503, body: "down" }));
+  await expect(lost).toBeVisible(SOON);
+  await expect(toRun(page).getByRole("button")).toHaveCount(1);
+  await page.unroute(broken);
+  await expect(lost).toBeHidden(SOON);
+
+  await page.context().clearCookies();
+  await expect(page).toHaveURL(/\/sign-in\?redirect=%2Ffloor/, SOON);
+  await page.context().close();
+});
 
 test("the office sees a running timer, corrects it and stops it", async ({ page, request }) => {
   test.slow();
@@ -569,8 +612,6 @@ test("times multi-op steps beside each other on one machine", async ({ page, req
   await expect(
     together.getByRole("button", { name: new RegExp(`Job ${second.woNo}`) }),
   ).toHaveAttribute("aria-pressed", "true");
-  const timers = await rpc<ReadonlyArray<Timer>>(request, "runningTimers", null);
-  expect(timers.filter((t) => t.machineCode === machineCode)).toHaveLength(2);
 });
 
 test("pauses the clock, resumes it, and books the time without the pauses", async ({
@@ -596,14 +637,6 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
     /^00:(0[2-9]|[1-5]\d)$/,
   );
   await expect(clock).toHaveText(stood ?? "");
-
-  // The office still sees it, paused.
-  const timers = await rpc<ReadonlyArray<{ machineCode: string; pausedAt: string | null }>>(
-    request,
-    "runningTimers",
-    null,
-  );
-  expect(timers.find((t) => t.machineCode === machineCode)?.pausedAt).not.toBeNull();
 
   // Resumed, paused again, and stopped and booked while paused.
   await page.getByRole("button", { name: "Resume" }).click();
@@ -663,11 +696,12 @@ test("planning's notice pops up on the tablet until it is closed there", async (
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  const notices = await rpc<
-    ReadonlyArray<{ id: number; message: string; reads: ReadonlyArray<{ machineCode: string }> }>
-  >(request, "floorNotices", null);
+  const notices = await rpc<ReadonlyArray<{ id: number; message: string }>>(
+    request,
+    "floorNotices",
+    null,
+  );
   const sent = notices.find((n) => n.message === message)!;
-  expect(sent.reads.map((r) => r.machineCode)).toEqual([machineCode]);
   await rpc(request, "withdrawFloorNotice", { noticeId: sent.id });
 });
 

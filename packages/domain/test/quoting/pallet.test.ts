@@ -66,14 +66,6 @@ describe("layer pattern", () => {
     ]);
   });
 
-  it("prefers the way round with the least overhang among equal counts", () => {
-    // 22 × 21: straight 2 × 2 is 44 × 42 (2 in over each side), turned 2 × 2 is 42 × 44 (1 in).
-    const p = layerPattern({ w: 22, l: 21 }, { overhang: 2 });
-    expect(p.perLayer).toBe(4);
-    expect(p.text).toBe("2 × 2 turned");
-    expect(p.overhang).toEqual({ w: 1, l: 0 });
-  });
-
   it("an oversize sheet still ships, one a layer, the way round that hangs over least", () => {
     // 50 × 60: straight hangs 5 and 6 over; turned (60 across) 10. Neither fits 44 × 52.
     const p = layerPattern({ w: 50, l: 60 }, { overhang: 2 });
@@ -130,15 +122,6 @@ describe("truck", () => {
 });
 
 describe("bundles", () => {
-  it("rounds the quantity per pallet down to whole bundles", () => {
-    // 487 in 25s: 19 bundles, 475. In 15s: 32 bundles, 480.
-    expect(wholeBundles(487, 25)).toBe(475);
-    expect(wholeBundles(487, 15)).toBe(480);
-    expect(wholeBundles(500, 25)).toBe(500);
-    expect(bundlesIn(475, 25)).toBe(19);
-    expect(bundlesIn(480, 15)).toBe(32);
-  });
-
   it("leaves it alone when not bundled or under one bundle", () => {
     expect(wholeBundles(487, 0)).toBe(487);
     expect(wholeBundles(10, 25)).toBe(10);

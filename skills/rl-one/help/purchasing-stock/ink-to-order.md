@@ -12,9 +12,9 @@ the ink PO in one go.
 
 ## Where
 
-Stock → **Ink to order**, **Ink to order** on the [Ink](ink.md) screen, or the dashboard's Waiting
-on you (**Ink to order** and **Ink below minimum**). Seeing it needs `stock.view`; raising the PO
-needs `purchasing.edit`.
+Inventory → **Ink to order**, **Ink to order** on the [Ink](ink.md) screen, or the dashboard's
+Waiting on you (**Ink to order** and **Ink below minimum**). Seeing it needs `stock.view`;
+raising the PO needs `purchasing.edit`.
 
 ## Why an ink is listed
 

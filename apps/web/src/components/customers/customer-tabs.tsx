@@ -58,6 +58,8 @@ import {
   formatMonth,
   formatMonthYear,
   formatPlace,
+  IN_CAD_NOTE,
+  inCad,
   initials,
   monthKey,
   todayIso,
@@ -211,7 +213,7 @@ const orderColumns = orderColumnHelper.columns([
 /** Order columns hidden from users without `prices.view` (the server sends them null). */
 const orderMoneyHidden = { outstandingValue: false, orderValue: false };
 
-/** Order value per calendar month over the last 12 months (cancelled orders excluded). */
+/** Order value in C$ per calendar month over the last 12 months (cancelled orders excluded). */
 export const orderValueByMonth = (orders: ReadonlyArray<SalesOrderSummary>) => {
   const today = todayIso();
   const months = Array.from({ length: 12 }, (_, i) => monthKey(today, i - 11));
@@ -219,7 +221,7 @@ export const orderValueByMonth = (orders: ReadonlyArray<SalesOrderSummary>) => {
   for (const o of orders) {
     if (o.status === "cancelled") continue;
     const m = o.orderDate.slice(0, 7);
-    if (totals.has(m)) totals.set(m, (totals.get(m) ?? 0) + (o.orderValue ?? 0));
+    if (totals.has(m)) totals.set(m, (totals.get(m) ?? 0) + inCad(o.orderValue, o));
   }
   return months.map((m) => ({ key: m, label: formatMonth(m), value: totals.get(m) ?? 0 }));
 };
@@ -240,6 +242,7 @@ function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSu
   const showMoney = useAccess().can("prices.view");
   const byMonth = useMemo(() => orderValueByMonth(orders), [orders]);
   const total = byMonth.reduce((sum, m) => sum + m.value, 0);
+  const someUsd = orders.some((o) => o.currencyCode !== "CAD");
   const table = useDataTable({
     data: orders,
     columns: orderColumns,
@@ -268,7 +271,7 @@ function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSu
           title="Order value by month"
           description={
             first && last
-              ? `${formatMonthYear(first.key)} – ${formatMonthYear(last.key)} · ${formatMoneyCompact(total)} in total`
+              ? `${formatMonthYear(first.key)} – ${formatMonthYear(last.key)} · ${formatMoneyCompact(total)} in total${someUsd ? ` · ${IN_CAD_NOTE}` : ""}`
               : undefined
           }
         >
@@ -792,6 +795,7 @@ function AddressCard({
       )}
       {(a.phone ||
         a.deliveryRestrictions.length > 0 ||
+        a.deliveryCode ||
         a.zoneCode ||
         a.taxCode ||
         a.tradeDelivery) && (
@@ -805,6 +809,11 @@ function AddressCard({
           {a.taxCode && (
             <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
               Tax {a.taxCode}
+            </span>
+          )}
+          {a.deliveryCode && (
+            <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
+              Delivery {a.deliveryCode}
             </span>
           )}
           {a.zoneCode && (

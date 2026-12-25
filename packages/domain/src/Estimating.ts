@@ -420,7 +420,7 @@ export const UpsertSupplierMaterialInput = Schema.Struct({
   materialId: RowId,
   supplierCode: AccountCode,
   supplierRef: Schema.optionalKey(Schema.String),
-  /** Defaults to CAD on create. */
+  /** Defaults to the supplier's currency on create. */
   currencyCode: Schema.optionalKey(Code),
   transportCost: Schema.optionalKey(NonNegative),
   contractPrices: Schema.optionalKey(Schema.Boolean),

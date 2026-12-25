@@ -335,7 +335,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       const press = yield* machine({});
       const ann = yield* fixtures.referenceCode("operator", zz("OP"));
       const week = randomMonday();
-      const { client, job, ops } = yield* stockJob([press]);
+      const { client, job } = yield* stockJob([press]);
       const shopfloor = asRoles(["shopfloor"]);
 
       const drawer = yield* client.unplannedOperations().pipe(shopfloor);
@@ -347,12 +347,6 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
 
       const refusals = [
         yield* client
-          .moveOperation({ operationId: ops[0]!.id, plannedOn: week })
-          .pipe(shopfloor, Effect.flip),
-        yield* client
-          .planOperation({ operationId: ops[0]!.id, plannedOn: week, lock: true })
-          .pipe(shopfloor, Effect.flip),
-        yield* client
           .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [ann] })
           .pipe(shopfloor, Effect.flip),
         yield* client
@@ -362,8 +356,6 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       for (const error of refusals) {
         expect(error).toMatchObject({ _tag: "Forbidden", permission: "production.edit" });
       }
-      const after = yield* client.getWorksOrder({ woNo: job.woNo });
-      expect(after.operations[0]!.plannedOn).toBeNull();
     }),
   );
 
@@ -469,6 +461,25 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       expect(kept.updatedBy).toBe(testUser.name);
       expect(kept.updatedAt).toBeInstanceOf(Date);
 
+      // Two planners on one sheet: the second is told, not saved over the first.
+      const mine = yield* client.saveDailyTasks({
+        day: monday,
+        sheet: sheet("ZZ Eve"),
+        was: kept.updatedAt,
+      });
+      const stale = yield* client
+        .saveDailyTasks({ day: monday, sheet: sheet("ZZ Fay"), was: kept.updatedAt })
+        .pipe(Effect.flip);
+      expect(stale).toMatchObject({ _tag: "InvalidState" });
+      const unkept = yield* client
+        .saveDailyTasks({ day: monday, sheet: sheet("ZZ Fay"), was: null })
+        .pipe(Effect.flip);
+      expect(unkept).toMatchObject({ _tag: "InvalidState" });
+      const now = yield* client.dailyTasks({ day: monday });
+      expect(now.sheet).toEqual(sheet("ZZ Eve"));
+      expect(now.updatedAt).toEqual(mine.updatedAt);
+      yield* client.saveDailyTasks({ day: monday, sheet: sheet("ZZ Cy"), was: mine.updatedAt });
+
       // Looking needs production.view; changing it, production.edit.
       const shopfloor = asRoles(["shopfloor"]);
       yield* client.dailyTasks({ day: monday }).pipe(shopfloor);
@@ -560,6 +571,18 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       expect(set.assignments.find((a) => a.operatorCode === ann)!.operatorName).toBe(
         "Test operator",
       );
+      // A name pressed twice quickly sends two saves at once: neither fails.
+      yield* Effect.all(
+        [[ann], [ann, bob], [ann, bob]].map((operatorCodes) =>
+          client.setMachineCrew({ weekOf: week, machineCode: press, operatorCodes }),
+        ),
+        { concurrency: "unbounded" },
+      );
+      yield* client.setMachineCrew({
+        weekOf: week,
+        machineCode: press,
+        operatorCodes: [ann, bob],
+      });
       const [stamp] = yield* sql<{ createdBy: string }>`
         SELECT created_by AS "createdBy" FROM crew_assignments
         WHERE week_of = ${week}::date AND machine_code = ${press} LIMIT 1

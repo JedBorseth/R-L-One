@@ -191,6 +191,64 @@ layer(TestLive)("paged lists", (it) => {
     }),
   );
 
+  // The dashboard's "On stop" panel used to load every account and pick these in the browser.
+  it.effect("lists active customers on stop as filtering the whole list does", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const tag = zz("N");
+      const account = (creditStatus: string, inactive: boolean, createdAt: string) =>
+        Effect.gen(function* () {
+          const code = yield* fixtures.customer(zz("C"), { name: `${tag} Co` });
+          yield* sql`
+            UPDATE customers SET credit_status = ${creditStatus}, inactive = ${inactive},
+                                 created_at = ${createdAt}::timestamptz
+            WHERE code = ${code}
+          `;
+          return code;
+        });
+      const oldest = yield* account("on_stop", false, "2001-02-01T10:00:00Z");
+      const inactive = yield* account("on_stop", true, "2001-02-02T10:00:00Z");
+      const clear = yield* account("clear", false, "2001-02-03T09:00:00Z");
+      const refer = yield* account("refer", false, "2001-02-04T10:00:00Z");
+      const newest = yield* account("on_stop", false, "2001-02-05T10:00:00Z");
+      // Two made at the same moment go by code, last first, like the rest of the list.
+      const tied = [
+        yield* account("on_stop", false, "2001-02-03T10:00:00Z"),
+        yield* account("on_stop", false, "2001-02-03T10:00:00Z"),
+      ]
+        .sort()
+        .reverse();
+
+      const everyone = yield* allPages((after) =>
+        client.pageCustomers({ search: tag, limit: 500, ...(after ? { after } : {}) }),
+      );
+      expect(new Set(everyone.rows.map((c) => c.code))).toEqual(
+        new Set([oldest, inactive, clear, refer, newest, ...tied]),
+      );
+      const filtered = everyone.rows.filter((c) => c.creditStatus === "on_stop" && !c.inactive);
+
+      const onStop = yield* allPages((after) =>
+        client.pageCustomers({
+          search: tag,
+          creditStatuses: ["on_stop"],
+          inactive: false,
+          limit: 2,
+          ...(after ? { after } : {}),
+        }),
+      );
+      expect(onStop.rows).toEqual(filtered);
+      expect(onStop.rows.map((c) => c.code)).toEqual([newest, ...tied, oldest]);
+      expect(onStop.sizes).toEqual([2, 2]);
+
+      const either = yield* client.pageCustomers({
+        search: tag,
+        creditStatuses: ["on_stop", "refer"],
+      });
+      expect(either.rows.map((c) => c.code)).toEqual([newest, refer, ...tied, inactive, oldest]);
+    }),
+  );
+
   it.effect("finds customers by street and city, and sorts them by city, blanks last", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

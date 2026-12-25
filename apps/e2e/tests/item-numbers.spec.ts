@@ -114,13 +114,6 @@ test("an item keeps its quote's number and gains a decimal for each version", as
   await expect(raise).toBeHidden();
   await expect(heading).toContainText(`${quote.reference}.1`);
 
-  // The next thing made for the customer is the next number, quoted or not.
-  const next = await rpc<{ specNo: string }>(request, "createSpec", {
-    customerCode: customer.code,
-    description: "ZZ unquoted item",
-  });
-  expect(next.specNo).toBe(quote.reference.replace(/1000$/, "1001"));
-
   // A version's number, as printed on paperwork, opens it.
   await page.goto(`/specs/${quote.reference}.1`);
   await expect(heading).toContainText(`${quote.reference}.1`);

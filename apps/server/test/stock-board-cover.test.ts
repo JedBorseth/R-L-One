@@ -257,6 +257,38 @@ layer(TestLive)("re-ordering stock sheets from usage", (it) => {
     }),
   );
 
+  it.effect("shows the newest line of the newest order as a size's last price", () =>
+    Effect.gen(function* () {
+      const { partId, supplier } = yield* usedSheet;
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const client = yield* RpcTest.makeClient(StockBoardRpcs);
+      const last = client
+        .listStockBoard({})
+        .pipe(Effect.map((lines) => lines.find((l) => l.partId === partId)));
+      expect(yield* last).toMatchObject({ lastOrderedOn: null, lastPricePerMsf: null });
+
+      // Two lines for the size on one order: the later line is the last price.
+      const po = yield* purchasing.createPurchaseOrder({
+        type: "board",
+        supplierCode: supplier,
+        lines: [
+          { partId, quantity: 150, price: 100, priceBasis: "per_msf" },
+          { partId, quantity: 50, price: 95, priceBasis: "per_msf" },
+        ],
+      });
+      expect(yield* last).toMatchObject({ lastPricePerMsf: 95 });
+      expect((yield* last)?.lastOrderedOn).not.toBeNull();
+
+      // A cancelled line is not the last price.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE purchase_order_lines SET status = 'cancelled'
+        WHERE po_no = ${po.poNo} AND price = 95
+      `.pipe(Effect.orDie);
+      expect(yield* last).toMatchObject({ lastPricePerMsf: 100 });
+    }),
+  );
+
   it.effect("sets a size's cover settings and levels, and refuses staff without stock.edit", () =>
     Effect.gen(function* () {
       const { partId } = yield* usedSheet;

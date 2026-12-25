@@ -269,58 +269,60 @@ function TablePage() {
         ]}
       />
       <Section title="Orders due for delivery" className="print:shadow-none">
-        <ListHead className="print:hidden">
-          <FilterBar>
-            <DateFilter label="Due from" value={from} onChange={(v) => setSearch({ from: v })} />
-            <DateFilter label="Due to" value={to} onChange={(v) => setSearch({ to: v })} />
-            <SelectFilter
-              label="Trips"
-              value={search.planned}
-              allLabel="Planned or unplanned"
-              options={[
-                ["planned", "Planned"],
-                ["unplanned", "Unplanned"],
-              ]}
-              onChange={(planned) => setSearch({ planned })}
-            />
-            <SelectFilter
-              label="Stock"
-              value={search.stock}
-              allLabel="Sufficient or insufficient"
-              options={[
-                ["sufficient", "Sufficient"],
-                ["insufficient", "Insufficient"],
-              ]}
-              onChange={(stock) => setSearch({ stock })}
-            />
-            <SelectFilter
-              label="Sort by"
-              value={search.sort}
-              allLabel="Due date"
-              options={[
-                ["customer", "Customer"],
-                ["zone", "Zone"],
-                ["trip", "Trip"],
-              ]}
-              onChange={(sort) => setSearch({ sort })}
-            />
-            <FollowFilterFields search={search} onChange={setSearch} />
-          </FilterBar>
-        </ListHead>
-        <QueryView atom={atom}>
-          {(rows) => (
-            <>
-              <ShipProvider>
-                <ScheduleTable rows={rows} trips={canPlan ? trips : null} />
-              </ShipProvider>
-              {rows.length >= SCHEDULE_LIMIT && (
-                <p className="text-muted-foreground text-xs">
-                  Showing the first {SCHEDULE_LIMIT} lines: narrow the dates to see the rest.
-                </p>
-              )}
-            </>
-          )}
-        </QueryView>
+        <div className="space-y-4">
+          <ListHead className="print:hidden">
+            <FilterBar>
+              <DateFilter label="Due from" value={from} onChange={(v) => setSearch({ from: v })} />
+              <DateFilter label="Due to" value={to} onChange={(v) => setSearch({ to: v })} />
+              <SelectFilter
+                label="Trips"
+                value={search.planned}
+                allLabel="Planned or unplanned"
+                options={[
+                  ["planned", "Planned"],
+                  ["unplanned", "Unplanned"],
+                ]}
+                onChange={(planned) => setSearch({ planned })}
+              />
+              <SelectFilter
+                label="Stock"
+                value={search.stock}
+                allLabel="Sufficient or insufficient"
+                options={[
+                  ["sufficient", "Sufficient"],
+                  ["insufficient", "Insufficient"],
+                ]}
+                onChange={(stock) => setSearch({ stock })}
+              />
+              <SelectFilter
+                label="Sort by"
+                value={search.sort}
+                allLabel="Due date"
+                options={[
+                  ["customer", "Customer"],
+                  ["zone", "Zone"],
+                  ["trip", "Trip"],
+                ]}
+                onChange={(sort) => setSearch({ sort })}
+              />
+              <FollowFilterFields search={search} onChange={setSearch} />
+            </FilterBar>
+          </ListHead>
+          <QueryView atom={atom}>
+            {(rows) => (
+              <>
+                <ShipProvider>
+                  <ScheduleTable rows={rows} trips={canPlan ? trips : null} />
+                </ShipProvider>
+                {rows.length >= SCHEDULE_LIMIT && (
+                  <p className="text-muted-foreground text-xs">
+                    Showing the first {SCHEDULE_LIMIT} lines: narrow the dates to see the rest.
+                  </p>
+                )}
+              </>
+            )}
+          </QueryView>
+        </div>
       </Section>
     </Page>
   );

@@ -59,10 +59,7 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-test("saves a quoting setting, keeps it after a reload, and puts it back", async ({
-  page,
-  request,
-}) => {
+test("saves a quoting setting, keeps it after a reload", async ({ page, request }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
   const before = (await getSetup(request)).settings.nearBreakPct;
   restoreNearBreak = before;
@@ -87,10 +84,13 @@ test("saves a quoting setting, keeps it after a reload, and puts it back", async
   await page.getByRole("textbox", { name: "Near break" }).fill("1");
   await page.getByRole("button", { name: "Discard", exact: true }).first().click();
   await expect(page.getByRole("textbox", { name: "Near break" })).toHaveValue(String(next));
+});
 
-  await rpc(request, "updateQuotingSettings", { settings: { nearBreakPct: before } });
-  restoreNearBreak = undefined;
-  expect((await getSetup(request)).settings.nearBreakPct).toBe(before);
+test("a rate table's help text is valid markup", async ({ page }) => {
+  await openRates(page);
+  await expect(page.getByText("A collapsed partition is (long + short pieces)")).toBeVisible();
+  // React reports a paragraph inside a paragraph as a hydration error.
+  await expect(page.locator("p p")).toHaveCount(0);
 });
 
 test("sets a minimum order value per quantity break", async ({ page, request }) => {

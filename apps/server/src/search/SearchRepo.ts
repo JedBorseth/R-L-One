@@ -146,8 +146,8 @@ export class SearchRepo extends Context.Service<
        * looked for only among the newest, in the text and as the start of a number; a whole
        * number or code is still looked up everywhere.
        *
-       * Never prepared (`sql.batch` sends it unnamed): a prepared statement settles on one plan
-       * for every query, and a rare word and a common one need different indexes.
+       * Never prepared (`withSettings` sends it unnamed): a prepared statement settles on one
+       * plan for every query, and a rare word and a common one need different indexes.
        */
       const matches = (kinds: ReadonlyArray<SearchKind>, query: ReturnType<typeof parseQuery>) => {
         const has = (w: string) => sql`d.haystack LIKE search_text(${`%${escapeLike(w)}%`})`;
@@ -274,10 +274,10 @@ export class SearchRepo extends Context.Service<
           `;
 
       /**
-       * Settings for the statement sent with them, as `SET LOCAL`: `sql.batch` sends both in one
-       * round trip, as one transaction, so they end with it. A migration turns JIT off for the
-       * whole database (20270109000000_faster_search), but a pooled connection opened before it
-       * keeps JIT until it reconnects.
+       * Settings for the statement sent after them, as `SET LOCAL`: they last until the end of
+       * the transaction, so without one they are gone before the search runs. A migration turns
+       * JIT off for the whole database (20270109000000_faster_search), but a pooled connection
+       * opened before it keeps JIT until it reconnects.
        */
       const settings = sql`
         SELECT set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true),
@@ -298,12 +298,20 @@ export class SearchRepo extends Context.Service<
         if (query.words.length === 0 || kinds.length === 0) return { hits: [], approximate: false };
 
         /**
-         * `statement` with the settings, in one round trip rather than four (BEGIN, settings,
-         * search, COMMIT). A search that runs out of time is a defect: the contract has no
-         * error for it.
+         * `statement` with the settings, in three round trips: BEGIN, the two together, COMMIT.
+         * The transaction has to be opened here. The worker's client (`@alchemy.run/sql`) has no
+         * batch of its own outside one: it sends each statement as its own transaction, which
+         * drops the settings before the search. Inside one, `sql.batch` reaches the Postgres
+         * client, which sends both at once and unnamed.
+         *
+         * A search that runs out of time is a defect: the contract has no error for it.
          */
         const withSettings = (statement: Statement.Statement<object>) =>
-          decodeHits(sql.batch([settings, statement]).pipe(Effect.map(([, rows]) => rows)));
+          decodeHits(
+            sql
+              .withTransaction(sql.batch([settings, statement]))
+              .pipe(Effect.map(([, rows]) => rows)),
+          );
 
         const hits = yield* withSettings(matches(kinds, query));
         if (hits.length > 0) return { hits, approximate: false };

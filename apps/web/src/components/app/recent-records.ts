@@ -89,6 +89,25 @@ export const rememberRecord = (
   storageKey: string = STORAGE_KEY,
 ): void => write(userId, storageKey, withRecent(readRecents(userId, storageKey), record));
 
+/** Gives a renamed customer's recents its new code: the account itself and its contacts. */
+export const recodeCustomerRecents = (
+  userId: string,
+  from: string,
+  to: string,
+  storageKey: string = STORAGE_KEY,
+): void =>
+  write(
+    userId,
+    storageKey,
+    readRecents(userId, storageKey).map((r) =>
+      r.kind === "customer" && r.key === from
+        ? { ...r, key: to, number: to }
+        : r.kind === "contact" && r.accountCode === from
+          ? { ...r, accountCode: to }
+          : r,
+    ),
+  );
+
 /** Takes a deleted record out of this user's recents. */
 export const forgetRecord = (
   userId: string,

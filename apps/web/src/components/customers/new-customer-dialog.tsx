@@ -57,7 +57,9 @@ const NewCustomerForm = Schema.Struct({
   code: Schema.String.check(
     Schema.isPattern(/^[A-Z0-9]{1,10}$/, { message: "Use 1–10 letters or digits" }),
   ),
-  name: Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty({ message: "Enter a name" })),
+  name: Schema.String.check(
+    Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
+  ),
   accountType: Schema.Literals(["customer", "prospect"]),
   repCode: Schema.String,
   phone: Schema.String,

@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import { RpcClient } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
 import { PushSender } from "../src/notifications/PushSender.ts";
@@ -131,6 +132,26 @@ export const rolledBack = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     );
   });
 
+/** Runs `effect` and counts the SQL statements it sent, from the span each one makes. */
+export const countStatements = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    const spans: Array<Tracer.Span> = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        spans.push(span);
+        return span;
+      },
+    });
+    return effect.pipe(
+      Effect.withTracer(tracer),
+      Effect.map((value) => ({
+        value,
+        statements: spans.filter((s) => s.attributes.has("db.query.text")).length,
+      })),
+    );
+  });
+
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /** A fresh test code: "ZZ" + `prefix` + random characters, 10 chars total. */
 export const zz = (prefix = "") => {
@@ -138,6 +159,13 @@ export const zz = (prefix = "") => {
   while (code.length < 10) code += alphabet[Math.floor(Math.random() * alphabet.length)];
   return code.slice(0, 10);
 };
+
+/**
+ * A board grade no quote asks for, for a price book a test commits. A quote with no supplier
+ * chosen takes the cheapest active book that lists its grade, so a committed book for a real
+ * grade reprices the quotes of every test file running beside it.
+ */
+export const ZZ_GRADE = "ECT9996";
 
 /** An edge crush test no board grade on this database has, for a board nobody lists. */
 export const freeEct = Effect.gen(function* () {

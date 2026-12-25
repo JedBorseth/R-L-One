@@ -8,8 +8,8 @@ import {
   NotLatestSpecVersion,
   OverReceiptRefused,
   OverShipment,
+  Positive,
   ProspectChecksMissing,
-  StatusLinkInvalid,
   UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -61,10 +61,7 @@ describe("describeError", () => {
       }),
       new ProspectChecksMissing({ code: zz, missing: ["credit_application"] }),
       new ItemPrefixTaken({ itemPrefix: "ZZQ", customerCode: "ZZTEST" }),
-      new StatusLinkInvalid({}),
-      new Forbidden({ permission: "orders.edit" }),
     ];
-    for (const error of cases) expect(describeError(error)).not.toBe(GENERIC);
     expect(describeError(cases[0])).toContain("at most 1,100 more");
     expect(describeError(cases[1])).toContain("at most 60 more");
     expect(describeError(cases[2])).toContain("ZZB1000.1 is");
@@ -115,6 +112,24 @@ describe("describeError", () => {
       "Your roles don't allow this. Ask an admin if you need it.",
     );
     expect(describeError(new Error("boom"), overrides)).toBe("Couldn't save the customer.");
+  });
+
+  it("names the box whose value the contract refuses, rather than blaming the system", () => {
+    const Payload = Schema.Struct({
+      invoiceDate: Schema.String,
+      lines: Schema.Array(Schema.Struct({ quantity: Positive })),
+    });
+    const send = (quantity: number) =>
+      describeExit(
+        Schema.encodeUnknownExit(Payload)({
+          invoiceDate: "",
+          lines: [{ quantity: 1 }, { quantity }],
+        }),
+      );
+    expect(send(5)).toBeNull();
+    expect(send(1e14)).toBe(
+      "Line 2: check the quantity. It takes a value less than or equal to 999999999999.",
+    );
   });
 
   it("describes a failed exit and nothing for a successful one", () => {

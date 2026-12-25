@@ -13,8 +13,8 @@ async function newTaskType(request: APIRequestContext) {
   return { code, option: `${description} (${code})` };
 }
 
-/** Open a task row's actions menu and pick "Edit" or "Complete". */
-async function taskAction(page: Page, row: Locator, action: "Edit" | "Complete") {
+/** Open a task row's actions menu and pick "Edit", "Complete" or "Delete". */
+async function taskAction(page: Page, row: Locator, action: "Edit" | "Complete" | "Delete") {
   await row.getByRole("button", { name: "Task actions" }).click();
   await page.getByRole("menuitem", { name: action }).click();
 }
@@ -79,6 +79,23 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, reques
   const followUp = page.getByRole("row").filter({ hasText: `ZZ visit ${customer.code}` });
   await expect(followUp).toContainText(type.code);
 
+  // A task raised by mistake is deleted outright.
+  await rpc(request, "createCrmTask", {
+    customerCode: customer.code,
+    taskTypeCode: type.code,
+    dueOn: businessDaysFromToday(3),
+    assignedTo: TEST_EMAIL,
+    notes: `ZZ wrong account ${customer.code}`,
+  });
+  const mistake = page.getByRole("row").filter({ hasText: `ZZ wrong account ${customer.code}` });
+  await taskAction(page, mistake, "Delete");
+  await page
+    .getByRole("alertdialog", { name: "Delete this task?" })
+    .getByRole("button", { name: "Delete task" })
+    .click();
+  await expect(page.getByText("Task deleted")).toBeVisible();
+  await expect(mistake).toHaveCount(0);
+
   await page.goto(`/crm?status=completed&assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
   const done = page.getByRole("row").filter({ hasText: `${notes} (revised)` });
   await expect(done).toContainText("completed", { ignoreCase: true });
@@ -105,7 +122,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, re
     timeout: 15_000,
   });
 
-  // CRM tasks: add one with the account filled in, edit it, complete it.
+  // CRM tasks: add one with the account filled in, complete it.
   await page.getByRole("tab", { name: /CRM tasks/ }).click();
   const tasks = page.getByRole("tabpanel");
   await expect(tasks.getByText("No CRM tasks")).toBeVisible();
@@ -120,14 +137,7 @@ test("manages tasks and logs activity on the customer record", async ({ page, re
 
   const row = tasks.getByRole("row").filter({ hasText: "ZZ send board samples" });
   await expect(row).toContainText("Open");
-  await taskAction(page, row, "Edit");
-  const edit = page.getByRole("dialog", { name: "Edit task" });
-  await edit.getByLabel("Notes").fill("ZZ send board samples and a price");
-  await edit.getByRole("button", { name: "Save task" }).click();
-  await expect(edit).toBeHidden();
-
-  const edited = tasks.getByRole("row").filter({ hasText: "ZZ send board samples and a price" });
-  await taskAction(page, edited, "Complete");
+  await taskAction(page, row, "Complete");
   const complete = page.getByRole("dialog", { name: "Complete task" });
   await complete.getByLabel("Outcome").fill("ZZ samples posted");
   await complete.getByRole("button", { name: "Complete task" }).click();

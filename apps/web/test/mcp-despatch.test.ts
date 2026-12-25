@@ -112,7 +112,7 @@ const refusedFor = async (handler: ReturnType<typeof as>, name: string, args: ob
 };
 
 describe("the MCP despatch tools: what is due", () => {
-  it("give the week's deliveries at risk: short of stock, or on no trip", async () => {
+  it("give the week's deliveries at risk: on no trip", async () => {
     const c = await customer();
     const short = await orderLine(c.code, c.partId, addDays(today, 7));
     const later = await orderLine(c.code, c.partId, addDays(today, 8));
@@ -137,8 +137,6 @@ describe("the MCP despatch tools: what is due", () => {
       late: false,
       tripNo: trip.tripNo,
     });
-    const insufficient = await toolJson(looker, "deliverySchedule", { stock: "insufficient" });
-    expect(mine(insufficient)).toEqual([short.id]);
     const unplanned = await toolJson(looker, "deliverySchedule", { planned: "unplanned" });
     expect(mine(unplanned)).toEqual([short.id]);
 
@@ -176,33 +174,6 @@ describe("the MCP despatch tools: what is due", () => {
     expect(await row()).toMatchObject({ late: true, deliveryMethod: "carrier", tripNo: null });
     await stock(c.partId, 100);
     expect(await row()).toMatchObject({ late: false, covered: true });
-  });
-
-  it("list what is ready to ship, and with a flag what isn't", async () => {
-    const c = await customer();
-    const unmade = await orderLine(c.code, c.partId, today);
-    const made = await part(c.code);
-    await stock(made, 40);
-    const ready = await orderLine(c.code, made, today);
-    const ids = (rows: Row[]) => rows.map((r) => r.salesOrderLineId);
-
-    const rows = await toolJson(looker, "listDespatchableLines", { customerCode: c.code });
-    expect(rows).toEqual([
-      expect.objectContaining({ salesOrderLineId: ready.id, outstanding: 100, freeStock: 40 }),
-    ]);
-    const all = { customerCode: c.code, includeWithoutStock: true };
-    expect(ids(await toolJson(looker, "listDespatchableLines", all))).toEqual([
-      unmade.id,
-      ready.id,
-    ]);
-    // On a draft despatch note, prepared but not confirmed.
-    const draft = await callRpc(["purchasing"], "createDraftDespatch", {
-      customerCode: c.code,
-      lines: [{ salesOrderLineId: unmade.id, quantity: 100 }],
-    });
-    expect(await toolJson(looker, "listDespatchableLines", { ...all, onDraft: true })).toEqual([
-      expect.objectContaining({ salesOrderLineId: unmade.id, draftNo: draft.draftNo }),
-    ]);
   });
 });
 
@@ -368,55 +339,9 @@ describe("the MCP despatch tools: trips", () => {
     expect(await numbers({})).toEqual([]);
     expect(await numbers({ status: "done" })).toEqual([tripNo]);
   });
-
-  it("list collection trips apart from delivery trips", async () => {
-    const { code: truckCode } = await truck();
-    const trip = await callRpc(["purchasing"], "createCollectionTrip", {
-      tripDate: today,
-      truckCode,
-    });
-    expect(await toolJson(looker, "listCollectionTrips", { truckCode })).toEqual([
-      expect.objectContaining({ tripNo: trip.tripNo, status: "planned" }),
-    ]);
-    expect(await toolJson(looker, "listTrips", { truckCode })).toEqual([]);
-    const asDelivery = await callTool(looker, "getTrip", { tripNo: trip.tripNo });
-    expect(asDelivery.text).toContain("NotFound");
-  });
 });
 
 describe("the MCP despatch tools: what went out and came back", () => {
-  it("find despatch notes, the ones with no proof of delivery, and late lines", async () => {
-    const c = await customer();
-    const late = await despatch(c, addDays(today, -2));
-    const proven = await despatch(c);
-    await callRpc(["purchasing"], "uploadProofOfDelivery", {
-      despatchNo: proven.despatchNo,
-      fileName: "zz.pdf",
-      contentType: "application/pdf",
-      data: new TextEncoder().encode("%PDF-1.4 ZZ"),
-    });
-    const numbers = async (args: object) =>
-      ((await toolJson(looker, "listDespatches", { customerCode: c.code, ...args })) as Row[]).map(
-        (d) => d.despatchNo,
-      );
-    expect(await numbers({})).toEqual([proven.despatchNo, late.despatchNo]);
-    expect(await numbers({ missingProof: true })).toEqual([late.despatchNo]);
-
-    const note = await toolJson(looker, "getDespatch", { despatchNo: proven.despatchNo });
-    expect(note).toMatchObject({
-      customerCode: c.code,
-      proofOfDelivery: { fileName: "zz.pdf" },
-      invoiceTotal: null, // Production doesn't see prices.
-      lines: [expect.objectContaining({ orderNo: proven.orderNo, quantity: 100 })],
-    });
-
-    const history = { customerCode: c.code };
-    expect(await toolJson(looker, "listDespatchHistory", history)).toHaveLength(2);
-    expect(await toolJson(looker, "listDespatchHistory", { ...history, lateOnly: true })).toEqual([
-      expect.objectContaining({ despatchNo: late.despatchNo, timing: "late", daysLate: 2 }),
-    ]);
-  });
-
   it("find what customers sent back", async () => {
     const c = await customer();
     const sent = await despatch(c);

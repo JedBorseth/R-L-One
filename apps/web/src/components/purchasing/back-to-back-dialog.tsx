@@ -1,11 +1,21 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { IsoDate, ItemNo } from "@rl-one/domain";
+import {
+  type Customer,
+  CustomerCode,
+  type DeliveryAddress,
+  IsoDate,
+  ItemNo,
+  type PurchaseDeliverTo,
+} from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
+import { CircleAlertIcon, Loader2Icon, MapPinPlusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
+import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,7 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -25,20 +35,32 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { todayIso } from "@/lib/format";
+import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { outworkKeys } from "@/rpc/outwork";
 import { suppliersAtom } from "@/rpc/suppliers";
 import { RlOneClient } from "@/rpc-client";
+import { deliverToLabel } from "./po-header-dialog";
+import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**
  * A back-to-back order (OrderlineBOX `PCKt018`): the customer's sales order and the supplier's
  * PO for the same items, entered together. Each item is sold on sales line n and bought on PO
- * line n; nothing is saved unless both are.
+ * line n; nothing is saved unless both are. The order goes to one of the customer's delivery
+ * addresses or the account's own, and the supplier delivers to our works, to that address
+ * (OrderlineBOX `podeladdress` D), or as arranged.
  */
 
 const enterBackToBackOrderAtom = RlOneClient.mutation("enterBackToBackOrder");
 const isIsoDate = Schema.is(IsoDate);
 const isItemNo = Schema.is(ItemNo);
+const isCustomerCode = Schema.is(CustomerCode);
+const deliverToChoices: ReadonlyArray<PurchaseDeliverTo> = ["company", "customer", "blank"];
+/** Nothing to look up yet: no customer code, or staff who may not see addresses. */
+const noAddresses = Atom.make(AsyncResult.initial<ReadonlyArray<DeliveryAddress>>());
+const noCustomer = Atom.make(AsyncResult.initial<Customer>());
 
 interface ItemDraft {
   readonly key: string;
@@ -93,6 +115,8 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   const ids = {
     customer: useId(),
     customerPo: useId(),
+    orderDate: useId(),
+    address: useId(),
     supplier: useId(),
     deliverTo: useId(),
     notes: useId(),
@@ -104,7 +128,24 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   const [customerCode, setCustomerCode] = useState("");
   const [customerPo, setCustomerPo] = useState("");
   const [supplierCode, setSupplierCode] = useState("");
-  const [deliverTo, setDeliverTo] = useState<"company" | "blank">("company");
+  /** The code as it was when the box was last left: the customer whose addresses are offered. */
+  const [lookedUp, setLookedUp] = useState("");
+  /** Undefined until someone picks: the customer's default delivery address, else the account. */
+  const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  const [deliverTo, setDeliverTo] = useState<PurchaseDeliverTo>("company");
+  const access = useAccess();
+  const canAddresses = access.canCall("listDeliveryAddresses") && access.canCall("getCustomer");
+  const canAddAddress = access.canCall("createDeliveryAddress");
+  const code = isCustomerCode(lookedUp) && canAddresses ? lookedUp : null;
+  const customer = useAtomValue(code ? customerAtom(code) : noCustomer);
+  const addresses = useAtomValue(code ? deliveryAddressesAtom(code) : noAddresses);
+  const found = code !== null && AsyncResult.isSuccess(customer);
+  const usual = AsyncResult.isSuccess(addresses)
+    ? (addresses.value.find((a) => a.isDefault && a.active)?.id ?? null)
+    : null;
+  const deliveryAddressId = picked === undefined ? usual : picked;
+  // The day the order was placed, on the sales order and its PO alike.
+  const [orderDate, setOrderDate] = useState(todayIso());
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<ReadonlyArray<ItemDraft>>([blankItem()]);
   const [busy, setBusy] = useState(false);
@@ -117,8 +158,23 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
 
   const submit = async () => {
     setError(null);
-    if (customerCode.trim() === "") return setError("Enter the customer's account code.");
+    const typed = customerCode.trim().toUpperCase();
+    if (typed === "") return setError("Enter the customer's account code.");
     if (supplierCode === "") return setError("Choose the supplier.");
+    if (!isIsoDate(orderDate)) return setError("Pick the order date.");
+    // The order goes to the address shown, so wait for the customer's addresses to show.
+    const addressKnown = typed === lookedUp && found && AsyncResult.isSuccess(addresses);
+    const lookingUp =
+      typed !== lookedUp || !(AsyncResult.isFailure(customer) || AsyncResult.isFailure(addresses));
+    if (canAddresses && isCustomerCode(typed) && !addressKnown && lookingUp) {
+      if (typed !== lookedUp) {
+        setLookedUp(typed);
+        setPicked(undefined);
+      }
+      return setError(
+        "Looking up the customer's delivery addresses. Check the address, then enter the order.",
+      );
+    }
     const lines = [];
     for (const [index, item] of items.entries()) {
       const n = index + 1;
@@ -155,9 +211,11 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
     setBusy(true);
     const exit = await enter({
       payload: {
-        customerCode: customerCode.trim().toUpperCase(),
+        customerCode: typed,
         supplierCode,
         deliverTo,
+        orderDate,
+        ...(addressKnown ? { deliveryAddressId } : {}),
         lines: [first, ...rest],
         ...(customerPo.trim() ? { customerPo: customerPo.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -185,7 +243,17 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             autoComplete="off"
             value={customerCode}
             onChange={(e) => setCustomerCode(e.target.value)}
+            onBlur={() => {
+              const next = customerCode.trim().toUpperCase();
+              if (next === lookedUp) return;
+              setLookedUp(next);
+              // Another customer has other addresses.
+              setPicked(undefined);
+            }}
           />
+          {code !== null && AsyncResult.isFailure(customer) && (
+            <FieldDescription>No customer with that code.</FieldDescription>
+          )}
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.customerPo}>Customer's PO</FieldLabel>
@@ -195,6 +263,51 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             value={customerPo}
             onChange={(e) => setCustomerPo(e.target.value)}
           />
+        </Field>
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor={ids.address}>Delivery address</FieldLabel>
+          {found && code !== null ? (
+            <div className="flex min-w-0 gap-1.5">
+              <div className="min-w-0 flex-1">
+                <DeliveryAddressSelect
+                  id={ids.address}
+                  customerCode={code}
+                  value={deliveryAddressId}
+                  onChange={setPicked}
+                />
+              </div>
+              {canAddAddress && (
+                <DeliveryAddressDialog
+                  customerCode={code}
+                  trigger={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="shrink-0"
+                      aria-label="New address"
+                      title="New address"
+                    >
+                      <MapPinPlusIcon />
+                    </Button>
+                  }
+                  onSaved={(address) => setPicked(address.id)}
+                />
+              )}
+            </div>
+          ) : (
+            <Select disabled>
+              <SelectTrigger id={ids.address}>
+                <SelectValue
+                  placeholder={
+                    canAddresses ? "Enter the customer first" : "The customer's account address"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent />
+            </Select>
+          )}
+          <FieldDescription>Where the customer's order goes.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
@@ -213,18 +326,35 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.deliverTo}>Supplier delivers to</FieldLabel>
-          <Select
-            value={deliverTo}
-            onValueChange={(v) => setDeliverTo(v === "blank" ? "blank" : "company")}
-          >
+          <Select value={deliverTo} onValueChange={(v) => setDeliverTo(v as PurchaseDeliverTo)}>
             <SelectTrigger id={ids.deliverTo}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="company">Our works</SelectItem>
-              <SelectItem value="blank">No address (arranged with the supplier)</SelectItem>
+              {deliverToChoices.map((choice) => (
+                <SelectItem key={choice} value={choice}>
+                  {deliverToLabel[choice]}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
+          {deliverTo === "customer" && (
+            <FieldDescription>
+              The PO prints the delivery address above, and the line can ship direct from the
+              supplier.
+            </FieldDescription>
+          )}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={ids.orderDate}>Order date</FieldLabel>
+          <Input
+            id={ids.orderDate}
+            type="date"
+            value={orderDate}
+            aria-invalid={!isIsoDate(orderDate)}
+            onChange={(e) => setOrderDate(e.target.value)}
+          />
+          <FieldDescription>On the sales order and its PO.</FieldDescription>
         </Field>
       </div>
 
@@ -341,7 +471,10 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       </div>
 
       <Field>
-        <FieldLabel htmlFor={ids.notes}>PO notes</FieldLabel>
+        <div className="flex items-end justify-between gap-2">
+          <FieldLabel htmlFor={ids.notes}>PO notes</FieldLabel>
+          <StandardNotePicker onPick={(text) => setNotes((n) => appendNote(n, text))} />
+        </div>
         <Textarea
           id={ids.notes}
           rows={2}

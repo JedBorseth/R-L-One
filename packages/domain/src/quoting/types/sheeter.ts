@@ -445,8 +445,9 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
       machineKey: "sheeter",
       label: `Sheet ${I.material || "roll stock"} to ${inchesText(p.W)} × ${inchesText(p.L)} in`,
       setupMinutes: Math.round(numOr(R.sheeterSetupHrs, 0.25) * 60),
-      runPerHour: numOr(R.sheeterRunPerHr, 1000),
-      basis: "sheets",
+      // A laminated piece is two sheets, and the item counts pieces.
+      runPerHour: numOr(R.sheeterRunPerHr, 1000) / (I.laminate ? 2 : 1),
+      basis: I.laminate ? "pieces" : "sheets",
       operators: 1,
       machineCode: R.sheeterMachineCode ?? null,
     },

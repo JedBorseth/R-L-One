@@ -1,10 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  CompanySettings,
-  IsoDate,
-  PurchaseOrderSendMethod,
-  SupplierRequest,
-  SupplierRequestItem,
+import {
+  businessDate,
+  type CompanySettings,
+  type IsoDate,
+  type PurchaseOrderSendMethod,
+  type SupplierRequest,
+  type SupplierRequestItem,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -276,7 +277,7 @@ function RequestDocument({
           className="text-[12px]"
           facts={[
             ["Request no.", <span className="font-mono">{request.requestNo}</span>],
-            ["Date", formatDate((request.sentAt ?? request.createdAt).toISOString().slice(0, 10))],
+            ["Date", formatDate(businessDate(request.sentAt ?? request.createdAt))],
             ["Account", request.supplierCode],
             ...(request.replyBy ? [["Reply by", formatDate(request.replyBy)] as const] : []),
             ...(request.createdByName ? [["Buyer", request.createdByName] as const] : []),

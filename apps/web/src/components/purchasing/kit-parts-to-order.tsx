@@ -1,8 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  HOME_CURRENCY,
   IsoDate,
   type KitPartProposal,
   kitPartPriceEach,
+  type PriceCurrency,
   type PurchaseOrder,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -33,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { date, formatMoney, qty } from "@/lib/format";
+import { date, formatMoney, formatMoneyIn, moneyUnit, qty } from "@/lib/format";
 import { kitsKey } from "@/rpc/kits";
 import {
   kitPartProposalsAtom,
@@ -41,6 +43,7 @@ import {
   raiseKitPartPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
+import { useBuyingRates } from "./new-po-dialog";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
@@ -49,15 +52,17 @@ interface Draft {
   readonly ticked: boolean;
   readonly supplierCode: string;
   readonly quantity: string;
-  readonly price: string;
-  /** The buyer typed the price; otherwise it follows the quantity (set-up spread over it). */
-  readonly priceEdited: boolean;
+  /** The price the buyer typed; without one it follows the quantity and the supplier. */
+  readonly price: string | undefined;
   readonly dueOn: string;
 }
 
-/** The price each for a quantity: the unit cost with the part's set-up spread over it. */
-const priceFor = (p: KitPartProposal, quantity: number) =>
-  p.unitCost === null ? "" : String(kitPartPriceEach(p.unitCost, p.setupCost, quantity));
+/**
+ * The price each on the PO, in its supplier's currency: the unit cost with the part's set-up
+ * spread over the quantity.
+ */
+const priceFor = (p: KitPartProposal, d: Draft, to: PriceCurrency) =>
+  String(kitPartPriceEach(p, to, Number(d.quantity)) ?? "");
 
 /** The part's buying terms, when it has any: "Min. order 1,500 · 5% overs · $50.00 set-up". */
 const termsOf = (p: KitPartProposal) =>
@@ -73,8 +78,7 @@ const draftOf = (p: KitPartProposal): Draft => ({
   ticked: false,
   supplierCode: p.supplierCode ?? "",
   quantity: String(p.quantity),
-  price: priceFor(p, p.quantity),
-  priceEdited: false,
+  price: undefined,
   dueOn: p.requiredBy,
 });
 
@@ -89,6 +93,12 @@ export function KitPartsToOrder() {
     (s) => !s.inactive,
   );
   const raise = useAtomSet(raiseKitPartPurchaseOrdersAtom, { mode: "promiseExit" });
+  const buyingRates = useBuyingRates();
+  /** The currency of the supplier a line goes to; the proposal's own rate for its own supplier. */
+  const currencyOf = (p: KitPartProposal, supplierCode: string): PriceCurrency => {
+    const code = suppliers.find((s) => s.code === supplierCode)?.currencyCode ?? p.currencyCode;
+    return code === p.currencyCode ? p : buyingRates(code);
+  };
   const canRaise = useAccess().canCall("raiseKitPartPurchaseOrders");
   const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map());
   const [busy, setBusy] = useState(false);
@@ -120,11 +130,13 @@ export function KitPartsToOrder() {
       const what = `${p.partNo} on job ${p.kitWoNo}`;
       const quantity = Number(d.quantity);
       const price = Number(d.price);
+      // An untouched price is left to the server, which converts it at the PO's own rate.
+      const priced = d.price === undefined && p.unitCost !== null;
       if (d.supplierCode === "") return setError(`Choose a supplier for ${what}.`);
       if (!Number.isFinite(quantity) || quantity <= 0) {
         return setError(`Enter how many to order of ${what}.`);
       }
-      if (d.price.trim() === "" || !Number.isFinite(price) || price < 0) {
+      if (!priced && (!d.price?.trim() || !Number.isFinite(price) || price < 0)) {
         return setError(`Enter a price for ${what}.`);
       }
       lines.push({
@@ -132,7 +144,7 @@ export function KitPartsToOrder() {
         partId: p.partId,
         supplierCode: d.supplierCode,
         quantity,
-        price,
+        ...(priced ? {} : { price }),
         ...(d.dueOn ? { dueOn: toIsoDate(d.dueOn) } : {}),
       });
     }
@@ -165,7 +177,10 @@ export function KitPartsToOrder() {
           {raised.map((po) => (
             <span key={po.poNo}>
               <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {po.totalValue === null ? "value not shown" : formatMoney(po.totalValue)})
+              {po.totalValue === null
+                ? "value not shown"
+                : formatMoneyIn(po.totalValue, po.currencyCode)}
+              )
             </span>
           ))}
         </div>
@@ -191,6 +206,7 @@ export function KitPartsToOrder() {
                 {proposals.map((p) => {
                   const d = draft(p);
                   const what = `${p.partNo} on job ${p.kitWoNo}`;
+                  const currency = currencyOf(p, d.supplierCode);
                   return (
                     <TableRow key={keyOf(p)} data-state={d.ticked ? "selected" : undefined}>
                       <TableCell>
@@ -253,15 +269,7 @@ export function KitPartsToOrder() {
                           aria-label={`Quantity of ${what}`}
                           className="w-28 tabular"
                           value={d.quantity}
-                          onChange={(e) => {
-                            const quantity = Number(e.target.value);
-                            setDraft(p, {
-                              quantity: e.target.value,
-                              ...(d.priceEdited || !(quantity > 0)
-                                ? {}
-                                : { price: priceFor(p, quantity) }),
-                            });
-                          }}
+                          onChange={(e) => setDraft(p, { quantity: e.target.value })}
                         />
                       </TableCell>
                       <TableCell>
@@ -272,11 +280,14 @@ export function KitPartsToOrder() {
                           aria-label={`Price of ${what}`}
                           placeholder="No price"
                           className="w-28 tabular"
-                          value={d.price}
-                          onChange={(e) =>
-                            setDraft(p, { price: e.target.value, priceEdited: true })
-                          }
+                          value={d.price ?? priceFor(p, d, currency)}
+                          onChange={(e) => setDraft(p, { price: e.target.value })}
                         />
+                        {currency.currencyCode !== HOME_CURRENCY && (
+                          <div className="text-muted-foreground mt-1 text-xs">
+                            {moneyUnit(currency.currencyCode)}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Input
