@@ -14,6 +14,18 @@ export const LINE_VALUE = (l = "l") =>
   `round(priced_value(${l}.quantity, ${l}.price, ${l}.price_unit_code), 2)`;
 
 /**
+ * What invoice line `il` billed that the customer still has: its quantity less what came back on
+ * credit notes not void. Price credits bring nothing back. A lot price is billed while any of
+ * its goods are kept, whatever the credits came to in money.
+ */
+export const KEPT_QTY = (il: string) => `
+  (${il}.quantity
+   - coalesce((SELECT sum(cl.quantity)
+               FROM invoice_lines cl JOIN invoices cn ON cn.id = cl.invoice_id
+               WHERE cl.credited_line_id = ${il}.id
+                 AND cn.status <> 'void' AND NOT cl.price_credit), 0))`;
+
+/**
  * The value of `qty` of the line still to ship: its share of the line's value by quantity.
  * A lot price is billed whole on the line's first despatch (docs/departures.md,
  * "Lot prices"), so a lot line is worth all of its value until anything ships, then nothing.

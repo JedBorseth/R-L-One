@@ -29,9 +29,9 @@ line's value whatever the quantity.
 An order line's lot price is **billed once, on its first despatch invoice**. When the line ships
 in parts (or call-offs), each later invoice lists what shipped at 0, marked "(lot price already
 invoiced)". Cancelling the despatch that billed it moves the sum to the line's earliest invoice
-still pending; with none pending, the line's next despatch bills it. Once credit notes for
-returned goods (not price credits) have taken back the whole sum, the line's next despatch
-bills it again: those goods replace the ones returned.
+still pending; with none pending, the line's next despatch bills it. Once credit notes have taken
+back all the goods it billed, the line's next despatch bills it again: those goods replace the
+ones returned. A price credit takes no goods back, so on its own it leaves the lot billed.
 So the value still to ship on a lot line (order book, dashboard, Outstanding orders report,
 order page) is the whole sum until anything ships, then nothing (`OUTSTANDING_VALUE` in
 `apps/server/src/shared/LineValue.ts`).

@@ -41,7 +41,7 @@ import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -1095,9 +1095,9 @@ export class DespatchService extends Context.Service<
               }
               // Lines whose lot price (one sum for the line) an invoice not void has billed.
               // Read once the lines are locked, so two first despatches can't both bill it.
-              // A lot whose whole value came back on credit notes for returned goods (not
-              // price credits) is billed again: the goods that ship next replace the ones
-              // returned, and would otherwise go out for nothing.
+              // A lot whose goods all came back on credit notes (price credits bring none
+              // back) is billed again: the goods that ship next replace the ones returned,
+              // and would otherwise go out for nothing.
               const billed = yield* sql`
                 SELECT il.sales_order_line_id AS id
                 FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
@@ -1106,13 +1106,7 @@ export class DespatchService extends Context.Service<
                   AND i.status <> 'void' AND il.goods_value > 0
                   AND ${sql.literal(IS_LOT_UNIT("il.price_unit_code"))}
                 GROUP BY il.sales_order_line_id
-                HAVING sum(il.goods_value
-                           - coalesce((SELECT sum(cl.goods_value)
-                                       FROM invoice_lines cl
-                                       JOIN invoices cn ON cn.id = cl.invoice_id
-                                       WHERE cl.credited_line_id = il.id
-                                         AND cn.status <> 'void' AND NOT cl.price_credit), 0))
-                       > 0
+                HAVING sum(${sql.literal(KEPT_QTY("il"))}) > 0
               `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
               const lotBilled = new Set(billed.map((line) => line.id));
               // What manual invoices billed ahead on each line and no despatch has shipped yet:
