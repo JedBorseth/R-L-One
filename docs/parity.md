@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 159 | 99% |
 | Has a screen | 159 | 99% |
 | Browser-tested | 158 | 99% |
-| Done | 103 | 64% |
+| Done | 104 | 65% |
 
 Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
@@ -93,7 +93,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 33 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
-| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `e2e` | 5 | A machine's outstanding jobs (the Bookings page) cannot be printed or exported (old `Print`). The work-to print covers one day's plan and leaves out arrears; the Production plan prints by current machine, but without the jobs whose step there comes later. |
+| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 24 | A job's start time within the day (`PCKt020za`, start hours and minutes) cannot be set; RL One plans a step by day and run order only. |

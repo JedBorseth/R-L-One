@@ -150,7 +150,7 @@ README: what the area is for, its screens and its words.
 - [Batch bookings](production/batch-bookings.md): Book good, scrap and hours on many jobs and machines at once from one screen.
 - [Book finished goods to stock](production/book-to-stock.md): Put what a job made into stock on pallets, print labels, and amend or reverse a receipt that was wrong.
 - [Book production in the office](production/book-production.md): Book good, scrap, hours, downtime and waste on a job's step from a PC, book the last step and its stock in one go, or book a hand-work crew.
-- [Bookings](production/bookings.md): Look up production bookings by machine, job and date, and see a machine's outstanding jobs.
+- [Bookings](production/bookings.md): Look up production bookings by machine, job and date, and see, print or export a machine's outstanding jobs.
 - [Change a job's route](production/change-a-job-route.md): Add a step, change the order of the steps, move a step to another machine, change a step's operation, setup, speed or crew, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
 - [Complete, close out or reopen a job](production/complete-a-job.md): Finish a job, clear leftover stock off its pallets to waste or stock, or reopen a complete job to book more.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
