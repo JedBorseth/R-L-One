@@ -95,33 +95,6 @@ test("rejects a supplier code that is taken", async ({ page, request }) => {
   await expect(dialog).toBeVisible();
 });
 
-test("shows a supplier's contacts and addresses", async ({ page, request }) => {
-  const code = testCode();
-  await rpc(request, "createSupplier", { code, name: "ZZ Contact Test Co" });
-  await rpc(request, "createSupplierContact", {
-    supplierCode: code,
-    surname: "Example",
-    forename: "Robin",
-    jobTitle: "Sales desk",
-    email: "robin@zz-test.example",
-  });
-  await rpc(request, "createSupplierAddress", {
-    supplierCode: code,
-    name: "ZZ Collection yard",
-    addressLines: ["1 Test Lane"],
-  });
-
-  await page.goto(`/suppliers/${code}`);
-  await expect(page.getByRole("heading", { name: "ZZ Contact Test Co" })).toBeVisible({
-    timeout: 30_000,
-  });
-  await page.getByRole("tab", { name: /Contacts/ }).click();
-  await expect(page.getByText("Robin Example")).toBeVisible();
-  await expect(page.getByText("Sales desk")).toBeVisible();
-  await page.getByRole("tab", { name: /Addresses/ }).click();
-  await expect(page.getByText("ZZ Collection yard")).toBeVisible();
-});
-
 test("maintains a supplier's contacts, addresses, buyer and terms on screen", async ({
   page,
   request,

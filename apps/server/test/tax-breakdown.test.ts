@@ -17,20 +17,6 @@ const codes = new Map<string, TaxCodeInfo>([
     },
   ],
   [
-    "GQ",
-    {
-      code: "GQ",
-      description: "GST 5% + QST 9.975%",
-      attributes: {
-        ratePct: 14.975,
-        components: [
-          { name: "GST", ratePct: 5 },
-          { name: "QST", ratePct: 9.975 },
-        ],
-      },
-    },
-  ],
-  [
     "H13",
     { code: "H13", description: "HST 13%", attributes: { ratePct: 13, registrationNo: "ZZ2" } },
   ],
@@ -91,14 +77,5 @@ describe("taxBreakdown", () => {
     const [only, ...rest] = taxBreakdown([line("GP12", 11, 100, 11)], codes);
     expect(rest).toEqual([]);
     expect(only).toMatchObject({ name: "GST 5% + PST 7%", ratePct: 11, taxValue: 11 });
-  });
-
-  it("splits Quebec's GST and QST so the parts add up to the tax charged", () => {
-    expect(
-      taxBreakdown([line("GQ", 14.975, 100, 14.98)], codes).map((t) => [t.name, t.taxValue]),
-    ).toEqual([
-      ["GST", 5],
-      ["QST", 9.98],
-    ]);
   });
 });

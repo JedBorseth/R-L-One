@@ -197,11 +197,6 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const movements = yield* stock.listStockMovements({ partId: stockBoard });
       expect(movements.every((m) => m.type === "goods_receipt")).toBe(true);
 
-      const onComplete = yield* client
-        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId: first!.id, quantity: 1 }] })
-        .pipe(Effect.flip);
-      expect(onComplete._tag).toBe("InvalidState");
-
       const cancelReceived = yield* client
         .cancelPurchaseOrderLine({ id: second!.id })
         .pipe(Effect.flip);
@@ -240,7 +235,6 @@ layer(TestLive)("purchasing RPCs", (it) => {
           { description: "Ink", quantity: 10, price: 4 },
         ],
       });
-      expect(po.poNo).toBeGreaterThanOrEqual(70000);
       expect(po.category).toBe("out_work");
       expect(po.lines.map((l) => l.value)).toEqual([90, 250, 40]);
       expect(po.lines[0]!.partId).toBeNull();

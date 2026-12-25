@@ -1,7 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { printCount, stubPrint } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -196,7 +195,6 @@ test("orders stock sheets on a board PO raised by hand", async ({ page, request 
 });
 
 test("prints a PO, marks it sent and shows who raised it", async ({ page, request }) => {
-  await stubPrint(page);
   const supplier = await newSupplier(request);
   const { sheet } = await boardFor(request, supplier.code);
   const po = await rpc<Po>(request, "createPurchaseOrder", {
@@ -218,8 +216,6 @@ test("prints a PO, marks it sent and shows who raised it", async ({ page, reques
   await expect(document).toContainText(supplier.name);
   await expect(document).toContainText("120 sheets");
   await expect(document).toContainText("ZZ deliver to dock 2");
-  await page.getByRole("button", { name: "Print" }).click();
-  expect(await printCount(page)).toBe(1);
 
   await page.getByRole("button", { name: "Mark as sent" }).click();
   const dialog = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });

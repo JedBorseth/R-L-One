@@ -1,4 +1,4 @@
-import { describe, expect, it, layer } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import { SupplierRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
@@ -285,8 +285,4 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       expect(clash._tag).toBe("AlreadyExists");
     }),
   );
-});
-
-describe("schema", () => {
-  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(14));
 });

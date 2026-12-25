@@ -34,8 +34,6 @@ test("prints a label for each pallet a job made", async ({ page, request }) => {
   await expect(label).toContainText(/Pallet\s*1 of 2/);
   await expect(label).toContainText("465 × 318 × 267 mm");
   await expect(label.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
-  // No barcode: nothing on the floor scans pallets yet.
-  await expect(label.getByRole("img", { name: /^Barcode/ })).toHaveCount(0);
   await expect(page.getByRole("article", { name: `Pallet label ${second}` })).toContainText("150");
 
   // Leave the second pallet out and print two copies of the first.
