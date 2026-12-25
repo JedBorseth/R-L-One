@@ -2242,6 +2242,9 @@
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts"
+      ],
+      "gaps": [
+        "Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here."
       ]
     },
     "PCKt006": {
@@ -2272,9 +2275,7 @@
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "gaps": [
-        "Bought-in goods cannot be split into pallets as they are received: a delivery is booked as one pallet."
-      ]
+      "gaps": []
     },
     "PCKt025": {
       "area": "purchasing",

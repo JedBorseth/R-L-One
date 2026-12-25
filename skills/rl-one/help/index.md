@@ -233,7 +233,7 @@ README: what the area is for, its screens and its words.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
-- [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage and rolls.
+- [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.
 - [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
 - [Roll grades](purchasing-stock/roll-grades.md): Set up each roll grade's basis weight, caliper and widths stocked, and each roll supplier's truck.
 - [Roll stock](purchasing-stock/roll-stock.md): Masonite and chipboard rolls in stock, by roll and by width, in tons, linear feet and square feet, with job demand.

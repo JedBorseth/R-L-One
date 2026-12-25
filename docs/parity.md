@@ -112,8 +112,8 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt005` | Board Stock Orders | `phase-1` | `done` | 20 |  |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 14 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 16 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.; A sundry PO cannot be tied to a job or sales order on screen. |
-| `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 9 |  |
-| `PCKt006` | Receive Orders | `phase-1` | `e2e` | 10 | Bought-in goods cannot be split into pallets as they are received: a delivery is booked as one pallet. |
+| `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 9 | Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here. |
+| `PCKt006` | Receive Orders | `phase-1` | `done` | 10 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 8 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 5 |  |
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 3 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
