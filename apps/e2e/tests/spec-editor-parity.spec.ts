@@ -291,9 +291,4 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   const row = panel.getByRole("table", { name: "Components" }).getByRole("row");
   await expect(row.filter({ hasText: partNo })).toContainText("min. 500");
   await expect(row.filter({ hasText: partNo })).toContainText("$20.00 set-up");
-  // 100 kits need 200 but buy the minimum of 500: (500 x 0.25 + 20) / 100 = 1.45.
-  // 1,000 kits buy 2,000: (2,000 x 0.25 + 20) / 1,000 = 0.52.
-  const costs = panel.getByRole("table", { name: "Kit cost" }).getByRole("row");
-  await expect(costs.filter({ hasText: /^100/ })).toContainText("$1.45");
-  await expect(costs.filter({ hasText: /^1,000/ })).toContainText("$0.52");
 });

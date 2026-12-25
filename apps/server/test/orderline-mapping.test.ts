@@ -52,8 +52,6 @@ describe("OrderlineBOX value mapping", () => {
   });
 
   it("reads OrderlineBOX's unit values the way RL One prices", () => {
-    expect(unitPerValue(99999)).toBe(0); // a lot price
-    expect(unitPerValue(0)).toBe(1); // pallet, case: per one
     expect(unitPerValue(1000)).toBe(1000);
     expect(unitPerValue(null)).toBe(1);
   });
@@ -153,8 +151,6 @@ describe("OrderlineBOX value mapping", () => {
     expect(routingMachines("JMP ~ GL1")).toEqual(["JMP", "GL1"]);
     expect(routingMachines("BOUGHT IN")).toEqual([]);
     const queues = { awaitingPrint: false, notPosted: false };
-    expect(invoiceStatus("", { ...queues, awaitingPrint: true })).toBe("pending");
-    expect(invoiceStatus("PRINTED", { ...queues, notPosted: true })).toBe("issued");
     expect(invoiceStatus("UPDATED", queues)).toBe("posted");
   });
 

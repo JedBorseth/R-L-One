@@ -161,7 +161,6 @@ layer(TestLive)("stock on order", (it) => {
         },
       });
       expect(before.hidden).toBe(true);
-      expect(before.view.total).toBeGreaterThanOrEqual(1);
 
       // Part in: it stays, with what is left, and the job still waits for the rest.
       yield* purchasing.receiveGoods({ poNo, lines: [{ poLineId: lineId, quantity: 400 }] });

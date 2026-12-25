@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { drop } from "./drag.ts";
 import { createTestMachine, newJob, rpc, stubPrint } from "./print-helpers.ts";
 
 /**
@@ -209,7 +210,7 @@ async function drag(page: Page, source: Locator, target: Locator) {
   const to = await target.boundingBox();
   if (!to) throw new Error("drop target is not visible");
   await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 28), { steps: 12 });
-  await page.mouse.up();
+  await drop(page);
 }
 
 test("tries a move as a what-if, discards it, then saves it", async ({ page, request }) => {
