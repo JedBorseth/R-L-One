@@ -277,7 +277,7 @@ const sameSheet = (row: BoardRow, sheet: { readonly w: number; readonly l: numbe
 
 /** The pieces a product is made of, each its own item; none for a product made as one. */
 const piecesOf = (draft: SpecDraft | null): ReadonlyArray<SpecPieceDraft> =>
-  draft?.kit && draft.kit.pieces.length >= 2 ? draft.kit.pieces : [];
+  draft?.kit?.pieces ?? [];
 
 /**
  * A blank on its ordered sheet, as the spec keeps it: sizes and sheet in sixteenths, the

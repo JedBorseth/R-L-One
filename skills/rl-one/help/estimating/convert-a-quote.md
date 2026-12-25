@@ -32,7 +32,8 @@ requote. Greyed while the quote still needs approval or AI checking.
    - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
      **Pallet quantity** and **Die number** (blank = new die). Change any of them.
    - A quote made of pieces (partition long and short pieces, a custom quote with several board
-     lines) becomes a kit with one item per piece; pick each piece's board.
+     lines, or one line at more than one piece per unit) becomes a kit with one item per piece;
+     pick each piece's board.
    - **Kit components** (kitted quotes): list the items and bought-in parts in one kit.
    - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs
      the customer, or leave it blank: it isn't charged until someone adds it to the order's
