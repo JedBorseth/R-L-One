@@ -57,7 +57,7 @@ export const pailsToQty = (pails: number, pailSize: number): number => round3(pa
 
 /** `qty` rounded up to whole pails; unchanged for an ink not bought in pails. */
 export const roundUpToPails = (qty: number, pailSize: number): number =>
-  pailSize > 0 ? pailsToQty(Math.ceil(qty / pailSize - 1e-9), pailSize) : qty;
+  pailSize > 0 ? pailsToQty(Math.ceil(qty / pailSize - 1e-6), pailSize) : qty;
 
 /**
  * Whether `stock` covers `jobs` open jobs that each use `jobQty` (one ink's figures): with no
