@@ -24,7 +24,10 @@ that order alone with its lines ticked, so go straight to step 2.
    1 and 2).
 2. Click **Create shipment…** in the bar at the bottom. The **Create BOL** dialog opens.
 3. Check each line's **Ship** quantity (it starts at what is in stock, up to what is
-   outstanding) and, if you know them, its **Pallets**.
+   outstanding) and, if you know them, its **Pallets**. Shipping less for good? Tick
+   [**Close … short**](part-shipments-and-over-under.md).
+   The customer's PO is under each line. If the order came without one, type it there: it is
+   saved on the order line and prints on the BOL and the invoice.
 4. **Ship date** is today. Another date shows a warning, because the invoice takes the
    same date: tick **Use … anyway** to keep it.
 5. **Haulier**: the carrier's name, when a carrier takes it. **BOL number**: leave as
@@ -48,6 +51,8 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
 
 ## Good to know
 
+- Only a missing customer PO can be typed here. One that is wrong is changed on the
+  [order](../sales/change-order-details.md).
 - When the button is greyed out, the reason is beside it ("Enter a quantity above 0 on every
   line", "Line … has only … in stock to ship", "These lines go to different delivery addresses").
 - Stock comes off the line's job pallets first, then free pallets of the part, oldest first.

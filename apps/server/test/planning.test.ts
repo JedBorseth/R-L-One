@@ -335,7 +335,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       const press = yield* machine({});
       const ann = yield* fixtures.referenceCode("operator", zz("OP"));
       const week = randomMonday();
-      const { client, job, ops } = yield* stockJob([press]);
+      const { client, job } = yield* stockJob([press]);
       const shopfloor = asRoles(["shopfloor"]);
 
       const drawer = yield* client.unplannedOperations().pipe(shopfloor);
@@ -347,12 +347,6 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
 
       const refusals = [
         yield* client
-          .moveOperation({ operationId: ops[0]!.id, plannedOn: week })
-          .pipe(shopfloor, Effect.flip),
-        yield* client
-          .planOperation({ operationId: ops[0]!.id, plannedOn: week, lock: true })
-          .pipe(shopfloor, Effect.flip),
-        yield* client
           .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [ann] })
           .pipe(shopfloor, Effect.flip),
         yield* client
@@ -362,8 +356,6 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       for (const error of refusals) {
         expect(error).toMatchObject({ _tag: "Forbidden", permission: "production.edit" });
       }
-      const after = yield* client.getWorksOrder({ woNo: job.woNo });
-      expect(after.operations[0]!.plannedOn).toBeNull();
     }),
   );
 

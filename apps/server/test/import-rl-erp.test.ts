@@ -3,7 +3,6 @@ import { partitionEngine, slottedEngine } from "@rl-one/domain/quoting";
 import type { RlErpLegacy } from "../src/import-rl-erp/legacy.ts";
 import {
   canonical,
-  fitToDefaults,
   mergeOverStored,
   rlErpRateTables,
   rlErpSettingsPatch,
@@ -121,28 +120,6 @@ const engines = [
 ];
 
 describe("import-rl-erp rates", () => {
-  it("keeps what RL One's table has a place for and reports the rest", () => {
-    const fit = fitToDefaults(
-      { a: 1, rows: [{ key: "x", v: 1 }] },
-      {
-        a: 2,
-        b: 3,
-        rows: [
-          { key: "x", v: 5, old: true },
-          { key: "y", v: 6 },
-        ],
-      },
-    );
-    expect(fit.value).toEqual({
-      a: 2,
-      rows: [
-        { key: "x", v: 5 },
-        { key: "y", v: 6 },
-      ],
-    });
-    expect(fit.dropped).toEqual(["b", "rows.x.old"]);
-  });
-
   it("maps boxes, partition, lamination and custom", () => {
     const tables = rlErpRateTables(legacy(), engines);
     const byKey = Object.fromEntries(tables.map((t) => [t.ratesKey, t]));

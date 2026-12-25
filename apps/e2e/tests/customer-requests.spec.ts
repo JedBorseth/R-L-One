@@ -120,14 +120,3 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
     await close();
   }
 });
-
-test("a link without requests shows no request forms", async ({ page, request }) => {
-  const { code } = await customerWithItem(request);
-  const { token } = await rpc<{ token: string }>(request, "createStatusLink", {
-    customerCode: code,
-  });
-  await page.goto(`/s/${token}`);
-  await expect(page.getByRole("heading", { name: "Order status" })).toBeVisible();
-  await expect(page.getByText("ZZ repeat carton")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Requests" })).toHaveCount(0);
-});

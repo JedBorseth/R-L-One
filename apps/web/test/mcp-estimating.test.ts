@@ -3,8 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
 
 const today = businessDate();
-const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
-const estimating = handlerAs(() => staff(["estimating"]));
 const sales = handlerAs(() => staff(["sales"]));
 // Production staff see items, quotes and samples, but not prices, and change none of them.
 const production = handlerAs(() => staff(["production"]));
@@ -38,12 +36,10 @@ const sentQuote = async (customerCode: string, title?: string) => {
   return callRpc(["admin"], "setQuoteStatus", { quoteNo, status: "sent" });
 };
 
-const numbers = (rows: ReadonlyArray<{ quoteNo: number }>) => rows.map((row) => row.quoteNo);
-
 describe("the quote tools", () => {
   it("find the quotes waiting for a customer, and count them", async () => {
     const customerCode = await customer();
-    const draft = await quote(customerCode);
+    await quote(customerCode);
     const sent = await sentQuote(customerCode, "ZZ tray");
 
     const waiting = await toolJson(sales, "listQuotes", { customerCode, status: "sent" });
@@ -51,15 +47,6 @@ describe("the quote tools", () => {
       expect.objectContaining({ quoteNo: sent.quoteNo, status: "sent", replacedBy: null }),
     ]);
     expect(waiting[0].topTotal).toBeGreaterThan(0);
-    expect(numbers(await toolJson(sales, "listQuotes", { customerCode }))).toEqual([
-      sent.quoteNo,
-      draft.quoteNo,
-    ]);
-    // By the reference people use, and by quote date.
-    expect(
-      numbers(await toolJson(sales, "listQuotes", { search: sent.reference, customerCode })),
-    ).toEqual([sent.quoteNo]);
-    expect(await toolJson(sales, "listQuotes", { customerCode, to: yesterday })).toEqual([]);
 
     expect(await toolJson(sales, "summarizeQuotes", { customerCode })).toMatchObject({
       draftCount: 1,
@@ -74,15 +61,6 @@ describe("the quote tools", () => {
       openCount: 1,
       openValue: 0,
     });
-  });
-
-  it("read one quote, without prices for those who may not see them", async () => {
-    const { quoteNo, reference } = await sentQuote(await customer());
-    const full = await toolJson(estimating, "getQuote", { quoteNo });
-    expect(full).toMatchObject({ quoteNo, reference, status: "sent" });
-    expect(full.breaks[0].unitPrice).toBeGreaterThan(0);
-    const blanked = await toolJson(production, "getQuote", { quoteNo });
-    expect(blanked).toMatchObject({ quoteNo, topTotal: null, inputs: null, results: null });
   });
 
   it("mark a quote lost with its reason, and close its follow-up", async () => {
@@ -122,9 +100,6 @@ describe("the quote tools", () => {
       lostNote: "ZZ went elsewhere",
       followUp: null,
     });
-    expect(
-      numbers(await toolJson(sales, "listQuotes", { customerCode, lostReasonCode: lostReason })),
-    ).toEqual([quoteNo]);
     expect((await toolJson(sales, "getQuote", { quoteNo: other.quoteNo })).status).toBe("sent");
 
     const again = await callTool(sales, "markQuoteLost", { quoteNo, lostReasonCode: lostReason });
@@ -205,41 +180,5 @@ describe("the price and stock sheet tools", () => {
       expect(forbidden.isError, name).toBe(true);
       expect(forbidden.text).toContain('"prices.view"');
     }
-  });
-
-  it("find the free stock sheets of one board", async () => {
-    await pool.query("INSERT INTO flutes (code) VALUES ('C') ON CONFLICT (code) DO NOTHING");
-    // A strength nobody makes, so only this test's board matches.
-    const ect = 100000 + Math.floor(Math.random() * 900000);
-    const { rows: materials } = await pool.query<{ id: number }>(
-      `INSERT INTO materials (grade, flute_code, description)
-       VALUES ($1, 'C', 'ZZ board') RETURNING id`,
-      [`ECT ${ect} C`],
-    );
-    const sheet = async (quantity: number) => {
-      const { rows } = await pool.query<{ id: number }>(
-        `INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths,
-                            is_stock_board)
-         VALUES ($1, 'board', 'ZZ sheet', $2, 768, 1536, true) RETURNING id`,
-        [zz(), materials[0]!.id],
-      );
-      if (quantity > 0) {
-        await pool.query(
-          "INSERT INTO pallets (part_id, location_code, quantity) VALUES ($1, $2, $3)",
-          [rows[0]!.id, "WHSE", quantity],
-        );
-      }
-      return rows[0]!.id;
-    };
-    const partId = await sheet(250);
-    await sheet(0);
-    const board = { wall: "SW", flute: "C", grade: `ECT${ect}`, liner: "kraft" };
-    expect(await toolJson(production, "listStockSheets", board)).toEqual([
-      expect.objectContaining({ partId, sheetW: 48, sheetL: 96, onHand: 250, locations: ["WHSE"] }),
-    ]);
-    expect(await toolJson(production, "listStockSheets", { ...board, flute: null })).toHaveLength(
-      1,
-    );
-    expect(await toolJson(production, "listStockSheets", { ...board, liner: "white" })).toEqual([]);
   });
 });

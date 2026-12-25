@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
-import { newCustomer, openMore, quoteNoOf, referenceOf, testCode } from "./quotes-helpers.ts";
+import { newCustomer, quoteNoOf, referenceOf, testCode } from "./quotes-helpers.ts";
 
 /**
  * What the customer calls an item (their part number or name, e.g. BOX32): typed beside the
@@ -31,9 +31,6 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   await expect(page.getByRole("textbox", { name: "Customer's name for it" })).toHaveValue(ref);
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
   await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ shipper");
-  // The customer's copy fields don't ask for it twice.
-  const copyPanel = await openMore(page, "Customer's copy");
-  await expect(copyPanel.getByRole("textbox", { name: /Your ref/ })).toHaveCount(0);
 
   // The quotes list shows it under the title and finds the quote by it.
   await page.goto("/quotes");

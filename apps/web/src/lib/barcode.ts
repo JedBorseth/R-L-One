@@ -49,6 +49,5 @@ export const code128Bars = (text: string) => {
   return { bars, total: x + quiet };
 };
 
-export const PATTERN_COUNT = PATTERNS.length;
 export const patternWidth = (symbol: number) =>
   [...(PATTERNS[symbol] ?? "")].reduce((a, b) => a + Number(b), 0);

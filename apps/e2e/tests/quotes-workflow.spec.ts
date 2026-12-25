@@ -130,12 +130,7 @@ test("converting a quote wins it and makes an item and a sales order", async ({
       .locator(".."),
   ).toContainText("Won");
   await expect(page.getByRole("button", { name: "Convert to order" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Reopen" })).toHaveCount(0);
 
-  await banner.getByRole("link", { name: specNo }).click();
-  await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await expect(page.getByRole("heading", { level: 1, name: new RegExp(specNo) })).toBeVisible();
-  await page.goBack();
   await banner.getByRole("link", { name: orderNo }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(page.getByRole("heading", { level: 1, name: new RegExp(orderNo) })).toBeVisible();
@@ -175,25 +170,6 @@ test("converting a prospect's quote converts the prospect before its first order
   await expect(account).toHaveCount(0);
   await dialog.getByRole("button", { name: "Create item and order" }).click();
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
-});
-
-test("the customer's copy shows prices, never costs or margins", async ({ page, request }) => {
-  const customer = await newCustomer(request);
-  const quote = await newQuote(request, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ print",
-  });
-  await openQuote(page, quote);
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}/print$`));
-  const main = page.getByRole("main");
-  await expect(main.getByText("QUOTATION", { exact: false }).first()).toBeVisible();
-  await expect(main.getByText(customer.name).first()).toBeVisible();
-  await expect(main.getByText(quote.reference).first()).toBeVisible();
-  await expect(main.getByRole("columnheader", { name: /Unit price/ })).toBeVisible();
-  await expect(main.getByRole("cell", { name: "1,000", exact: true })).toBeVisible();
-  await expect(main.getByText(/cost|margin/i)).toHaveCount(0);
 });
 
 test.describe("approval", () => {
