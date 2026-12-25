@@ -337,6 +337,31 @@ for (const [name, viewport] of [
   });
 }
 
+test("says when the tablet loses the server, keeps the clock going, and catches up by itself", async ({
+  page,
+  request,
+}) => {
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  await page.goto(`/floor?machine=${machineCode}`);
+  const clock = page.getByRole("timer").first();
+  await expect(clock).toBeVisible({ timeout: 30_000 });
+  const lost = page.getByRole("status").filter({ hasText: "Can't reach the server" });
+  await expect(lost).toBeHidden();
+
+  // The Wi-Fi drops: it says so, and the clock and the job stay on the screen.
+  await page.context().setOffline(true);
+  await expect(lost).toBeVisible();
+  const stood = (await clock.textContent()) ?? "";
+  await expect(clock).not.toHaveText(stood);
+  await expect(page.locator("main")).toContainText(String(woNo));
+
+  // Back again, without a touch.
+  await page.context().setOffline(false);
+  await expect(lost).toBeHidden({ timeout: 20_000 });
+  await expect(clock).toBeVisible();
+});
+
 test("the office sees a running timer, corrects it and stops it", async ({ page, request }) => {
   test.slow();
   const { code, woNo, machineCode, operationId, operator, operatorCode } = await floorJob(request);

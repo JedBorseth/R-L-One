@@ -18,7 +18,7 @@ so every job knows which inks it needs.
 
 ## Where
 
-Stock → **Ink**. Seeing it needs `stock.view`; adding or changing an ink needs `stock.edit`.
+Inventory → **Ink**. Seeing it needs `stock.view`; adding or changing an ink needs `stock.edit`.
 Ink parts also show under the **Ink** tab of [Stock](stock.md).
 
 ## What the list shows

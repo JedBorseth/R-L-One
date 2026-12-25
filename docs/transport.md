@@ -78,7 +78,7 @@ of at most nine waypoints.
 
 ## Trips
 
-Despatch and invoicing > Trips (`/trips`) shows one day at a time: the day's trips, and the
+Delivery and invoicing > Trips (`/trips`) shows one day at a time: the day's trips, and the
 despatches of that date going on our own truck that are on none ("Waiting for a trip").
 Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
 
@@ -121,10 +121,11 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   ships (from the delivery schedule, as the old system's PCKm028s does), with the whole of what
   it still owes. It counts in the trip's load (its quantity over the spec's pallet quantity,
   at least one pallet), shows under the stops, and is on the pick list with the pallets to
-  pick. It leaves the trip once it is despatched in full; its BOL then waits for a trip, marked
-  "Planned for RT-…", to go on as a stop. Deleting the trip or marking it done puts lines that
-  didn't ship back to unplanned (the old system's Complete). A line on a trip that has left
-  stays there.
+  pick. **Ship** on the line makes its BOL and invoice and puts the BOL on the trip as its last
+  stop; a BOL made outside the trip waits for one, marked "Planned for RT-…", to go on as a stop.
+  The line leaves the trip once it is despatched in full. Deleting the trip or marking it done
+  puts lines that didn't ship back to unplanned (the old system's Complete). A line on a trip
+  that has left stays there.
 - **Documents.** Each trip prints a **pick list**, its goods in loading order (the last drop
   first) with the pallets each BOL line was despatched from and where they are, then the
   planned lines with the pallets to pick (the job's first, then free stock, oldest first),
@@ -163,7 +164,7 @@ Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and plan
 
 ## Delivery schedule
 
-Despatch and invoicing > Delivery schedule (`/trips/schedule`, `deliverySchedule`) is
+Delivery and invoicing > Delivery schedule (`/trips/schedule`, `deliverySchedule`) is
 the old system's Delivery Schedule (PCKe014): open order lines due between two dates, a row per
 delivery still owed (a call-off line has one per instalment). Each row shows the customer,
 where it goes (name, town, post code and zone: the delivery address's, else the account's),
@@ -404,7 +405,7 @@ RL One adds no freight until someone picks a method. The owner needs to say:
 
 ## Collection trips
 
-Despatch and invoicing > Collection trips (`/trips/collections`, `listCollectionTrips`) is
+Delivery and invoicing > Collection trips (`/trips/collections`, `listCollectionTrips`) is
 the old system's Collection Trips (PCKm031): runs on our own trucks to fetch purchase order
 lines from suppliers. A collection trip is a trip like a delivery trip, not a second
 transport system: the same trucks and drivers, numbered RT-… with the delivery trips, and
@@ -592,9 +593,10 @@ Code: `packages/domain/src/DeliveryBoard.ts` (`BoardStop`), `CollectionTripServi
 These go to the owner. RL One uses the default shown until they answer.
 
 - **When trips are built.** RL One makes the despatch (stock off, invoice raised) when goods
-  are loaded, so a trip's stops are despatches already made; order lines can be planned onto
-  a trip beforehand, but the trip does not raise their despatches and invoices
-  (the old system's despatch by trip, PCKt009). rl-erp plans packing slips before they ship.
+  are loaded, so a trip's stops are despatches already made. Order lines can be planned onto a
+  trip beforehand, and **Ship** on them makes the BOL and invoice and adds the stop, a customer and
+  delivery address at a time (the old system's despatch by trip, PCKt009). rl-erp plans packing
+  slips before they ship; whether RL One should make BOLs before loading is still open.
 - **Floor spots.** RL One has no pallet footprint, so each pallet counts as one pallet space
   (a truck has floor spots × stack of them), and a stop's count can be changed by hand (a
   48×96 sheet pallet takes two). A planned line's pallets come from the spec's pallet

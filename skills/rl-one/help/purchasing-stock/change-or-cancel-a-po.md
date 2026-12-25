@@ -13,10 +13,16 @@ The PO's page. Needs `purchasing.edit` (Purchasing / Stores, Manager, Admin).
 
 ## Change the header
 
-Click **Edit** to change the **Order address**, **Deliver to** (Our works, Customer's address,
-or No address: arranged with the supplier), the exchange rate (foreign POs) and **Notes**.
+Click **Edit** to change the **Order address**, **Deliver to** (Our works, or No address:
+arranged with the supplier), the exchange rate (foreign POs) and **Notes**.
 Click **Save**. On a US$ PO with no exchange rate, the Bank of Canada's latest rate is shown
 under the field: click **Use it** to fill it in.
+
+A back-to-back PO also offers **Customer's delivery address**: the supplier delivers to where
+its sales order goes (the order's delivery address, or the customer's account address when the
+order has none). The PO follows the order: if the order is moved to another address, the PO
+shows and prints the new one. If the PO had already gone to the supplier, send it again. A
+printed PO must be unlocked before **Deliver to** can be changed.
 
 ## Change a line
 
