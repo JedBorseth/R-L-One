@@ -342,6 +342,13 @@ the sixteenth when it isn't; 0 finds exact sizes only. The closest still comes f
 Why: office feedback. On a small box 3 inches takes in half the catalogue, while 1 still finds
 the near match worth reusing (8 × 6.75 × 3 for 8 × 6 × 3).
 
+In the old system a quote is a spec, so its one list holds both. RL One's search lists items,
+then the quotes not yet made into items (`searchQuotesBySize`): draft, sent, won and lost, a
+requoted quote once as its newest version. A quote made into an item leaves the second list
+and is found as the item. Each quote keeps the size its engine describes
+(`quotes.length_16ths`, `width_16ths`, `depth_16ths`, migration
+`20270208103700_quote_sizes.sql`).
+
 ## Board prices are supplier price books
 
 **The old system** holds one price record per supplier and material (grade and flute), each with

@@ -115,7 +115,7 @@ README: what the area is for, its screens and its words.
 - [Create an item](estimating/create-an-item.md): Make a new item without a quote, then add its board, route and prices and approve it.
 - [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
 - [Die-cut sheet sizes (die size, press sheet, order sheet)](estimating/die-cut-sheet-sizes.md): The four sizes of a die-cut item (blank, die size, press sheet, order sheet), how Edit item works one out from another with width and length trim, and how the order sheet is suggested, checked against suppliers and counted.
-- [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
+- [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items, and quotes not yet made into items, for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
 - [Item flags](estimating/item-flags.md): Small coloured flags that show what kind of product an item is (Box, Pad, Die Cut, Partition…) next to items, quotes, order lines and jobs; setting them up, and giving an item flags of its own.
 - [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, stock, samples, documents, versions and history, and the actions on it.
