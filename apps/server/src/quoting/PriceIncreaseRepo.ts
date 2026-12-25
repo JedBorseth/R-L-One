@@ -5,6 +5,7 @@ import {
   ItemNo,
   NotFound,
   PriceIncrease,
+  type PriceIncreaseDraft,
   PriceIncreaseGradeChange,
   PriceIncreaseImpact,
   PriceIncreaseImpactRow,
@@ -155,9 +156,52 @@ export const roundPrice =
     }
   };
 
-/** Selling price rounding in SQL, the same as `roundUnitPrice` (common.ts). */
-const unitPriceSql = (raw: string) =>
-  `CASE WHEN ${raw} < 10 THEN round(${raw}, 3) ELSE round(${raw}, 2) END`;
+const roundedSql = (price: string) =>
+  `CASE WHEN ${price} < 10 THEN round(${price}, 3) ELSE round(${price}, 2) END`;
+
+/**
+ * A price per piece, raised by `c.pct` and rounded like `roundUnitPrice` (common.ts), as the
+ * price staff and the customer read: per the item's price unit. Rounding the piece instead
+ * moved a price per 1,000 a dollar at a time ($10.40 + 4% was $11.00). A lot price is a sum of
+ * money for `quantity`, so to the cent.
+ */
+const raisedSql = (price: string, unitCode: string, quantity: string) => {
+  const raised = `(${price} * (1 + c.pct / 100))`;
+  return `(SELECT round(CASE WHEN u.per > 0 THEN (${roundedSql(`${raised} * u.per`)}) / u.per
+                             WHEN ${quantity} > 0 THEN round(${raised} * ${quantity}, 2) / ${quantity}
+                             ELSE ${roundedSql(raised)} END, 8)
+           FROM (SELECT coalesce((SELECT (r.attributes->>'perValue')::numeric FROM reference_codes r
+                                  WHERE r.kind = 'unit' AND r.code = ${unitCode}), 1) AS per) u)`;
+};
+
+/** The price unit of a price list's part (`cp`): its item's, else the part's own. */
+const BAND_UNIT = `(SELECT coalesce(bv.price_unit_code, bp.unit_code) FROM parts bp
+                    LEFT JOIN spec_versions bv ON bv.id = bp.spec_version_id
+                    WHERE bp.id = cp.part_id)`;
+
+/** What a draft says, however it was sent, to tell whether two are the same. */
+const draftKey = (d: PriceIncreaseDraft) =>
+  JSON.stringify([
+    d.kind,
+    d.name.trim(),
+    d.effectiveDate,
+    d.defaultPct,
+    d.bookCode ?? null,
+    d.recordOnly ?? false,
+    d.includeSetup ?? false,
+    d.notes ?? "",
+    [...(d.gradeIds ?? [])].sort(),
+    d.rounding ?? "none",
+    d.styleNo?.trim().toUpperCase() || null,
+    d.productType ?? "all",
+    d.specStatus ?? "current",
+    d.stockedOnly ?? false,
+    d.raisedBefore ?? null,
+    d.includeProspects ?? false,
+    (d.customers ?? [])
+      .map((c) => [c.customerCode, c.pct, differs(c.pct, d.defaultPct) ? c.reason.trim() : ""])
+      .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+  ]);
 
 const Header = Schema.Struct({
   id: Schema.Int,
@@ -580,6 +624,17 @@ export class PriceIncreaseRepo extends Context.Service<
                 );
               }
               id = header.id;
+              // Somebody else saved the draft since this one was opened: refuse to undo that,
+              // unless it is this same save sent again after a lost answer.
+              if (input.seen !== undefined) {
+                const now = draftKey(yield* byId(id));
+                if (now !== draftKey(input.seen) && now !== draftKey(input)) {
+                  return yield* stateError(
+                    header,
+                    "Someone else changed this draft since you opened it, so yours was not saved. Note your changes, then press Discard to see theirs",
+                  );
+                }
+              }
               yield* sql`UPDATE price_increases SET ${sql.update(columns)} WHERE id = ${id}`.pipe(
                 Effect.orDie,
               );
@@ -936,7 +991,9 @@ export class PriceIncreaseRepo extends Context.Service<
           }
           // Spec quantity breaks: the version on sale, and with it any newer one being worked
           // on, whose breaks started as its copy. One priced again since is not raised twice.
-          const newBreak = sql.literal(unitPriceSql("b.price_each * (1 + c.pct / 100)"));
+          const newBreak = sql.literal(
+            raisedSql("b.price_each", "rv.price_unit_code", "b.quantity"),
+          );
           yield* sql`
             WITH raised AS (
               SELECT b.spec_version_id, b.seq, s.customer_code, b.price_each AS old_price,
@@ -976,7 +1033,7 @@ export class PriceIncreaseRepo extends Context.Service<
             WHERE b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
           `.pipe(Effect.orDie);
           // Customer price bands of live customer prices, with their price history.
-          const newBand = sql.literal(unitPriceSql("bd.price_each * (1 + c.pct / 100)"));
+          const newBand = sql.literal(raisedSql("bd.price_each", BAND_UNIT, "bd.from_qty"));
           yield* sql`
             WITH raised AS (
               SELECT bd.customer_price_id, bd.from_qty, cp.customer_code,
@@ -1213,8 +1270,8 @@ export class PriceIncreaseRepo extends Context.Service<
             ORDER BY x."customerCode", x."partNo", x.basis, x.quantity
           `);
         }
-        const newBand = sql.literal(unitPriceSql("bd.price_each * (1 + c.pct / 100)"));
-        const newBreak = sql.literal(unitPriceSql("b.price_each * (1 + c.pct / 100)"));
+        const newBand = sql.literal(raisedSql("bd.price_each", BAND_UNIT, "bd.from_qty"));
+        const newBreak = sql.literal(raisedSql("b.price_each", "v.price_unit_code", "b.quantity"));
         return decodeLetterItems(sql`
           SELECT * FROM (
             SELECT cp.customer_code AS "customerCode", s.id AS "specId",
@@ -1275,7 +1332,7 @@ export class PriceIncreaseRepo extends Context.Service<
           ORDER BY cu.name, c.customer_code
         `);
         const items = yield* letterItems(h, customerCode);
-        return yield* Effect.forEach(heads, (head) =>
+        const letters = yield* Effect.forEach(heads, (head) =>
           Effect.gen(function* () {
             // What an order is priced at: a Canadian dollar price is converted for a customer on
             // US dollars (`OrderPricing`), a list already in theirs is not.
@@ -1308,6 +1365,8 @@ export class PriceIncreaseRepo extends Context.Service<
             });
           }),
         );
+        // A customer whose prices all stay as they are is not told of an increase.
+        return letters.filter((letter) => letter.items.length > 0);
       });
 
       return PriceIncreaseRepo.of({ list, save, remove, impact, apply, undo, letters });

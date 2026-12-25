@@ -1132,7 +1132,10 @@ a % per customer (with a reason whenever it differs), is checked for impact (rev
 board cost increase), then approved: it sets those customers' selling prices (spec
 quantity-break prices and customer price bands) to the new prices, keeping what it changed so it
 can be undone, and takes effect on its effective date (orders dated before it keep the old
-prices). This is the old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
+prices). A raised price is rounded as staff and the customer read it: per the item's price unit
+(each, per 100, per 1,000) by the unit price rule above, and a lot's total to the cent. A draft
+saved over one somebody else has changed since it was opened is refused (`seen`). This is the
+old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
 each customer, with their prices before and after, prints from the increase, and order lines can
 be rolled back to the old price as an exception (docs/departures.md, "Price increases
 can be undone, and take effect on their date").

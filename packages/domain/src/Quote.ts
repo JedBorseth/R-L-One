@@ -1376,9 +1376,7 @@ export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")(
   createdAt: Schema.Date,
 }) {}
 
-export const SavePriceIncreaseInput = Schema.Struct({
-  /** Omit to create. */
-  id: Schema.optionalKey(RowId),
+const PriceIncreaseDraftFields = {
   kind: PriceIncreaseKind,
   name: Schema.NonEmptyString,
   effectiveDate: IsoDate,
@@ -1398,6 +1396,18 @@ export const SavePriceIncreaseInput = Schema.Struct({
   stockedOnly: Schema.optionalKey(Schema.Boolean),
   raisedBefore: Schema.optionalKey(Schema.NullOr(IsoDate)),
   includeProspects: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What a draft increase says; a saved `PriceIncrease` is one too. */
+export const PriceIncreaseDraft = Schema.Struct(PriceIncreaseDraftFields);
+export type PriceIncreaseDraft = typeof PriceIncreaseDraft.Type;
+
+export const SavePriceIncreaseInput = Schema.Struct({
+  /** Omit to create. */
+  id: Schema.optionalKey(RowId),
+  ...PriceIncreaseDraftFields,
+  /** The draft as the form opened with it: refused when somebody else has changed it since. */
+  seen: Schema.optionalKey(PriceIncreaseDraft),
 });
 export type SavePriceIncreaseInput = typeof SavePriceIncreaseInput.Type;
 
