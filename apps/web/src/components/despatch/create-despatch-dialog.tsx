@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Customer, DeliveryAddress, IsoDate, PalletGroup } from "@rl-one/domain";
+import {
+  type Customer,
+  type DeliveryAddress,
+  type IsoDate,
+  MAX_SHIPMENT_MEASURE,
+  type PalletGroup,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -12,9 +18,10 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { creditStatusMeta } from "@/components/customers/customer-meta";
 import {
   type DeliveryTermsDraft,
@@ -25,7 +32,7 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
-import { useAppForm } from "@/components/form";
+import { useAppForm, useFormDirty } from "@/components/form";
 import {
   DespatchFreightField,
   type FreightChoice,
@@ -83,6 +90,25 @@ const CreateDespatchForm = Schema.Struct({
   narrative: Schema.String,
 });
 
+const wholeOrBlank = (value: number | undefined) =>
+  value === undefined || (Number.isInteger(value) && value >= 0);
+
+/** What is wrong with the pallets, weights or volume typed, naming the box; null when nothing. */
+const figuresProblem = (value: {
+  readonly linePallets: ReadonlyArray<number | undefined>;
+  readonly palletCount: number | undefined;
+  readonly grossWeight: number | undefined;
+  readonly netWeight: number | undefined;
+  readonly volume: number | undefined;
+}): string | null =>
+  ![value.palletCount, ...value.linePallets].every(wholeOrBlank)
+    ? "Pallets must be a whole number, 0 or more"
+    : [value.grossWeight, value.netWeight, value.volume].some(
+          (v) => v !== undefined && (Number.isNaN(v) || v < 0 || v > MAX_SHIPMENT_MEASURE),
+        )
+      ? `Weights and volume must be from 0 to ${formatNumber(MAX_SHIPMENT_MEASURE)}`
+      : null;
+
 /**
  * Confirms and creates one despatch note for the selected lines of one customer going to one
  * delivery address (the despatch screen only lets staff pick such lines; the server refuses
@@ -109,12 +135,14 @@ export function CreateDespatchDialog({
   /** The trip whose drops these are: the BOL goes on it. */
   readonly tripNo?: number;
 }) {
+  const [busy, setBusy] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="gap-0 p-0 sm:max-w-[640px]">
-        {open && rows.length > 0 && (
+        {open && (
           <CreateDespatchBody
             rows={rows}
+            onBusyChange={setBusy}
             onCancel={() => onOpenChange(false)}
             onCreated={onCreated}
             {...(onDrafted ? { onDrafted } : {})}
@@ -131,14 +159,18 @@ export function CreateDespatchDialog({
  * Trello card 83).
  */
 export function CreateDespatchBody({
-  rows,
+  rows: liveRows,
+  onBusyChange,
   onCancel,
   onCreated,
   onDrafted,
   tripNo,
   cancelLabel = "Cancel",
 }: {
+  /** The lines picked. A live list: one that someone else ships leaves it. */
   readonly rows: ReadonlyArray<ReadyRow>;
+  /** While the shipment or draft saves, the dialog must not close: the result shows in it. */
+  readonly onBusyChange: (busy: boolean) => void;
   readonly onCancel: () => void;
   readonly onCreated: (despatchNo: number) => void;
   readonly onDrafted?: (draftNo: number) => void;
@@ -149,7 +181,20 @@ export function CreateDespatchBody({
   const create = useAtomSet(createDespatchAtom, { mode: "promiseExit" });
   const createDraft = useAtomSet(createDraftDespatchAtom, { mode: "promiseExit" });
   const canDraft = useAccess().canCall("createDraftDespatch") && onDrafted !== undefined;
-  const [drafting, setDrafting] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (next: boolean) => {
+    setBusyState(next);
+    onBusyChange(next);
+  };
+  // The lines as picked on opening, with their latest figures. What is typed is kept by
+  // position, so a line that leaves the live list keeps its place here and is only marked gone.
+  const [picked] = useState(liveRows);
+  const rows = picked.map((r) => liveRows.find((live) => live.id === r.id) ?? r);
+  // Not while saving: our own shipment takes the lines off the live list too.
+  const gone = new Set(
+    busy ? [] : rows.filter((r) => !liveRows.some((live) => live.id === r.id)).map((r) => r.id),
+  );
+  const goneCount = gone.size;
   // Lines the supplier ships straight to the customer (back-to-back): no stock of ours.
   const [dropShips, setDropShips] = useState<ReadonlyArray<boolean>>(() =>
     rows.map((r) => r.dropShip),
@@ -160,11 +205,12 @@ export function CreateDespatchBody({
   // The customer's PO for lines that came with none (PCKt009's `custorder`).
   const [customerPos, setCustomerPos] = useState<Readonly<Record<string, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const customer = useDespatchCustomer(rows[0]?.customerCode);
+  const first = rows.find((r) => !gone.has(r.id)) ?? rows[0];
+  const customer = useDespatchCustomer(first?.customerCode);
   const creditStatus = customer?.creditStatus ?? null;
   const stopped = creditStatus === "on_stop";
   // A credit override (PCKs017) lets one despatch through; the server uses it up.
-  const override = useOpenCreditOverride(rows[0]?.customerCode, "despatch", stopped);
+  const override = useOpenCreditOverride(first?.customerCode, "despatch", stopped);
   const onStop = stopped && override === null;
   const [blind, setBlind] = useState(false);
   // Freight: what the freight settings propose unless the shipper changes or removes it.
@@ -173,7 +219,6 @@ export function CreateDespatchBody({
   const showFreight = canCall("proposeDespatchFreight");
   // One key per dialog: a double submit or a retry returns the despatch already made.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
-  const first = rows[0];
   const mixedAddresses = new Set(rows.map((r) => r.line.deliveryAddressId)).size > 1;
   const deliveryAddressId = first?.line.deliveryAddressId ?? null;
   const addresses = useDespatchAddresses(first?.customerCode);
@@ -191,6 +236,9 @@ export function CreateDespatchBody({
   >([]);
   const today = todayIso();
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypeCodesAtom), () => []);
+
+  const missesQuantity = (quantities: ReadonlyArray<number | undefined>) =>
+    rows.some((r, i) => !gone.has(r.id) && !((quantities[i] ?? 0) > 0));
 
   const form = useAppForm({
     defaultValues: {
@@ -215,17 +263,14 @@ export function CreateDespatchBody({
           ? "Pick the ship date"
           : value.despatchDate !== today && !value.dateConfirmed
             ? "Tick “Use this date anyway” under the ship date, or set it to today"
-            : value.quantities.some((q) => q === undefined || q <= 0)
+            : missesQuantity(value.quantities)
               ? "Enter a quantity above 0 on every line"
-              : [value.grossWeight, value.netWeight, value.volume].some(
-                    (v) => v !== undefined && (Number.isNaN(v) || v < 0),
-                  )
-                ? "Weights and volume must be 0 or more"
-                : value.delivery !== null &&
-                    Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
-                      "Failure"
+              : (figuresProblem(value) ??
+                (value.delivery !== null &&
+                Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
+                  "Failure"
                   ? "Give the delivery window's start and end, the end after the start"
-                  : undefined,
+                  : undefined)),
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
@@ -239,6 +284,7 @@ export function CreateDespatchBody({
         setServerError("Enter the freight amount, or remove the freight.");
         return;
       }
+      setBusy(true);
       const exit = await create({
         payload: {
           ...payloadOf(value, first.customerCode),
@@ -249,6 +295,7 @@ export function CreateDespatchBody({
         // Planning views (trips, the delivery board) show what is still to ship.
         reactivityKeys: [despatchKey, stockKey, tripsKey],
       });
+      setBusy(false);
       if (Exit.isSuccess(exit)) {
         toast.success(`BOL ${exit.value.despatchNo} created`, {
           description: exit.value.invoiceNo
@@ -264,6 +311,13 @@ export function CreateDespatchBody({
 
   type FormValues = typeof form.state.values;
 
+  useDirtyDialog(useFormDirty(form));
+  useSavingDialog(busy);
+  // A line that has gone needs no quantity: check again without it.
+  useEffect(() => {
+    if (goneCount > 0) void form.validate("change");
+  }, [goneCount, form]);
+
   /** What stops these lines shipping as entered, checked before the server is asked. */
   const problemWith = (value: FormValues): string | null => {
     if (!first) return "Pick the lines to ship";
@@ -271,14 +325,28 @@ export function CreateDespatchBody({
     if (mixedAddresses) {
       return "These lines go to different delivery addresses: ship them separately.";
     }
-    const overLimit = rows.find((r, i) => (value.quantities[i] ?? 0) > r.line.maxQuantity);
+    const overLimit = rows.find(
+      (r, i) => !gone.has(r.id) && (value.quantities[i] ?? 0) > r.line.maxQuantity,
+    );
     if (overLimit) return overLimitMessage(overLimit);
     if (elsewhere && !moveOrders) {
       return "The orders deliver somewhere else: tick “Move the orders to this address” to ship there.";
     }
-    const over = rows.find((r, i) => !dropShips[i] && (value.quantities[i] ?? 0) > r.available);
+    const over = rows.find(
+      (r, i) => !gone.has(r.id) && !dropShips[i] && (value.quantities[i] ?? 0) > r.available,
+    );
     if (over)
       return `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`;
+    // A row left wholly empty is ignored; half of one is a slip, not an answer.
+    const half = palletGroups.findIndex((g) => (g.pallets ?? 0) > 0 !== (g.quantity ?? 0) > 0);
+    if (half >= 0) {
+      return (palletGroups[half]?.pallets ?? 0) > 0
+        ? `Pallet breakdown, row ${half + 1}: enter the quantity on each pallet, or remove the row.`
+        : `Pallet breakdown, row ${half + 1}: enter how many pallets, or remove the row.`;
+    }
+    if (!palletGroups.every((g) => wholeOrBlank(g.pallets))) {
+      return "Pallet breakdown: pallets must be a whole number.";
+    }
     return null;
   };
 
@@ -297,15 +365,27 @@ export function CreateDespatchBody({
       customerCode: customerCode as Customer["code"],
       despatchDate: value.despatchDate as IsoDate,
       ...(blind && blindAllowed ? { blind: true } : {}),
-      lines: rows.map((r, i) => ({
-        salesOrderLineId: r.line.salesOrderLineId,
-        quantity: value.quantities[i] ?? 0,
-        ...(r.line.callOffId !== null || r.line.unscheduled ? { callOffId: r.line.callOffId } : {}),
-        ...(value.linePallets[i] !== undefined ? { palletCount: value.linePallets[i] } : {}),
-        ...(dropShips[i] ? { dropShip: true } : {}),
-        ...(closeShort[r.id] && shipsShort(r, value.quantities[i]) ? { completeLine: true } : {}),
-        ...keyedPo(r),
-      })),
+      lines: rows.flatMap((r, i) =>
+        gone.has(r.id)
+          ? []
+          : [
+              {
+                salesOrderLineId: r.line.salesOrderLineId,
+                quantity: value.quantities[i] ?? 0,
+                ...(r.line.callOffId !== null || r.line.unscheduled
+                  ? { callOffId: r.line.callOffId }
+                  : {}),
+                ...(value.linePallets[i] !== undefined
+                  ? { palletCount: value.linePallets[i] }
+                  : {}),
+                ...(dropShips[i] ? { dropShip: true } : {}),
+                ...(closeShort[r.id] && shipsShort(r, value.quantities[i])
+                  ? { completeLine: true }
+                  : {}),
+                ...keyedPo(r),
+              },
+            ],
+      ),
       ...(shipTo !== null ? { deliveryAddressId: shipTo } : {}),
       ...(elsewhere ? { moveOrdersToAddress: true } : {}),
       ...(value.palletCount !== undefined ? { palletCount: value.palletCount } : {}),
@@ -331,8 +411,13 @@ export function CreateDespatchBody({
       setServerError("Pick the date the shipment is to go");
       return;
     }
-    if (value.quantities.some((q) => q === undefined || q <= 0)) {
+    if (missesQuantity(value.quantities)) {
       setServerError("Enter a quantity above 0 on every line");
+      return;
+    }
+    const figures = figuresProblem(value);
+    if (figures !== null) {
+      setServerError(figures);
       return;
     }
     if (value.despatchNo !== undefined) {
@@ -345,12 +430,12 @@ export function CreateDespatchBody({
       return;
     }
     if (!first) return;
-    setDrafting(true);
+    setBusy(true);
     const exit = await createDraft({
       payload: payloadOf(value, first.customerCode),
       reactivityKeys: [despatchKey, tripsKey],
     });
-    setDrafting(false);
+    setBusy(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Draft note ${draftLabel(exit.value.draftNo)} saved`, {
         description: "Print it for picking; confirm it once the goods are loaded.",
@@ -361,17 +446,35 @@ export function CreateDespatchBody({
     }
   };
 
+  const goneRefs = rows.filter((r) => gone.has(r.id)).map((r) => r.orderRef);
+  if (goneRefs.length === rows.length) {
+    return (
+      <div className="grid gap-5 p-6">
+        <DialogHeader>
+          <DialogTitle>Create BOL</DialogTitle>
+          <DialogDescription>Nothing here is left to ship. {goneText(goneRefs)}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" onClick={onCancel}>
+            Close
+          </Button>
+        </DialogFooter>
+      </div>
+    );
+  }
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (busy) return;
         void form.handleSubmit();
       }}
     >
       <DialogHeader className="border-b px-6 pt-6 pb-4">
         <DialogTitle>Create BOL</DialogTitle>
         <DialogDescription>
-          {rows.length} {rows.length === 1 ? "line" : "lines"} for{" "}
+          {rows.length - goneCount} {rows.length - goneCount === 1 ? "line" : "lines"} for{" "}
           <span className="text-foreground font-medium">{first?.customerName}</span>{" "}
           <span className="font-mono text-xs">{first?.customerCode}</span>, to{" "}
           <span className="text-foreground">{first?.deliverTo}</span>
@@ -422,84 +525,149 @@ export function CreateDespatchBody({
             </div>
           )
         )}
+        {goneRefs.length > 0 && (
+          <div
+            role="status"
+            className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
+          >
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+            <p>
+              {goneText(goneRefs)} This BOL leaves {goneRefs.length === 1 ? "it" : "them"} off.
+            </p>
+          </div>
+        )}
         <div className="overflow-hidden rounded-lg border">
-          <table className="w-full text-sm">
+          {/* On a phone the quantities stay put and what is outstanding and in stock goes under
+              the line, so nothing is cut off. */}
+          <table className="w-full text-sm max-sm:table-fixed">
             <thead className="bg-muted/40 text-muted-foreground text-xs">
-              <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+              <tr className="[&>th]:h-8 [&>th]:px-3 max-sm:[&>th]:px-2 [&>th]:font-medium">
                 <th className="text-left">Line</th>
-                <th className="text-right">Outstanding</th>
-                <th className="text-right">In stock</th>
+                <th className="text-right max-sm:hidden">Outstanding</th>
+                <th className="text-right max-sm:hidden">In stock</th>
                 <th className="w-28 text-right">Ship</th>
-                <th className="w-20 text-right">Pallets</th>
+                <th className="w-20 text-right max-sm:w-16">Pallets</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
-                <tr key={r.id} className="border-t [&>td]:px-3 [&>td]:py-2">
-                  <td>
-                    <div className="flex items-baseline gap-2">
-                      <Code>{r.orderRef}</Code>
-                      <span className="font-mono text-xs">{r.partNo}</span>
-                    </div>
-                    <p className="text-muted-foreground max-w-56 truncate text-xs">
-                      {r.callOffLabel ? `${r.callOffLabel} · ${r.description}` : r.description}
-                    </p>
-                    {r.customerPo.trim() ? (
-                      <p className="text-muted-foreground text-xs">PO {r.customerPo}</p>
-                    ) : (
-                      <Input
-                        className="mt-1 h-7 w-40 text-xs"
-                        aria-label={`Customer PO for line ${r.orderRef}`}
-                        placeholder="No customer PO: add it"
-                        value={customerPos[r.id] ?? ""}
-                        onChange={(e) =>
-                          setCustomerPos((prev) => ({ ...prev, [r.id]: e.target.value }))
-                        }
-                      />
-                    )}
-                  </td>
-                  <td className="text-muted-foreground text-right tabular">
-                    {formatNumber(r.outstanding)}
-                    {r.line.maxQuantity > r.outstanding && (
-                      <p className="text-xs">up to {formatNumber(r.line.maxQuantity)}</p>
-                    )}
-                  </td>
-                  <td className="text-muted-foreground text-right tabular">
-                    {formatNumber(r.available)}
-                    {r.line.dropShipPoNo !== null && (
-                      <Label className="mt-1 justify-end text-xs font-normal">
-                        <Checkbox
-                          checked={dropShips[i] ?? false}
-                          onCheckedChange={(v) =>
-                            setDropShips((prev) => prev.map((d, j) => (j === i ? v === true : d)))
+              {rows.map((r, i) => {
+                if (gone.has(r.id)) return null;
+                const direct = r.line.dropShipPoNo !== null && (
+                  <Label className="mt-1 text-xs font-normal sm:justify-end">
+                    <Checkbox
+                      checked={dropShips[i] ?? false}
+                      onCheckedChange={(v) =>
+                        setDropShips((prev) => prev.map((d, j) => (j === i ? v === true : d)))
+                      }
+                      aria-label={`Supplier ships line ${r.orderRef} direct`}
+                    />
+                    Direct (PO {r.line.dropShipPoNo})
+                  </Label>
+                );
+                return (
+                  <tr
+                    key={r.id}
+                    className="border-t align-top sm:align-middle [&>td]:px-3 max-sm:[&>td]:px-2 [&>td]:py-2"
+                  >
+                    <td>
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <Code>{r.orderRef}</Code>
+                        <span className="font-mono text-xs">{r.partNo}</span>
+                      </div>
+                      <p className="text-muted-foreground max-w-56 truncate text-xs">
+                        {r.callOffLabel ? `${r.callOffLabel} · ${r.description}` : r.description}
+                      </p>
+                      {r.customerPo.trim() ? (
+                        <p className="text-muted-foreground text-xs">PO {r.customerPo}</p>
+                      ) : (
+                        <Input
+                          className="mt-1 h-7 w-full max-w-40 text-xs"
+                          aria-label={`Customer PO for line ${r.orderRef}`}
+                          placeholder="No customer PO: add it"
+                          value={customerPos[r.id] ?? ""}
+                          onChange={(e) =>
+                            setCustomerPos((prev) => ({ ...prev, [r.id]: e.target.value }))
                           }
-                          aria-label={`Supplier ships line ${r.orderRef} direct`}
                         />
-                        Direct (PO {r.line.dropShipPoNo})
-                      </Label>
-                    )}
-                  </td>
-                  <td className="text-right">
-                    <form.Field name={`quantities[${i}]`}>
-                      {(field) => {
-                        const value = field.state.value;
-                        const invalid =
-                          value === undefined ||
-                          value <= 0 ||
-                          value >
-                            (dropShips[i]
-                              ? r.line.maxQuantity
-                              : Math.min(r.available, r.line.maxQuantity));
-                        return (
+                      )}
+                      <div className="text-muted-foreground mt-1 text-xs tabular sm:hidden">
+                        {formatNumber(r.outstanding)} outstanding
+                        {r.line.maxQuantity > r.outstanding &&
+                          ` (up to ${formatNumber(r.line.maxQuantity)})`}
+                        , {formatNumber(r.available)} in stock
+                        {direct}
+                      </div>
+                    </td>
+                    <td className="text-muted-foreground text-right tabular max-sm:hidden">
+                      {formatNumber(r.outstanding)}
+                      {r.line.maxQuantity > r.outstanding && (
+                        <p className="text-xs">up to {formatNumber(r.line.maxQuantity)}</p>
+                      )}
+                    </td>
+                    <td className="text-muted-foreground text-right tabular max-sm:hidden">
+                      {formatNumber(r.available)}
+                      {direct}
+                    </td>
+                    <td className="text-right">
+                      <form.Field name={`quantities[${i}]`}>
+                        {(field) => {
+                          const value = field.state.value;
+                          const invalid =
+                            value === undefined ||
+                            value <= 0 ||
+                            value >
+                              (dropShips[i]
+                                ? r.line.maxQuantity
+                                : Math.min(r.available, r.line.maxQuantity));
+                          return (
+                            <Input
+                              type="number"
+                              inputMode="decimal"
+                              aria-label={`Quantity to ship for line ${r.orderRef}`}
+                              className={cn("h-8 text-right tabular")}
+                              aria-invalid={invalid || undefined}
+                              min={0}
+                              step="any"
+                              value={value ?? ""}
+                              onBlur={field.handleBlur}
+                              onChange={(e) =>
+                                field.handleChange(
+                                  e.target.value === "" ? undefined : e.target.valueAsNumber,
+                                )
+                              }
+                            />
+                          );
+                        }}
+                      </form.Field>
+                      <form.Subscribe selector={(state) => state.values.quantities[i]}>
+                        {(quantity) =>
+                          shipsShort(r, quantity) && (
+                            <Label className="mt-1 justify-end text-xs font-normal">
+                              <Checkbox
+                                checked={closeShort[r.id] ?? false}
+                                onCheckedChange={(v) =>
+                                  setCloseShort((prev) => ({ ...prev, [r.id]: v === true }))
+                                }
+                                aria-label={`Close line ${r.orderRef} short`}
+                              />
+                              Close {formatNumber(shortBy(r, quantity))} short
+                            </Label>
+                          )
+                        }
+                      </form.Subscribe>
+                    </td>
+                    <td className="text-right">
+                      <form.Field name={`linePallets[${i}]`}>
+                        {(field) => (
                           <Input
                             type="number"
-                            inputMode="decimal"
-                            aria-label={`Quantity to ship for line ${r.orderRef}`}
-                            className={cn("h-8 text-right tabular")}
-                            aria-invalid={invalid || undefined}
+                            inputMode="numeric"
+                            aria-label={`Pallets for line ${r.orderRef}`}
+                            className="h-8 text-right tabular"
                             min={0}
-                            step="any"
-                            value={value ?? ""}
+                            step={1}
+                            placeholder="—"
+                            value={field.state.value ?? ""}
                             onBlur={field.handleBlur}
                             onChange={(e) =>
                               field.handleChange(
@@ -507,50 +675,12 @@ export function CreateDespatchBody({
                               )
                             }
                           />
-                        );
-                      }}
-                    </form.Field>
-                    <form.Subscribe selector={(state) => state.values.quantities[i]}>
-                      {(quantity) =>
-                        shipsShort(r, quantity) && (
-                          <Label className="mt-1 justify-end text-xs font-normal">
-                            <Checkbox
-                              checked={closeShort[r.id] ?? false}
-                              onCheckedChange={(v) =>
-                                setCloseShort((prev) => ({ ...prev, [r.id]: v === true }))
-                              }
-                              aria-label={`Close line ${r.orderRef} short`}
-                            />
-                            Close {formatNumber(shortBy(r, quantity))} short
-                          </Label>
-                        )
-                      }
-                    </form.Subscribe>
-                  </td>
-                  <td className="text-right">
-                    <form.Field name={`linePallets[${i}]`}>
-                      {(field) => (
-                        <Input
-                          type="number"
-                          inputMode="numeric"
-                          aria-label={`Pallets for line ${r.orderRef}`}
-                          className="h-8 text-right tabular"
-                          min={0}
-                          step={1}
-                          placeholder="—"
-                          value={field.state.value ?? ""}
-                          onBlur={field.handleBlur}
-                          onChange={(e) =>
-                            field.handleChange(
-                              e.target.value === "" ? undefined : e.target.valueAsNumber,
-                            )
-                          }
-                        />
-                      )}
-                    </form.Field>
-                  </td>
-                </tr>
-              ))}
+                        )}
+                      </form.Field>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -798,13 +928,19 @@ export function CreateDespatchBody({
                 request={{
                   customerCode: first.customerCode,
                   deliveryAddressId: shipTo,
-                  lines: rows.map((r, i) => ({
-                    salesOrderLineId: r.line.salesOrderLineId,
-                    quantity: Math.max(quantities[i] ?? 0, 0.01),
-                    ...(linePallets[i] !== undefined && linePallets[i]! >= 0
-                      ? { palletCount: Math.round(linePallets[i]!) }
-                      : {}),
-                  })),
+                  lines: rows.flatMap((r, i) =>
+                    gone.has(r.id)
+                      ? []
+                      : [
+                          {
+                            salesOrderLineId: r.line.salesOrderLineId,
+                            quantity: Math.max(quantities[i] ?? 0, 0.01),
+                            ...(linePallets[i] !== undefined && linePallets[i]! >= 0
+                              ? { palletCount: Math.round(linePallets[i]!) }
+                              : {}),
+                          },
+                        ],
+                  ),
                   ...(palletCount !== undefined && palletCount >= 0
                     ? { palletCount: Math.round(palletCount) }
                     : {}),
@@ -846,7 +982,10 @@ export function CreateDespatchBody({
         <form.Subscribe selector={(s) => s.values.quantities}>
           {(quantities) => {
             const value = rows.reduce(
-              (sum, r, i) => sum + (r.lotValue ?? (r.unitPrice ?? 0) * (quantities[i] ?? 0)),
+              (sum, r, i) =>
+                gone.has(r.id)
+                  ? sum
+                  : sum + (r.lotValue ?? (r.unitPrice ?? 0) * (quantities[i] ?? 0)),
               0,
             );
             const priced = rows.every((r) => r.unitPrice !== null);
@@ -871,17 +1010,18 @@ export function CreateDespatchBody({
             );
           }}
         </form.Subscribe>
-
-        {serverError && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {serverError}
-          </div>
-        )}
       </div>
+
+      {/* Outside the scrolling part, so it is in view from the button that caused it. */}
+      {serverError && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink mx-6 mb-4 flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+          {serverError}
+        </div>
+      )}
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {/* Why the button is disabled, beside it: the first thing still to fix. */}
@@ -899,26 +1039,30 @@ export function CreateDespatchBody({
             ) : null;
           }}
         </form.Subscribe>
-        <Button type="button" variant="ghost" onClick={onCancel}>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
           {cancelLabel}
         </Button>
         {canDraft && (
           <Button
             type="button"
             variant="outline"
-            disabled={onStop || drafting}
+            disabled={onStop || busy}
             onClick={() => void saveDraft()}
           >
             Save as draft
           </Button>
         )}
         <form.AppForm>
-          <form.SubmitButton disabled={onStop}>Ship and invoice</form.SubmitButton>
+          <form.SubmitButton disabled={onStop || busy}>Ship and invoice</form.SubmitButton>
         </form.AppForm>
       </DialogFooter>
     </form>
   );
 }
+
+/** Says which lines left the list while the dialog was open. */
+const goneText = (refs: ReadonlyArray<string>) =>
+  `${refs.length === 1 ? `Line ${refs[0]} is` : `Lines ${refs.join(", ")} are`} no longer ready to ship: someone else has just shipped ${refs.length === 1 ? "it" : "them"}, or the stock has gone.`;
 
 const shortBy = (r: ReadyRow, quantity: number | undefined) =>
   Math.round((r.outstanding - (quantity ?? 0)) * 100) / 100;

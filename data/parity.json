@@ -154,15 +154,16 @@
         "setReferenceCodeActive"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/setup/codes.tsx"
+        "apps/web/src/routes/_staff/setup/codes.tsx",
+        "apps/web/src/routes/_staff/purchasing/index.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/po-entry.spec.ts"
       ],
-      "notes": "Reference code kind standard_po_note.",
-      "gaps": [
-        "The standard PO notes on Setup cannot be put on a purchase order."
-      ]
+      "notes": "Reference code kind standard_po_note; the note's text is the code's description. Add standard note on New PO, a PO's Edit and the back-to-back dialog copies a note's text into the PO's notes (docs/departures.md, \"Standard PO notes are picked into the PO's notes\").",
+      "gaps": []
     },
     "PCKm006": {
       "area": "sales",
@@ -233,11 +234,12 @@
         "apps/e2e/tests/delivery-terms.spec.ts",
         "apps/e2e/tests/change-history.spec.ts",
         "apps/e2e/tests/house-account.spec.ts",
-        "apps/e2e/tests/usd-orders.spec.ts"
+        "apps/e2e/tests/usd-orders.spec.ts",
+        "apps/e2e/tests/customer-delivery-code.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).",
-        "The account's delivery code, classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none and Freight's \"Delivery code price\" method finds no code for it.",
+        "The account's classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none.",
         "\"Email invoices?\" and the alternate code are shown on the customer's record but no screen can change them: a customer added in RL One always reads \"Invoices by email: No\" and never gets the invoice list's email mark.",
         "The account's own delivery restrictions (40 ft trailer, short vehicle, tail lift, pallet truck, 24-hour booking) are neither shown nor editable, only those of its delivery addresses, though trips read them for goods going to the account's own address.",
         "\"No further contact\" and the lapsed reason (the sales diary, PCKm008d) cannot be recorded on any screen: the customer's record only displays them, and the marketing export's \"Lapsed accounts only\" and no-further-contact rules read them.",
@@ -395,19 +397,22 @@
         "proposeDespatchFreight",
         "setDespatchFreight",
         "getFreightSettings",
-        "updateFreightSettings"
+        "updateFreightSettings",
+        "updateCustomer"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx",
         "apps/web/src/routes/_staff/setup/freight.tsx",
-        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
-        "apps/e2e/tests/freight.spec.ts"
+        "apps/e2e/tests/freight.spec.ts",
+        "apps/e2e/tests/customer-delivery-code.spec.ts"
       ],
       "gaps": [],
-      "notes": "Reference code kind delivery_code (price attributes; the price unit must be an active unit code). With the freight method set to Delivery code price, a despatch for an account that ticks Apply Delivery Charge gets a freight line at the delivery address's (else the account's) delivery code price, per its unit (pallets, weight, volume, quantity, or once); the shipper sees it in the despatch dialog and can change or remove it until the invoice is issued (docs/transport.md, Freight). Freight is off until the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3; docs/departures.md, \"Freight is off until the owner picks how\"); until then staff type it on a despatch by hand."
+      "notes": "Reference code kind delivery_code (price attributes; the price unit must be an active unit code). With the freight method set to Delivery code price, a despatch for an account that ticks Apply Delivery Charge gets a freight line at the delivery address's (else the account's) delivery code price, per its unit (pallets, weight, volume, quantity, or once); the shipper sees it in the despatch dialog and can change or remove it until the invoice is issued (docs/transport.md, Freight). Freight is off until the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3; docs/departures.md, \"Freight is off until the owner picks how\"); until then staff type it on a despatch by hand. An account's delivery code is set on the customer (Edit, under Delivery) and shown in its Details; a delivery address's own code has no screen and is not imported (the old address screen has none), so freight uses the account's code."
     },
     "PCKm019": {
       "area": "despatch",
@@ -471,7 +476,7 @@
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen: an address with no zone takes the one its post code maps to, and Freight's delivery code method falls back to the account's code, which no screen sets either (see SLPm010). An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/departures.md)."
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker and from the manual invoice (New address). Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen: an address with no zone takes the one its post code maps to, and Freight's delivery code method falls back to the account's code, set on the customer's Edit sheet. An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/departures.md)."
     },
     "POPm004": {
       "area": "purchasing",
@@ -504,7 +509,7 @@
         "apps/e2e/tests/suppliers.spec.ts",
         "apps/e2e/tests/record-files.spec.ts"
       ],
-      "notes": "A supplier's page has a Files panel for its documents (docs/attachments.md), shared with the other record pages and browser-tested there."
+      "notes": "A supplier's page has a Files panel for its documents (docs/attachments.md), shared with the other record pages and browser-tested there. The supplier form takes the fax number and the country (two letters; in Canada and the US it follows the province or state and may not disagree with it, and any other country keeps its province as typed), and so does an order address's country, so a US or other import supplier's printed PO address gives its country."
     },
     "WIPm001": {
       "area": "production",
@@ -1115,19 +1120,20 @@
       "screens": [
         "apps/web/src/routes/_staff/despatches/index.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
-        "apps/web/src/routes/_staff/despatch/index.tsx"
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/despatches/print.tsx"
       ],
       "gaps": [
-        "Despatched lines cannot be exported to CSV or printed: the old system's Despatch History has Export, Print and \"Print By Ontime/Early/Late\", and RL One's By shipped line view only shows them on screen.",
-        "BOLs cannot be reprinted as a batch (the old system's Batch Reprint): each is opened and printed on its own."
+        "The Collect action is not built: what it does is undocumented (probably the collected flag on customer-collected notes)."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/despatch-parity.spec.ts"
+        "apps/e2e/tests/despatch-parity.spec.ts",
+        "apps/e2e/tests/shipping-history-print.spec.ts"
       ],
-      "notes": "BOLs, By shipped line (/despatches?view=lines) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only."
+      "notes": "BOLs, By shipped line (/despatches?view=lines) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only. The shipped lines print as a list (Print list: every line that matches, every column, with the filters, each line's On time column and the early, on time and late count, which stands in for the old Print By Ontime/Early/Late), export as CSV (every line that matches, not only the 500 listed) and reprint as a batch: Print BOLs opens every BOL in the list at /despatches/print, a page each, up to 100 a run, cancelled ones left out (the old screen's Print, Export and Batch Reprint)."
     },
     "SOPe016": {
       "area": "reports",
@@ -1166,9 +1172,10 @@
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/despatch-parity.spec.ts",
-        "apps/e2e/tests/despatch-drafts.spec.ts"
+        "apps/e2e/tests/despatch-drafts.spec.ts",
+        "apps/e2e/tests/delivery-requirements-print.spec.ts"
       ],
-      "notes": "Delivery requirements (/despatch/requirements) lists open order lines (one row per call-off instalment) due between two dates, stock or not, with post code, customer reference, pallets required (at the item's quantity per pallet) and, on request, the order value. Selected rows move to a new due date in one action: an order line as when amended (its job follows when it can, recorded on the line), a call-off instalment alone. A note can be added to the order from its row; the Note column shows how many it has. The report type filters to rows on no open draft despatch note ('Despatch Note Not Printed') or on one not yet confirmed ('Despatch Not Confirmed'), whose number shows in the Draft note column (`listDespatchableLines` `onDraft`, `draftNo`)."
+      "notes": "Delivery requirements (/despatch/requirements) lists open order lines (one row per call-off instalment) due between two dates, stock or not, with post code, customer reference, pallets required (at the item's quantity per pallet) and, on request, the order value. Selected rows move to a new due date in one action: an order line as when amended (its job follows when it can, recorded on the line), a call-off instalment alone. A note can be added to the order from its row; the Note column shows how many it has. The report type filters to rows on no open draft despatch note ('Despatch Note Not Printed') or on one not yet confirmed ('Despatch Not Confirmed'), whose number shows in the Draft note column (`listDespatchableLines` `onDraft`, `draftNo`). Print list prints every row that matches, laid out for paper with the filters in words (the old Delivery Requirements By Date Report), and Export CSV saves them (the old screen's Print and Export)."
     },
     "SOPe011": {
       "area": "reports",
@@ -1222,12 +1229,10 @@
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/finance.spec.ts"
+        "apps/e2e/tests/finance.spec.ts",
+        "apps/e2e/tests/invoices-by-part.spec.ts"
       ],
-      "gaps": [
-        "Invoices cannot be looked up by item: the old system's invoice lookup lists them by customer, order or part, and RL One's register and item pages have no such list (`listInvoices` can filter by part, but no screen asks it to)."
-      ],
-      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this."
+      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this. Invoices are looked up by part from the part's page: its Invoices button opens the register for that part only (/invoices?part=, `listInvoices` `partId`), the old invoice lookup's list by part. It lists the newest 500 and says so when a part has more; the button is on the part's full page only, not on the Inventory sheet or the item page."
     },
     "PCKe013": {
       "area": "finance",
@@ -1274,7 +1279,8 @@
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/order-reports.spec.ts"
-      ]
+      ],
+      "notes": "One supplier's PO lines with their price are the PO order book filtered to the supplier and the Purchase orders by supplier report: both show each line's price before discount, what it is for (per MSF, per ton or the line's unit) and its discount to staff who see costs."
     },
     "PCKe009": {
       "area": "purchasing",
@@ -1861,7 +1867,7 @@
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts"
       ],
-      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before. A back-to-back PO can be set to deliver to the customer's delivery address when the order is entered or with Edit on the PO: it goes wherever its sales order goes, following the order if its address changes (the account's own address when the order has no delivery address), and the PO page and the printed PO give that address, without the customer's phone number or contact until the owner asks for them."
+      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before. A back-to-back PO can be set to deliver to the customer's delivery address when the order is entered or with Edit on the PO: it goes wherever its sales order goes, following the order if its address changes (the account's own address when the order has no delivery address), and the PO page and the printed PO give that address, without the customer's phone number or contact until the owner asks for them. The back-to-back dialog takes the order date (today unless changed), which goes on the sales order and its PO."
     },
     "PCKt004": {
       "area": "despatch",
@@ -2082,9 +2088,13 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/charge-items.spec.ts",
         "apps/e2e/tests/manual-invoice-from-order.spec.ts",
-        "apps/e2e/tests/usd-orders.spec.ts"
+        "apps/e2e/tests/usd-orders.spec.ts",
+        "apps/e2e/tests/manual-invoice-new-address.spec.ts"
       ],
-      "notes": "'Our order no.' picks one of the customer's open orders and fills the invoice from it (as Sage does); its lines are billed ahead of despatch and its one-off charges marked invoiced, so the despatch bills only the rest (docs/departures.md). Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which the old system has no notion of (docs/departures.md, 'Income accounts on invoice lines, and charge items'). A manual invoice naming an order is in the order's currency at its rate; one without is in the account's currency, at today's US$ selling divisor for US dollars."
+      "notes": "'Our order no.' picks one of the customer's open orders and fills the invoice from it (as Sage does); its lines are billed ahead of despatch and its one-off charges marked invoiced, so the despatch bills only the rest (docs/departures.md). Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which the old system has no notion of (docs/departures.md, 'Income accounts on invoice lines, and charge items'). A manual invoice naming an order is in the order's currency at its rate; one without is in the account's currency, at today's US$ selling divisor for US dollars. New address under Delivered to (on its own when the customer has no delivery address yet) adds a delivery address to the customer without leaving the invoice and picks it (the old screen's New); it needs sales.edit.",
+      "gaps": [
+        "Staff on the Accounts role alone cannot add a delivery address from the manual invoice: New address needs sales.edit, which Accounts does not hold (whether to let invoicing staff add addresses is the owner's decision)."
+      ]
     },
     "SAGESOPs001": {
       "area": "finance",
@@ -2264,8 +2274,8 @@
       ],
       "gaps": [
         "RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.",
-        "A sundry PO raised by hand cannot be linked to a sales order or job on screen, as the old system's Manual Order field does: only outwork POs, raised from the job, carry one.",
-        "A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock."
+        "A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.",
+        "A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
@@ -2276,7 +2286,7 @@
         "apps/e2e/tests/ink.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
-      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file."
+      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
     },
     "PCKt029": {
       "area": "purchasing",
@@ -2304,7 +2314,7 @@
         "apps/e2e/tests/purchasing-parity.spec.ts"
       ],
       "gaps": [
-        "Receive by supplier books a line as one quantity on one pallet: the old receipt form it opens splits a line into up to four groups of pallets x quantity per pallet, and RL One's screen has no pallet split."
+        "Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here."
       ]
     },
     "PCKt006": {
@@ -2336,9 +2346,8 @@
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "gaps": [
-        "Goods-in cannot split a received line over pallets: the old receipt form takes up to four groups of pallets x quantity per pallet, and RL One puts a bought-in finished item into stock as one pallet of the whole quantity, to be split one pallet at a time afterwards from stock."
-      ]
+      "gaps": [],
+      "notes": "Receive goods stays on a PO whose lines are all complete (the old ITEM ALREADY COMPLETE prompt), each line of the receipt form says the job, order line, customer and item it is for, what was ordered and when it is due, and the Goods received list marks a cancelled receipt."
     },
     "PCKt025": {
       "area": "purchasing",
@@ -2380,16 +2389,14 @@
       "screens": [
         "apps/web/src/routes/_staff/po-lines.tsx"
       ],
-      "gaps": [
-        "The PO order book lists only the first 200 lines that match, with no next page, and its CSV download holds only those 200 without saying so, where the old system lists and exports every line in the range."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts",
         "apps/e2e/tests/order-reports.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\")."
+      "notes": "Each line shows its supplier invoices (linked; the old system `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/departures.md, \"Supplier invoice numbers come from matching\"). The order book loads lines a page at a time as it is scrolled, with no cap, and Download CSV exports every line that matches the filters (docs/departures.md, \"Lists have no pages\")."
     },
     "PCKt017": {
       "area": "finance",
@@ -2721,9 +2728,10 @@
         "apps/e2e/tests/po-documents.spec.ts"
       ],
       "gaps": [
-        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent."
+        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.",
+        "An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply. The request list filters by item number: it finds the open requests that ask for the item, wherever it is on a kit list (replied and cancelled ones with the tick)."
     },
     "PCKp007": {
       "area": "production",
@@ -2752,14 +2760,13 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
         "apps/web/src/routes/_staff/invoices/print.tsx"
       ],
-      "gaps": [
-        "Invoices cannot be reprinted for one customer: the old system's Reprint Invoices takes a customer as well as a number range, and RL One's Print invoices takes numbers and dates only (posted invoices cannot be ticked in the register to print together either)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/invoice-reprint-by-customer.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of the old system and the Excel dockets. Invoices > Print a range reprints by invoice number range, invoice date and customer, any of them alone or together (the old screen's number range and customer), marked Copy when asked."
     },
     "PCKp003": {
       "area": "reports",
@@ -3371,7 +3378,7 @@
     "PCKe014": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight. The delivery schedule (`/trips/schedule`) lists open order lines due between two dates, a row per delivery still owed, with planned/unplanned and stock filters, zone, post code, pallets, the job's and free stock, where the job is (its last machine) and its trip; sorted by due date, customer, zone or trip; a line is planned onto a trip from its row; Print and Download CSV. The delivery schedule's Board view (Trello card 62) plans deliveries Trello style: Unscheduled, Hold and Customer pick-up / courier lanes and a lane per weekday of this week and next with its trips; cards drag between lanes to plan a line onto a trip, onto a day, or off its trip (a drop on a day with trips asks which, or makes one), with Move to…, and free-text notes on a day. Add trip at the top of each day makes a trip on one of our trucks or a courier trip (Trello card 76); trips are named Trip 1, Trip 2 and Courier 1 on their day, and a card's menu picks its day's trip directly. The Trips tab (card 79) shows the week's trips as columns beside a Not on a trip column, and cards drag between them. Cards drag up and down a lane, courier trip or trip to put it in order for everyone, a trip's cards in the trip's own order (Trello card 75); a Stock filter shows only what is ready to deliver or only what is short (card 74); the lanes' scroll bar is pinned at the top and bottom of the screen (card 73). Cards carry tags from a list staff keep (Rush, Morning, Blind ship to start; Trello card 78), an appointment time or delivery window with a note (card 78), and Print BOL / Reprint BOL, which makes the card's draft note (with the deliveries going with it) and prints it, then returns to the same board (card 80). The card's buttons sit in two rows that fit the lane's width (Trello card 84): Tag, Appt and which BOL it is on, then Print BOL and Ship side by side across the card. Staff also add stops that are not deliveries on the board (Trello card 77): a quick pick-up or drop-off (an address typed in or filled from a customer's or supplier's, what it is, who to ask for, phone, pallets and notes) and a PO pickup (a sundry or board PO's lines, found by PO number or supplier); each drags between lanes, days and trips like a delivery (on our trips, not courier trips), and on a trip is one of its stops, on the pick and drop lists and in driver mode, where the driver ticks a quick stop done and collects a PO pickup's lines as at a collection stop (docs/transport.md, \"Board stops\"). Off a trip a stop takes its place in its lane's order like a card; on a trip it follows the trip's cards, in the trip's order of stops. Notes (Trello card 81) drag among the cards like a card, in a lane, on a day or on a trip or courier trip (on a trip, in the trip's order), keep their place for everyone, and take a colour from a small palette (yellow, green, blue, pink, purple, grey) set when added or from the note's menu; the Trips tab adds and shows notes on each trip's column. Each trip and courier trip on the Board and Trips tabs has Send to Google Maps (Trello card 82): directions from the plant through its stops in the board's order and back, leg by leg, listing stops with no address as skipped; a trip's Google Maps link on the trips board includes its planned order lines, which a trip planned on the board has before any BOL.",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight. The delivery schedule (`/trips/schedule`) lists open order lines due between two dates, a row per delivery still owed, with planned/unplanned and stock filters, zone, post code, customer PO, customer reference (what the customer calls the item), pallets, the job's and free stock, where the job is (its last machine) and its trip; sorted by due date, customer, zone or trip; a line is planned onto a trip from its row; Print and Download CSV. The delivery schedule's Board view (Trello card 62) plans deliveries Trello style: Unscheduled, Hold and Customer pick-up / courier lanes and a lane per weekday of this week and next with its trips; cards drag between lanes to plan a line onto a trip, onto a day, or off its trip (a drop on a day with trips asks which, or makes one), with Move to…, and free-text notes on a day. Add trip at the top of each day makes a trip on one of our trucks or a courier trip (Trello card 76); trips are named Trip 1, Trip 2 and Courier 1 on their day, and a card's menu picks its day's trip directly. The Trips tab (card 79) shows the week's trips as columns beside a Not on a trip column, and cards drag between them. Cards drag up and down a lane, courier trip or trip to put it in order for everyone, a trip's cards in the trip's own order (Trello card 75); a Stock filter shows only what is ready to deliver or only what is short (card 74); the lanes' scroll bar is pinned at the top and bottom of the screen (card 73). Cards carry tags from a list staff keep (Rush, Morning, Blind ship to start; Trello card 78), an appointment time or delivery window with a note (card 78), and Print BOL / Reprint BOL, which makes the card's draft note (with the deliveries going with it) and prints it, then returns to the same board (card 80). The card's buttons sit in two rows that fit the lane's width (Trello card 84): Tag, Appt and which BOL it is on, then Print BOL and Ship side by side across the card. Staff also add stops that are not deliveries on the board (Trello card 77): a quick pick-up or drop-off (an address typed in or filled from a customer's or supplier's, what it is, who to ask for, phone, pallets and notes) and a PO pickup (a sundry or board PO's lines, found by PO number or supplier); each drags between lanes, days and trips like a delivery (on our trips, not courier trips), and on a trip is one of its stops, on the pick and drop lists and in driver mode, where the driver ticks a quick stop done and collects a PO pickup's lines as at a collection stop (docs/transport.md, \"Board stops\"). Off a trip a stop takes its place in its lane's order like a card; on a trip it follows the trip's cards, in the trip's order of stops. Notes (Trello card 81) drag among the cards like a card, in a lane, on a day or on a trip or courier trip (on a trip, in the trip's order), keep their place for everyone, and take a colour from a small palette (yellow, green, blue, pink, purple, grey) set when added or from the note's menu; the Trips tab adds and shows notes on each trip's column. Each trip and courier trip on the Board and Trips tabs has Send to Google Maps (Trello card 82): directions from the plant through its stops in the board's order and back, leg by leg, listing stops with no address as skipped; a trip's Google Maps link on the trips board includes its planned order lines, which a trip planned on the board has before any BOL.",
       "rpcs": [
         "getTripBoard",
         "deliverySchedule",
@@ -3406,7 +3413,8 @@
         "apps/e2e/tests/delivery-board.spec.ts",
         "apps/e2e/tests/board-stops.spec.ts",
         "apps/e2e/tests/ship-from-planning.spec.ts",
-        "apps/e2e/tests/freight.spec.ts"
+        "apps/e2e/tests/freight.spec.ts",
+        "apps/e2e/tests/delivery-schedule-customer-ref.spec.ts"
       ],
       "gaps": []
     },
@@ -3499,7 +3507,7 @@
     "PCKm031": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the whole trip on one page, supplier by supplier; the page can print one supplier's part (`?supplier=` in its address), but no button opens it that way. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total. A delivery trip can also call at a supplier on the way: a collection stop placed among its drops on the day board (saveTripPickup, removeTripPickup), or chosen from the collection schedule, using the same collection lines, driver mode Collected and booking in; it is on the pick and drop lists and in the ETAs and route when the supplier address is on the map (docs/transport.md, \"Collection stops\"; docs/departures.md, \"Delivery trips call at suppliers\"). PO lines can also be put on the delivery board for pickup (addPoPickup): a PO pickup per supplier and collection address, waiting in a lane or on a day, and on a delivery trip the trip's collection stop (docs/transport.md, \"Board stops\").",
+      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet prints the whole trip on one page, or one supplier's own sheet (SupplierSheet) picked with Sheet for on the print page (`?supplier=`), with the call's number on the trip. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total. A delivery trip can also call at a supplier on the way: a collection stop placed among its drops on the day board (saveTripPickup, removeTripPickup), or chosen from the collection schedule, using the same collection lines, driver mode Collected and booking in; it is on the pick and drop lists and in the ETAs and route when the supplier address is on the map (docs/transport.md, \"Collection stops\"; docs/departures.md, \"Delivery trips call at suppliers\"). PO lines can also be put on the delivery board for pickup (addPoPickup): a PO pickup per supplier and collection address, waiting in a lane or on a day, and on a delivery trip the trip's collection stop (docs/transport.md, \"Board stops\").",
       "rpcs": [
         "listCollectionTrips",
         "getCollectionTrip",
@@ -3524,7 +3532,8 @@
       "e2e": [
         "apps/e2e/tests/collection-trips.spec.ts",
         "apps/e2e/tests/collection-stops.spec.ts",
-        "apps/e2e/tests/board-stops.spec.ts"
+        "apps/e2e/tests/board-stops.spec.ts",
+        "apps/e2e/tests/collection-supplier-sheet.spec.ts"
       ],
       "gaps": []
     },
@@ -3903,13 +3912,14 @@
         "apps/web/src/routes/_staff/finance/credit-overrides.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/finance.spec.ts"
+        "apps/e2e/tests/finance.spec.ts",
+        "apps/e2e/tests/credit-override-customer-search.spec.ts"
       ],
       "gaps": [
         "Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).",
         "A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no \"Ship this order\" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it."
       ],
-      "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/departures.md)."
+      "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/departures.md). The customer is found by name or code in the Add override dialog, as the old screen's customer search does."
     },
     "SOPs010": {
       "area": "finance",

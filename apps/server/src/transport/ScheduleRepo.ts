@@ -63,6 +63,7 @@ export const SCHEDULE_SELECT = (today: string) => `
                 ELSE coalesce(da.zone_code, pc.zone_code, c.zone_code) END AS "zoneCode",
            pc.colour AS "postcodeColour",
            coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+           coalesce(v.customer_ref, '') AS "customerRef",
            sol.part_id AS "partId", p.part_no AS "partNo",
            (SELECT si.item_no FROM specs si WHERE si.id = v.spec_id) AS "specNo",
            v.version_no AS "versionNo",

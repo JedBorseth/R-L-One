@@ -142,7 +142,8 @@ const fieldsOf = (value: AddressForm) => ({
 
 /**
  * Add a delivery address to a customer, or (with `address`) change one. Used on the
- * customer's record and from order entry, which picks the new address once it is saved.
+ * customer's record, and from order entry and the manual invoice, which pick the new address
+ * once it is saved.
  */
 export function DeliveryAddressDialog({
   customerCode,

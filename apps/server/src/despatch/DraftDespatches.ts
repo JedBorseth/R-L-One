@@ -35,6 +35,7 @@ import {
   maxQuantityFor,
 } from "./DespatchService.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
+import { notOpenMessage } from "./notOpenMessage.ts";
 
 /** A draft's summary columns over `dd` (draft_despatches) and `c` (its customer). */
 const SUMMARY_COLUMNS = `
@@ -309,7 +310,10 @@ export class DraftDespatches extends Context.Service<
                 const line = byId.get(request.salesOrderLineId);
                 if (!line || line.customerCode !== customer.code || line.status !== "open") {
                   return yield* new ValidationFailed({
-                    message: `Order line ${request.salesOrderLineId} is not an open order line of ${customer.code}`,
+                    message: notOpenMessage(line, {
+                      salesOrderLineId: request.salesOrderLineId,
+                      customerCode: customer.code,
+                    }),
                   });
                 }
                 const linePct = line.exactQty ? 0 : pct;
