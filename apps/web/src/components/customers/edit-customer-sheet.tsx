@@ -48,6 +48,7 @@ import {
   COUNTRY_OPTIONS,
   exportTaxHint,
   useCurrencyOptions,
+  useDeliveryCodeOptions,
   useTaxCodeOptions,
 } from "./code-choices";
 import {
@@ -62,6 +63,7 @@ import {
 } from "./standing-instructions";
 
 const NO_REP = "__none";
+const NO_DELIVERY_CODE = "__none";
 
 const optionalEmail = Schema.String.check(
   Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
@@ -98,6 +100,7 @@ const EditCustomerForm = Schema.Struct({
   homeOrExport: Schema.Literals(["home", "export"]),
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
+  deliveryCode: Schema.String,
   houseAccount: Schema.Boolean,
   itemPrefix: Schema.String.pipe(
     Schema.check(
@@ -181,6 +184,7 @@ function EditCustomerFields({
   );
   const taxCodes = useTaxCodeOptions(customer.taxCode);
   const currencies = useCurrencyOptions(customer.currencyCode);
+  const deliveryCodes = useDeliveryCodeOptions(customer.deliveryCode);
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useAppForm({
@@ -206,6 +210,7 @@ function EditCustomerFields({
       homeOrExport: customer.homeOrExport as HomeOrExport,
       cashAccount: customer.cashAccount,
       applyDeliveryCharge: customer.applyDeliveryCharge,
+      deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
       houseAccount: customer.houseAccount,
       itemPrefix: customer.itemPrefix ?? "",
       delivery: draftOf(customer),
@@ -216,6 +221,7 @@ function EditCustomerFields({
     validators: { onChange: Schema.toStandardSchemaV1(EditCustomerForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
+      const deliveryCode = value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode;
       const payload = decodeInput({
         code: customer.code,
         name: value.name.trim(),
@@ -243,6 +249,9 @@ function EditCustomerFields({
         homeOrExport: value.homeOrExport,
         cashAccount: value.cashAccount,
         applyDeliveryCharge: value.applyDeliveryCharge,
+        // Sent only when changed: a code retired since stays on the account, and the server
+        // refuses a retired code it is given.
+        ...(deliveryCode !== customer.deliveryCode ? { deliveryCode } : {}),
         ...(canSetHouse && value.houseAccount !== customer.houseAccount
           ? { houseAccount: value.houseAccount }
           : {}),
@@ -509,6 +518,16 @@ function EditCustomerFields({
 
         <Section title="Delivery">
           <form.AppField name="delivery">{() => <DeliveryTermsField />}</form.AppField>
+          <form.AppField name="deliveryCode">
+            {(f) => (
+              <f.SelectField
+                label="Delivery code"
+                className="sm:max-w-72"
+                description="The area or carrier the account's goods go by (Setup > Codes). Freight can be priced by it."
+                options={[{ value: NO_DELIVERY_CODE, label: "None" }, ...deliveryCodes]}
+              />
+            )}
+          </form.AppField>
           <form.AppField name="location">
             {() => <LocationField label="Billing address on the map" />}
           </form.AppField>

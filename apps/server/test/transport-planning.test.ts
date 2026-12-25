@@ -50,7 +50,9 @@ const customer = (restrictions: ReadonlyArray<string> = []) =>
       RETURNING id
     `.pipe(Effect.flatMap(decodeIds));
     const { specVersionId } = yield* fixtures.spec(customerCode);
-    yield* sql`UPDATE spec_versions SET pallet_qty = 10 WHERE id = ${specVersionId}`;
+    yield* sql`
+      UPDATE spec_versions SET pallet_qty = 10, customer_ref = 'ZZ-REF-9' WHERE id = ${specVersionId}
+    `;
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     return { customerCode, partId, zone, addressId: address!.id };
   }).pipe(Effect.orDie);
@@ -372,6 +374,7 @@ layer(
           city: "Dockton",
           zoneCode: c.zone,
           customerPo: "PO-ZZ9",
+          customerRef: "ZZ-REF-9",
           quantity: 20,
           pallets: 2,
           freeStock: 20,

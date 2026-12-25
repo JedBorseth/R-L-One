@@ -30,7 +30,7 @@ import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
 import { asDataTable, useInvoiceTable } from "@/components/invoices/invoice-table";
 import { ManualInvoiceDialog } from "@/components/invoices/manual-invoice-dialog";
-import { OrderLink } from "@/components/links";
+import { OrderLink, PartLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -47,8 +47,15 @@ import {
   monthKey,
   todayIso,
 } from "@/lib/format";
-import { invoiceRegisterAtom, invoiceSummaryAtom } from "@/rpc/invoices";
+import { queryIf } from "@/rpc/allowed";
+import {
+  invoiceRegisterAtom,
+  invoiceSummaryAtom,
+  PART_INVOICES_LIMIT,
+  partInvoicesQuery,
+} from "@/rpc/invoices";
 import { orderInvoicesQuery } from "@/rpc/orders";
+import { partDetailAtom } from "@/rpc/stock";
 
 /**
  * The invoice register (invoice enquiry, invoices awaiting issue and invoices not yet
@@ -71,14 +78,21 @@ interface InvoicesSearch {
   readonly invoice?: number;
   /** Only this sales order's invoices and credit notes, whenever they were raised. */
   readonly order?: number;
+  /** Only invoices and credit notes with a line for this part (its id), whenever raised. */
+  readonly part?: number;
 }
 
 export const Route = createFileRoute("/_staff/invoices/")({
   validateSearch: (search: Record<string, unknown>): InvoicesSearch => {
     const invoice = Number(search.invoice);
     const order = Number(search.order);
+    const part = Number(search.part);
     return {
       ...(Number.isInteger(order) && order > 0 ? { order } : {}),
+      // One or the other: an order's invoices win.
+      ...(!(Number.isInteger(order) && order > 0) && Number.isInteger(part) && part > 0
+        ? { part }
+        : {}),
       ...(views.includes(search.view as View) && search.view !== "all"
         ? { view: search.view as View }
         : {}),
@@ -201,8 +215,44 @@ function FiguresView({
 }
 
 function RegisterRows({ today }: { readonly today: string }) {
-  const { order } = Route.useSearch();
-  return order === undefined ? <AllRows today={today} /> : <OrderRows orderNo={order} />;
+  const { order, part } = Route.useSearch();
+  if (order !== undefined) return <OrderRows orderNo={order} />;
+  if (part !== undefined) return <PartRows partId={part} />;
+  return <AllRows today={today} />;
+}
+
+/** The invoices and credit notes with a line for one part, from "Invoices" on the part. */
+function PartRows({ partId }: { readonly partId: number }) {
+  const result = useAtomValue(partInvoicesQuery(partId));
+  return AsyncResult.builder(result)
+    .onInitial(() => <TableLoading />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load invoices"
+          description="The server didn't answer. Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess((rows, r) => <RegisterTable rows={rows} refreshing={r.waiting} />)
+    .render();
+}
+
+/** The part's number, linked to its page; "this part" until it loads or without stock.view. */
+function PartName({ partId }: { readonly partId: number }) {
+  const allowed = useAccess().canCall("getPart");
+  const part = AsyncResult.getOrElse(
+    useAtomValue(queryIf(allowed, () => partDetailAtom(partId))),
+    () => null,
+  );
+  if (part === null) return <>this part</>;
+  return (
+    <PartLink partId={partId}>
+      {part.partNo}
+      {part.description && <span className="font-sans"> {part.description}</span>}
+    </PartLink>
+  );
 }
 
 /** One sales order's invoices and credit notes, from "All invoices" on the order. */
@@ -513,7 +563,16 @@ function RegisterTable({
   readonly refreshing: boolean;
 }) {
   const search = Route.useSearch();
-  const { view = "all", order } = search;
+  const { view = "all", order, part } = search;
+  const showAll = (
+    <Link
+      to="/invoices"
+      search={view === "all" ? {} : { view }}
+      className="text-primary underline-offset-4 hover:underline"
+    >
+      Show all invoices
+    </Link>
+  );
   const navigate = Route.useNavigate();
   const counts = useMemo(() => {
     const c: Record<View, number> = { all: rows.length, issue: 0, post: 0, posted: 0 };
@@ -564,23 +623,23 @@ function RegisterTable({
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
             <h2 className="text-sm font-semibold tracking-[-0.01em]">
-              {order === undefined ? "Register" : `Order ${order}`}
+              {order !== undefined ? `Order ${order}` : part !== undefined ? "By part" : "Register"}
             </h2>
             <p className="text-muted-foreground mt-0.5 text-xs compact:mt-0">
-              {order === undefined ? (
-                "Last 12 months, plus anything older still waiting on accounting"
-              ) : (
+              {order !== undefined ? (
                 <>
                   Every invoice and credit note raised for{" "}
-                  <OrderLink orderNo={order}>order {order}</OrderLink> ·{" "}
-                  <Link
-                    to="/invoices"
-                    search={view === "all" ? {} : { view }}
-                    className="text-primary underline-offset-4 hover:underline"
-                  >
-                    Show all invoices
-                  </Link>
+                  <OrderLink orderNo={order}>order {order}</OrderLink> · {showAll}
                 </>
+              ) : part !== undefined ? (
+                <>
+                  {rows.length >= PART_INVOICES_LIMIT
+                    ? `The newest ${PART_INVOICES_LIMIT} invoices and credit notes`
+                    : "Every invoice and credit note"}{" "}
+                  with a line for <PartName partId={part} /> · {showAll}
+                </>
+              ) : (
+                "Last 12 months, plus anything older still waiting on accounting"
               )}
             </p>
           </div>
