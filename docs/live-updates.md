@@ -24,6 +24,13 @@ A refetch nobody asked for stays out of the way: it does not show as loading, an
 the one shown changes nothing, a network failure keeps what is on screen, and a slow report
 rests for four times what it took before it runs again.
 
+A mounted query is fetched again at most every tenth of its `staleTime`: every 3 seconds by
+default. The Overview's slow figures (`morningNumbers`, `supplierOnTime`) set 5 minutes, so other
+people's changes refetch them at most every 30 seconds. The user's own changes still refetch them
+at once, through `reactivityKeys`. Don't do this to a figure shown beside a live count of the same
+thing (`invoiceSummary`'s invoices to issue): the two would disagree. Set `staleTime` in the shared
+query function only: two values for one query make two wrappers, and both refetch.
+
 ## When you change things
 
 - **A migration that creates a table** ends with `SELECT track_live_changes();`. A server test
@@ -39,7 +46,8 @@ rests for four times what it took before it runs again.
 Live updates tell a screen that the *data* changed. They can't tell it that a failed fetch is
 worth trying again, or that it is a new day. A screen people leave open and trust without
 touching (a shop-floor tablet, the running timers, an open count) also calls
-`useCatchUp(atom)` (`components/floor/live.ts`; its rules are in `lib/catch-up.ts`), which fetches that one query again:
+`useCatchUp(atom)` (`components/floor/live.ts`; its rules are in `lib/catch-up.ts`), which
+fetches that one query again:
 
 - 15 seconds after a fetch fails, over and over until one succeeds. An error the RPC declares,
   such as no such record, is an answer and is not retried;
@@ -51,7 +59,10 @@ touching (a shop-floor tablet, the running timers, an open count) also calls
 
 Otherwise it asks nothing, and a hidden tab never does. Give it `while` when the record stops
 changing for good (a posted stocktake), and `tellOffline` when the screen keeps what it has and
-says that the server can't be reached.
+says that the server can't be reached. With `tellOffline` it also fetches once when the
+connection drops, and once when asking `/api/live` starts to fail or be refused. So a tablet
+nobody touches says that the server is down, or goes to the sign-in page, within ten seconds,
+or within about a minute over Neon Realtime, which asks less often.
 
 **Never poll on a timer.** The database sleeps after five quiet minutes, and one screen asking
 every few minutes keeps it awake all night. An ordinary screen, which is opened, read and left,
