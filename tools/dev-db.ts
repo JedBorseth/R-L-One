@@ -111,6 +111,27 @@ const templateNames = (): Array<{ name: string; count: number }> => {
   return names.reverse();
 };
 
+/**
+ * `CREATE DATABASE … TEMPLATE` copies the tables but not the options a migration set on the
+ * database itself (`ALTER DATABASE … SET timezone`, `SET jit`), so copy those across too.
+ * Without the time zone, every "today" in a copy is the UTC date.
+ */
+const copySettings = async (server: Client, from: string, to: string) => {
+  const settings = (
+    (await server.query(
+      "SELECT unnest(s.setconfig) AS setting FROM pg_db_role_setting s " +
+        `JOIN pg_database d ON d.oid = s.setdatabase WHERE s.setrole = 0 AND d.datname = '${from}'`,
+    )) as QueryResult
+  ).rows.map((row) => String(row.setting));
+  for (const setting of settings) {
+    const at = setting.indexOf("=");
+    const option = setting.slice(0, at);
+    if (!/^[A-Za-z_.]+$/.test(option)) continue;
+    const value = setting.slice(at + 1).replaceAll("'", "''");
+    await server.query(`ALTER DATABASE "${to}" SET ${option} TO '${value}'`);
+  }
+};
+
 const runMigrations = (): number =>
   spawnSync(process.execPath, ["src/migrate.ts"], { cwd: serverDir, stdio: "inherit" }).status ?? 1;
 
@@ -135,6 +156,7 @@ const migrate = async () => {
     if (template) {
       try {
         await server.query(`CREATE DATABASE "${name}" TEMPLATE "${template.name}"`);
+        await copySettings(server, template.name, name);
         copied = template.count;
         console.log(
           `Created ${name} from a template with ${template.count} of ${total} migrations applied.`,
@@ -155,6 +177,7 @@ const migrate = async () => {
   if (status === 0 && newest && copied !== -1 && total - copied >= 3 && !process.env.CI) {
     try {
       await server.query(`CREATE DATABASE "${newest.name}" TEMPLATE "${name}"`);
+      await copySettings(server, name, newest.name);
       const all = (
         (await server.query(
           "SELECT datname FROM pg_database WHERE datname LIKE 'rlone_tpl_%' ORDER BY datname DESC",
