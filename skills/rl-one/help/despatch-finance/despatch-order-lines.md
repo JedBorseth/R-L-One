@@ -39,6 +39,8 @@ that order alone with its lines ticked, so go straight to step 2.
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
    **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped.
    When every item names the same pallet type, the dialog says what the empty pallets weigh.
+   A line whose pallets are left blank counts the stock pallets it is taken from, on the BOL and
+   in the pallet charge.
 9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown
    above it and print on every BOL anyway.
 10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)).
