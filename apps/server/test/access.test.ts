@@ -172,7 +172,7 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
         }),
       );
 
-      it.effect("disables a user, ending their sessions, and enables them again", () =>
+      it.effect("disables a user, ending their sessions and Claude, then enables them", () =>
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
           const client = yield* RpcTest.makeClient(RlOneRpcs);
@@ -182,6 +182,24 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             INSERT INTO auth_session (id, expires_at, token, updated_at, user_id)
             VALUES (${`${user.id}-s`}, now() + interval '1 day', ${`${user.id}-t`}, now(), ${user.id})
           `;
+          const other = yield* makeUser(["sales"]);
+          yield* sql`
+            INSERT INTO auth_oauth_client (id, client_id, redirect_uris, created_at, updated_at)
+            VALUES (${`${user.id}-c`}, ${`${user.id}-c`}, '[]', now(), now())
+          `;
+          for (const { id } of [user, other]) {
+            yield* sql`
+              INSERT INTO auth_oauth_refresh_token
+                (id, token, client_id, user_id, expires_at, created_at, scopes)
+              VALUES (${`${id}-r`}, ${`${id}-r`}, ${`${user.id}-c`}, ${id},
+                now() + interval '1 day', now(), '[]')
+            `;
+          }
+          const connections = sql<{ id: string }>`
+            SELECT user_id AS id FROM auth_oauth_refresh_token
+            WHERE user_id IN ${sql.in([user.id, other.id])}
+          `.pipe(Effect.map((rows) => rows.map((r) => r.id)));
+          expect(yield* connections).toHaveLength(2);
           const before = yield* client.listStaffMembers().pipe(as(admin));
           expect(before.find((m) => m.id === user.id)?.activeSessions).toBe(1);
 
@@ -191,6 +209,7 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
           expect(disabled.status).toBe("disabled");
           expect(disabled.activeSessions).toBe(0);
           expect(disabled.roles).toEqual(["sales"]);
+          expect(yield* connections).toEqual([other.id]);
 
           const enabled = yield* client
             .setStaffDisabled({ userId: user.id, disabled: false })

@@ -40,8 +40,9 @@ the reason in red and keeps what you typed. Fix it and save again.
 
 ## Signed out in the middle of work
 
-If your session ends (after 7 days, or an admin disabled you), the next thing you do takes you
-to the sign-in page. Sign in again; you are usually taken back to the page you were on.
+If your session ends (after 7 days without using RL One, 30 days after you signed in, or when an
+admin disables you), the next thing you do takes you to the sign-in page. Sign in again; you are
+usually taken back to the page you were on.
 
 ## Related
 

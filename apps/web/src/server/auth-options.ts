@@ -12,6 +12,17 @@ export interface MicrosoftConfig {
   readonly clientSecret: string;
 }
 
+/** How long a session lasts unused. It is renewed daily while in use, up to `SESSION_MAX_DAYS`. */
+export const SESSION_IDLE_DAYS = 7;
+
+/** How long after signing in someone signs in again, however much they use RL One. */
+export const SESSION_MAX_DAYS = 30;
+
+/** How long after the sign-in it was approved with a Claude connection is approved again. */
+export const CLAUDE_CONNECTION_MAX_DAYS = 90;
+
+const DAY_SECONDS = 60 * 60 * 24;
+
 export interface AuthConfig {
   readonly pool: Pool;
   /** Signs session cookies and encrypts stored OAuth tokens. */
@@ -93,6 +104,31 @@ const allowedRedirectsOnly = (): BetterAuthPlugin => ({
   },
 });
 
+/**
+ * Before any token request, forgets the refresh tokens of connections older than
+ * `CLAUDE_CONNECTION_MAX_DAYS`, counted from the sign-in each was approved with (`auth_time`,
+ * carried over at every refresh), and of disabled staff. The provider's own limit starts again
+ * at every refresh. Claude is then told its token is no good and asks its user to connect again.
+ */
+const connectionLimit = (pool: Pool): BetterAuthPlugin => ({
+  id: "rl-one-oauth-connection-limit",
+  hooks: {
+    before: [
+      {
+        matcher: (ctx) => ctx.path === "/oauth2/token",
+        handler: createAuthMiddleware(async () => {
+          await pool.query(
+            `DELETE FROM auth_oauth_refresh_token
+             WHERE coalesce(auth_time, created_at) < now() - make_interval(days => $1)
+                OR user_id IN (SELECT user_id FROM staff_disabled)`,
+            [CLAUDE_CONNECTION_MAX_DAYS],
+          );
+        }),
+      },
+    ],
+  },
+});
+
 /** `clientId` → `client_id`, `requirePKCE` → `require_pkce`. */
 const snakeCase = (name: string) =>
   name
@@ -127,7 +163,7 @@ const snakeCaseSchema = <S extends Record<string, { readonly fields: object }>>(
  * required) and sends the member of staff here to sign in with Microsoft as usual and
  * approve it; it then gets a JWT access token for `/mcp` only, and a refresh token.
  */
-const mcpOAuthPlugins = (baseURL: string) => {
+const mcpOAuthPlugins = (baseURL: string, pool: Pool) => {
   const resource = mcpResourceUrl(baseURL);
   const options: OAuthOptions<Scope[]> = {
     loginPage: "/oauth/sign-in",
@@ -154,6 +190,7 @@ const mcpOAuthPlugins = (baseURL: string) => {
     jwt({ disableSettingJwtHeader: true, schema: snakeCaseSchema(jwt().schema) }),
     oauthProvider({ ...options, schema: snakeCaseSchema(oauthProvider(options).schema) }),
     allowedRedirectsOnly(),
+    connectionLimit(pool),
   ];
 };
 
@@ -186,10 +223,18 @@ export const authOptions = ({
   database: pool,
   secret,
   baseURL,
-  // The JWT plugin's session-token endpoint; RL One uses session cookies and OAuth tokens only.
-  disabledPaths: ["/token"],
+  // Endpoints RL One doesn't use: the JWT plugin's session token, and the user's Microsoft tokens
+  // and account. A session starts only by going through Microsoft's sign-in page.
+  disabledPaths: ["/token", "/refresh-token", "/get-access-token", "/account-info"],
   socialProviders: microsoft
-    ? { microsoft: { ...microsoft, prompt: "select_account", disableProfilePhoto: true } }
+    ? {
+        microsoft: {
+          ...microsoft,
+          prompt: "select_account",
+          disableProfilePhoto: true,
+          disableIdTokenSignIn: true,
+        },
+      }
     : {},
   account: {
     encryptOAuthTokens: true,
@@ -209,10 +254,11 @@ export const authOptions = ({
     },
   },
   session: {
-    // Leavers lose access when IT disables them in Microsoft 365; an open
-    // session lasts at most a week, renewed daily while in use.
-    expiresIn: 60 * 60 * 24 * 7,
-    updateAge: 60 * 60 * 24,
+    // Renewed daily while in use, up to SESSION_MAX_DAYS (the update hook below). Disabling
+    // someone in Microsoft 365 stops new sign-ins only; disabling them in RL One ends their
+    // sessions.
+    expiresIn: DAY_SECONDS * SESSION_IDLE_DAYS,
+    updateAge: DAY_SECONDS,
     // Saves a database read on every request; a revoked session can live up to 5 minutes.
     cookieCache: { enabled: true, maxAge: 5 * 60 },
     modelName: "auth_session",
@@ -249,6 +295,21 @@ export const authOptions = ({
           return { data: session };
         },
       },
+      update: {
+        // A renewal never takes a session past SESSION_MAX_DAYS from signing in. One already
+        // past it keeps the end it had.
+        before: async (session, ctx) => {
+          if (session.expiresAt === undefined) return;
+          const current = ctx?.context.session?.session;
+          if (!current) throw new Error("A session was renewed without being read first");
+          const last = current.createdAt.getTime() + SESSION_MAX_DAYS * DAY_SECONDS * 1000;
+          const end = Math.max(
+            current.expiresAt.getTime(),
+            Math.min(session.expiresAt.getTime(), last),
+          );
+          return { data: { ...session, expiresAt: new Date(end) } };
+        },
+      },
     },
     user: {
       create: {
@@ -279,7 +340,7 @@ export const authOptions = ({
     },
   },
   plugins: [
-    ...(baseURL ? mcpOAuthPlugins(baseURL) : []),
+    ...(baseURL ? mcpOAuthPlugins(baseURL, pool) : []),
     // Last, so it can set the cookies of every other endpoint.
     tanstackStartCookies(),
   ],

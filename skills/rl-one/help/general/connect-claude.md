@@ -111,7 +111,9 @@ booking production or stock, shipping, issuing or crediting invoices, and anythi
 ## Good to know
 
 - Only @rlpackaging.ca staff can connect, through the normal Microsoft sign-in.
-- If an admin disables you, Claude loses access too.
+- If an admin disables you, Claude loses access too. Enabled again? Connect again.
+- A connection lasts up to 90 days, counted from the RL One sign-in you connected with. When Claude
+  says it needs to connect again, click **Connect** and **Allow**, as the first time.
 - Ask Claude in shop language: account codes, item numbers, sizes in inches.
 
 ## Related

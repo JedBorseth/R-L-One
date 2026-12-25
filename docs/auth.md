@@ -155,8 +155,8 @@ A user can hold several roles; their permissions add up. Admins give and take th
   with no actor). Under `alchemy dev` the dev sign-in user is always an admin.
 - **Nobody locks everyone out.** An admin can't take away their own admin role or disable
   themselves, and the last active admin can't be removed.
-- **Disabling** someone deletes their sessions and refuses new sign-ins (a Better Auth session
-  hook); their roles are kept for when they are enabled again.
+- **Disabling** someone deletes their sessions and Claude connections and refuses new sign-ins (a
+  Better Auth session hook); their roles are kept for when they are enabled again.
 - **Access hours.** An admin can restrict someone to set hours of the day (Setup > Users and
   roles > Preferences, the old system's restricted access), in Vancouver time; an end before the
   start runs past midnight. Outside them the user gets an "Outside your access hours" page and
@@ -282,9 +282,20 @@ doesn't hold, and the ⌘K search indexes contact details only for kinds that ne
 - A Better Auth **user hook** refuses to create or rename a user outside `@rlpackaging.ca`.
 - The `auth_user.email` **check constraint** refuses it again in the database.
 
-There are no passwords, magic links or other providers. Disabling someone in Microsoft 365 stops
-new sign-ins. An open session lasts at most 7 days (renewed daily while in use). A revoked
-session can live up to 5 more minutes in the cookie cache.
+There are no passwords, magic links or other providers, and a session starts only by going
+through Microsoft's sign-in page (`disableIdTokenSignIn`, `disabledPaths`). Disabling someone in
+Microsoft 365 stops new sign-ins only: also disable them in RL One, which ends what is already
+open.
+
+| Limit | Days | Set in `apps/web/src/server/auth-options.ts` |
+| --- | --- | --- |
+| A session left unused | 7 | `SESSION_IDLE_DAYS`; it is renewed daily while in use |
+| A session, however much it is used | 30 | `SESSION_MAX_DAYS`, from signing in |
+| A Claude connection ([mcp.md](mcp.md)) | 90 | `CLAUDE_CONNECTION_MAX_DAYS`, from the sign-in it was approved with |
+
+A shorter limit doesn't cut off sessions already past it: they aren't renewed again, so they end
+within the 7 days they had left. A revoked session can live up to 5 more minutes in the cookie
+cache.
 
 ## Microsoft Entra app
 

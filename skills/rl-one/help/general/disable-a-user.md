@@ -25,7 +25,8 @@ the roles they had."
 ## Good to know
 
 - Their status shows **Disabled**. If they try to sign in they see "Your account is disabled".
-- Their Claude connector stops working too.
+- Their Claude connector stops working too. Enabling them doesn't bring it back: they connect
+  Claude again.
 - You can't disable yourself (there's no button on your own row), and the last active admin
   can't be disabled.
 - Disabling them in Microsoft 365 also stops new sign-ins, but disabling here ends their open
