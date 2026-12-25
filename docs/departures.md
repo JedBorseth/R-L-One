@@ -156,7 +156,7 @@ it and rolling it back (`previewOrderLineItemChange`). When the job moves after 
 printed, that copy is recorded as void (`works_orders.job_sheet_void_note`): the job page and
 the floor tablets warn until the sheet is printed again, and the new sheet's footer says which
 copy it replaces. The line keeps its price unless staff choose the new version's (its break,
-else the customer's price list); with `prices.edit` it takes it, without it the line keeps its
+else the customer's price list, and its price per pallet); with `prices.edit` it takes it, without it the line keeps its
 price and the new one awaits approval by someone with `prices.edit`
 (`order_line_price_changes`, `decideOrderLinePriceChange`), recorded as an amendment and in
 History. Approving a sample does not lock a line to its version, as the card asked: RL One

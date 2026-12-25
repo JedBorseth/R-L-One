@@ -1028,7 +1028,8 @@ needs `prices.view`.
   the item's price as it is. A kit has one for the kit; its pieces have none.
 - **The order.** `SalesOrderRepo.insertLine`, which every way of entering a line goes through,
   copies the item's price onto the line (`sales_order_lines.pallet_price`), so a later change to
-  the item leaves it alone. Staff with `prices.edit` change it on the line. The order's Charges
+  the item leaves it alone. Staff with `prices.edit` change it on the line. Putting the line on
+  another item or version at the new item's price takes its price per pallet too. The order's Charges
   panel and the acknowledgement show `palletEstimate`: whole pallets of the line's quantity × the
   price, labelled an estimate and left out of the total. It is worked out when shown, so it follows
   an amended quantity. With no quantity per pallet it is the price alone.
