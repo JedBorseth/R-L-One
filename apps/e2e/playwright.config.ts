@@ -10,6 +10,13 @@ if (!baseURL) {
   throw new Error("Set BASE_URL to the website URL, or run `pnpm e2e` from the repo root.");
 }
 
+/**
+ * Set only for a run against a deployed site. A trace records every request with its headers and
+ * cookies, and the HTML report embeds the traces, so such a run writes neither: a failure is read
+ * in the job's log. Runs against `alchemy dev` hold nothing worth keeping private.
+ */
+const deployed = Boolean(process.env.TEST_SIGN_IN_SECRET);
+
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
@@ -29,16 +36,18 @@ export default defineConfig({
   // A cold dev server compiles each page on its first visit, and many workers hit it at once:
   // the first loads can take several seconds before React hydrates.
   expect: { timeout: 15_000 },
-  reporter: process.env.CI
-    ? [
-        ["github"],
-        ["html", { open: "never" }],
-        ["json", { outputFile: "test-results/results.json" }],
-      ]
-    : "list",
+  reporter: deployed
+    ? [["list"], ["github"]]
+    : process.env.CI
+      ? [
+          ["github"],
+          ["html", { open: "never" }],
+          ["json", { outputFile: "test-results/results.json" }],
+        ]
+      : "list",
   use: {
     baseURL,
-    trace: "retain-on-failure",
+    trace: deployed ? "off" : "retain-on-failure",
     screenshot: "only-on-failure",
   },
   projects: [

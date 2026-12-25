@@ -159,7 +159,10 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "notes": "Reference code kind standard_po_note."
+      "notes": "Reference code kind standard_po_note.",
+      "gaps": [
+        "The standard PO notes on Setup cannot be put on a purchase order."
+      ]
     },
     "PCKm006": {
       "area": "sales",
@@ -905,7 +908,7 @@
         "apps/e2e/tests/specs-by-size.spec.ts"
       ],
       "gaps": [
-        "Search items by size does not show each match's finished stock or date, as the old system does: staff look the item up on the item list to see what is in stock."
+        "Search items by size does not show each match's finished stock or date, as the old system does: staff look the item up on the item list to see what is in stock. It finds items only, not quotes, and leaves out the alternate reference."
       ]
     },
     "PCKe021": {
@@ -1942,7 +1945,7 @@
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
-      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives. A trip's drops for one customer despatch together: Ship on a line planned on the trip card opens the shipping step with the customer's other lines on that trip to the same address ticked, and the BOL goes on the trip as its last stop (`createDespatch` `tripNo`; the trip must be planned and the despatch on our own truck). The note's line table prints each line's Job # (its order line's works order; \"—\" for bought-in and stock lines) next to our order number, as staff asked on a marked-up the old system packing slip; the blind note leaves it off with RL Packaging's other references."
+      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives. A trip's drops for one customer despatch together: Ship on a line planned on the trip card opens the shipping step with the customer's other lines on that trip to the same address ticked, and the BOL goes on the trip as its last stop (`createDespatch` `tripNo`; the trip must be planned and the despatch on our own truck). The note's line table prints each line's Job # (its order line's works order; \"—\" for bought-in and stock lines) next to our order number, as staff asked on a marked-up the old system packing slip; the blind note leaves it off with RL Packaging's other references. A line shipped short can be closed on the shipment (`completeLine`, the old complete tick), when creating a BOL or confirming a draft; not while the line has other call-offs to deliver. A line with no customer PO takes one while shipping (`customerPo`, the old `custorder`); one it has is changed on the order."
     },
     "PCKt027": {
       "area": "despatch",
