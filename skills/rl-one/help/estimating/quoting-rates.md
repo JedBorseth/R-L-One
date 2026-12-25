@@ -83,6 +83,11 @@ One card per rate table: the box types share one (Slotted boxes, Pads, Trays, 5-
 Specialty boxes, Die cut), Laminated and Custom laminated share the Laminated card, and
 Partitions, Sheeter & laminating, Kitted and Custom have their own. A card marked **Placeholder defaults** still has the made-up starting numbers:
 replace them. Each card has **Save**, **Discard changes** and **Reset to defaults**.
+If somebody else saved the same card while you were changing it, yours is refused so theirs isn't
+lost: click **Discard changes** to see it, then make your change again.
+
+A box marked red holds something it can't take (0 days, a minus, letters): put it right before
+saving. Leaving the page with changes not saved asks first.
 
 The box table holds:
 

@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import { CircleAlertIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import {
   formatRollWidth,
   isRoll,
@@ -135,6 +136,8 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
   const [lines, setLines] = useState<ReadonlyArray<DraftLine>>([
     { key: 0, partId: "", amount: undefined, unit: "t", perTon: undefined },
   ]);
+  const [opened] = useState(lines);
+  useDirtyDialog(supplierCode !== "" || dueOn !== "" || lines !== opened);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

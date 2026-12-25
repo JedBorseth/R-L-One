@@ -154,11 +154,11 @@ function MoveToTrimBody({
       return setError("Enter how many trimmed sheets, a whole number.");
     }
     const taken = fromQuantity.trim() === "" ? undefined : Number(fromQuantity);
-    if (taken !== undefined && !(taken > 0)) {
+    if (taken !== undefined && !(Number.isInteger(taken) && taken > 0)) {
       return setError(
         from.kind === "job"
-          ? "Full sheets it was cut from is more than 0."
-          : "Sheets of stock board taken is more than 0.",
+          ? "Full sheets it was cut from is a whole number above 0."
+          : "Sheets of stock board taken is a whole number above 0.",
       );
     }
     if (from.kind === "stock" && reason.trim() === "") {

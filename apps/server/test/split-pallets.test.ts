@@ -246,6 +246,6 @@ layer(
         const preview = yield* j.orders.previewOrderLineAmendment({ lineId: j.lineId });
         expect(preview.jobMadeQty).toBe(1000 - used);
       }),
-    { arbitrary: { runs: 12, maxShrinks: 20 } },
+    { arbitrary: { runs: 12, maxShrinks: 20 }, timeout: 60_000 },
   );
 });

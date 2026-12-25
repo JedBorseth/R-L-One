@@ -6,7 +6,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -106,6 +107,8 @@ function StepForm({
   const centres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
   const components = Math.max(style.components.length, 1);
+  // The route as this step was opened, not as somebody else has changed it since.
+  const [opened] = useState(style.route);
   const form = useAppForm({
     defaultValues: {
       costCentreCode: step.costCentreCode ?? NONE,
@@ -120,7 +123,7 @@ function StepForm({
     validators: { onChange: Schema.toStandardSchemaV1(ConditionsForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const route = style.route.map((op) =>
+      const route = opened.map((op) =>
         op.seq !== step.seq
           ? styleStepInput(op)
           : {
@@ -136,7 +139,7 @@ function StepForm({
             },
       );
       const exit = await save({
-        payload: { id: style.id, route },
+        payload: { id: style.id, route, seen: opened.map(styleStepInput) },
         reactivityKeys: [estimatingKey],
       });
       if (Exit.isSuccess(exit)) {
@@ -147,6 +150,7 @@ function StepForm({
       }
     },
   });
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       className="grid gap-5"
@@ -291,6 +295,7 @@ function CloneForm_({
       }
     },
   });
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       className="grid gap-5"

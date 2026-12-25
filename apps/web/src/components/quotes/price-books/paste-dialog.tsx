@@ -141,6 +141,13 @@ export function PasteDialog({
                 </>
               ) : null}
             </p>
+            {grid.refused.length > 0 && (
+              <ul role="alert" className="text-critical-ink list-disc pl-5 text-xs">
+                {grid.refused.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            )}
             {grid.problems.length > 0 && (
               <ul className="text-warning-ink list-disc pl-5 text-xs">
                 {grid.problems.map((p) => (
@@ -234,7 +241,11 @@ export function PasteDialog({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="button" disabled={!grid.rows.length || saving} onClick={apply}>
+          <Button
+            type="button"
+            disabled={!grid.rows.length || grid.refused.length > 0 || saving}
+            onClick={apply}
+          >
             {saving ? "Saving…" : "Apply and save"}
           </Button>
         </DialogFooter>

@@ -85,6 +85,7 @@ export function PickupSummary({
   readonly pickup: TripPickup;
   readonly extra?: ReactNode;
 }) {
+  const { can } = useAccess();
   const quick = pickup.kind !== "collect";
   const place = quick
     ? pickup.collectFrom.lines.join(", ")
@@ -113,9 +114,8 @@ export function PickupSummary({
             {pickup.pallets === 1 ? "" : "s"}
           </span>
         )}
-        {pickup.location ? (
-          pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>
-        ) : (
+        {pickup.arriveAt && <span className="tabular">ETA {pickup.arriveAt}</span>}
+        {!pickup.location && can("contacts.view") && (
           <span className="text-warning-foreground inline-flex items-center gap-1">
             <TriangleAlertIcon className="size-3" />
             Not on the map: time not estimated
