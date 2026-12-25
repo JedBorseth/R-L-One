@@ -404,6 +404,76 @@ async function backToBack(request: APIRequestContext) {
   return { orderNo: order.salesOrderNo, poNo: order.purchaseOrder.poNo };
 }
 
+test("splits bought-in goods over pallets as they are received", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const { poNo, orderNo } = await backToBack(request);
+  await openPo(page, poNo);
+  await page.getByRole("button", { name: "Receive goods" }).click();
+  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("250");
+  // The line says which order line and customer it is bought for.
+  await expect(dialog).toContainText(`Order ${orderNo}/1`);
+  await expect(dialog).toContainText("ZZ Bought In");
+
+  // The breakdown starts as the one pallet the line would be booked as.
+  await dialog.getByRole("button", { name: "Split line 1 into pallets" }).click();
+  const pallets = dialog.getByRole("group", { name: "Pallets for line 1" });
+  await expect(pallets.getByLabel("No. pallets, line 1")).toHaveValue("1");
+  await expect(pallets.getByLabel("Qty per pallet, line 1")).toHaveValue("250");
+
+  // Two pallets of 100 leave 50 over: it is not booked until the pallets add up.
+  await pallets.getByLabel("No. pallets, line 1").fill("2");
+  await pallets.getByLabel("Qty per pallet, line 1").fill("100");
+  await expect(pallets.getByTestId("pallet-total")).toContainText("200 of 250");
+  await expect(pallets.getByText("50 still to put on a pallet")).toBeVisible();
+  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "Line 1" })).toContainText(
+    "add up to 200, not 250",
+  );
+
+  // Add line takes what is left: three pallets, 250 in all.
+  await pallets.getByRole("button", { name: "Add line" }).click();
+  await expect(pallets.getByLabel("Qty per pallet, line 2")).toHaveValue("50");
+  await expect(pallets.getByTestId("pallet-total")).toContainText("3 pallets");
+  await expect(pallets.getByTestId("pallet-total")).toContainText("250 of 250");
+  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
+
+  // The receipt made three pallets: 100, 100 and 50.
+  const po = await rpc<{ receipts: ReadonlyArray<{ grnNo: number }> }>(
+    request,
+    "getPurchaseOrder",
+    { poNo },
+  );
+  const grnNo = po.receipts[0]!.grnNo;
+  const grn = await rpc<{ lines: ReadonlyArray<{ palletIds: ReadonlyArray<number> }> }>(
+    request,
+    "getGoodsReceipt",
+    { grnNo },
+  );
+  expect(grn.lines[0]!.palletIds).toHaveLength(3);
+  await page.goto(`/goods-in/${grnNo}`);
+  await expect(page.getByRole("cell", { name: /^#\d+, #\d+, #\d+$/ })).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test("receives board as one total, with no pallet breakdown", async ({ page, request }) => {
+  const supplier = await newSupplier(request);
+  const { sheet } = await boardFor(request, supplier.code);
+  const po = await rpc<Po>(request, "createPurchaseOrder", {
+    type: "board",
+    supplierCode: supplier.code,
+    lines: [{ partId: sheet.id, quantity: 40, dueOn: businessDaysFromToday(5) }],
+  });
+  await openPo(page, po.poNo);
+  await page.getByRole("button", { name: "Receive goods" }).click();
+  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  await expect(dialog.getByLabel("Quantity received for line 1")).toHaveValue("40");
+  await expect(dialog.getByRole("button", { name: /Split line \d+ into pallets/ })).toHaveCount(0);
+});
+
 test("amending or cancelling a back-to-back line carries to its PO line", async ({
   page,
   request,

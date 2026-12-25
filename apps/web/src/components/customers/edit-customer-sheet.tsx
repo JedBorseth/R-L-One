@@ -47,7 +47,10 @@ import {
 import {
   COUNTRY_OPTIONS,
   exportTaxHint,
+  NO_CODE,
+  useAccountCodeOptions,
   useCurrencyOptions,
+  useDeliveryCodeOptions,
   useTaxCodeOptions,
 } from "./code-choices";
 import {
@@ -56,12 +59,14 @@ import {
   describeCustomerError,
   failureOf,
 } from "./customer-meta";
+import { restrictionLabels, restrictions } from "./delivery-address-dialog";
 import {
   STANDING_INSTRUCTIONS_HINT,
   STANDING_INSTRUCTIONS_PLACEHOLDER,
 } from "./standing-instructions";
 
 const NO_REP = "__none";
+const NO_DELIVERY_CODE = "__none";
 
 const optionalEmail = Schema.String.check(
   Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
@@ -86,18 +91,28 @@ const EditCustomerForm = Schema.Struct({
   email: optionalEmail,
   repCode: Schema.String,
   status: Schema.Literals(["active", "inactive"]),
+  altCode: Schema.String,
+  classificationCode: Schema.String,
+  areaCode: Schema.String,
+  marketCode: Schema.String,
+  sectorCode: Schema.String,
+  enquirySourceCode: Schema.String,
+  noFurtherContact: Schema.Boolean,
+  lapsedReasonCode: Schema.String,
   creditStatus: Schema.Literals(creditStatuses as [CreditStatus, ...Array<CreditStatus>]),
   creditLimit: Schema.UndefinedOr(
     Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Can't be negative" })),
   ),
   paymentTerms: Schema.String,
   taxNumber: Schema.String,
+  emailInvoices: Schema.Boolean,
   taxCode: Schema.String,
   currencyCode: Schema.String,
   poRequired: Schema.Boolean,
   homeOrExport: Schema.Literals(["home", "export"]),
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
+  deliveryCode: Schema.String,
   houseAccount: Schema.Boolean,
   itemPrefix: Schema.String.pipe(
     Schema.check(
@@ -110,10 +125,26 @@ const EditCustomerForm = Schema.Struct({
     ),
   ),
   delivery: DeliveryTermsDraftSchema,
+  zoneCode: Schema.String,
+  trailer_40ft: Schema.Boolean,
+  short_vehicle: Schema.Boolean,
+  tail_lift: Schema.Boolean,
+  pallet_truck: Schema.Boolean,
+  booking_24h: Schema.Boolean,
   location: LocationText,
   deliveryInstructions: Schema.String,
   notes: Schema.String,
 });
+
+/** A code select's value as `updateCustomer` takes it. */
+const codeOf = (value: string) => (value === NO_CODE ? null : value);
+
+/**
+ * The code under `key` when it changed. One the account already carries goes unsent: the
+ * server refuses a retired code, and an account keeps the one it had before it was retired.
+ */
+const changedCode = (key: string, value: string, stored: string | null) =>
+  codeOf(value) === stored ? {} : { [key]: codeOf(value) };
 
 const decodeInput = Schema.decodeUnknownSync(UpdateCustomerInput);
 
@@ -181,6 +212,27 @@ function EditCustomerFields({
   );
   const taxCodes = useTaxCodeOptions(customer.taxCode);
   const currencies = useCurrencyOptions(customer.currencyCode);
+  const deliveryCodes = useDeliveryCodeOptions(customer.deliveryCode);
+  const classifications = useAccountCodeOptions(
+    "classification",
+    customer.classificationCode,
+    "No classification",
+  );
+  const areas = useAccountCodeOptions("area", customer.areaCode, "No area");
+  const markets = useAccountCodeOptions("market", customer.marketCode, "No market");
+  const sectors = useAccountCodeOptions("sector", customer.sectorCode, "No sector");
+  const sources = useAccountCodeOptions(
+    "enquiry_source",
+    customer.enquirySourceCode,
+    "No enquiry source",
+  );
+  const lapsedReasons = useAccountCodeOptions(
+    "lapsed_reason",
+    customer.sales.lapsedReasonCode,
+    "Not lapsed",
+  );
+  const zones = useAccountCodeOptions("zone", customer.zoneCode, "No zone");
+  const grouped = [classifications, areas, markets, sectors, sources].some((c) => c.offered);
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useAppForm({
@@ -196,19 +248,35 @@ function EditCustomerFields({
       email: customer.email,
       repCode: customer.repCode ?? NO_REP,
       status: (customer.inactive ? "inactive" : "active") as "active" | "inactive",
+      altCode: customer.altCode,
+      classificationCode: customer.classificationCode ?? NO_CODE,
+      areaCode: customer.areaCode ?? NO_CODE,
+      marketCode: customer.marketCode ?? NO_CODE,
+      sectorCode: customer.sectorCode ?? NO_CODE,
+      enquirySourceCode: customer.enquirySourceCode ?? NO_CODE,
+      noFurtherContact: customer.sales.noFurtherContact,
+      lapsedReasonCode: customer.sales.lapsedReasonCode ?? NO_CODE,
       creditStatus: customer.creditStatus as CreditStatus,
       creditLimit: customer.creditLimit as number | undefined,
       paymentTerms: customer.paymentTerms,
       taxNumber: customer.taxNumber,
+      emailInvoices: customer.emailInvoices,
       taxCode: customer.taxCode ?? "",
       currencyCode: customer.currencyCode as string,
       poRequired: customer.poRequired,
       homeOrExport: customer.homeOrExport as HomeOrExport,
       cashAccount: customer.cashAccount,
       applyDeliveryCharge: customer.applyDeliveryCharge,
+      deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
       houseAccount: customer.houseAccount,
       itemPrefix: customer.itemPrefix ?? "",
       delivery: draftOf(customer),
+      zoneCode: customer.zoneCode ?? NO_CODE,
+      trailer_40ft: customer.deliveryRestrictions.includes("trailer_40ft"),
+      short_vehicle: customer.deliveryRestrictions.includes("short_vehicle"),
+      tail_lift: customer.deliveryRestrictions.includes("tail_lift"),
+      pallet_truck: customer.deliveryRestrictions.includes("pallet_truck"),
+      booking_24h: customer.deliveryRestrictions.includes("booking_24h"),
       location: locationText(customer.location),
       deliveryInstructions: customer.deliveryInstructions,
       notes: customer.notes,
@@ -216,6 +284,7 @@ function EditCustomerFields({
     validators: { onChange: Schema.toStandardSchemaV1(EditCustomerForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
+      const deliveryCode = value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode;
       const payload = decodeInput({
         code: customer.code,
         name: value.name.trim(),
@@ -232,10 +301,19 @@ function EditCustomerFields({
         email: value.email.trim(),
         repCode: value.repCode === NO_REP ? null : value.repCode,
         inactive: value.status === "inactive",
+        altCode: value.altCode.trim(),
+        ...changedCode("classificationCode", value.classificationCode, customer.classificationCode),
+        ...changedCode("areaCode", value.areaCode, customer.areaCode),
+        ...changedCode("marketCode", value.marketCode, customer.marketCode),
+        ...changedCode("sectorCode", value.sectorCode, customer.sectorCode),
+        ...changedCode("enquirySourceCode", value.enquirySourceCode, customer.enquirySourceCode),
+        noFurtherContact: value.noFurtherContact,
+        ...changedCode("lapsedReasonCode", value.lapsedReasonCode, customer.sales.lapsedReasonCode),
         creditStatus: value.creditStatus,
         creditLimit: value.creditLimit ?? 0,
         paymentTerms: value.paymentTerms.trim(),
         taxNumber: value.taxNumber.trim(),
+        emailInvoices: value.emailInvoices,
         // Not set stays not set: the sheet never clears a tax code.
         ...(value.taxCode ? { taxCode: value.taxCode } : {}),
         currencyCode: value.currencyCode,
@@ -243,11 +321,16 @@ function EditCustomerFields({
         homeOrExport: value.homeOrExport,
         cashAccount: value.cashAccount,
         applyDeliveryCharge: value.applyDeliveryCharge,
+        // Sent only when changed: a code retired since stays on the account, and the server
+        // refuses a retired code it is given.
+        ...(deliveryCode !== customer.deliveryCode ? { deliveryCode } : {}),
         ...(canSetHouse && value.houseAccount !== customer.houseAccount
           ? { houseAccount: value.houseAccount }
           : {}),
         itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
         ...termsOf(value.delivery),
+        ...changedCode("zoneCode", value.zoneCode, customer.zoneCode),
+        deliveryRestrictions: restrictions.filter((r) => value[r]),
         location: locationOf(value.location),
         deliveryInstructions: value.deliveryInstructions.trim(),
         notes: value.notes.trim(),
@@ -309,6 +392,75 @@ function EditCustomerFields({
               )}
             </form.AppField>
           </div>
+          <form.AppField name="altCode">
+            {(f) => (
+              <f.TextField
+                label="Alternate code"
+                className="sm:max-w-56"
+                description="Another code the account is known by, such as its code in accounting."
+              />
+            )}
+          </form.AppField>
+        </Section>
+
+        {grouped && (
+          <Section
+            title="Classification"
+            description="How the account is grouped in lists and reports. The codes are on Setup > Codes."
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              {classifications.offered && (
+                <form.AppField name="classificationCode">
+                  {(f) => (
+                    <f.SelectField label="Classification" options={classifications.options} />
+                  )}
+                </form.AppField>
+              )}
+              {areas.offered && (
+                <form.AppField name="areaCode">
+                  {(f) => <f.SelectField label="Area" options={areas.options} />}
+                </form.AppField>
+              )}
+              {markets.offered && (
+                <form.AppField name="marketCode">
+                  {(f) => <f.SelectField label="Market" options={markets.options} />}
+                </form.AppField>
+              )}
+              {sectors.offered && (
+                <form.AppField name="sectorCode">
+                  {(f) => <f.SelectField label="Sector" options={sectors.options} />}
+                </form.AppField>
+              )}
+              {sources.offered && (
+                <form.AppField name="enquirySourceCode">
+                  {(f) => <f.SelectField label="Enquiry source" options={sources.options} />}
+                </form.AppField>
+              )}
+            </div>
+          </Section>
+        )}
+
+        <Section title="Sales">
+          <form.AppField name="noFurtherContact">
+            {(f) => (
+              <f.CheckboxField
+                label="No further contact"
+                description="The account is not to be contacted again. The marketing campaign export leaves it out."
+              />
+            )}
+          </form.AppField>
+          {lapsedReasons.offered && (
+            <form.AppField name="lapsedReasonCode">
+              {(f) => (
+                <f.SelectField
+                  label="Lapsed reason"
+                  className="sm:max-w-72"
+                  description="Why the account stopped buying. The codes are on Setup > Codes."
+                  options={lapsedReasons.options}
+                />
+              )}
+            </form.AppField>
+          )}
         </Section>
 
         <Section title="Contact">
@@ -402,6 +554,14 @@ function EditCustomerFields({
               {(f) => <f.TextField label="Tax number" />}
             </form.AppField>
           </div>
+          <form.AppField name="emailInvoices">
+            {(f) => (
+              <f.CheckboxField
+                label="Email invoices"
+                description="The account takes its invoices by email. With an email address above, the invoice list marks them."
+              />
+            )}
+          </form.AppField>
         </Section>
 
         <Section title="Tax and currency">
@@ -509,6 +669,36 @@ function EditCustomerFields({
 
         <Section title="Delivery">
           <form.AppField name="delivery">{() => <DeliveryTermsField />}</form.AppField>
+          <form.AppField name="deliveryCode">
+            {(f) => (
+              <f.SelectField
+                label="Delivery code"
+                className="sm:max-w-72"
+                description="The area or carrier the account's goods go by (Setup > Codes). Freight can be priced by it."
+                options={[{ value: NO_DELIVERY_CODE, label: "None" }, ...deliveryCodes]}
+              />
+            )}
+          </form.AppField>
+          {zones.offered && (
+            <form.AppField name="zoneCode">
+              {(f) => (
+                <f.SelectField label="Zone" className="sm:max-w-72" options={zones.options} />
+              )}
+            </form.AppField>
+          )}
+          <fieldset className="grid gap-3">
+            <legend className="mb-1 text-sm font-medium">Delivery restrictions</legend>
+            <p className="text-muted-foreground text-sm">
+              What a delivery to the billing address needs. Each delivery address has its own.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {restrictions.map((r) => (
+                <form.AppField key={r} name={r}>
+                  {(f) => <f.CheckboxField label={restrictionLabels[r]} />}
+                </form.AppField>
+              ))}
+            </div>
+          </fieldset>
           <form.AppField name="location">
             {() => <LocationField label="Billing address on the map" />}
           </form.AppField>

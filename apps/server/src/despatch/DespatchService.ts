@@ -52,6 +52,7 @@ import {
   deliveryOf,
 } from "../transport/stopDeliveries.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
+import { notOpenMessage } from "./notOpenMessage.ts";
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
 const SUMMARY_COLUMNS = `
@@ -1175,7 +1176,10 @@ export class DespatchService extends Context.Service<
                 const line = byId.get(request.salesOrderLineId);
                 if (!line || line.customerCode !== customer.code || line.status !== "open") {
                   return yield* new ValidationFailed({
-                    message: `Order line ${request.salesOrderLineId} is not an open order line of ${customer.code}`,
+                    message: notOpenMessage(line, {
+                      salesOrderLineId: request.salesOrderLineId,
+                      customerCode: customer.code,
+                    }),
                   });
                 }
                 // A line may ship over its order quantity by the over/under %, no further; an

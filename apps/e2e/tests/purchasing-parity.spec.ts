@@ -107,12 +107,15 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   await dialog.getByLabel("Supplier delivery date, line 1").fill(businessDaysFromToday(15));
   await dialog.getByLabel("Supplier price, line 1").fill("0.8");
   await dialog.getByLabel("Supplier part reference, line 1").fill("ZZ-MAILER-9");
+  // Keyed after the event: the day the order was placed.
+  await dialog.getByLabel("Order date").fill("2026-11-02");
   await dialog.getByRole("button", { name: "Enter order and PO" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 
   // The PO opens: back-to-back, for the sales order, with the supplier's reference.
   await expect(page.getByRole("heading", { name: /^PO \d+/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Ref ZZ-MAILER-9")).toBeVisible();
+  await expect(page.getByText("Ordered 11/02/26")).toBeVisible();
 
   // The collection schedule shows the line with its order, customer PO, pallets and area.
   await page.goto(`/collection-schedule?supplier=${supplier.code}`);
@@ -272,6 +275,43 @@ test("receives against a complete line once confirmed, and delivers a PO with no
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByText("No address (arranged with the supplier)")).toBeVisible();
+});
+
+test("receives on a PO whose lines are all complete, and the list marks a cancelled receipt", async ({
+  page,
+  request,
+}) => {
+  const supplier = await newSupplier(request);
+  const po = await sundryPo(request, supplier.code, [10]);
+  const first = await rpc<{ grnNo: number }>(request, "receiveGoods", {
+    poNo: po.poNo,
+    lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
+  });
+  await openPo(page, po.poNo);
+
+  // Nothing is still to come, and the PO still takes a delivery.
+  await page.getByRole("button", { name: "Receive goods" }).click();
+  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  await expect(dialog).toContainText("Every line is complete");
+  // Each line says what was ordered and when it is due.
+  await expect(dialog).toContainText("Ordered 10 EAC");
+  await expect(dialog).toContainText(/Due \d\d\/\d\d\/\d\d/);
+  await dialog.getByLabel("Quantity received for line 1").fill("1");
+  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  const warning = dialog.getByRole("alert").filter({ hasText: "Line 1 is already complete" });
+  await warning.getByRole("button", { name: "Receive anyway" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByText(/^Goods received · GRN \d+$/)).toBeVisible();
+
+  // A cancelled receipt stays on the Goods received list, marked.
+  await rpc(request, "cancelGoodsReceipt", { grnNo: first.grnNo, reason: "ZZ booked twice" });
+  await page.goto(`/goods-in?supplier=${supplier.code}`);
+  const rows = page.getByRole("row").filter({ hasText: supplier.code });
+  await expect(rows).toHaveCount(2);
+  // By the GRN link's whole name: a short GRN number is in the other row's text too.
+  const grnLink = page.getByRole("link", { name: String(first.grnNo), exact: true });
+  await expect(rows.filter({ has: grnLink })).toContainText("Cancelled");
+  await expect(rows.filter({ hasNot: grnLink })).not.toContainText("Cancelled");
 });
 
 test("downloads the PO order book as CSV", async ({ page, request }) => {

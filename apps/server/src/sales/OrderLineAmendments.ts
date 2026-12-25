@@ -8,8 +8,10 @@ import {
   type IsoDate,
   NotFound,
   OrderLineAmendmentPreview,
+  type OrderLineTrip,
   type PreviewOrderLineAmendmentInput,
   type PurchaseLineChange,
+  tripLabel,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -50,6 +52,10 @@ const LineRow = Schema.Struct({
   exchangeRate: Schema.NullOr(Schema.Number),
   /** Put back to its price before an increase (`rollBackOrderLinePrices`). */
   rolledBack: Schema.Boolean,
+  /** The trip the line is planned on (`trip_order_lines`), with its day and status. */
+  tripNo: Schema.NullOr(Schema.Int),
+  tripDate: Schema.NullOr(Schema.String),
+  tripStatus: Schema.NullOr(Schema.String),
 });
 type LineRow = typeof LineRow.Type;
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -64,6 +70,8 @@ interface Options {
   readonly dueOn?: IsoDate | undefined;
   readonly adjustJobQuantity?: boolean | undefined;
   readonly moveJobDue?: boolean | undefined;
+  /** With a new due date, take the line off the planned trip it is on; left out, it stays. */
+  readonly removeFromTrip?: boolean | undefined;
   readonly priceOption?: AmendPriceOption | undefined;
   readonly price?: number | undefined;
   readonly acceptBelowMinimum?: boolean | undefined;
@@ -95,6 +103,17 @@ export const repriceNote = ({ row, source }: PriceOnFile) =>
       : "The customer's price list.";
 
 const sameDay = (a: string, b: string) => a === b;
+
+/**
+ * The trip the line is planned on while it still has something to ship, as the trip itself
+ * counts its lines (docs/transport.md, "Planned order lines").
+ */
+const plannedTripOf = (line: LineRow): OrderLineTrip | null => {
+  const { tripNo, tripDate, tripStatus } = line;
+  if (tripNo === null || tripDate === null || line.quantity <= line.despatchedQty) return null;
+  if (tripStatus !== "planned" && tripStatus !== "dispatched") return null;
+  return { tripNo, tripDate: tripDate as IsoDate, status: tripStatus };
+};
 
 /**
  * Amending an order line's quantity, due date or price (go-live questionnaire S2): staff
@@ -148,10 +167,14 @@ export class OrderLineAmendments extends Context.Service<
                  l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
                  so.order_date::text AS "orderDate", so.delivery_address_id AS "deliveryAddressId",
                  so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate",
-                 l.rolled_back_at IS NOT NULL AS "rolledBack"
+                 l.rolled_back_at IS NOT NULL AS "rolledBack",
+                 tr.trip_no AS "tripNo", tr.trip_date::text AS "tripDate",
+                 tr.status AS "tripStatus"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no
           JOIN parts p ON p.id = l.part_id
+          LEFT JOIN trip_order_lines tol ON tol.sales_order_line_id = l.id
+          LEFT JOIN trips tr ON tr.trip_no = tol.trip_no
           WHERE l.id = ${lineId}
           ${lock ? sql`FOR UPDATE OF l` : sql``}
         `.pipe(
@@ -312,6 +335,7 @@ export class OrderLineAmendments extends Context.Service<
                     canFollow: job.quantityCanChange && !kit?.blocked,
                   },
           }),
+          plannedTrip: plannedTripOf(line),
         });
       });
 
@@ -469,6 +493,38 @@ export class OrderLineAmendments extends Context.Service<
           kitChanges = yield* kits.follow({ kitWoNo: job.woNo, ...follows });
           yield* jobs.follow({ woNo: job.woNo, ...follows });
         }
+        // A line planned onto a trip keeps its place when its due date moves: the planned day
+        // is the planner's. Asked to, it comes off a trip still being planned, as OrderlineBOX's
+        // "ORDER PLANNED - AMEND AND DELETE FROM TRIP?" does; a trip that has left keeps its
+        // lines. The trip is touched first, which holds it as planned while the line leaves.
+        let offTrip: number | null = null;
+        if (dueChanged && options.removeFromTrip && line.tripNo !== null) {
+          const [trip] = yield* sql`
+            UPDATE trips SET updated_at = now()
+            WHERE trip_no = ${line.tripNo} AND status = 'planned'
+            RETURNING trip_no AS id
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          if (trip) {
+            yield* sql`
+              DELETE FROM trip_order_lines
+              WHERE sales_order_line_id = ${line.id} AND trip_no = ${trip.id}
+            `.pipe(Effect.orDie);
+            // Its day on the delivery board was the trip's: it goes back to Unscheduled, not to
+            // that day's "No trip yet".
+            yield* sql`
+              DELETE FROM delivery_board_places
+              WHERE sales_order_line_id = ${line.id} AND lane = 'day'
+                AND plan_date = ${line.tripDate}::date AND courier_trip_id IS NULL
+            `.pipe(Effect.orDie);
+            offTrip = trip.id;
+          }
+        }
+        const note = [
+          options.note?.trim() ?? "",
+          offTrip === null ? "" : `Taken off ${tripLabel(offTrip)}`,
+        ]
+          .filter((text) => text !== "")
+          .join(" · ");
         const [amendment] = yield* sql`
           INSERT INTO sales_order_line_amendments ${sql.insert({
             sales_order_line_id: line.id,
@@ -487,7 +543,7 @@ export class OrderLineAmendments extends Context.Service<
             job_quantity_to: jobQuantity?.to ?? null,
             job_due_from: jobDue?.from ?? null,
             job_due_to: jobDue?.to ?? null,
-            note: options.note ?? "",
+            note,
           })}
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);

@@ -25,7 +25,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
-import { OrderRef } from "@/components/links";
+import { CustomerLink, OrderRef } from "@/components/links";
 import { OutdatedLinesPanel } from "@/components/orders/item-version-notices";
 import { LastOrderNote } from "@/components/orders/last-order-note";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
@@ -63,12 +63,20 @@ import {
 } from "@/components/specs/spec-readiness";
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { SpecStatusActions } from "@/components/specs/spec-status-actions";
+import { SpecStock } from "@/components/specs/spec-stock";
 import { SpecTooling } from "@/components/specs/spec-tooling";
 import { SpecToolingFiles } from "@/components/tooling/tooling-files";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
+import {
+  formatDate,
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  price as formatPrice,
+} from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import {
   markSpecAiReviewedMutation,
@@ -316,7 +324,9 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
           )}
-          {canCall("listOrderLines") && <OrderHistory specNo={spec.specNo} />}
+          {canCall("pageOrderLines") && (
+            <OrderHistory specNo={spec.specNo} customerCode={spec.customerCode} />
+          )}
           <SpecJobs specNo={spec.specNo} />
           {/* In the wide column: a table with buttons in it needs the room. */}
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
@@ -341,6 +351,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecLamination spec={spec} />
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
+          <SpecStock spec={spec} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               specNo={spec.specNo}
@@ -464,6 +475,12 @@ const historyColumns = lineHelper.columns([
     ),
     meta: { label: "Order" },
   }),
+  lineHelper.accessor((l) => l.customerCode, {
+    id: "customer",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) => <CustomerLink code={info.getValue()} />,
+    meta: { label: "Customer" },
+  }),
   lineHelper.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => (
@@ -492,13 +509,13 @@ const historyColumns = lineHelper.columns([
   }),
   lineHelper.accessor("lineValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => formatMoney(info.getValue()),
+    cell: (info) => <LineValue line={info.row.original} />,
     meta: { label: "Value", align: "right" },
   }),
   lineHelper.accessor((l) => lineCost(l), {
     id: "lineCost",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Cost" />,
-    cell: (info) => formatMoney(info.getValue()),
+    cell: (info) => <LineCost line={info.row.original} />,
     meta: { priority: 1, label: "Cost", align: "right" },
   }),
   lineHelper.accessor("status", {
@@ -508,27 +525,80 @@ const historyColumns = lineHelper.columns([
   }),
 ]);
 
+/** The columns of an item only its own customer has ordered: who ordered needs no saying. */
+const historyColumnsOneCustomer = historyColumns.filter((c) => c.id !== "customer");
+
 /** A line's cost: its cost per each times its quantity; null without `costs.view`. */
 const lineCost = (l: SalesOrderLine) =>
   l.costPrice === null ? null : Math.round(l.costPrice * l.quantity * 100) / 100;
+
+/**
+ * A line's total with what one unit came to under it, so past orders compare at a glance.
+ * Under the total rather than in a column of its own: the panel has no room for two more.
+ */
+function TotalAndEach({
+  total,
+  each,
+}: {
+  readonly total: number | null;
+  readonly each: string | null;
+}) {
+  return (
+    <div className="flex flex-col items-end">
+      <span>{formatMoney(total)}</span>
+      {each !== null && <span className="text-muted-foreground text-xs">{each}</span>}
+    </div>
+  );
+}
+
+/** A line's value with its selling price under it, in the unit it was priced in. */
+function LineValue({ line }: { readonly line: SalesOrderLine }) {
+  const { unitPrice } = usePriceUnits();
+  return (
+    <TotalAndEach
+      total={line.lineValue}
+      each={line.price === null ? null : unitPrice(line.price, line.priceUnitCode)}
+    />
+  );
+}
+
+/** A line's cost with its cost each under it. */
+function LineCost({ line }: { readonly line: SalesOrderLine }) {
+  return (
+    <TotalAndEach
+      total={lineCost(line)}
+      each={line.costPrice === null ? null : `$${formatPrice(line.costPrice)} ea`}
+    />
+  );
+}
 
 /** Needs `orders.view`; values show with `prices.view`, costs with `costs.view`. */
 /** Order lines shown at a time: the rest of the page is under them. */
 const HISTORY_ROWS = 10;
 
-function OrderHistory({ specNo }: { readonly specNo: string }) {
+function OrderHistory({
+  specNo,
+  customerCode,
+}: {
+  readonly specNo: string;
+  /** The item's customer: a line another customer ordered (a stock item) says who. */
+  readonly customerCode: string;
+}) {
   const access = useAccess();
   const showMoney = access.can("prices.view");
   const showCost = access.can("costs.view");
   const result = useAtomValue(specOrderLinesQuery(specNo));
+  // Every line, a page at a time: the figures wait for the last page.
+  const loadingMore = AsyncResult.isSuccess(result) && result.waiting;
   const rows = AsyncResult.isSuccess(result)
     ? [...result.value].sort(
         (a, b) => b.orderDate.localeCompare(a.orderDate) || b.orderNo - a.orderNo,
       )
     : undefined;
+  const otherCustomers = rows?.some((l) => l.customerCode !== customerCode) ?? false;
   const table = useDataTable({
     data: rows,
-    columns: historyColumns,
+    columns: otherCustomers ? historyColumns : historyColumnsOneCustomer,
     pageSize: HISTORY_ROWS,
     getRowId: (l) => String(l.id),
     initialState: { columnVisibility: { lineValue: showMoney, lineCost: showCost } },
@@ -541,9 +611,11 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
     <Panel
       title="Order history"
       description={
-        rows && rows.length > 0
-          ? `${rows.length} order line${rows.length === 1 ? "" : "s"}${showMoney ? ` · ${formatMoneyCompact(total ?? 0)} ordered` : ""}${showCost ? ` · ${formatMoneyCompact(totalCost ?? 0)} cost` : ""} · last on ${formatDate(rows[0]?.orderDate)}`
-          : "Every order line placed for this item"
+        loadingMore
+          ? "Loading more order lines…"
+          : rows && rows.length > 0
+            ? `${rows.length} order line${rows.length === 1 ? "" : "s"}${showMoney ? ` · ${formatMoneyCompact(total ?? 0)} ordered` : ""}${showCost ? ` · ${formatMoneyCompact(totalCost ?? 0)} cost` : ""} · last on ${formatDate(rows[0]?.orderDate)}`
+            : "Every order line placed for this item"
       }
       contentClassName="space-y-4"
     >

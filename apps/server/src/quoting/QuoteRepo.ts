@@ -21,6 +21,7 @@ import {
   QuoteFollowUps,
   QuoteListSummary,
   type QuoteNoteBlock,
+  QuoteSizeMatch,
   type QuoteSort,
   type QuoteStatus,
   QuoteSummary,
@@ -30,6 +31,7 @@ import {
   type RequotePrices,
   type RequoteReason,
   type SaveQuoteInput,
+  SPEC_SIZE_TOLERANCE_16THS,
   StaffEmail,
   UnknownReference,
   ValidationFailed,
@@ -40,6 +42,7 @@ import {
   clamp,
   type PricedBreak,
   priceBreaks,
+  type QuoteDescription,
   type QuoteRates,
   type QuotingContext,
   r2,
@@ -57,6 +60,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
+import { pageOf } from "../estimating/sqlSupport.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
@@ -349,6 +353,29 @@ const decodeCodeRows = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String })),
 );
 const decodeSummary = Schema.decodeUnknownEffect(QuoteSummary);
+const decodeSizeMatches = Schema.decodeUnknownEffect(Schema.Array(QuoteSizeMatch));
+
+/** Past this a typed size is a slip of the keys, and is not kept as a size. */
+const MAX_SIZE_INCHES = 100_000;
+
+/** A size in inches as sixteenths; 0 when it is not a size. */
+const sixteenths = (inches: number) =>
+  Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
+
+/**
+ * The size a quote is found by (`searchBySize`): what its engine describes, in sixteenths.
+ * Null when the type has no size, no length and width are typed yet, or one is absurd.
+ */
+const sizeColumns = (dims: QuoteDescription["dims"]) => {
+  const none = { length: null, width: null, depth: null };
+  if (!dims || [dims.length, dims.width, dims.depth].some((v) => v > MAX_SIZE_INCHES)) return none;
+  const size = {
+    length: sixteenths(dims.length),
+    width: sixteenths(dims.width),
+    depth: sixteenths(dims.depth),
+  };
+  return size.length > 0 && size.width > 0 ? size : none;
+};
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const OwnerRow = Schema.Struct({ customerCode: Schema.NullOr(Schema.String) });
 const decodeOwners = Schema.decodeUnknownEffect(Schema.Array(OwnerRow));
@@ -722,6 +749,19 @@ export class QuoteRepo extends Context.Service<
     readonly page: (
       input: PageQuotesInput,
     ) => Effect.Effect<ListPageOf<QuoteSummary>, never, CurrentUser>;
+    /**
+     * Quotes not yet made into items, each size within a tolerance of the one given, closest
+     * first. A quote a requote replaced is left out.
+     */
+    readonly searchBySize: (query: {
+      readonly length16ths: number;
+      readonly width16ths: number;
+      readonly depth16ths: number;
+      readonly tolerance16ths?: number;
+      readonly customerCode?: string;
+      readonly limit?: number;
+      readonly offset?: number;
+    }) => Effect.Effect<ReadonlyArray<QuoteSizeMatch>>;
     /** The customers and authors of every quote on file, for the list's filters. */
     readonly filterOptions: () => Effect.Effect<QuoteFilterOptions>;
     /** Pipeline and lost-by-reason totals for every quote the filter matches. */
@@ -1081,6 +1121,50 @@ export class QuoteRepo extends Context.Service<
           out.push(yield* decodeSummary(fields).pipe(Effect.orDie));
         }
         return out;
+      });
+
+      const searchBySize = Effect.fn("QuoteRepo.searchBySize")(function* (query: {
+        readonly length16ths: number;
+        readonly width16ths: number;
+        readonly depth16ths: number;
+        readonly tolerance16ths?: number;
+        readonly customerCode?: string;
+        readonly limit?: number;
+        readonly offset?: number;
+      }) {
+        const paging = pageOf(query);
+        const tolerance = query.tolerance16ths ?? SPEC_SIZE_TOLERANCE_16THS;
+        // Each size within the tolerance, as a range on the column so the index can serve it.
+        const near = (column: string, size: number) =>
+          sql`${sql.literal(column)} BETWEEN ${size}::int - ${tolerance}::int
+                                       AND ${size}::int + ${tolerance}::int`;
+        const where = sql.and([
+          near("q.length_16ths", query.length16ths),
+          near("q.width_16ths", query.width16ths),
+          near("q.depth_16ths", query.depth16ths),
+          // Once it is an item, the items' search finds it.
+          sql`q.spec_id IS NULL`,
+          sql`NOT EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id)`,
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`q.customer_code = ${query.customerCode}`,
+        ]);
+        return yield* sql`
+          SELECT q.quote_no AS "quoteNo", q.reference, q.quote_type AS "quoteType",
+                 q.customer_code AS "customerCode", c.name AS "customerName",
+                 q.title, q.your_ref AS "yourRef", q.description,
+                 q.quote_date::text AS "quoteDate", q.status,
+                 q.length_16ths AS "length16ths", q.width_16ths AS "width16ths",
+                 q.depth_16ths AS "depth16ths",
+                 (abs(q.length_16ths - ${query.length16ths}::int)
+                  + abs(q.width_16ths - ${query.width16ths}::int)
+                  + abs(q.depth_16ths - ${query.depth16ths}::int)) AS "difference16ths"
+          FROM quotes q
+          LEFT JOIN customers c ON c.code = q.customer_code
+          WHERE ${where}
+          ORDER BY "difference16ths", q.id DESC
+          LIMIT ${paging.limit} OFFSET ${paging.offset}
+        `.pipe(Effect.flatMap(decodeSizeMatches), Effect.orDie);
       });
 
       const page = Effect.fn("QuoteRepo.page")(function* (input: PageQuotesInput) {
@@ -1475,6 +1559,7 @@ export class QuoteRepo extends Context.Service<
         const description = [run.description.title, run.description.boardLabel]
           .filter((s): s is string => !!s)
           .join(" · ");
+        const size = sizeColumns(run.description.dims);
         yield* sql`
           UPDATE quotes
           SET inputs = ${JSON.stringify(run.inputs)}::jsonb,
@@ -1482,7 +1567,10 @@ export class QuoteRepo extends Context.Service<
               price_overrides = ${JSON.stringify(overrides)}::jsonb,
               fx_usdcad = ${rates?.fxUSDCAD ?? null},
               usd_sell = ${rates?.usdSell ?? null},
-              description = ${description}
+              description = ${description},
+              length_16ths = ${size.length},
+              width_16ths = ${size.width},
+              depth_16ths = ${size.depth}
           WHERE id = ${quoteId}
         `.pipe(Effect.orDie);
         yield* sql`DELETE FROM quote_breaks WHERE quote_id = ${quoteId}`.pipe(Effect.orDie);
@@ -2374,6 +2462,7 @@ export class QuoteRepo extends Context.Service<
       return QuoteRepo.of({
         list,
         page,
+        searchBySize,
         filterOptions,
         summarize,
         followUps,

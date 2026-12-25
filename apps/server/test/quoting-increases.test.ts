@@ -6,7 +6,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
-import { asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser, ZZ_GRADE, zz } from "./support.ts";
 
 /** The price-increase RPCs on their own; the other quoting RPCs are placeholders here. */
 const IncreaseHandlers = QuoteRpcs.toLayer(
@@ -30,7 +30,7 @@ const bookBody = {
   grades: [
     {
       id: "g1",
-      key: "ECT32",
+      key: ZZ_GRADE,
       label: "ZZ 32",
       wall: "SW",
       flutes: ["C"],
@@ -465,6 +465,100 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
         WHERE customer_price_id = ${bandA} AND reason = 'Undo price increase: ZZ general'
       `;
       expect(undoRows[0]!.n).toBe(2);
+    }),
+  );
+
+  it.effect("raises a price per 1,000 or for a lot by the %, not in steps of a dollar", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const perThousand = yield* fixtures.spec(customer);
+      const lot = yield* fixtures.spec(customer);
+      const lotUnit = yield* fixtures.referenceCode("unit", zz("L"), {
+        unitType: "quantity",
+        perValue: 0,
+      });
+      const price = (id: number, unit: string, prices: ReadonlyArray<number>) =>
+        Effect.gen(function* () {
+          yield* sql`UPDATE spec_versions SET price_unit_code = ${unit} WHERE id = ${id}`;
+          for (const [i, each] of prices.entries()) {
+            yield* sql`
+              UPDATE spec_qty_breaks SET price_each = ${each}
+              WHERE spec_version_id = ${id} AND seq = ${i + 1}
+            `;
+          }
+        });
+      // $45.70 and $10.40 per 1,000; $1,000.00 and $1,100.00 for lots of 500 and 1,000.
+      yield* price(perThousand.specVersionId, "THO", [0.0457, 0.0104]);
+      yield* price(lot.specVersionId, lotUnit, [2, 1.1]);
+      const inc = yield* rpc.savePriceIncrease({
+        kind: "customer",
+        name: "ZZ per 1,000",
+        effectiveDate: day("2020-01-01"),
+        defaultPct: 4,
+        customers: [{ customerCode: customer, pct: 4, reason: "" }],
+      });
+
+      // The letter says what approving it then does.
+      const [letter] = yield* rpc.priceIncreaseLetters({ id: inc.id });
+      const told = letter!.items.map((i) => i.newPrice);
+      expect(told.toSorted()).toEqual([0.01082, 0.04753, 1.144, 2.08]);
+      yield* rpc.applyPriceIncrease({ id: inc.id });
+      const each = (id: number) => Effect.map(breaks(id), (rows) => rows.map((b) => b.priceEach));
+      expect(yield* each(perThousand.specVersionId)).toEqual([0.04753, 0.01082]);
+      expect(yield* each(lot.specVersionId)).toEqual([2.08, 1.144]);
+      yield* rpc.undoPriceIncrease({ id: inc.id });
+      expect(yield* each(perThousand.specVersionId)).toEqual([0.0457, 0.0104]);
+    }),
+  );
+
+  it.effect("refuses to save a draft over a colleague's change", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customer = yield* fixtures.customer();
+      const fields = {
+        kind: "customer" as const,
+        name: "ZZ two people",
+        effectiveDate: day("2020-01-01"),
+        defaultPct: 5,
+        customers: [{ customerCode: customer, pct: 5, reason: "" }],
+      };
+      const { id } = yield* rpc.savePriceIncrease(fields);
+      const theirs = {
+        ...fields,
+        defaultPct: 8,
+        customers: [{ customerCode: customer, pct: 8, reason: "" }],
+      };
+      yield* rpc.savePriceIncrease({ ...theirs, id, seen: fields });
+      const late = yield* rpc
+        .savePriceIncrease({ ...fields, id, notes: "ZZ mine", seen: fields })
+        .pipe(Effect.flip);
+      expect(late._tag).toBe("InvalidState");
+      // Their own save sent again after a lost answer is not somebody else's.
+      const again = yield* rpc.savePriceIncrease({ ...theirs, id, seen: fields });
+      expect(again).toMatchObject({ defaultPct: 8, notes: "" });
+      yield* rpc.deletePriceIncrease({ id });
+    }),
+  );
+
+  it.effect("writes letters only to customers whose prices change", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const raised = yield* fixtures.customer();
+      const without = yield* fixtures.customer();
+      yield* fixtures.spec(raised);
+      const { id } = yield* rpc.savePriceIncrease({
+        kind: "customer",
+        name: "ZZ letters",
+        effectiveDate: day("2020-01-01"),
+        defaultPct: 5,
+        customers: [raised, without].map((customerCode) => ({ customerCode, pct: 5, reason: "" })),
+      });
+      const letters = yield* rpc.priceIncreaseLetters({ id });
+      expect(letters.map((l) => l.customerCode)).toEqual([raised]);
+      expect(yield* rpc.priceIncreaseLetters({ id, customerCode: without })).toEqual([]);
+      yield* rpc.deletePriceIncrease({ id });
     }),
   );
 

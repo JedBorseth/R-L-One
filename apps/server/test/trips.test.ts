@@ -191,6 +191,17 @@ layer(
       // The call-ahead tick stays with its despatch.
       expect(reordered.stops[1]!.calledAt).not.toBeNull();
 
+      // A change made from an older look at the trip is refused, not put back as it was.
+      const stale = yield* rpc
+        .setTripStops({
+          tripNo: trip.tripNo,
+          stops: [{ despatchNo: two }],
+          seen: [two, one],
+        })
+        .pipe(Effect.flip);
+      expect(stale._tag).toBe("InvalidState");
+      expect((yield* rpc.getTrip({ tripNo: trip.tripNo })).stops).toHaveLength(2);
+
       // The shop floor sees where it goes by name only.
       const floor = yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles(["shopfloor"]));
       expect(floor.stops[0]!.deliverTo).toMatchObject({ lines: [], phone: "", city: "" });

@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { FloorJob, PauseReason, ProductionTimer, TimerKind } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import {
   CirclePauseIcon,
@@ -39,6 +40,17 @@ import {
 } from "./timer-dialogs";
 import { Alert, bigButton, ControlButton, FloorDialog } from "./touch";
 
+/** The server answered no: nothing was booked. Anything else may have gone through. */
+const wasRefused = (exit: Exit.Failure<unknown, unknown>) => {
+  const failure = Cause.squash(exit.cause);
+  return (
+    typeof failure === "object" &&
+    failure !== null &&
+    "_tag" in failure &&
+    ["InvalidState", "ValidationFailed", "NotFound"].includes(String(failure._tag))
+  );
+};
+
 /** At the top, clear of the buttons; with a button to press when there is one. */
 const say = (message: string, action?: { readonly label: string; readonly onClick: () => void }) =>
   toast.success(message, {
@@ -74,14 +86,19 @@ const heldSeconds = (timer: ProductionTimer, job: FloorJob | null) =>
 /** The clock on the machine, and what can be done with it. */
 export function RunningRail({
   timer,
+  current,
   job,
   fetchedAt,
   locked,
   onChanged,
   onPaused,
   onOfferTag,
+  onAsking,
 }: {
+  /** With a dialog open, the timer it was opened on. */
   readonly timer: ProductionTimer;
+  /** The step's timer now: another one, or none, once another screen has changed it. */
+  readonly current: ProductionTimer | null;
   readonly job: FloorJob | null;
   readonly fetchedAt: number;
   /** An action was taken and its result is not on the screen yet. */
@@ -92,19 +109,37 @@ export function RunningRail({
   readonly onPaused: () => void;
   /** A count was booked: offer production tags for it (Trello card 103). */
   readonly onOfferTag?: ((quantity: number) => void) | undefined;
+  /** A dialog opened or closed: what is typed in it outlives a change from another screen. */
+  readonly onAsking: (open: boolean) => void;
 }) {
   const stop = useAtomSet(stopTimerAtom, { mode: "promiseExit" });
   const discard = useAtomSet(discardTimerAtom, { mode: "promiseExit" });
   const pauseTimer = useAtomSet(pauseTimerAtom, { mode: "promiseExit" });
   const resumeTimer = useAtomSet(resumeTimerAtom, { mode: "promiseExit" });
   const holdTimer = useAtomSet(holdTimerAtom, { mode: "promiseExit" });
-  const [ask, setAsk] = useState<Ask | null>(null);
+  const [ask, setShown] = useState<Ask | null>(null);
+  const setAsk = (next: Ask | null) => {
+    setShown(next);
+    onAsking(next !== null);
+  };
   const [busy, setBusy] = useState(false);
   const [pressed, setPressed] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The last press got no answer: it may be booked, so the same press is sent again as it was. */
+  const [unanswered, setUnanswered] = useState(false);
   const { canCall } = useAccess();
   const disabled = busy || locked || !canCall("stopTimer");
   const paused = timer.pausedAt !== null;
+
+  // While a count was being typed another screen booked, paused or stopped the run.
+  const moved = ask !== null && !busy && !unanswered && current?.id !== timer.id;
+  /** What a typed count can still be booked on: the same run, on its new timer. */
+  const bookable = !moved ? timer : current?.kind === timer.kind ? current : null;
+  const movedText = !moved
+    ? null
+    : bookable
+      ? `This run was changed from another screen: ${formatInteger(bookable.bookedQty)} are booked now, and what is typed here is not. Check it, then press again to book it.`
+      : "This run was ended from another screen, and what is typed here is not booked. Note the count, close this, and start the run again to book it.";
 
   const press = (): Omit<Ask, "dialog"> => ({
     stoppedAt: serverNow(timer, fetchedAt),
@@ -123,14 +158,15 @@ export function RunningRail({
       readonly next?: { readonly kind: TimerKind; readonly reason?: string | null };
     },
   ) => {
+    if (bookable === null) return setError(movedText);
     setBusy(true);
     setPressed(options.next?.kind ?? "stop");
     setError(null);
     const q = options.quantities;
     const exit = await stop({
       payload: {
-        timerId: timer.id,
-        stoppedAt: at.stoppedAt,
+        timerId: bookable.id,
+        stoppedAt: moved ? serverNow(bookable, fetchedAt) : at.stoppedAt,
         idempotencyKey: at.idempotencyKey,
         ...(q ? { goodQty: q.goodQty } : {}),
         ...(q && q.scrapQty > 0 ? { scrapQty: q.scrapQty } : {}),
@@ -149,16 +185,19 @@ export function RunningRail({
     });
     setBusy(false);
     if (Exit.isFailure(exit)) {
+      setUnanswered(!wasRefused(exit));
       setError(describeFailure(exit));
       return;
     }
+    setUnanswered(false);
     setAsk(null);
     onChanged(exit.value.next === null && options.finished === true);
     if (q && q.goodQty + q.scrapQty > 0) {
       // Offers the production tags for what came off, with the quantity in (Trello card 103).
-      const booked = q.goodQty;
+      // As the server has it: a press sent again returns the first one's figures.
+      const booked = exit.value.booking?.goodQty ?? q.goodQty;
       say(
-        `Booked ${formatInteger(q.goodQty)} good on job ${timer.woNo}`,
+        `Booked ${formatInteger(booked)} good on job ${timer.woNo}`,
         booked > 0 && onOfferTag
           ? { label: "Print tag", onClick: () => onOfferTag(booked) }
           : undefined,
@@ -350,30 +389,30 @@ export function RunningRail({
 
       {ask?.dialog === "stop" && (
         <StopRunDialog
-          timer={timer}
+          timer={bookable ?? timer}
           job={job}
           busy={busy}
-          error={error}
+          error={error ?? movedText}
           onClose={() => setAsk(null)}
           onStop={(quantities, finished) => send(ask, { quantities, finished })}
         />
       )}
       {ask?.dialog === "count" && (
         <AddCountDialog
-          timer={timer}
+          timer={bookable ?? timer}
           job={job}
           busy={busy}
-          error={error}
+          error={error ?? movedText}
           onClose={() => setAsk(null)}
           onAdd={(quantities) => send(ask, { quantities, next: { kind: "run" } })}
         />
       )}
       {ask?.dialog === "down" && (
         <DowntimeDialog
-          timer={timer}
+          timer={bookable ?? timer}
           job={job}
           busy={busy}
-          error={error}
+          error={error ?? movedText}
           onClose={() => setAsk(null)}
           onStart={(reason, quantities) =>
             send(ask, { quantities, next: { kind: "down", reason } })
@@ -395,6 +434,7 @@ export function RunningRail({
           title="Throw this timer away?"
           description={`Its time is not booked to job ${timer.woNo}.`}
           onClose={() => setAsk(null)}
+          busy={busy}
           className="sm:max-w-lg"
         >
           {error && <Alert>{error}</Alert>}
