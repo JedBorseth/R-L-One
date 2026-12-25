@@ -621,7 +621,9 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       const mill = yield* rpc.savePriceIncrease({
         kind: "supplier",
         name: "ZZ mill",
-        effectiveDate: day(new Date().toISOString().slice(0, 10)),
+        // Just before the customer increase below, and long after any other test's: the board
+        // cost counts mill increases since the last customer increase, whoever's it was.
+        effectiveDate: day("2098-12-01"),
         defaultPct: 5,
         bookCode: book,
         recordOnly: true,
