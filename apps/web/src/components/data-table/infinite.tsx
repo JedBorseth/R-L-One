@@ -1,12 +1,11 @@
 import { useSearch } from "@tanstack/react-router";
 import type { RowData, TableState } from "@tanstack/react-table";
-import { Loader2Icon, RotateCwIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { formatInteger } from "@/lib/format";
 import type { InfiniteList } from "@/lib/paged-list";
 import { type DataTableInstance, useRowsAtATime } from "./data-table";
 import type { DataTableFeatures } from "./features";
+import { counted, ListFoot } from "./growing";
 import {
   decodeFilters,
   decodeSorting,
@@ -102,10 +101,6 @@ export function DataTableLoadMore({
   return <ListFoot {...list} count={list.hasMore ? `First ${text}` : text} />;
 }
 
-/** "1 order", "1,204 orders". */
-const counted = (count: number, noun: string) =>
-  `${formatInteger(count)} ${count === 1 ? noun.replace(/s$/, "") : noun}`;
-
 /**
  * The foot of a list held in the browser: the table shows its first rows, and more as the
  * user scrolls (the table's page size is how many), until it shows every one that matches.
@@ -154,58 +149,5 @@ export function DataTableScrollRows<TData extends RowData>({
         </p>
       )}
     </>
-  );
-}
-
-/** What the foot of a list shows, however its rows come. */
-function ListFoot({
-  count,
-  hasMore,
-  loadingMore,
-  failedMore,
-  loadMore,
-  auto = true,
-}: Pick<InfiniteList<unknown, unknown>, "hasMore" | "loadingMore" | "failedMore" | "loadMore"> & {
-  readonly count: string;
-  readonly auto?: boolean;
-}) {
-  const foot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = foot.current;
-    if (!auto || !element || !hasMore || loadingMore || failedMore) return;
-    if (typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      { rootMargin: "0px 0px 600px 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [auto, hasMore, loadingMore, failedMore, loadMore]);
-  return (
-    <div
-      ref={foot}
-      className="text-muted-foreground flex min-h-8 flex-wrap items-center justify-between gap-3 text-sm"
-    >
-      <span className="tabular" data-testid="list-count">
-        {count}
-      </span>
-      {failedMore ? (
-        <Button variant="outline" size="sm" className="h-8" onClick={loadMore}>
-          <RotateCwIcon />
-          Couldn't load more. Try again
-        </Button>
-      ) : loadingMore ? (
-        <span className="inline-flex items-center gap-2" role="status">
-          <Loader2Icon className="size-4 animate-spin" />
-          Loading more…
-        </span>
-      ) : hasMore ? (
-        <Button variant="outline" size="sm" className="h-8" onClick={loadMore}>
-          Load more
-        </Button>
-      ) : null}
-    </div>
   );
 }

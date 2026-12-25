@@ -195,3 +195,99 @@ test("a list with labelled filters keeps them and its headings in view", async (
   await expect(search).toBeInViewport({ ratio: 1 });
   await expect(grades.first()).toBeInViewport();
 });
+
+/** What the browser tells the page as it starts to print, without its print dialog. */
+const aboutToPrint = (page: Page) =>
+  page.evaluate(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+  });
+
+test("board inventory and reports draw 100 rows, and the rest when they are needed", async ({
+  page,
+  request,
+}) => {
+  const LONG = 230;
+  const tag = `${Date.now().toString(36).slice(-5)}`.toUpperCase();
+  const { id: materialId } = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${tag}`,
+    description: "ZZ scroll",
+  });
+  // Stock sheets of one grade, each a sixteenth longer than the last.
+  for (let from = 0; from < LONG; from += 10) {
+    await Promise.all(
+      Array.from({ length: 10 }, (_, k) =>
+        rpc(request, "createPart", {
+          kind: "board",
+          materialId,
+          deckle16ths: 640,
+          chop16ths: 800 + from + k,
+          isStockBoard: true,
+        }),
+      ),
+    );
+  }
+  const rows = page.getByRole("row").filter({ hasText: `ZZ ${tag}` });
+  const count = page.getByTestId("list-count");
+
+  // Board inventory: more rows come by scrolling, and Back returns to as long a list.
+  await page.goto(`/stock/board?q=${encodeURIComponent(`ZZ ${tag}`)}`);
+  await expect(count).toHaveText(`First 100 of ${LONG} rows`, { timeout: 30_000 });
+  await expect(rows).toHaveCount(100);
+  await expect(async () => {
+    await count.scrollIntoViewIfNeeded();
+    await expect(count).toHaveText(`${LONG} rows`, { timeout: 1_000 });
+  }).toPass();
+  await expect(rows).toHaveCount(LONG);
+  const far = rows.nth(200);
+  await far.scrollIntoViewIfNeeded();
+  await far.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/stock\/\d+/);
+  await page.goBack();
+  await expect(rows).toHaveCount(LONG);
+  await expect(far).toBeInViewport();
+
+  // Opened afresh it starts from the first rows. With a size ticked, Re-order stays in reach
+  // under them: more come only with Load more.
+  await page.goto(`/stock/board?job=true&q=${encodeURIComponent(`ZZ ${tag}`)}`);
+  await expect(rows).toHaveCount(100, { timeout: 30_000 });
+  await rows.first().getByRole("checkbox").click();
+  await expect(page.getByRole("list", { name: "Sizes to order" })).toBeVisible();
+  await count.scrollIntoViewIfNeeded();
+  await expect(count).toHaveText(`First 100 of ${LONG} rows`);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(rows).toHaveCount(200);
+
+  // A report prints whole.
+  await page.goto(`/reports/material-stock?show=all&q=${encodeURIComponent(`ZZ ${tag}`)}`);
+  await expect(count).toHaveText(`First 100 of ${LONG} rows`, { timeout: 30_000 });
+  await expect(rows).toHaveCount(100);
+  await aboutToPrint(page);
+  await expect(rows).toHaveCount(LONG);
+});
+
+test("a plain table draws 100 rows, and every one for the browser's find", async ({
+  page,
+  request,
+}) => {
+  const LONG = 110;
+  const tag = `${Date.now().toString(36).slice(-5)}`.toUpperCase();
+  for (let from = 0; from < LONG; from += 10) {
+    await Promise.all(
+      Array.from({ length: 10 }, (_, k) =>
+        rpc(request, "createMaterial", {
+          grade: `ZZ ${tag} ${String(from + k).padStart(3, "0")}`,
+          description: "ZZ scroll",
+        }),
+      ),
+    );
+  }
+  await page.goto(`/setup/materials?q=${tag}`);
+  const grades = page.getByRole("row").filter({ hasText: tag });
+  await expect(page.getByTestId("list-count")).toHaveText(`First 100 of ${LONG} rows`, {
+    timeout: 30_000,
+  });
+  await expect(grades).toHaveCount(100);
+  await page.keyboard.press("Control+f");
+  await expect(grades).toHaveCount(LONG);
+  await expect(page.getByTestId("list-count")).toHaveText(`${LONG} rows`);
+});

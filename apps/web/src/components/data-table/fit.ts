@@ -299,11 +299,15 @@ export function useFitToWidth(
     };
     let rowsWere = listed();
     // Other rows (a search, a filter) need other widths: start again from every column, or the
-    // widths the first rows needed would keep out columns that now fit.
+    // widths the first rows needed would keep out columns that now fit. More rows under the same
+    // ones (a list growing as it scrolls, or drawn whole to print) make no column fit that didn't:
+    // only see that they fit, now, as printing doesn't wait for the size observer.
     const rows = new MutationObserver(() => {
       const now = listed();
       if (now === rowsWere) return;
+      const more = rowsWere !== "" && now.startsWith(rowsWere);
       rowsWere = now;
+      if (more) return measure();
       needs.clear();
       controls.clear();
       apply(0);

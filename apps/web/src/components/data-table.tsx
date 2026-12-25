@@ -1,12 +1,14 @@
 import { Fragment, type ReactNode, useRef } from "react";
 import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
+import { useGrowingRows } from "@/components/data-table/growing";
 import {
   clickableRowClass,
   clickableRowProps,
   followLinkIn,
 } from "@/components/data-table/row-click";
 import { Button } from "@/components/ui/button";
+import { firstRows } from "@/lib/first-rows";
 import { cn } from "@/lib/utils";
 
 export interface Column<T> {
@@ -44,7 +46,8 @@ const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefine
 
 /**
  * A table of rows. `limit` is the page size the list RPC was called with: when the result
- * fills it, a note says more rows exist than are shown.
+ * fills it, a note says more rows exist than are shown. A long table draws its first rows, and
+ * more as the user scrolls (`useGrowingRows`).
  *
  * A row with something to open (its edit dialog, a detail sheet) passes `onRowClick`, so a
  * click anywhere on the row opens it, not only the button at the far end of a wide table.
@@ -125,6 +128,9 @@ export function DataTable<T>({
           : "pr-(--row-px-edge)"
         : undefined;
   const leftOut = all.flatMap((_, i) => (fit.hidden.has(String(i)) ? [i] : []));
+  const { drawn, foot } = useGrowingRows(rows.length, {
+    id: all.map((column) => (typeof column.header === "string" ? column.header : "")).join(),
+  });
   if (rows.length === 0) {
     return <p className="text-muted-foreground py-10 text-center text-sm">{empty}</p>;
   }
@@ -182,7 +188,7 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody>
-            {groups(rows, groupBy?.key).map((group, g) => (
+            {firstRows(groups(rows, groupBy?.key), drawn).map((group, g) => (
               <Fragment key={g}>
                 {groupBy && (
                   <tr>
@@ -195,7 +201,7 @@ export function DataTable<T>({
                     </th>
                   </tr>
                 )}
-                {group.rows.map((row) => {
+                {group.drawn.map((row) => {
                   const { className, ...props } = rowProps?.(row) ?? {};
                   return (
                     <tr
@@ -236,6 +242,7 @@ export function DataTable<T>({
           </tbody>
         </table>
       </TableFrame>
+      {foot}
       {limit !== undefined && rows.length >= limit && (
         <p className="text-muted-foreground text-xs">
           Showing the first {limit}. Narrow the filters to see the rest.
