@@ -221,6 +221,7 @@ function EditCustomerFields({
     validators: { onChange: Schema.toStandardSchemaV1(EditCustomerForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
+      const deliveryCode = value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode;
       const payload = decodeInput({
         code: customer.code,
         name: value.name.trim(),
@@ -248,7 +249,9 @@ function EditCustomerFields({
         homeOrExport: value.homeOrExport,
         cashAccount: value.cashAccount,
         applyDeliveryCharge: value.applyDeliveryCharge,
-        deliveryCode: value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode,
+        // Sent only when changed: a code retired since stays on the account, and the server
+        // refuses a retired code it is given.
+        ...(deliveryCode !== customer.deliveryCode ? { deliveryCode } : {}),
         ...(canSetHouse && value.houseAccount !== customer.houseAccount
           ? { houseAccount: value.houseAccount }
           : {}),

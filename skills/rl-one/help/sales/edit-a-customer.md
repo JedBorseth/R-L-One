@@ -35,7 +35,8 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
    - **Delivery**: Delivery method (Our truck, Carrier, Customer pickup), Freight terms
      (Prepaid, Collect, Third party), Delivery window (Any time, Morning, Afternoon, or Between
      set times), **Call ahead** with a note for the driver, **Delivery code** (the area or
-     carrier the goods go by, from Setup → Codes; freight can be priced by it), and **Billing
+     carrier the goods go by, from Setup → Codes; freight can be priced by it; a code retired
+     since stays on the account until you choose another), and **Billing
      address on the map** (paste a Google Maps link or coordinates; used to plan trips that
      deliver there).
    - **Standing instructions**: what applies to every order and delivery (see below).

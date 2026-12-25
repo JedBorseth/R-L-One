@@ -39,6 +39,24 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   const saved = await rpc<{ deliveryCode: string | null }>(request, "getCustomer", { code });
   expect(saved.deliveryCode).toBe(deliveryCode);
 
+  // A code retired on Setup > Codes stays on the account through an unrelated edit.
+  await rpc(request, "setReferenceCodeActive", {
+    kind: "delivery_code",
+    code: deliveryCode,
+    active: false,
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(field).toContainText(deliveryCode);
+  await sheet.getByLabel("Phone").fill("555-0142");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  const kept = await rpc<{ deliveryCode: string | null; phone: string }>(request, "getCustomer", {
+    code,
+  });
+  expect(kept.phone).toBe("555-0142");
+  expect(kept.deliveryCode).toBe(deliveryCode);
+
   // And taken off.
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(field).toContainText(deliveryCode);
@@ -46,7 +64,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await page.getByRole("option", { name: "None", exact: true }).click();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByText(`${deliveryCode} · ZZ north run`)).toHaveCount(0);
+  await expect(page.getByText("Delivery code", { exact: true })).toHaveCount(0);
   const cleared = await rpc<{ deliveryCode: string | null }>(request, "getCustomer", { code });
   expect(cleared.deliveryCode).toBeNull();
 });
