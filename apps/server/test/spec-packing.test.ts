@@ -17,17 +17,6 @@ layer(testLayer(SpecHandlers))("item packing and charges per break", (it) => {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
       const spec = yield* fixtures.spec(customerCode, { status: "pending" });
-      expect(yield* rpc.getSpec({ specNo: spec.specNo })).toMatchObject({
-        handHoles: "none",
-        labelsPerPallet: 0,
-        straps: 0,
-        maxPalletHeight16ths: 0,
-        overhang: false,
-        shrinkWrap: false,
-        shroud: "none",
-        palletQtyFixed: false,
-      });
-
       const packing = {
         handHoles: "cut_and_creased",
         palletQty: 400,

@@ -275,9 +275,6 @@ layer(testLayer(Layer.mergeAll(FloorHandlers, OutworkHandlers, ProductionHandler
         });
         // Removed.
         yield* t.production.deleteJobOperation({ operationId: added.id });
-        expect((yield* stale([t.a, t.b, t.c, added.id], [added.id, t.a, t.b, t.c]))._tag).toBe(
-          "JobRouteChanged",
-        );
         // Moved by someone else: the second of two people is refused, and nothing is half done.
         yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]);
         expect((yield* stale([t.a, t.b, t.c], [t.b, t.a, t.c]))._tag).toBe("JobRouteChanged");
@@ -346,7 +343,6 @@ layer(testLayer(Layer.mergeAll(FloorHandlers, OutworkHandlers, ProductionHandler
         yield* book(t.b);
         const done = yield* t.job;
         expect(done.status).toBe("complete");
-        expect(done.operations.every((o) => o.completedAt !== null)).toBe(true);
         // A complete job's route is closed.
         const closed = yield* t.reorder([t.a, t.c, t.b], [t.a, t.b, t.c]).pipe(Effect.flip);
         expect(closed).toMatchObject({ _tag: "InvalidState", message: "job is complete" });

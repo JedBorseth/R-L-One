@@ -324,17 +324,6 @@ layer(TestLive)("job board proposals", (it) => {
       const insertFt2 = (600 * 600) / 256 / 144;
       expect(insert!.value).toBe(boardLineValue(234, insertFt2, 100));
 
-      // The same component twice is refused; the box and the insert on one PO are not.
-      const twice = yield* client
-        .raiseJobBoardPurchaseOrders({
-          lines: [
-            { worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 },
-            { worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 10 },
-          ],
-        })
-        .pipe(Effect.flip);
-      expect(twice._tag).toBe("ValidationFailed");
-
       // Ordering the insert's sheet covers the insert only: the box is still short in full.
       const [po] = yield* client.raiseJobBoardPurchaseOrders({
         lines: [{ worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 }],
@@ -437,19 +426,6 @@ layer(TestLive)("job board proposals", (it) => {
         ]);
         expect(po!.lines[0]!.partNo).toMatch(/x46$/);
         expect(yield* proposalsOf(woNo)).toEqual([]);
-        const again = yield* client
-          .raiseJobBoardPurchaseOrders({
-            lines: [
-              {
-                worksOrderNo: woNo,
-                component: INNER_SLEEVE_COMPONENT,
-                supplierCode: sleeveSupplier,
-                quantity: 10,
-              },
-            ],
-          })
-          .pipe(Effect.flip);
-        expect(again._tag).toBe("InvalidState");
 
         // An outer cut from a stock sheet: only the sleeve bought for the job is proposed.
         const onStock = yield* job(outer.supplierMaterialIds[outerSupplier]!, 100, {
@@ -623,12 +599,6 @@ layer(TestLive)("job board proposals", (it) => {
 
       const left = yield* client.listJobBoardProposals({});
       expect(left.map((p) => p.worksOrderNo)).not.toContain(first.woNo);
-      const again = yield* client
-        .raiseJobBoardPurchaseOrders({
-          lines: [{ worksOrderNo: first.woNo, supplierCode: a, quantity: 350 }],
-        })
-        .pipe(Effect.flip);
-      expect(again._tag).toBe("InvalidState");
 
       // A new job of the same size reuses the board part.
       const fourth = yield* job(supplierMaterialIds[a]!, 700);

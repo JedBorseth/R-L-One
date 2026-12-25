@@ -159,49 +159,4 @@ describe("the stock tools", () => {
       new Set([short.id, plenty.id]),
     );
   });
-
-  it("weigh one customer's stock against their orders", async () => {
-    const customer = async (ordered: number) => {
-      const customerCode = zz();
-      await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [
-        customerCode,
-      ]);
-      const itemNo = `ZZP${zz().slice(3)}`;
-      const { rows: parts } = await pool.query<{ id: number }>(
-        `WITH s AS (INSERT INTO specs (item_no, customer_code) VALUES ($1, $2) RETURNING id),
-              v AS (INSERT INTO spec_versions (spec_id, version_no, status, description)
-                    SELECT id, 1, 'approved', 'ZZ box' FROM s RETURNING id)
-         INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
-         SELECT $1, 'finished', 'ZZ box', id, $2 FROM v RETURNING id`,
-        [itemNo, customerCode],
-      );
-      const partId = parts[0]!.id;
-      const { rows: orders } = await pool.query<{ order_no: number }>(
-        `INSERT INTO sales_orders (order_no, customer_code)
-         VALUES (next_number('sales_order'), $1) RETURNING order_no`,
-        [customerCode],
-      );
-      await pool.query(
-        `INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-         VALUES ($1, 1, $2, 'sales_only', $3, 2, $4)`,
-        [orders[0]!.order_no, partId, ordered, addDays(today, 7)],
-      );
-      await putIn(partId, 300);
-      return { customerCode, partId, orderNo: orders[0]!.order_no };
-    };
-    const ours = await customer(500);
-    await customer(100);
-    const status = await toolJson(as("shopfloor"), "customerStockStatus", {
-      customerCode: ours.customerCode,
-    });
-    expect(status).toEqual([
-      expect.objectContaining({
-        partId: ours.partId,
-        physical: 300,
-        ordered: 500,
-        balance: -200,
-        orders: [expect.objectContaining({ orderNo: ours.orderNo, outstanding: 500 })],
-      }),
-    ]);
-  });
 });

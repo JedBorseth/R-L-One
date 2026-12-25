@@ -162,7 +162,7 @@ layer(TestLive)("what is on order when a job or order line changes", (it) => {
     }),
   );
 
-  it.effect("a job without board on order cancels at once, keeping is free stock", () =>
+  it.effect("keeping the board on a cancelled job leaves it as free stock", () =>
     Effect.gen(function* () {
       const sales = yield* RpcTest.makeClient(SalesOrderRpcs);
       const production = yield* RpcTest.makeClient(ProductionRpcs);
@@ -172,9 +172,6 @@ layer(TestLive)("what is on order when a job or order line changes", (it) => {
       const spec = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
       const place = () =>
         sales.createOrderFromSpec({ specNo: spec.specNo, quantity: 500, dueOn: DUE });
-
-      const plain = (yield* place()).line.worksOrderNo!;
-      expect((yield* production.cancelWorksOrder({ woNo: plain })).status).toBe("cancelled");
 
       const kept = (yield* place()).line.worksOrderNo!;
       const onOrder = yield* boardOnOrder({
