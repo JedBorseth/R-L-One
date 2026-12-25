@@ -1389,9 +1389,7 @@
         "apps/web/src/routes/_staff/production/$woNo.tsx",
         "apps/web/src/routes/_staff/production/plan.tsx"
       ],
-      "gaps": [
-        "The Production plan cannot be narrowed to one customer or order."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",

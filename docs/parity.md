@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 155 | 97% |
 | Has a screen | 155 | 97% |
 | Browser-tested | 155 | 97% |
-| Done | 111 | 70% |
+| Done | 112 | 70% |
 
 Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
@@ -86,7 +86,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
 | `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 5 |  |
 | `PCKe003` | Job Status | `phase-1` | `done` | 4 |  |
-| `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan cannot be narrowed to one customer or order. |
+| `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 4 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job.; A job step's operation code, setup time, run speed and crew cannot be changed on screen (Maintain Works Operation). |
