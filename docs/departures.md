@@ -182,6 +182,19 @@ undone. Raising a version per spec on every yearly increase would bury the real 
 changes, and the owner wants the spec's prices to follow the increase ("specs should be
 recosted after a price increase", go-live questionnaire Q5, 2026-12-14). `PriceIncreaseRepo`.
 
+Stock of the old version. The old system's save screen (`PCKt001f`) has a **Transfer Stock** tick
+beside "Raise To Next Version": the new version is in use the moment it is saved, and the tick
+moves the old version's free stock to it. In RL One a raised version is pending, to be changed
+and then approved, so the offer is made when it is approved (`setSpecStatus`'s `transferStock`:
+**Move the … in stock** on the Approve dialog) and stays open afterwards (**Move here** on the
+item's Stock panel, `moveSpecVersionStock`). Stock goes only to an approved or live version:
+taking stock gives the version its stock part, and a version with one counts as used and can no
+longer be reopened, which is right for a version that holds goods and wrong for one still being
+drawn. As in the old system only free stock moves, pallet by pallet, and the stock audit says
+"TO" and "FROM" the other part. Whoever keeps the item (`estimating.edit`, as in the old system,
+where saving the spec moves it) or keeps stock (`stock.edit`) may move it.
+`specs/versionStock.ts`.
+
 ## Spec clean-up
 
 **The old system** moves a spec to another customer with Amend Specification Customer
@@ -337,6 +350,13 @@ the sixteenth when it isn't; 0 finds exact sizes only. The closest still comes f
 
 Why: office feedback. On a small box 3 inches takes in half the catalogue, while 1 still finds
 the near match worth reusing (8 × 6.75 × 3 for 8 × 6 × 3).
+
+In the old system a quote is a spec, so its one list holds both. RL One's search lists items,
+then the quotes not yet made into items (`searchQuotesBySize`): draft, sent, won and lost, a
+requoted quote once as its newest version. A quote made into an item leaves the second list
+and is found as the item. Each quote keeps the size its engine describes
+(`quotes.length_16ths`, `width_16ths`, `depth_16ths`, migration
+`20270208103700_quote_sizes.sql`).
 
 ## Board prices are supplier price books
 
@@ -911,6 +931,30 @@ looking at, and is refused if the steps have changed since.
   the job, not to a step, and is not touched.
 
 Why: staff asked, after having to delete and add steps put in the wrong place (2026-12-17).
+
+## A job step's figures are changed without re-planning the job
+
+**The old system** changes one step of a job on Maintain Works Operation (`PCKt001ejx`): its
+operation code, setup in hours and minutes, run speed, crew, cost centre and stock unit. Every
+save re-plans the whole job's dates, with no way to skip it.
+
+**RL One** has **Edit step** on the job's step menu (`updateJobOperation`): operation code, setup
+in minutes, run speed and crew.
+
+- The step keeps its planned day. Its hours on the job, the planning board and the suggested days
+  are worked out from the step as they are read, so they follow.
+- It is offered until work starts on the step (nothing booked, not ticked complete), like
+  **Change machine** and Setup > Machines' update of open jobs, and the server refuses it after:
+  booked time is costed with the step's crew and speed, so a change after that would re-cost
+  work already done.
+- An operation a supplier does is not in the list: **Send to a supplier** sends a step out
+  ("Outwork").
+- The operation does not change while a timer runs on the step, since the timer started under
+  the old operation's rules (timed at all, timed beside other jobs).
+- A job step has no cost centre or stock unit of its own.
+
+Why: the functional review asks for the routing editor "without the forced re-plan"
+(docs/functional/02-production-planning.md, 2.4); the planner moves days on the planning board.
 
 ## Pallet labels fold into the pallet and carry no barcode
 

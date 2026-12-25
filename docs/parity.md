@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 159 | 99% |
 | Has a screen | 159 | 99% |
 | Browser-tested | 158 | 99% |
-| Done | 102 | 64% |
+| Done | 105 | 66% |
 
 Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
@@ -53,9 +53,9 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 5 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 51 | Raising a new version of an item does not offer to move the old version's finished stock to it, as the old system's Save does (Transfer Stock): the item page shows no stock figures and no link to the stock part, and Transfer on the part's Inventory page can move the stock only once the new version has a part of its own, which its first order makes. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 52 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
-| `PCKe027` | Search Specifications By Size | `phase-1` | `e2e` | 1 | Search items by size does not show each match's finished stock or date, as the old system does: staff look the item up on the item list to see what is in stock. It finds items only, not quotes, and leaves out the alternate reference. |
+| `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 2 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 16 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 14 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 5 |  |
@@ -86,14 +86,14 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
 | `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 5 |  |
 | `PCKe003` | Job Status | `phase-1` | `done` | 5 |  |
-| `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan cannot be narrowed to one customer (`custcode`) or include completed orders (`comporders`): the RPC takes both, but the screen offers neither (the Production list can search by customer and show completed jobs, without the plan's due range, supplier and board PO columns). |
+| `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 4 | The Production plan has no option to include completed jobs. The old screen has a `comporders` box, read as completed orders when the tracker was checked against the code; the screen dump does not say what it does, so the owner should confirm. The RPC takes `includeComplete`, but the screen does not send it (the Production list shows completed jobs, without the plan's due range, supplier and board PO columns). |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job.; A job step's operation code, setup time, run speed and crew cannot be changed on the job page (old routing maintenance, `PCKt001ejx`): a step takes them from the item's route or the machine's standards. The server accepts them (`updateJobOperation`), but no screen sends them. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 30 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 33 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 11 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `done` | 11 |  |
-| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `e2e` | 5 | A machine's outstanding jobs (the Bookings page) cannot be printed or exported (old `Print`). The work-to print covers one day's plan and leaves out arrears; the Production plan prints by current machine, but without the jobs whose step there comes later. |
+| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 24 | A job's start time within the day (`PCKt020za`, start hours and minutes) cannot be set; RL One plans a step by day and run order only. |
