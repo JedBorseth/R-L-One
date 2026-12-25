@@ -1712,6 +1712,83 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(approvalBy([approver.email]))),
   );
 
+  it.effect("goes by whoever last changed the prices, not who made the quote", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const make = rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(approver));
+      // The list's condition in SQL answers as the quote itself does.
+      const needs = (quoteNo: number) =>
+        Effect.gen(function* () {
+          const quote = yield* rpc.getQuote({ quoteNo });
+          const page = (input: PageQuotesInput) =>
+            rpc.pageQuotes({ customerCode, ...input }).pipe(
+              as(approver),
+              Effect.map((p) => p.rows.some((r) => r.quoteNo === quoteNo)),
+            );
+          const waiting = quote.approvalStatus === "submitted" ? "submitted" : "needs";
+          expect(yield* page({ approvals: [waiting] })).toBe(quote.needsApproval);
+          expect(yield* page({ readyToSend: true })).toBe(!quote.needsApproval);
+          return quote.needsApproval;
+        });
+
+      // An approver's own quote, and one a rep changed only the notes of.
+      const { quoteNo } = yield* make;
+      const q = { quoteNo };
+      yield* rpc.saveQuote({ ...q, title: "ZZ notes", customerNotes: "Flat" }).pipe(as(rep));
+      expect(yield* needs(quoteNo)).toBe(false);
+
+      // Each kind of change to what it charges makes the prices the rep's.
+      const otherCustomer = yield* fixtures.customer();
+      for (const change of [
+        { priceOverrides: { "500": 1.9 } },
+        { inputs: { ...FAKE_DEFAULTS, gpPct: 10 } },
+        { usdSell: 0.9 },
+        { customerCode: otherCustomer },
+      ]) {
+        const made = yield* make;
+        const saved = yield* rpc.saveQuote({ quoteNo: made.quoteNo, ...change }).pipe(as(rep));
+        expect(saved, JSON.stringify(change)).toMatchObject({
+          needsApproval: true,
+          pricedBy: rep.id,
+          createdBy: approver.id,
+        });
+      }
+
+      yield* rpc.saveQuote({ ...q, priceOverrides: { "500": 1.9 } }).pipe(as(rep));
+      expect(yield* needs(quoteNo)).toBe(true);
+      const refused = [
+        yield* rpc.setQuoteStatus({ ...q, status: "sent" }).pipe(as(rep), Effect.flip),
+        yield* rpc.sendQuote({ ...q, recipients: [] }).pipe(as(rep), Effect.flip),
+        yield* rpc.convertQuote(q).pipe(as(rep), Effect.flip),
+      ];
+      expect(refused.map((e) => e._tag)).toEqual(refused.map(() => "InvalidState"));
+
+      // The rep submits it, and can take it back; someone else can't.
+      yield* rpc.submitQuote(q).pipe(as(rep));
+      expect(yield* needs(quoteNo)).toBe(true);
+      expect((yield* rpc.withdrawQuote(q).pipe(Effect.flip))._tag).toBe("InvalidState");
+      yield* rpc.withdrawQuote(q).pipe(as(rep));
+      yield* rpc.submitQuote(q).pipe(as(rep));
+
+      // An approver's change while it waits doesn't stand for approving it.
+      const nudged = yield* rpc
+        .saveQuote({ ...q, priceOverrides: { "500": 2.1 } })
+        .pipe(as(approver));
+      expect(nudged).toMatchObject({ needsApproval: true, canApprove: true, pricedBy: rep.id });
+      const approved = yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver));
+      expect(approved).toMatchObject({ approvalStatus: "approved", needsApproval: false });
+
+      // The rep's next change needs approval again.
+      const again = yield* rpc.saveQuote({ ...q, priceOverrides: { "500": 1.5 } }).pipe(as(rep));
+      expect(again).toMatchObject({ approvalStatus: "none", needsApproval: true });
+      yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver));
+      expect((yield* rpc.setQuoteStatus({ ...q, status: "sent" }).pipe(as(rep))).status).toBe(
+        "sent",
+      );
+    }).pipe(withSettings(approvalBy([approver.email]))),
+  );
+
   it.effect("lets the author or an approver withdraw a submitted quote", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

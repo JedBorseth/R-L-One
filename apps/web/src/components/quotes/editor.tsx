@@ -173,7 +173,8 @@ export function QuoteEditor({
   // notes and the requirements page can still change.
   const readOnly = !canEdit || saved.status !== "draft" || lockedForApproval;
   const notesReadOnly = lockedForApproval;
-  const viewerIsAuthor = viewer !== undefined && saved.createdBy === viewer.id;
+  const viewerMayWithdraw =
+    viewer !== undefined && (saved.createdBy === viewer.id || saved.pricedBy === viewer.id);
   const viewerIsApprover =
     viewer !== undefined &&
     ctx.settings.approval.approvers.some(
@@ -869,7 +870,7 @@ export function QuoteEditor({
         onChanged={(q) => accept(q)}
         beforeSubmit={ensureSaved}
         beforeApprove={ensureSaved}
-        viewerIsAuthor={viewerIsAuthor}
+        viewerMayWithdraw={viewerMayWithdraw}
         viewerIsApprover={viewerIsApprover}
       />
 
@@ -895,7 +896,7 @@ export function QuoteEditor({
       {lockedForApproval && (
         <Banner tone="info">
           Waiting for approval: only an approver can change this quote now
-          {viewerIsAuthor ? " (withdraw it to make changes)." : "."}
+          {viewerMayWithdraw ? " (withdraw it to make changes)." : "."}
         </Banner>
       )}
       {replacement && (

@@ -45,8 +45,8 @@ export interface ApprovalBarProps {
   readonly beforeSubmit?: (() => Promise<Quote | null>) | undefined;
   /** Runs before an approver approves, so any edits they made are saved first. */
   readonly beforeApprove?: (() => Promise<Quote | null>) | undefined;
-  /** Whether the person looking is its author (may withdraw it from approval). */
-  readonly viewerIsAuthor?: boolean | undefined;
+  /** Whether the person looking is its author or priced it (may withdraw it from approval). */
+  readonly viewerMayWithdraw?: boolean | undefined;
   /** Whether the person looking is a named approver (their edits keep the approval). */
   readonly viewerIsApprover?: boolean | undefined;
 }
@@ -99,7 +99,7 @@ export function ApprovalBar({
   onChanged,
   beforeSubmit,
   beforeApprove,
-  viewerIsAuthor,
+  viewerMayWithdraw,
   viewerIsApprover,
 }: ApprovalBarProps) {
   const access = useAccess();
@@ -140,7 +140,7 @@ export function ApprovalBar({
           {!quote.canApprove && (
             <p className="text-muted-foreground text-xs">
               The quote is read-only until an approver decides
-              {viewerIsAuthor ? ". Withdraw it to change it." : "."}
+              {viewerMayWithdraw ? ". Withdraw it to change it." : "."}
             </p>
           )}
         </>
@@ -189,7 +189,7 @@ export function ApprovalBar({
     access.canCall("withdrawQuote") &&
     isOpen &&
     status === "submitted" &&
-    (viewerIsAuthor === true || quote.canApprove);
+    (viewerMayWithdraw === true || quote.canApprove);
   const canDecide = access.canCall("decideQuote") && quote.canApprove && !held;
 
   return (

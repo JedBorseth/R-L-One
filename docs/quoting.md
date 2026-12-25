@@ -458,16 +458,19 @@ every customer (CONTRACT-10 round 22) is gone.
   and `quote_no`.
 
 **Approval.** With `approval.required = "all"` and at least one approver named, a quote needs
-approval unless its author is an approver or its largest break total is under
-`autoApproveUnder`. Until it is approved it cannot be marked sent or won, printed for the
-customer, or converted. The author submits it (with a note); an approver approves, sends it back
-with comments, or rejects it. While submitted, only an approver can edit it. Editing an approved
-quote's inputs or prices as a non-approver puts it back to `none` (event
-`edited_after_approval`). Approvers see each break's margin and a warning under
-`minMarginPct`. With no approvers named, nothing needs approval. An approver is someone named
-in the settings **who also holds `quotes.approve`** (docs/auth.md): a named user whose roles
-lack it can neither decide, edit or withdraw a submitted quote nor see the "awaiting my
-approval" queue. (An author named as an approver still needs no approval for their own quotes.)
+approval unless whoever priced it is an approver or its largest break total is under
+`autoApproveUnder`. Whoever priced it is its author, until someone who isn't an approver
+changes its customer, inputs or prices (`quotes.priced_by`; blank for the author, as on every
+quote made before the column). A change by someone named as an approver at the time leaves it
+as it was: an approver who edits a rep's quote still approves it. Until it is approved it
+cannot be marked sent or won, printed for the customer, or converted. The author submits it
+(with a note); an approver approves, sends it back with comments, or rejects it. While
+submitted, only an approver can edit it. Editing an approved quote's inputs or prices as a
+non-approver puts it back to `none` (event `edited_after_approval`). Approvers see each break's
+margin and a warning under `minMarginPct`. With no approvers named, nothing needs approval. An
+approver is someone named in the settings **who also holds `quotes.approve`** (docs/auth.md): a
+named user whose roles lack it can neither decide, edit or withdraw a submitted quote nor see
+the "awaiting my approval" queue. (They still need no approval for their own quotes.)
 
 **Sending and requoting** (rl-erp round 26). Staff email the quote from their own mailbox
 (printed to PDF, or "Copy quote text" in the send dialog) and record the send: Mark sent asks
@@ -1151,7 +1154,7 @@ increase, and an item's last order (docs/sales.md, "The last order and the incre
   margin field and (if it has its own rate table) a rates editor in `components/quotes/types/`, registered in
   `QUOTE_TYPE_UI` and `RATES_EDITORS`, and a mapping in `apps/server/src/import-rl-erp/rates.ts`
   if rl-erp has the table.
-- A submitted quote can be taken back by its author or an approver (`withdrawQuote`).
+- A submitted quote can be taken back by its author, whoever priced it or an approver (`withdrawQuote`).
 
 ## Importing from rl-erp
 

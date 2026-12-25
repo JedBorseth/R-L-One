@@ -880,6 +880,11 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   followUp: Schema.NullOr(QuoteFollowUp),
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
+  /**
+   * Whose prices it carries: who last changed its customer, inputs or prices, other than an
+   * approver; its author until then. Approval goes by them, and they may withdraw it.
+   */
+  pricedBy: Schema.NullOr(Schema.String),
   updatedBy: Schema.NullOr(Schema.String),
   /** The quote was read from an old file by AI; null when a person made it. */
   aiConversion: Schema.NullOr(AiConversion),
