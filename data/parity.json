@@ -2315,7 +2315,7 @@
         "apps/e2e/tests/purchasing-parity.spec.ts"
       ],
       "gaps": [
-        "Receive by supplier books a line as one quantity on one pallet: the old receipt form it opens splits a line into up to four groups of pallets x quantity per pallet, and RL One's screen has no pallet split."
+        "Receive by supplier cannot split a line over pallets: each line it books goes into stock as one pallet, and the split is on the PO's Receive goods. The old system opens the full receipt form, with its pallet groups, from here."
       ]
     },
     "PCKt006": {
@@ -2347,9 +2347,7 @@
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
       ],
-      "gaps": [
-        "Goods-in cannot split a received line over pallets: the old receipt form takes up to four groups of pallets x quantity per pallet, and RL One puts a bought-in finished item into stock as one pallet of the whole quantity, to be split one pallet at a time afterwards from stock."
-      ]
+      "gaps": []
     },
     "PCKt025": {
       "area": "purchasing",

@@ -14,9 +14,14 @@ import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import {
+  PalletQuantities,
+  type PalletRow,
+  palletSplitOf,
+} from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { PartNo } from "@/components/stock/part-no";
 import {
@@ -46,6 +51,8 @@ import { receiveGoodsAtom } from "@/rpc/purchasing";
 /**
  * Goods in against one purchase order: how much of each open line arrived, and whether to
  * close a line short. The server books the receipt (GRN) and puts stocked lines into stock.
+ * A stocked line that is not board or rolls can be split over the pallets it came on
+ * (OrderlineBOX `PCKt006a`'s "Qty Of Pallets"); left alone it goes in as one pallet.
  */
 
 const ReceiveLine = Schema.Struct({
@@ -105,6 +112,13 @@ const lineReceipt = (
   };
 };
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+/**
+ * Whether a line's receipt can be split over pallets: stocked lines only, and never board,
+ * which is kept by the sheet, or rolls, which go in one pallet a roll by weight.
+ */
+const takesPallets = (order: PurchaseOrder, line: PurchaseOrderLine) =>
+  line.partId !== null && order.type !== "board" && !isRoll(line);
 
 /** A quantity in the line's terms: tons for a roll line, else the number and unit. */
 const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
@@ -227,6 +241,29 @@ function ReceiveGoodsBody({
   );
   const hasComplete = order.lines.some((l) => l.status === "complete");
 
+  // The pallet breakdown typed for a line, by PO line id; a line with none is one pallet.
+  const [palletRows, setPalletRows] = useState<Readonly<Record<number, ReadonlyArray<PalletRow>>>>(
+    {},
+  );
+  // The line whose breakdown was just put away: its "Split into pallets" takes the focus back.
+  const unsplitLine = useRef<number | null>(null);
+  const setLinePallets = (lineId: number, rows: ReadonlyArray<PalletRow> | null) => {
+    // The breakdown's buttons change it without a change event on the form.
+    setServerError(null);
+    setOverWarning(null);
+    overConfirmed.current = false;
+    unsplitLine.current = rows === null ? lineId : null;
+    setPalletRows((all) => {
+      const { [lineId]: _dropped, ...rest } = all;
+      return rows === null ? rest : { ...rest, [lineId]: rows };
+    });
+  };
+
+  // Once only: a "Split into pallets" that shows again later must not take the focus.
+  useEffect(() => {
+    unsplitLine.current = null;
+  });
+
   const goodsReceived = useGoodsReceived();
   const form = useAppForm({
     defaultValues: {
@@ -276,6 +313,30 @@ function ReceiveGoodsBody({
             setServerError(`Line ${poLine.lineNo}: enter how much is damaged.`);
             return;
           }
+          const rows = takesPallets(order, poLine) ? palletRows[poLine.id] : undefined;
+          let pallets: ReadonlyArray<{ quantity: number }> | undefined;
+          if (rows !== undefined) {
+            const split = palletSplitOf(receipt.quantity, 0, rows, () => {});
+            if (!split.valid) {
+              setServerError(`Line ${poLine.lineNo}: ${split.problem}`);
+              return;
+            }
+            // Stock is kept to two decimals, so a finer figure would round on each pallet.
+            if (split.quantities.some((q) => Math.abs(q - Math.round(q * 100) / 100) > 1e-9)) {
+              setServerError(`Line ${poLine.lineNo}: pallet quantities take at most 2 decimals.`);
+              return;
+            }
+            // Exactly, where the table allows half a hundredth.
+            if (Math.abs(split.total - receipt.quantity) > 1e-6) {
+              setServerError(
+                `Line ${poLine.lineNo}: the pallets add up to ${formatNumber(split.total)}, not ${formatNumber(receipt.quantity)}.`,
+              );
+              return;
+            }
+            if (split.quantities.length > 1) {
+              pallets = split.quantities.map((quantity) => ({ quantity }));
+            }
+          }
           const check = checkLine(poLine, receipt.quantity, l.markComplete, tolerancePct);
           if (check.kind === "refused") refused = true;
           // OrderlineBOX: "ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"
@@ -291,6 +352,7 @@ function ReceiveGoodsBody({
             poLineId: l.poLineId,
             markComplete: l.markComplete,
             ...receipt,
+            ...(pallets ? { pallets } : {}),
             ...(check.kind === "over" ? { acceptOverReceipt: true } : {}),
             ...(wasComplete ? { acceptCompleteLine: true } : {}),
             ...(damagedQty > 0 ? { damagedQty } : {}),
@@ -335,7 +397,7 @@ function ReceiveGoodsBody({
     },
   });
 
-  useDirtyDialog(useFormDirty(form));
+  useDirtyDialog(useFormDirty(form) || Object.keys(palletRows).length > 0);
   return (
     <form
       noValidate
@@ -356,6 +418,8 @@ function ReceiveGoodsBody({
           PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
           arrived; tick “Close” to finish a line that came in short. Up to {tolerancePct}% over the
           ordered quantity can be received; whole rolls can go over once you confirm.
+          {openLines.some((l) => takesPallets(order, l)) &&
+            " A stocked line goes in as one pallet unless you split it."}
         </DialogDescription>
       </DialogHeader>
 
@@ -516,6 +580,48 @@ function ReceiveGoodsBody({
                   )}
                 </form.Field>
               </div>
+              {takesPallets(order, line) && (
+                <form.Subscribe selector={(s) => s.values.lines[index]?.quantity ?? 0}>
+                  {(quantity) => {
+                    const rows = palletRows[line.id];
+                    if (rows === undefined) {
+                      return quantity > 0 ? (
+                        <div className="col-span-full -mt-1 pl-[3rem]">
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            className="h-auto p-0 text-xs"
+                            aria-label={`Split line ${line.lineNo} into pallets`}
+                            // Back from a breakdown: keep the keyboard's place on this line.
+                            autoFocus={unsplitLine.current === line.id}
+                            onClick={() =>
+                              setLinePallets(line.id, [{ count: "1", perPallet: String(quantity) }])
+                            }
+                          >
+                            Split into pallets
+                          </Button>
+                        </div>
+                      ) : null;
+                    }
+                    return (
+                      // biome-ignore lint/a11y/useSemanticElements: the breakdown is a fieldset of its own; this names whose it is
+                      <div
+                        role="group"
+                        aria-label={`Pallets for line ${line.lineNo}`}
+                        className="col-span-full pl-[3rem]"
+                      >
+                        <PalletQuantities
+                          autoFocus
+                          split={palletSplitOf(quantity, 0, rows, (next) =>
+                            setLinePallets(line.id, next),
+                          )}
+                        />
+                      </div>
+                    );
+                  }}
+                </form.Subscribe>
+              )}
               <form.Subscribe selector={(s) => s.values.lines[index]}>
                 {(value) => {
                   const receipt = value ? lineReceipt(value, isRoll(line)) : null;

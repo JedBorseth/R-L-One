@@ -1989,6 +1989,23 @@ deliver-to price does not need the spec re-costed. Migration
 `20261220190000_call_offs_and_deliver_to_prices.sql`; `CustomerPriceRepo`,
 `OrderPricing.price`; [sales.md](sales.md).
 
+## Goods in splits a line over pallets with a breakdown of any length
+
+**The old system**'s receipt form (`PCKt006a`) takes, per line, up to four groups of number of
+pallets × quantity per pallet, which must add up to the receive quantity. Each becomes a stock
+pallet.
+
+**RL One** offers the same breakdown on the PO's Receive goods for a stocked line, as a table
+of any number of lines (the table Book to stock uses, up to 200 pallets), and books the line as
+one pallet when none is typed. Board never takes one (see "Board is tracked by the sheet, by
+PO"), and a roll line goes in one pallet per roll by weight.
+
+Why: the four groups are the old form's four numbered fields (`nopallets1..4`), and goods in
+reuses the breakdown table staff already use on Book to stock, so there is one way to type
+pallets. The breakdown is optional and starts as one pallet, as goods in booked a line before
+the split existed; see "Waiting on a decision" for what is still open.
+`GoodsReceiptLineInput.pallets`, `receive-goods-dialog.tsx`.
+
 ## Goods in holds to a tolerance and flags supplier follow-ups
 
 **The old system** books any receive quantity against an open PO line, however far above the
@@ -3571,6 +3588,11 @@ the order and missing-proof filters. `apps/web/src/routes/_staff/despatches/inde
   receipts as the old system does and records when accounting has keyed one
   (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
   supplier credit notes on them, until the owner decides where matching belongs.
+- **Pallets at goods in.** A stocked line received on a PO is one pallet unless the receiver
+  splits it. Whether to fill the breakdown in from the item's pallet quantity, whether every
+  stocked line must have one, whether to ask for a stock location or pallet type at goods in,
+  whether received pallets get a load tag, and whether Receive by supplier should offer the
+  split are the owner's to decide.
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
   region automatically needs the owner's tax table. Until then RL One warns, and changes
   nothing, when goods go to another province at the customer's own code: on the address and on

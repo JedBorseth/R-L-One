@@ -1,6 +1,6 @@
 ---
 title: Receive goods against a purchase order
-summary: Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage and rolls.
+summary: Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.
 screens: ["/purchasing/$poNo"]
 roles: [purchasing, manager, admin]
 ---
@@ -9,7 +9,7 @@ roles: [purchasing, manager, admin]
 
 When a delivery or collection arrives, book it against its PO. RL One makes a goods received
 note (GRN) and puts stocked lines into stock: board as one total of sheets, other stock on
-pallets.
+pallets, split over as many pallets as it came on.
 
 ## Where
 
@@ -25,7 +25,9 @@ POs, use [Receive by supplier](receive-by-supplier.md).
 3. For each line that arrived, type the quantity received. Leave lines that didn't come blank.
 4. Tick **Close** on a line that came in short and will get no more.
 5. If some of it is damaged, type the damaged quantity and what was wrong.
-6. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
+6. If a line came on more than one pallet, click **Split into pallets** under it and type the
+   breakdown ([Pallets](#pallets) below). Leave it alone to book the line as one pallet.
+7. Click **Book receipt**. A message shows the new GRN number, with **Match invoice** if you match
    supplier invoices, otherwise **Open receipt**.
 
 ## Part deliveries and second collections
@@ -47,6 +49,22 @@ coming.
 The damaged quantity stays in the received quantity and in stock, and the line is flagged to
 ask the supplier for credit. To write the damaged goods off, [adjust stock](adjust-stock.md), or
 [return them to the supplier](return-goods-to-supplier.md).
+
+## Pallets
+
+**Split into pallets** shows under a stocked line that is not board or rolls (bought-in
+products, back-to-back lines, stocked parts on a sundry PO) once it has a quantity to receive.
+
+- Each line of the breakdown is so many pallets at so many each: 2 pallets of 100 and 1 of 50
+  for 250. **Add line** adds one for what is left; the **×** removes a line.
+- The total must match the quantity received, or the receipt is not booked. If you change the
+  quantity received afterwards, change the breakdown to match.
+- **One pallet** goes back to booking the line as one pallet.
+- Each pallet goes into stock at the PO price. They are listed in the receipt's **Pallets**
+  column ([Goods received](goods-received.md)) and on [Pallets](pallets.md).
+- A finished-goods pallet can still be split after it is in stock (**Split** on
+  [Pallets](pallets.md)); other stocked parts cannot, so split them here.
+- No stock location is asked for at goods in.
 
 ## Board
 
@@ -80,7 +98,8 @@ Tick **Show complete lines, to receive against one again**. You'll be asked to c
 ## Coming from the old system
 
 Replaces Receive Orders (`PCKt006`, `PCKt006a`). The old system accepted any quantity with no
-warning and didn't record damage; RL One holds to the tolerance and raises follow-ups.
+warning and didn't record damage; RL One holds to the tolerance and raises follow-ups. The old
+form's four **Qty Of Pallets** groups are the pallet breakdown, with as many lines as you need.
 
 ## Related
 
