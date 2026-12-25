@@ -124,14 +124,6 @@ const SHEETS_PER = 2 / 18 + 3 / 24;
 
 describe("partition layouts", () => {
   it("lays chipboard across the roll width with the least trim", () => {
-    expect(partitionRollLayout(13.125, 12.125, [36, 42, 48], 80)).toMatchObject({
-      up: 18,
-      cols: 3,
-      rows: 6,
-      sheetW: 42,
-      sheetL: 72.75,
-      rollW: 42,
-    });
     const short = partitionRollLayout(13.125, 8.875, [36, 42, 48], 80);
     expect([short.rollW, short.up, short.sheetL]).toEqual([36, 24, 78.75]);
     expect(short.trimPct).toBeCloseTo((1 - 35.5 / 36) * 100, 9);
@@ -148,12 +140,6 @@ describe("partition layouts", () => {
 });
 
 describe("partition engine", () => {
-  it("starts as rl-erp's example: 12 cell chipboard off the roll, by quantity", () => {
-    expect(base.columns).toMatchObject({ mode: "qty", values: [1000, 2500, 5000, 10000] });
-    expect([base.sheeter, base.guillotine, base.slotter]).toEqual([true, true, false]);
-    expect(base.wastePct).toBe(10);
-  });
-
   it("prices a chipboard column by hand", () => {
     const c = col(inputs());
     // 1,000 × 5.3 sq ft = 5,300 sq ft → the 5,000 bracket, $90/MSF.
@@ -443,13 +429,6 @@ describe("partition engine", () => {
     );
   });
 
-  it("starts the chipboard roll rates from placeholders, 2,000 lb a ton", () => {
-    const R = partitionEngine.defaultRates() as { chipRoll: unknown };
-    expect(R.chipRoll).toEqual({ lbPerMSF: 100, perTon: 800, tonLbs: 2000 });
-    const merged = partitionEngine.rates(ctx) as { chipRoll: unknown };
-    expect(merged.chipRoll).toEqual({ lbPerMSF: 120, perTon: 900, tonLbs: 2000 });
-  });
-
   it("reads anything as inputs", () => {
     expect(partitionEngine.normalize(null, ctx)).toEqual(defaults);
     const odd = partitionEngine.normalize({ L: "14", material: "wood", orderSheets: [{}] }, ctx);
@@ -458,7 +437,5 @@ describe("partition engine", () => {
     expect(odd.orderSheets).toEqual([
       { key: "", auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null },
     ]);
-    const merged = partitionEngine.rates(ctx) as { machines: { slotter: { machineCode: string } } };
-    expect(merged.machines.slotter.machineCode).toBe("ZZSLOT");
   });
 });

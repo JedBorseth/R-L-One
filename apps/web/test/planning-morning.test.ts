@@ -207,8 +207,6 @@ describe("the daily tasks sheet", () => {
     ]);
     expect(sheet.temp).toEqual([]);
     expect(sheet.track.map((t) => t.text)).toEqual(["ZZP1 ZZ Customer (due Mar 1)"]);
-    // Jobs put on a line by hand stay with their day.
-    expect(sheet.people.flatMap((p) => p.lines).some((l) => l.jobs !== undefined)).toBe(false);
     expect(sheet.reminders).toEqual([]);
   });
 

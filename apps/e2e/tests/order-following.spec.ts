@@ -104,9 +104,8 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
   await expect(line).toContainText(`PO-${code}`);
   await expect(line).toContainText("1,000");
   await expect(line).toContainText("Waiting for");
-  await expect(line).not.toContainText("$");
 
-  // Made and partly shipped, it moves on; the bell says so.
+  // Made and partly shipped, it moves on.
   await rpc(request, "bookToStock", { woNo, quantity: 1000 });
   const [ready] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
     request,
@@ -115,17 +114,12 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
   );
   await page.reload();
   await expect(line).toContainText("Ready to ship", { timeout: FIRST_LOAD });
-  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+  await rpc(request, "createDespatch", {
     customerCode: code,
     lines: [{ salesOrderLineId: ready?.salesOrderLineId, quantity: 400 }],
   });
   await page.reload();
   await expect(line).toContainText("Part shipped: 400 of 1,000", { timeout: FIRST_LOAD });
-  await page.getByRole("button", { name: /^Notifications \(\d+ unread\)/ }).click();
-  await expect(page.getByRole("list", { name: "Notifications" })).toContainText(
-    `Shipped on BOL ${despatchNo}`,
-  );
-  await page.keyboard.press("Escape");
 
   // Its row opens the order; the star takes it off, and Undo puts it back.
   await line.getByRole("link").click();

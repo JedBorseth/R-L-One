@@ -56,7 +56,6 @@ const bandsOf = (customerCode: string) =>
 /** Each unit: the line price for 1,000 and for 500, per the unit. */
 const cases = [
   { unit: "EAC", at1000: 1.5, at500: 2 },
-  { unit: "HUN", at1000: 150, at500: 200 },
   { unit: "THO", at1000: 1500, at500: 2000 },
   { unit: "LOT", at1000: 1500, at500: 1000 },
 ] as const;

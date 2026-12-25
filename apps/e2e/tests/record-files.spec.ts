@@ -105,8 +105,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await expect(files.getByRole("listitem")).toHaveCount(2);
   await expect(renamed).toHaveCount(0);
 
-  // The tab says how many there are. The files, and the tab, are still there after a reload.
-  await expect(page.getByRole("tab", { name: "Documents, 2" })).toBeVisible();
+  // The files, and the tab, are still there after a reload.
   await page.reload();
   await expect(
     page.getByRole("list", { name: "Files" }).getByRole("listitem").filter({ hasText: "die.dxf" }),

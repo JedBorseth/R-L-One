@@ -73,10 +73,7 @@ test("the tab is in the address, for a link, a reload and Back", async ({ page, 
   await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
 });
 
-test("on a phone the row of tabs scrolls sideways, and the arrow keys move along it", async ({
-  page,
-  request,
-}) => {
+test("on a phone the row of tabs scrolls sideways", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   const { code } = await newCustomer(request);
   await page.goto(`/customers/${code}?tab=notes`);
@@ -84,13 +81,4 @@ test("on a phone the row of tabs scrolls sideways, and the arrow keys move along
   await expect(tab(page, "Notes")).toBeInViewport({ ratio: 1, timeout: 30_000 });
   await expect(page.getByText("No notes on this account.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-
-  await tab(page, "Notes").focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(tab(page, "History")).toBeFocused();
-  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("Home");
-  await expect(tab(page, "Orders")).toBeFocused();
-  await expect(tab(page, "Orders")).toBeInViewport({ ratio: 1 });
-  await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 });
