@@ -361,9 +361,12 @@ setting, **How freight is worked out**:
 
 A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
 despatch's pallets, per weight its gross weight, per volume its volume, per quantity what
-ships, and a lot unit (or no unit) is charged once per despatch. When something it needs is
-missing (no pallets entered, no delivery code, a zone without a price) there is no freight,
-and the despatch dialog says why.
+ships, and a lot unit (or no unit) is charged once per despatch. A despatch is weighed in pounds
+and measured in cubic feet, converted to the price's unit (kilograms, tons, tonnes, litres). When
+something it needs is missing (no pallets entered, no delivery code, a zone without a price) there
+is no freight, and the despatch dialog says why. Pallets typed on only some lines count as missing
+there; once shipped, the BOL counts the stock pallets of the lines left blank and is charged for
+all of them.
 
 The page also keeps the **default delivery costs** (single and double wall pallet cost,
 how many stack on a pallet, and the standard pallet size; the costs are blank without

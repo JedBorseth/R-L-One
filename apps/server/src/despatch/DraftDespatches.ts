@@ -458,11 +458,13 @@ export class DraftDespatches extends Context.Service<
               const linePallets = input.lines.flatMap((l) =>
                 l.palletCount === undefined ? [] : [l.palletCount],
               );
+              // A line left blank goes on pallets nobody has counted yet, so the lines only add
+              // up to the note's count when every one has its own.
               const palletCount =
                 input.palletCount ??
                 (groups.length > 0
                   ? groups.reduce((sum, g) => sum + g.pallets, 0)
-                  : linePallets.length > 0
+                  : linePallets.length === input.lines.length
                     ? linePallets.reduce((sum, n) => sum + n, 0)
                     : null);
 

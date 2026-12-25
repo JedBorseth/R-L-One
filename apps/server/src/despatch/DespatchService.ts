@@ -1254,16 +1254,9 @@ export class DespatchService extends Context.Service<
                   });
                 }
               }
-              const linePallets = input.lines.flatMap((l) =>
-                l.palletCount === undefined ? [] : [l.palletCount],
-              );
-              const palletCount =
-                input.palletCount ??
-                (groups.length > 0
-                  ? groupPallets
-                  : linePallets.length > 0
-                    ? linePallets.reduce((sum, n) => sum + n, 0)
-                    : null);
+              // The consignment's own count, given for all of it. The lines' counts are not one:
+              // a line left blank counts the stock pallets it is taken from, known below.
+              const palletCount = input.palletCount ?? (groups.length > 0 ? groupPallets : null);
 
               const despatchNo =
                 input.despatchNo === undefined
@@ -1347,6 +1340,20 @@ export class DespatchService extends Context.Service<
                   callOff,
                   palletCount: request.palletCount ?? null,
                 });
+              }
+              // With no count of its own, the BOL goes on its lines' pallets: those typed, and
+              // the stock pallets of the lines left blank. With none typed, none is recorded.
+              if (palletCount === null && shipped.some((s) => s.palletCount !== null)) {
+                yield* sql`
+                  UPDATE despatch_notes
+                  SET pallet_count =
+                        (SELECT coalesce(sum(dl.pallet_count), 0) FROM despatch_lines dl
+                         WHERE dl.despatch_no = ${despatchNo})
+                        + (SELECT count(DISTINCT dp.pallet_id) FROM despatch_pallets dp
+                           JOIN despatch_lines dl ON dl.id = dp.despatch_line_id
+                           WHERE dl.despatch_no = ${despatchNo} AND dl.pallet_count IS NULL)
+                  WHERE despatch_no = ${despatchNo}
+                `.pipe(Effect.orDie);
               }
 
               const orderNos = [...new Set(shipped.map((s) => s.line.orderNo))].sort(
