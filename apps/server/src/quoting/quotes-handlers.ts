@@ -105,9 +105,9 @@ export const quotesHandlers = Effect.gen(function* () {
         const s = yield* setup.get();
         return redactQuotingSetup(yield* CurrentUser, s);
       }),
-    setQuotingRates: ({ ratesKey, value }) =>
+    setQuotingRates: ({ ratesKey, value, seen }) =>
       Effect.gen(function* () {
-        const s = yield* setup.setRates(ratesKey, value);
+        const s = yield* setup.setRates(ratesKey, value, seen);
         return redactQuotingSetup(yield* CurrentUser, s);
       }),
     listQuotes: (filter) =>

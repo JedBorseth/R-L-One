@@ -294,3 +294,14 @@ export const formatPlace = (a: {
   [[a.city, a.region, a.postcode].filter(Boolean).join(" "), a.country === "CA" ? "" : a.country]
     .map((line) => line.trim())
     .filter(Boolean);
+
+/**
+ * A number as staff type or paste it: "$1,234.50", "12 %", "-3". Null when it isn't one. A comma
+ * counts only between thousands: "1,35" is not read as 135.
+ */
+export const readNumber = (text: string): number | null => {
+  const t = text.replace(/[$\s%]/g, "");
+  if (t === "" || (t.includes(",") && !/^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(t))) return null;
+  const n = Number(t.replaceAll(",", ""));
+  return Number.isFinite(n) ? n : null;
+};

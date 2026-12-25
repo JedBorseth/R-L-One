@@ -1,8 +1,17 @@
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import { CircleHelpIcon } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { readNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -178,6 +187,15 @@ export function NumberInput({
 }) {
   const id = useId();
   const [text, setText, setLast] = useDraft(value, showNumber);
+  /** The value when the box was entered: what stays when the text left in it can't be used. */
+  const entered = useRef(value);
+  const [refused, setRefused] = useState<string | null>(null);
+  const problem =
+    refused !== null && refused === text
+      ? min === undefined
+        ? "Enter a number"
+        : `Enter a number, ${showNumber(min)} or more`
+      : null;
   const input = (
     <div className="relative flex items-center">
       {prefix && (
@@ -198,25 +216,43 @@ export function NumberInput({
           inputClassName,
         )}
         placeholder={placeholder}
+        aria-invalid={problem !== null || undefined}
+        title={problem ?? undefined}
         value={text}
+        onFocus={() => {
+          if (problem === null) entered.current = value;
+        }}
         onChange={(e) => {
           const t = e.target.value;
           setText(t);
-          const clean = t.replace(/[$,\s%]/g, "");
-          if (clean === "") {
+          if (t.trim() === "") {
             if (allowBlank) {
               setLast(null);
               onChange(null);
             }
             return;
           }
-          const n = Number(clean);
-          if (Number.isFinite(n) && (min === undefined || n >= min)) {
+          const n = readNumber(t);
+          if (n !== null && (min === undefined || n >= min)) {
             setLast(n);
             onChange(n);
           }
         }}
-        onBlur={() => setText(value === null ? "" : showNumber(value))}
+        onBlur={() => {
+          const n = readNumber(text);
+          const usable = text.trim() === "" ? allowBlank : n !== null && !(n < (min ?? n));
+          if (usable) {
+            setText(value === null ? "" : showNumber(value));
+            return;
+          }
+          // Left as typed and marked, not put back without a word. What the first keystrokes
+          // of it gave ("1" of "1,35") is undone.
+          setRefused(text);
+          if (value !== entered.current) {
+            setLast(entered.current);
+            onChange(entered.current);
+          }
+        }}
       />
       {suffix && (
         <span className="text-muted-foreground pointer-events-none absolute right-2 text-xs">
@@ -227,7 +263,12 @@ export function NumberInput({
   );
   if (label === undefined) return <div className={className}>{input}</div>;
   return (
-    <QField label={label} hint={hint} htmlFor={id} className={className}>
+    <QField
+      label={label}
+      hint={problem ? <span className="text-critical-ink">{problem}</span> : hint}
+      htmlFor={id}
+      className={className}
+    >
       {input}
     </QField>
   );
@@ -676,4 +717,14 @@ export function InlineField({
       <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
     </div>
   );
+}
+
+/**
+ * Whether a box inside `root` still holds something that can't be used; it gets the focus, so
+ * a Save button can say so and stop.
+ */
+export function refusedBox(root: Element | null): boolean {
+  const box = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  box?.focus();
+  return box !== null && box !== undefined;
 }

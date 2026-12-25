@@ -177,7 +177,12 @@ export class AccessRpcs extends RpcGroup.make(
   }),
   /** Replace a user's roles; an empty list sends them back to pending. */
   Rpc.make("setStaffRoles", {
-    payload: { userId: Schema.NonEmptyString, roles: Schema.Array(Role) },
+    payload: {
+      userId: Schema.NonEmptyString,
+      roles: Schema.Array(Role),
+      /** The roles the form opened with: only what was ticked or unticked since is changed. */
+      seen: Schema.optionalKey(Schema.Array(Role)),
+    },
     success: StaffMember,
     error: Schema.Union([NotFound, ValidationFailed]),
   }),
@@ -190,7 +195,12 @@ export class AccessRpcs extends RpcGroup.make(
    * Refused once they have signed in: `setStaffRoles` changes their roles then.
    */
   Rpc.make("setExpectedStaffRoles", {
-    payload: { email: StaffEmail, roles: Schema.Array(Role) },
+    payload: {
+      email: StaffEmail,
+      roles: Schema.Array(Role),
+      /** The roles the form opened with, none when adding someone: refused if they aren't these. */
+      seen: Schema.optionalKey(Schema.Array(Role)),
+    },
     error: ValidationFailed,
   }),
   /** Disable (ending every session) or re-enable a user. */

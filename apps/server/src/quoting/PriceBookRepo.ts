@@ -1,4 +1,5 @@
 import {
+  InvalidState,
   NotFound,
   PriceBook,
   type PriceBookBody,
@@ -80,7 +81,7 @@ export class PriceBookRepo extends Context.Service<
     readonly upsert: (
       input: UpsertPriceBookInput,
       actor: string | null,
-    ) => Effect.Effect<PriceBook, UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<PriceBook, InvalidState | UnknownReference | ValidationFailed>;
     readonly history: (code: string) => Effect.Effect<ReadonlyArray<PriceBookVersion>, NotFound>;
     readonly restore: (
       code: string,
@@ -170,6 +171,17 @@ export class PriceBookRepo extends Context.Service<
                 canonical(input.body) === canonical(existing.body);
               // Saving the same book again changes nothing and keeps no history.
               if (unchanged) return existing;
+              if (
+                input.seenUpdatedAt !== undefined &&
+                input.seenUpdatedAt.getTime() !== existing.updatedAt.getTime()
+              ) {
+                return yield* new InvalidState({
+                  entity: "PriceBook",
+                  key: input.code,
+                  message:
+                    "Someone else saved this price book while you were editing it, so yours was not saved",
+                });
+              }
               yield* keepVersion(existing, input.reason?.trim() || "Updated", actor);
               yield* sql`
                 UPDATE board_price_books SET
