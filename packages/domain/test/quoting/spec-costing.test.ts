@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { BoardPricer } from "../../src/quoting/board.ts";
-import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
-import { QUOTE_ENGINES } from "../../src/quoting/index.ts";
+import { DEFAULT_SETTINGS, priceBreaks } from "../../src/quoting/common.ts";
+import { QUOTE_ENGINES, runQuote } from "../../src/quoting/index.ts";
 import {
   geometryOfDraft,
+  runSpecCosting,
   type SpecCostingFacts,
   seedSpecCosting,
   specBlankOf,
@@ -159,6 +160,22 @@ describe("seedSpecCosting margin", () => {
     // Nothing set: both start from the placeholder.
     const placeholder = defaultBoxesRates().gpPct;
     expect(gp({}, ctx)).toEqual({ spec: placeholder, quote: placeholder });
+  });
+});
+
+describe("runSpecCosting", () => {
+  it("prices a break at the minimum order value as a quote does, to 4 decimals", () => {
+    const raw = {
+      L: 6,
+      W: 6,
+      msfOverride: 100,
+      columns: { mode: "qty", values: [3000, 50000] },
+    };
+    const withMinimum = { ...ctx, settings: { ...DEFAULT_SETTINGS, minBreakValue: 1000 } };
+    const { breaks } = runSpecCosting(QUOTE_ENGINES.pad, raw, withMinimum);
+    const quoted = priceBreaks(runQuote("pad", raw, withMinimum).result, {});
+    expect(breaks.map((b) => b.priceEach)).toEqual(quoted.map((b) => b.unitPrice));
+    expect(breaks[0]).toMatchObject({ quantity: 3000, priceEach: 0.3333 });
   });
 });
 

@@ -4,6 +4,7 @@ import type * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepCaughtUp } from "../src/lib/catch-up.ts";
+import { noteLiveTrouble } from "../src/lib/live-queries.ts";
 import { floorMachineQuery, runningTimersAtom } from "../src/rpc/floor.ts";
 import { stocktakeAtom } from "../src/rpc/stocktakes.ts";
 
@@ -52,6 +53,7 @@ const answers: Record<string, unknown> = {
     varianceLines: 0,
     varianceValue: 0,
     bookValue: 0,
+    countedValue: 0,
     counters: 0,
     sheets: 0,
     linesPerSheet: null,
@@ -240,6 +242,24 @@ describe.each(screens)("the %s screen left open", (name) => {
     screen.close();
   });
 
+  it("asks when live updates find the server down, if it says so on the screen", async () => {
+    const screen = await open(name);
+    const tells = name === "floor";
+    // A blip: the server answers this one.
+    expect(await callsDuring(noteLiveTrouble)).toBe(tells ? 1 : 0);
+    expect(await callsDuring(pass(HOUR))).toBe(0);
+    world.server = "down";
+    expect(await callsDuring(noteLiveTrouble)).toBe(tells ? 1 : 0);
+    expect(AsyncResult.isFailure(screen.result())).toBe(tells);
+    expect(await callsDuring(pass(MINUTE - SECOND))).toBe(tells ? 4 : 0);
+    world.server = "up";
+    await callsDuring(pass(15 * SECOND));
+    expect(AsyncResult.isSuccess(screen.result())).toBe(true);
+    world.show(false);
+    expect(await callsDuring(noteLiveTrouble)).toBe(0);
+    screen.close();
+  });
+
   it.each(["pointerdown", "keydown"])(
     "asks at the first %s after a long idle spell",
     async (type) => {
@@ -267,6 +287,7 @@ describe.each(screens)("the %s screen left open", (name) => {
     const after = async () => {
       world.show(true);
       world.window.dispatchEvent(new Event("online"));
+      noteLiveTrouble();
       await vi.advanceTimersByTimeAsync(24 * HOUR);
     };
     expect(await callsDuring(after)).toBe(0);

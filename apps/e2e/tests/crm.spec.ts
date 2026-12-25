@@ -13,8 +13,8 @@ async function newTaskType(request: APIRequestContext) {
   return { code, option: `${description} (${code})` };
 }
 
-/** Open a task row's actions menu and pick "Edit" or "Complete". */
-async function taskAction(page: Page, row: Locator, action: "Edit" | "Complete") {
+/** Open a task row's actions menu and pick "Edit", "Complete" or "Delete". */
+async function taskAction(page: Page, row: Locator, action: "Edit" | "Complete" | "Delete") {
   await row.getByRole("button", { name: "Task actions" }).click();
   await page.getByRole("menuitem", { name: action }).click();
 }
@@ -78,6 +78,23 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, reques
   await expect(revised).toHaveCount(0);
   const followUp = page.getByRole("row").filter({ hasText: `ZZ visit ${customer.code}` });
   await expect(followUp).toContainText(type.code);
+
+  // A task raised by mistake is deleted outright.
+  await rpc(request, "createCrmTask", {
+    customerCode: customer.code,
+    taskTypeCode: type.code,
+    dueOn: businessDaysFromToday(3),
+    assignedTo: TEST_EMAIL,
+    notes: `ZZ wrong account ${customer.code}`,
+  });
+  const mistake = page.getByRole("row").filter({ hasText: `ZZ wrong account ${customer.code}` });
+  await taskAction(page, mistake, "Delete");
+  await page
+    .getByRole("alertdialog", { name: "Delete this task?" })
+    .getByRole("button", { name: "Delete task" })
+    .click();
+  await expect(page.getByText("Task deleted")).toBeVisible();
+  await expect(mistake).toHaveCount(0);
 
   await page.goto(`/crm?status=completed&assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
   const done = page.getByRole("row").filter({ hasText: `${notes} (revised)` });

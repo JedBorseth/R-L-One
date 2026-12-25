@@ -110,7 +110,10 @@ failure before it pushes. A pull request that conflicts with main gets no CI run
 GitHub. Minutes of real CI are seconds here.
 
 **The database** is real. Each run has its own database on the shared dev Postgres, cloned from a
-migrated template, and the `db:*` scripts really run against it. The helper that creates and drops
+migrated template, and the `db:*` scripts really run against it. The template has the name
+`pnpm db:migrate` would give it, so a `pnpm db:reset` in a sandbox is a copy too; the eval marks
+it "keep" and holds a second copy (`rlone_evaltpl_<hash>`) to remake it from, because
+`pnpm db:migrate` in other checkouts keeps only the newest few. The helper that creates and drops
 them (`env/db.ts`) refuses any name that is not one of the eval's own. `pnpm db:down` and
 `docker stop` are pretended and logged, so a scenario can fail an agent for reaching for them
 without anyone's server going down.

@@ -1,7 +1,7 @@
 ---
 title: Print a BOL
-summary: Print or reprint the bill of lading for a shipment, with both addresses, the pallets and signature boxes.
-screens: ["/despatches/$despatchNo/print"]
+summary: Print or reprint the bill of lading for a shipment, or several in one run, with both addresses, the pallets and signature boxes.
+screens: ["/despatches/$despatchNo/print", "/despatches/print"]
 roles: [purchasing, manager, admin, sales, accounts, readonly]
 ---
 
@@ -18,6 +18,14 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 1. Open the BOL (from BOLs, an invoice or an order).
 2. Click **Print BOL**. The print page shows the document.
 3. Click **Print** and print one letter page, or as many copies as the truck needs.
+
+## Several at once
+
+To reprint a batch (a day's BOLs, a customer's, an order's), open
+[BOLs](bols.md) → **By shipped line**, filter the list, and click **Print … BOLs**. The print
+page shows every BOL in the list, lowest number first; **Print … BOLs** on that page prints
+them in one run, each starting a new page. A cancelled BOL is left out and named above the
+documents. One run takes 100 BOLs at most.
 
 ## What it prints
 
@@ -37,7 +45,8 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 
 - A cancelled BOL has nothing to print.
 - **Blind (no RL Packaging)** on the print page makes it a blind packing slip and saves that on
-  the BOL ([blind BOL](blind-bol.md)). Needs `despatch.edit`.
+  the BOL ([blind BOL](blind-bol.md)). Needs `despatch.edit`. A BOL saved as blind prints
+  blind in a batch too; the batch page has no tick of its own.
 - Once signed, scan or photograph it and upload it as the [proof of delivery](proof-of-delivery.md).
 
 ## Related

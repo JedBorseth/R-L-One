@@ -105,7 +105,7 @@ function QtyBreaksForm({
       quantity: String(b.quantity),
       cost: b.totalCostPer1000 === null ? "" : String(b.totalCostPer1000),
       price:
-        b.priceEach === null ? "" : String(perThousand ? round2(b.priceEach * 1000) : b.priceEach),
+        b.priceEach === null ? "" : String(perThousand ? perThousandOf(b.priceEach) : b.priceEach),
     })),
   );
   const [pending, setPending] = useState(false);
@@ -268,7 +268,8 @@ function QtyBreaksForm({
   );
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+/** A price per piece per 1,000, as typed: the 8 decimals kept of a piece are 5 of it. */
+const perThousandOf = (each: number) => Number((each * 1000).toFixed(5));
 
 /* ------------------------------------------------------------------------------------------ */
 /* Route                                                                                      */

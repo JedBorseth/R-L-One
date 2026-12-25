@@ -189,12 +189,14 @@ colours in order: `name` (free text, "" while unnamed), `kind` (`stock`, kept in
 **Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
 `modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
 from $10, so $2.70146 is $2.701 and $12.3456 is $12.35. `priceBreaks` rounds every break's price
-that way and totals it as unit × quantity to the cent, and the customer's copy and "Copy quote
+that way and totals it as unit × quantity to the cent (a half cent rounds up, as the order's line
+does in Postgres), and the customer's copy and "Copy quote
 text" print unit prices the same way (rl-erp's PDF `m4`: 3 decimals under $10, else 2). The
 same rounding applies to:
 
 - a price typed over the engine's (RL One rounds it; rl-erp keeps what was typed, which can
-  print a unit price that does not multiply out to its total);
+  print a unit price that does not multiply out to its total). A requote at the prices sent keeps
+  the 4 decimals and the exact total of a break that was sent at a minimum (`sentPriceOverrides`);
 - a break raised to a minimum (the custom engine's minimum order charge, the minimum order
   value): the total is the exact minimum and the unit price minimum ÷ quantity to 4 decimals,
   as rl-erp's `calc.js` does;
@@ -435,6 +437,12 @@ customer and for staff, a requirements page (blocks), a status (`draft`, `sent`,
 and an approval status (`none`, `submitted`, `approved`, `changes`, `rejected`). `quote_events`
 records each step with who and when.
 
+**Size.** Every save stores the size the quote's engine describes (`describe().dims`, inside
+dimensions) in `quotes.length_16ths`, `width_16ths` and `depth_16ths`, beside `description`;
+null when the type has no size (kitting, a laminated sheet) or no length and width are typed.
+`searchQuotesBySize` reads them, so Items by size lists the quotes not yet made into items
+under the items (the old system's `PCKe027`, where a quote is a spec).
+
 **Quote numbers.** A quote takes the number its item will have: the customer's letters + that
 customer's own count from 1000, shared with items entered without a quote (CPP1000, CPP1001). The
 rules are in [the departures](departures.md#item-numbers); rl-erp's one sequence for
@@ -612,8 +620,9 @@ chance and potential value").
   summed on the customer record (`Customer.sales.potentialValue`), and on spec CRM tasks.
 
 **Minimum order value.** `minBreakValue` in the quoting settings ("Minimum order value", 0 for
-none) is the least any quantity break is billed: a break whose total is under it is priced at
-the minimum (`applyMinimumPerBreak`, applied after every engine), with a "Minimum order value"
+none) is the least any quantity break is billed: a break whose total, at its rounded unit price,
+is under it is priced at the minimum (`applyMinimumPerBreak`, applied after every engine; an item
+costed on the engine gets the same price), with a "Minimum order value"
 row and a warning naming the breaks it raised. A typed price still wins.
 
 **Convert.** A quote that is not lost (and needs no approval) becomes a spec, and converting it
@@ -687,7 +696,9 @@ its own). So:
 - **Pieces.** A product of pieces that each need their own blank and sheet becomes a kit of an
   item per piece (`toSpec().kit`): a partition's long and short pieces when each is on its own
   sheet (whole partitions on one sheet, and a divider pad, stay one item), and a custom quote with two or more board lines (one item per line
-  with a sheet). Each piece item is for the same customer and carries its blank, number out,
+  with a sheet). Several of one piece a unit (a custom line at 2 pieces a unit, a partition of
+  long pieces only) are a kit of that one piece, so its job orders and times them all. Each piece
+  item is for the same customer and carries its blank, number out,
   ordered sheet, board, die cut and the steps that cut it, with no depth, so its job prints a
   flat docket and Board to order proposes its board. Its quantity breaks are the kit's times the
   pieces a unit, with no price: it is sold only in the kit. The kit keeps the quote's prices,
@@ -700,7 +711,8 @@ its own). So:
   nothing on file is refused until one is picked. Raising the order approves the pieces with
   the kit; converting without one leaves them pending, to approve with the kit (an order takes
   only approved components). A custom line's blank, other than the first line's typed blank, is
-  its sheet shared by its number out, and the internal notes say to check it.
+  its sheet shared by its number out, and the internal notes say to check it; so is the blank of
+  a custom quote made as one item.
 - **A laminated box** stays one item with an inner sleeve, and the sleeve gets the board the
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
   matches). The job sheet prints it and Board to order proposes its sheets, one a box. An inner
@@ -825,7 +837,9 @@ Pads are one piece and lay out as before. `types/partition/sets.ts`:
   a sheet typed.
 - **What follows.** One sheet line, "Whole partitions": sheets = ⌈partitions ÷ partitions a
   sheet⌉, with no overs by default. Sq ft per partition = the sheet's area ÷ partitions a sheet ×
-  (1 + waste). Machines counted by the sheet run 1 ÷ partitions a sheet per partition; the
+  (1 + waste). Corrugated is priced for the sheet laid out, short side as its width, so a small
+  sheet pays the book's small-sheet adder (pieces on their own sheets each pay their sheet's
+  price). Machines counted by the sheet run 1 ÷ partitions a sheet per partition; the
   stock-or-custom suggestion prices the other sheet the same way. The form draws the sheet.
 - **Convert.** A partition laid out this way becomes one item cut from that sheet (number out =
   partitions a sheet), not a kit of pieces (docs/departures.md, "Partition sheet layout"): a
@@ -1070,7 +1084,8 @@ converts the weight to the area and length it holds.
   Purchasing's **New roll PO** orders rolls for stock in tons, MSF or linear feet.
 - **From a won partition.** The partition engine lays chipboard across the roll width that
   trims least (`rollWidths`, 36, 42 and 48 in by default) and `SpecDraft.rolls` lists the rolls
-  for a column (width, sheets, linear feet, MSF and the rates' lb/MSF and $/ton).
+  for a column (width, sheets, linear feet, MSF at the roll's full width whatever the sheet is
+  trimmed to, and the rates' lb/MSF and $/ton).
   `rollNeeds` (PurchasingRpcs, `RollPurchasing`) re-runs a won quote's engine for one break
   (the ordered break by default) and groups the lines by grade and width, matching each to the
   roll part of that grade and width with its free stock and stock on order.
@@ -1117,7 +1132,10 @@ a % per customer (with a reason whenever it differs), is checked for impact (rev
 board cost increase), then approved: it sets those customers' selling prices (spec
 quantity-break prices and customer price bands) to the new prices, keeping what it changed so it
 can be undone, and takes effect on its effective date (orders dated before it keep the old
-prices). This is the old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
+prices). A raised price is rounded as staff and the customer read it: per the item's price unit
+(each, per 100, per 1,000) by the unit price rule above, and a lot's total to the cent. A draft
+saved over one somebody else has changed since it was opened is refused (`seen`). This is the
+old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
 each customer, with their prices before and after, prints from the increase, and order lines can
 be rolled back to the old price as an exception (docs/departures.md, "Price increases
 can be undone, and take effect on their date").
@@ -1129,7 +1147,8 @@ lists each grade's prices before and after. A customer increase (`PCKm004`) can 
 one style, corrugated or non-corrugated products (the style's flag), live or pending specs
 (`specStatus`), specs with stock on hand, and specs raised before a date; a customer price list
 follows its part's spec, and with any limit a list for a part with no spec is left alone.
-Prospects can be covered only when the increase includes them (`includeProspects`).
+Prospects can be covered only when the increase includes them (`includeProspects`). The impact of
+a limited increase counts only the sales of the items it raises.
 
 A customer increase can also be **recorded only** (`recordOnly`), for one the prices already
 include, such as an increase from before RL One: recording it changes no price and sends no

@@ -38,6 +38,7 @@ import { describeCustomerError, failureOf } from "./customer-meta";
 const ContactForm = Schema.Struct({
   forename: Schema.String,
   surname: Schema.String.check(Schema.isNonEmpty({ message: "Enter a last name" })),
+  salutation: Schema.String,
   jobTitle: Schema.String,
   position: Schema.String,
   phone: Schema.String,
@@ -212,6 +213,7 @@ function ContactFields({
   const defaultValues: ContactForm = {
     forename: contact?.forename ?? "",
     surname: contact?.surname ?? "",
+    salutation: contact?.salutation ?? "",
     jobTitle: contact?.jobTitle ?? "",
     position: contact?.position ?? "",
     phone: contact?.phone ?? "",
@@ -269,6 +271,9 @@ function ContactFields({
         <form.AppField name="surname">
           {(f) => <f.TextField label="Last name" autoComplete="off" />}
         </form.AppField>
+        <form.AppField name="salutation">
+          {(f) => <f.TextField label="Salutation" autoComplete="off" placeholder="Mr, Ms…" />}
+        </form.AppField>
         <form.AppField name="jobTitle">
           {(f) => <f.TextField label="Job title" autoComplete="off" />}
         </form.AppField>
@@ -285,7 +290,9 @@ function ContactFields({
           {(f) => <f.TextField label="Fax" type="tel" autoComplete="off" />}
         </form.AppField>
         <form.AppField name="email">
-          {(f) => <f.TextField label="Email" type="email" autoComplete="off" />}
+          {(f) => (
+            <f.TextField label="Email" type="email" autoComplete="off" className="sm:col-span-2" />
+          )}
         </form.AppField>
         <form.AppField name="notes">
           {(f) => <f.TextareaField label="Notes" rows={2} className="sm:col-span-2" />}

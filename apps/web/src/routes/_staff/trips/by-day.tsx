@@ -106,26 +106,28 @@ function DayTable({
       {day.rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">Nothing due.</p>
       ) : (
-        <table className="w-full text-sm print:text-[9px]" aria-label={title}>
-          <thead>
-            <tr className="text-muted-foreground text-left text-xs">
-              <th className="py-1 pr-2 font-medium">Order</th>
-              <th className="py-1 pr-2 font-medium">Customer</th>
-              <th className="py-1 pr-2 font-medium">Zone</th>
-              <th className="py-1 pr-2 text-right font-medium">Quantity</th>
-              <th className="py-1 font-medium">Flags</th>
-            </tr>
-          </thead>
-          <tbody>
-            {day.rows.map((row) => (
-              <DayRow
-                key={`${row.salesOrderLineId}-${row.callOffSeq ?? 0}`}
-                row={row}
-                comments={comments(row.orderNo)}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto print:overflow-visible">
+          <table className="w-full text-sm print:text-[9px]" aria-label={title}>
+            <thead>
+              <tr className="text-muted-foreground text-left text-xs">
+                <th className="py-1 pr-2 font-medium">Order</th>
+                <th className="py-1 pr-2 font-medium">Customer</th>
+                <th className="py-1 pr-2 font-medium max-sm:hidden print:table-cell">Zone</th>
+                <th className="py-1 pr-2 text-right font-medium">Quantity</th>
+                <th className="py-1 font-medium">Flags</th>
+              </tr>
+            </thead>
+            <tbody>
+              {day.rows.map((row) => (
+                <DayRow
+                  key={`${row.salesOrderLineId}-${row.callOffSeq ?? 0}`}
+                  row={row}
+                  comments={comments(row.orderNo)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Section>
   );
@@ -151,8 +153,10 @@ function DayRow({ row, comments }: { readonly row: ScheduleRow; readonly comment
         <OrderLink orderNo={row.orderNo}>{orderText(row)}</OrderLink>
         <OrderCommentsButton row={row} count={comments} />
       </td>
-      <td className="max-w-48 truncate py-1 pr-2">{row.customerName}</td>
-      <td className="py-1 pr-2">{row.zoneCode ?? "—"}</td>
+      <td className="max-w-48 truncate py-1 pr-2 max-sm:max-w-20" title={row.customerName}>
+        {row.customerName}
+      </td>
+      <td className="py-1 pr-2 max-sm:hidden print:table-cell">{row.zoneCode ?? "—"}</td>
       <td className="py-1 pr-2 text-right tabular">{qty(row.quantity)}</td>
       <td className="flex flex-wrap gap-1 py-1">
         {row.late && <Badge variant="destructive">Late</Badge>}

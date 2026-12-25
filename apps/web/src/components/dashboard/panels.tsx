@@ -52,10 +52,10 @@ import {
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
-import { customerListAtom } from "@/rpc/customers";
 import {
   dashboardMinimumStockAtom,
   dashboardSummaryQuery,
+  onStopCustomersAtom,
   recentOrdersAtom,
 } from "@/rpc/dashboard";
 import { accountingCalendarAtom } from "@/rpc/finance";
@@ -106,12 +106,7 @@ function useLowStock() {
 /** Active customers on stop; null when the user may not list customers. */
 function useOnStop(enabled = true) {
   const { canCall } = useAccess();
-  const result = useAtomValue(queryIf(enabled && canCall("listCustomers"), () => customerListAtom));
-  return AsyncResult.map(result, (customers) =>
-    customers === null
-      ? null
-      : customers.filter((c) => c.creditStatus === "on_stop" && !c.inactive),
-  );
+  return useAtomValue(queryIf(enabled && canCall("listCustomers"), () => onStopCustomersAtom));
 }
 
 /** Net sales by month, this month to date against the same days last month. */

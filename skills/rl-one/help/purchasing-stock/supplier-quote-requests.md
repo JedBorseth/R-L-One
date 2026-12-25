@@ -36,8 +36,11 @@ replies need `purchasing.edit`.
 
 ## The list
 
-Open requests (not sent, or waiting on a reply) show first. Filter by **Supplier**; tick
-**Include replied and cancelled** for the rest. Columns: **Request**, **Status** (draft, sent,
+Open requests (not sent, or waiting on a reply) show first. Filter by **Supplier**, or type a
+whole item number in **Item no.** to find the open requests that ask for that item, wherever
+it is on the request's list of items; tick **Include replied and cancelled** for the rest
+(with an item number too, that finds every request for the item). Part of an item number
+finds nothing. Columns: **Request**, **Status** (draft, sent,
 replied, cancelled), **Supplier**, **Item** (the first item, and how many more), **Quantities**
 (or how many items), **Reply by**, **Sent**.
 

@@ -76,6 +76,43 @@ test("the production plan shows each job's board, route and order line", async (
   expect((await download).suggestedFilename()).toMatch(/^production-plan-to-.*\.csv$/);
 });
 
+test("the production plan narrows to one customer and to one sales order", async ({
+  page,
+  request,
+}) => {
+  const a = await boardJob(request);
+  const b = await boardJob(request);
+  await page.goto(`/production/plan?to=${businessDaysFromToday(30)}&customer=${a.code}`);
+  const table = page.getByRole("table", { name: "Production plan" });
+  const rowOf = (woNo: number) => table.getByRole("row").filter({ hasText: String(woNo) });
+  await expect(rowOf(a.woNo)).toBeVisible();
+  await expect(rowOf(b.woNo)).toHaveCount(0);
+
+  // Pick the other customer by name or code.
+  const search = page.getByPlaceholder("Search customer name or code…");
+  await page.getByRole("combobox", { name: "Customer" }).click();
+  await search.fill(b.code);
+  await page.getByRole("option", { name: new RegExp(b.code) }).click();
+  await expect(search).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`customer=${b.code}`));
+  await expect(rowOf(b.woNo)).toBeVisible();
+  await expect(rowOf(a.woNo)).toHaveCount(0);
+
+  // Every customer again, then one sales order.
+  await page.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByRole("option", { name: "All customers" }).click();
+  await expect(search).toBeHidden();
+  await expect(page).not.toHaveURL(/customer=/);
+  await page.getByLabel("Sales order").fill(String(a.orderNo));
+  await expect(page).toHaveURL(new RegExp(`order=${a.orderNo}`));
+  await expect(rowOf(a.woNo)).toBeVisible();
+  await expect(rowOf(b.woNo)).toHaveCount(0);
+
+  // An order due after the range says where to look.
+  await page.goto(`/production/plan?to=${businessToday()}&order=${a.orderNo}`);
+  await expect(page.getByText(`No outstanding jobs for order ${a.orderNo} due by`)).toBeVisible();
+});
+
 test("the planning board flags short board, shows ten days, prints the work-to list and exports", async ({
   page,
   request,
@@ -104,7 +141,7 @@ test("the planning board flags short board, shows ten days, prints the work-to l
 
   // The board as CSV.
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "CSV" }).click();
+  await page.getByRole("button", { name: "CSV", exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/^planning-.*\.csv$/);
 
   // The day's work-to list, from the day's heading.

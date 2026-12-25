@@ -1,7 +1,7 @@
 import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
 import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
 import { defaultBoardSpec } from "./board.ts";
-import { applyMinimumPerBreak, roundUnitPrice } from "./common.ts";
+import { applyMinimumPerBreak, priceBreaks, r2 } from "./common.ts";
 import { fluteWall, parseStockGrade } from "./stock-sheets.ts";
 import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
@@ -270,7 +270,7 @@ export const geometryOfDraft = (draft: SpecDraft): SpecGeometry => {
 export interface SpecBreakCost {
   readonly quantity: number;
   readonly costPer1000: number;
-  /** The engine's selling price each, rounded as a quote's unit price. */
+  /** The engine's selling price each, as a quote of it (`priceBreaks`). */
   readonly priceEach: number;
 }
 
@@ -295,13 +295,18 @@ export const runSpecCosting = (
   const result = applyMinimumPerBreak(engine.calc(inputs, ctx), ctx.settings.minBreakValue);
   const first = result.columns[0];
   const geometry = first ? geometryOfDraft(engine.toSpec(inputs, first, ctx)) : null;
-  const breaks = result.columns
-    .filter((c) => c.qty > 0 && Number.isFinite(c.costPerPc))
-    .map((c) => ({
-      quantity: Math.round(c.qty),
-      costPer1000: Math.round(c.costPerPc * 1000 * 100) / 100,
-      priceEach: roundUnitPrice(c.pricePerPc),
-    }));
+  const priced = priceBreaks(result, {});
+  const breaks = result.columns.flatMap((c, i) =>
+    c.qty > 0 && Number.isFinite(c.costPerPc)
+      ? [
+          {
+            quantity: Math.round(c.qty),
+            costPer1000: r2(c.costPerPc * 1000),
+            priceEach: priced[i]!.unitPrice,
+          },
+        ]
+      : [],
+  );
   return { result, geometry, breaks };
 };
 
