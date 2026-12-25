@@ -29,9 +29,10 @@ export const KEPT_QTY = (il: string) => `
  * The value of `qty` of the line still to ship: its share of the line's value by quantity.
  * A lot price is billed whole on the line's first despatch (docs/departures.md,
  * "Lot prices"), so a lot line is worth all of its value until anything ships, then nothing.
+ * A line made without invoicing (`works_only`) ships but is never billed: always nothing.
  */
 export const VALUE_TO_SHIP = (qty: string, l = "l") => `
-  (CASE WHEN ${l}.quantity <= 0 THEN 0
+  (CASE WHEN ${l}.quantity <= 0 OR ${l}.order_type = 'works_only' THEN 0
         WHEN ${IS_LOT_UNIT(`${l}.price_unit_code`)}
           THEN CASE WHEN ${l}.despatched_qty > 0 OR (${qty}) <= 0 THEN 0 ELSE ${LINE_VALUE(l)} END
         ELSE ${LINE_VALUE(l)} * (${qty}) / ${l}.quantity END)`;

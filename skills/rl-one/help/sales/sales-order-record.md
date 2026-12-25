@@ -46,7 +46,8 @@ Under the header are the order's tabs, **Details**, **Documents**, **Comments**,
 ## Details
 
 Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outstanding**,
-**Next due** and **Open lines**.
+**Next due** and **Open lines**. **Outstanding** is the value still to be shipped and invoiced, so
+it leaves out Make only lines, which are never invoiced.
 
 Above the lines, notices when something needs deciding:
 

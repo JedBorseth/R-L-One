@@ -2728,7 +2728,9 @@ docs do not record what its despatch does.
 
 **RL One** despatches a make-only (`works_only`) line like any other (stock off its pallets,
 the line closed) but gives it no invoice line, and a despatch with nothing to bill raises no
-invoice. Order charges are billed with an order's lines that are invoiced.
+invoice. Order charges are billed with an order's lines that are invoiced. The line is no part of
+the money still to come, so the acknowledgement's total and the outstanding value (order book,
+dashboard, Outstanding orders report, order page) leave it out; the order's own value counts it.
 
 Why: the order type exists to make goods that are not billed through the order
 (docs/quote-to-invoice-gaps.md 6.6). Check this against the old system's live behaviour when a
