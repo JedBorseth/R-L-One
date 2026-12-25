@@ -233,11 +233,12 @@
         "apps/e2e/tests/delivery-terms.spec.ts",
         "apps/e2e/tests/change-history.spec.ts",
         "apps/e2e/tests/house-account.spec.ts",
-        "apps/e2e/tests/usd-orders.spec.ts"
+        "apps/e2e/tests/usd-orders.spec.ts",
+        "apps/e2e/tests/customer-delivery-code.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).",
-        "The account's delivery code, classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none and Freight's \"Delivery code price\" method finds no code for it.",
+        "The account's classification, area, market and sector codes cannot be set or changed on any screen, so a customer added in RL One has none.",
         "\"Email invoices?\" and the alternate code are shown on the customer's record but no screen can change them: a customer added in RL One always reads \"Invoices by email: No\" and never gets the invoice list's email mark.",
         "The account's own delivery restrictions (40 ft trailer, short vehicle, tail lift, pallet truck, 24-hour booking) are neither shown nor editable, only those of its delivery addresses, though trips read them for goods going to the account's own address.",
         "\"No further contact\" and the lapsed reason (the sales diary, PCKm008d) cannot be recorded on any screen: the customer's record only displays them, and the marketing export's \"Lapsed accounts only\" and no-further-contact rules read them.",
@@ -395,19 +396,22 @@
         "proposeDespatchFreight",
         "setDespatchFreight",
         "getFreightSettings",
-        "updateFreightSettings"
+        "updateFreightSettings",
+        "updateCustomer"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx",
         "apps/web/src/routes/_staff/setup/freight.tsx",
-        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
-        "apps/e2e/tests/freight.spec.ts"
+        "apps/e2e/tests/freight.spec.ts",
+        "apps/e2e/tests/customer-delivery-code.spec.ts"
       ],
       "gaps": [],
-      "notes": "Reference code kind delivery_code (price attributes; the price unit must be an active unit code). With the freight method set to Delivery code price, a despatch for an account that ticks Apply Delivery Charge gets a freight line at the delivery address's (else the account's) delivery code price, per its unit (pallets, weight, volume, quantity, or once); the shipper sees it in the despatch dialog and can change or remove it until the invoice is issued (docs/transport.md, Freight). Freight is off until the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3; docs/departures.md, \"Freight is off until the owner picks how\"); until then staff type it on a despatch by hand."
+      "notes": "Reference code kind delivery_code (price attributes; the price unit must be an active unit code). With the freight method set to Delivery code price, a despatch for an account that ticks Apply Delivery Charge gets a freight line at the delivery address's (else the account's) delivery code price, per its unit (pallets, weight, volume, quantity, or once); the shipper sees it in the despatch dialog and can change or remove it until the invoice is issued (docs/transport.md, Freight). Freight is off until the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3; docs/departures.md, \"Freight is off until the owner picks how\"); until then staff type it on a despatch by hand. An account's delivery code is set on the customer (Edit, under Delivery) and shown in its Details; a delivery address's own code has no screen and is not imported (the old address screen has none), so freight uses the account's code."
     },
     "PCKm019": {
       "area": "despatch",
@@ -471,7 +475,7 @@
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker and from the manual invoice (New address). Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen: an address with no zone takes the one its post code maps to, and Freight's delivery code method falls back to the account's code, which no screen sets either (see SLPm010). An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/departures.md)."
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker and from the manual invoice (New address). Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen: an address with no zone takes the one its post code maps to, and Freight's delivery code method falls back to the account's code, set on the customer's Edit sheet. An address can have a short name, which the Deliver to picker shows in place of its name. It can also have its own contact name and email beside its phone: the name and phone print on the BOL and drop list and show to the driver. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/departures.md)."
     },
     "POPm004": {
       "area": "purchasing",
