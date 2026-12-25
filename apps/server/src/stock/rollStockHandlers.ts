@@ -3,10 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { blankOrder } from "../purchasing/redact.ts";
+import { visibleOrder } from "../purchasing/redact.ts";
 import { loadJobRolls, planJobRoll, removeJobRoll, setJobRollWaste } from "./jobRolls.ts";
 import { RollStockRepo } from "./RollStockRepo.ts";
-import { withCosts } from "./redact.ts";
 import { StockRepo } from "./StockRepo.ts";
 
 /** Roll stock's service, with what it raises POs and adds roll parts through. */
@@ -37,7 +36,7 @@ export const RollStockHandlers = RollStockRpcs.toLayer(
           return yield* repo.toOrder({ ...input, showCosts: user.can("costs.view") });
         }),
       // The PO's prices are costs: blanked without `costs.view`.
-      raiseRollStockOrder: (input) => repo.raise(input).pipe(withCosts(blankOrder)),
+      raiseRollStockOrder: (input) => repo.raise(input).pipe(visibleOrder),
     };
   }),
 ).pipe(Layer.provide(RollStockLive));

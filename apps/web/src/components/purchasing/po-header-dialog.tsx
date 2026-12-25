@@ -31,7 +31,7 @@ const RATE = /^\s*\d+(\.\d+)?\s*$/;
 /** Where the supplier delivers, as the PO page and the printed PO say it. */
 export const deliverToLabel: Record<PurchaseDeliverTo, string> = {
   company: "Our works",
-  customer: "Customer's address",
+  customer: "Customer's delivery address",
   blank: "No address (arranged with the supplier)",
 };
 
@@ -76,9 +76,13 @@ function HeaderForm({
   const bankRate = useBankRateFor(order.currencyCode);
   const [notes, setNotes] = useState(order.notes);
   const [deliverTo, setDeliverTo] = useState<PurchaseDeliverTo>(order.deliverTo);
-  // The customer's address needs one picked when the PO is raised; it is kept, not chosen here.
+  // A back-to-back PO can go where its sales order goes; any other PO only keeps a customer
+  // address it already has.
+  const followsOrder = order.type === "back_to_back" && order.salesOrderNo !== null;
   const deliverToOptions: ReadonlyArray<PurchaseDeliverTo> =
-    order.deliverTo === "customer" ? ["customer", "company", "blank"] : ["company", "blank"];
+    order.deliverTo === "customer" || followsOrder
+      ? ["company", "customer", "blank"]
+      : ["company", "blank"];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,7 +132,11 @@ function HeaderForm({
               ))}
             </SelectContent>
           </Select>
-          <FieldDescription>No address leaves the PO without a delivery address.</FieldDescription>
+          <FieldDescription>
+            {deliverTo === "customer" && followsOrder
+              ? `The supplier delivers to wherever order ${order.salesOrderNo} goes.`
+              : "No address leaves the PO without a delivery address."}
+          </FieldDescription>
         </Field>
         {foreign && (
           <Field>
