@@ -31,6 +31,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
+import { ConfirmButton } from "@/components/confirm";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
@@ -40,6 +41,7 @@ import {
   PickupRow,
   type PickupTarget,
   pickupPlaces,
+  type TripRow,
   tripRows,
 } from "@/components/trips/collection-stop";
 import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
@@ -77,7 +79,8 @@ export function StopSummary({
 }) {
   const shipTo = stop.deliverTo.name !== stop.customerName ? stop.deliverTo.name : "";
   return (
-    <div className="min-w-0 flex-1">
+    // Room for a name to read: what is beside it goes to the next line on a phone.
+    <div className="min-w-0 flex-[1_1_12rem]">
       <p className="truncate font-medium">
         <CustomerLink code={stop.customerCode}>
           <span className="font-sans">{stop.customerName}</span>
@@ -169,6 +172,12 @@ const NEXT: Record<
   done: [{ status: "dispatched", label: "Not back yet", hint: "The trip goes back to Out" }],
 };
 
+/** The trip's rows and hand-set spots as changed on screen, until the saved trip loads. */
+interface StopChanges {
+  readonly rows: ReadonlyArray<TripRow>;
+  readonly spots: ReadonlyMap<number, number | null>;
+}
+
 export function TripCard({
   trip,
   picked = false,
@@ -204,14 +213,6 @@ export function TripCard({
     } else toast.error(describeExit(exit) ?? "Could not change the trip");
   };
 
-  const saveStops = async (stops: ReadonlyArray<{ despatchNo: number; spots?: number | null }>) =>
-    report(
-      await setStops({
-        payload: { tripNo: trip.tripNo, stops },
-        reactivityKeys: [tripsKey],
-      }),
-    );
-
   const [leaveCheck, setLeaveCheck] = useState(false);
   const changeStatus = async (n: { readonly status: TripStatus; readonly label: string }) =>
     report(
@@ -222,24 +223,61 @@ export function TripCard({
       `${label}: ${n.label.toLowerCase()}`,
     );
 
-  const keep = (s: TripStop) => ({ despatchNo: s.despatchNo });
   // Delivery and collection stops move among each other (docs/transport.md, "Collection stops").
-  const rows = tripRows(trip);
+  // A change shows at once and is saved after those before it, so the next press starts from it.
+  const [changed, setChanged] = useState<StopChanges | null>(null);
+  const latest = useRef<StopChanges | null>(null);
+  const saving = useRef(false);
+  const rows = changed?.rows ?? tripRows(trip);
+  const saveRows = async (
+    next: ReadonlyArray<TripRow>,
+    spots?: readonly [number, number | null],
+  ) => {
+    const all = new Map(latest.current?.spots);
+    if (spots) all.set(...spots);
+    latest.current = { rows: next, spots: all };
+    setChanged(latest.current);
+    if (saving.current) return;
+    saving.current = true;
+    let seen = trip.stops.map((s) => s.despatchNo);
+    let sent: StopChanges | null = null;
+    while (latest.current !== null && latest.current !== sent) {
+      sent = latest.current;
+      const stops = sent.rows.flatMap((r) => (r.kind === "stop" ? [r.stop.despatchNo] : []));
+      const picked = sent.spots;
+      const exit = await setStops({
+        payload: {
+          tripNo: trip.tripNo,
+          stops: stops.map((despatchNo) => ({
+            despatchNo,
+            ...(picked.has(despatchNo) ? { spots: picked.get(despatchNo) ?? null } : {}),
+          })),
+          pickups: pickupPlaces(sent.rows),
+          seen,
+        },
+        reactivityKeys: [tripsKey],
+      });
+      if (Exit.isFailure(exit)) {
+        latest.current = null;
+        setChanged(null);
+        report(exit);
+      }
+      seen = stops;
+    }
+    saving.current = false;
+  };
+  // The saved trip has loaded: show it.
+  useEffect(() => {
+    if (saving.current) return;
+    latest.current = null;
+    setChanged(null);
+  }, [trip]);
   const [pickupTarget, setPickupTarget] = useState<PickupTarget | null>(null);
-  const move = async (from: number, to: number) => {
+  const move = (from: number, to: number) => {
     const next = rows.slice();
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved!);
-    report(
-      await setStops({
-        payload: {
-          tripNo: trip.tripNo,
-          stops: next.flatMap((r) => (r.kind === "stop" ? [keep(r.stop)] : [])),
-          pickups: pickupPlaces(next),
-        },
-        reactivityKeys: [tripsKey],
-      }),
-    );
+    void saveRows(next);
   };
 
   // Its BOLs, stops and the order lines planned on it, from the plant and back (Trello card
@@ -347,7 +385,7 @@ export function TripCard({
                   editable={editable}
                   first={i === 0}
                   last={i === rows.length - 1}
-                  onMove={(by) => void move(i, i + by)}
+                  onMove={(by) => move(i, i + by)}
                   onEdit={() => setPickupTarget({ trip, pickup: row.pickup })}
                 />
               );
@@ -410,18 +448,16 @@ export function TripCard({
                         key={`${stop.despatchNo}-${stop.spots}`}
                         onBlur={(e) => {
                           const spots = Number(e.currentTarget.value);
-                          if (!Number.isInteger(spots) || spots < 1 || spots > 60) return;
+                          if (!Number.isInteger(spots) || spots < 1 || spots > 60) {
+                            e.currentTarget.value = String(stop.spots);
+                            toast.error("Floor spots: a whole number from 1 to 60");
+                            return;
+                          }
                           if (spots === stop.spots) return;
-                          void saveStops(
-                            trip.stops.map((s) =>
-                              s.despatchNo === stop.despatchNo
-                                ? {
-                                    despatchNo: s.despatchNo,
-                                    spots: spots === stop.pallets ? null : spots,
-                                  }
-                                : keep(s),
-                            ),
-                          );
+                          void saveRows(rows, [
+                            stop.despatchNo,
+                            spots === stop.pallets ? null : spots,
+                          ]);
                         }}
                       />
                       <Button
@@ -430,7 +466,7 @@ export function TripCard({
                         className="size-8"
                         aria-label={`Move BOL ${stop.despatchNo} up`}
                         disabled={i === 0}
-                        onClick={() => void move(i, i - 1)}
+                        onClick={() => move(i, i - 1)}
                       >
                         <ArrowUpIcon />
                       </Button>
@@ -440,7 +476,7 @@ export function TripCard({
                         className="size-8"
                         aria-label={`Move BOL ${stop.despatchNo} down`}
                         disabled={i === rows.length - 1}
-                        onClick={() => void move(i, i + 1)}
+                        onClick={() => move(i, i + 1)}
                       >
                         <ArrowDownIcon />
                       </Button>
@@ -449,11 +485,7 @@ export function TripCard({
                         size="icon"
                         className="size-8"
                         aria-label={`Take BOL ${stop.despatchNo} off ${label}`}
-                        onClick={() =>
-                          void saveStops(
-                            trip.stops.filter((s) => s.despatchNo !== stop.despatchNo).map(keep),
-                          )
-                        }
+                        onClick={() => void saveRows(rows.filter((r) => r !== row))}
                       >
                         <XIcon />
                       </Button>
@@ -581,20 +613,29 @@ export function TripCard({
             </Button>
           ))}
         {editable && (
-          <Button
+          <ConfirmButton
             size="sm"
             variant="ghost"
             aria-label={`Delete ${label}`}
-            onClick={async () =>
-              report(
-                await remove({ payload: { tripNo: trip.tripNo }, reactivityKeys: [tripsKey] }),
-                `${label} deleted`,
-              )
+            title={`Delete ${label}?`}
+            description={
+              trip.stops.length > 0
+                ? `Its ${trip.stops.length} ${trip.stops.length === 1 ? "BOL goes" : "BOLs go"} back to Waiting for a trip.`
+                : "It has no BOLs on it."
             }
+            confirmLabel="Delete trip"
+            onConfirm={async () => {
+              const exit = await remove({
+                payload: { tripNo: trip.tripNo },
+                reactivityKeys: [tripsKey],
+              });
+              if (Exit.isSuccess(exit)) toast.success(`${label} deleted`);
+              return exit;
+            }}
           >
             <Trash2Icon />
             Delete
-          </Button>
+          </ConfirmButton>
         )}
       </footer>
       <TripLeaveCheck
