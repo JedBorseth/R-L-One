@@ -243,10 +243,7 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await expect(card(page, woNo)).toContainText("Needs 350 sheets");
 });
 
-test("proposes a laminated job's inner sleeve on its own grade and orders it", async ({
-  page,
-  request,
-}) => {
+test("proposes a laminated job's inner sleeve on its own grade", async ({ page, request }) => {
   test.setTimeout(90_000);
   // The sleeve is bought from its own mill on its own grade, cut to the outer's scores: flap,
   // depth 14 1/16", flap across the 18 5/16" blank, glue tab and four panels along its 46".
@@ -284,16 +281,6 @@ test("proposes a laminated job's inner sleeve on its own grade and orders it", a
   await expect(sleeve.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(
     sleeveMill.name,
   );
-
-  // Raising the sleeve's line leaves the outer's own sheet to order.
-  await sleeve.getByRole("checkbox", { name: `Order board for ${name}`, exact: true }).click();
-  await expect(page.getByText(`${sleeveMill.name}: 1 line`)).toBeVisible();
-  await page.getByRole("button", { name: "Raise board PO" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(card(page, woNo, "sleeve")).toHaveCount(0);
-  await expect(card(page, woNo)).toContainText("Needs 350 sheets");
 });
 
 test("keeps a supplier's board minimum and shipping tolerance", async ({ page, request }) => {

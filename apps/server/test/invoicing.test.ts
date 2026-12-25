@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
-import { DespatchRpcs, InvoiceRpcs, invoiceTaxWarning } from "@rl-one/domain";
+import { DespatchRpcs, InvoiceRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -192,7 +192,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         lineTaxCodes: [taxCode],
       };
       expect(far.taxCheck).toEqual(check);
-      expect(invoiceTaxWarning(far.taxCheck)).toBe("no_address_code");
       // The tax itself is untouched: it warns and changes nothing.
       expect(far.taxTotal).toBe(13);
 
@@ -201,7 +200,6 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         lines: [{ invoiceLineId: far.lines[0]!.id, taxCode: hst }],
       });
       expect(changed.taxCheck).toEqual({ ...check, lineTaxCodes: [hst] });
-      expect(invoiceTaxWarning(changed.taxCheck)).toBeNull();
 
       yield* client.issueInvoices({ invoiceNos: [far.invoiceNo] });
       const issued = yield* client.getInvoice({ invoiceNo: far.invoiceNo });

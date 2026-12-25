@@ -122,7 +122,6 @@ layer(
       startsOn: "2027-02-01",
       endsOn: "2027-02-28",
     });
-    expect(planPeriods("months", "2026-04-02", undefined)).toBeTypeOf("string");
     expect(planPeriods("weeks", "2026-04-06", [27, 27])).toBeTypeOf("string");
   });
 

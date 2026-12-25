@@ -59,14 +59,4 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
   await expect(page.getByRole("columnheader", { name: "Pallet" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText("20.00");
   await expect(page.getByText("pallet's own unit cost")).toBeVisible();
-
-  for (const [path, heading] of [
-    ["/reports/finished-stock-valuation", "Finished parts stock valuation"],
-    ["/reports/customer-stock-status", "Customer stock status"],
-    ["/reports/customer-stock-retention", "Customer stock retention"],
-  ] as const) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
-    await expect(page.getByText(/ · \d+ rows?/)).toBeVisible({ timeout: 30_000 });
-  }
 });

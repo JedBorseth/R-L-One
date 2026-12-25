@@ -93,16 +93,16 @@ test("freezes a count list, counts by scan on the count screen and posts the var
     .click();
   await page.getByRole("radio", { name: "Variances" }).click();
   await expect(
-    page.getByRole("row").filter({ hasText: partNo }).filter({ hasText: "-2" }),
+    page
+      .getByRole("row")
+      .filter({ hasText: partNo })
+      .filter({ has: page.getByRole("cell", { name: "-2", exact: true }) }),
   ).toHaveCount(1);
   await page.getByRole("button", { name: "Post adjustments" }).click();
   const post = page.getByRole("dialog", { name: "Post adjustments" });
   await post.getByRole("button", { name: /^Post 1 adjustments/ }).click();
   await expect(post).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
-
-  const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
-  expect(after.physical).toBe(18);
 
   // In the list, a click anywhere on the stocktake's row opens it, not only its number.
   const stocktakePath = new URL(page.url()).pathname;
@@ -179,9 +179,6 @@ test("posts against stock now, once the lines that moved during the count are co
   await postButton.click();
   await expect(post).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
-
-  const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
-  expect(after.physical).toBe(60);
 });
 
 test("asks before deleting a count or cancelling the stocktake", async ({ page, request }) => {

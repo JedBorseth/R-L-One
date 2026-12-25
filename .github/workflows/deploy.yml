@@ -68,10 +68,6 @@ jobs:
         if: ${{ inputs.stage == 'staging' && inputs.browser_tests }}
         env:
           BASE_URL: ${{ steps.deploy.outputs.url }}
+        # Failures are read in this step's log. No report is uploaded: anyone can download a
+        # public repository's artifacts (docs/ci.md, "Production").
         run: pnpm --filter @rl-one/e2e exec playwright test
-      - uses: actions/upload-artifact@v7
-        if: ${{ failure() && inputs.stage == 'staging' && inputs.browser_tests }}
-        with:
-          name: playwright-report-staging
-          path: apps/e2e/playwright-report
-          retention-days: 14

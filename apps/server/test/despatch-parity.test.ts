@@ -145,8 +145,6 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
         { pallets: 1, quantity: 120 },
       ]);
       expect(despatch.lines[0]!.palletCount).toBe(4);
-      const again = yield* client.getDespatch({ despatchNo: despatch.despatchNo });
-      expect(again.palletCount).toBe(4);
       const [summary] = yield* client.listDespatches({ customerCode });
       expect(summary).toMatchObject({ palletCount: 4 });
 

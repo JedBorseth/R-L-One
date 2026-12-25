@@ -932,6 +932,24 @@ customer's own name is left off too, since the end customer receiving the goods 
 who the customer buys from; the customer's PO identifies the order to them. Migration
 `20261220920000_despatch_blind_and_proofs.sql`; `despatch-note-document.tsx`.
 
+## Closing a line short, and a missing PO, while shipping
+
+**The old system** lets the shipper tick any line complete on the despatch row (`PCKt009`,
+`PCKt004`), and type over its customer PO, which saves on the order line.
+
+**RL One** offers the tick (**Close … short**) when less ships than the line owes, but not while
+other call-offs of the line are still to deliver, which closing it would drop; the server refuses
+that too. The shipper can type a customer PO only on a line that has none; one it has is changed on
+the order, by someone who may edit orders. The PO is saved on the order line in the shipment's
+own transaction, so the BOL and its invoice carry it, and on the order as well when it is the
+only line, so the order list finds it. On a draft it is saved at once and stays
+if the draft is cancelled, because it is the order's fact, not the draft's.
+
+Why: a run often comes out a little short, and the line would stay open and owed until somebody
+amended the order. A missing PO is found when the goods go out, but overwriting one on file
+would change what sales agreed with the customer. `fillCustomerPo`
+(`apps/server/src/despatch/fillCustomerPo.ts`), `completeLine` on the despatch and draft lines.
+
 ## Despatch narrative starts empty
 
 **The old system** pre-fills a new despatch's narrative from the customer, so the customer's
@@ -1372,8 +1390,9 @@ operation completes it (P8); a job completed with stock on hand closes its line,
 going to waste by default with its cost set towards the order, or to stock (P11). Completing
 the job on the last booking cannot also close the line, or the stock about to ship would be
 written off; nor can completing it by hand, for a blanket line's stock waits on the job's
-pallets for months. So the line closes when nothing is left to ship. A line that will ship short
-is closed by amending its quantity to what shipped. Migration `20261220110000_booking_rules.sql`;
+pallets for months. So the line closes when nothing is left to ship. A line that ships short is
+closed on the shipment ("Closing a line short, and a missing PO, while shipping"), or by amending
+its quantity to what shipped. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
 
 ## Board issued costs the job
