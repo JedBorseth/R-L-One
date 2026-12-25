@@ -2,6 +2,7 @@ import { StaffEmail } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { ListHead } from "@/components/data-table/frozen";
+import { DateInput } from "@/components/date-input";
 import { StaffInput } from "@/components/staff-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -181,13 +182,7 @@ export function DateFilter({
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        type="date"
-        className="w-40"
-        value={value ?? ""}
-        onChange={(event) => onChange(event.target.value || undefined)}
-      />
+      <DateInput id={id} className="w-40" value={value} onChange={onChange} />
     </div>
   );
 }

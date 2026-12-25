@@ -10,12 +10,27 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { CollectionSheetDocument } from "@/components/trips/collection-sheet";
-import { searchParams, string } from "@/lib/search-params";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { code, searchParams } from "@/lib/search-params";
 import { collectionTripAtom } from "@/rpc/collection-trips";
 
-const printSearch = searchParams({ supplier: string });
+/** The select's value for the whole trip's sheet. */
+const WHOLE_TRIP = "__whole";
 
-/** A collection trip's collection sheet, ready to print (OrderlineBOX's SupplierSheet). */
+/** `supplier`: one supplier's own sheet; the whole trip's without it. */
+const printSearch = searchParams({ supplier: code });
+
+/**
+ * A collection trip's collection sheet, ready to print: the whole trip's for the driver, or
+ * one supplier's (OrderlineBOX's SupplierSheet), picked on the page.
+ */
 export const Route = createFileRoute("/_staff/trips/collections/$tripNo_/print")({
   validateSearch: printSearch,
   component: CollectionSheetPage,
@@ -60,6 +75,7 @@ function CollectionSheetPage() {
 
 function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title: string }) {
   const { supplier } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const result = useAtomValue(collectionTripAtom(tripNo));
   const back = <Back tripNo={String(tripNo)} />;
   if (AsyncResult.isFailure(result))
@@ -75,13 +91,57 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
       </PrintShell>
     );
   const trip = result.value;
+  // The suppliers the truck calls at, in calling order, each once.
+  const suppliers = [
+    ...new Map(trip.collections.map((c) => [c.supplierCode, c.supplierName] as const)),
+  ];
+  const known =
+    supplier === undefined || suppliers.some(([supplierCode]) => supplierCode === supplier);
+  const showSheetFor = (next: string | undefined) =>
+    void navigate({ search: next === undefined ? {} : { supplier: next }, replace: true });
   return (
-    <PrintShell title={title} back={back} actions={<PrintButton />}>
+    <PrintShell
+      title={title}
+      back={back}
+      actions={
+        <>
+          {suppliers.length > 1 && (
+            // A supplier no longer on the trip is no choice: the select then shows none chosen.
+            <Select
+              value={known ? (supplier ?? WHOLE_TRIP) : ""}
+              onValueChange={(v) => showSheetFor(v === WHOLE_TRIP ? undefined : v)}
+            >
+              <SelectTrigger className="w-64" aria-label="Sheet for">
+                <SelectValue placeholder="Sheet for…" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={WHOLE_TRIP}>Whole trip</SelectItem>
+                {suppliers.map(([supplierCode, supplierName]) => (
+                  <SelectItem key={supplierCode} value={supplierCode}>
+                    {supplierName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <PrintButton disabled={trip.collections.length === 0 || !known} />
+        </>
+      }
+    >
       {trip.collections.length === 0 ? (
         <PrintNotice
           title="Nothing to print"
           reasons={[`${tripLabel(tripNo)} collects nothing yet.`]}
         />
+      ) : !known ? (
+        <PrintNotice
+          title="Nothing to print"
+          reasons={[`${tripLabel(tripNo)} collects nothing from ${supplier}.`]}
+        >
+          <Button variant="outline" onClick={() => showSheetFor(undefined)}>
+            Show the whole trip
+          </Button>
+        </PrintNotice>
       ) : (
         <CollectionSheetDocument trip={trip} supplierCode={supplier} />
       )}

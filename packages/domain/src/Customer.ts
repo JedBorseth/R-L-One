@@ -749,15 +749,20 @@ export class CustomerRpcs extends RpcGroup.make(
     success: Schema.Array(DeliveryAddress),
     error: CustomerNotFound,
   }),
+  /**
+   * The address's country follows its province or state when none is given (a US state is in
+   * the US); a state given with the other country is `ValidationFailed`.
+   */
   Rpc.make("createDeliveryAddress", {
     payload: CreateDeliveryAddressInput,
     success: DeliveryAddress,
-    error: Schema.Union([CustomerNotFound, UnknownReference]),
+    error: Schema.Union([CustomerNotFound, UnknownReference, ValidationFailed]),
   }),
+  /** The country follows a new province or state, and a mismatch is refused, as on create. */
   Rpc.make("updateDeliveryAddress", {
     payload: UpdateDeliveryAddressInput,
     success: DeliveryAddress,
-    error: Schema.Union([NotFound, UnknownReference]),
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),
 
   /** Newest first. */
@@ -788,6 +793,15 @@ export class CustomerRpcs extends RpcGroup.make(
     payload: UpdateCrmTaskInput,
     success: CrmTask,
     error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+  }),
+  /**
+   * Delete an open task raised by mistake (the old system's Delete on its task screen). A
+   * completed task is history and stays, and a quote's follow-up belongs to the quote: both
+   * are `InvalidState`.
+   */
+  Rpc.make("deleteCrmTask", {
+    payload: { id: RowId },
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
    * Complete a task and, in the same transaction, raise the next one (`followUp`) and set its

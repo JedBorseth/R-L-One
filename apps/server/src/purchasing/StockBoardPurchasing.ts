@@ -4,11 +4,13 @@ import {
   bandPrice,
   boardQuote,
   type CurrentUser,
+  cheapestInCad,
   coverSettings,
   InvalidState,
   type IsoDate,
   type NewPurchaseOrderLine,
   NotFound,
+  type PriceCurrency,
   type PurchaseOrder,
   reviewStockBoardOrder,
   StockBoardLine,
@@ -27,7 +29,6 @@ import {
   ValidationFailed,
   weeksOfCover,
 } from "@rl-one/domain";
-import { bookPriceBands, makeBoardPricer, stockSheetBoardSpec } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -35,7 +36,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { partFigures } from "../stock/figures.ts";
+import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
+import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
+import { boardFt2OnOrder } from "./purchaseValues.ts";
 
 export interface ListStockBoardInput {
   readonly includeJobBoard?: boolean;
@@ -99,6 +103,7 @@ const PartRow = Schema.Struct({
 const SupplierTermsRow = Schema.Struct({
   supplierCode: Schema.String,
   supplierName: Schema.String,
+  currencyCode: Schema.String,
   minMsf: Schema.Number,
   smallOrderPremium: Schema.NullOr(Schema.Number),
   breaksPerOrder: Schema.Boolean,
@@ -109,7 +114,8 @@ const SupplierTermsRow = Schema.Struct({
 const SupplierRow = Schema.Struct({
   materialId: Schema.Int,
   supplierRef: Schema.String,
-  currencyCode: Schema.String,
+  /** The currency its prices for the grade are kept in, usually its own. */
+  priceCurrencyCode: Schema.String,
   tolerancePct: Schema.Number,
   bands: Schema.Array(BoardPriceBandRow),
   /** The active price book linked to the supplier, which prices a grade it has no bands for. */
@@ -121,18 +127,21 @@ const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(SupplierRow));
 const decodeTerms = Schema.decodeUnknownEffect(Schema.Array(SupplierTermsRow));
 const Context0 = Schema.Struct({ companyLeadDays: Schema.Number, historyWeeks: Schema.Number });
 const decodeContext = Schema.decodeUnknownEffect(Schema.Array(Context0));
-const PoRow = Schema.Struct({ supplierCode: Schema.String, otherFt2: Schema.Number });
+const PoRow = Schema.Struct({
+  supplierCode: Schema.String,
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+});
 const decodePo = Schema.decodeUnknownEffect(Schema.Array(PoRow));
 
 /** The supplier columns the re-order terms come from, as `su`. */
 const TERMS = `su.code AS "supplierCode", su.name AS "supplierName",
+  su.currency_code AS "currencyCode",
   su.board_min_msf::float8 AS "minMsf",
   su.board_small_order_premium::float8 AS "smallOrderPremium",
   su.board_breaks_per_order AS "breaksPerOrder", su.board_lead_days AS "leadDays",
   su.board_cover_weeks::float8 AS "coverWeeks",
   su.board_max_cover_weeks::float8 AS "maxCoverWeeks"`;
-
-const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
 /**
  * Board stock (OrderlineBOX `PCKm007`, with `PCKp042`'s minimum stock rule): every stock sheet
@@ -197,7 +206,11 @@ export class StockBoardPurchasing extends Context.Service<
             );
 
       const build = Effect.fn("StockBoardPurchasing.build")(function* (
-        input: ListStockBoardInput & { readonly partIds?: ReadonlyArray<number> },
+        input: ListStockBoardInput & {
+          readonly partIds?: ReadonlyArray<number>;
+          /** The PO being added to: its supplier's prices are read in its currency, at its rate. */
+          readonly po?: { readonly supplierCode: string; readonly currency: PriceCurrency };
+        },
       ) {
         const where = [
           sql`p.kind = 'board'`,
@@ -216,7 +229,7 @@ export class StockBoardPurchasing extends Context.Service<
                  m.burst_lbs AS "burstLbs",
                  p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths",
                  s.physical::float8 AS "onHand", s.allocated::float8 AS allocated,
-                 so.on_order::float8 AS "onOrder", r.required::float8 AS required,
+                 o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  p.sheet_cost::float8 AS "sheetCost",
                  last.supplier_code AS "lastSupplierCode",
@@ -232,19 +245,17 @@ export class StockBoardPurchasing extends Context.Service<
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           ${partFigures(sql)}
-          CROSS JOIN LATERAL (
-            SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order
-            FROM purchase_order_lines ol
-            WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
-              AND ol.works_order_no IS NULL
-          ) so
+          -- The newest order's newest line. Aggregated, not ORDER BY … LIMIT 1: for that Postgres
+          -- walks every purchase order, newest first, looking for one of this sheet's, and a
+          -- sheet never ordered makes it read them all.
           LEFT JOIN LATERAL (
-            SELECT po.supplier_code, po.order_date,
-                   CASE WHEN ol.price_basis = 'per_msf' THEN ol.price::float8 END AS price_per_msf
+            SELECT (array_agg(po.supplier_code
+                      ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS supplier_code,
+                   max(po.order_date) AS order_date,
+                   (array_agg(CASE WHEN ol.price_basis = 'per_msf' THEN ol.price::float8 END
+                      ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS price_per_msf
             FROM purchase_order_lines ol JOIN purchase_orders po ON po.po_no = ol.po_no
             WHERE ol.part_id = p.id AND ol.status <> 'cancelled'
-            ORDER BY po.order_date DESC, po.po_no DESC
-            LIMIT 1
           ) last ON true
           -- Usage: sheets issued to jobs, less any returned (a reversal is a negative issue).
           CROSS JOIN LATERAL (
@@ -262,52 +273,49 @@ export class StockBoardPurchasing extends Context.Service<
         if (parts.length === 0) return [];
 
         const materialIds = [...new Set(parts.map((p) => p.materialId))];
-        const suppliers = yield* sql`
+        const supplierRows = yield* sql`
           SELECT sm.material_id AS "materialId", ${sql.literal(TERMS)},
-                 sm.supplier_ref AS "supplierRef", sm.currency_code AS "currencyCode",
+                 sm.supplier_ref AS "supplierRef", sm.currency_code AS "priceCurrencyCode",
                  su.board_tolerance_pct::float8 AS "tolerancePct",
                  coalesce((SELECT json_agg(json_build_object(
                              'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
                              'pricePerMsf', b.price_per_msf::float8) ORDER BY b.from_ft2)
                            FROM supplier_material_price_bands b
                            WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands,
-                 (SELECT pb.code FROM board_price_books pb
-                  WHERE pb.active AND pb.supplier_code = su.code
-                  ORDER BY pb.code LIMIT 1) AS "priceBookCode"
+                 ${sql.literal(PRICE_BOOK_CODE)} AS "priceBookCode"
           FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        // The PO is in the supplier's currency, so its prices are read in it.
+        const rates = yield* buyingRates(sql);
+        const suppliers = supplierRows.map((s) => {
+          const currency =
+            input.po?.supplierCode === s.supplierCode ? input.po.currency : rates(s.currencyCode);
+          return {
+            ...s,
+            ...currency,
+            bands: bandsIn(s.bands, rates(s.priceCurrencyCode), currency),
+          };
+        });
         const { companyLeadDays, historyWeeks } = yield* loadContext;
 
         // A supplier with no price bands of its own for a grade is priced from its price book
         // (rl-erp's lists, Setup › Board prices), one band per tier for each sheet size.
         const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
         const setup = fromBooks ? yield* quotingSetup.get() : null;
-        const pricer = setup ? makeBoardPricer(setup.books, setup.settings) : null;
+        const bookBands = setup ? priceBookBands(setup) : null;
         const bandsFor = (
           s: (typeof suppliers)[number],
           p: (typeof parts)[number],
         ): { readonly bands: ReadonlyArray<BoardPriceBandRow>; readonly priceBook?: string } => {
-          if (s.bands.length > 0 || s.priceBookCode === null || !pricer || !setup) {
+          if (s.bands.length > 0 || s.priceBookCode === null || !bookBands) {
             return { bands: s.bands };
           }
-          const spec = stockSheetBoardSpec({
-            grade: p.grade,
-            fluteCode: p.fluteCode,
-            sheetW: p.width16ths / 16,
-            sheetL: p.length16ths / 16,
-            bookCode: s.priceBookCode,
-          });
-          const bands = spec
-            ? bookPriceBands(
-                pricer,
-                spec,
-                s.priceBookCode,
-                s.currencyCode,
-                Number(setup.settings.fxUSDCAD),
-              ).map((b) => new BoardPriceBandRow(b))
-            : [];
+          const book = bookBands(p, s.priceBookCode);
+          const bands = bandsIn(book.bands, rates(book.currency), s).map(
+            (b) => new BoardPriceBandRow(b),
+          );
           return bands.length > 0 ? { bands, priceBook: s.priceBookCode } : { bands: [] };
         };
 
@@ -327,10 +335,7 @@ export class StockBoardPurchasing extends Context.Service<
               return { terms, priceBook, ...boardQuote(terms, sheets, sheetFt2) };
             });
           const last = priced.find((o) => o.terms.supplierCode === p.lastSupplierCode);
-          const cheapest = priced
-            .filter((o) => o.value !== null)
-            .sort((a, b) => a.value! - b.value!)[0];
-          const chosen = last ?? cheapest ?? priced[0];
+          const chosen = last ?? cheapestInCad(priced) ?? priced[0];
           const usage = {
             sheetsPerWeek4: sheetsPerWeek(p.used4, 4, historyWeeks),
             sheetsPerWeek13: sheetsPerWeek(p.used13, USAGE_BASIS_WEEKS, historyWeeks),
@@ -353,7 +358,8 @@ export class StockBoardPurchasing extends Context.Service<
             burstLbs: p.burstLbs,
             width16ths: p.width16ths,
             length16ths: p.length16ths,
-            sheetFt2: r4(sheetFt2),
+            // Unrounded: an order exactly on a price break must reach it.
+            sheetFt2,
             onHand: p.onHand,
             allocated: p.allocated,
             onOrder: p.onOrder,
@@ -372,6 +378,7 @@ export class StockBoardPurchasing extends Context.Service<
                   preferred: o.terms.supplierCode === p.lastSupplierCode,
                   supplierRef: o.terms.supplierRef,
                   currencyCode: o.terms.currencyCode,
+                  exchangeRate: o.terms.exchangeRate,
                   bands: o.terms.bands,
                   minMsf: o.terms.minMsf,
                   smallOrderPremium: o.terms.smallOrderPremium,
@@ -507,20 +514,12 @@ export class StockBoardPurchasing extends Context.Service<
         showMoney: boolean,
       ) {
         const partIds = [...new Set(input.lines.map((l) => l.partId))];
-        const sizes = new Map(
-          (partIds.length > 0 ? yield* build({ partIds }) : []).map((l) => [l.partId, l]),
-        );
-        for (const id of partIds) {
-          if (!sizes.has(id))
-            return yield* new NotFound({ entity: "Board sheet size", key: String(id) });
-        }
         const otherFt2: Record<string, number> = {};
+        let onPo: { supplierCode: string; currency: PriceCurrency } | undefined;
         if (input.poNo !== undefined) {
           const [po] = yield* sql`
-            SELECT po.supplier_code AS "supplierCode",
-                   coalesce((SELECT sum(l.quantity * l.sheet_ft2) FROM purchase_order_lines l
-                             WHERE l.po_no = po.po_no AND l.price_basis = 'per_msf'
-                               AND l.status <> 'cancelled'), 0)::float8 AS "otherFt2"
+            SELECT po.supplier_code AS "supplierCode", po.currency_code AS "currencyCode",
+                   po.exchange_rate::float8 AS "exchangeRate"
             FROM purchase_orders po WHERE po.po_no = ${input.poNo}
           `.pipe(Effect.flatMap(decodePo), Effect.orDie);
           if (!po) return yield* new NotFound({ entity: "PurchaseOrder", key: String(input.poNo) });
@@ -530,7 +529,21 @@ export class StockBoardPurchasing extends Context.Service<
               message: `PO ${input.poNo} is to ${po.supplierCode}, not ${elsewhere.supplierCode}`,
             });
           }
-          otherFt2[po.supplierCode] = po.otherFt2;
+          otherFt2[po.supplierCode] = yield* boardFt2OnOrder(sql, input.poNo);
+          const currency = (yield* buyingRates(sql))(po.currencyCode);
+          onPo = {
+            supplierCode: po.supplierCode,
+            currency: { ...currency, exchangeRate: po.exchangeRate ?? currency.exchangeRate },
+          };
+        }
+        const sizes = new Map(
+          (partIds.length > 0 ? yield* build({ partIds, ...(onPo ? { po: onPo } : {}) }) : []).map(
+            (l) => [l.partId, l],
+          ),
+        );
+        for (const id of partIds) {
+          if (!sizes.has(id))
+            return yield* new NotFound({ entity: "Board sheet size", key: String(id) });
         }
         const codes = [...new Set(input.lines.map((l) => l.supplierCode))];
         const terms = yield* supplierTerms(codes);

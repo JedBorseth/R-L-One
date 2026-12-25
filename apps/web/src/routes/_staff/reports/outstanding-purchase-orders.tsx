@@ -7,6 +7,7 @@ import {
   poColumns as c,
   codeOf,
   OrderReportPage,
+  PO_TOTALS_NOTE,
   poKey,
   rangeText,
 } from "@/components/report/order-report";
@@ -65,7 +66,7 @@ function OutstandingPurchaseOrdersPage() {
     c.received,
     c.outstanding,
     c.unit,
-    ...(showCosts ? [c.value] : []),
+    ...(showCosts ? [c.value, c.currency] : []),
     c.job,
     c.customer,
   ];
@@ -74,7 +75,7 @@ function OutstandingPurchaseOrdersPage() {
   return (
     <OrderReportPage
       title="Outstanding purchase orders"
-      description="Open and part-received purchase order lines: what suppliers still owe."
+      description={`Open and part-received purchase order lines: what suppliers still owe.${showCosts ? ` ${PO_TOTALS_NOTE}` : ""}`}
       filename="outstanding-purchase-orders"
       atom={atom}
       columns={columns}

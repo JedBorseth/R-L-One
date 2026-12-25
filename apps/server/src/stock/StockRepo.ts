@@ -35,6 +35,7 @@ import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { specCostEach } from "../shared/specCost.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 
@@ -301,7 +302,9 @@ export class StockRepo extends Context.Service<
           FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
         ) s
         CROSS JOIN LATERAL (
-          SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order
+          SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order,
+                 coalesce(sum(greatest(ol.quantity - ol.received_qty, 0))
+                            FILTER (WHERE ol.works_order_no IS NULL), 0) AS on_order_stock
           FROM purchase_order_lines ol
           WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
         ) o
@@ -320,6 +323,7 @@ export class StockRepo extends Context.Service<
                p.reorder_level::float8 AS "reorderLevel", p.active, p.created_at AS "createdAt",
                s.physical::float8 AS physical, s.allocated::float8 AS allocated,
                (s.physical - s.allocated)::float8 AS free, o.on_order::float8 AS "onOrder",
+               o.on_order_stock::float8 AS "onOrderForStock",
                s.overrun::float8 AS overrun, s.overrun_allocated::float8 AS "overrunAllocated"
         ${partFrom}
       `;
@@ -401,6 +405,26 @@ export class StockRepo extends Context.Service<
               : Effect.fail(new NotFound({ entity: "Pallet", key: String(id) })),
           ),
         );
+
+      /**
+       * What a new pallet costs per unit when no cost is given. A finished part takes its
+       * item's cost, as the old system's Adjust Pallet Stock fills in the spec cost: the
+       * costing of the break at or below the pallet's quantity, or of the smallest break for
+       * a smaller pallet. A part with no item, or an item never costed, takes the part's own
+       * unit cost, else 0.
+       */
+      const newPalletCost = Effect.fn("StockRepo.newPalletCost")(function* (
+        part: StockPart,
+        quantity: number,
+      ) {
+        if (part.specVersionId !== null) {
+          const cost = yield* specCostEach(sql, part.specVersionId, quantity, {
+            orSmallestBreak: true,
+          });
+          if (cost !== null && cost > 0) return cost;
+        }
+        return part.sheetCost ?? 0;
+      });
 
       const listParts = Effect.fn("StockRepo.listParts")(function* (input: ListPartsInput) {
         const { limit, offset } = pageOf(input);
@@ -674,7 +698,7 @@ export class StockRepo extends Context.Service<
             type: "adjustment",
             partId: part.id,
             quantity: input.quantityDelta,
-            unitCost: input.unitCost ?? part.sheetCost ?? 0,
+            unitCost: input.unitCost ?? (yield* newPalletCost(part, input.quantityDelta)),
             locationCode: input.locationCode,
             palletTypeCode: input.palletTypeCode ?? null,
             worksOrderNo: input.worksOrderNo ?? null,
@@ -735,12 +759,13 @@ export class StockRepo extends Context.Service<
           if (add) {
             if (add.worksOrderNo !== undefined) yield* checkOpenJob(add.worksOrderNo);
             const reference = add.reference?.trim();
+            const unitCost = add.unitCost ?? (yield* newPalletCost(part, add.quantity));
             const pallet = {
               ...note,
               type: "adjustment" as const,
               partId: part.id,
               quantity: add.quantity,
-              unitCost: add.unitCost ?? part.sheetCost ?? 0,
+              unitCost,
               locationCode: add.locationCode,
               palletTypeCode: add.palletTypeCode ?? null,
               worksOrderNo: add.worksOrderNo ?? null,
@@ -1029,12 +1054,14 @@ export class StockRepo extends Context.Service<
       const minimumStockList = Effect.fn("StockRepo.minimumStockList")(function* (
         input: MinimumStockInput,
       ) {
-        // The figure each mode compares with the minimum.
+        // The figure each mode compares with the minimum. Stock held or on order for a job is
+        // that job's: it is not free, and it meets that job's need, not the minimum.
+        const available = sql`(s.physical - s.allocated) + o.on_order_stock`;
         const measure = {
-          all: sql`(s.physical - s.allocated) + o.on_order`,
+          all: available,
           physical: sql`s.physical`,
-          available: sql`(s.physical - s.allocated) + o.on_order`,
-          availableLessOrders: sql`(s.physical - s.allocated) + o.on_order - r.required`,
+          available,
+          availableLessOrders: sql`${available} - r.uncovered`,
         }[input.mode ?? "available"];
         // Below the minimum, or at or below the re-order level when the part has one.
         const toReorder = sql`((${measure}) < p.min_stock
@@ -1054,7 +1081,7 @@ export class StockRepo extends Context.Service<
                  p.customer_code AS "customerCode", p.unit_code AS "unitCode",
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  s.physical::float8 AS physical, (s.physical - s.allocated)::float8 AS free,
-                 o.on_order::float8 AS "onOrder", r.required::float8 AS required,
+                 o.on_order_stock::float8 AS "onOrder", r.required::float8 AS required,
                  (p.min_stock - (${measure}))::float8 AS shortfall,
                  ${toReorder} AS "toReorder"
           FROM parts p

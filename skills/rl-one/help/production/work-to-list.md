@@ -32,6 +32,9 @@ Press **Print**.
 ## Good to know
 
 - "Nothing to print" means no work is planned for that day (or that machine).
+- The list is one day's work. For everything still to run, overdue steps included, print the
+  outstanding jobs from [Bookings](bookings.md). That list is for one machine code: where a
+  sheet here carries another machine's steps, print that machine separately.
 - The order is the board's run order. Change it on the [planning board](plan-the-week.md).
 - The steps are as they stood when you opened the page. The paper does not change when a step is
   finished later in the day.

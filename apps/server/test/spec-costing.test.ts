@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { EstimatingHandlers } from "../src/estimating/handlers.ts";
 import { SpecCostingHandlers } from "../src/specs/costing-handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, countStatements, fixtures, testLayer, zz } from "./support.ts";
 
 const estimating = RpcTest.makeClient(EstimatingRpcs);
 const specs = RpcTest.makeClient(SpecRpcs);
@@ -323,7 +323,11 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, SpecHandlers, SpecCostingHand
           ],
         });
 
-        const seeded = yield* cost.getSpecCosting({ specNo: spec.specNo });
+        // The item, whether it is ordered or costed, its style, the quoting setup and its board.
+        const { value: seeded, statements } = yield* countStatements(
+          cost.getSpecCosting({ specNo: spec.specNo }),
+        );
+        expect(statements).toBe(5);
         expect(seeded).toMatchObject({ quoteType: "slotted", saved: false, editable: true });
         expect(seeded.inputs).toMatchObject({
           style: "slotted",
@@ -375,7 +379,10 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, SpecHandlers, SpecCostingHand
         expect(b2500!.priceEach).toBe(expected.breaks[2]?.priceEach);
         expect(costed).toMatchObject({ blankWidth16ths: 294, blankLength16ths: 736 });
 
-        const saved = yield* cost.getSpecCosting({ specNo: spec.specNo });
+        const { value: saved, statements: savedStatements } = yield* countStatements(
+          cost.getSpecCosting({ specNo: spec.specNo }),
+        );
+        expect(savedStatements).toBe(2);
         expect(saved).toMatchObject({ saved: true, quoteType: "slotted" });
         expect(saved.inputs).toMatchObject({ msfOverride: 100 });
         expect(saved.costedAt).not.toBeNull();

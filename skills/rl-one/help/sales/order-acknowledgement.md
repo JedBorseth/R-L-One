@@ -51,6 +51,7 @@ press **Mark sent again**.
 - **Pallets for line 1 (estimate)** prints when the item has a price per pallet: the pallets the
   quantity should take and what they come to. It says the final count is billed on the invoice, and
   it is not in the total.
+- A **Make only** line prints **Not billed** instead of a price, and is not in the total.
 - It shows bill-to and ship-to, our quote, terms, the one-time charges billed on the first
   invoice, the total with taxes extra, and the over/under allowance.
 - Printing records nothing: only **Mark sent** does.

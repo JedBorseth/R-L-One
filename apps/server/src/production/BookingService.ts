@@ -64,9 +64,21 @@ export interface IssueOptions {
   readonly closingOut?: boolean;
 }
 
-/** The operation of a booking being corrected, and its crew. */
+/** The operation (or id) of a booking being corrected, and its crew. */
 const decodeCorrected = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, crewSize: Schema.NullOr(Schema.Int) })),
+);
+
+const decodeNet = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      goodQty: Schema.Number,
+      scrapQty: Schema.Number,
+      setupHours: Schema.Number,
+      runHours: Schema.Number,
+      downHours: Schema.Number,
+    }),
+  ),
 );
 
 const BookingTarget = Schema.Struct({
@@ -571,8 +583,36 @@ export class BookingService extends Context.Service<
             });
           }
           const op = yield* lockTarget(booking.id);
+          // Read once the step is locked: a retry waits for the first try, then finds it.
+          if (input.idempotencyKey !== undefined) {
+            const [existing] = yield* sql`
+              SELECT id FROM production_bookings WHERE idempotency_key = ${input.idempotencyKey}
+            `.pipe(Effect.flatMap(decodeIds));
+            if (existing) return existing.id;
+          }
           if (op.jobStatus === "cancelled") {
             return yield* jobState(op.woNo, "job is cancelled");
+          }
+          if (input.was !== undefined) {
+            const [now] = yield* sql`
+              SELECT sum(b.good_qty)::float8 AS "goodQty", sum(b.scrap_qty)::float8 AS "scrapQty",
+                     sum(b.setup_hours)::float8 AS "setupHours",
+                     sum(b.run_hours)::float8 AS "runHours",
+                     sum(b.down_hours)::float8 AS "downHours"
+              FROM production_bookings b
+              WHERE b.id = ${input.bookingId} OR b.corrects_id = ${input.bookingId}
+            `.pipe(Effect.flatMap(decodeNet));
+            const was = input.was;
+            const moved = (Object.keys(was) as Array<keyof typeof was>).some(
+              (figure) => Math.abs(was[figure] - now![figure]) > EPSILON,
+            );
+            if (moved) {
+              return yield* new InvalidState({
+                entity: "ProductionBooking",
+                key: String(input.bookingId),
+                message: `Somebody else corrected this booking meanwhile: it now stands at ${now!.goodQty} good and ${now!.scrapQty} scrap. Close this and open it again`,
+              });
+            }
           }
           const delta = {
             good: input.goodQty ?? 0,
@@ -616,6 +656,7 @@ export class BookingService extends Context.Service<
               // Costed with the crew it corrects.
               crew_size: booking.crewSize,
               corrects_id: input.bookingId,
+              idempotency_key: input.idempotencyKey ?? null,
               created_by: yield* actorId,
             })}
             RETURNING id
@@ -862,6 +903,13 @@ export class BookingService extends Context.Service<
           if (!original) {
             return yield* new NotFound({ entity: "MaterialIssue", key: String(input.issueId) });
           }
+          // Read once the issue is locked: a retry waits for the first try, then finds it.
+          if (input.idempotencyKey !== undefined) {
+            const [existing] = yield* sql`
+              SELECT id FROM material_issues WHERE idempotency_key = ${input.idempotencyKey}
+            `.pipe(Effect.flatMap(decodeIds));
+            if (existing) return existing.id;
+          }
           if (original.reversalOf !== null) {
             return yield* new ValidationFailed({ message: "a return cannot itself be reversed" });
           }
@@ -900,6 +948,7 @@ export class BookingService extends Context.Service<
               quantity: -quantity,
               unit_cost: original.unitCost,
               reversal_of: original.id,
+              idempotency_key: input.idempotencyKey ?? null,
               created_by: yield* actorId,
             })}
             RETURNING id
@@ -1085,9 +1134,10 @@ export class BookingService extends Context.Service<
           });
         }
         const [latest] = yield* sql`
-          SELECT id FROM production_bookings WHERE job_operation_id = ${op.id}
+          SELECT id, crew_size AS "crewSize" FROM production_bookings
+          WHERE job_operation_id = ${op.id} AND corrects_id IS NULL
           ORDER BY booked_at DESC, id DESC LIMIT 1
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(Effect.flatMap(decodeCorrected), Effect.orDie);
         // Every booking names who ran it (P5); one adjusting a booking carries its operator.
         if (!latest && input.operatorCode === undefined) {
           return yield* new ValidationFailed({
@@ -1104,8 +1154,10 @@ export class BookingService extends Context.Service<
             scrap_qty: input.scrapQty,
             notes: input.notes,
             operator_code: input.operatorCode ?? null,
-            // Shown as a correction of the step's last booking, when it has one.
+            // Shown as a correction of the step's last booking, when it has one, and costed with
+            // its crew (`correct` does the same).
             corrects_id: latest?.id ?? null,
+            crew_size: latest?.crewSize ?? null,
             created_by: yield* actorId,
           })}
           RETURNING id

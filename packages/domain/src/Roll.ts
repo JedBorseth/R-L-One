@@ -78,6 +78,9 @@ export interface RollFit {
 
 const EPS = 1e-9;
 
+/** Feet used come back from rounded pounds and feet: this much short must not lose a cut. */
+const USED_ROUNDING_FT = 0.1;
+
 export const bestRollFit = (input: {
   readonly sheetWidthIn: number;
   readonly sheetLengthIn: number;
@@ -136,6 +139,12 @@ export const rollFitAt = (input: {
   readonly directional: boolean;
 }): RollFit | null => bestRollFit({ ...input, widthsIn: [input.widthIn] });
 
+/** Feet a job has already taken off a roll. */
+export interface JobRollUsed {
+  readonly widthIn: number;
+  readonly linFt: number;
+}
+
 /** One roll planned for a job, as `planJobRolls` reads it. */
 export interface JobRollInput {
   readonly widthIn: number;
@@ -178,7 +187,8 @@ export interface JobRollFigures {
  * each way round (the sheet turned too unless the grade is directional), the way that takes
  * least board winning. The first roll carries the set-up waste. With more than one roll, each
  * but the last gives what it has free, and the last takes the rest; feet the planner typed are
- * kept. `shortSheets` are sheets no roll's feet cover.
+ * kept. Rolls already used come first, the set-up waste with them, and the rolls planned cover
+ * what those left. `shortSheets` are sheets no roll's feet cover.
  */
 export const planJobRolls = (input: {
   readonly sheetWidthIn: number;
@@ -186,13 +196,23 @@ export const planJobRolls = (input: {
   readonly sheets: number;
   readonly directional: boolean;
   readonly wasteLinFt: number;
+  /** What the job has taken off rolls already, first first. */
+  readonly used?: ReadonlyArray<JobRollUsed>;
   readonly rolls: ReadonlyArray<JobRollInput>;
 }): { readonly rolls: ReadonlyArray<JobRollFigures>; readonly shortSheets: number } => {
   let remaining = Math.max(0, Math.ceil(input.sheets - EPS));
   const out: Array<JobRollFigures> = [];
-  for (const [i, roll] of input.rolls.entries()) {
+  const used = input.used ?? [];
+  const rolls = [
+    ...used.map((u): JobRollInput => {
+      const linFt = u.linFt + USED_ROUNDING_FT;
+      return { widthIn: u.widthIn, availableLinFt: linFt, linFt };
+    }),
+    ...input.rolls,
+  ];
+  for (const [i, roll] of rolls.entries()) {
     const waste = i === 0 ? Math.max(0, input.wasteLinFt) : 0;
-    const last = i === input.rolls.length - 1;
+    const last = i === rolls.length - 1;
     const fit = rollFitAt({
       sheetWidthIn: input.sheetWidthIn,
       sheetLengthIn: input.sheetLengthIn,
@@ -237,7 +257,7 @@ export const planJobRolls = (input: {
       short: linFt > roll.availableLinFt + 0.05,
     });
   }
-  return { rolls: out, shortSheets: remaining };
+  return { rolls: out.slice(used.length), shortSheets: remaining };
 };
 
 /** One stocked width of a supplier's rolls, as the truck proposal reads it. Pounds throughout. */

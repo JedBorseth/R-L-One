@@ -28,7 +28,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, money, qty, text } from "@/lib/format";
+import { date, dateTime, formatPlace, money, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -263,7 +263,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                       ? `${address.number}. ${address.name}`
                                       : address.name,
                                     ...address.addressLines,
-                                    address.postcode,
+                                    ...formatPlace(address),
                                     address.contactName,
                                     address.phone,
                                   ]

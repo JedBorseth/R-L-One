@@ -187,7 +187,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const stockBoardPart = yield* stock.getPart({ id: stockBoard });
       expect(stockBoardPart.physical).toBe(12);
       expect(stockBoardPart.free).toBe(12);
-      expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.6667]);
+      expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.66666667]);
       expect(stockBoardPart.pallets.map((p) => p.poRef)).toEqual([String(po.poNo)]);
       const jobBoardPart = yield* stock.getPart({ id: jobBoard });
       expect(jobBoardPart.allocated).toBe(40);
@@ -393,6 +393,109 @@ layer(TestLive)("purchasing RPCs", (it) => {
         .createPurchaseOrder({ type: "sundry", supplierCode: "ZZNOSUCH" })
         .pipe(Effect.flip);
       expect(unknownSupplier._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("splits bought-in goods over pallets as they are received", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const order = yield* boughtInOrder;
+      const quantities = (palletIds: ReadonlyArray<number>) =>
+        sql`
+          SELECT quantity::float8 AS value, unit_cost::float8 AS cost, part_id AS "partId"
+          FROM pallets WHERE id IN ${sql.in(palletIds)} ORDER BY quantity, id
+        `.pipe(
+          Effect.flatMap(
+            Schema.decodeUnknownEffect(
+              Schema.Array(
+                Schema.Struct({ value: Schema.Number, cost: Schema.Number, partId: Schema.Int }),
+              ),
+            ),
+          ),
+          Effect.orDie,
+        );
+
+      const stocked = yield* client.createPurchaseOrder({
+        type: "stocked_product",
+        supplierCode,
+        lines: [{ partId: order.partId, quantity: 1000, price: 0.45 }],
+      });
+      const lineId = stocked.lines[0]!.id;
+
+      // A breakdown that does not add up books nothing.
+      const short = yield* client
+        .receiveGoods({
+          poNo: stocked.poNo,
+          lines: [
+            { poLineId: lineId, quantity: 1000, pallets: [{ quantity: 300 }, { quantity: 300 }] },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(short._tag).toBe("ValidationFailed");
+      // Nor does one finer than stock is kept: each pallet would round on its own.
+      const fine = yield* client
+        .receiveGoods({
+          poNo: stocked.poNo,
+          lines: [
+            {
+              poLineId: lineId,
+              quantity: 10,
+              pallets: [{ quantity: 3.334 }, { quantity: 3.334 }, { quantity: 3.332 }],
+            },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(fine).toMatchObject({
+        _tag: "ValidationFailed",
+        message: expect.stringContaining("at most 2 decimals"),
+      });
+      expect((yield* client.getPurchaseOrder({ poNo: stocked.poNo })).receipts).toEqual([]);
+
+      // A part delivery on two pallets, then the rest with no breakdown: one pallet.
+      const first = yield* client.receiveGoods({
+        poNo: stocked.poNo,
+        lines: [
+          { poLineId: lineId, quantity: 200, pallets: [{ quantity: 120 }, { quantity: 80 }] },
+        ],
+      });
+      expect(first.lines[0]!.palletIds).toHaveLength(2);
+      expect(yield* quantities(first.lines[0]!.palletIds)).toEqual([
+        { value: 80, cost: 0.45, partId: order.partId },
+        { value: 120, cost: 0.45, partId: order.partId },
+      ]);
+      const rest = yield* client.receiveGoods({
+        poNo: stocked.poNo,
+        lines: [{ poLineId: lineId, quantity: 800 }],
+      });
+      expect((yield* quantities(rest.lines[0]!.palletIds)).map((p) => p.value)).toEqual([800]);
+      const done = yield* client.getPurchaseOrder({ poNo: stocked.poNo });
+      expect(done.lines[0]).toMatchObject({ status: "complete", receivedQty: 1000 });
+
+      // A back-to-back line splits the same way, and cancelling the receipt empties every
+      // pallet it made.
+      const backToBack = yield* client.createPurchaseOrder({
+        type: "back_to_back",
+        supplierCode,
+        lines: [{ salesOrderLineId: order.salesOrderLineId, quantity: 500, price: 1.2 }],
+      });
+      const grn = yield* client.receiveGoods({
+        poNo: backToBack.poNo,
+        lines: [
+          {
+            poLineId: backToBack.lines[0]!.id,
+            quantity: 500,
+            pallets: [{ quantity: 200 }, { quantity: 200 }, { quantity: 100 }],
+          },
+        ],
+      });
+      const made = grn.lines[0]!.palletIds;
+      expect((yield* quantities(made)).map((p) => p.value)).toEqual([100, 200, 200]);
+      yield* client.cancelGoodsReceipt({ grnNo: grn.grnNo, reason: "ZZ booked twice" });
+      expect((yield* quantities(made)).map((p) => p.value)).toEqual([0, 0, 0]);
+      const reopened = yield* client.getPurchaseOrder({ poNo: backToBack.poNo });
+      expect(reopened.lines[0]).toMatchObject({ status: "open", receivedQty: 0 });
     }),
   );
 

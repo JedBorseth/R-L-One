@@ -1014,7 +1014,15 @@ export class DailyTasks extends Schema.Class<DailyTasks>("DailyTasks")({
   previous: Schema.NullOr(Schema.Struct({ day: IsoDate, sheet: DailySheet })),
 }) {}
 
-export const SaveDailyTasksInput = Schema.Struct({ day: IsoDate, sheet: DailySheet });
+export const SaveDailyTasksInput = Schema.Struct({
+  day: IsoDate,
+  sheet: DailySheet,
+  /**
+   * The kept sheet's `updatedAt` these changes were made on, null for none kept: refused if
+   * somebody has changed the day's sheet since. Without it the sheet replaces whatever is kept.
+   */
+  was: Schema.optionalKey(Schema.NullOr(Schema.Date)),
+});
 
 /** An outstanding job due soon, for the daily tasks sheet to put on someone's line. */
 export class UpcomingJob extends Schema.Class<UpcomingJob>("UpcomingJob")({
@@ -1230,7 +1238,7 @@ export class WorksOrderCounts extends Schema.Class<WorksOrderCounts>("WorksOrder
 export const CreateStockWorksOrderInput = Schema.Struct({
   /** A finished part; the job copies its spec version's route. */
   partId: RowId,
-  quantity: Positive,
+  quantity: PositiveInt,
   dueOn: IsoDate,
   jobNotes: Schema.optionalKey(Schema.String),
   specialRequirements: Schema.optionalKey(Schema.String),
@@ -1242,7 +1250,7 @@ export const UpdateWorksOrderInput = Schema.Struct({
   jobNotes: Schema.optionalKey(Schema.String),
   specialRequirements: Schema.optionalKey(Schema.String),
   /** Also the planned quantity of operations not yet complete. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   dueOn: Schema.optionalKey(IsoDate),
 });
 export type UpdateWorksOrderInput = typeof UpdateWorksOrderInput.Type;
@@ -1270,7 +1278,12 @@ export const UpdateJobOperationInput = Schema.Struct({
   operationId: RowId,
   /** Not on an operation with bookings; takes the new machine's standards unless given. */
   machineCode: Schema.optionalKey(JobMachineCode),
+  /** Not changed while a timer runs on the step, nor once it has bookings. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /**
+   * The step's own setup, speed and crew; its planned day stays and its hours follow. Not
+   * changed once the step has bookings.
+   */
   setupMinutes: Schema.optionalKey(NonNegativeInt),
   runSpeed: Schema.optionalKey(NonNegative),
   operators: Schema.optionalKey(NonNegativeInt),
@@ -1513,6 +1526,13 @@ export const PlanMove = Schema.Struct({
   plannedOn: Schema.NullOr(IsoDate),
   /** Place in the day's run order, 0 = first; omit for last. */
   position: Schema.optionalKey(NonNegativeInt),
+  /**
+   * Where the saved plan had it when the move was tried: `applyPlanMoves` refuses if somebody
+   * has moved it since. Without it the move is saved over whatever is planned.
+   */
+  was: Schema.optionalKey(
+    Schema.Struct({ plannedOn: Schema.NullOr(IsoDate), machineCode: Schema.String }),
+  ),
 });
 export type PlanMove = typeof PlanMove.Type;
 
@@ -1560,6 +1580,21 @@ export const CorrectBookingInput = Schema.Struct({
   runHours: Schema.optionalKey(Schema.Number),
   downHours: Schema.optionalKey(Schema.Number),
   notes: Schema.optionalKey(Schema.String),
+  /**
+   * What the booking stood at, corrections included, when the new figures were typed: refused
+   * if somebody has corrected it since, so two people never take the same difference off twice.
+   */
+  was: Schema.optionalKey(
+    Schema.Struct({
+      goodQty: Schema.Number,
+      scrapQty: Schema.Number,
+      setupHours: Schema.Number,
+      runHours: Schema.Number,
+      downHours: Schema.Number,
+    }),
+  ),
+  /** A retry with the same key returns the correction already made. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type CorrectBookingInput = typeof CorrectBookingInput.Type;
 
@@ -1625,6 +1660,8 @@ export const ReverseMaterialIssueInput = Schema.Struct({
   issueId: RowId,
   /** Defaults to everything still returnable. */
   quantity: Schema.optionalKey(Positive),
+  /** A retry with the same key returns the return already made. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type ReverseMaterialIssueInput = typeof ReverseMaterialIssueInput.Type;
 
@@ -1891,6 +1928,8 @@ export class ProductionRpcs extends RpcGroup.make(
   /** Keeps a day's daily tasks sheet, replacing what was kept. */
   Rpc.make("saveDailyTasks", {
     payload: SaveDailyTasksInput,
+    success: Schema.Struct({ updatedAt: Schema.Date }),
+    error: InvalidState,
   }),
   /** Forgets a day's sheet, so it starts again from the plan. */
   Rpc.make("clearDailyTasks", {

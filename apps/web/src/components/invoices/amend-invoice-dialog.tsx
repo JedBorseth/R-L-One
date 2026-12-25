@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel } from "@/components/invoices/tax-codes";
 import { FormAlert } from "@/components/stock/form-alert";
@@ -82,12 +83,15 @@ export function AmendInvoiceDialog({
 }
 
 function AmendForm({
-  invoice,
+  invoice: live,
   onDone,
 }: {
   readonly invoice: InvoiceDetail;
   readonly onDone: () => void;
 }) {
+  // The invoice as it was when the form opened. Live updates replace the prop while someone
+  // types; comparing with that would send every untouched field back to its old value.
+  const [invoice] = useState(live);
   const amend = useAtomSet(amendIssuedInvoiceMutation, { mode: "promiseExit" });
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
@@ -96,7 +100,7 @@ function AmendForm({
   const [narrative, setNarrative] = useState(invoice.narrative);
   const [invoiceDate, setInvoiceDate] = useState<string>(invoice.invoiceDate);
   const [reason, setReason] = useState("");
-  const [lines, setLines] = useState<Record<number, LineDraft>>(() =>
+  const [opened] = useState<Record<number, LineDraft>>(() =>
     Object.fromEntries(
       invoice.lines.map((l) => [
         l.id,
@@ -112,10 +116,19 @@ function AmendForm({
       ]),
     ),
   );
+  const [lines, setLines] = useState(opened);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const setLine = (id: number, change: Partial<LineDraft>) =>
     setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
+
+  useDirtyDialog(
+    reason !== "" ||
+      customerPo !== invoice.customerPo ||
+      narrative !== invoice.narrative ||
+      invoiceDate !== invoice.invoiceDate ||
+      JSON.stringify(lines) !== JSON.stringify(opened),
+  );
 
   const submit = async () => {
     setError(null);
@@ -223,8 +236,9 @@ function AmendForm({
         </div>
         <div className="grid gap-2">
           <Label htmlFor="amend-notes">Notes</Label>
-          <Input
+          <Textarea
             id="amend-notes"
+            rows={2}
             value={narrative}
             onChange={(e) => setNarrative(e.target.value)}
           />
@@ -232,7 +246,7 @@ function AmendForm({
       </div>
 
       <div className="max-h-[40vh] overflow-auto rounded-lg border">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[46rem] text-sm">
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
               <th className="text-left">Line</th>
@@ -289,28 +303,33 @@ function AmendForm({
                     />
                   </td>
                   <td>
-                    <Select
-                      value={draft.priceUnitCode}
-                      onValueChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
-                    >
-                      <SelectTrigger
-                        aria-label={`Per, line ${line.lineNo}`}
-                        size="sm"
-                        className="w-full"
+                    {line.isCharge ? (
+                      // A charge is its quantity times its price, whatever the unit.
+                      <span className="text-muted-foreground">{line.priceUnitCode}</span>
+                    ) : (
+                      <Select
+                        value={draft.priceUnitCode}
+                        onValueChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
                       >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {!units.some((u) => u.code === line.priceUnitCode) && (
-                          <SelectItem value={line.priceUnitCode}>{line.priceUnitCode}</SelectItem>
-                        )}
-                        {units.map((u) => (
-                          <SelectItem key={u.code} value={u.code}>
-                            {u.code}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                        <SelectTrigger
+                          aria-label={`Per, line ${line.lineNo}`}
+                          size="sm"
+                          className="w-full"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {!units.some((u) => u.code === line.priceUnitCode) && (
+                            <SelectItem value={line.priceUnitCode}>{line.priceUnitCode}</SelectItem>
+                          )}
+                          {units.map((u) => (
+                            <SelectItem key={u.code} value={u.code}>
+                              {u.code}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
                   </td>
                   <td>
                     <Select

@@ -1,8 +1,9 @@
 import {
-  BOARD_ISSUED,
   BOARD_KINDS,
   DECIDED_STOCK_PART,
+  innerBoard,
   NEEDS_BOARD,
+  OUTER_BOARD_ISSUED,
   RACK_TRIM,
 } from "../production/rows.ts";
 
@@ -14,10 +15,13 @@ export { DECIDED_STOCK_PART };
  * issue" filter, so all three agree.
  */
 
-/** Board and roll held on open pallets for job `w`. */
-export const BOARD_HELD = `coalesce((
+const boardHeld = (which = "") => `coalesce((
     SELECT sum(bpl.quantity) FROM pallets bpl JOIN parts bpp ON bpp.id = bpl.part_id
-    WHERE bpl.works_order_no = w.wo_no AND bpl.quantity > 0 AND bpp.kind IN ${BOARD_KINDS}), 0)::float8`;
+    WHERE bpl.works_order_no = w.wo_no AND bpl.quantity > 0
+      AND bpp.kind IN ${BOARD_KINDS}${which}), 0)::float8`;
+
+/** Board and roll held on open pallets for job `w`. */
+export const BOARD_HELD = boardHeld();
 
 /**
  * Open board PO lines for job `w`: ordered for the job (not one of its outwork steps), or for
@@ -61,10 +65,14 @@ export const boardState = (today: string) => `
          THEN 'from_stock'
        ELSE 'to_order' END`;
 
-/** The lateral `b` that `boardState` reads, for job `w`. */
+/**
+ * The lateral `b` that `boardState` reads, for job `w` (with `v` as above). A laminated job's
+ * inner sleeves do not count as its board being in or issued: it still needs its outer's.
+ */
 export const BOARD_FIGURES = `
   CROSS JOIN LATERAL (
-    SELECT ${BOARD_ISSUED} AS issued, ${BOARD_HELD} AS held, ${BOARD_ON_ORDER} AS on_order,
+    SELECT ${OUTER_BOARD_ISSUED} AS issued,
+           ${boardHeld(` AND NOT ${innerBoard("bpp")}`)} AS held, ${BOARD_ON_ORDER} AS on_order,
            ${BOARD_DUE_ON} AS due_on
   ) b`;
 
@@ -84,5 +92,7 @@ export const BOARD_TO_ISSUE = (alias: string) => `(
   AND EXISTS (SELECT 1 FROM parts tip WHERE tip.id = ${alias}.part_id AND tip.kind IN ${BOARD_KINDS})
   AND EXISTS (
     SELECT 1 FROM works_orders w
+    JOIN parts p ON p.id = w.part_id
+    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
     WHERE w.wo_no = ${alias}.works_order_no AND w.status IN ('open', 'in_progress')
-      AND ${BOARD_ISSUED} <= 0))`;
+      AND ${OUTER_BOARD_ISSUED} <= 0))`;

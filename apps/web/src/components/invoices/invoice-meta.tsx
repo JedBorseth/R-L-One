@@ -10,7 +10,7 @@ import { FileMinusIcon, FilePenLineIcon, FileTextIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Labels, tones and sign rules shared by the invoice register and the invoice sheet. */
@@ -137,4 +137,4 @@ export const linePallets = (line: InvoiceLine): string | null =>
 export const invoiceTaxLabel = (tax: Pick<InvoiceTax, "name" | "ratePct">): string =>
   tax.name === "No tax" || tax.name.includes("%")
     ? tax.name
-    : `${tax.name} ${formatNumber(tax.ratePct)}%`;
+    : `${tax.name} ${formatRate(tax.ratePct)}%`;
