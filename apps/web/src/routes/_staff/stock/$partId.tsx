@@ -31,6 +31,7 @@ import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog"
 import { categoryLabels } from "@/components/stock/model";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
+import { PartStocktakes } from "@/components/stock/part-stocktakes";
 import {
   formatRollWidth,
   isRoll,
@@ -318,6 +319,7 @@ function PartDetail({ id }: { id: number }) {
                 )}
               </QueryView>
             </Section>
+            <PartStocktakes partId={part.id} />
           </Page>
         );
       }}

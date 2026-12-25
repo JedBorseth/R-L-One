@@ -83,6 +83,7 @@ const fieldLabels: Record<string, string> = {
   marketCode: "market",
   sectorCode: "sector",
   enquirySourceCode: "enquiry source",
+  lapsedReasonCode: "lapsed reason",
   deliveryCode: "delivery",
   zoneCode: "zone",
   taxCode: "tax",
