@@ -89,9 +89,6 @@ const parseIso = (iso: string) => {
   return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
 };
 
-/** "2026-12-11" from a Date, on the UTC calendar (dates parsed from ISO strings). */
-const utcIso = (value: Date) => value.toISOString().slice(0, 10);
-
 const longDate = new Intl.DateTimeFormat("en-CA", {
   month: "short",
   day: "numeric",
@@ -105,12 +102,15 @@ const monthYear = new Intl.DateTimeFormat("en-CA", {
   timeZone: "UTC",
 });
 
-/** "12/11/26" from an ISO date or a Date, the way every screen shows a date. */
+/**
+ * "12/11/26" from an ISO date, or from an instant by the business calendar (Vancouver): what is
+ * done at 5 p.m. is done today, though it is tomorrow in UTC.
+ */
 export const formatDate = (value: string | Date | null | undefined) =>
-  value == null ? "—" : dateText(typeof value === "string" ? value : utcIso(value));
+  value == null ? "—" : dateText(typeof value === "string" ? value : businessDate(value));
 /** "Dec 11, 2026", spelled out for headings and letters; everywhere else use `formatDate`. */
 export const formatLongDate = (value: string | Date) =>
-  longDate.format(typeof value === "string" ? parseIso(value) : value);
+  longDate.format(parseIso(typeof value === "string" ? value : businessDate(value)));
 /** "Dec" from "2026-12" or an ISO date. */
 export const formatMonth = (yearMonth: string) =>
   monthName.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
