@@ -42,7 +42,8 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    **Account** under the description is the income account
    the line is charged to: the charge item's, else the default.
 6. **Notes**: printed on the invoice.
-7. Check Goods, Tax and Total and click **Create invoice**. It waits as **To issue**.
+7. Check Goods, Tax and Total (in the order's currency when you picked **Our order no.**;
+   prices are kept to four decimals) and click **Create invoice**. It waits as **To issue**.
 
 ## Invoice from an open order
 
