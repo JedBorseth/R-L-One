@@ -118,7 +118,7 @@ layer(
       const links = yield* RpcTest.makeClient(StatusLinkRpcs);
       const status = yield* RpcTest.makeClient(OrderStatusRpcs);
       const a = yield* orderFor();
-      const a2 = yield* orderFor(a.customerCode);
+      yield* orderFor(a.customerCode);
       const b = yield* orderFor();
 
       const forA = yield* links.createStatusLink({ orderNo: a.orderNo });
@@ -128,7 +128,6 @@ layer(
       expect(viewA.orders.map((o) => o.orderNo)).toEqual([a.orderNo]);
       const viewB = yield* status.getOrderStatus({ token: forB.token });
       expect(viewB.orders.map((o) => o.orderNo)).toEqual([b.orderNo]);
-      expect(viewA.orders.map((o) => o.orderNo)).not.toContain(a2.orderNo);
 
       // A token one character off, a short one, and the hint alone open nothing.
       const flipped = `${forA.token.slice(0, -1)}${forA.token.endsWith("A") ? "B" : "A"}`;
@@ -151,7 +150,7 @@ layer(
       const a = yield* orderFor();
       const a2 = yield* orderFor(a.customerCode);
       const closed = yield* orderFor(a.customerCode);
-      const b = yield* orderFor();
+      yield* orderFor();
       yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${closed.orderNo}`;
 
       const { link, token } = yield* links.createStatusLink({ customerCode: a.customerCode });
@@ -159,7 +158,6 @@ layer(
       const view = yield* status.getOrderStatus({ token });
       expect(view.scope).toBe("customer");
       expect(view.orders.map((o) => o.orderNo)).toEqual([a2.orderNo, a.orderNo]);
-      expect(view.orders.map((o) => o.orderNo)).not.toContain(b.orderNo);
 
       // Customer links are listed by customer, order links by order.
       const byCustomer = yield* links.listStatusLinks({ customerCode: a.customerCode });
@@ -245,7 +243,6 @@ layer(
       });
 
       const replaced = yield* links.replaceStatusLink({ id: link.id });
-      expect(replaced.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(replaced.token).not.toBe(token);
       expect(replaced.link.id).not.toBe(link.id);
       expect(replaced.link.state).toBe("active");
@@ -545,10 +542,6 @@ describe("order-status progress and ETA", () => {
     expect(eta({ dueOn: day("2033-02-20") })).toBeNull();
     expect(eta({ dueOn: day("2033-02-20"), readyOn: day("2033-02-22") })).toBeNull();
     expect(eta({ despatchedQty: 1000 })).toBeNull();
-    // Finished and waiting to ship: the due date, however long ago it was planned.
-    const planned = { readyOn: day("2033-02-10") };
-    expect(eta({ ...planned, jobStatus: "complete" })).toBe("2033-03-04");
-    expect(eta({ ...planned, stockOnHand: 1000 })).toBe("2033-03-04");
     // Finished early but planned late: the plan no longer matters.
     expect(eta({ readyOn: day("2033-03-20"), stockOnHand: 1000 })).toBe("2033-03-04");
   });

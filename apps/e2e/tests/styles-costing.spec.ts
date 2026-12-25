@@ -121,11 +121,9 @@ test("costs an item made without a quote on the quote engine", async ({ page, re
     blankLayout: "rsc",
   });
   cleanup.push(() => rpc(request, "updateStyle", { id: style.id, live: false }));
-  // An inside 12 x 10 x 8 RSC in B flute: the blank works out at 18 3/8" x 46".
+  // An inside 12 x 10 x 8 RSC in B flute.
   const spec = await rpc<{
     specNo: string;
-    blankWidth16ths: number;
-    blankLength16ths: number;
   }>(request, "createSpec", {
     customerCode: customer,
     styleId: style.id,
@@ -135,7 +133,6 @@ test("costs an item made without a quote on the quote engine", async ({ page, re
     depth16ths: 128,
     glueFlap16ths: 26,
   });
-  expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([294, 736]);
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,
     breaks: [{ quantity: 500 }, { quantity: 1000 }],

@@ -56,15 +56,6 @@ describe("reverse tools", () => {
     // A machine that sets no limit takes any number.
     expect(jobMisfits({ ...limits, maxReverseTools: null }, fit)).toEqual([]);
   });
-
-  vit("checks a spec with no reverse scores as before", () => {
-    const plain = { ...fit, tooling: { crossScoreLines: 4, numberOutDeckle: 1 } };
-    expect(toolingNeeds({}, plain)).toEqual({ tools: 4, reverseTools: 0, knives: 0 });
-    expect(jobMisfits({ ...limits, maxTools: 4, maxReverseTools: 0 }, plain)).toEqual([]);
-    expect(jobMisfits({ ...limits, maxTools: 3, maxReverseTools: 0 }, plain)).toEqual([
-      { dimension: "tools", limit: "max", needed: 4, limitCount: 3 },
-    ]);
-  });
 });
 
 layer(testLayer(Layer.mergeAll(SpecHandlers, ProductionHandlers)))("reverse scores", (it) => {

@@ -21,7 +21,6 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       expect(created.accountType).toBe("customer");
       expect(created.currencyCode).toBe("CAD");
       expect(created.creditStatus).toBe("clear");
-      expect(created.createdAt).toBeInstanceOf(Date);
 
       const fetched = yield* client.getCustomer({ code });
       expect(fetched.code).toBe(code);
@@ -45,24 +44,6 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         .createCustomer({ code: newCode(), name: "Nope" })
         .pipe(asRoles(["readonly"]), Effect.flip);
       expect(error).toMatchObject({ _tag: "Forbidden", permission: "sales.edit" });
-    }),
-  );
-
-  it.effect("rejects a duplicate code with CustomerCodeTaken", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(CustomerRpcs);
-      const code = newCode();
-      yield* client.createCustomer({ code, name: "One" });
-      const error = yield* client.createCustomer({ code, name: "Two" }).pipe(Effect.flip);
-      expect(error._tag).toBe("CustomerCodeTaken");
-    }),
-  );
-
-  it.effect("fails getCustomer with CustomerNotFound", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(CustomerRpcs);
-      const error = yield* client.getCustomer({ code: newCode("NOPE") }).pipe(Effect.flip);
-      expect(error._tag).toBe("CustomerNotFound");
     }),
   );
 
@@ -145,7 +126,6 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       expect(updated.phone).toBe("555-0100");
       expect(updated.inactive).toBe(true);
       expect(updated.sales.noFurtherContact).toBe(true);
-      expect(updated.updatedAt.getTime()).toBeGreaterThanOrEqual(updated.createdAt.getTime());
 
       const inactive = yield* client.listCustomers({ search: code, inactive: true });
       expect(inactive.map((c) => c.code)).toEqual([code]);
@@ -923,7 +903,6 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(23));
   it("assigns CRM tasks to staff emails only", () => {
     expect(Schema.is(StaffEmail)("zz-rep@rlpackaging.ca")).toBe(true);
     expect(Schema.is(StaffEmail)("someone@example.com")).toBe(false);

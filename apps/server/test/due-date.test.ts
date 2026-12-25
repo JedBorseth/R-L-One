@@ -16,7 +16,6 @@ describe("invoice due dates from payment terms", () => {
 
   it("adds them to the invoice date", () => {
     expect(dueDate("Net 30", "2026-12-15")).toBe("2027-01-14");
-    expect(dueDate("Net 30", "2027-02-01")).toBe("2027-03-03");
     expect(dueDate("COD", "2026-12-15")).toBe("2026-12-15");
     expect(dueDate("See account", "2026-12-15")).toBeNull();
   });

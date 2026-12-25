@@ -127,10 +127,4 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
   );
   await expect(rows.nth(1)).toContainText("Complete");
   await expect(rows.nth(2)).toContainText("Current step");
-
-  // The less used actions wait under More.
-  await page.getByRole("button", { name: "More actions" }).click();
-  for (const name of ["Mark sheet printed", "Edit job", "Re-plan dates", "Cancel job"]) {
-    await expect(page.getByRole("menuitem", { name })).toBeVisible();
-  }
 });

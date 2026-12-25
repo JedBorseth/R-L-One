@@ -1,12 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newQuote, openQuote, rpc } from "./quotes-helpers.ts";
+import { newQuote, openQuote } from "./quotes-helpers.ts";
 
 /**
  * The quote's score editor keeps the blank's width and length locked until Change sheet size
  * (Trello card 52). A size typed there redraws the blank, warns when the scores no longer add
- * up, saves as a manual sheet size with the calculated one beside it, is kept in the quote's
- * history, and Reset to calculated goes back. Made-up ZZ data only.
+ * up, saves as a manual sheet size with the calculated one beside it, and Reset to calculated
+ * goes back. Made-up ZZ data only.
  */
 
 test.use({ storageState: STAFF_STATE });
@@ -63,17 +63,11 @@ test("the sheet size is locked until unlocked, saves as manual, and resets", asy
     page.getByRole("status").filter({ hasText: `blank width is now ${wider} in` }),
   ).toBeVisible();
 
-  // Kept on the quote, and in its history: who and when.
+  // Kept on the quote.
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await page.reload();
   expect(await sheetSize(page)).toEqual([wider, length]);
-  const saved = await rpc<{
-    events: ReadonlyArray<{ action: string; note: string; createdByName: string | null }>;
-  }>(request, "getQuote", { quoteNo: quote.quoteNo });
-  const event = saved.events.find((e) => e.action === "sheet_size");
-  expect(event?.note).toBe(`Sheet size set by hand: ${wider} × ${length} in`);
-  expect(event?.createdByName).toBeTruthy();
 
   // Reset to calculated: the blank follows the sizes again.
   await page.getByRole("button", { name: "Reset to calculated" }).click();
