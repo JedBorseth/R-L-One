@@ -96,21 +96,32 @@ here costs seconds. In a fresh worktree run `pnpm install` first (without it not
   the spec files (`pnpm e2e quotes.spec.ts`); it needs the migrated database and Chromium
   (`pnpm --filter @rl-one/e2e exec playwright install chromium`).
 
-### 3. Rebase and push
+### 3. Rebase, look at what came in, then push
 
 ```sh
 git fetch origin
+git diff --stat HEAD...origin/main   # what landed on main since you branched; empty if nothing
 git rebase origin/main
-git push --force-with-lease -u origin HEAD
 ```
+
+Other agents land PRs while you work, so the checks you ran in step 2 were against an older
+`main`. Read that list **before you push**, and redo the step 2 check for whatever in it
+meets your change:
+
+- you changed a screen and the list has files under `apps/e2e/tests`: search the specs for the
+  old text again. A spec that landed after your first search still asserts on it;
+- the list has a migration and you added one: `pnpm migration restamp`, so yours sort last;
+- the list has a file you edited, or one that uses what you changed: rerun lint, the
+  typecheck and the tests.
 
 Resolve conflicts by keeping both sides' intent. Read the other PR's change if you need to.
 Never drop someone else's work to make a rebase pass, and never squash your branch with
 `git reset --soft origin/main` after `main` has moved: that commits the removal of everything
-that landed since. If two branches add migrations, keep both and run `pnpm migration restamp`
-so yours sort last. Rerun the step 2 checks if the rebase changed files you touched, and if
-you changed a screen, search the browser specs again: the rebase may have brought in a new
-spec that asserts on the old text.
+that landed since.
+
+```sh
+git push --force-with-lease -u origin HEAD
+```
 
 ### 4. Open the pull request
 
