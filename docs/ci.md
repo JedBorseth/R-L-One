@@ -52,6 +52,11 @@ running. Each run therefore uses few jobs:
   across shards by test count, so 79 three-second tests used to land in one or two shards.
 - `playwright install-deps` runs only when Chromium is missing a library (`ldd`), not on
   every job.
+- Playwright records a trace only for the retry of a failed test (`on-first-retry`), not for every
+  test. In two local comparisons, recording all of them made the run 19% and 36% slower, and
+  nearly every recording was thrown away. The cost: a test that fails and then passes on its
+  retry leaves no trace of the failure itself. To chase one, set `trace` back to
+  `retain-on-failure` on a branch.
 
 Each shard keeps Playwright's default of 2 workers. 4 was tried (PR #189): the dev stack then
 answered too slowly and tests across the suite failed on their 15-second waits.
