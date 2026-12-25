@@ -2040,6 +2040,23 @@ deliver-to price does not need the spec re-costed. Migration
 `20261220190000_call_offs_and_deliver_to_prices.sql`; `CustomerPriceRepo`,
 `OrderPricing.price`; [sales.md](sales.md).
 
+## Goods in splits a line over pallets with a breakdown of any length
+
+**The old system**'s receipt form (`PCKt006a`) takes, per line, up to four groups of number of
+pallets × quantity per pallet, which must add up to the receive quantity. Each becomes a stock
+pallet.
+
+**RL One** offers the same breakdown on the PO's Receive goods for a stocked line, as a table
+of any number of lines (the table Book to stock uses, up to 200 pallets), and books the line as
+one pallet when none is typed. Board never takes one (see "Board is tracked by the sheet, by
+PO"), and a roll line goes in one pallet per roll by weight.
+
+Why: the four groups are the old form's four numbered fields (`nopallets1..4`), and goods in
+reuses the breakdown table staff already use on Book to stock, so there is one way to type
+pallets. The breakdown is optional and starts as one pallet, as goods in booked a line before
+the split existed; see "Waiting on a decision" for what is still open.
+`GoodsReceiptLineInput.pallets`, `receive-goods-dialog.tsx`.
+
 ## Goods in holds to a tolerance and flags supplier follow-ups
 
 **The old system** books any receive quantity against an open PO line, however far above the
@@ -2116,12 +2133,12 @@ given the reason their note names, else Other. Migration `20261220910000_quote_c
 ## Reprints are marked "Copy" when asked
 
 **The old system** prints a batch of invoices by number range and date (`SOPp016`), which marks
-them printed, and reprints by number range (`SOPp043`), which knows from the invoice's status
-that it is a reprint.
+them printed, and reprints by number range and customer (`SOPp043`), which knows from the
+invoice's status that it is a reprint.
 
-**RL One** prints any number range and invoice date range from Invoices > Print a range
-(`/invoices/print`, `listInvoices` with `fromInvoiceNo`, `toInvoiceNo`, `from`, `to`), lowest
-number first, up to 100 documents, leaving void ones out. Printing records nothing (see
+**RL One** prints any number range, invoice date range and customer from Invoices > Print a
+range (`/invoices/print`, `listInvoices` with `fromInvoiceNo`, `toInvoiceNo`, `from`, `to`,
+`customerCode`), lowest number first, up to 100 documents, leaving void ones out. Printing records nothing (see
 "Invoices are issued, not printed"), so RL One cannot tell a first print from a reprint: the
 person printing ticks "Reprint" on the range form, or "Mark as copy" on any print page
 (`?copy=1`), and every page then carries **COPY**. Company name, address, phone, email and tax
@@ -2464,6 +2481,17 @@ duplicate Setup › Codes. RL One has no chart of accounts to pick a nominal cod
 address added by mistake should not stay on the list forever, but one a PO names must stay
 so the PO still reads true. Migration `20261222000000_supplier_details.sql`.
 
+**Country.** The old system gives a country to import suppliers only (`homeimp` I), keeps the
+rest of an address as free lines, and gives an order address no country. RL One keeps a
+two-letter country on every supplier and order address: CA unless changed (a new order address
+starts on its supplier's), set from a US state or Canadian province as it is typed, and the
+supplier and address forms refuse a state with the wrong one of the two ("WA is a US state: the
+country is US"). With any other country the province (still two letters or blank) is not checked
+against it, since RL One keeps no list of other countries' regions. The country shows on the supplier's page and its printed PO
+when it is not CA. The check is on the forms only: a supplier's country decides no tax.
+Why: a US or other import supplier's printed PO address should give its country, and one
+address shape serves customers and suppliers alike.
+
 ## Sundry and stocked-product purchase orders
 
 **The old system** raises a sundry PO on `POPt001` and a stocked-product PO on `PCKt016`, then
@@ -2494,12 +2522,44 @@ on the PO's page.
   only, and are saved on a new line too.
 - **Completed lines:** saving one leaves it complete unless its quantity is raised above what
   was received, which reopens it.
+- **Sales order on a sundry PO:** the old sundry PO header has one optional **Manual Order**
+  box (`manorder`), which the functional doc reads as the sales order or job the PO is for (an
+  order and its first job share a number there) and which nothing checks on screen. RL One
+  has **Sales order** on a sundry PO's header, in New PO and Edit, and checks the order
+  exists. It is a reference: the PO shows on the order, fills the PO order book's Sales order
+  column and prints "Our order", but adds nothing to a job's cost and holds no stock. A
+  sundry line cannot name a job on screen, and a PO raised for a job (outwork, kit parts) has
+  no Sales order field: its lines already name the job, and so its order.
 
 Why: one dialog keeps the entry flow the same for every PO type. RL One has no chart of
 accounts or department table to check codes against, since the ledger lives in QuickBooks.
 A per-PO rate records what the buyer agreed without building currency tables. Asking once
 about an older version, and keeping prices the buyer typed, avoids silently changing what was
-ordered. Migration `20261222020000_sundry_and_stocked_pos.sql`.
+ordered. Migration `20261222020000_sundry_and_stocked_pos.sql`. The old system's docs show
+the Manual Order number used only as a reference, so RL One keeps it one; a job on a sundry
+line would count as the job's board on the docket and block buying its line whole until those
+rules are decided (see "Waiting on a decision").
+
+## Standard PO notes are picked into the PO's notes
+
+**The old system** keeps four standard purchase notes, A to D (`PCKm013`). **Std Narr** on the
+sundry PO (`POPt001`) inserts one into the PO's narrative, and the PO notes popup at order
+entry (`PCKt001en`, 6 lines of 47 characters) offers them for the board PO raised with the
+order. Whether the notes on bought-in and back-to-back POs offer them is not documented, nor
+whether a note replaces what is typed. A PO has a narrative and, on board and bought-in POs,
+that separate notes block.
+
+**RL One** keeps any number of notes in the Standard PO notes code table, each a block of text
+of any length. **Add standard note** on New PO, on a PO's Edit and on the back-to-back dialog
+copies one into the PO's single notes field, after what is already typed. The PO keeps the
+text, not the note's code, so changing a note later changes no PO. A PO raised elsewhere
+(Board to order, "Order the board now" at order entry, rolls, kit parts, outwork) gets a
+standard note through Edit before it is printed. Nothing is added automatically.
+
+Why: every PO type has one notes field and one Edit dialog, so one button covers them all.
+Adding after the typed text never loses what the buyer wrote and lets two notes go on one PO;
+the old system's docs do not say which it does. `standard-note-picker.tsx`,
+`_staff/setup/codes.tsx`.
 
 ## Order book reports and PO acknowledgements
 
@@ -2658,8 +2718,9 @@ printed (`orderslocked`).
 - **Jobs with no board.** A job whose spec names no grade or stock sheet cannot be proposed;
   Board to order lists it apart, linking to the spec, so the page never reads as if every job
   had its board.
-- **Cancelling a receipt** keeps the GRN, marked cancelled with who, when and why, and undoes
-  what it did: its pallets are emptied with a `goods_receipt` movement the other way, its
+- **Cancelling a receipt** keeps the GRN, marked cancelled with who, when and why (the Goods
+  received list shows it marked Cancelled, its quantity struck through), and undoes what it
+  did: its pallets are emptied with a `goods_receipt` movement the other way, its
   quantities come off the PO lines (which reopen), its supplier follow-ups are cleared, and
   outwork it booked comes off the job step, which reopens. It is refused once any of its stock
   has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
@@ -3619,10 +3680,20 @@ the order and missing-proof filters. `apps/web/src/routes/_staff/despatches/inde
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).
 - **Planning timestamps.** Operations are planned by day, as in the old system. Planning by
   time of day belongs with the scheduler (left for later).
+- **Sundries bought for a job.** A sundry PO raised by hand names its sales order as a
+  reference only. Whether a sundry line entered on screen should name a job, and whether a
+  sundry PO raised by hand for an order (one given the category Outwork included) should add
+  to a job's cost, are the owner's to decide. An outwork PO raised from a job's step already
+  does (see "Outwork").
 - **Where supplier invoices are matched** (go-live questionnaire A5). RL One matches them to
   receipts as the old system does and records when accounting has keyed one
   (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
   supplier credit notes on them, until the owner decides where matching belongs.
+- **Pallets at goods in.** A stocked line received on a PO is one pallet unless the receiver
+  splits it. Whether to fill the breakdown in from the item's pallet quantity, whether every
+  stocked line must have one, whether to ask for a stock location or pallet type at goods in,
+  whether received pallets get a load tag, and whether Receive by supplier should offer the
+  split are the owner's to decide.
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
   region automatically needs the owner's tax table. Until then RL One warns, and changes
   nothing, when goods go to another province at the customer's own code: on the address and on

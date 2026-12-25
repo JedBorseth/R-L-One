@@ -37,7 +37,8 @@ that order alone with its lines ticked, so go straight to step 2.
 7. **Delivery** shows the customer's usual terms. **Change** to set method, window, freight
    terms and call ahead for this BOL only.
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
-   **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped.
+   **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything shipped, and each
+   row needs both numbers.
    When every item names the same pallet type, the dialog says what the empty pallets weigh.
 9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown
    above it and print on every BOL anyway.
@@ -55,6 +56,9 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
   [order](../sales/change-order-details.md).
 - When the button is greyed out, the reason is beside it ("Enter a quantity above 0 on every
   line", "Line … has only … in stock to ship", "These lines go to different delivery addresses").
+- If someone else ships one of your lines while the dialog is open, it says which line has gone
+  and leaves it off; the other lines keep what you typed.
+- The dialog stays open until the BOL is saved, so it can't be made twice by mistake.
 - Stock comes off the line's job pallets first, then free pallets of the part, oldest first.
 - A customer **on stop** can't be shipped to from Shipping: its lines can't be ticked until
   accounts take it off stop. A [credit override](credit-overrides.md) doesn't unlock them here

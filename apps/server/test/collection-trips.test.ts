@@ -316,6 +316,19 @@ layer(
         truckCode: lorry.code,
         poLineIds: [a.ids[0]!],
       });
+      // Never more than the trip was to collect.
+      const tooMany = yield* driver
+        .confirmCollection({
+          tripNo: trip.tripNo,
+          poLineId: a.ids[0]!,
+          collected: true,
+          quantity: 11,
+        })
+        .pipe(Effect.flip);
+      expect(tooMany).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "Only 10 is to be collected on this trip, not 11",
+      });
       const part = yield* driver.confirmCollection({
         tripNo: trip.tripNo,
         poLineId: a.ids[0]!,

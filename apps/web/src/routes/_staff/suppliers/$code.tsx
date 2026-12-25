@@ -554,7 +554,11 @@ function AddressesPanel({
     <div className="flex flex-col gap-4">
       {canCall("createSupplierAddress") && (
         <div className="flex justify-end">
-          <AddSupplierAddressDialog supplierCode={supplier.code} supplierName={supplier.name} />
+          <AddSupplierAddressDialog
+            supplierCode={supplier.code}
+            supplierName={supplier.name}
+            supplierCountry={supplier.country}
+          />
         </div>
       )}
       <AddressCards result={result} canEdit={canCall("updateSupplierAddress")} />
