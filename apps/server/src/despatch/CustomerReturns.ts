@@ -322,7 +322,7 @@ export class CustomerReturns extends Context.Service<
           for (const line of input.lines) {
             const row = byId.get(line.despatchLineId)!;
             const quantity = qty(line.quantity);
-            const unitCost = Math.round(row.unitCost * 10_000) / 10_000;
+            const unitCost = Math.round(row.unitCost * 1e8) / 1e8;
             const palletId =
               line.disposition === "restock"
                 ? yield* ledger.receive({

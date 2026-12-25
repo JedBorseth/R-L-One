@@ -102,6 +102,12 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
 - Expected failures are tagged errors in the RPC contract. Unexpected ones (database outages,
   decode bugs) become defects with `Effect.orDie`, so error channels match the contract.
 
+## Saves that add something
+
+An RPC that would add a second record if it ran twice (an order, a line, a stock movement) goes in
+`SAVES_ONCE` (`packages/domain/src/SavesOnce.ts`), so pressing the button again after a lost
+connection doesn't save twice ([docs/saves-once.md](docs/saves-once.md)). A domain test checks.
+
 ## The shared dev database
 
 Every checkout, worktree, and agent on a machine shares one Postgres server on

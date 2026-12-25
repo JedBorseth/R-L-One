@@ -437,3 +437,65 @@ layer(TestLive)("queues", (it) => {
     }),
   );
 });
+
+/** Two suppliers' prices on file for a bought-in item; the suppliers the order line lists, cheapest first. */
+const listed = (
+  prices: Record<
+    "first" | "second",
+    { readonly price: number; readonly unitCode: string; readonly currency: "CAD" | "USD" }
+  >,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const queues = yield* RpcTest.makeClient(QueueRpcs);
+    const customer = yield* fixtures.customer();
+    const { specVersionId } = yield* fixtures.spec(customer, { boughtIn: true });
+    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const names = new Map<string, string>();
+    for (const [name, p] of Object.entries(prices)) {
+      const code = yield* fixtures.supplier();
+      names.set(code, name);
+      yield* sql`UPDATE suppliers SET currency_code = ${p.currency} WHERE code = ${code}`;
+      yield* sql`
+        INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code)
+        VALUES (${code}, ${partId}, ${p.price}, ${p.unitCode})
+      `;
+    }
+    const { orderNo } = yield* order(customer, partId, "bought_in");
+    const line = (yield* queues.listBoughtInLinesToOrder({})).find((l) => l.orderNo === orderNo)!;
+    return line.suppliers.map((s) => names.get(s.supplierCode));
+  });
+
+layer(TestLive)("the cheapest supplier of a bought-in item", (it) => {
+  it.effect("compares a price per thousand with a price each", () =>
+    Effect.gen(function* () {
+      // $900 a thousand is 90 cents.
+      expect(
+        yield* listed({
+          first: { price: 900, unitCode: "THO", currency: "CAD" },
+          second: { price: 1.25, unitCode: "EAC", currency: "CAD" },
+        }),
+      ).toEqual(["first", "second"]);
+    }),
+  );
+
+  it.effect("compares US and Canadian prices in Canadian dollars", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* fixtures.referenceCode("currency", "USD");
+        yield* sql`
+          INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.38)
+          ON CONFLICT (rate_date) DO UPDATE SET rate = 1.38
+        `;
+        // US$1.00 is C$1.38.
+        expect(
+          yield* listed({
+            first: { price: 1.2, unitCode: "EAC", currency: "CAD" },
+            second: { price: 1, unitCode: "EAC", currency: "USD" },
+          }),
+        ).toEqual(["first", "second"]);
+      }),
+    ),
+  );
+});

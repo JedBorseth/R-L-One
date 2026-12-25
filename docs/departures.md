@@ -29,12 +29,21 @@ line's value whatever the quantity.
 An order line's lot price is **billed once, on its first despatch invoice**. When the line ships
 in parts (or call-offs), each later invoice lists what shipped at 0, marked "(lot price already
 invoiced)". Cancelling the despatch that billed it moves the sum to the line's earliest invoice
-still pending; with none pending, the line's next despatch bills it. Once credit notes for
-returned goods (not price credits) have taken back the whole sum, the line's next despatch
-bills it again: those goods replace the ones returned.
+still pending; with none pending, the line's next despatch bills it. Once credit notes have taken
+back all the goods it billed, the line's next despatch bills it again: those goods replace the
+ones returned. A price credit takes no goods back, so on its own it leaves the lot billed.
 So the value still to ship on a lot line (order book, dashboard, Outstanding orders report,
 order page) is the whole sum until anything ships, then nothing (`OUTSTANDING_VALUE` in
 `apps/server/src/shared/LineValue.ts`).
+
+A purchase order line's lot price is **owed once, in full, when the line is complete**, however
+many came: 900 or 1,050 of 1,000 ordered at $500 the lot are $500 of received goods, of stock,
+and of outwork cost on the job. While the line is open each receipt carries its share of the
+quantity ordered; the receipt that completes the line (or closing it short) carries the rest, so
+the receipts add up to the lot to the cent and the supplier's bill matches without a variance.
+Goods sent back for credit take their share off. Stock booked in before the line was closed
+short keeps the cost it came in at (`purchaseValues.ts`, `PurchasingRepo.receiveGoods`,
+`outworkSql.ts`).
 
 Why: a value is a business rule, and a rule written twice drifts; and one sum for the lot is
 owed once, however many deliveries it takes. Migration `20261213000000_priced_value.sql`;
@@ -183,7 +192,7 @@ it and rolling it back (`previewOrderLineItemChange`). When the job moves after 
 printed, that copy is recorded as void (`works_orders.job_sheet_void_note`): the job page and
 the floor tablets warn until the sheet is printed again, and the new sheet's footer says which
 copy it replaces. The line keeps its price unless staff choose the new version's (its break,
-else the customer's price list); with `prices.edit` it takes it, without it the line keeps its
+else the customer's price list, and its price per pallet); with `prices.edit` it takes it, without it the line keeps its
 price and the new one awaits approval by someone with `prices.edit`
 (`order_line_price_changes`, `decideOrderLinePriceChange`), recorded as an amendment and in
 History. Approving a sample does not lock a line to its version, as the card asked: RL One
@@ -452,6 +461,35 @@ change; the bank's published rate is a public reference that needs no one to kee
 staff's hands. A quote keeps its own rates so it prices the same when re-opened or reprinted
 (the owner's decision, 2026-12-18). `FxRateRepo`, `BankOfCanada`, `fx_rates`,
 `quotes.fx_usdcad`, `quotes.usd_sell`; [quoting.md](quoting.md#rates-and-settings).
+
+## Buying in US dollars
+
+**The old system** puts whatever number is on file on the purchase order, in the supplier's
+currency, and costs foreign board at the spec's exchange rate.
+
+**RL One** raises a PO in its supplier's currency, and every price it fills in is in that
+currency. A price kept in another one is converted first: a board grade's supplier price (it
+has its own currency, the supplier's unless set otherwise) or a linked price book's, a kit
+part's cost and set-up on the kit (Canadian dollars), the quote's price a ton for a partition's
+chipboard (Canadian dollars), the last price paid for a roll (in the currency of the PO it was
+paid on, at that PO's rate), and a bought-in item's price on file. The rate is the PO's own
+when it has one, else the Bank of Canada's latest daily rate (at most a week old, the rate a
+US$ PO is costed at when received), else Setup's buying rate. With no rate there is no default
+price, rather than one in the wrong money. A price the buyer types is taken as typed, in the
+PO's currency.
+
+Suppliers are compared in Canadian dollars at the same rate: the cheapest supplier of a grade or
+of a bought-in item (for the quantity to order, so a price per thousand compares with a price
+each), and Board to order's "cheaper supplier" and stock-sheet hints, whose savings are in
+Canadian dollars. The cheaper-supplier hint counts each side's small-order premium.
+
+Why: a number that is Canadian in the cost of a kit or a quote and US on the PO pays the
+supplier 38% too much at a rate of 1.38, and a US$60 price is not cheaper than a C$75 one.
+`buyingRate.ts`, `convertPrice` in `Purchasing.ts`, `BoardOrder.ts` (`cheapestInCad`,
+`boardOrderHints`), `QueueRepo.boughtInToOrder`.
+
+Unit costs of stock are kept to 8 decimals (`20270209100000_unit_cost_decimals.sql`): at 4,
+100,000 labels at $4.54 a thousand went into stock as $450.
 
 ## US dollar orders are priced at the selling divisor and keep it
 
@@ -1256,9 +1294,10 @@ amendment was keyed.
 **RL One** shows each as a staff screen (Reports in the sidebar) that filters by date range
 and machine (efficiency also by cost centre), groups the rows with subtotals (by day,
 machine, operator or job), prints landscape from the browser and downloads the same rows as
-CSV. Area is in square feet. A correction counts on the day, and under the operator, of the
+CSV. Area is in square feet and counts every blank in a box (both pieces of a two-piece box,
+and a second component's). A correction counts on the day, and under the operator, of the
 booking it corrects. Efficiency counts an operation's standard setup once, on its first
-booking, and shows each machine's working hours from the production calendar as hours
+booking that was not taken back in full, and shows each machine's working hours from the production calendar as hours
 available and the share used. Valuation values setup at one person unless "Full crew in
 setup" is ticked, as quoting costs it.
 
@@ -1358,7 +1397,7 @@ its minimum and re-order level, from the supplier it was last ordered from (else
 that sells the grade) at that supplier's band price, and raises one board PO per supplier to
 general stock. The purchasing dashboard counts the sizes due a re-order ("Stock board below
 min"). Board on order for a job does not count towards the minimum: goods in holds it for that
-job. Grades carry their ECT and Mullen burst test in their own fields, read from the name when
+job. The Minimum stock list goes by the same rule. Grades carry their ECT and Mullen burst test in their own fields, read from the name when
 a grade is added, and Setup › Board grades can add rl-erp's price-book grades in a flute at once.
 
 Why: purchasing asked for stock board to be separated from other stock and to order stock sheets
@@ -1499,12 +1538,18 @@ substitute board, is not used.
 cost price (a component or stock job's own unit cost) takes the job's board at a planned cost a
 sheet; stock booked from the job goes in at that cost price plus, for each box, its sheets
 (the board the job needs, no overs, over its quantity) times what the board issued so far cost
-a sheet less the planned cost.
+a sheet less the planned cost. Sheets are counted as they are bought and issued: order sheets,
+each of which may hold several press sheets.
 
 - The planned cost of a sheet is the spec's stock sheet's register cost; for a mill grade, or a
   sheet with no register cost, what the spec's own board issued to the job cost, else what its
-  own board held for the job cost. With none of those (only substitute board issued to a mill
-  grade's job, none of its own in), it is not known and stock goes in at the cost price.
+  own board held for the job cost. Trim of the spec's grade is not its own board here: it is at
+  $0 because another job paid for it, so a job run partly on trim costs less by the board it
+  saved. With none of those (only substitute board or trim issued to a mill grade's job, none
+  of its own in), it is not known and stock goes in at the cost price.
+- Board sheeted off a roll is issued in pounds and counted as the sheets its area makes (its
+  weight per 1,000 sq ft over the sheet's area), so its cost is compared a sheet with the
+  plan's.
 - So a substitute board, or the spec's own stock sheet at a pallet cost other than its register
   cost, changes the cost; the spec's own mill board, bought for the job against the price book
   the cost price came from, does not. It is the cost a sheet that counts: issuing part of the
@@ -1513,7 +1558,10 @@ a sheet less the planned cost.
   after, not stock already booked. Leftover stock written off to the order when the job is
   completed (P11) goes at the cost its pallets carry, so it is charged with the same board.
 - Labour and other conversion costs stay in the cost price; a laminated job's inner-sleeve board
-  is not counted, as it is costed with the outer's cost price.
+  is not counted, as it is costed with the outer's cost price. Nor is a second component's board
+  when it is cut from a sheet of another size than the first's (a tray and lid on two sheets):
+  it has its own planned cost, which the cost price already holds. With one sheet size for
+  both, their sheets are one pile and all count.
 - The job page's costs show the board planned (sheets, cost a sheet and where it came from)
   against the board issued, and what stock goes in at.
 
@@ -2876,7 +2924,9 @@ docs do not record what its despatch does.
 
 **RL One** despatches a make-only (`works_only`) line like any other (stock off its pallets,
 the line closed) but gives it no invoice line, and a despatch with nothing to bill raises no
-invoice. Order charges are billed with an order's lines that are invoiced.
+invoice. Order charges are billed with an order's lines that are invoiced. The line is no part of
+the money still to come, so the acknowledgement's total and the outstanding value (order book,
+dashboard, Outstanding orders report, order page) leave it out; the order's own value counts it.
 
 Why: the order type exists to make goods that are not billed through the order
 (docs/quote-to-invoice-gaps.md 6.6). Check this against the old system's live behaviour when a
@@ -3938,7 +3988,9 @@ a board receipt (`PCKt016`) is broken into pallets, each with a bin and a locati
   totals as before. Rolls (one pallet record per roll) and finished-goods pallets are unchanged.
 - A finished pallet can be **split** (Pallets, the part page or the job page): some of its boxes
   go on a new pallet with the same job, location and cost, with `transfer_out`/`transfer_in`
-  movements "Split pallet N" in its history, and both load tags print. Shipping part of a pallet
+  movements "Split pallet N" in its history, and both load tags print. It is still the stock its
+  job made, booked in when the first pallet was, so it is written off, amended and aged with it;
+  so is part of a pallet moved to a customer's location. Shipping part of a pallet
   already leaves the rest on it; the despatch page then offers its new load tag.
 
 Why: board is bought and used by the sheet, and tracing a bad PO to the jobs that used it is
@@ -3956,7 +4008,9 @@ on a rack nobody counts, and a job that runs on them books nothing.
 - **Move to trim** takes sheets into trim stock at $0, as a tracked trim part for the grade and
   size (in inches), keeping the PO they were bought on. A job's leftovers (the job page, or
   Reconcile job) stay costed to the job: they are not a return, so the job's cost does not
-  change. Stock board excess (Inventory › Trim) is taken out of stock and its cost written off, with
+  change. The unused sheets they were cut from (as many as the trim, unless staff say
+  otherwise) are no longer counted as with the job, so reconciling it, then or later, does not
+  also return them to stock. Stock board excess (Inventory › Trim) is taken out of stock and its cost written off, with
   a reason, shown on the move.
 - The **trim cut-off** (Inventory › Trim › Settings; default 50 sheets, and an optional minimum
   sheet Width and Length, blank for no check) warns before tracking less: under it, trim

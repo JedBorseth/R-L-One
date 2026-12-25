@@ -49,11 +49,11 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
     title: "List parts below minimum stock",
     description:
       "Parts with a minimum or re-order level that are due a re-order, by part number, with " +
-      "physical, free, on order, what open orders or jobs need (required) and the shortfall. " +
-      "mode picks the figure checked: available (free plus on order, unless you say), " +
-      "physical, or availableLessOrders (less what is required too); all lists every part with a " +
+      "physical, free, on order for stock (not for a job), what open orders or jobs need " +
+      "(required) and the shortfall. mode picks the figure checked: available (free plus on order, unless you say), " +
+      "physical, or availableLessOrders (less what is required with no stock held or on order for it); all lists every part with a " +
       "level, due or not. Filter by kind, customerCode, styleNo, or partFrom and partTo. For " +
-      "board sheets use listStockBoard: here board on order for a job counts as on order.",
+      "board sheets listStockBoard adds suppliers and prices.",
   }),
   readTool("listStockBoard", {
     title: "List stock sheets to re-order",

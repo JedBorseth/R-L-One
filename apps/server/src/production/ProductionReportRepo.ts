@@ -21,6 +21,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
+import { BOX_BLANK_AREA } from "./pieces.ts";
 
 /** A booked line with what the reports need beyond the Production Report's columns. */
 const BookedLine = Schema.Struct({
@@ -322,12 +323,25 @@ export class ProductionReportRepo extends Context.Service<
             FROM tree t JOIN production_bookings pb ON pb.id = t.id
             GROUP BY t.day, t.operator_code, t.crew_size, pb.job_operation_id
           ),
+          op_tree AS (
+            SELECT pb.id AS root_id, pb.id
+            FROM production_bookings pb
+            WHERE pb.corrects_id IS NULL AND pb.crew_size IS NULL
+              AND pb.job_operation_id IN (SELECT op_id FROM lines)
+            UNION ALL
+            SELECT t.root_id, c.id
+            FROM production_bookings c JOIN op_tree t ON c.corrects_id = t.id
+          ),
+          -- A booking taken back in full is not the operation's first: its line is not shown.
           first_booking AS (
             SELECT DISTINCT ON (pb.job_operation_id)
                    pb.job_operation_id AS op_id, pb.booked_at::date AS day, pb.operator_code
             FROM production_bookings pb
-            WHERE pb.corrects_id IS NULL AND pb.crew_size IS NULL
-              AND pb.job_operation_id IN (SELECT op_id FROM lines)
+            WHERE pb.id IN (
+              SELECT t.root_id FROM op_tree t JOIN production_bookings b ON b.id = t.id
+              GROUP BY t.root_id
+              HAVING sum(b.good_qty) <> 0 OR sum(b.scrap_qty) <> 0 OR sum(b.setup_hours) <> 0
+                  OR sum(b.run_hours) <> 0 OR sum(b.down_hours) <> 0)
             ORDER BY pb.job_operation_id, pb.booked_at, pb.id
           )
           SELECT l.day::text AS day, o.machine_code AS "machineCode",
@@ -343,8 +357,7 @@ export class ProductionReportRepo extends Context.Service<
                  l.setup_hours::float8 AS "setupHours", l.run_hours::float8 AS "runHours",
                  l.down_hours::float8 AS "downHours",
                  -- Square sixteenths of an inch to square feet: / (16 x 16 x 144).
-                 round(l.good_qty * coalesce(v.blank_width_16ths, 0)
-                       * coalesce(v.blank_length_16ths, 0) / 36864.0, 1)::float8
+                 round(l.good_qty * ${sql.literal(BOX_BLANK_AREA)} / 36864.0, 1)::float8
                    AS "areaSqFt",
                  (CASE WHEN l.crew_size IS NULL AND fb.day = l.day
                             AND fb.operator_code IS NOT DISTINCT FROM l.operator_code
@@ -512,8 +525,7 @@ export class ProductionReportRepo extends Context.Service<
                    coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo",
                    p.part_no AS "partNo", l.scrap_qty::float8 AS "scrapQty",
                    -- Square sixteenths of an inch to square feet: / (16 x 16 x 144).
-                   round(l.scrap_qty * coalesce(v.blank_width_16ths, 0)
-                         * coalesce(v.blank_length_16ths, 0) / 36864.0, 1)::float8
+                   round(l.scrap_qty * ${sql.literal(BOX_BLANK_AREA)} / 36864.0, 1)::float8
                      AS "scrapAreaSqFt"
             FROM lines l
             JOIN job_operations o ON o.id = l.op_id

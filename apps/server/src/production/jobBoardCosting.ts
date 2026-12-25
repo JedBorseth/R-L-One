@@ -1,5 +1,14 @@
-import { SHEETS_REQUIRED } from "./jobBoardSql.ts";
-import { BOARD_KINDS } from "./rows.ts";
+import { FIRST_SHEETS } from "./jobBoardSql.ts";
+import { SECOND_COMPONENT_SHEETS } from "./pieces.ts";
+import {
+  BOARD_KINDS,
+  innerBoard,
+  isSecondSheet,
+  ORDER_SHEET_LENGTH,
+  ORDER_SHEET_WIDTH,
+  ownBoard,
+  TWO_SHEETS,
+} from "./rows.ts";
 
 /**
  * What job `w`'s board costs it, for job `w` joined to its spec version `v` (null for a job with
@@ -14,25 +23,28 @@ import { BOARD_KINDS } from "./rows.ts";
  * needs do not.
  *
  * The planned cost of a sheet is the spec's stock sheet's register cost, else what the spec's
- * own board issued to the job cost, else what its own board held for the job cost. With none of
- * those, it is not known and stock goes in at the cost price.
+ * own board issued to the job cost, else what its own board held for the job cost (trim of its
+ * grade left out). With none of those, it is not known and stock goes in at the cost price.
  */
 
-/** Part `ip` is a sheet of the spec's own (outer) board: its stock sheet or its mill grade. */
-const ownBoard = (ip: string) => `coalesce(
-  ${ip}.id = v.stock_board_part_id
-  OR ${ip}.material_id = (SELECT jsm.material_id FROM supplier_materials jsm
-                          WHERE jsm.id = v.supplier_material_id), false)`;
+/**
+ * Part `ip` is board the job is costed with: not a laminated job's inner sleeves, nor the second
+ * component's sheets when they are another size than the first's. The cost price has those.
+ */
+const COSTED_BOARD = `ip.kind IN ${BOARD_KINDS} AND NOT ${innerBoard("ip")}
+          AND NOT coalesce(${TWO_SHEETS} AND ${isSecondSheet("ip")}, false)`;
 
-/** Part `ip` is a laminated job's inner-sleeve board (and not also its outer board). */
-const innerBoard = (ip: string) => `coalesce(
-  v.inner_sleeve AND NOT ${ownBoard(ip)}
-  AND (${ip}.id = v.inner_stock_board_part_id
-       OR ${ip}.material_id = (SELECT jsm.material_id FROM supplier_materials jsm
-                               WHERE jsm.id = v.inner_supplier_material_id)), false)`;
+/** The spec's own board as it was planned to be bought: not trim of its grade, which is at $0. */
+const PLANNED_BOARD = `${ownBoard("ip")} AND NOT ip.is_trim`;
 
-/** Average cost a sheet over `rows` (quantity `q`, unit cost `c`); null with none. */
-const averageCost = `sum(q * c) / nullif(sum(q), 0)`;
+/**
+ * `quantity` of part `ip` in the job's sheets. A roll is issued in pounds: the sheets its area
+ * makes, so its edge trim counts as more sheets. Null when its weight or the sheet is not known.
+ * (36,864,000 square sixteenths of an inch are 1,000 square feet.)
+ */
+const inSheets = (quantity: string) => `(CASE WHEN ip.kind <> 'roll' THEN ${quantity}
+  ELSE ${quantity} / nullif(ip.lb_per_msf, 0) * 36864000
+       / nullif(${ORDER_SHEET_WIDTH} * ${ORDER_SHEET_LENGTH}, 0) END)`;
 
 /** One row: the job's board costing, with `applies` false when its spec names no board. */
 const COSTING_ROW = `
@@ -55,25 +67,31 @@ const COSTING_ROW = `
                  AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no),
                  false) AS applies,
         coalesce(l.cost_price, w.unit_cost, 0) AS base,
-        coalesce(${SHEETS_REQUIRED}, 0) AS planned_sheets,
+        coalesce(${FIRST_SHEETS}
+                 + CASE WHEN ${TWO_SHEETS} THEN 0 ELSE ${SECOND_COMPONENT_SHEETS} END, 0)
+          AS planned_sheets,
         coalesce(jbi.sheets, 0) AS issued_sheets,
         coalesce(jbi.cost, 0) AS issued_cost,
         (SELECT nullif(bp.sheet_cost, 0) FROM parts bp WHERE bp.id = v.stock_board_part_id)
           AS register_cost,
-        (SELECT ${averageCost} FROM (
-           SELECT i.quantity AS q, i.unit_cost AS c
-           FROM material_issues i JOIN parts ip ON ip.id = i.part_id
-           WHERE i.wo_no = w.wo_no AND ${ownBoard("ip")}) jo) AS own_issued_cost,
-        (SELECT ${averageCost} FROM (
-           SELECT hp.quantity AS q, hp.unit_cost AS c
+        jbi.own_cost AS own_issued_cost,
+        (SELECT sum(jh.cost) / nullif(sum(jh.sheets), 0) FROM (
+           SELECT ${inSheets("hp.quantity")} AS sheets, hp.quantity * hp.unit_cost AS cost
            FROM pallets hp JOIN parts ip ON ip.id = hp.part_id
-           WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0 AND ${ownBoard("ip")}) jh)
-          AS own_held_cost
+           WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0
+             AND ${COSTED_BOARD} AND ${PLANNED_BOARD}) jh
+         WHERE jh.sheets IS NOT NULL) AS own_held_cost
       FROM (
-        -- Board issued, net of returns; a laminated job's inner-sleeve board is not counted.
-        SELECT sum(i.quantity) AS sheets, sum(i.quantity * i.unit_cost) AS cost
-        FROM material_issues i JOIN parts ip ON ip.id = i.part_id
-        WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS} AND NOT ${innerBoard("ip")}
+        -- Board issued, net of returns.
+        SELECT sum(ji.sheets) AS sheets, sum(ji.cost) AS cost,
+               sum(ji.cost) FILTER (WHERE ji.planned)
+                 / nullif(sum(ji.sheets) FILTER (WHERE ji.planned), 0) AS own_cost
+        FROM (
+          SELECT ${inSheets("i.quantity")} AS sheets, i.quantity * i.unit_cost AS cost,
+                 ${PLANNED_BOARD} AS planned
+          FROM material_issues i JOIN parts ip ON ip.id = i.part_id
+          WHERE i.wo_no = w.wo_no AND ${COSTED_BOARD}) ji
+        WHERE ji.sheets IS NOT NULL
       ) jbi
     ) jbs
   ) jbp`;

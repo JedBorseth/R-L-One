@@ -62,6 +62,8 @@ import {
   formatMoneyCompact,
   formatMonthYear,
   formatPlace,
+  IN_CAD_NOTE,
+  inCad,
   initials,
   monthKey,
   todayIso,
@@ -415,7 +417,7 @@ function Highlights({
   const openOrders = orderRows?.filter((o) => o.status === "open");
   const outstanding = openOrders
     ? showMoney
-      ? formatMoneyCompact(openOrders.reduce((s, o) => s + (o.outstandingValue ?? 0), 0))
+      ? formatMoneyCompact(openOrders.reduce((s, o) => s + inCad(o.outstandingValue, o), 0))
       : formatInteger(openOrders.length)
     : undefined;
   const invoices12 = invoiceRows?.filter((i) => i.status !== "void" && i.invoiceDate >= since);
@@ -423,13 +425,17 @@ function Highlights({
     ? showMoney
       ? formatMoneyCompact(
           invoices12.reduce(
-            (s, i) => s + (i.type === "credit_note" ? -(i.goodsTotal ?? 0) : (i.goodsTotal ?? 0)),
+            (s, i) => s + (i.type === "credit_note" ? -1 : 1) * inCad(i.goodsTotal, i),
             0,
           ),
         )
       : formatInteger(invoices12.length)
     : undefined;
   const lastOrder = orderRows?.[0];
+  // US dollar orders and invoices are added up in C$: say so where there are any.
+  const inCadNote =
+    showMoney &&
+    [...(orderRows ?? []), ...(invoiceRows ?? [])].some((r) => r.currencyCode !== "CAD");
 
   return (
     <section className="bg-card shadow-card grid grid-cols-2 overflow-hidden rounded-xl @2xl:grid-cols-4">
@@ -463,6 +469,11 @@ function Highlights({
         value={openTasks === undefined ? undefined : formatInteger(openTasks)}
         sub={openTasks ? "Follow-ups waiting" : "Nothing to follow up"}
       />
+      {inCadNote && (
+        <p className="text-muted-foreground col-span-full border-t px-4 py-2 text-xs">
+          {IN_CAD_NOTE}
+        </p>
+      )}
     </section>
   );
 }

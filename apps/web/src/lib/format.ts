@@ -51,6 +51,9 @@ export const formatMoneyIn = (value: number | null | undefined, currencyCode: st
   value == null || currencyCode === "CAD"
     ? formatMoney(value)
     : `${currency.format(value)} ${currencyCode}`;
+/** What a price box is in: "$", or "$ USD" for a supplier or customer not on Canadian dollars. */
+export const moneyUnit = (currencyCode: string | undefined) =>
+  currencyCode === undefined || currencyCode === "CAD" ? "$" : `$ ${currencyCode}`;
 /**
  * The rate a foreign-currency order was priced at, as staff set it on Setup (the US$ selling
  * divisor): "C$1.32 = US$1". Null for Canadian dollars or an unknown rate.
@@ -59,6 +62,11 @@ export const formatExchangeRate = (currencyCode: string, rate: number | null | u
   currencyCode === "CAD" || rate == null
     ? null
     : `C$${decimal4.format(rate)} = ${currencyCode === "USD" ? "US$" : `${currencyCode} `}1`;
+/** An order's or invoice's figure in Canadian dollars, at the rate the order was entered at. */
+export const inCad = (
+  value: number | null | undefined,
+  { exchangeRate }: { readonly exchangeRate: number | null },
+) => (value ?? 0) * (exchangeRate ?? 1);
 /**
  * Said under figures that add orders or invoices up: they are in Canadian dollars, a US
  * dollar one counted at the rate its order was entered at (docs/sales.md).

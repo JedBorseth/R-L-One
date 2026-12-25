@@ -1,4 +1,6 @@
+import type { SalesOrderSummary } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
+import { salesOrderCsvColumns } from "../src/components/exports/list-columns.ts";
 import { toCsv } from "../src/lib/csv.ts";
 
 describe("CSV export", () => {
@@ -28,5 +30,12 @@ describe("CSV export", () => {
     ).toBe('Code,Barcode,Qty,Name\r\n"=""007""","=""0123456789012345""",7,Société\r\n');
     // A plain number stays a number; a lone zero needs no help.
     expect(toCsv(["A"], [["0"], ["123"]])).toBe("A\r\n0\r\n123\r\n");
+  });
+
+  it("dates what was entered in the evening on that day, by the plant's clock", () => {
+    const entered = salesOrderCsvColumns.find((c) => c.header === "Entered")!;
+    // 5 pm on December 24 in Vancouver, already the 25th in UTC.
+    const createdAt = new Date("2026-12-25T01:00:00Z");
+    expect(entered.value({ createdAt } as SalesOrderSummary)).toBe("2026-12-24");
   });
 });

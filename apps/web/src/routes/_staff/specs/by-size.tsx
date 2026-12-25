@@ -2,6 +2,7 @@ import type { QuoteSizeMatch, SpecSizeMatch } from "@rl-one/domain";
 import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
+import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
@@ -259,7 +260,7 @@ function Matches({
     width16ths: w,
     depth16ths: d,
     ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-    ...(customer ? { customerCode: customer.toUpperCase() } : {}),
+    ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
     ...(archived ? { includeArchived: true } : {}),
     limit: LIMIT,
   });
@@ -268,37 +269,39 @@ function Matches({
     width16ths: w,
     depth16ths: d,
     ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-    ...(customer ? { customerCode: customer.toUpperCase() } : {}),
+    ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
     limit: LIMIT,
   });
   return (
-    <div className="space-y-6">
-      <MatchList title="Items">
-        <QueryView atom={atom}>
-          {(rows) => (
-            <DataTable
-              rows={rows}
-              columns={columns}
-              rowKey={(m) => m.spec.specNo}
-              limit={LIMIT}
-              empty="No items within the tolerance."
-            />
-          )}
-        </QueryView>
-      </MatchList>
-      <MatchList title="Quotes not yet made into items">
-        <QueryView atom={quotesAtom}>
-          {(rows) => (
-            <DataTable
-              rows={rows}
-              columns={quoteColumns}
-              rowKey={(m) => String(m.quoteNo)}
-              limit={LIMIT}
-              empty="No quotes within the tolerance."
-            />
-          )}
-        </QueryView>
-      </MatchList>
-    </div>
+    <CustomerCodeQuery customer={customer}>
+      <div className="space-y-6">
+        <MatchList title="Items">
+          <QueryView atom={atom}>
+            {(rows) => (
+              <DataTable
+                rows={rows}
+                columns={columns}
+                rowKey={(m) => m.spec.specNo}
+                limit={LIMIT}
+                empty="No items within the tolerance."
+              />
+            )}
+          </QueryView>
+        </MatchList>
+        <MatchList title="Quotes not yet made into items">
+          <QueryView atom={quotesAtom}>
+            {(rows) => (
+              <DataTable
+                rows={rows}
+                columns={quoteColumns}
+                rowKey={(m) => String(m.quoteNo)}
+                limit={LIMIT}
+                empty="No quotes within the tolerance."
+              />
+            )}
+          </QueryView>
+        </MatchList>
+      </div>
+    </CustomerCodeQuery>
   );
 }

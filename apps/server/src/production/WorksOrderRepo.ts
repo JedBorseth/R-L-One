@@ -120,13 +120,14 @@ const decodeJsonLeftovers = decodeJsonRows(JobLeftover);
 /**
  * Finished stock of job `w`'s part still on its pallets: allocated to it (an order's or a
  * kit's job; what a close-out clears), or for a stock job, whose stock is free stock, the
- * pallets its receipts made.
+ * pallets its receipts made and those split off them.
  */
 const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
   AND (pl.works_order_no = w.wo_no
        OR (pl.works_order_no IS NULL AND w.sales_order_line_id IS NULL AND w.kit_wo_no IS NULL
-           AND EXISTS (SELECT 1 FROM job_receipts r
-                       WHERE r.id = pl.source_job_receipt_id AND r.wo_no = w.wo_no)))`;
+           AND EXISTS (SELECT 1 FROM pallets src
+                       JOIN job_receipts r ON r.id = src.source_job_receipt_id
+                       WHERE src.id = coalesce(pl.split_from, pl.id) AND r.wo_no = w.wo_no)))`;
 
 /**
  * Pallets of board or roll still held for job `w` (bought or received for it, or returned to
@@ -757,6 +758,28 @@ export class WorksOrderRepo extends Context.Service<
         return row;
       });
 
+      /**
+       * With no order line to take a cost price from, a job for stock values what it makes at the
+       * spec's cost for the job's quantity: its break at or below it, else its smallest break. A
+       * kit's component jobs are costed by the kit (`KitJobs`), and a sample's boxes are not
+       * valued.
+       */
+      const setStockCost = (woNo: number) => sql`
+        UPDATE works_orders w
+        SET unit_cost = coalesce(
+          (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
+           WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
+             AND b.quantity <= w.quantity
+           ORDER BY b.quantity DESC LIMIT 1),
+          (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
+           WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
+           ORDER BY b.quantity LIMIT 1),
+          w.unit_cost)
+        FROM parts p
+        WHERE p.id = w.part_id AND w.wo_no = ${woNo} AND w.sales_order_line_id IS NULL
+          AND w.kit_wo_no IS NULL AND w.spec_sample_id IS NULL
+      `;
+
       const createStock = Effect.fn("WorksOrderRepo.createStock")(function* (
         input: CreateStockWorksOrderInput,
       ) {
@@ -791,20 +814,7 @@ export class WorksOrderRepo extends Context.Service<
             jobNotes: input.jobNotes,
             specialRequirements: input.specialRequirements,
           });
-          // With no order line to take a cost price from, its stock goes in at the spec's cost
-          // for the quantity: its break at or below it, else its smallest break.
-          yield* sql`
-            UPDATE works_orders w
-            SET unit_cost = coalesce(
-              (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
-               WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
-                 AND b.quantity <= w.quantity
-               ORDER BY b.quantity DESC LIMIT 1),
-              (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
-               WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
-               ORDER BY b.quantity LIMIT 1))
-            FROM parts p WHERE p.id = w.part_id AND w.wo_no = ${woNo}
-          `;
+          yield* setStockCost(woNo);
           return woNo;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
@@ -829,6 +839,7 @@ export class WorksOrderRepo extends Context.Service<
               UPDATE job_operations SET planned_qty = ${input.quantity}
               WHERE wo_no = ${job.woNo} AND completed_at IS NULL
             `;
+            if (input.quantity !== job.quantity) yield* setStockCost(job.woNo);
           }
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(input.woNo));
@@ -1551,10 +1562,45 @@ export class WorksOrderRepo extends Context.Service<
         );
       });
 
+      /** Refuses moves of steps the saved plan no longer has where the what-if found them. */
+      const refuseMovedMeanwhile = Effect.fnUntraced(function* (moves: ReadonlyArray<PlanMove>) {
+        const was = new Map(
+          moves.flatMap((m) => (m.was === undefined ? [] : [[m.operationId, m.was] as const])),
+        );
+        if (was.size === 0) return;
+        const now = yield* sql<{
+          id: number;
+          woNo: number;
+          plannedOn: IsoDate | null;
+          machineCode: string;
+        }>`
+          SELECT id, wo_no AS "woNo", planned_on::text AS "plannedOn",
+                 machine_code AS "machineCode"
+          FROM job_operations WHERE id IN ${sql.in([...was.keys()])}
+          ORDER BY id FOR UPDATE
+        `;
+        const moved = now.filter((o) => {
+          const before = was.get(o.id);
+          return before?.plannedOn !== o.plannedOn || before.machineCode !== o.machineCode;
+        });
+        if (moved.length === 0) return;
+        return yield* new InvalidState({
+          entity: "JobOperation",
+          key: String(moved[0]!.id),
+          message: `Somebody else changed the plan meanwhile: ${moved
+            .map(
+              (o) =>
+                `job ${o.woNo} is now ${o.plannedOn ? `on ${o.machineCode}, ${dateText(o.plannedOn)}` : "off the plan"}`,
+            )
+            .join("; ")}`,
+        });
+      });
+
       const applyMoves = Effect.fn("WorksOrderRepo.applyMoves")(function* (
         input: ApplyPlanMovesInput,
       ) {
         return yield* Effect.gen(function* () {
+          yield* refuseMovedMeanwhile(input.moves);
           for (const m of input.moves) yield* applyMove(m);
           return input.moves.length;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));

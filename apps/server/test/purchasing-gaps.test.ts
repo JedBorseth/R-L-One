@@ -292,6 +292,40 @@ layer(TestLive)("the buyer's part of a job", (it) => {
     }),
   );
 
+  it.effect(
+    "cancelling a receipt leaves a line the buyer had reopened open for what is still to come",
+    () =>
+      Effect.gen(function* () {
+        const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+        const po = yield* purchasing.createPurchaseOrder({
+          type: "sundry",
+          supplierCode: yield* fixtures.supplier(),
+          lines: [{ description: "ZZ tape", quantity: 1000, price: 1 }],
+        });
+        const id = po.lines[0]!.id;
+        const line = purchasing
+          .getPurchaseOrder({ poNo: po.poNo })
+          .pipe(Effect.map(({ lines: [l] }) => [l!.status, l!.receivedQty, l!.outstandingQty]));
+        const receive = (quantity: number, markComplete = false) =>
+          purchasing.receiveGoods({
+            poNo: po.poNo,
+            lines: [{ poLineId: id, quantity, markComplete }],
+          });
+
+        // 600 of the 1,000 came and the line was closed; then the buyer reopened it for 1,200.
+        yield* receive(600, true);
+        expect(yield* line).toEqual(["complete", 600, 0]);
+        yield* purchasing.updatePurchaseOrderLine({ id, quantity: 1200, reopen: true });
+        expect(yield* line).toEqual(["part_received", 600, 600]);
+
+        // 300 more booked in by mistake, and cancelled.
+        const { grnNo } = yield* receive(300);
+        expect(yield* line).toEqual(["part_received", 900, 300]);
+        yield* purchasing.cancelGoodsReceipt({ grnNo });
+        expect(yield* line).toEqual(["part_received", 600, 600]);
+      }),
+  );
+
   it.effect("cancelling an outwork receipt takes the work off the step and reopens it", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
