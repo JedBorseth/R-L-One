@@ -35,6 +35,7 @@ import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { specCostEach } from "../shared/specCost.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 
@@ -402,6 +403,26 @@ export class StockRepo extends Context.Service<
           ),
         );
 
+      /**
+       * What a new pallet costs per unit when no cost is given. A finished part takes its
+       * item's cost, as the old system's Adjust Pallet Stock fills in the spec cost: the
+       * costing of the break at or below the pallet's quantity, or of the smallest break for
+       * a smaller pallet. A part with no item, or an item never costed, takes the part's own
+       * unit cost, else 0.
+       */
+      const newPalletCost = Effect.fn("StockRepo.newPalletCost")(function* (
+        part: StockPart,
+        quantity: number,
+      ) {
+        if (part.specVersionId !== null) {
+          const cost = yield* specCostEach(sql, part.specVersionId, quantity, {
+            orSmallestBreak: true,
+          });
+          if (cost !== null && cost > 0) return cost;
+        }
+        return part.sheetCost ?? 0;
+      });
+
       const listParts = Effect.fn("StockRepo.listParts")(function* (input: ListPartsInput) {
         const { limit, offset } = pageOf(input);
         const where = [
@@ -674,7 +695,7 @@ export class StockRepo extends Context.Service<
             type: "adjustment",
             partId: part.id,
             quantity: input.quantityDelta,
-            unitCost: input.unitCost ?? part.sheetCost ?? 0,
+            unitCost: input.unitCost ?? (yield* newPalletCost(part, input.quantityDelta)),
             locationCode: input.locationCode,
             palletTypeCode: input.palletTypeCode ?? null,
             worksOrderNo: input.worksOrderNo ?? null,
@@ -740,13 +761,14 @@ export class StockRepo extends Context.Service<
           if (add) {
             if (add.worksOrderNo !== undefined) yield* checkOpenJob(add.worksOrderNo);
             const reference = add.reference?.trim();
+            const unitCost = add.unitCost ?? (yield* newPalletCost(part, add.quantity));
             for (let i = 0; i < add.pallets; i++) {
               yield* ledger.receive({
                 ...note,
                 type: "adjustment",
                 partId: part.id,
                 quantity: add.quantity,
-                unitCost: add.unitCost ?? part.sheetCost ?? 0,
+                unitCost,
                 locationCode: add.locationCode,
                 palletTypeCode: add.palletTypeCode ?? null,
                 worksOrderNo: add.worksOrderNo ?? null,

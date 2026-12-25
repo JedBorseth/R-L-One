@@ -36,7 +36,9 @@ it to print in one go, then comes back to the board.
 ## Good to know
 
 - The draft gets the same checks as a shipment where they don't need stock: customer on stop,
-  one delivery address, the over/under allowance, drop-ship. Stock is checked on confirm.
+  one delivery address, the over/under allowance, drop-ship. **Save as draft** in Create BOL also
+  refuses more than is in stock; **Print BOL** on the delivery board does not. Stock is checked
+  again on confirm.
 - An order line (or one call-off instalment) can be on one open draft at a time, so it is never
   picked twice.
 - A line that closed since the draft was saved shows "Order line no longer open".

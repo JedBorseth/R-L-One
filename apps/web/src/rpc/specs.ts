@@ -1,4 +1,5 @@
 import type { SpecSampleMaking, SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
+import { wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
@@ -17,12 +18,15 @@ export const specQuery = (specNo: string, versionNo?: number) =>
     reactivityKeys: [specsKey],
   });
 
-/** Every order line of a spec, all versions: its order history. */
+/**
+ * Every order line of a spec, all versions: its order history. Fetched page by page, however
+ * many there are: `listOrderLines` stops at 500 and hands back the earliest due.
+ */
 export const specOrderLinesQuery = (specNo: string) =>
-  RlOneClient.query(
-    "listOrderLines",
-    { specNo, limit: 100 },
-    { reactivityKeys: [specsKey, salesOrdersKey] },
+  wholeListAtom(
+    "pageOrderLines",
+    { specNo },
+    { reactivityKeys: [specsKey, salesOrdersKey], rowKey: (line) => line.id },
   );
 
 /** The catalogue row of one spec, for the names the detail only has ids for. */
@@ -100,6 +104,8 @@ export const createSpecMutation = RlOneClient.mutation("createSpec");
 export const updateSpecVersionMutation = RlOneClient.mutation("updateSpecVersion");
 export const setSpecStatusMutation = RlOneClient.mutation("setSpecStatus");
 export const raiseSpecVersionMutation = RlOneClient.mutation("raiseSpecVersion");
+/** Pass `[specsKey, stockKey]`: the stock screens show the parts it moves between. */
+export const moveSpecVersionStockMutation = RlOneClient.mutation("moveSpecVersionStock");
 export const setSpecRouteMutation = RlOneClient.mutation("setSpecRoute");
 export const setSpecQtyBreaksMutation = RlOneClient.mutation("setSpecQtyBreaks");
 export const setSpecChargesMutation = RlOneClient.mutation("setSpecCharges");

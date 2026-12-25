@@ -12,9 +12,10 @@ import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CheckIcon, EllipsisIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -55,6 +56,7 @@ import {
   crmTaskTypesAtom,
   customerKeys,
   customerSpecsAtom,
+  deleteCrmTaskMutation,
   updateCrmTaskMutation,
 } from "@/rpc/customers";
 import { lostReasonsAtom } from "@/rpc/quote-workflow";
@@ -739,16 +741,19 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
 }
 
 /**
- * Edit and Complete for an open task, each when the user may make that call; nothing for a
- * completed one.
+ * Edit, Complete and Delete for an open task, each when the user may make that call; nothing
+ * for a completed one. A quote's follow-up is not deleted: it closes with its quote.
  */
 export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
-  const [dialog, setDialog] = useState<"edit" | "complete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "complete" | "delete" | null>(null);
   const { canCall } = useAccess();
-  const setOpen = (which: "edit" | "complete") => (open: boolean) => setDialog(open ? which : null);
+  const remove = useAtomSet(deleteCrmTaskMutation, { mode: "promiseExit" });
+  const setOpen = (which: "edit" | "complete" | "delete") => (open: boolean) =>
+    setDialog(open ? which : null);
   const canEdit = canCall("updateCrmTask");
   const canComplete = canCall("completeCrmTask");
-  if (task.completedAt || (!canEdit && !canComplete)) return null;
+  const canDelete = canCall("deleteCrmTask") && task.quoteNo === null;
+  if (task.completedAt || (!canEdit && !canComplete && !canDelete)) return null;
   return (
     <>
       <DropdownMenu modal={false}>
@@ -776,6 +781,12 @@ export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
               Complete
             </DropdownMenuItem>
           )}
+          {canDelete && (
+            <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
+              <Trash2Icon />
+              Delete
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <EditCrmTaskDialog task={task} open={dialog === "edit"} setOpen={setOpen("edit")} />
@@ -783,6 +794,21 @@ export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
         task={task}
         open={dialog === "complete"}
         setOpen={setOpen("complete")}
+      />
+      <ConfirmDialog
+        open={dialog === "delete"}
+        onOpenChange={setOpen("delete")}
+        title="Delete this task?"
+        description={`For a task raised by mistake: it leaves ${task.customerName}'s record altogether. To close a task that was done, complete it instead.`}
+        confirmLabel="Delete task"
+        onConfirm={async () => {
+          const exit = await remove({
+            payload: { id: task.id },
+            reactivityKeys: refreshKeys(task.customerCode),
+          });
+          if (exit._tag === "Success") toast.success("Task deleted");
+          return exit;
+        }}
       />
     </>
   );

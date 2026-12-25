@@ -22,6 +22,7 @@ import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
   SignedMoney,
+  signOf,
   statusOptions,
   typeOptions,
 } from "./invoice-meta";
@@ -47,6 +48,27 @@ const header =
   ({ column }: { column: unknown }) => (
     <DataTableColumnHeader column={column as never} title={title} />
   );
+
+/** An amount as it counts, less than nothing on a credit note, so the columns sort by it. */
+const signed = (row: InvoiceSummary, value: number | null) =>
+  value === null ? null : signOf(row) * value;
+
+/** A `signed` amount, drawn with its minus sign. */
+const ColumnMoney = ({
+  row,
+  value,
+  className,
+}: {
+  readonly row: InvoiceSummary;
+  readonly value: number | null;
+  readonly className?: string;
+}) => (
+  <SignedMoney
+    value={signed(row, value)}
+    credit={row.type === "credit_note"}
+    {...(className === undefined ? {} : { className })}
+  />
+);
 
 const columns = helper.columns([
   helper.display({
@@ -163,13 +185,11 @@ const columns = helper.columns([
     (row) =>
       row.goodsTotal === null || row.chargesTotal === null
         ? null
-        : row.goodsTotal - row.chargesTotal,
+        : signed(row, row.goodsTotal - row.chargesTotal),
     {
       id: "goodsOnly",
       header: header("Goods excl. charges"),
-      cell: (info) => (
-        <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
-      ),
+      cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
       meta: {
         priority: 3,
         label: "Goods (no charges)",
@@ -178,37 +198,37 @@ const columns = helper.columns([
       },
     },
   ),
-  helper.accessor("chargesTotal", {
+  helper.accessor((row) => signed(row, row.chargesTotal), {
+    id: "chargesTotal",
     header: header("Charges"),
-    cell: (info) => (
-      <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
-    ),
+    cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
     meta: { priority: 3, label: "Charges", align: "right", cellClassName: "text-muted-foreground" },
   }),
-  helper.accessor("goodsTotal", {
+  helper.accessor((row) => signed(row, row.goodsTotal), {
+    id: "goodsTotal",
     header: header("Goods"),
-    cell: (info) => (
-      <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
-    ),
+    cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
     meta: { priority: 2, label: "Goods", align: "right", cellClassName: "text-muted-foreground" },
   }),
-  helper.accessor("taxTotal", {
+  helper.accessor((row) => signed(row, row.taxTotal), {
+    id: "taxTotal",
     header: header("Tax"),
     cell: (info) => (
-      <SignedMoney
+      <ColumnMoney
+        row={info.row.original}
         value={info.getValue()}
-        credit={info.row.original.type === "credit_note"}
         className="text-muted-foreground"
       />
     ),
     meta: { priority: 2, label: "Tax", align: "right" },
   }),
-  helper.accessor("total", {
+  helper.accessor((row) => signed(row, row.total), {
+    id: "total",
     header: header("Total"),
     cell: (info) => (
-      <SignedMoney
+      <ColumnMoney
+        row={info.row.original}
         value={info.getValue()}
-        credit={info.row.original.type === "credit_note"}
         className="text-foreground font-medium"
       />
     ),
@@ -313,7 +333,7 @@ export function useInvoiceTable(
     columns: columns as Array<ColumnDef<InvoiceFeatures, InvoiceSummary, unknown>>,
     data: (data as Array<InvoiceSummary> | undefined) ?? emptyRows,
     initialState,
-    globalFilterFn: "includesString",
+    globalFilterFn: "searchText",
     getRowId: (row) => String(row.invoiceNo),
     enableRowSelection: (row) => selectable && isActionable(row.original),
   });

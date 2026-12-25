@@ -2,10 +2,18 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { CustomerCode, InvoiceableOrder, IsoDate, ReferenceCode } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, CheckIcon, ChevronsUpDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
+  MapPinPlusIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
   defaultAccountOf,
@@ -46,6 +54,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatMoney,
@@ -642,6 +651,7 @@ function CustomerSection({
   const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
   const shipTo = addresses.filter((a) => a.active && a.number !== 0);
+  const canAddAddress = useAccess().canCall("createDeliveryAddress");
   const unitOptions: ReadonlyArray<UnitOption> = units.some((u) => u.code === "EAC")
     ? units
     : [{ code: "EAC", description: "Each" }, ...units];
@@ -664,6 +674,21 @@ function CustomerSection({
             />
           )}
         </form.AppField>
+      )}
+      {/* The old screen's New beside the delivery address (PCKt007): added without leaving. */}
+      {canAddAddress && (
+        <div>
+          <DeliveryAddressDialog
+            customerCode={code}
+            trigger={
+              <Button type="button" variant="outline" size="sm">
+                <MapPinPlusIcon />
+                New address
+              </Button>
+            }
+            onSaved={(address) => form.setFieldValue("deliveryAddressId", String(address.id))}
+          />
+        </div>
       )}
 
       <form.Subscribe selector={(s) => s.values.deliveryAddressId}>

@@ -65,7 +65,9 @@ function DialogContent({
         {...props}
         {...guard.contentProps}
       >
-        <DirtyDialogProvider report={guard.report}>{children}</DirtyDialogProvider>
+        <DirtyDialogProvider report={guard.report} reportSaving={guard.reportSaving}>
+          {children}
+        </DirtyDialogProvider>
         <DialogPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
         {guard.discardDialog}
         {showCloseButton && (

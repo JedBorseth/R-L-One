@@ -67,7 +67,10 @@ Then the panels:
 - **Lines**: #, Part, **Production**, Ordered, Shipped, **To ship**, Price, Value, Due and
   Status, with the description, **Customer ref** (what the customer calls the item, BOX32) when
   the item has one, and the line's flags (Exact quantity, Disposable pallets…). Price and value
-  are hidden without `prices.view`. Click a line to open its menu. **Production** is shown when
+  are hidden without `prices.view`. Under the due date, an open line planned on a delivery trip
+  shows **Planned on RT-105** and the trip's day (**Out on RT-105** once the truck has left);
+  with `despatch.view` the trip number opens that day's trip board on the trip. It goes when
+  the line has shipped in full or comes off the trip. Click a line to open its menu. **Production** is shown when
   a line has a job: see [A line's job](#a-lines-job).
 - **Line changes**: every quantity, due date and price amendment, newest first.
 - **Kit on line n**: each kit's components and their progress (kits only).
@@ -77,8 +80,8 @@ Then the panels:
   Each BOL shows its number, the delivery trip it went on (**RT-105**, which opens that day's
   trip board on the trip) and its invoice, all links. **All shipments** and **All invoices**
   open those lists for this order only.
-- **Purchase orders**: PO lines raised for the order, such as board for its jobs or bought-in
-  goods: the PO, supplier, the order line and job it is for, quantity, due date and status (for
+- **Purchase orders**: PO lines raised for the order, such as board for its jobs, bought-in
+  goods, or a sundry PO that names the order: the PO, supplier, the order line and job it is for, quantity, due date and status (for
   staff with `purchasing.view`).
 - **Details**: customer, account, order date, **Customer PO** (pencil to edit), acknowledgement
   (Not sent, sent date, or **Changed since sent**), **Delivery** (pencil to edit), entered and

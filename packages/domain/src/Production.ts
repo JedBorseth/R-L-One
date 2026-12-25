@@ -1278,7 +1278,12 @@ export const UpdateJobOperationInput = Schema.Struct({
   operationId: RowId,
   /** Not on an operation with bookings; takes the new machine's standards unless given. */
   machineCode: Schema.optionalKey(JobMachineCode),
+  /** Not changed while a timer runs on the step, nor once it has bookings. */
   operationCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /**
+   * The step's own setup, speed and crew; its planned day stays and its hours follow. Not
+   * changed once the step has bookings.
+   */
   setupMinutes: Schema.optionalKey(NonNegativeInt),
   runSpeed: Schema.optionalKey(NonNegative),
   operators: Schema.optionalKey(NonNegativeInt),
@@ -1575,6 +1580,21 @@ export const CorrectBookingInput = Schema.Struct({
   runHours: Schema.optionalKey(Schema.Number),
   downHours: Schema.optionalKey(Schema.Number),
   notes: Schema.optionalKey(Schema.String),
+  /**
+   * What the booking stood at, corrections included, when the new figures were typed: refused
+   * if somebody has corrected it since, so two people never take the same difference off twice.
+   */
+  was: Schema.optionalKey(
+    Schema.Struct({
+      goodQty: Schema.Number,
+      scrapQty: Schema.Number,
+      setupHours: Schema.Number,
+      runHours: Schema.Number,
+      downHours: Schema.Number,
+    }),
+  ),
+  /** A retry with the same key returns the correction already made. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type CorrectBookingInput = typeof CorrectBookingInput.Type;
 
@@ -1640,6 +1660,8 @@ export const ReverseMaterialIssueInput = Schema.Struct({
   issueId: RowId,
   /** Defaults to everything still returnable. */
   quantity: Schema.optionalKey(Positive),
+  /** A retry with the same key returns the return already made. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type ReverseMaterialIssueInput = typeof ReverseMaterialIssueInput.Type;
 

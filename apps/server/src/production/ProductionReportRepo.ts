@@ -42,7 +42,8 @@ const round = (value: number, places: number) => {
 
 const checkRange = (input: { readonly from: IsoDate; readonly to: IsoDate }) => {
   const days = daysBetween(input.from, input.to);
-  if (days < 0) return Effect.fail(new ValidationFailed({ message: "`to` is before `from`" }));
+  if (days < 0)
+    return Effect.fail(new ValidationFailed({ message: "The first date is after the last date" }));
   if (days >= PRODUCTION_REPORT_MAX_DAYS) {
     return Effect.fail(
       new ValidationFailed({

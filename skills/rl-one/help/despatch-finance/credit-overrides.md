@@ -18,7 +18,7 @@ cancelling needs `credit.override` (Accounts, Manager, Admin).
 ## Steps
 
 1. Click **Add override**.
-2. **Customer**: the account code (ZZACME).
+2. **Customer**: choose the account; type part of its name or its code (ZZACME) to find it.
 3. **Lets through**: **One order** or **One shipment**.
 4. **Reason**: why ("Cheque received, clears next week").
 5. Click **Add override**. RL One says "Override added for ZZACME".
@@ -42,6 +42,8 @@ To withdraw an unused one, cancel it ("Cancel override"); it stays listed as can
 ## Good to know
 
 - One unused override of each kind per customer at a time.
+- A shipment override works from the **Ship** button on trips and on the delivery schedule and
+  board, not yet from the Shipping screen, where an on-stop account's lines stay greyed out.
 - Only the keyed **On stop** status is checked; balances against credit limits are not.
 - Putting an account on or off stop is done on the customer
   ([put an account on stop](../sales/put-an-account-on-stop.md)).

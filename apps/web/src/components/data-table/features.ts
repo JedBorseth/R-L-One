@@ -35,6 +35,19 @@ export const filterFn_oneOf = constructFilterFn({
   autoRemove: (value: unknown) => !Array.isArray(value) || value.length === 0,
 });
 
+/** The search box of a list: text anywhere in a row, whatever spaces were pasted around it. */
+export const filterFn_searchText = constructFilterFn({
+  filter: (dataValue: unknown, search: string) =>
+    String(dataValue ?? "")
+      .toLowerCase()
+      .includes(search),
+  resolveFilterValue: (value: unknown) =>
+    String(value ?? "")
+      .trim()
+      .toLowerCase(),
+  autoRemove: (value: unknown) => String(value ?? "").trim() === "",
+});
+
 /**
  * The one feature set every staff list uses: client-side sorting, a global search box,
  * faceted column filters, column visibility and pagination. Lists load at most a few
@@ -56,6 +69,7 @@ export const dataTableFeatures = tableFeatures({
   filterFns: {
     includesString: filterFn_includesString,
     oneOf: filterFn_oneOf,
+    searchText: filterFn_searchText,
   },
   columnFacetingFeature,
   facetedRowModel: createFacetedRowModel(),
