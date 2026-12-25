@@ -1287,7 +1287,7 @@ its minimum and re-order level, from the supplier it was last ordered from (else
 that sells the grade) at that supplier's band price, and raises one board PO per supplier to
 general stock. The purchasing dashboard counts the sizes due a re-order ("Stock board below
 min"). Board on order for a job does not count towards the minimum: goods in holds it for that
-job. Grades carry their ECT and Mullen burst test in their own fields, read from the name when
+job. The Minimum stock list goes by the same rule. Grades carry their ECT and Mullen burst test in their own fields, read from the name when
 a grade is added, and Setup › Board grades can add rl-erp's price-book grades in a flute at once.
 
 Why: purchasing asked for stock board to be separated from other stock and to order stock sheets
@@ -3773,7 +3773,9 @@ a board receipt (`PCKt016`) is broken into pallets, each with a bin and a locati
   totals as before. Rolls (one pallet record per roll) and finished-goods pallets are unchanged.
 - A finished pallet can be **split** (Pallets, the part page or the job page): some of its boxes
   go on a new pallet with the same job, location and cost, with `transfer_out`/`transfer_in`
-  movements "Split pallet N" in its history, and both load tags print. Shipping part of a pallet
+  movements "Split pallet N" in its history, and both load tags print. It is still the stock its
+  job made, booked in when the first pallet was, so it is written off, amended and aged with it;
+  so is part of a pallet moved to a customer's location. Shipping part of a pallet
   already leaves the rest on it; the despatch page then offers its new load tag.
 
 Why: board is bought and used by the sheet, and tracing a bad PO to the jobs that used it is

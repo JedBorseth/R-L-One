@@ -43,7 +43,7 @@ even when it is allocated to a new job. The part's sheet shows the whole part, w
 
 - Tiles: **Stock value** (costs only), **Below minimum** (or "All parts covered"), **Pallets on
   hand**, **Free stock** (free against allocated).
-- **Below minimum** panel: free stock plus stock on order against each part's minimum. With
+- **Below minimum** panel: free stock plus what is on order for stock against each part's minimum. With
   costs, **Top parts by value**.
 - [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds the
   tiles and both panels away. The parts below minimum are still under **Status** › Below minimum
@@ -84,7 +84,7 @@ Buttons, each shown only to those allowed:
 ## Good to know
 
 - **Free** is on hand less what is allocated to jobs. A part is **Below min** when free plus on
-  order is under its minimum.
+  order for stock is under its minimum; stock on order for a job is that job's.
 - Stock values are each pallet's own unit cost.
 - An item is finish stock because its customer is the house account. Its part appears with its
   first order, as any item's does. Make more of it with a

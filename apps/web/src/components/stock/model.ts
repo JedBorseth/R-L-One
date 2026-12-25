@@ -69,14 +69,14 @@ export const levelTones: Record<StockLevel, Tone> = {
   ok: "success",
 };
 
-/** Matches the server's minimum stock list: free plus on order below the minimum. */
+/** Matches the server's minimum stock list: free plus on order for stock below the minimum. */
 export const stockLevel = (part: {
   readonly minStock: number;
   readonly free: number;
-  readonly onOrder: number;
+  readonly onOrderForStock: number;
   readonly physical: number;
 }): StockLevel =>
-  part.minStock > 0 && part.free + part.onOrder < part.minStock
+  part.minStock > 0 && part.free + part.onOrderForStock < part.minStock
     ? "below"
     : part.physical <= 0
       ? "empty"
@@ -89,6 +89,7 @@ interface RowFigures {
   readonly physical: number;
   readonly allocated: number;
   readonly onOrder: number;
+  readonly onOrderForStock: number;
   readonly minStock: number;
 }
 
@@ -109,6 +110,7 @@ const wholeFigures = (part: StockPart): RowFigures => ({
   physical: part.physical,
   allocated: part.allocated,
   onOrder: part.onOrder,
+  onOrderForStock: part.onOrderForStock,
   minStock: part.minStock,
 });
 
@@ -167,6 +169,7 @@ export function buildStockRows(
       physical: part.overrun,
       allocated: part.overrunAllocated,
       onOrder: 0,
+      onOrderForStock: 0,
       minStock: 0,
     });
     const own: RowFigures = {
