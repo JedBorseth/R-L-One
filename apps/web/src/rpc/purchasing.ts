@@ -191,6 +191,7 @@ export const cancelPurchaseOrderLinesAtom = RlOneClient.mutation("cancelPurchase
 export const supplierRequestsKey = "supplier-requests";
 export const supplierRequestsAtom = (filter: {
   readonly supplierCode?: string;
+  readonly specNo?: string;
   readonly includeClosed?: boolean;
 }) =>
   RlOneClient.query("listSupplierRequests", filter, {
@@ -210,6 +211,12 @@ export const jobsWithoutBoardAtom = RlOneClient.query(
   {},
   { reactivityKeys: [purchasingKey] },
 );
+
+/** The standard notes a buyer can put on a PO (Setup, Code tables, Standard PO notes). */
+export const standardPoNotesAtom = RlOneClient.query("listReferenceCodes", {
+  kind: "standard_po_note",
+  limit: 500,
+});
 
 /** Purchase order lines bought for a sales order: board and bought-in items for its lines. */
 export const orderPurchaseLinesAtom = (salesOrderNo: number) =>

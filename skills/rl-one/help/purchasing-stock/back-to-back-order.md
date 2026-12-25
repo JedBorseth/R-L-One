@@ -24,10 +24,17 @@ Purchasing → Purchase orders → **Back-to-back order**. Needs both `purchasin
    **New address**.
 3. **Supplier**, and **Supplier delivers to**: **Our works**, **Customer's delivery address**
    (the delivery address above), or **No address (arranged with the supplier)**.
+   **Order date** starts on today; change it when the order was placed on another day. It
+   goes on the sales order and the PO. A selling price left blank is the price on file on
+   that date, so an order dated before a price increase takes the old price
+   ([How a line is priced](../sales/how-a-line-is-priced.md)); the supplier's price on file
+   is not dated.
 4. For each item: the item number, **Quantity**, selling price (blank = **On file**), the
    customer's due date, the supplier's delivery date, the supplier's price (blank = **On
    file**) and the supplier's part reference. **Add item** for more.
-5. Optional **PO notes**.
+5. Optional **PO notes**; **Add standard note** adds one kept on Setup →
+   [Code tables](../general/code-tables.md) → Standard PO notes (shown only when there is a
+   standard note with text; Admin and Manager add them).
 6. Click **Enter order and PO**. A message names the new order and PO.
 
 ## Good to know
