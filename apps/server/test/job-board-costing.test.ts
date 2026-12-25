@@ -1,12 +1,22 @@
 import { expect, layer } from "@effect/vitest";
-import { ProductionRpcs } from "@rl-one/domain";
+import {
+  BoardLotRpcs,
+  type IsoDate,
+  ProductionRpcs,
+  RollStockRpcs,
+  StockRpcs,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
+import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
 
 /**
  * Board issued costs the job (PCKt011; go-live questionnaire P7, 2026-12-14): finished stock
@@ -58,8 +68,13 @@ const newJob = (registerCost = 3.22) =>
     return { client, woNo, board };
   }).pipe(Effect.orDie);
 
-/** A pallet of `partId` at `unitCost` a sheet. */
-const pallet = (partId: number, unitCost: number, quantity = 600) =>
+/** A pallet of `partId` at `unitCost` a sheet, held for `worksOrderNo` when given. */
+const pallet = (
+  partId: number,
+  unitCost: number,
+  quantity = 600,
+  worksOrderNo: number | null = null,
+) =>
   Effect.gen(function* () {
     return yield* (yield* StockLedger).receive({
       type: "adjustment",
@@ -67,10 +82,62 @@ const pallet = (partId: number, unitCost: number, quantity = 600) =>
       quantity,
       unitCost,
       reference: "ZZ test board",
+      worksOrderNo,
     });
   });
 
-layer(testLayer(ProductionHandlers))("job board costing", (it) => {
+/**
+ * A job for stock, at the test item's cost of $1.00 each from 1000, 1 up on the stock sheet
+ * `sheet` or on mill board of the grade `mill`; `spec` sets anything else on the item.
+ */
+const stockJob = (
+  board: { readonly sheet: number } | { readonly mill: number },
+  spec: Record<string, number> = {},
+  quantity = 1000,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const client = yield* RpcTest.makeClient(ProductionRpcs);
+    const customerCode = yield* fixtures.customer();
+    const { specVersionId } = yield* fixtures.spec(customerCode, {
+      machines: [yield* fixtures.machine()],
+    });
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    yield* sql`
+      UPDATE spec_versions SET ${sql.update({
+        number_out_deckle: 1,
+        number_out_chop: 1,
+        ...("sheet" in board
+          ? { stock_board_part_id: board.sheet }
+          : {
+              supplier_material_id: yield* fixtures.supplies(
+                yield* fixtures.supplier(),
+                board.mill,
+              ),
+            }),
+        ...spec,
+      })} WHERE id = ${specVersionId}
+    `;
+    const job = yield* client.createStockWorksOrder({
+      partId,
+      quantity,
+      dueOn: "2033-03-03" as IsoDate,
+    });
+    return { client, woNo: job.woNo, operationId: job.operations[0]!.id };
+  }).pipe(Effect.orDie);
+
+const registerCost = (partId: number, cost: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE parts SET sheet_cost = ${cost} WHERE id = ${partId}`;
+  }).pipe(Effect.orDie);
+
+const Few = (minimum: number, maximum: number) =>
+  Schema.Int.check(Schema.isBetween({ minimum, maximum }));
+
+layer(
+  testLayer(Layer.mergeAll(ProductionHandlers, StockHandlers, BoardLotHandlers, RollStockHandlers)),
+)("job board costing", (it) => {
   it.effect("costs the job's stock with a substitute board at its own pallet cost", () =>
     Effect.gen(function* () {
       const { client, woNo, board } = yield* newJob();
@@ -189,6 +256,150 @@ layer(testLayer(ProductionHandlers))("job board costing", (it) => {
         adjustmentEach: 0.25,
         stockUnitCost: 4.25,
       });
+    }),
+  );
+
+  // Half a mill job's board is its own and half a substitute 10 cents a sheet dearer: whatever
+  // the layout, its boxes carry the extra spent, no more.
+  it.effect.prop(
+    "spreads what the board issued cost over plan across the job's boxes",
+    { hundreds: Few(1, 50), up: Few(1, 4), across: Few(1, 3), along: Few(1, 2) },
+    ({ hundreds, up, across, along }) =>
+      Effect.gen(function* () {
+        const quantity = hundreds * 100;
+        const board = yield* fixtures.boardPart();
+        const other = yield* fixtures.boardPart();
+        const { client, woNo } = yield* stockJob(
+          { mill: board.materialId },
+          { number_out_deckle: up, order_across: across, order_along: along },
+          quantity,
+        );
+        const sheets = Math.ceil(quantity / (up * across * along));
+        const own = yield* pallet(board.partId, 0.4, sheets / 2, woNo);
+        yield* client.issueMaterial({ woNo, palletId: own, quantity: sheets / 2 });
+        yield* client.issueMaterial({
+          woNo,
+          palletId: yield* pallet(other.partId, 0.5, sheets / 2),
+          quantity: sheets / 2,
+          substitute: true,
+        });
+        const job = yield* client.getWorksOrder({ woNo });
+        expect(job.boardRequiredQty).toBe(sheets);
+        expect(job.costs?.board).toMatchObject({ plannedSheets: sheets, issuedSheets: sheets });
+        expect(job.costs!.board!.adjustmentEach).toBeCloseTo((sheets * 0.05) / quantity, 3);
+      }),
+    { arbitrary: { runs: 6 }, timeout: 60_000 },
+  );
+
+  it.effect("costs board sheeted off a roll by the sheet, not the pound", () =>
+    Effect.gen(function* () {
+      const rolls = yield* RpcTest.makeClient(RollStockRpcs);
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const grade = zz("R");
+      yield* rolls.upsertRollGrade({
+        code: grade,
+        lbPerMsf: 125,
+        widths: [{ widthIn: 48, minRolls: 0, rollLbs: 2000 }],
+      });
+      const roll = yield* stock.createPart({
+        kind: "roll",
+        grade,
+        rollWidthIn: 48,
+        lbPerMsf: 125,
+      });
+      const sheet = yield* fixtures.boardPart(grade, 640, 768);
+      yield* registerCost(sheet.partId, 0.7);
+      const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
+      const costOffRoll = (perLb: number) =>
+        Effect.gen(function* () {
+          const { client, woNo, operationId } = yield* stockJob({ sheet: sheet.partId });
+          yield* rolls.planJobRoll({ woNo, palletId: yield* pallet(roll.id, perLb, 2000) });
+          // Booking the run takes the planned feet off the roll, in pounds.
+          yield* client.bookProduction({ operationId, goodQty: 1000, operatorCode });
+          return (yield* client.getWorksOrder({ woNo })).costs!.board!;
+        });
+      // 1,000 sheets 40 x 48 are 13,333 sq ft: 1,666.65 lb, $700 at $0.42 a pound, as planned.
+      const planned = yield* costOffRoll(0.42);
+      expect(planned.issuedSheets).toBeCloseTo(1000, 1);
+      expect(planned).toMatchObject({ issuedCost: 699.99, stockUnitCost: 1 });
+      // $750 at $0.45: 5 cents a sheet over, 1 sheet a box.
+      expect(yield* costOffRoll(0.45)).toMatchObject({ issuedCost: 749.99, stockUnitCost: 1.05 });
+    }),
+  );
+
+  it.effect("costs a tray and lid as planned on their own planned sheets", () =>
+    Effect.gen(function* () {
+      const tray = yield* fixtures.boardPart();
+      yield* registerCost(tray.partId, 0.5);
+      const lid = yield* fixtures.boardPart(undefined, 200, 300);
+      const { client, woNo } = yield* stockJob(
+        { sheet: tray.partId },
+        { blank2_width_16ths: 200, blank2_length_16ths: 300 },
+      );
+      const stockCost = client
+        .getWorksOrder({ woNo })
+        .pipe(Effect.map((job) => job.costs?.board?.stockUnitCost));
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(tray.partId, 0.5, 1000),
+        quantity: 1000,
+      });
+      expect(yield* stockCost).toBe(1);
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* pallet(lid.partId, 0.2, 1000),
+        quantity: 1000,
+        substitute: true,
+      });
+      expect(yield* stockCost).toBe(1);
+      expect((yield* client.getWorksOrder({ woNo })).costs?.material).toBe(700);
+    }),
+  );
+
+  it.effect("takes the board $0 trim saves off a stock-sheet job and a mill-board job alike", () =>
+    Effect.gen(function* () {
+      const lots = yield* RpcTest.makeClient(BoardLotRpcs);
+      const board = yield* fixtures.boardPart();
+      yield* registerCost(board.partId, 0.4);
+      yield* pallet(board.partId, 0.4, 1000);
+      const trim = yield* lots.moveToTrim({
+        source: "stock",
+        fromPartId: board.partId,
+        materialId: board.materialId,
+        width16ths: 768,
+        length16ths: 1280,
+        quantity: 1000,
+        reason: "ZZ excess",
+      });
+      for (const on of [{ sheet: board.partId }, { mill: board.materialId }]) {
+        const { client, woNo } = yield* stockJob(on);
+        const bought = yield* pallet(board.partId, 0.4, 500, woNo);
+        yield* client.issueMaterial({ woNo, palletId: bought, quantity: 500 });
+        yield* client.issueMaterial({
+          woNo,
+          partId: trim.partId,
+          quantity: 500,
+          substitute: true,
+        });
+        // $200 of board where the cost price has $400: 20 cents a box less.
+        expect((yield* client.bookToStock({ woNo, quantity: 1000 })).unitCost).toBe(0.8);
+      }
+    }),
+  );
+
+  // The test item costs $1.30 each at 500 and $1.00 each from 1,000.
+  it.effect("keeps a stock job at the item's cost for its quantity when that changes", () =>
+    Effect.gen(function* () {
+      const board = yield* fixtures.boardPart();
+      const costOf = (raised: number, quantity: number) =>
+        Effect.gen(function* () {
+          const { client, woNo } = yield* stockJob({ sheet: board.partId }, {}, raised);
+          yield* client.updateWorksOrder({ woNo, quantity });
+          return (yield* client.getWorksOrder({ woNo })).costs?.board?.stockUnitCost;
+        });
+      expect(yield* costOf(500, 500)).toBe(1.3);
+      expect(yield* costOf(500, 1000)).toBe(1);
+      expect(yield* costOf(1000, 500)).toBe(1.3);
     }),
   );
 });

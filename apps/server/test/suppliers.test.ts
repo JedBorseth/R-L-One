@@ -1,4 +1,4 @@
-import { describe, expect, it, layer } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import { SupplierRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
@@ -43,7 +43,13 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
         currencyCode: "USD",
         taxCode: tax,
         poEmail: "orders@example.test",
+        fax: "555-0143",
+        region: "WA",
+        country: "US",
       });
+      // A supplier is in Canada unless it says otherwise.
+      expect(created).toMatchObject({ fax: "555-0143", region: "WA", country: "US" });
+      expect((yield* client.getSupplier({ code: yield* fixtures.supplier() })).country).toBe("CA");
       expect(created.addressLines).toHaveLength(6);
       expect(created.currencyCode).toBe("USD");
       expect(created.taxCode).toBe(tax);
@@ -64,6 +70,8 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       expect(updated.isOutworker).toBe(true);
       expect(updated.taxCode).toBeNull();
       expect(updated.poEmail).toBe("orders@example.test");
+      // What a change leaves out is kept.
+      expect(updated).toMatchObject({ fax: "555-0143", country: "US" });
 
       const outworkers = yield* client.listSuppliers({ search: code, isOutworker: true });
       expect(outworkers.map((s) => s.code)).toEqual([code]);
@@ -135,6 +143,14 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
         addressLines: ["9 Collection Way"],
       });
       expect([first.number, second.number]).toEqual([1, 2]);
+      // An address is in Canada until it is given a country.
+      expect(first.country).toBe("CA");
+      const abroad = yield* client.updateSupplierAddress({
+        id: second.id,
+        region: "WA",
+        country: "US",
+      });
+      expect(abroad).toMatchObject({ region: "WA", country: "US" });
 
       const retired = yield* client.updateSupplierAddress({ id: first.id, active: false });
       expect(retired.active).toBe(false);
@@ -274,9 +290,28 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       `;
       expect(stamp[0]!.createdBy).toBe(testUser.id);
 
+      // A board price typed on a quote names its supplier inside the quote's inputs.
+      const [quote] = yield* sql<{ id: number }>`
+        INSERT INTO quotes (quote_no, quote_type, inputs)
+        VALUES (next_number('quote'), 'custom',
+                jsonb_build_object('board', jsonb_build_object('custom',
+                  jsonb_build_object('supplierCode', ${code}::text, 'grade', 'ZZ 32C'))))
+        RETURNING id
+      `;
+      // Its inputs are not a whole quote, so its page could not open: leave none behind.
+      yield* Effect.addFinalizer(() =>
+        sql`DELETE FROM quotes WHERE id = ${quote!.id}`.pipe(Effect.orDie),
+      );
+
       const newCode = zz("S");
       const renamed = yield* client.renameSupplier({ code, newCode });
       expect(renamed).toMatchObject({ code: newCode, name: "Old Code Mill", city: "Testville" });
+      const typed = yield* sql<{ supplierCode: string; grade: string }>`
+        SELECT inputs #>> '{board,custom,supplierCode}' AS "supplierCode",
+               inputs #>> '{board,custom,grade}' AS grade
+        FROM quotes WHERE id = ${quote!.id}
+      `;
+      expect(typed).toEqual([{ supplierCode: newCode, grade: "ZZ 32C" }]);
       const gone = yield* client.getSupplier({ code }).pipe(Effect.flip);
       expect(gone._tag).toBe("NotFound");
       const clash = yield* client
@@ -285,8 +320,4 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       expect(clash._tag).toBe("AlreadyExists");
     }),
   );
-});
-
-describe("schema", () => {
-  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(14));
 });

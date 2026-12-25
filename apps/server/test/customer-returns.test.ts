@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { CustomerReturnRpcs, DespatchRpcs, InvoiceRpcs } from "@rl-one/domain";
+import { CustomerReturnRpcs, DespatchRpcs, InvoiceRpcs, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -156,6 +156,39 @@ layer(TestLive)("customer returns", (it) => {
           })
           .pipe(Effect.flip);
         expect(tooMany._tag).toBe("InvalidState");
+
+        // Nor a day it can't have come back on, or a quantity that rounds to nothing.
+        const scrapped = { despatchLineId: d.despatchLineId, disposition: "scrap" } as const;
+        for (const [returnedOn, quantity, message] of [
+          ["2020-01-02", 1, "can't have come back before that"],
+          ["2099-01-02", 1, "can't be in the future"],
+          [undefined, 0.001, "at least 0.01"],
+        ] as const) {
+          const refused = yield* returns
+            .recordCustomerReturn({
+              despatchNo: d.despatchNo,
+              reason: "other",
+              ...(returnedOn ? { returnedOn: returnedOn as IsoDate } : {}),
+              lines: [{ ...scrapped, quantity }],
+            })
+            .pipe(Effect.flip);
+          expect(refused).toMatchObject({
+            _tag: "ValidationFailed",
+            message: expect.stringContaining(message),
+          });
+        }
+
+        // The order line has shipped: it is named by its order, not by an internal number.
+        const again = yield* (yield* RpcTest.makeClient(DespatchRpcs))
+          .createDespatch({
+            customerCode: d.customerCode,
+            lines: [{ salesOrderLineId: d.salesOrderLineId, quantity: 1 }],
+          })
+          .pipe(Effect.flip);
+        expect(again).toMatchObject({
+          _tag: "ValidationFailed",
+          message: `Order line ${d.orderNo}/1 has already been shipped`,
+        });
 
         // Listed against the despatch, the order and the customer.
         const byDespatch = yield* returns.listCustomerReturns({ despatchNo: d.despatchNo });

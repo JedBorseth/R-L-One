@@ -90,7 +90,7 @@ export class TrimMove extends Schema.Class<TrimMove>("TrimMove")({
   source: TrimSource,
   /** The job whose leftovers these were; it keeps the board's full cost. */
   fromWoNo: Schema.NullOr(Schema.Int),
-  /** The stock board taken out to trim. */
+  /** The board they were cut from, and its sheets: the job's, or stock board taken out. */
   fromPartNo: Schema.NullOr(Schema.String),
   fromQuantity: Schema.Number,
   /** The trim part (size and grade) and the lot it went into. */
@@ -171,7 +171,10 @@ export const MoveToTrimInput = Schema.Struct({
    * sheets oldest PO first.
    */
   fromPoRef: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  /** `stock`: sheets of stock board taken out; default `quantity`. */
+  /**
+   * Full sheets the trim was cut from, default `quantity`: taken out of stock for `stock`, and
+   * for `job` no longer with the job, so reconciling it does not return them as well.
+   */
   fromQuantity: Schema.optionalKey(Positive),
   /** The trimmed sheet's grade (board material) and size. */
   materialId: RowId,

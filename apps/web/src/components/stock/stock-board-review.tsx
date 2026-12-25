@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { formatDate, formatMoney, formatMoneyIn, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
 import {
@@ -147,11 +147,14 @@ export function StockSheetPrice({
   sheets,
   sheetFt2,
   pricePerMsf,
+  currencyCode = "CAD",
   priceBook,
 }: {
   readonly sheets: number;
   readonly sheetFt2: number;
   readonly pricePerMsf: number | null;
+  /** The supplier's currency, which its price is in. */
+  readonly currencyCode?: string | undefined;
   /** The price book the price came from, when not the supplier's own prices. */
   readonly priceBook?: string | undefined;
 }) {
@@ -165,10 +168,13 @@ export function StockSheetPrice({
   return (
     <span className="grid gap-0.5 text-sm tabular" data-testid="sheet-price">
       <span className="text-muted-foreground text-xs">
-        {formatMoney(pricePerMsf)} / MSF · {formatMoney((pricePerMsf * sheetFt2) / 1000)} / sheet
+        {formatMoneyIn(pricePerMsf, currencyCode)} / MSF ·{" "}
+        {formatMoneyIn((pricePerMsf * sheetFt2) / 1000, currencyCode)} / sheet
       </span>
       <span className="font-semibold">
-        {sheets > 0 ? formatMoney(boardLineValue(sheets, sheetFt2, pricePerMsf)) : "—"}
+        {sheets > 0
+          ? formatMoneyIn(boardLineValue(sheets, sheetFt2, pricePerMsf), currencyCode)
+          : "—"}
       </span>
       {priceBook && (
         <span className="text-muted-foreground text-xs">From price book {priceBook}</span>
@@ -214,6 +220,8 @@ export function StockBoardSizeSummary({
   readonly showMoney: boolean;
 }) {
   const u = line.usage;
+  const currencyCode =
+    line.suppliers.find((s) => s.supplierCode === review?.supplierCode)?.currencyCode ?? "CAD";
   const items: Array<[string, string]> = [
     ["On hand", formatNumber(line.onHand)],
     ["Held for jobs", formatNumber(line.allocated)],
@@ -239,7 +247,7 @@ export function StockBoardSizeSummary({
               ? `${review.tier.index} of ${review.tier.count}${
                   review.tier.pricePerMsf === null
                     ? ""
-                    : ` · ${formatMoney(review.tier.pricePerMsf)} / MSF`
+                    : ` · ${formatMoneyIn(review.tier.pricePerMsf, currencyCode)} / MSF`
                 }`
               : review
                 ? "No price breaks"
@@ -352,7 +360,7 @@ export function StockBoardPoReview({
           <span>
             <span className="font-medium">{po.supplierName}</span>: {po.lines}{" "}
             {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF in all
-            {po.value === null ? "" : `, ${formatMoney(po.value)}`}
+            {po.value === null ? "" : `, ${formatMoneyIn(po.value, po.currencyCode)}`}
           </span>
           {po.notes.map((note) => (
             <span
@@ -636,6 +644,7 @@ function SettingsForm({
                     ? bandPrice(standardOption.bands, standardSheets * line.sheetFt2)
                     : null
                 }
+                currencyCode={standardOption?.currencyCode}
                 priceBook={standardOption?.priceBook}
               />
             </div>
@@ -710,7 +719,9 @@ export function StockSheetLineReview({
     >
       <p className="text-sm tabular">
         {formatNumber(line.msf)} MSF
-        {line.pricePerMsf === null ? "" : ` at ${formatMoney(line.pricePerMsf)} / MSF`}
+        {line.pricePerMsf === null
+          ? ""
+          : ` at ${formatMoneyIn(line.pricePerMsf, po?.currencyCode ?? "CAD")} / MSF`}
         {line.tier ? ` · price tier ${line.tier.index} of ${line.tier.count}` : ""}
         {po ? ` · ${formatNumber(po.msf)} MSF on the PO in all` : ""}
       </p>

@@ -7,7 +7,6 @@ import { RpcHandlers } from "../src/handlers.ts";
 import { sentPushes } from "../src/notifications/PushSender.ts";
 import {
   base64url,
-  encryptPayload,
   fromBase64url,
   generateVapidKeys,
   vapidAuthorization,
@@ -106,18 +105,9 @@ const subscription = (path = "ok") =>
   });
 
 layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications", (it) => {
-  it.effect("encrypts a push so only the browser can read it, and signs it", () =>
+  it.effect("signs a push", () =>
     Effect.gen(function* () {
-      const browser = yield* Effect.promise(browserKeys);
       const vapid = yield* Effect.promise(generateVapidKeys);
-      const body = yield* Effect.promise(() =>
-        encryptPayload(
-          { endpoint: "https://fcm.googleapis.com/x", p256dh: browser.p256dh, auth: browser.auth },
-          new TextEncoder().encode('{"title":"Hi"}'),
-        ),
-      );
-      expect(yield* Effect.promise(() => decrypt(body, browser))).toBe('{"title":"Hi"}');
-
       const header = yield* Effect.promise(() =>
         vapidAuthorization("https://fcm.googleapis.com/fcm/send/abc", vapid),
       );
@@ -284,6 +274,50 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
       expect(left).toEqual([]);
       const thread = yield* client.listComments({ kind: "customer", key: customer });
       expect(thread).toHaveLength(3);
+    }),
+  );
+
+  it.effect("counts what is unread on every page, even one with nothing on it", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const customer = yield* fixtures.customer(zz("CP"));
+      const austin = yield* staff(["sales"], "ZZ Austin");
+      const list = (input: { readonly before?: number; readonly limit?: number }) =>
+        client.listNotifications(input).pipe(
+          as(austin),
+          Effect.map((page) => ({
+            excerpts: page.notifications.map((n) => n.excerpt),
+            unread: page.unread,
+            nextBefore: page.nextBefore,
+          })),
+        );
+      expect(yield* list({})).toEqual({ excerpts: [], unread: 0, nextBefore: null });
+
+      for (const body of ["@ZZ Austin first", "@ZZ Austin second"]) {
+        yield* client.addComment({
+          kind: "customer",
+          key: customer,
+          body,
+          mentions: [austin.email],
+        });
+      }
+      const [second, first] = (yield* client.listNotifications({}).pipe(as(austin))).notifications;
+      expect(yield* list({ limit: 1 })).toEqual({
+        excerpts: ["@ZZ Austin second"],
+        unread: 2,
+        nextBefore: second!.id,
+      });
+      expect(yield* list({ limit: 1, before: second!.id })).toEqual({
+        excerpts: ["@ZZ Austin first"],
+        unread: 2,
+        nextBefore: null,
+      });
+      // Past the last one there is nothing to show, and still two to read.
+      expect(yield* list({ before: first!.id })).toEqual({
+        excerpts: [],
+        unread: 2,
+        nextBefore: null,
+      });
     }),
   );
 

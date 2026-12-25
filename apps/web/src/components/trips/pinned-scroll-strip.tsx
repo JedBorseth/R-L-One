@@ -42,11 +42,22 @@ export function PinnedScrollStrip({
     return () => observer.disconnect();
   }, []);
 
-  /** Moves the other two to where `from` is scrolled; each one's own event then stops here. */
+  /** Where `follow` last put each one, until its own scroll event arrives. */
+  const placed = useRef(new WeakMap<HTMLDivElement, number>());
+
+  /**
+   * Moves the other two to where `from` is scrolled. Each then sends its own event, a frame
+   * later: that one is dropped, or it would pull `from` back while it is still being dragged.
+   */
   const follow = (from: HTMLDivElement) => {
+    const echo = placed.current.get(from) === from.scrollLeft;
+    placed.current.delete(from);
+    if (echo) return;
     for (const el of [strip.current, top.current, bottom.current]) {
-      if (el && el !== from && Math.abs(el.scrollLeft - from.scrollLeft) >= 1)
+      if (el && el !== from && Math.abs(el.scrollLeft - from.scrollLeft) >= 1) {
         el.scrollLeft = from.scrollLeft;
+        placed.current.set(el, el.scrollLeft);
+      }
     }
   };
 

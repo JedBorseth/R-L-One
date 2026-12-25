@@ -12,7 +12,7 @@ what open jobs still need. Purchasing buys in tons; jobs use linear feet or squa
 
 ## Where
 
-Stock → **Roll stock**. Needs `stock.view`.
+Inventory → **Roll stock**. Needs `stock.view`.
 
 ## What it shows
 
@@ -52,6 +52,7 @@ shows on the job, and can be reversed there.
 - A job counts as demand when its item's board grade is a roll grade's code.
 - Feet held for a job count once: as held, not again as demand, so the truck to order doesn't
   order them twice. Using a planned roll on its job here marks the plan used.
+- Feet planned past what a roll holds stay job demand, so the truck still orders them.
 - Job demand needs the item's sheet size and the grade's widths; the **Best roll** column says
   when one is missing or no width fits.
 

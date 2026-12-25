@@ -5,9 +5,11 @@ import {
   type DespatchSummary,
   type InvoiceStatus,
   type InvoiceSummary,
+  type OrderLineTrip,
   type SalesOrder,
   type SalesOrderLine,
   type SalesOrderLineAmendment,
+  tripLabel,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -113,6 +115,7 @@ import {
   formatMoneyIn,
   formatNumber,
   price as formatPriceText,
+  price,
   todayIso,
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
@@ -197,7 +200,7 @@ const isLineLate = (line: SalesOrderLine) =>
  * The value still to ship on a line: its share by quantity, except that a lot price is billed
  * whole on the line's first despatch, so a lot line owes nothing once anything has shipped.
  */
-const outstandingValue = (l: SalesOrderLine, units: PriceUnits) => {
+const valueToShip = (l: SalesOrderLine, units: PriceUnits) => {
   if (l.quantity <= 0) return 0;
   if (units.isLot(l.priceUnitCode)) return l.despatchedQty > 0 ? 0 : (l.lineValue ?? 0);
   return ((l.lineValue ?? 0) * l.outstandingQty) / l.quantity;
@@ -205,7 +208,8 @@ const outstandingValue = (l: SalesOrderLine, units: PriceUnits) => {
 
 /**
  * How much of the order is still to ship, by value, or by quantity for staff who can't see
- * prices (the server sends them no line values).
+ * prices (the server sends them no line values). A make-only line ships but is never invoiced,
+ * so it counts towards what has shipped and not towards the value outstanding.
  */
 const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, units: PriceUnits) => {
   const live = lines.filter((l) => l.status !== "cancelled");
@@ -213,14 +217,21 @@ const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, uni
   const sum = (rows: ReadonlyArray<SalesOrderLine>, f: (l: SalesOrderLine) => number) =>
     rows.reduce((s, l) => s + f(l), 0);
   const total = prices ? sum(live, (l) => l.lineValue ?? 0) : sum(live, (l) => l.quantity);
+  const left = prices
+    ? (l: SalesOrderLine) => valueToShip(l, units)
+    : (l: SalesOrderLine) => l.outstandingQty;
+  const toShip = sum(open, left);
   const outstanding = prices
-    ? sum(open, (l) => outstandingValue(l, units))
-    : sum(open, (l) => l.outstandingQty);
+    ? sum(
+        open.filter((l) => l.orderType !== "works_only"),
+        left,
+      )
+    : toShip;
   return {
     live,
     total,
     outstanding,
-    shippedPct: total > 0 ? (total - outstanding) / total : 0,
+    shippedPct: total > 0 ? (total - toShip) / total : 0,
   };
 };
 
@@ -574,6 +585,25 @@ function UnitLabel({ code }: { readonly code: string }) {
   return usePriceUnits().label(code);
 }
 
+/**
+ * The delivery trip a line is planned on and its day, linked to the trips board for those who
+ * may open it. A trip that has left reads "Out on".
+ */
+function LineTrip({ trip }: { readonly trip: OrderLineTrip }) {
+  const mayOpen = useAccess().canCall("getTripBoard");
+  return (
+    <span className="text-muted-foreground text-xs">
+      {trip.status === "planned" ? "Planned on" : "Out on"}{" "}
+      {mayOpen ? (
+        <TripLink tripNo={trip.tripNo} tripDate={trip.tripDate} />
+      ) : (
+        tripLabel(trip.tripNo)
+      )}
+      , {formatDate(trip.tripDate)}
+    </span>
+  );
+}
+
 const lineColumns = lineHelper.columns([
   lineHelper.accessor("lineNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="#" />,
@@ -679,7 +709,10 @@ const lineColumns = lineHelper.columns([
     cell: (info) => (
       <span className="inline-flex flex-col items-end leading-tight">
         <span>
-          {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}{" "}
+          {/* Up to four decimals, as it was priced: $0.4125 is not $0.41. */}
+          {info.getValue() === null ? "" : "$"}
+          {price(info.getValue())}
+          {info.row.original.currencyCode === "CAD" ? "" : ` ${info.row.original.currencyCode}`}{" "}
           <span className="text-muted-foreground text-xs">
             <UnitLabel code={info.row.original.priceUnitCode} />
           </span>
@@ -720,6 +753,7 @@ const lineColumns = lineHelper.columns([
                 : `Next delivery ${formatDate(line.nextDueOn)}, ${formatDue(line.nextDueOn)}`}
             </span>
           )}
+          {line.plannedTrip !== null && <LineTrip trip={line.plannedTrip} />}
         </span>
       );
     },
@@ -1242,8 +1276,9 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
 }
 
 /**
- * Purchase orders bought for this order: board for its jobs and bought-in items for its lines,
- * each linked to its PO. Nothing when there are none, or for staff who can't see purchasing.
+ * Purchase orders bought for this order: board for its jobs, bought-in items for its lines and
+ * sundry POs that name it, each linked to its PO. Nothing when there are none, or for staff who
+ * can't see purchasing.
  */
 function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
   const { canCall } = useAccess();
@@ -1255,7 +1290,7 @@ function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
   return (
     <Panel
       title="Purchase orders"
-      description="Board and bought-in items ordered from suppliers for this order"
+      description="Board, bought-in items and sundries ordered from suppliers for this order"
     >
       <ul className="divide-border/70 -my-2 divide-y" data-testid="order-purchase-lines">
         {lines.map((l) => (

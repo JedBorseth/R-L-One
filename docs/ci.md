@@ -7,8 +7,8 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
-| Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard's tests take about 10 minutes on a quick runner and have passed 15 on a slow one, which used to fail the shard with tests left unrun. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
+| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 container (`.github/actions/postgres`), and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
+| Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, builds the website, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the job's Postgres, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard's tests take about 10 minutes on a quick runner and have passed 15 on a slow one, which used to fail the shard with tests left unrun. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Deploy staging | pushes to `main`, after the check job passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
 The **Protect main** ruleset (GitHub, Settings > Rules) refuses direct and force pushes to
@@ -54,7 +54,25 @@ running. Each run therefore uses few jobs:
   every job.
 
 Each shard keeps Playwright's default of 2 workers. 4 was tried (PR #189): the dev stack then
-answered too slowly and tests across the suite failed on their 15-second waits.
+answered too slowly and tests across the suite failed on their 15-second waits. With the built
+website 3 and 4 workers pass, but no sooner: 2 already keep the runner's CPUs busy.
+
+### The browser tests run against a build
+
+`pnpm e2e` builds the website (`tools/vite.e2e.config.ts`, about 15 seconds) and `alchemy dev`
+serves that build (`BuiltWebsite` in `alchemy.run.ts`), with the same database, backend and
+settings as the dev server. Vite's dev server answers one request per source file, and each
+browser test starts with an empty cache, so every test used to download the whole app again; that
+was about half the suite's time and why tests timed out on "a cold dev server".
+`E2E_DEV_SERVER=1 pnpm e2e …` uses the dev server, to debug with source files.
+
+### Postgres
+
+Jobs start Postgres with `.github/actions/postgres`, not a `services:` container. A service has
+one image address, and both Docker Hub and AWS's public mirror limit anonymous pulls from the
+addresses hosted runners share ("toomanyrequests"), which failed 52 jobs in two weeks. The action
+tries AWS, Google's mirror, then Docker Hub, and turns off crash safety, which a throwaway
+database does not need.
 
 ### Migration file names
 
@@ -63,14 +81,19 @@ A deploy refuses a migration that sorts before one already applied
 it. On pull requests the first job runs `.github/scripts/check-migrations.sh HEAD^1` (in the
 merge commit, `HEAD^1` is the base branch's tip). It fails when the pull request adds a
 migration whose name does not sort after every migration on the base branch, or edits, renames
-or deletes one that is already there; rename the new file with a later timestamp. It is skipped
-on pushes to `main` and merge queue entries. Locally: `git fetch origin &&
-.github/scripts/check-migrations.sh` (compares with `origin/main`).
+or deletes one that is already there, or shares a timestamp with the newest one. It is skipped
+on pushes to `main` and merge queue entries. Locally, `pnpm migration new <name>` creates a
+migration with a timestamp that sorts last, `pnpm migration check` runs the same check against
+`origin/main` (uncommitted files included), and `pnpm migration restamp` renames a branch's
+migrations to sort last again after `main` gains a later one.
 
 ## Production
 
 To run the browser tests against staging, use Actions → **Deploy** → Run workflow → stage
 `staging` with **browser_tests** ticked: it redeploys staging, then runs the suite against it.
+Read failures in that step's log. Such a run signs in to a deployed site, so it records no
+Playwright traces and uploads no report (`apps/e2e/playwright.config.ts`): anyone can download a
+public repository's artifacts. To get a trace, reproduce the failure under `pnpm e2e`.
 
 Production is deployed by hand: Actions → **Deploy** → Run workflow → stage `prod`
 (`.github/workflows/deploy.yml`). The browser tests are not run against production, because
@@ -179,7 +202,8 @@ The Worker's URL, and so `BETTER_AUTH_URL`, is the domain. The `workers.dev` add
 answer, but `apps/web/src/start.ts` redirects every request there (308) to the domain, so
 sign-in, QuickBooks and the Claude connector see one origin. Each site's address must be listed
 in the Entra app's redirect URIs ([auth.md](auth.md)), Intuit's ([quickbooks.md](quickbooks.md))
-and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.md)).
+and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.md)); each deploy
+warns when that last one is missing.
 
 ## Credentials and state
 
@@ -187,7 +211,7 @@ and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.m
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive, Workers R2 Storage and Secrets Store (edit), Account Settings (read); on the `rl-one.com` and `sheetplant.com` zones: Zone (read), DNS, Workers Routes and Single Redirect (edit) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
-| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address and secret ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
+| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address, secret and allowed origins ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |
@@ -212,7 +236,11 @@ Several finished pull requests can be combined into one so they share a test run
 `main` (lint, typecheck, Vitest and the seed) catches pull requests that pass alone but break
 together there, and staging deploys only if it passes; the next pull request's browser tests
 catch the rest. GitHub auto-merge stays off: it would not wait for the browser tests. Agents follow the
-[ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
+[ship-pr](../.agents/skills/ship-pr/SKILL.md) skill, which does all of this with `pnpm pr`
+(`tools/pr.ts`): `pnpm pr wait` and `pnpm pr status` show every check and the failing part of a
+failed job's log while the rest of the run goes on, `pnpm pr merge` makes the checks above
+against a freshly fetched `main` and merges only if they pass, and `pnpm pr landed` reports
+`main`'s run and the staging deploy for the merge commit.
 
 ## Running it locally
 
@@ -222,7 +250,8 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e quotes.spec.ts       # Playwright against alchemy dev; args go to playwright
 pnpm e2e --shard=2/4          # one quarter of the suite, as one CI job runs it
 pnpm e2e --only-changed=origin/main   # only spec files changed since main (and files they import)
-.github/scripts/check-migrations.sh   # migration names, after `git fetch origin`
+pnpm migration check          # migration names against origin/main
+pnpm routes --check           # the generated route tree matches the route files
 ```
 
 The whole browser suite runs on GitHub Actions for every pull request, so there is no need to

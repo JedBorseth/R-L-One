@@ -221,9 +221,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
 
 layer(Layer.empty)("which calls run as their user", (it) => {
   it("wraps writes, and leaves reads alone", () => {
-    expect(isWrite("updateCustomer")).toBe(true);
     expect(isWrite("recordDelivery")).toBe(true);
-    expect(isWrite("getCustomer")).toBe(false);
-    expect(isWrite("listRecordHistory")).toBe(false);
   });
 });

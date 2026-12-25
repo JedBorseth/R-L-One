@@ -37,7 +37,7 @@ async function openDialog(page: Page, code: string, ref: string) {
 test("saves a draft note, lists it as not confirmed, prints it and confirms it", async ({
   page,
 }) => {
-  const { code, ref, woNo } = await readyLine(page, 1000);
+  const { code, orderNo, ref, woNo } = await readyLine(page, 1000);
   const dialog = await openDialog(page, code, ref);
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
   await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("2");
@@ -77,6 +77,9 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   await page.getByRole("button", { name: "Confirm shipment…" }).click();
   const confirm = page.getByRole("dialog", { name: `Confirm D${draftNo}` });
   await confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }).fill("380");
+  // Nothing more will ship: close the line on it.
+  await expect(confirm.getByText("Close 620 short")).toBeVisible();
+  await confirm.getByRole("checkbox", { name: `Close line ${ref} short` }).check();
   await confirm.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BOL");
@@ -89,6 +92,8 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   );
   expect(draft.status).toBe("confirmed");
   expect(page.url()).toContain(`/despatches/${draft.despatchNo}`);
+  const order = await rpc<{ status: string }>(page.request, "getSalesOrder", { orderNo });
+  expect(order.status).toBe("complete");
 });
 
 test("cancels a draft note", async ({ page }) => {

@@ -294,6 +294,11 @@ export const DecideBoardSourcingInput = Schema.Struct({
   /** Order, when the item has mill scores: order the sheets with them (the default) or plain. */
   withMillScores: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
+  /**
+   * The decision's `decidedAt` when the decider opened it, null if it had none: refused if
+   * somebody has decided it since.
+   */
+  wasDecidedAt: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 });
 export type DecideBoardSourcingInput = typeof DecideBoardSourcingInput.Type;
 

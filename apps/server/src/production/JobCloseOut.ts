@@ -255,6 +255,8 @@ export class JobCloseOutService extends Context.Service<
 
           // 1. Board: what was not run goes back; the board run is issued up to what was used.
           const issuedSheets = facts.boards.reduce((sum, b) => sum + b.sheets, 0);
+          // Unused sheets the leftovers moved to trim were cut from.
+          let trimmedSheets = 0;
           if (board !== null) {
             for (const issued of facts.boards) {
               if (issued.partId !== board.id) {
@@ -276,24 +278,29 @@ export class JobCloseOutService extends Context.Service<
               );
             } else if (delta < -EPSILON) {
               // Leftovers moved to trim stay with the job (not a return), so its cost stands.
-              const toStock = round2(
-                -delta - (input.toTrim?.fromSheets ?? input.toTrim?.quantity ?? 0),
+              trimmedSheets = Math.min(
+                -delta,
+                input.toTrim?.fromSheets ?? input.toTrim?.quantity ?? 0,
               );
+              const toStock = round2(-delta - trimmedSheets);
               if (toStock > EPSILON) yield* returnBoard(job.woNo, board.id, toStock);
             }
           }
           if (input.toTrim !== undefined) {
-            yield* boardLots.moveToTrim({
-              source: "job",
-              woNo: job.woNo,
-              materialId: input.toTrim.materialId,
-              width16ths: input.toTrim.width16ths,
-              length16ths: input.toTrim.length16ths,
-              quantity: input.toTrim.quantity,
-              poRef: input.toTrim.poRef,
-              reason: note,
-              ...(input.toTrim.acceptBelowCutOff ? { acceptBelowCutOff: true } : {}),
-            });
+            yield* boardLots.moveToTrim(
+              {
+                source: "job",
+                woNo: job.woNo,
+                materialId: input.toTrim.materialId,
+                width16ths: input.toTrim.width16ths,
+                length16ths: input.toTrim.length16ths,
+                quantity: input.toTrim.quantity,
+                poRef: input.toTrim.poRef,
+                reason: note,
+                ...(input.toTrim.acceptBelowCutOff ? { acceptBelowCutOff: true } : {}),
+              },
+              board === null ? undefined : { partId: board.id, sheets: trimmedSheets },
+            );
           }
           if (input.rackTrim !== undefined) {
             yield* boardLots.markRackTrim({
@@ -364,7 +371,8 @@ export class JobCloseOutService extends Context.Service<
                      (r.quantity + coalesce((SELECT sum(ra.quantity) FROM job_receipts ra
                                              WHERE ra.amends_id = r.id), 0))::float8 AS net,
                      coalesce((SELECT sum(pl.quantity) FROM pallets pl
-                               WHERE pl.source_job_receipt_id = r.id AND pl.quantity > 0
+                               JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+                               WHERE src.source_job_receipt_id = r.id AND pl.quantity > 0
                                  AND NOT EXISTS (SELECT 1 FROM despatch_pallets dp
                                                  WHERE dp.pallet_id = pl.id)), 0)::float8
                        AS "inStock"

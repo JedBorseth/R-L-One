@@ -3,6 +3,7 @@ import { Loader2Icon } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
+  type FocusEvent,
   type MouseEvent,
   type ReactNode,
   useContext,
@@ -193,11 +194,22 @@ export function DiscardChangesDialog({
   );
 }
 
+type TextBox = HTMLInputElement | HTMLTextAreaElement;
+
+const isTextBox = (element: Element): element is TextBox =>
+  element instanceof HTMLTextAreaElement ||
+  (element instanceof HTMLInputElement &&
+    !["checkbox", "radio", "file", "search", "button", "submit"].includes(element.type) &&
+    element.getAttribute("role") !== "combobox");
+
 /**
  * The guard behind `DialogContent`/`SheetContent`'s `dirty` prop. While `dirty`, Escape, a
  * click outside and the corner × ask "Discard changes?" instead of closing; the form's own
- * Cancel button still closes without asking. `close` is a hidden Radix Close the guard clicks
- * once the user chooses to discard, so the dialog's `onOpenChange` runs as usual.
+ * Cancel button still closes without asking. Text typed into a `<form>` inside counts without
+ * the form saying so: a box that no longer holds what it held when it was first entered.
+ * `dirty` and `useDirtyDialog` add what that can't see (a select, a tick, rows added). While a save is under way
+ * (`useSavingDialog`) they do nothing. `close` is a hidden Radix Close the guard clicks once the
+ * user chooses to discard, so the dialog's `onOpenChange` runs as usual.
  */
 export function useDirtyGuard<OutsideEvent extends Event>(
   dirtyProp: boolean,
@@ -208,10 +220,19 @@ export function useDirtyGuard<OutsideEvent extends Event>(
 ) {
   const [asking, setAsking] = useState(false);
   const [reported, setReported] = useState(false);
-  const dirty = dirtyProp || reported;
+  const [saving, setSaving] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+  /** The boxes entered, and what each held then. */
+  const entered = useRef(new Map<TextBox, string>());
+  const isDirty = () =>
+    dirtyProp ||
+    reported ||
+    [...entered.current].some(([box, before]) => box.isConnected && box.value !== before);
   const guard = (event: Event) => {
-    if (event.defaultPrevented || !dirty) return;
+    if (event.defaultPrevented) return;
+    // A save under way has the form: closing now would lose what it answers, a refusal included.
+    if (saving) return event.preventDefault();
+    if (!isDirty()) return;
     event.preventDefault();
     setAsking(true);
   };
@@ -219,6 +240,14 @@ export function useDirtyGuard<OutsideEvent extends Event>(
     closeRef,
     /** Spread on the Radix Content. */
     contentProps: {
+      onFocusCapture: (event: FocusEvent<HTMLElement>) => {
+        const box = event.target;
+        if (!isTextBox(box) || entered.current.has(box)) return;
+        // Not a picker opened over the dialog, nor a search box, which holds no work.
+        if (event.currentTarget.contains(box) && box.closest("form")) {
+          entered.current.set(box, box.value);
+        }
+      },
       onEscapeKeyDown: (event: KeyboardEvent) => {
         handlers.onEscapeKeyDown?.(event);
         guard(event);
@@ -230,7 +259,8 @@ export function useDirtyGuard<OutsideEvent extends Event>(
     },
     /** onClick for the corner ×: asks first while dirty. */
     onCloseClick: (event: MouseEvent<HTMLButtonElement>) => {
-      if (!dirty) return;
+      if (saving) return event.preventDefault();
+      if (!isDirty()) return;
       event.preventDefault();
       setAsking(true);
     },
@@ -241,32 +271,58 @@ export function useDirtyGuard<OutsideEvent extends Event>(
         onDiscard={() => closeRef.current?.click()}
       />
     ),
-    /** Pass to `DirtyDialogProvider` around the content so `useDirtyDialog` can mark it dirty. */
+    /**
+     * Pass to `DirtyDialogProvider` around the content so `useDirtyDialog` and `useSavingDialog`
+     * can mark it dirty or saving.
+     */
     report: setReported,
+    reportSaving: setSaving,
   };
 }
 
-const DirtyContext = createContext<((dirty: boolean) => void) | null>(null);
+type Report = (on: boolean) => void;
+const DirtyContext = createContext<Report | null>(null);
+const SavingContext = createContext<Report | null>(null);
 
-/** Lets a form inside a dialog or sheet report unsaved changes (`useDirtyDialog`). */
+/**
+ * Lets a form inside a dialog or sheet report unsaved changes (`useDirtyDialog`) and a save
+ * under way (`useSavingDialog`).
+ */
 export function DirtyDialogProvider({
   report,
+  reportSaving,
   children,
 }: {
-  readonly report: (dirty: boolean) => void;
+  readonly report: Report;
+  readonly reportSaving: Report;
   readonly children: ReactNode;
 }) {
-  return <DirtyContext.Provider value={report}>{children}</DirtyContext.Provider>;
+  return (
+    <DirtyContext.Provider value={report}>
+      <SavingContext.Provider value={reportSaving}>{children}</SavingContext.Provider>
+    </DirtyContext.Provider>
+  );
 }
+
+const useReport = (report: Report | null, on: boolean) => {
+  useEffect(() => {
+    report?.(on);
+  }, [report, on]);
+  useEffect(() => () => report?.(false), [report]);
+};
 
 /**
  * Marks the enclosing `DialogContent` or `SheetContent` dirty while `dirty` is true, for a
  * form that lives in a child component: `useDirtyDialog(useFormDirty(form))`.
  */
 export function useDirtyDialog(dirty: boolean) {
-  const report = useContext(DirtyContext);
-  useEffect(() => {
-    report?.(dirty);
-  }, [report, dirty]);
-  useEffect(() => () => report?.(false), [report]);
+  useReport(useContext(DirtyContext), dirty);
+}
+
+/**
+ * Keeps the enclosing dialog or sheet open while `saving`: Escape, a click outside and the
+ * corner × do nothing until the save has answered. A form's `SubmitButton` does this by itself.
+ */
+export function useSavingDialog(saving: boolean) {
+  useReport(useContext(SavingContext), saving);
 }

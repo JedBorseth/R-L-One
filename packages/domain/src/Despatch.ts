@@ -40,6 +40,12 @@ export const DespatchNo = RowId;
 export const DespatchStatus = Schema.Literals(despatchStatuses);
 export type DespatchStatus = typeof DespatchStatus.Type;
 
+/** The most a weight (lb) or volume (ft³) can be: far over any truck, so a slip of the keys. */
+export const MAX_SHIPMENT_MEASURE = 9_999_999;
+const ShipmentMeasure = NonNegative.pipe(
+  Schema.check(Schema.isLessThanOrEqualTo(MAX_SHIPMENT_MEASURE)),
+);
+
 /** An open order line with the stock that could ship against it (delivery requirements). */
 export const DespatchableLine = Schema.Struct({
   salesOrderLineId: RowId,
@@ -187,6 +193,11 @@ export const DespatchLineInput = Schema.Struct({
    * taken. Only for a line bought on a back-to-back PO that delivers to the customer.
    */
   dropShip: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The customer's PO, for an order line that has none (`custorder`): saved on the line, so the
+   * BOL and its invoice carry it. Refused when the line has another: that is changed on the order.
+   */
+  customerPo: Schema.optionalKey(Schema.String),
 });
 export type DespatchLineInput = typeof DespatchLineInput.Type;
 
@@ -231,9 +242,9 @@ export const CreateDespatchPayload = Schema.Struct({
    */
   blind: Schema.optionalKey(Schema.Boolean),
   /** The consignment's gross and net weight (lb) and volume (ft³), printed on the invoice. */
-  grossWeight: Schema.optionalKey(NonNegative),
-  netWeight: Schema.optionalKey(NonNegative),
-  volume: Schema.optionalKey(NonNegative),
+  grossWeight: Schema.optionalKey(ShipmentMeasure),
+  netWeight: Schema.optionalKey(ShipmentMeasure),
+  volume: Schema.optionalKey(ShipmentMeasure),
   /** How many pallets the consignment went on. Defaults to the groups' or the lines' pallets. */
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /**
@@ -286,6 +297,7 @@ export const DespatchLine = Schema.Struct({
   /** The customer's own part number for the line. */
   customerRef: Schema.String,
   description: Schema.String,
+  /** When this shipment was due (docs/sales.md, "Call-offs"). */
   dueOn: IsoDate,
   /** The order line's quantity. */
   orderedQty: Schema.Number,
@@ -330,8 +342,10 @@ export const DespatchSummary = Schema.Struct({
   /** The invoice raised with the despatch, if any. */
   invoiceNo: Schema.NullOr(RowId),
   invoiceStatus: Schema.NullOr(InvoiceStatus),
-  /** Null too for staff without `prices.view`. */
+  /** In the invoice's currency. Null too for staff without `prices.view`. */
   invoiceTotal: Schema.NullOr(Schema.Number),
+  /** Canadian dollars to one of the invoice's currency; null on a Canadian dollar invoice. */
+  invoiceExchangeRate: Schema.NullOr(Schema.Number),
   createdAt: Schema.Date,
   /** The despatch note prints without RL Packaging's details. */
   blind: Schema.Boolean,
@@ -599,6 +613,8 @@ export const DraftDespatchLineInput = Schema.Struct({
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** The supplier ships it straight to the customer (back-to-back). */
   dropShip: Schema.optionalKey(Schema.Boolean),
+  /** As on `createDespatch`: the customer's PO for a line that has none, saved straight away. */
+  customerPo: Schema.optionalKey(Schema.String),
 });
 export type DraftDespatchLineInput = typeof DraftDespatchLineInput.Type;
 
@@ -617,9 +633,9 @@ export const CreateDraftDespatchPayload = Schema.Struct({
   haulier: Schema.optionalKey(Schema.String),
   ...DeliveryTermsInput,
   blind: Schema.optionalKey(Schema.Boolean),
-  grossWeight: Schema.optionalKey(NonNegative),
-  netWeight: Schema.optionalKey(NonNegative),
-  volume: Schema.optionalKey(NonNegative),
+  grossWeight: Schema.optionalKey(ShipmentMeasure),
+  netWeight: Schema.optionalKey(ShipmentMeasure),
+  volume: Schema.optionalKey(ShipmentMeasure),
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
   /** The trip whose drops it prepares; the BOL joins the trip when the draft is confirmed. */
@@ -730,11 +746,13 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
         quantity: Positive,
         palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
         completeLine: Schema.optionalKey(Schema.Boolean),
+        /** As on `createDespatch`: the customer's PO for a line that has none. */
+        customerPo: Schema.optionalKey(Schema.String),
       }),
     ).check(Schema.isMinLength(1)),
   ),
-  grossWeight: Schema.optionalKey(NonNegative),
-  netWeight: Schema.optionalKey(NonNegative),
+  grossWeight: Schema.optionalKey(ShipmentMeasure),
+  netWeight: Schema.optionalKey(ShipmentMeasure),
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });

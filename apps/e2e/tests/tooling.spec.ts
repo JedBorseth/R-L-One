@@ -119,6 +119,8 @@ test("a click anywhere on a plate's row, or Enter on it, opens it for editing", 
   await rpc(request, "createTooling", { kind: "plate", number, location: "ZZ Plate rack 4" });
   await openRegister(page, "/tooling/plates", "Printing plates");
   await page.getByLabel("Search").fill(number);
+  // The search lands a moment after the typing, and the list it loads takes the focus away.
+  await expect(page).toHaveURL(new RegExp(`q=${number}`));
   const row = page.getByRole("row").filter({ hasText: number });
   const edit = page.getByRole("dialog", { name: `Edit ${number}` });
 

@@ -36,6 +36,7 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { price as formatPrice } from "@/lib/format";
+import { palletPriceText } from "@/lib/pallet-charge";
 import { orderLineItemChangePreviewQuery } from "@/rpc/item-versions";
 import { changeOrderLineItemAtom, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -382,6 +383,13 @@ function ChangePreview({
                     </td>
                   </tr>
                 )}
+                {(preview.palletPrice !== null || preview.newPalletPrice !== null) && (
+                  <tr>
+                    <td>Pallets</td>
+                    <td className="text-right">{palletPriceText(preview.palletPrice)}</td>
+                    <td className="text-right">{palletPriceText(preview.newPalletPrice)}</td>
+                  </tr>
+                )}
                 {preview.costPrice !== null && (
                   <tr>
                     <td>Cost each</td>
@@ -409,7 +417,7 @@ function ChangePreview({
               </div>
               <p className="text-muted-foreground text-xs">
                 {mayChangePrice
-                  ? "Ticked, the line takes the new item's price. Left clear, it keeps its own."
+                  ? "Ticked, the line takes the new item's price, and its price per pallet. Left clear, it keeps its own."
                   : "You can't change prices: ticked, the line keeps its price for now and the new one waits for someone who can to approve it."}
               </p>
             </div>

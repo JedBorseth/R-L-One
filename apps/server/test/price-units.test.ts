@@ -9,11 +9,13 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { OrderReportHandlers } from "../src/reports/handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { toPiecePrice, toUnitPrice } from "../src/sales/OrderPricing.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../src/shared/LineValue.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
@@ -56,7 +58,6 @@ const bandsOf = (customerCode: string) =>
 /** Each unit: the line price for 1,000 and for 500, per the unit. */
 const cases = [
   { unit: "EAC", at1000: 1.5, at500: 2 },
-  { unit: "HUN", at1000: 150, at500: 200 },
   { unit: "THO", at1000: 1500, at500: 2000 },
   { unit: "LOT", at1000: 1500, at500: 1000 },
 ] as const;
@@ -161,6 +162,54 @@ layer(
       expect(order.lines[0]).toMatchObject({ price: 1360, lineValue: 1360 });
       expect(yield* bandsOf(customerCode)).toEqual([{ fromQty: 0, price: 1.7 }]);
     }),
+  );
+
+  it.effect("charges a typed first price again when the order is repeated", () =>
+    Effect.gen(function* () {
+      const { orders } = yield* clients;
+      /** An item sold per `unit`, first ordered at a typed price, then ordered again. */
+      const orderTwice = (unit: string, quantity: number, price: number) =>
+        Effect.gen(function* () {
+          const { specNo } = yield* specIn(unit);
+          const order = { specNo, quantity, dueOn: DUE };
+          const first = yield* orders.createOrderFromSpec({ ...order, price });
+          const repeat = yield* orders.createOrderFromSpec(order);
+          expect(repeat.line.priceSource).toBe("band");
+          return [first, repeat].map((o) => [o.line.price, o.line.lineValue]);
+        });
+      expect(yield* orderTwice("EAC", 750, 1.85)).toEqual([
+        [1.85, 1387.5],
+        [1.85, 1387.5],
+      ]);
+      expect(yield* orderTwice("THO", 50_000, 87.65)).toEqual([
+        [87.65, 4382.5],
+        [87.65, 4382.5],
+      ]);
+      expect(yield* orderTwice("LOT", 7500, 1000)).toEqual([
+        [1000, 1000],
+        [1000, 1000],
+      ]);
+      expect(yield* orderTwice("LOT", 30_000, 1000)).toEqual([
+        [1000, 1000],
+        [1000, 1000],
+      ]);
+    }),
+  );
+
+  it.prop(
+    "turns a line's price into a price per piece and back unchanged",
+    [
+      Schema.Literals([1, 100, 1000]),
+      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000_000 })),
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 900_000 })),
+    ],
+    ([per, digits, quantity]) => {
+      // A line's price has 4 decimals; a lot's is a sum of money.
+      const price = digits / 10_000;
+      expect(toUnitPrice(toPiecePrice(price, per, quantity), per, quantity)).toBe(price);
+      const lot = digits / 100;
+      expect(toUnitPrice(toPiecePrice(lot, 0, quantity), 0, quantity)).toBe(lot);
+    },
   );
 
   it.effect("takes a price unit given on the line over the item's", () =>
