@@ -142,6 +142,82 @@ const GRADES_SQL = `
 const toGrade = (row: typeof GradeRow.Type) =>
   new RollGrade({ ...row, widths: row.widths.map((w) => new RollGradeWidth(w)) });
 
+/** What open jobs' plans hold for each job: its pounds, and the rolls they are on. */
+type HeldByJob = ReadonlyMap<
+  number,
+  { readonly lbs: number; readonly rolls: ReadonlyArray<string> }
+>;
+
+/**
+ * Each job's demand on its grade's best roll width, from rows already read. The jobs are read
+ * after the grades, so a job on a grade added in between is left for the next read.
+ */
+export const jobDemandOf = (
+  jobs: ReadonlyArray<typeof JobRow.Type>,
+  grades: ReadonlyArray<RollGrade>,
+  held: HeldByJob,
+): ReadonlyArray<RollJobDemand> => {
+  const byId = new Map(grades.map((g) => [g.id, g]));
+  return jobs.flatMap((row) => {
+    const grade = byId.get(row.gradeId);
+    if (!grade) return [];
+    const sheetWidthIn = row.sheetWidth16ths ? row.sheetWidth16ths / 16 : null;
+    const sheetLengthIn = row.sheetLength16ths ? row.sheetLength16ths / 16 : null;
+    const widthsIn = grade.widths.map((w) => w.widthIn);
+    const fit =
+      sheetWidthIn && sheetLengthIn
+        ? bestRollFit({
+            sheetWidthIn,
+            sheetLengthIn,
+            sheets: row.sheets,
+            widthsIn,
+            directional: grade.directional,
+          })
+        : null;
+    const problem =
+      sheetWidthIn === null || sheetLengthIn === null
+        ? ("no_sheet_size" as const)
+        : widthsIn.length === 0
+          ? ("no_widths" as const)
+          : fit === null
+            ? ("does_not_fit" as const)
+            : null;
+    const lbs = fit ? linFtToLbs(fit.linFt, fit.widthIn, grade.lbPerMsf) : null;
+    // Feet held on a roll for the job count there, not again as demand.
+    const hold = held.get(row.woNo);
+    const heldLbs = hold?.lbs ?? 0;
+    const remainingLbs = lbs === null ? 0 : Math.max(0, lbs - row.issuedLbs - heldLbs);
+    return [
+      new RollJobDemand({
+        woNo: row.woNo,
+        status: row.status,
+        customerName: row.customerName,
+        partNo: row.partNo,
+        description: row.description,
+        dueOn: row.dueOn,
+        grade: grade.code,
+        directional: grade.directional,
+        sheetWidthIn,
+        sheetLengthIn,
+        sheets: Math.round(row.sheets),
+        widthIn: fit?.widthIn ?? null,
+        across: fit?.across ?? null,
+        turned: fit?.turned ?? false,
+        linFt: fit ? r1(fit.linFt) : null,
+        sqFt: fit ? r1(fit.sqFt) : null,
+        wastePct: fit ? r3(fit.wastePct) : null,
+        lbs: lbs === null ? null : r1(lbs),
+        issuedLbs: r1(row.issuedLbs),
+        heldLbs: r1(heldLbs),
+        plannedRolls: hold?.rolls ?? [],
+        remainingLbs: r1(remainingLbs),
+        remainingLinFt: fit ? r1(rollFigures(remainingLbs, fit.widthIn, grade.lbPerMsf).linFt) : 0,
+        problem,
+      }),
+    ];
+  });
+};
+
 export class RollStockRepo extends Context.Service<
   RollStockRepo,
   {
@@ -425,11 +501,9 @@ export class RollStockRepo extends Context.Service<
           }),
         );
 
-      const jobDemand = Effect.fn("RollStockRepo.jobDemand")(function* () {
-        const all = yield* grades();
-        const held = (yield* holds()).byJob;
-        const byId = new Map(all.map((g) => [g.id, g]));
-        const rows = yield* sql
+      /** Open jobs on board of an active roll grade, soonest due first. */
+      const demandJobs = () =>
+        sql
           .unsafe(`
             SELECT w.wo_no AS "woNo", w.status, c.name AS "customerName", p.part_no AS "partNo",
                    coalesce(nullif(l.description, ''), nullif(p.description, ''),
@@ -456,74 +530,23 @@ export class RollStockRepo extends Context.Service<
             ORDER BY w.due_on NULLS LAST, w.wo_no
           `)
           .pipe(Effect.flatMap(decodeJobs), Effect.orDie);
-        return rows.map((row) => {
-          const grade = byId.get(row.gradeId)!;
-          const sheetWidthIn = row.sheetWidth16ths ? row.sheetWidth16ths / 16 : null;
-          const sheetLengthIn = row.sheetLength16ths ? row.sheetLength16ths / 16 : null;
-          const widthsIn = grade.widths.map((w) => w.widthIn);
-          const fit =
-            sheetWidthIn && sheetLengthIn
-              ? bestRollFit({
-                  sheetWidthIn,
-                  sheetLengthIn,
-                  sheets: row.sheets,
-                  widthsIn,
-                  directional: grade.directional,
-                })
-              : null;
-          const problem =
-            sheetWidthIn === null || sheetLengthIn === null
-              ? ("no_sheet_size" as const)
-              : widthsIn.length === 0
-                ? ("no_widths" as const)
-                : fit === null
-                  ? ("does_not_fit" as const)
-                  : null;
-          const lbs = fit ? linFtToLbs(fit.linFt, fit.widthIn, grade.lbPerMsf) : null;
-          // Feet held on a roll for the job count there, not again as demand.
-          const hold = held.get(row.woNo);
-          const heldLbs = hold?.lbs ?? 0;
-          const remainingLbs = lbs === null ? 0 : Math.max(0, lbs - row.issuedLbs - heldLbs);
-          return new RollJobDemand({
-            woNo: row.woNo,
-            status: row.status,
-            customerName: row.customerName,
-            partNo: row.partNo,
-            description: row.description,
-            dueOn: row.dueOn,
-            grade: grade.code,
-            directional: grade.directional,
-            sheetWidthIn,
-            sheetLengthIn,
-            sheets: Math.round(row.sheets),
-            widthIn: fit?.widthIn ?? null,
-            across: fit?.across ?? null,
-            turned: fit?.turned ?? false,
-            linFt: fit ? r1(fit.linFt) : null,
-            sqFt: fit ? r1(fit.sqFt) : null,
-            wastePct: fit ? r3(fit.wastePct) : null,
-            lbs: lbs === null ? null : r1(lbs),
-            issuedLbs: r1(row.issuedLbs),
-            heldLbs: r1(heldLbs),
-            plannedRolls: hold?.rolls ?? [],
-            remainingLbs: r1(remainingLbs),
-            remainingLinFt: fit
-              ? r1(rollFigures(remainingLbs, fit.widthIn, grade.lbPerMsf).linFt)
-              : 0,
-            problem,
-          });
-        });
+
+      const jobDemand = Effect.fn("RollStockRepo.jobDemand")(function* () {
+        const all = yield* grades();
+        const { byJob } = yield* holds();
+        return jobDemandOf(yield* demandJobs(), all, byJob);
       });
 
       /** Every grade and width with stock, a roll part, a setup width or demand. */
       const widthFigures = Effect.fn("RollStockRepo.widthFigures")(function* () {
-        const [all, parts, rolls, demand, held] = yield* Effect.all([
+        const [all, parts, rolls, held, jobs] = yield* Effect.all([
           grades(),
           rollParts(),
           rollsOnHand(),
-          jobDemand(),
           holds(),
+          demandJobs(),
         ]);
+        const demand = jobDemandOf(jobs, all, held.byJob);
         const gradeOf = new Map(all.map((g) => [g.code.trim().toLowerCase(), g]));
         interface Acc {
           grade: string;
