@@ -33,7 +33,7 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
-import { SpecRepo } from "./SpecRepo.ts";
+import { SpecRepo, type SpecWithoutHistory } from "./SpecRepo.ts";
 
 type SpecRef = { readonly specNo: string; readonly versionNo?: number };
 
@@ -62,10 +62,12 @@ const BoardFacts = Schema.Struct({
   bookCode: Schema.NullOr(Schema.String),
 });
 
-const SavedCosting = Schema.Struct({
-  quoteType: Schema.String,
+/** Whether a version was ordered, and its saved costing: null type and date when it has none. */
+const VersionCosting = Schema.Struct({
+  ordered: Schema.Boolean,
+  quoteType: Schema.NullOr(Schema.String),
   inputs: Schema.Unknown,
-  costedAt: Schema.Date,
+  costedAt: Schema.NullOr(Schema.Date),
   costedBy: Schema.NullOr(Schema.String),
 });
 
@@ -107,7 +109,7 @@ export class SpecCostingRepo extends Context.Service<
       const engines = yield* QuoteEngines;
       const decodeStyles = decodeRows(StyleFacts);
       const decodeBoards = decodeRows(BoardFacts);
-      const decodeSaved = decodeRows(SavedCosting);
+      const decodeVersionCostings = decodeRows(VersionCosting);
       const decodeRoute = decodeRows(StyleRouteOp);
 
       const registry = {
@@ -154,7 +156,7 @@ export class SpecCostingRepo extends Context.Service<
         `).pipe(Effect.map((rows) => rows[0] ?? { grade: null, gradeFlute: null, bookCode: null }));
 
       const factsOf = Effect.fn("SpecCostingRepo.factsOf")(function* (
-        spec: SpecDetail,
+        spec: SpecWithoutHistory,
         style: StyleFacts | undefined,
       ) {
         const board = yield* boardOf(spec.supplierMaterialId, spec.stockBoardPartId);
@@ -183,28 +185,18 @@ export class SpecCostingRepo extends Context.Service<
         } satisfies SpecCostingFacts;
       });
 
-      const editable = (spec: SpecDetail) =>
+      const editable = (spec: SpecWithoutHistory) =>
         !spec.archived &&
         spec.versionNo === spec.latestVersion &&
         (spec.status === "pending" || spec.status === "unapproved");
 
-      const ordered = (spec: SpecDetail) =>
-        sql<{ ordered: boolean }>`
-          SELECT ${sql.literal(VERSION_ORDERED("v"))} AS ordered
-          FROM spec_versions v JOIN specs s ON s.id = v.spec_id
-          WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
-        `.pipe(
-          Effect.map((rows) => rows[0]?.ordered ?? false),
-          Effect.orDie,
-        );
-
-      const savedOf = (spec: SpecDetail) =>
-        decodeSaved(sql`
-          SELECT c.quote_type AS "quoteType", c.inputs, c.costed_at AS "costedAt",
-                 u.name AS "costedBy"
-          FROM spec_costings c
-          JOIN spec_versions v ON v.id = c.spec_version_id
+      const versionCosting = (spec: SpecWithoutHistory) =>
+        decodeVersionCostings(sql`
+          SELECT ${sql.literal(VERSION_ORDERED("v"))} AS ordered, c.quote_type AS "quoteType",
+                 c.inputs, c.costed_at AS "costedAt", u.name AS "costedBy"
+          FROM spec_versions v
           JOIN specs s ON s.id = v.spec_id
+          LEFT JOIN spec_costings c ON c.spec_version_id = v.id
           LEFT JOIN auth_user u ON u.id = c.costed_by
           WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
         `).pipe(Effect.map((rows) => rows[0]));
@@ -214,10 +206,10 @@ export class SpecCostingRepo extends Context.Service<
       const get = Effect.fn("SpecCostingRepo.get")(function* (
         ref: SpecRef & { readonly fresh?: boolean },
       ) {
-        const spec = yield* specs.get(ref);
-        const isEditable = editable(spec) && !(yield* ordered(spec));
-        const saved = ref.fresh ? undefined : yield* savedOf(spec);
-        if (saved && isQuoteType(saved.quoteType)) {
+        const spec = yield* specs.getWithoutHistory(ref);
+        const saved = yield* versionCosting(spec);
+        const isEditable = editable(spec) && !saved?.ordered;
+        if (!ref.fresh && saved && isQuoteType(saved.quoteType)) {
           return new SpecCosting({
             specNo: spec.specNo,
             versionNo: spec.versionNo,

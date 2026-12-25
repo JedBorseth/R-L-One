@@ -4,11 +4,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { shipmentDueOn } from "../sales/deliveries.ts";
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
 
-/** When the line was due: its call-off instalment's date, else the order line's. */
-const DUE_ON = "coalesce(co.due_on, sol.due_on)";
+/** When the line was due (docs/sales.md, "Call-offs"). */
+const DUE_ON = shipmentDueOn("sol", "co");
 
 /**
  * The despatch history line by line (SOPe018): what went, against which order and PO, when it

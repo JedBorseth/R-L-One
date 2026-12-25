@@ -6,11 +6,12 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
-import { ConfirmDialog } from "@/components/confirm";
+import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
+import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { CustomerPicker } from "@/components/quotes/quote-header";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -49,6 +49,12 @@ export const Route = createFileRoute("/_staff/finance/credit-overrides")({
   validateSearch: overrideSearch,
   component: CreditOverridesPage,
 });
+
+/**
+ * A shipment is let through on a BOL, or on a manual invoice that ships its goods. Their numbers
+ * don't meet: BOLs stop below where manual invoices start (docs/departures.md, number ranges).
+ */
+const FIRST_MANUAL_INVOICE = 700_000;
 
 const statusMeta: Record<CreditOverride["status"], { label: string; tone: Tone }> = {
   open: { label: "Open", tone: "info" },
@@ -97,6 +103,8 @@ function CreditOverridesPage() {
           )
         ) : o.kind === "order" ? (
           <OrderLink orderNo={o.usedRef} />
+        ) : o.usedRef >= FIRST_MANUAL_INVOICE ? (
+          <InvoiceLink invoiceNo={o.usedRef} />
         ) : (
           <DespatchLink despatchNo={o.usedRef} />
         ),
@@ -208,17 +216,21 @@ function AddOverrideForm({
   readonly onDone: () => void;
 }) {
   const create = useAtomSet(createCreditOverrideMutation, { mode: "promiseExit" });
-  const [customerCode, setCustomerCode] = useState(initialCustomer);
+  // A code from the URL that could not be an account's is not shown as a chosen customer.
+  const [startCode] = useState(/^[A-Z0-9]{1,10}$/.test(initialCustomer) ? initialCustomer : "");
+  const [customerCode, setCustomerCode] = useState(startCode);
   const [kind, setKind] = useState<CreditOverrideKind>("order");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useDirtyDialog(customerCode !== startCode || kind !== "order" || reason.trim() !== "");
+
   const submit = async () => {
     setError(null);
-    const code = customerCode.trim().toUpperCase();
-    if (!/^[A-Z0-9]{1,10}$/.test(code)) {
-      setError("Enter the customer's account code.");
+    const code = customerCode;
+    if (code === "") {
+      setError("Choose the customer.");
       return;
     }
     if (reason.trim() === "") {
@@ -242,35 +254,35 @@ function AddOverrideForm({
   return (
     <form
       noValidate
-      className="grid gap-4"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="override-customer">Customer</Label>
-          <Input
-            id="override-customer"
-            value={customerCode}
-            autoComplete="off"
-            className="font-mono uppercase"
-            onChange={(e) => setCustomerCode(e.target.value)}
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="override-kind">Lets through</Label>
-          <Select value={kind} onValueChange={(v) => setKind(v as CreditOverrideKind)}>
-            <SelectTrigger id="override-kind" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="order">One order</SelectItem>
-              <SelectItem value="despatch">One shipment</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      {/* Customer has the dialog's width, so its name shows beside the code; a longer one is cut short. */}
+      <div className="grid grid-cols-1 gap-2">
+        <Label htmlFor="override-customer">Customer</Label>
+        {/* Found by name or code, as the old screen's customer search does (PCKs017). */}
+        <CustomerPicker
+          id="override-customer"
+          value={customerCode || null}
+          allowNone={false}
+          placeholder="Choose a customer"
+          onChange={(code) => setCustomerCode(code ?? "")}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="override-kind">Lets through</Label>
+        <Select value={kind} onValueChange={(v) => setKind(v as CreditOverrideKind)}>
+          <SelectTrigger id="override-kind" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="order">One order</SelectItem>
+            <SelectItem value="despatch">One shipment</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       <div className="grid gap-2">
         <Label htmlFor="override-reason">Reason</Label>

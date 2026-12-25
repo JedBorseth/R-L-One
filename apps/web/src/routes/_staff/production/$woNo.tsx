@@ -90,6 +90,7 @@ import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/productio
 import {
   AddOperationDialog,
   ChangeMachineDialog,
+  EditStepDialog,
   isRouteEditable,
   RemoveOperationDialog,
 } from "@/components/production/route-editor";
@@ -213,6 +214,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const openStock = () => (isKitJob ? setAssembleOpen(true) : setStockOpen(true));
   const [addOpen, setAddOpen] = useState(false);
   const [moving, setMoving] = useState<JobOperation | null>(null);
+  const [editingStep, setEditingStep] = useState<JobOperation | null>(null);
   const [removing, setRemoving] = useState<JobOperation | null>(null);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const [printing, setPrinting] = useState(false);
@@ -706,6 +708,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           canBookToStock={canBookToStock}
           stockLabel={stockLabel}
           onChangeMachine={setMoving}
+          onEditStep={setEditingStep}
           onRemove={setRemoving}
           onSendOutside={setSendingOutside}
           onBringInHouse={onBringInHouse}
@@ -880,6 +883,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         job={job}
         operation={moving}
         onOpenChange={(open) => !open && setMoving(null)}
+      />
+      <EditStepDialog
+        job={job}
+        operation={editingStep}
+        onOpenChange={(open) => !open && setEditingStep(null)}
       />
       <RaiseOutworkDialog
         target={

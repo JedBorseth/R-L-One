@@ -20,8 +20,9 @@ while IFS=$'\t' read -r status path; do
   name="$(basename "$path")"
   case "$status" in
     A)
-      if [[ -n "$latest" && ! "$name" > "$latest" ]]; then
-        echo "::error file=$path::$name must sort after $latest, the newest migration on $base. Rename it with a later timestamp."
+      # Compare the timestamps alone: an equal one leaves the order to the rest of the name.
+      if [[ -n "$latest" && ! "${name:0:14}" > "${latest:0:14}" ]]; then
+        echo "::error file=$path::$name must sort after $latest, the newest migration on $base, with a later timestamp. Run: pnpm migration restamp"
         failed=1
       fi
       ;;

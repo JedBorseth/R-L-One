@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import {
@@ -28,7 +29,7 @@ function PricesPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const customerCode = search.customer?.toUpperCase();
+  const customerCode = typedCustomerCode(search.customer);
   const pricesAtom = customerPricesAtom({
     ...(customerCode ? { customerCode } : {}),
     ...(search.inactive ? { includeInactive: true } : {}),
@@ -59,15 +60,19 @@ function PricesPage() {
               onChange={(inactive) => setSearch({ inactive: inactive || undefined })}
             />
           </FilterBar>
-          <QueryView atom={pricesAtom}>
-            {(rows) => <CustomerPriceTable rows={rows} limit={LIMIT} />}
-          </QueryView>
+          <CustomerCodeQuery customer={search.customer}>
+            <QueryView atom={pricesAtom}>
+              {(rows) => <CustomerPriceTable rows={rows} limit={LIMIT} />}
+            </QueryView>
+          </CustomerCodeQuery>
         </div>
       </Section>
       <Section title="Recent price changes">
-        <QueryView atom={historyAtom}>
-          {(rows) => <CustomerPriceHistoryTable rows={rows} limit={HISTORY_LIMIT} />}
-        </QueryView>
+        <CustomerCodeQuery customer={search.customer}>
+          <QueryView atom={historyAtom}>
+            {(rows) => <CustomerPriceHistoryTable rows={rows} limit={HISTORY_LIMIT} />}
+          </QueryView>
+        </CustomerCodeQuery>
       </Section>
     </Page>
   );

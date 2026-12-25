@@ -114,6 +114,8 @@ const stockPartFields = {
   free: Schema.Number,
   /** Outstanding quantity of open and part-received PO lines. */
   onOrder: Schema.Number,
+  /** Of `onOrder`, what is not for a job: what counts towards the minimum. */
+  onOrderForStock: Schema.Number,
   /** Of `physical`, the stock on overrun pallets (a completed job's leftovers sent to stock). */
   overrun: Schema.Number,
   /** Of `allocated`, the stock on overrun pallets. */
@@ -199,8 +201,8 @@ export class StockValuation extends Schema.Class<StockValuation>("StockValuation
 
 /**
  * Which parts the minimum stock list shows (`PCKp042`): `all` = every part with a minimum;
- * `physical` = physical stock below it; `available` = free stock plus on order below it;
- * `availableLessOrders` = free plus on order less open requirements below it.
+ * `physical` = physical stock below it; `available` = free stock plus on order for stock below
+ * it; `availableLessOrders` = that less the open requirements no stock is held or on order for.
  */
 export const MinimumStockMode = Schema.Literals(minimumStockModes);
 export type MinimumStockMode = typeof MinimumStockMode.Type;
@@ -219,6 +221,7 @@ export class MinimumStockLine extends Schema.Class<MinimumStockLine>("MinimumSto
   reorderLevel: Schema.Number,
   physical: Schema.Number,
   free: Schema.Number,
+  /** On order for stock, not for a job. */
   onOrder: Schema.Number,
   /** Open requirements: outstanding order lines (finished parts) or open jobs' sheets (board). */
   required: Schema.Number,
@@ -319,7 +322,7 @@ export type PalletQuantityChange = typeof PalletQuantityChange.Type;
 export const NewPalletsInput = Schema.Struct({
   pallets: PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
   quantity: Positive,
-  /** Cost per unit; defaults to the part's sheet cost. */
+  /** Cost per unit; defaults to a finished part's item cost, else the part's sheet cost. */
   unitCost: Schema.optionalKey(NonNegative),
   locationCode: Schema.optionalKey(Code),
   palletTypeCode: Schema.optionalKey(Code),
@@ -351,6 +354,38 @@ const partFilters = {
   stockBoardOnly: Schema.optionalKey(Schema.Boolean),
   /** Only parts marked as used in our warehouse. */
   warehouseUseOnly: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What Location Stock (`PCKp046`) is narrowed by. */
+const locationStockFilters = {
+  stockClass: Schema.optionalKey(StockClass),
+  locationCode: Schema.optionalKey(Code),
+  partId: Schema.optionalKey(RowId),
+  customerCode: Schema.optionalKey(Schema.String),
+  /** Part number or description contains. */
+  search: Schema.optionalKey(Schema.String),
+};
+
+/** What Customer Location Stock (`PCKp048`) is narrowed by. Ranges are inclusive, case ignored. */
+const customerLocationStockFilters = {
+  customerCode: Schema.optionalKey(Schema.String),
+  areaFrom: Schema.optionalKey(Schema.String),
+  areaTo: Schema.optionalKey(Schema.String),
+  locationFrom: Schema.optionalKey(Schema.String),
+  locationTo: Schema.optionalKey(Schema.String),
+  /** Only stock at customer locations. */
+  customerLocationsOnly: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What Located Stock (`PCKp078`) is narrowed by. */
+const locatedStockFilters = {
+  stockClass: Schema.optionalKey(StockClass),
+  warehouseCode: Schema.optionalKey(Code),
+  locationCode: Schema.optionalKey(Code),
+  /** The part's customer. */
+  customerCode: Schema.optionalKey(Schema.String),
+  /** Part number or description contains. */
+  search: Schema.optionalKey(Schema.String),
 };
 
 export class StockRpcs extends RpcGroup.make(
@@ -442,7 +477,10 @@ export class StockRpcs extends RpcGroup.make(
       quantityDelta: Schema.Number,
       /** Pallet to change; omit on a positive adjustment to put the stock on a new pallet. */
       palletId: Schema.optionalKey(RowId),
-      /** Cost per unit of a new pallet; defaults to the part's sheet cost. */
+      /**
+       * Cost per unit of a new pallet; defaults to a finished part's item cost (its spec's
+       * costing at the quantity), else the part's sheet cost.
+       */
       unitCost: Schema.optionalKey(NonNegative),
       reasonCode: Schema.optionalKey(Code),
       reasonText: Schema.String,
@@ -583,50 +621,39 @@ export class StockRpcs extends RpcGroup.make(
    * Stock by location (docs/departures.md, "One stock by location screen").
    */
   Rpc.make("locationStock", {
-    payload: {
-      stockClass: Schema.optionalKey(StockClass),
-      locationCode: Schema.optionalKey(Code),
-      partId: Schema.optionalKey(RowId),
-      customerCode: Schema.optionalKey(Schema.String),
-      /** Part number or description contains. */
-      search: Schema.optionalKey(Schema.String),
-      ...Paging,
-    },
+    payload: { ...locationStockFilters, ...Paging },
     success: Schema.Array(LocationStockLine),
+  }),
+  /** `locationStock` a page at a time, with no cap. */
+  Rpc.make("pageLocationStock", {
+    payload: { ...locationStockFilters, ...PageRequest },
+    success: ListPage(LocationStockLine),
   }),
   /**
    * Customer Location Stock (`PCKp048`): customers' finished stock per part and location, by
    * customer, sales area range and location range. Ranges are inclusive, case ignored.
    */
   Rpc.make("customerLocationStock", {
-    payload: {
-      customerCode: Schema.optionalKey(Schema.String),
-      areaFrom: Schema.optionalKey(Schema.String),
-      areaTo: Schema.optionalKey(Schema.String),
-      locationFrom: Schema.optionalKey(Schema.String),
-      locationTo: Schema.optionalKey(Schema.String),
-      /** Only stock at customer locations. */
-      customerLocationsOnly: Schema.optionalKey(Schema.Boolean),
-      ...Paging,
-    },
+    payload: { ...customerLocationStockFilters, ...Paging },
     success: Schema.Array(CustomerLocationStockLine),
+  }),
+  /** `customerLocationStock` a page at a time, with no cap. */
+  Rpc.make("pageCustomerLocationStock", {
+    payload: { ...customerLocationStockFilters, ...PageRequest },
+    success: ListPage(CustomerLocationStockLine),
   }),
   /**
    * Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material. The
    * "By warehouse bin" view of Stock by location.
    */
   Rpc.make("locatedStock", {
-    payload: {
-      stockClass: Schema.optionalKey(StockClass),
-      warehouseCode: Schema.optionalKey(Code),
-      locationCode: Schema.optionalKey(Code),
-      /** The part's customer. */
-      customerCode: Schema.optionalKey(Schema.String),
-      /** Part number or description contains. */
-      search: Schema.optionalKey(Schema.String),
-      ...Paging,
-    },
+    payload: { ...locatedStockFilters, ...Paging },
     success: Schema.Array(LocatedStockLine),
+  }),
+  /** `locatedStock` a page at a time, with no cap. */
+  Rpc.make("pageLocatedStock", {
+    payload: { ...locatedStockFilters, ...PageRequest },
+    success: ListPage(LocatedStockLine),
   }),
   /**
    * Transfer Customer Location Stock (`PCKt019`): move a customer's finished stock between

@@ -295,7 +295,7 @@ export class CollectionTripService extends Context.Service<
       poLineId: number,
       collected: boolean,
       quantity?: number,
-    ) => Effect.Effect<CollectionTrip, NotFound, CurrentUser>;
+    ) => Effect.Effect<CollectionTrip, NotFound | ValidationFailed, CurrentUser>;
     /** The collection stops of delivery trips, by trip, in order. */
     readonly pickupsOf: (
       tripNos: ReadonlyArray<number>,
@@ -1138,6 +1138,21 @@ export class CollectionTripService extends Context.Service<
             Effect.gen(function* () {
               yield* lockTrip(tripNo, true);
               yield* lockLines(tripNo, [poLineId]);
+              if (collected && quantity !== undefined) {
+                // What the trip was to collect, whatever has been marked collected already.
+                const [line] = yield* sql<{ qty: number }>`
+                  SELECT coalesce(tc.quantity,
+                                  nullif(${sql.literal(toCollectSql("tc.trip_no"))}, 0),
+                                  l.quantity)::float8 AS qty
+                  FROM trip_collections tc
+                  JOIN purchase_order_lines l ON l.id = tc.purchase_order_line_id
+                  WHERE tc.trip_no = ${tripNo} AND tc.purchase_order_line_id = ${poLineId}
+                `.pipe(Effect.orDie);
+                if (line && quantity > line.qty)
+                  return yield* new ValidationFailed({
+                    message: `Only ${line.qty} is to be collected on this trip, not ${quantity}`,
+                  });
+              }
               const rows = collected
                 ? yield* sql`
                     UPDATE trip_collections tc

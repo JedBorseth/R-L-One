@@ -39,12 +39,15 @@ export const supplierPurchaseOrdersAtom = (supplierCode: string) =>
     { reactivityKeys: [purchasingKey] },
   );
 
-/** Deliveries against their due dates this month and last: every supplier's, or one's. */
+/**
+ * Deliveries against their due dates this month and last: every supplier's, or one's. Other
+ * people's changes refetch it at most every 30 seconds (docs/live-updates.md).
+ */
 export const supplierOnTimeQuery = (today: string, supplierCode?: string) =>
   RlOneClient.query(
     "supplierOnTime",
     { asOf: today as IsoDate, ...(supplierCode === undefined ? {} : { supplierCode }) },
-    { reactivityKeys: [purchasingKey] },
+    { reactivityKeys: [purchasingKey], staleTime: "5 minutes" },
   );
 
 export const purchaseOrderAtom = (poNo: number) =>
@@ -188,6 +191,7 @@ export const cancelPurchaseOrderLinesAtom = RlOneClient.mutation("cancelPurchase
 export const supplierRequestsKey = "supplier-requests";
 export const supplierRequestsAtom = (filter: {
   readonly supplierCode?: string;
+  readonly specNo?: string;
   readonly includeClosed?: boolean;
 }) =>
   RlOneClient.query("listSupplierRequests", filter, {
@@ -207,6 +211,12 @@ export const jobsWithoutBoardAtom = RlOneClient.query(
   {},
   { reactivityKeys: [purchasingKey] },
 );
+
+/** The standard notes a buyer can put on a PO (Setup, Code tables, Standard PO notes). */
+export const standardPoNotesAtom = RlOneClient.query("listReferenceCodes", {
+  kind: "standard_po_note",
+  limit: 500,
+});
 
 /** Purchase order lines bought for a sales order: board and bought-in items for its lines. */
 export const orderPurchaseLinesAtom = (salesOrderNo: number) =>

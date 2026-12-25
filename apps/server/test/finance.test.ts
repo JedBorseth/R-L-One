@@ -522,6 +522,36 @@ layer(
     }),
   );
 
+  it.effect("amends a lot to nothing, and leaves a charge's unit alone", () =>
+    Effect.gen(function* () {
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const invoice = yield* invoices.createManualInvoice({
+        customerCode: yield* customer(),
+        lines: [
+          { description: "ZZ lot", quantity: 40, price: 300, priceUnitCode: "LOT" },
+          { description: "ZZ pallets", quantity: 2, price: 25 },
+        ],
+      });
+      expect(invoice.goodsTotal).toBe(350);
+      // As an order's charge is billed when it ships.
+      yield* sql`UPDATE invoice_lines SET is_charge = true WHERE id = ${invoice.lines[1]!.id}`;
+      yield* invoices.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+      const amend = (line: number, change: { quantity: number } | { priceUnitCode: string }) =>
+        finance.amendIssuedInvoice({
+          invoiceNo: invoice.invoiceNo,
+          reason: "ZZ never shipped",
+          lines: [{ invoiceLineId: invoice.lines[line]!.id, ...change }],
+        });
+      const unit = yield* amend(1, { priceUnitCode: "THO" }).pipe(Effect.flip);
+      expect(unit).toMatchObject({ _tag: "ValidationFailed" });
+      const amended = yield* amend(0, { quantity: 0 });
+      expect(amended.lines[0]).toMatchObject({ quantity: 0, goodsValue: 0, taxValue: 0 });
+      expect(amended.goodsTotal).toBe(50);
+    }),
+  );
+
   it.effect("amending only a line's PO or cost keeps its goods and tax as billed", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

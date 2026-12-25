@@ -337,6 +337,58 @@ for (const [name, viewport] of [
   });
 }
 
+test("says when the tablet loses the server, keeps the clock going, and catches up by itself", async ({
+  page,
+  request,
+}) => {
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  await page.goto(`/floor?machine=${machineCode}`);
+  const clock = page.getByRole("timer").first();
+  await expect(clock).toBeVisible({ timeout: 30_000 });
+  const lost = page.getByRole("status").filter({ hasText: "Can't reach the server" });
+  await expect(lost).toBeHidden();
+
+  // The Wi-Fi drops: it says so, and the clock and the job stay on the screen.
+  await page.context().setOffline(true);
+  await expect(lost).toBeVisible();
+  const stood = (await clock.textContent()) ?? "";
+  await expect(clock).not.toHaveText(stood);
+  await expect(page.locator("main")).toContainText(String(woNo));
+
+  // Back again, without a touch.
+  await page.context().setOffline(false);
+  await expect(lost).toBeHidden({ timeout: 20_000 });
+  await expect(clock).toBeVisible();
+});
+
+test("a tablet nobody touches says when the server is down, and goes to sign-in when signed out", async ({
+  browser,
+  request,
+}) => {
+  test.slow();
+  const { machineCode } = await floorJob(request);
+  const page = await pageAs(browser, ["shopfloor"]);
+  await page.goto(`/floor?machine=${machineCode}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
+  await expect(toRun(page).getByRole("button")).toHaveCount(1);
+  const lost = page.getByRole("status").filter({ hasText: "Can't reach the server" });
+  // The browser asks `/api/live` every ten seconds.
+  const SOON = { timeout: 20_000 };
+
+  // The Wi-Fi is fine, but the site answers with an error.
+  const broken = /\/(rpc|api\/live)\/?(\?.*)?$/;
+  await page.route(broken, (route) => route.fulfill({ status: 503, body: "down" }));
+  await expect(lost).toBeVisible(SOON);
+  await expect(toRun(page).getByRole("button")).toHaveCount(1);
+  await page.unroute(broken);
+  await expect(lost).toBeHidden(SOON);
+
+  await page.context().clearCookies();
+  await expect(page).toHaveURL(/\/sign-in\?redirect=%2Ffloor/, SOON);
+  await page.context().close();
+});
+
 test("the office sees a running timer, corrects it and stops it", async ({ page, request }) => {
   test.slow();
   const { code, woNo, machineCode, operationId, operator, operatorCode } = await floorJob(request);

@@ -17,7 +17,7 @@ import {
   parseBoardPartNo,
   text,
 } from "./mapping.ts";
-import type { Run } from "./Run.ts";
+import { currentCode, type Run } from "./Run.ts";
 import {
   AccountOrderRow,
   AccountPoRow,
@@ -112,27 +112,29 @@ export const reconcile = Effect.fn("OrderlineImport.reconcile")(function* (run: 
       keys.filter((k) => !held.has(k)).map((k) => `${k} not in RL One`),
     );
 
+  // An account renamed in RL One is held under its new code.
+  const customerNow = (c: string) => currentCode(run, "customer", accountCode(c) ?? c);
+  const supplierNow = (c: string) => currentCode(run, "supplier", c);
   const accounts = [...snap.customers, ...snap.prospects].map(({ data }) => text(data.code));
   const accountsHeld = yield* present(sql`
-    SELECT code AS n FROM customers WHERE code IN ${sql.in(
-      accounts.map((c) => accountCode(c) ?? c),
-    )}`);
+    SELECT code AS n FROM customers WHERE code IN ${sql.in(accounts.map(customerNow))}`);
   out.push(
     check(
       "Customers and prospects",
       accounts.length,
-      accounts.filter((c) => accountsHeld.has(accountCode(c) ?? c)).length,
-      accounts
-        .filter((c) => !accountsHeld.has(accountCode(c) ?? c))
-        .map((c) => `${c} not in RL One`),
+      accounts.filter((c) => accountsHeld.has(customerNow(c))).length,
+      accounts.filter((c) => !accountsHeld.has(customerNow(c))).map((c) => `${c} not in RL One`),
     ),
   );
   const suppliers = snap.suppliers.map(({ data }) => text(data.code));
+  const suppliersHeld = yield* present(
+    sql`SELECT code AS n FROM suppliers WHERE code IN ${sql.in(suppliers.map(supplierNow))}`,
+  );
   out.push(
     counted(
       "Suppliers",
       suppliers,
-      yield* present(sql`SELECT code AS n FROM suppliers WHERE code IN ${sql.in(suppliers)}`),
+      new Set(suppliers.filter((c) => suppliersHeld.has(supplierNow(c)))),
     ),
   );
   const specs = snap.specs.map(({ data }) => text(data.spec.spec_ref));

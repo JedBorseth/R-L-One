@@ -461,6 +461,25 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       expect(kept.updatedBy).toBe(testUser.name);
       expect(kept.updatedAt).toBeInstanceOf(Date);
 
+      // Two planners on one sheet: the second is told, not saved over the first.
+      const mine = yield* client.saveDailyTasks({
+        day: monday,
+        sheet: sheet("ZZ Eve"),
+        was: kept.updatedAt,
+      });
+      const stale = yield* client
+        .saveDailyTasks({ day: monday, sheet: sheet("ZZ Fay"), was: kept.updatedAt })
+        .pipe(Effect.flip);
+      expect(stale).toMatchObject({ _tag: "InvalidState" });
+      const unkept = yield* client
+        .saveDailyTasks({ day: monday, sheet: sheet("ZZ Fay"), was: null })
+        .pipe(Effect.flip);
+      expect(unkept).toMatchObject({ _tag: "InvalidState" });
+      const now = yield* client.dailyTasks({ day: monday });
+      expect(now.sheet).toEqual(sheet("ZZ Eve"));
+      expect(now.updatedAt).toEqual(mine.updatedAt);
+      yield* client.saveDailyTasks({ day: monday, sheet: sheet("ZZ Cy"), was: mine.updatedAt });
+
       // Looking needs production.view; changing it, production.edit.
       const shopfloor = asRoles(["shopfloor"]);
       yield* client.dailyTasks({ day: monday }).pipe(shopfloor);
@@ -552,6 +571,18 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       expect(set.assignments.find((a) => a.operatorCode === ann)!.operatorName).toBe(
         "Test operator",
       );
+      // A name pressed twice quickly sends two saves at once: neither fails.
+      yield* Effect.all(
+        [[ann], [ann, bob], [ann, bob]].map((operatorCodes) =>
+          client.setMachineCrew({ weekOf: week, machineCode: press, operatorCodes }),
+        ),
+        { concurrency: "unbounded" },
+      );
+      yield* client.setMachineCrew({
+        weekOf: week,
+        machineCode: press,
+        operatorCodes: [ann, bob],
+      });
       const [stamp] = yield* sql<{ createdBy: string }>`
         SELECT created_by AS "createdBy" FROM crew_assignments
         WHERE week_of = ${week}::date AND machine_code = ${press} LIMIT 1

@@ -21,10 +21,11 @@ Reports → Order reports → **Outstanding by customer**. Needs `orders.view`. 
 3. **Download CSV** or **Print**.
 
 Each customer is a group of its lines (Due, Customer PO, Order, Item, Description, Ordered
-qty, Shipped, Outstanding, and Value or Free stock) with its total.
+qty, Shipped, Outstanding, and Value (C$) or Free stock) with its total.
 
 ## Good to know
 
+- Values are in Canadian dollars; a US dollar order counts at its own exchange rate.
 - Line by line with routing is the [Outstanding orders](outstanding-orders.md) report.
 
 ## Coming from the old system

@@ -40,6 +40,7 @@ The BOL's page → **Record return**. Needs `despatch.edit`.
 ## Good to know
 
 - You can't return more than shipped less what already came back.
+- **Returned on** is from the ship date to today.
 - Use this rather than a credit note's "Goods are coming back" tick for anything that went on a
   BOL: it can scrap goods and reopen the order line, which the credit note can't.
 

@@ -6,20 +6,86 @@ import {
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
 } from "../production/pieces.ts";
+import {
+  BOARD_KINDS,
+  DECIDED_STOCK_SHEETS,
+  JOB_BOARD_PART,
+  RACK_TRIM,
+} from "../production/rows.ts";
 import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
+
+/** Board part `alias` is the sheet of spec version `v`'s second component. */
+const isSecondSheet = (alias: string) => `(${HAS_SECOND_COMPONENT}
+    AND ${alias}.deckle_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_DECKLE}
+    AND ${alias}.chop_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_CHOP})`;
+
+/** Stock of part `p` held for the jobs `jobs` selects, and on order for them. */
+const coveredFor = (jobs: string) => `(
+    coalesce((SELECT sum(hp.quantity) FROM pallets hp
+              WHERE hp.part_id = p.id AND hp.quantity > 0 AND hp.works_order_no IN (${jobs})), 0)
+    + coalesce((SELECT sum(greatest(hl.quantity - hl.received_qty, 0)) FROM purchase_order_lines hl
+                WHERE hl.part_id = p.id AND hl.status IN ('open', 'part_received')
+                  AND hl.works_order_no IN (${jobs})), 0))`;
+
+/**
+ * What each open job still needs of board part `p`, as `need`, and the sheets held or on order
+ * for that job, as `covered`. A job on a stock sheet (its spec's, or the one a board decision
+ * put it on) needs that sheet for its first component; its spec's second component, if any,
+ * needs the board part of the stock sheet's grade at the second component's sheet size (blank
+ * times number out). All the board a job was issued counts, a substitute for its first
+ * component before its second; a job on rack trim, or whose material issue is marked complete,
+ * needs no more.
+ */
+const BOARD_NEEDS = `
+  SELECT CASE
+           WHEN c.first AND c.second
+             THEN greatest(n.first + n.second - i.first - i.second - i.other, 0)
+           WHEN c.first THEN greatest(n.first - i.first - i.other, 0)
+           ELSE greatest(n.second - i.second
+                         - greatest(i.other - greatest(n.first - i.first, 0), 0), 0)
+         END AS need,
+         ${coveredFor("w.wo_no")} AS covered
+  FROM works_orders w
+  JOIN parts fp ON fp.id = w.part_id
+  JOIN spec_versions v ON v.id = fp.spec_version_id
+  LEFT JOIN parts sbp ON sbp.id = v.stock_board_part_id
+  CROSS JOIN LATERAL (
+    -- The decision is only looked up for jobs one ever put on this sheet: this runs per part.
+    SELECT CASE WHEN v.stock_board_part_id IS NOT NULL THEN v.stock_board_part_id = p.id
+                WHEN w.wo_no = ANY (ARRAY(SELECT bd.wo_no FROM board_decisions bd
+                                          WHERE bd.stock_part_id = p.id))
+                  THEN coalesce(${JOB_BOARD_PART} = p.id, false)
+                ELSE false END AS first,
+           coalesce(sbp.material_id = p.material_id AND ${isSecondSheet("p")}, false) AS second
+  ) c
+  CROSS JOIN LATERAL (
+    SELECT coalesce(${DECIDED_STOCK_SHEETS},
+                    ceil(w.quantity * ${PIECES_PER_BOX}
+                         / (v.number_out_deckle * v.number_out_chop))) AS first,
+           ${SECOND_COMPONENT_SHEETS} AS second
+  ) n
+  CROSS JOIN LATERAL (
+    SELECT coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id = ${JOB_BOARD_PART}), 0) AS first,
+           coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
+                                               AND ${isSecondSheet("ip")}), 0) AS second,
+           coalesce(sum(mi.quantity) FILTER (WHERE mi.part_id <> ${JOB_BOARD_PART}
+                                               AND NOT ${isSecondSheet("ip")}), 0) AS other
+    FROM material_issues mi JOIN parts ip ON ip.id = mi.part_id
+    WHERE mi.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}
+  ) i
+  WHERE (c.first OR c.second) AND w.status IN ('open', 'in_progress')
+    AND w.board_issue_completed_at IS NULL AND NOT ${RACK_TRIM}`;
 
 /**
  * SQL for a part `p`'s stock figures, shared by the stock lists and reports:
  * `s.physical` and `s.allocated` from open pallets (allocated: held for a job, i.e. an
  * order's or a kit's job or board bought for a job; stock made on a stock job is free, as
- * booking it to stock leaves the pallet unallocated), `o.on_order` from open PO lines, and
- * `r.required`: the open requirement, which for a finished part is the outstanding quantity of
- * its open order lines and for a board part the sheets open jobs still need (sheets for the
- * job quantity, times the blanks a box takes (two for a two-piece box), at the spec's number
- * out, less sheets of the part already issued to the job). A job on a stock sheet counts
- * against that sheet; its spec's second component, if any, counts against the board part of
- * the stock sheet's grade at the second component's sheet size (blank times number out). For
- * an ink it is what open jobs still to print with it usually take (docs/ink.md).
+ * booking it to stock leaves the pallet unallocated), `o.on_order` from open PO lines and
+ * `o.on_order_stock` from those not for a job, and `r.required`: the open requirement, which
+ * for a finished part is the outstanding quantity of its open order lines and for a board part
+ * the sheets open jobs still need (`BOARD_NEEDS`). For an ink it is what open jobs still to
+ * print with it usually take (docs/ink.md). `r.uncovered` is what of it no stock is held or on
+ * order for: what is still to come off free stock and stock on order for stock.
  */
 export const partFigures = (sql: SqlClient.SqlClient) => sql`
   CROSS JOIN LATERAL (
@@ -28,46 +94,31 @@ export const partFigures = (sql: SqlClient.SqlClient) => sql`
     FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
   ) s
   CROSS JOIN LATERAL (
-    SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order
+    SELECT coalesce(sum(greatest(ol.quantity - ol.received_qty, 0)), 0) AS on_order,
+           coalesce(sum(greatest(ol.quantity - ol.received_qty, 0))
+                      FILTER (WHERE ol.works_order_no IS NULL), 0) AS on_order_stock
     FROM purchase_order_lines ol
     WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
   ) o
   CROSS JOIN LATERAL (
-    SELECT CASE
-      WHEN p.kind = 'finished' THEN coalesce((
-        SELECT sum(greatest(l.quantity - l.despatched_qty, 0))
-        FROM sales_order_lines l WHERE l.part_id = p.id AND l.status = 'open'
-      ), 0)
-      WHEN p.kind = 'board' THEN coalesce((
-        SELECT sum(greatest(
-                 (CASE WHEN v.stock_board_part_id = p.id
-                       THEN ceil(w.quantity * ${sql.literal(PIECES_PER_BOX)}
-                                 / (v.number_out_deckle * v.number_out_chop))
-                       ELSE 0 END)
-                 + (CASE WHEN c2.on_part THEN ${sql.literal(SECOND_COMPONENT_SHEETS)} ELSE 0 END)
-                 - coalesce((SELECT sum(i.quantity) FROM material_issues i
-                             WHERE i.wo_no = w.wo_no AND i.part_id = p.id), 0),
-                 0))
-        FROM works_orders w
-        JOIN parts fp ON fp.id = w.part_id
-        JOIN spec_versions v ON v.id = fp.spec_version_id
-        JOIN parts sbp ON sbp.id = v.stock_board_part_id
-        CROSS JOIN LATERAL (
-          SELECT ${sql.literal(HAS_SECOND_COMPONENT)}
-                 AND sbp.material_id = p.material_id
-                 AND p.deckle_16ths = ${sql.literal(SECOND_SHEET_DECKLE)}
-                 AND p.chop_16ths = ${sql.literal(SECOND_SHEET_CHOP)} AS on_part
-        ) c2
-        WHERE (v.stock_board_part_id = p.id OR c2.on_part)
-          AND w.status IN ('open', 'in_progress')
-      ), 0)
-      WHEN p.kind = 'other' THEN coalesce((
-        SELECT i.job_qty * (SELECT count(*) FROM ${sql.literal(INK_JOBS_FROM)}
-                            WHERE ${sql.literal(INK_JOB_WHERE)})
-        FROM ink_parts i WHERE i.part_id = p.id
-      ), 0)
-      ELSE 0
-    END AS required
+    SELECT coalesce(sum(x.need), 0) AS required,
+           coalesce(sum(greatest(x.need - x.covered, 0)), 0) AS uncovered
+    FROM (
+      SELECT greatest(l.quantity - l.despatched_qty, 0) AS need,
+             ${sql.literal(
+               coveredFor(
+                 "SELECT lw.wo_no FROM works_orders lw WHERE lw.sales_order_line_id = l.id",
+               ),
+             )} AS covered
+      FROM sales_order_lines l
+      WHERE p.kind = 'finished' AND l.part_id = p.id AND l.status = 'open'
+      UNION ALL
+      SELECT b.need, b.covered FROM (${sql.literal(BOARD_NEEDS)}) b WHERE p.kind = 'board'
+      UNION ALL
+      SELECT i.job_qty * (SELECT count(*) FROM ${sql.literal(INK_JOBS_FROM)}
+                          WHERE ${sql.literal(INK_JOB_WHERE)}), 0
+      FROM ink_parts i WHERE p.kind = 'other' AND i.part_id = p.id
+    ) x
   ) r
 `;
 

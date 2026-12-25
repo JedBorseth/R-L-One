@@ -32,7 +32,8 @@ jobs, purchase orders, BOLs and invoices ([A record's tabs](record-tabs.md)).
 - "System (no one signed in)" means the change came from outside a staff session, such as a
   customer using their order-status link.
 - Without the right to see prices, costs or contact details, History shows that the field
-  changed but not its values.
+  changed but not its values. Supplier and purchase order prices are costs. Phone numbers
+  and emails inside notes read "[contact hidden]" without the right to see contact details.
 - You see History only on records you can open.
 - Things with their own log aren't repeated here: stock movements are on Inventory audit, user
   access changes on [the activity log](access-activity-log.md).

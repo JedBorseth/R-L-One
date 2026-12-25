@@ -18,16 +18,32 @@ Purchasing → Purchase orders → **Back-to-back order**. Needs both `purchasin
 ## Steps
 
 1. **Customer code** and the **Customer's PO**.
-2. **Supplier**, and **Supplier delivers to**: **Our works** or **No address (arranged with
-   the supplier)**.
-3. For each item: the item number, **Quantity**, selling price (blank = **On file**), the
+2. **Delivery address**: where the customer's order goes. It lists the customer's delivery
+   addresses once you leave the Customer code box, and starts on the customer's default
+   address, or **Account address** when there is none. The pin button beside it adds a
+   **New address**.
+3. **Supplier**, and **Supplier delivers to**: **Our works**, **Customer's delivery address**
+   (the delivery address above), or **No address (arranged with the supplier)**.
+   **Order date** starts on today; change it when the order was placed on another day. It
+   goes on the sales order and the PO. A selling price left blank is the price on file on
+   that date, so an order dated before a price increase takes the old price
+   ([How a line is priced](../sales/how-a-line-is-priced.md)); the supplier's price on file
+   is not dated.
+4. For each item: the item number, **Quantity**, selling price (blank = **On file**), the
    customer's due date, the supplier's delivery date, the supplier's price (blank = **On
    file**) and the supplier's part reference. **Add item** for more.
-4. Optional **PO notes**.
-5. Click **Enter order and PO**. A message names the new order and PO.
+5. Optional **PO notes**; **Add standard note** adds one kept on Setup →
+   [Code tables](../general/code-tables.md) → Standard PO notes (shown only when there is a
+   standard note with text; Admin and Manager add them).
+6. Click **Enter order and PO**. A message names the new order and PO.
 
 ## Good to know
 
+- With **Customer's delivery address**, the PO shows that address under **Deliver to** and
+  prints it for the supplier (name and address; not the customer's phone number or contact),
+  and the line can [ship direct from the supplier](../despatch-finance/ship-direct-from-supplier.md).
+- A PO entered to our works can be switched later: **Edit** on the PO, **Deliver to**
+  ([Change or cancel a purchase order](change-or-cancel-a-po.md)).
 - Bought-in order lines entered on a normal sales order can be ordered later from
   [Board to order → Bought-in order lines](order-bought-in-and-kit-parts.md).
 - Changing the sales line's quantity later offers to change the PO line too; you confirm it.

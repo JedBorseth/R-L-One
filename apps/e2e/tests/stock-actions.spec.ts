@@ -296,3 +296,168 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
   const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
   expect(after.physical).toBe(11);
 });
+
+/**
+ * A ZZ customer's approved item, costed 1.20 each at its one break (500) and ordered once so
+ * its finished part exists.
+ */
+async function costedItemPart(request: APIRequestContext) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Stock ${code}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ costed stock carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 500, totalCostPer1000: 1200, priceEach: 2 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 500,
+    price: 2,
+    dueOn: businessDaysFromToday(10),
+  });
+  return { id: created.line.partId, partNo: String(spec.specNo) };
+}
+
+test("a new pallet of a finished part takes the item's cost unless one is typed", async ({
+  page,
+  request,
+}) => {
+  const part = await costedItemPart(request);
+
+  // Adjust Pallet Stock on the part's page, with no cost typed.
+  await openPart(page, part.id, part.partNo);
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  const pallets = page.getByRole("dialog", { name: "Adjust pallet stock" });
+  await expect(pallets.getByLabel("Cost per unit")).toHaveAttribute("placeholder", "Item's cost");
+  await pallets.getByLabel("Pallets", { exact: true }).fill("1");
+  await pallets.getByLabel("Quantity on each", { exact: true }).fill("40");
+  await pallets.getByLabel("Reference", { exact: true }).fill("ZZ E2E SHELF");
+  await pallets.getByLabel("Reason", { exact: true }).fill("ZZ e2e turned up in a count");
+  await pallets.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(pallets).toBeHidden();
+  // 40 is fewer than the item's smallest break, so the pallet takes that break's 1.20 each.
+  const shelf = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: "ZZ E2E SHELF" }) });
+  await expect(shelf.getByRole("cell", { name: "1.20", exact: true })).toBeVisible();
+
+  // The one-pallet adjustment has the cost too, and a typed cost wins.
+  await openStock(page);
+  await page.getByPlaceholder("Search parts…").fill(part.partNo);
+  await page.getByRole("row").filter({ hasText: part.partNo }).click();
+  const sheet = page.getByRole("dialog", { name: part.partNo });
+  await sheet.getByRole("button", { name: "Adjust stock" }).click({ timeout: 30_000 });
+  const one = page.getByRole("dialog", { name: "Adjust stock", exact: true });
+  await expect(one.getByLabel("Cost per unit")).toHaveAttribute("placeholder", "Item's cost");
+  await one.getByLabel("Quantity").fill("10");
+  await one.getByLabel("Cost per unit").fill("0.75");
+  await one.getByLabel("Reason", { exact: true }).fill("ZZ e2e costed by hand");
+  await one.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(one).toBeHidden();
+  await expect(page.getByText(`Added 10 × ${part.partNo}`)).toBeVisible();
+
+  const after = await rpc<{
+    pallets: ReadonlyArray<{ quantity: number; unitCost: number | null }>;
+  }>(request, "getPart", { id: part.id });
+  expect(
+    after.pallets.map((p) => [p.quantity, p.unitCost]).sort((a, b) => Number(a[0]) - Number(b[0])),
+  ).toEqual([
+    [10, 0.75],
+    [40, 1.2],
+  ]);
+});
+
+test("a new pallet takes the pallet type chosen on either Adjust stock form", async ({
+  page,
+  request,
+}) => {
+  // Sorted first, so it is in the list however many pallet types earlier runs left behind.
+  const palletType = testCode(8);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "pallet_type",
+    code: palletType,
+    description: "ZZ e2e stock pallet",
+    sortOrder: -1,
+  });
+  const part = await newPart(request, 5);
+  const typeOption = page.getByRole("option", { name: new RegExp(`^${palletType}`) });
+
+  // Adjust Pallet Stock on the part's page: the pallets it adds are of the type chosen.
+  await openPart(page, part.id, part.partNo);
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  const pallets = page.getByRole("dialog", { name: "Adjust pallet stock" });
+  await pallets.getByLabel("Pallets", { exact: true }).fill("1");
+  await pallets.getByLabel("Quantity on each", { exact: true }).fill("6");
+  await pallets.getByLabel("Reference", { exact: true }).fill("ZZ E2E TYPED");
+  await pallets.getByRole("combobox", { name: "Pallet type", exact: true }).click();
+  await typeOption.click();
+  await pallets.getByLabel("Reason", { exact: true }).fill("ZZ e2e found on a typed pallet");
+  await pallets.getByLabel("Confirm shared stock adjustment").check();
+  await pallets.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(pallets).toBeHidden();
+  // The part's pallets show the type, and so does the form's own list of them.
+  const typed = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: "ZZ E2E TYPED" }) });
+  await expect(typed.getByRole("cell", { name: palletType, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  await expect(pallets.getByRole("columnheader", { name: "Type", exact: true })).toBeVisible();
+  await expect(pallets.getByRole("cell", { name: palletType, exact: true })).toHaveCount(1);
+  await pallets.getByRole("button", { name: "Cancel" }).click();
+  await expect(pallets).toBeHidden();
+
+  // The one-pallet adjustment asks for the type of a new pallet too.
+  await openStock(page);
+  await page.getByPlaceholder("Search parts…").fill(part.partNo);
+  await page.getByRole("row").filter({ hasText: part.partNo }).click();
+  const sheet = page.getByRole("dialog", { name: part.partNo });
+  await sheet.getByRole("button", { name: "Adjust stock" }).click({ timeout: 30_000 });
+  const one = page.getByRole("dialog", { name: "Adjust stock", exact: true });
+  await one.getByLabel("Quantity").fill("9");
+  await one.getByRole("combobox", { name: "Pallet type", exact: true }).click();
+  await typeOption.click();
+  await one.getByLabel("Reason", { exact: true }).fill("ZZ e2e one typed pallet");
+  await one.getByLabel("Confirm shared stock adjustment").check();
+  await one.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(one).toBeHidden();
+  await expect(page.getByText(`Added 9 × ${part.partNo}`)).toBeVisible();
+  // The part's sheet lists each pallet's type once a pallet has one.
+  await expect(sheet.getByRole("columnheader", { name: "Type", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("cell", { name: palletType, exact: true })).toHaveCount(2);
+
+  const after = await rpc<{
+    pallets: ReadonlyArray<{ quantity: number; palletTypeCode: string | null }>;
+  }>(request, "getPart", { id: part.id });
+  expect(
+    after.pallets
+      .map((p) => [p.quantity, p.palletTypeCode])
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+  ).toEqual([
+    [5, null],
+    [6, palletType],
+    [9, palletType],
+  ]);
+
+  // A new pallet cannot be given a pallet type that has been retired.
+  await rpc(request, "setReferenceCodeActive", {
+    kind: "pallet_type",
+    code: palletType,
+    active: false,
+  });
+  await expect(
+    rpc(request, "adjustStock", {
+      confirmSharedStock: true,
+      partId: part.id,
+      quantityDelta: 1,
+      reasonText: "ZZ e2e retired pallet type",
+      palletTypeCode: palletType,
+    }),
+  ).rejects.toThrow(/UnknownReference/);
+});
