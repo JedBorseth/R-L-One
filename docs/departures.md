@@ -1178,9 +1178,10 @@ amendment was keyed.
 **RL One** shows each as a staff screen (Reports in the sidebar) that filters by date range
 and machine (efficiency also by cost centre), groups the rows with subtotals (by day,
 machine, operator or job), prints landscape from the browser and downloads the same rows as
-CSV. Area is in square feet. A correction counts on the day, and under the operator, of the
+CSV. Area is in square feet and counts every blank in a box (both pieces of a two-piece box,
+and a second component's). A correction counts on the day, and under the operator, of the
 booking it corrects. Efficiency counts an operation's standard setup once, on its first
-booking, and shows each machine's working hours from the production calendar as hours
+booking that was not taken back in full, and shows each machine's working hours from the production calendar as hours
 available and the share used. Valuation values setup at one person unless "Full crew in
 setup" is ticked, as quoting costs it.
 
