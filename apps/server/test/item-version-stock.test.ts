@@ -186,4 +186,61 @@ layer(testLayer(SpecHandlers))("an item's stock by version", (it) => {
       expect(missing._tag).toBe("NotFound");
     }),
   );
+
+  it.effect("freezes a version that takes stock after only a sample of it was made", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const item = yield* stockedItem;
+      yield* rpc.raiseSpecVersion({ specNo: item.specNo, versionReason: "ZZ flap" });
+      // The new version's part as a sample job leaves it: used by that job and nothing else.
+      const sample = yield* rpc.createSpecSample({ specNo: item.specNo, quantity: 5 });
+      yield* sql`
+        WITH part AS (
+          INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
+          SELECT item_number(s.item_no, v.version_no), 'finished', v.description, v.id,
+                 s.customer_code
+          FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+          WHERE s.item_no = ${item.specNo} AND v.version_no = 2
+          RETURNING id
+        )
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id)
+        SELECT next_number('sales_order'), part.id, 5, current_date + 7, ${sample.id} FROM part
+      `;
+
+      // Samples alone leave it open to change.
+      yield* rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });
+      yield* rpc.setSpecStatus({ specNo: item.specNo, status: "unapproved" });
+
+      // Once it holds the old version's stock it is in use, like a version with an order.
+      const approved = yield* rpc.setSpecStatus({
+        specNo: item.specNo,
+        status: "approved",
+        transferStock: true,
+      });
+      expect(approved.versions).toMatchObject([
+        { stock: 100, freeStock: 0 },
+        { stock: 500, freeStock: 500 },
+      ]);
+      const reopen = yield* rpc
+        .setSpecStatus({ specNo: item.specNo, status: "unapproved" })
+        .pipe(Effect.flip);
+      expect(reopen._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("moves no stock on an archived item", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const item = yield* stockedItem;
+      yield* rpc.raiseSpecVersion({ specNo: item.specNo, versionReason: "ZZ glue" });
+      yield* rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });
+      yield* sql`UPDATE specs SET archived = true WHERE item_no = ${item.specNo}`;
+      const refused = yield* rpc
+        .moveSpecVersionStock({ specNo: item.specNo, fromVersionNo: 1, toVersionNo: 2 })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", message: "The item is archived" });
+    }),
+  );
 });
