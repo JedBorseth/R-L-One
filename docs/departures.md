@@ -2260,7 +2260,8 @@ minimum. Migration `20261230050000_spec_packing_and_charge_breaks.sql`; `boughtI
 A product quoted in pieces: **the old system** keeps a partition's A and B pieces as components 1
 and 2 of one spec (`dimwidth2`, `nodecal2`) and one board. **RL One** converts a quote whose
 pieces each need their own blank and sheet (a partition's long and short pieces, a custom quote's
-board lines) into a kit with an item per piece, the kit taking as many of each as the quote
+board lines), or that takes several of one piece, into a kit with an item per piece, the kit
+taking as many of each as the quote
 puts in a unit; the pieces are approved with the kit's order (docs/quoting.md, "Kits and
 pieces"). A laminated box stays one item, its inner sleeve with its own board. Why: Board to
 order, the job sheet and the stock screen count only a spec's first blank, and a custom quote's

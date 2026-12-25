@@ -45,6 +45,7 @@ import {
   r2,
   ratesOfQuote,
   roundUnitPrice,
+  sentPriceOverrides,
   setupRates,
   unpricedBoardMessage,
   withQuoteRates,
@@ -2040,12 +2041,14 @@ export class QuoteRepo extends Context.Service<
             const overrides: Record<string, number> =
               input.prices === "today"
                 ? {}
-                : Object.fromEntries(
-                    breaks.map((b) => [
-                      String(Math.round(b.quantity * 100) / 100),
-                      factor === 1 ? b.unitPrice : roundUnitPrice(b.unitPrice * factor),
-                    ]),
-                  );
+                : factor === 1
+                  ? sentPriceOverrides(breaks)
+                  : Object.fromEntries(
+                      breaks.map((b) => [
+                        String(Math.round(b.quantity * 100) / 100),
+                        roundUnitPrice(b.unitPrice * factor),
+                      ]),
+                    );
             // Setup's exchange rates today, unless the quoter keeps the quote's.
             yield* price(
               created.id,
