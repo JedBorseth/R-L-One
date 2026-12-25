@@ -2,6 +2,8 @@ import {
   AlreadyExists,
   businessDate,
   type CurrentUser,
+  DEFAULT_INK_UNIT,
+  defaultPailSize,
   Ink,
   InkOrderJob,
   InkOrderLine,
@@ -48,9 +50,6 @@ import { checkUnitChange } from "./unitChange.ts";
  * row, so stock, goods in, stocktakes and the valuation treat it as any stocked part.
  */
 
-/** The unit a new ink is stocked in. */
-export const DEFAULT_INK_UNIT = "LB";
-
 const InkRow = Schema.Struct({
   partId: Schema.Int,
   partNo: Schema.String,
@@ -64,6 +63,7 @@ const InkRow = Schema.Struct({
   priceUnitCode: Schema.NullOr(Schema.String),
   supplierRef: Schema.String,
   unitCode: Schema.String,
+  pailSize: Schema.Number,
   minStock: Schema.Number,
   reorderLevel: Schema.Number,
   jobQty: Schema.Number,
@@ -151,6 +151,7 @@ const INK_SELECT = `
          i.supplier_code AS "supplierCode", s.name AS "supplierName",
          spp.price::float8 AS price, spp.unit_code AS "priceUnitCode",
          coalesce(spp.supplier_ref, '') AS "supplierRef", ip.unit_code AS "unitCode",
+         i.pail_size::float8 AS "pailSize",
          ip.min_stock::float8 AS "minStock", ip.reorder_level::float8 AS "reorderLevel",
          i.job_qty::float8 AS "jobQty", i.order_qty::float8 AS "orderQty",
          f.physical, f.free, f.on_order AS "onOrder",
@@ -286,12 +287,13 @@ export class InkRepo extends Context.Service<
               SELECT id FROM parts WHERE upper(part_no) = upper(${partNo})
             `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
             if (clash) return yield* new AlreadyExists({ entity: "Part", key: partNo });
+            const unitCode = input.unitCode ?? DEFAULT_INK_UNIT;
             const [made] = yield* sql`
               INSERT INTO parts ${sql.insert({
                 part_no: partNo,
                 kind: "other",
                 description: colour,
-                unit_code: input.unitCode ?? DEFAULT_INK_UNIT,
+                unit_code: unitCode,
                 min_stock: isStock ? (input.minStock ?? 0) : 0,
                 reorder_level: input.reorderLevel ?? 0,
                 active: input.active ?? true,
@@ -308,6 +310,7 @@ export class InkRepo extends Context.Service<
                 supplier_code: input.supplierCode ?? null,
                 job_qty: input.jobQty ?? 0,
                 order_qty: input.orderQty ?? 0,
+                pail_size: input.pailSize ?? defaultPailSize(unitCode),
               })}
             `.pipe(Effect.orDie);
           } else {
@@ -347,6 +350,7 @@ export class InkRepo extends Context.Service<
               ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
               ...(input.jobQty === undefined ? {} : { job_qty: input.jobQty }),
               ...(input.orderQty === undefined ? {} : { order_qty: input.orderQty }),
+              ...(input.pailSize === undefined ? {} : { pail_size: input.pailSize }),
             };
             yield* sql`
               UPDATE ink_parts SET ${sql.update(inkChanges)}, updated_at = now()
@@ -629,6 +633,7 @@ export class InkRepo extends Context.Service<
               inkType: r.inkType,
               customerName: r.customerName,
               unitCode: r.unitCode,
+              pailSize: r.pailSize,
               free: r.free,
               onOrder: r.onOrder,
               minStock: r.minStock,

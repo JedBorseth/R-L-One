@@ -1,6 +1,6 @@
 ---
 title: Ink
-summary: Every ink colour as stock: on hand, on order, used, what open jobs need, minimum, supplier and price.
+summary: Every ink colour as stock: on hand (also in pails), on order, used, what open jobs need, minimum, supplier and price.
 screens: ["/stock/ink"]
 roles: [purchasing, production, manager, admin]
 ---
@@ -28,7 +28,8 @@ Ink parts also show under the **Ink** tab of [Stock](stock.md).
 | Colour | The ink's name and its part number. |
 | Type | Stock ink or Customer ink, with the customer. |
 | On hand | Stock on pallets, in the ink's unit. |
-| On order | Outstanding on open purchase orders. |
+| Pails | What is on hand as pails, for ink bought in pails: 50 LTR of 20 litre pails is 2.5. |
+| On order | Outstanding on open purchase orders, with the pails under it. |
 | Jobs waiting | Open jobs still to print with it (none booked against them yet), and what they usually take. |
 | Minimum | Stock ink only. |
 | Used (90 days) | Booked against jobs in the last 90 days. |
@@ -40,19 +41,25 @@ Columns at the end are left out on a narrow screen; the note under the table bri
 
 ## Add or change an ink
 
-1. Click **New ink**, or click an ink's row.
-2. Enter the **Colour** as staff and suppliers name it, and pick the **Type**.
+1. Click **New ink**, or click an ink's row. A new ink starts as **Customer ink**, stocked in
+   litres, in 20 litre pails.
+2. Enter the **Colour** as staff and suppliers name it, and pick the **Type** if it is stock ink.
 3. Customer ink: pick the **Customer** whose items print with it.
 4. Pick the **Supplier**, and type the **Price per** unit and the supplier's code. The price is
    kept on file for that supplier and fills the ink PO.
-5. **Stocked in**: pounds (LB) unless you buy it by the kilogram or litre. Every amount for the ink
-   is in this unit. It can't be changed while the ink has stock or is on order.
-6. **Used per job**: what a job usually takes. Leave it blank if you don't know; then any ink on
+5. **Stocked in**: litres (LTR) unless you pick pounds (LB) or kilograms (KG). Every amount for the
+   ink is in this unit. It can't be changed while the ink has stock or is on order, so older inks
+   in pounds stay in pounds.
+6. **Pail size**: what one pail holds, 20 for ink in litres. RL One shows stock as pails and orders
+   whole pails. Leave it blank for ink not bought in pails (it clears when you pick pounds or
+   kilograms).
+7. **Used per job**: what a job usually takes. Leave it blank if you don't know; then any ink on
    hand counts as enough for a job.
-7. **Order at least**: the least to buy at once, such as a pail.
-8. Stock ink: the **Minimum** to keep (counting what is on order) and, if you want, a **Re-order
+8. **Order at least**: the least to buy at once. Ink in pails is always ordered in whole pails, so
+   leave it blank unless you must buy more than one pail.
+9. Stock ink: the **Minimum** to keep (counting what is on order) and, if you want, a **Re-order
    at** level.
-9. Click **Add ink** or **Save**. Untick **In use** for an ink you no longer buy.
+10. Click **Add ink** or **Save**. Untick **In use** for an ink you no longer buy.
 
 A new ink's part number is INK and the colour unless you type one.
 

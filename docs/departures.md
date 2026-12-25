@@ -1235,7 +1235,10 @@ planning, the jobs list, the job page and the tablet; stock ink below its minimu
 order and the minimum stock list. Ink to order raises a sundry PO at the supplier's price on file
 (a sundry line for any stocked part now takes the price on file); goods in puts it in stock; ink
 used is booked against the job (a material issue), so stock comes down and the job's Material
-cost includes it. Ink is weighed: pounds unless the ink is set to kilograms or litres.
+cost includes it. A new ink is customer ink in litres, bought in 20 litre pails (Trello card
+"make the ink default customer ink and measured in liters"): Stock, Ink shows stock as pails and
+Ink to order proposes whole pails, raised on the PO in litres; an ink can be set to pounds or
+kilograms instead.
 
 Why: the owner asked for it (Trello card "Ink: stock tracking and ordering"). Choices made where
 the card left it open: ink POs are sundry POs (how ink is bought today) rather than a new PO type;

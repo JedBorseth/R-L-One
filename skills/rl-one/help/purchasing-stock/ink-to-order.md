@@ -1,6 +1,6 @@
 ---
 title: Ink to order
-summary: Inks short for open jobs and stock ink below its minimum, by supplier, raised as one ink PO.
+summary: Inks short for open jobs and stock ink below its minimum, by supplier, in whole pails, raised as one ink PO.
 screens: ["/stock/ink-to-order"]
 roles: [purchasing, manager, admin]
 ---
@@ -28,12 +28,14 @@ raising the PO needs `purchasing.edit`.
 
 What the open jobs need plus, for stock ink, its minimum (or re-order level if higher), less what
 is on hand and on order; never less than the ink's **Order at least** amount, and at least one
-unit when it is short and no amount per job is set. Whole units.
+unit when it is short and no amount per job is set. Whole units, and whole pails for ink bought in
+pails: 30 litres short is 2 pails, 40 litres. **Free** shows the pails on hand under it.
 
 ## Steps
 
 1. Untick any ink you don't want to order now.
-2. Change **To order** if you want a different amount.
+2. Change **To order** if you want a different amount. For ink in pails, type the **pails** or the
+   litres: RL One works out the other (3 pails = 60 LTR). The PO is in litres.
 3. Type a **Price** to override the price on file, or leave it blank.
 4. Pick the **Due** date if you know it.
 5. Click **Raise ink PO**. RL One raises one sundry PO to the supplier, each ink a line in its own
