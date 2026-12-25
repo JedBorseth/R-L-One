@@ -848,6 +848,106 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
     }),
   );
 
+  it.effect("refuses a save over a part someone else changed, and only that part", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const { specNo } = yield* rpc.createSpec({ customerCode: yield* fixtures.customer() });
+      yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1 }] });
+      const opened = yield* rpc.getSpec({ specNo });
+      const { machine } = yield* styleWithRoute;
+
+      // A colleague saves each part, and this screen then saves what it had open.
+      const breaks = [
+        { quantity: 500, priceEach: 1 },
+        { quantity: 1000, priceEach: 0.9 },
+      ];
+      const route = [{ seq: 10, machineCode: machine }];
+      const charges = [{ description: "ZZ plates", price: 50 }];
+      yield* rpc.setSpecQtyBreaks({ specNo, seen: opened.revisions.breaks, breaks });
+      // The breaks changed, not the design: this one still saves.
+      yield* rpc.updateSpecVersion({ specNo, seen: opened.revisions.design, length16ths: 224 });
+      yield* rpc.setSpecRoute({ specNo, seen: opened.revisions.route, route });
+      yield* rpc.setSpecCharges({ specNo, seen: opened.revisions.charges, charges });
+
+      const stale = [
+        yield* rpc
+          .setSpecQtyBreaks({ specNo, seen: opened.revisions.breaks, breaks: [] })
+          .pipe(Effect.flip),
+        yield* rpc
+          .updateSpecVersion({ specNo, seen: opened.revisions.design, length16ths: 192 })
+          .pipe(Effect.flip),
+        yield* rpc
+          .setSpecRoute({ specNo, seen: opened.revisions.route, route: [] })
+          .pipe(Effect.flip),
+        yield* rpc
+          .setSpecCharges({ specNo, seen: opened.revisions.charges, charges: [] })
+          .pipe(Effect.flip),
+      ];
+      expect(stale.map((e) => e._tag)).toEqual(Array(4).fill("InvalidState"));
+      expect(String(stale[0]?.message)).toContain("Someone changed the price breaks");
+      const now = yield* rpc.getSpec({ specNo });
+      expect(now).toMatchObject({ length16ths: 224 });
+      expect(now.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
+      expect([now.route.length, now.charges.length]).toEqual([1, 1]);
+
+      // Opened again, it saves.
+      const saved = yield* rpc.setSpecCharges({ specNo, seen: now.revisions.charges, charges: [] });
+      expect(saved.charges).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps a description once an item has one", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const { specNo } = yield* rpc.createSpec({ customerCode });
+      // An item from an old file may have none: its other fields still save.
+      yield* rpc.updateSpecVersion({ specNo, description: "", palletQty: 100 });
+      yield* rpc.updateSpecVersion({ specNo, description: "ZZ carton" });
+      const emptied = yield* rpc.updateSpecVersion({ specNo, description: " " }).pipe(Effect.flip);
+      expect(emptied).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "Describe the product",
+      });
+    }),
+  );
+
+  it.effect("searches for % and _ as typed", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const mark = zz();
+      const plain = yield* rpc.createSpec({ customerCode, description: `${mark} plain` });
+      const marked = yield* rpc.createSpec({
+        customerCode,
+        description: `${mark} 100% recycled`,
+        customerRef: "ZZ_1",
+      });
+      const found = (search: string) =>
+        rpc
+          .pageSpecs({ customerCode, search, limit: 50 })
+          .pipe(Effect.map((page) => page.rows.map((r) => r.specNo)));
+      expect(yield* found("%")).toEqual([marked.specNo]);
+      expect(yield* found("Z_1")).toEqual([marked.specNo]);
+      expect(yield* found(mark)).toEqual(
+        expect.arrayContaining([plain.specNo, marked.specNo] as Array<string>),
+      );
+    }),
+  );
+
+  it.effect("asks for no sample of an archived item", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const { specNo } = yield* rpc.createSpec({ customerCode: yield* fixtures.customer() });
+      yield* rpc.archiveSpec({ specNo, archived: true });
+      const refused = yield* rpc.createSpecSample({ specNo }).pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      expect(refused.message).toContain("archived");
+      yield* rpc.archiveSpec({ specNo, archived: false });
+      expect((yield* rpc.createSpecSample({ specNo })).sampleNo).toBe(1);
+    }),
+  );
+
   it.effect("clones an item for another customer", () =>
     Effect.gen(function* () {
       const rpc = yield* client;

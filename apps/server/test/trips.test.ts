@@ -461,6 +461,15 @@ layer(
         sizeBytes: receipt.length,
       });
       expect(note.delivery?.receiverName).toBe("ZZ Receiver");
+      // Who signed is a contact: the shop floor sees that it was delivered.
+      const floorNote = yield* despatches
+        .getDespatch({ despatchNo: first })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floorNote.delivery).toMatchObject({ outcome: "delivered", receiverName: "" });
+      const floorStop = (yield* rpc
+        .getTrip({ tripNo: trip.tripNo })
+        .pipe(asRoles(["shopfloor"]))).stops.find((s) => s.despatchNo === first);
+      expect(floorStop?.delivery).toMatchObject({ outcome: "delivered", receiverName: "" });
       const file = yield* despatches.getProofOfDelivery({ despatchNo: first });
       expect([...file.data]).toEqual([...receipt]);
 

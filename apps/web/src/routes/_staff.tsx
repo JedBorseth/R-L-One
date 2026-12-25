@@ -1,5 +1,11 @@
-import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
-import { useCallback, useRef } from "react";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
+import { useCallback, useEffect, useRef } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
 import { AppHeader, CommandMenu, type CommandMenuHandle } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
@@ -14,7 +20,7 @@ import { AppRegistryProvider } from "@/lib/atom-registry";
 import { CompactView } from "@/lib/compact-view";
 import { useTrackDashboardVisits } from "@/lib/from-dashboard";
 import { useLiveUpdates } from "@/lib/live-updates";
-import { getCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
+import { getCachedSessionUser, onAccessRefused, setCachedSessionUser } from "@/lib/session-cache";
 import { useSignOut } from "@/lib/use-sign-out";
 import { getSessionUser } from "@/server/session";
 
@@ -70,7 +76,14 @@ const sectionOf = (pathname: string) => navItemFor(pathname)?.title;
 function StaffShell() {
   const { user } = Route.useRouteContext();
   // Seed the browser cache during hydration so the very first click navigates synchronously.
-  setCachedSessionUser(user);
+  // Once for each user read: a redraw must not bring back one the server has since refused.
+  const seeded = useRef<typeof user>(undefined);
+  if (seeded.current !== user) {
+    seeded.current = user;
+    setCachedSessionUser(user);
+  }
+  const router = useRouter();
+  useEffect(() => onAccessRefused(() => void router.invalidate()), [router]);
   const signOut = useSignOut();
   // The menu holds its own open state, so opening it doesn't redraw the layout behind it.
   const searchMenu = useRef<CommandMenuHandle>(null);

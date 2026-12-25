@@ -119,6 +119,21 @@ layer(
       expect(applied).toMatchObject({ supplierCode, materials: 1, reason: "ZZ supplier letter" });
       const after = yield* est.listSupplierMaterials({ supplierCode });
       expect(after[0]!.bands.map((b) => b.pricePerMsf)).toEqual([110, 99]);
+      // Applied again from the same preview (a lost answer, or a colleague's): nothing moves.
+      const again = yield* rpc
+        .applySupplierPriceChange({
+          supplierCode,
+          method: "pct",
+          value: 10,
+          rounding: "nearest",
+          reason: "ZZ supplier letter",
+          seen: preview.lines,
+        })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+      expect(
+        (yield* est.listSupplierMaterials({ supplierCode }))[0]!.bands.map((b) => b.pricePerMsf),
+      ).toEqual([110, 99]);
       const byChange = yield* rpc.listSupplierPriceHistory({ changeId: applied.id });
       expect(byChange).toHaveLength(1);
       expect(byChange[0]!.oldBands.map((b) => b.pricePerMsf)).toEqual([100, 90.4]);

@@ -8,6 +8,7 @@ import {
   InvalidState,
   IsoDate,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   Positive,
   PositiveInt,
@@ -25,17 +26,16 @@ import { PurchaseOrder } from "./Purchasing.ts";
  * hand. Purchasing works in tons, jobs in linear feet.
  */
 
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 const GradeCode = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40));
 
 /** A width of a grade RL keeps in stock. */
 export class RollGradeWidth extends Schema.Class<RollGradeWidth>("RollGradeWidth")({
   /** Inches across the roll. */
-  widthIn: Positive,
+  widthIn: Positive.check(Schema.isLessThanOrEqualTo(99_999)),
   /** The least to keep on hand, in rolls (on order counts). */
   minRolls: NonNegativeInt,
   /** What a full roll of this width usually weighs, lb: turns rolls into pounds to order. */
-  rollLbs: Positive,
+  rollLbs: Positive.check(Schema.isLessThanOrEqualTo(999_999_999)),
 }) {}
 
 /** A grade of roll RL buys, and the conversions it drives. */
@@ -61,10 +61,11 @@ export class RollGrade extends Schema.Class<RollGrade>("RollGrade")({
 export const UpsertRollGradeInput = Schema.Struct({
   /** Omit to add a grade. */
   id: Schema.optionalKey(RowId),
-  code: GradeCode,
+  /** Adding a grade needs these two; left out of a change, each stays as it is. */
+  code: Schema.optionalKey(GradeCode),
   description: Schema.optionalKey(Schema.String),
-  lbPerMsf: Positive,
-  caliperPt: Schema.optionalKey(Schema.NullOr(Positive)),
+  lbPerMsf: Schema.optionalKey(Positive.check(Schema.isLessThanOrEqualTo(999_999))),
+  caliperPt: Schema.optionalKey(Schema.NullOr(Positive.check(Schema.isLessThanOrEqualTo(999_999)))),
   directional: Schema.optionalKey(Schema.Boolean),
   supplierCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
   active: Schema.optionalKey(Schema.Boolean),

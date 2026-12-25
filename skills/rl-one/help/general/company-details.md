@@ -43,6 +43,8 @@ Setup → Company and access → **Company**. Anyone who can view setup can look
 
 ## Good to know
 
+- Leaving the screen with changes you haven't saved asks first.
+- Two admins can edit it at once: each save changes only the fields that person changed.
 - The company needs a name; each tax registration needs both a name and a number.
 
 ## Related

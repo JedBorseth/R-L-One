@@ -9,8 +9,13 @@ export const pageOf = (input: { readonly limit?: number; readonly offset?: numbe
   offset: input.offset ?? 0,
 });
 
+const escapeLike = (text: string) => text.trim().replace(/[\\%_]/g, "\\$&");
+
 /** A case-insensitive "contains" pattern for ILIKE, with LIKE wildcards escaped. */
-export const containsPattern = (text: string) => `%${text.trim().replace(/[\\%_]/g, "\\$&")}%`;
+export const containsPattern = (text: string) => `%${escapeLike(text)}%`;
+
+/** A "starts with" pattern for LIKE, with its wildcards escaped. */
+export const startsPattern = (text: string) => `${escapeLike(text)}%`;
 
 /**
  * Whether a column (a name, never input) contains `text`, with a size in it matched in decimals

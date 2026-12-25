@@ -6,11 +6,13 @@ import {
   AccountCode,
   Code,
   NonNegative,
+  NonNegativeUpTo,
   NotFound,
   Paging,
   PositiveInt,
   UnknownReference,
   ValidationFailed,
+  WholeNumber,
 } from "./Common.ts";
 import { referenceCodeKinds } from "./literals.ts";
 
@@ -31,11 +33,14 @@ export const UnitAttributes = Schema.Struct({
   perValue: NonNegative,
 });
 
+/** A tax rate, percent of the price before tax. */
+const TaxRatePct = NonNegativeUpTo(100);
+
 /** One tax inside a combined tax code, printed on its own line (GST and PST in BC). */
 export const TaxComponent = Schema.Struct({
   /** Printed name: "GST", "PST". */
   name: Schema.NonEmptyString,
-  ratePct: NonNegative,
+  ratePct: TaxRatePct,
   /** The registration number printed with it, e.g. the GST/HST business number. */
   registrationNo: Schema.optionalKey(Schema.String),
 });
@@ -46,7 +51,7 @@ export type TaxComponent = typeof TaxComponent.Type;
  * rates add up to `ratePct`; invoices print each component's tax on its own line.
  */
 export const TaxCodeAttributes = Schema.Struct({
-  ratePct: NonNegative,
+  ratePct: TaxRatePct,
   /** Printed under the tax on invoices, when the code is not split into components. */
   registrationNo: Schema.optionalKey(Schema.String),
   components: Schema.optionalKey(Schema.Array(TaxComponent).check(Schema.isMaxLength(3))),
@@ -354,7 +359,12 @@ export class ReferenceRpcs extends RpcGroup.make(
       code: Code,
       description: Schema.optionalKey(Schema.String),
       attributes: Schema.optionalKey(LooseAttributes),
-      sortOrder: Schema.optionalKey(Schema.Int),
+      /**
+       * The attributes the form opened with: an attribute still the same in `attributes` keeps
+       * what is saved now, so two people changing different ones don't undo each other.
+       */
+      seenAttributes: Schema.optionalKey(LooseAttributes),
+      sortOrder: Schema.optionalKey(WholeNumber),
     },
     success: ReferenceCode,
     error: Schema.Union([ValidationFailed, Forbidden]),

@@ -117,6 +117,32 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     }),
   );
 
+  it.effect("refuses an edit started before someone else saved the book", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const code = zz("PB");
+      const opened = yield* rpc.upsertPriceBook(book(code));
+      const theirs = yield* rpc.upsertPriceBook({
+        ...book(code, { body: body(222) }),
+        seenUpdatedAt: opened.updatedAt,
+      });
+      const mine = { ...book(code, { body: body(111) }), seenUpdatedAt: opened.updatedAt };
+      expect(yield* Effect.flip(rpc.upsertPriceBook(mine))).toMatchObject({
+        _tag: "InvalidState",
+        key: code,
+      });
+      // The same save again (its answer was lost) is not somebody else's.
+      yield* rpc.upsertPriceBook({
+        ...book(code, { body: body(222) }),
+        seenUpdatedAt: opened.updatedAt,
+      });
+      yield* rpc.upsertPriceBook({ ...mine, seenUpdatedAt: theirs.updatedAt });
+      const saved = (yield* rpc.listPriceBooks({})).find((b) => b.code === code);
+      expect(saved?.body.grades[0]?.prices).toEqual([111, 101]);
+      expect(yield* rpc.listPriceBookHistory({ code })).toHaveLength(2);
+    }),
+  );
+
   it.effect("deactivates a book: hidden unless inactive books are asked for", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
