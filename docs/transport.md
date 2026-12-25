@@ -128,7 +128,9 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   that has left stays there.
 - **Documents.** Each trip prints a **pick list**, its goods in loading order (the last drop
   first) with the pallets each BOL line was despatched from and where they are, then the
-  planned lines with the pallets to pick (the job's first, then free stock, oldest first),
+  planned lines with the pallets to pick (the job's first, then free stock, oldest first; the
+  item's own pallets, not the job's board, none already at the customer, and a pallet two lines
+  share listed on the second only for what the first leaves),
   and a **drop list**, the stops in driving order with estimated arrival, address, window,
   call-ahead and restrictions, PO and BOL, pallets, weight and a column for who received it.
   Each fits one letter page (`/trips/<trip>/print?doc=pick|drop`, `getTripSheet`).
