@@ -23,7 +23,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { nextDueOn, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import {
   BLIND_NEEDS_ADDRESS,
@@ -234,7 +236,10 @@ export class DraftDespatches extends Context.Service<
                  p.part_no AS "partNo", coalesce(v.customer_ref, '') AS "customerRef",
                  item_flag_ids(v.spec_id) AS "flagIds",
                  coalesce(nullif(sol.description, ''), p.description) AS description,
-                 coalesce(co.due_on, sol.due_on)::text AS "dueOn",
+                 -- With no instalment named, it goes to the earliest still owed.
+                 (CASE WHEN ddl.call_off_id IS NULL AND NOT ddl.call_off_named
+                       THEN ${sql.literal(nextDueOn("sol"))}
+                       ELSE ${sql.literal(shipmentDueOn("sol", "co"))} END)::text AS "dueOn",
                  ddl.call_off_id AS "callOffId", co.seq AS "callOffSeq",
                  co.reference AS "callOffReference",
                  (ddl.call_off_named AND ddl.call_off_id IS NULL) AS unscheduled,
@@ -243,7 +248,8 @@ export class DraftDespatches extends Context.Service<
                  greatest(sol.quantity - sol.despatched_qty, 0)::float8 AS outstanding,
                  coalesce((SELECT sum(pa.quantity) FROM pallets pa
                            WHERE pa.part_id = sol.part_id AND pa.quantity > 0
-                             AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)),
+                             AND (pa.works_order_no IS NULL OR pa.works_order_no = wo.wo_no)
+                             AND NOT ${atCustomerLocation(sql, "pa")}),
                           0)::float8 AS "inStock",
                  sol.status <> 'open' AS closed
           FROM draft_despatch_lines ddl

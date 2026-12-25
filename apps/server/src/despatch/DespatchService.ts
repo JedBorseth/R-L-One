@@ -35,7 +35,7 @@ import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverr
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
-import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
+import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -66,7 +66,8 @@ const SUMMARY_COLUMNS = `
   d.pallet_count AS "palletCount", d.pallet_groups AS "palletGroups",
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
-  i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt", d.blind,
+  i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
+  d.created_at AS "createdAt", d.blind,
   pr.uploaded_at AS "proofUploadedAt",
   ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate"`;
 
@@ -110,7 +111,8 @@ const LINE_SELECT = `
          v.version_no AS "versionNo",
          coalesce(v.customer_ref, '') AS "customerRef",
          coalesce(nullif(sol.description, ''), p.description) AS description,
-         sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
+         (${shipmentDueOn("sol", "co")})::text AS "dueOn",
+         sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,
          dl.complete_line AS "completeLine", sol.disposable_pallets AS "disposablePallets",
          CASE WHEN co.id IS NULL THEN NULL

@@ -218,6 +218,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   quantity: Schema.Number,
   /** The order's currency: the line's price and value are in it. */
   currencyCode: Code,
+  /** The order's rate, which brings them to Canadian dollars to add up. */
+  exchangeRate: ExchangeRate,
   /**
    * Selling price per `priceUnitCode` (EAC = each, THO = per thousand, LOT = the line);
    * null for staff without `prices.view`.

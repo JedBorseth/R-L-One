@@ -10,6 +10,10 @@ roles: [purchasing, accounts, manager, admin, estimating, sales, production, rea
 Four reports under **Reports**. Each filters on screen, prints landscape and downloads CSV.
 Values show only with `costs.view`.
 
+In the first two reports each line's value is in its PO's currency (the **Currency** column) and
+the totals are in Canadian dollars at each PO's exchange rate. A foreign PO with no rate entered
+is left out of the totals.
+
 ## Outstanding purchase orders
 
 What suppliers still owe: open and part-received PO lines. Needs `purchasing.view`.
