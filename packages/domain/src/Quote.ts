@@ -1383,7 +1383,10 @@ export class PriceIncreaseImpactRow extends Schema.Class<PriceIncreaseImpactRow>
   customerCode: AccountCode,
   customerName: Schema.String,
   pct: Schema.Number,
-  /** Sales in the last 12 months. */
+  /**
+   * Sales in the last 12 months, C$: all of them, or only of the items it raises when it is
+   * limited to some.
+   */
   annualSales: Schema.Number,
   revenueIncrease: Schema.Number,
   /** Live specs whose prices it raises. */
@@ -1432,6 +1435,7 @@ export class PriceIncreaseLetterItem extends Schema.Class<PriceIncreaseLetterIte
   basis: Schema.Literals(["band", "break"]),
   /** The band's starting quantity, or the break's quantity. */
   quantity: Schema.Number,
+  /** Per piece, whatever the price unit, in the letter's currency. */
   oldPrice: Schema.Number,
   newPrice: Schema.Number,
   /** EAC, THO or LOT: how the price reads. */

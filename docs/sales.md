@@ -63,7 +63,8 @@ unused at RL Packaging.
 shows each band's cost from the item's costed quantity breaks, with the allowance (markup) and
 margin; typing either works the price out. Recost moves each price by the change in cost since
 it was last approved, and Approve saves the prices with those costs and who approved them. A
-later change to the bands clears the approval; it never stops an order. Costs need
+later change to the bands, by hand or by a price increase, clears the approval; it never stops
+an order. On a US$ list the costs are shown in US dollars, at the US$ selling rate. Costs need
 `costs.view`, approving `prices.edit`.
 
 Deliver-to prices come second to a quoted break, as every band does ("How a line is priced").

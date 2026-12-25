@@ -19,7 +19,7 @@ import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handl
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, testLayer } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer } from "./support.ts";
 
 /** The price-increase RPCs on their own; the other quoting RPCs are placeholders here. */
 const IncreaseHandlers = QuoteRpcs.toLayer(
@@ -303,6 +303,113 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
           [2, 2.2],
         ]);
       }),
+    );
+
+    it.effect("does not pass a cost rise on twice once a price increase has covered it", () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const prices = yield* RpcTest.makeClient(SpecRpcs);
+          const increases = yield* RpcTest.makeClient(QuoteRpcs);
+          const { customerCode, partId } = yield* repeatPart;
+          const bands = [{ fromQty: 1000, priceEach: 2 }];
+          const list = yield* prices.setCustomerPriceBands({
+            customerCode,
+            partId,
+            deliveryAddressId: yield* deliveryAddress(customerCode, 2),
+            bands,
+            reason: "ZZ depot",
+          });
+          const approve = prices.approveDeliverToPrices({ customerPriceId: list.id, bands });
+          const state = prices.getDeliverToPricing({ customerPriceId: list.id }).pipe(
+            Effect.map((p) => ({
+              approved: p.approvedAt !== null,
+              prices: p.bands.map((b) => b.priceEach),
+              recosted: p.bands.map(recostedPrice),
+            })),
+          );
+          yield* approve;
+
+          // The item goes from 1.00 to 1.10: a recost alone passes the 10% on.
+          yield* sql`
+            UPDATE spec_qty_breaks SET total_cost_per_1000 = 1100
+            WHERE quantity = 1000
+              AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${partId})
+          `;
+          expect(yield* state).toEqual({ approved: true, prices: [2], recosted: [2.2] });
+
+          // A 10% increase passes the same rise on, so there is nothing left to recost.
+          const inc = yield* increases.savePriceIncrease({
+            kind: "customer",
+            name: "ZZ 10%",
+            effectiveDate: day("2021-06-01"),
+            defaultPct: 10,
+            customers: [{ customerCode, pct: 10, reason: "" }],
+          });
+          yield* increases.applyPriceIncrease({ id: inc.id });
+          expect(yield* state).toEqual({ approved: false, prices: [2.2], recosted: [2.2] });
+
+          // Approved again at the raised price, then undone: that approval goes too.
+          yield* prices.approveDeliverToPrices({
+            customerPriceId: list.id,
+            bands: [{ fromQty: 1000, priceEach: 2.2 }],
+          });
+          yield* increases.undoPriceIncrease({ id: inc.id });
+          expect(yield* state).toEqual({ approved: false, prices: [2], recosted: [2] });
+        }),
+      ),
+    );
+
+    it.effect("works a US dollar list's margins out in US dollars", () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const prices = yield* RpcTest.makeClient(SpecRpcs);
+          const { customerCode, partId } = yield* repeatPart;
+          const depot = yield* deliveryAddress(customerCode, 2);
+          yield* sql`
+            INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
+            ON CONFLICT (id) DO UPDATE
+            SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
+          `;
+          // The item costs C$1.00 at 1,000, which is US$0.80.
+          const marginAt = (currencyCode: "CAD" | "USD", priceEach: number) =>
+            Effect.gen(function* () {
+              const bands = [{ fromQty: 1000, priceEach }];
+              const list = yield* prices.setCustomerPriceBands({
+                customerCode,
+                partId,
+                deliveryAddressId: depot,
+                currencyCode,
+                bands,
+                reason: "ZZ depot",
+              });
+              const pricing = yield* prices.approveDeliverToPrices({
+                customerPriceId: list.id,
+                bands,
+              });
+              const [band] = pricing.bands;
+              return {
+                currency: pricing.currencyCode,
+                margin: marginPctOf(priceEach, band!.costEach),
+                priceAt20Pct: priceFromMarginPct(band!.costEach!, 20),
+                recosted: recostedPrice(band!),
+              };
+            });
+          expect(yield* marginAt("CAD", 1.25)).toEqual({
+            currency: "CAD",
+            margin: 20,
+            priceAt20Pct: 1.25,
+            recosted: 1.25,
+          });
+          expect(yield* marginAt("USD", 1)).toEqual({
+            currency: "USD",
+            margin: 20,
+            priceAt20Pct: 1,
+            recosted: 1,
+          });
+        }),
+      ),
     );
   },
 );

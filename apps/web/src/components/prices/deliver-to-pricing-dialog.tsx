@@ -194,6 +194,11 @@ function PricingBody({
             })}
           </TableBody>
         </Table>
+        {pricing.currencyCode === "USD" && (
+          <p className="text-muted-foreground text-xs">
+            Prices and costs are in US dollars. Costs are converted at the US$ selling rate.
+          </p>
+        )}
         {pricing.bands.some((b) => b.costEach === null) && (
           <p className="text-muted-foreground text-xs">
             A band with no cost: the item has no costed quantity break. Cost the item first.

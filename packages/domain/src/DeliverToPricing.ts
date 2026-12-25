@@ -14,7 +14,10 @@ const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualT
  * Pure helpers, shared by the server and the dialog that works them out as staff type.
  */
 
-/** One band of a deliver-to list with its cost. Costs are null for staff without `costs.view`. */
+/**
+ * One band of a deliver-to list with its cost, both in the list's currency. Costs are null for
+ * staff without `costs.view`.
+ */
 export const DeliverToPricingBand = Schema.Struct({
   fromQty: NonNegativeInt,
   priceEach: NonNegative,
@@ -33,6 +36,8 @@ export const DeliverToPricing = Schema.Struct({
   versionNo: Schema.NullOr(Schema.Int),
   deliveryAddressNumber: Schema.Int,
   deliveryAddressName: Schema.String,
+  /** The list's currency. Its bands' costs are converted to it at today's US$ selling rate. */
+  currencyCode: Schema.String,
   /** When the prices were last approved here, and by whom; null since any other change. */
   approvedAt: Schema.NullOr(Schema.Date),
   approvedBy: Schema.NullOr(Schema.String),

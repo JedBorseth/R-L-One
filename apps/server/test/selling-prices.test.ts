@@ -9,7 +9,7 @@ import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
 
 /**
  * Selling prices, as the owner answered the go-live questionnaire (2026-12-14):
@@ -574,5 +574,59 @@ layer(
         [b.specNo, 1.5, 1.575],
       ]);
     }),
+  );
+
+  it.effect("writes a US dollar customer's letter at the US dollar prices they are charged", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { entry, quotes, specs } = yield* clients;
+        yield* sql`
+          INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
+          ON CONFLICT (id) DO UPDATE
+          SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
+        `;
+        const { customerCode, specNo } = yield* setup;
+        yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${customerCode}`;
+        // A second item with its own US dollar price list, which is not converted.
+        const listed = yield* fixtures.spec(customerCode);
+        yield* specs.setCustomerPriceBands({
+          customerCode,
+          partId: yield* fixtures.finishedPart(listed.specVersionId, customerCode),
+          currencyCode: "USD",
+          bands: [{ fromQty: 0, priceEach: 3 }],
+          reason: "ZZ agreed",
+        });
+
+        const increase = yield* draftIncrease(customerCode, 10);
+        const letterItems = () =>
+          Effect.gen(function* () {
+            const [letter] = yield* quotes.priceIncreaseLetters({ id: increase.id });
+            expect(letter!.currencyCode).toBe("USD");
+            return letter!.items.map((i) => [i.partNo, i.quantity, i.oldPrice, i.newPrice]);
+          });
+        // C$2.00 and C$1.50 at 1.25, and 10% more.
+        const expected = [
+          [specNo, 500, 1.6, 1.76],
+          [specNo, 1000, 1.2, 1.32],
+          [listed.specNo, 0, 3, 3.3],
+        ];
+        expect(yield* letterItems()).toEqual(expected);
+        yield* quotes.applyPriceIncrease({ id: increase.id });
+        expect(yield* letterItems()).toEqual(expected);
+
+        const charged = (item: string, orderDate: IsoDate) =>
+          entry
+            .previewOrderLine({ specNo: item, versionNo: 1, quantity: 500, orderDate })
+            .pipe(Effect.map((p) => p.price));
+        expect([yield* charged(specNo, BEFORE), yield* charged(specNo, EFFECTIVE)]).toEqual([
+          1.6, 1.76,
+        ]);
+        expect([
+          yield* charged(listed.specNo, BEFORE),
+          yield* charged(listed.specNo, EFFECTIVE),
+        ]).toEqual([3, 3.3]);
+      }),
+    ),
   );
 });
