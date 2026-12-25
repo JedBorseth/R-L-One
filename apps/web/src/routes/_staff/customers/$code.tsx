@@ -15,6 +15,7 @@ import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/p
 import { type RecordTab, RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
+import { ChangeCodeDialog } from "@/components/customers/change-code-dialog";
 import { useDeliveryCodeOptions } from "@/components/customers/code-choices";
 import {
   AccountTypeBadge,
@@ -35,7 +36,10 @@ import {
   orderValueByMonth,
   TasksTab,
 } from "@/components/customers/customer-tabs";
-import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
+import {
+  DeliveryAddressDialog,
+  restrictionLabels,
+} from "@/components/customers/delivery-address-dialog";
 import { EditCustomerSheet } from "@/components/customers/edit-customer-sheet";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import {
@@ -338,6 +342,7 @@ function RecordHeader({
           </h1>
           <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-[13px]">
             <Code className="bg-muted rounded px-1.5 py-0.5">{customer.code}</Code>
+            {canCall("renameCustomer") && <ChangeCodeDialog customer={customer} />}
             <AccountTypeBadge type={customer.accountType} />
             <Tooltip>
               <TooltipTrigger asChild>
@@ -556,6 +561,16 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
             <DeliveryCodeLabel code={c.deliveryCode} />
           </Fact>
         )}
+        {c.zoneCode && (
+          <Fact label="Zone" mono>
+            {c.zoneCode}
+          </Fact>
+        )}
+        {c.deliveryRestrictions.length > 0 && (
+          <Fact label="Delivery restrictions">
+            {c.deliveryRestrictions.map((r) => restrictionLabels[r]).join(", ")}
+          </Fact>
+        )}
         <Fact label="Payment terms">{c.paymentTerms}</Fact>
         <Fact label="Credit limit">
           {c.creditLimit > 0 ? (
@@ -586,9 +601,13 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
             {c.altCode}
           </Fact>
         )}
-        {(c.areaCode || c.classificationCode || c.sectorCode || c.marketCode) && (
+        {(c.areaCode ||
+          c.classificationCode ||
+          c.sectorCode ||
+          c.marketCode ||
+          c.enquirySourceCode) && (
           <Fact label="Segment">
-            {[c.areaCode, c.classificationCode, c.sectorCode, c.marketCode]
+            {[c.areaCode, c.classificationCode, c.sectorCode, c.marketCode, c.enquirySourceCode]
               .filter(Boolean)
               .join(" · ")}
           </Fact>

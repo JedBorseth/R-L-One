@@ -117,7 +117,7 @@ export const RPC_PERMISSIONS = {
   updateCustomer: "sales.edit",
   recordOnboardingCheck: "sales.edit",
   suggestItemPrefix: "estimating.edit",
-  renameCustomer: "sales.edit",
+  renameCustomer: "setup.edit",
   convertProspect: "sales.edit",
   listContacts: "sales.view",
   createContact: "sales.edit",
@@ -132,6 +132,7 @@ export const RPC_PERMISSIONS = {
   createCrmTask: "sales.edit",
   updateCrmTask: "sales.edit",
   completeCrmTask: "sales.edit",
+  deleteCrmTask: "sales.edit",
 
   // Suppliers
   listSuppliers: "purchasing.view",
@@ -572,6 +573,7 @@ export const RPC_PERMISSIONS = {
   listStocktakes: "stock.view",
   getStocktake: "stock.view",
   listStocktakeCounts: "stock.view",
+  listPartStocktakes: "stock.view",
   createStocktake: "stock.edit",
   recordStocktakeCount: "stock.edit",
   importStocktakeCounts: "stock.edit",
@@ -618,8 +620,11 @@ export const RPC_PERMISSIONS = {
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
   locationStock: "stock.view",
+  pageLocationStock: "stock.view",
   customerLocationStock: "stock.view",
+  pageCustomerLocationStock: "stock.view",
   locatedStock: "stock.view",
+  pageLocatedStock: "stock.view",
   transferCustomerLocationStock: "stock.edit",
 
   // Despatch

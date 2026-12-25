@@ -82,6 +82,7 @@ export function FloorDialog({
   description,
   onClose,
   dirty = false,
+  busy = false,
   className,
   children,
 }: {
@@ -90,14 +91,16 @@ export function FloorDialog({
   readonly onClose: () => void;
   /** Something was typed: a stray touch outside asks before it closes. */
   readonly dirty?: boolean;
+  /** Something is being saved: it stays open until the answer is in, since it can't be undone. */
+  readonly busy?: boolean;
   readonly className?: string | undefined;
   readonly children: ReactNode;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         showCloseButton={false}
-        dirty={dirty}
+        dirty={dirty && !busy}
         className={cn(
           "touch-manipulation content-start gap-5 rounded-2xl p-5 select-none sm:max-w-2xl sm:p-6",
           className,
@@ -113,7 +116,12 @@ export function FloorDialog({
             )}
           </div>
           <DialogClose asChild>
-            <Button variant="outline" className="size-14 rounded-xl" aria-label="Close">
+            <Button
+              variant="outline"
+              className="size-14 rounded-xl"
+              aria-label="Close"
+              disabled={busy}
+            >
               <XIcon className="size-6" />
             </Button>
           </DialogClose>

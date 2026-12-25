@@ -35,7 +35,7 @@
 @custom-variant wide (@media (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
 @custom-variant upright (@media not all and (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
 /* A short tablet: the buttons stay on the screen, and the figures that can be spared go. */
-@custom-variant short (@media (max-height: 44rem));
+@custom-variant short (@media (max-height: 56rem));
 
 /*
  * Inter and JetBrains Mono, Latin and Latin Extended only (the fontsource packages' default
