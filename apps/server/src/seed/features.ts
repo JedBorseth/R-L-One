@@ -670,7 +670,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     links.push({ id: created.link.id, daysAgo: 2 + i * 3 });
     // The customer opened the first two.
     for (let view = 0; view < (i < 2 ? 3 - i : 0); view++) {
-      yield* client.getOrderStatus({ token: created.token });
+      yield* client.countOrderStatusView({ token: created.token });
     }
     if (i === 3) yield* client.revokeStatusLink({ id: created.link.id });
   }
@@ -679,7 +679,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     const created = yield* client.createStatusLink({
       customerCode: account(wholeAccount.customerCode),
     });
-    yield* client.getOrderStatus({ token: created.token });
+    yield* client.countOrderStatusView({ token: created.token });
     links.push({ id: created.link.id, daysAgo: 20 });
   }
   for (const link of links) {

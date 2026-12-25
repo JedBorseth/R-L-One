@@ -678,7 +678,8 @@
         "createStatusLink",
         "revokeStatusLink",
         "replaceStatusLink",
-        "getOrderStatus"
+        "getOrderStatus",
+        "countOrderStatusView"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/$orderNo.tsx",
