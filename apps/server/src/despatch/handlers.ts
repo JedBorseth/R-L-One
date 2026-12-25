@@ -69,6 +69,7 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         callAheadNote: withoutContacts(d.callAheadNote),
         delivery: d.delivery && {
           ...d.delivery,
+          receiverName: "",
           location: null,
           note: withoutContacts(d.delivery.note),
         },

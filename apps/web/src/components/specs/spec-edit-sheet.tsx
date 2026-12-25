@@ -20,12 +20,14 @@ import {
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { QUOTE_ENGINES, type SpecBlankCalc, specBlankOf } from "@rl-one/domain/quoting";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
@@ -171,6 +173,19 @@ const SpecDesignForm = Schema.Struct({
 
 const sixteenths = (text: string) => parseSixteenths(text) ?? 0;
 
+/** What `BlankSync` fills in by itself, so a change to it is not by itself unsaved typing. */
+const WORKED_OUT: ReadonlySet<string> = new Set([
+  "blankWidth",
+  "blankLength",
+  "blankManual",
+  "millScores",
+  "crossScores",
+  "scoresManual",
+  "sheetDeckle",
+  "sheetChop",
+  "sheetManual",
+]);
+
 /** The Die cut select's value for an item that is not die cut. */
 const NOT_DIE_CUT = "none";
 const NO_TRIM = { width16ths: 0, length16ths: 0 } as const;
@@ -299,10 +314,11 @@ function SpecDesignFields({
   const [formError, setFormError] = useState<string | null>(null);
   // The blank's width and length stay locked until Change sheet size (Trello card 52).
   const [sizeLocked, setSizeLocked] = useState(true);
-  const [combination, setCombination] = useState<SpecCombinationValue>({
+  const [chosenCombination, setCombination] = useState<SpecCombinationValue | null>(null);
+  const combination = chosenCombination ?? {
     own: spec.boardCombination !== null,
     combination: spec.boardCombination,
-  });
+  };
   /** Components of the chosen style, as `StyleComponentFields` last loaded them. */
   const componentCount = useRef<number | null>(null);
 
@@ -457,10 +473,15 @@ function SpecDesignFields({
         );
         return;
       }
+      if (value.description.trim() === "" && spec.description.trim() !== "") {
+        setFormError("Describe the product.");
+        return;
+      }
       const exit = await update({
         payload: {
           specNo: spec.specNo,
           versionNo: spec.versionNo,
+          seen: seen.current,
           description: value.description.trim(),
           customerRef: value.customerRef.trim(),
           altRef: value.altRef.trim(),
@@ -555,6 +576,20 @@ function SpecDesignFields({
     },
   });
 
+  // The design the form shows. Like its fields, it follows the item until something is typed;
+  // from then on the server refuses to save over a colleague's newer design.
+  const seen = useRef(spec.revisions.design);
+  if (!form.state.isTouched && chosenCombination === null) seen.current = spec.revisions.design;
+  const changed = useStore(form.store, (s) =>
+    Object.entries(s.values).some(
+      ([name, value]) =>
+        !WORKED_OUT.has(name) &&
+        JSON.stringify(value) !==
+          JSON.stringify(form.options.defaultValues?.[name as keyof typeof s.values]),
+    ),
+  );
+  useDirtyDialog(changed || chosenCombination !== null);
+
   // Sheet sizes (Trello card 101): the die register fills in a named die's size and number up;
   // the board's supplier is checked against Setup > Supplier sheet limits.
   const { canCall } = useAccess();
@@ -613,8 +648,63 @@ function SpecDesignFields({
     form.setFieldValue("dieLength", sixteenthsText(die.length16ths), quiet);
     form.setFieldValue("sheetManual", false, quiet);
   };
-  /** A die number that names a die in the register takes its die size and number up. */
+  const dieFields = () => ({
+    dieWidth: form.getFieldValue("dieWidth"),
+    dieLength: form.getFieldValue("dieLength"),
+    numberOutDeckle: form.getFieldValue("numberOutDeckle"),
+    numberOutChop: form.getFieldValue("numberOutChop"),
+    sheetManual: form.getFieldValue("sheetManual"),
+    sheetDeckle: form.getFieldValue("sheetDeckle"),
+    sheetChop: form.getFieldValue("sheetChop"),
+  });
+  /** What the form held before and after the last die named in it filled it in. */
+  const dieFill = useRef<{
+    readonly before: ReturnType<typeof dieFields>;
+    readonly after: ReturnType<typeof dieFields>;
+  } | null>(null);
+  /** The die size when a number was typed before the die register had loaded. */
+  const typedEarly = useRef<string | null>(null);
+  const dieSize = () => `${form.getFieldValue("dieWidth")} x ${form.getFieldValue("dieLength")}`;
+  /**
+   * Fills in from the die number as it is typed. Typing X-12 passes X-1: what that die filled in
+   * goes back once the number no longer names it, unless it was typed over since.
+   */
   const fillFromDie = (number: string) => {
+    typedEarly.current = dies === null ? dieSize() : null;
+    if (dieFill.current !== null) {
+      const { before, after } = dieFill.current;
+      const now = dieFields();
+      if (now.dieWidth === after.dieWidth && now.dieLength === after.dieLength) {
+        form.setFieldValue("dieWidth", before.dieWidth, quiet);
+        form.setFieldValue("dieLength", before.dieLength, quiet);
+      }
+      if (
+        now.numberOutDeckle === after.numberOutDeckle &&
+        now.numberOutChop === after.numberOutChop
+      ) {
+        form.setFieldValue("numberOutDeckle", before.numberOutDeckle, quiet);
+        form.setFieldValue("numberOutChop", before.numberOutChop, quiet);
+      }
+      // A press sheet typed in was worked out again from the die.
+      if (before.sheetManual !== after.sheetManual && now.sheetManual === after.sheetManual) {
+        form.setFieldValue("sheetManual", before.sheetManual, quiet);
+        form.setFieldValue("sheetDeckle", before.sheetDeckle, quiet);
+        form.setFieldValue("sheetChop", before.sheetChop, quiet);
+      }
+    }
+    const before = dieFields();
+    takeDie(number);
+    const after = dieFields();
+    dieFill.current = JSON.stringify(before) === JSON.stringify(after) ? null : { before, after };
+  };
+  // The register has loaded: fill in from a number typed before it, unless a size was typed since.
+  useEffect(() => {
+    if (dies === null || typedEarly.current === null) return;
+    if (typedEarly.current === dieSize()) fillFromDie(form.getFieldValue("dieRef"));
+    typedEarly.current = null;
+  });
+  /** A die number that names a die in the register takes its die size and number up. */
+  const takeDie = (number: string) => {
     const key = number.trim().toUpperCase();
     if (key === "" || dies === null) return;
     const die = dies.find((d) => d.number.toUpperCase() === key && d.condition !== "retired");
@@ -1664,6 +1754,7 @@ const sameScores = (rows: ReadonlyArray<string>, parts: ReadonlyArray<number>) =
  * the number out or the trim changes. A flag still null (saved before RL One kept it) is set
  * from the stored value once the calculation can run: manual where it differs, so an existing
  * item's blank is never changed without someone asking. An item with no blank yet takes it.
+ * A style that gives no blank or scores clears the worked-out ones of the style before it.
  */
 function BlankSync({
   values,
@@ -1685,6 +1776,29 @@ function BlankSync({
   useEffect(() => {
     if (calc === null) return;
     const blank = calc.blank;
+    // What the last style or size gave, worked out and not typed, is no longer this box's.
+    const restyled = values.styleId !== initial.current.styleId;
+    const unsized = !(sixteenths(values.length) > 0 && sixteenths(values.width) > 0);
+    if (
+      blank === null &&
+      values.blankManual === false &&
+      (restyled || unsized) &&
+      (values.blankWidth !== "" || values.blankLength !== "")
+    ) {
+      set("blankWidth", "");
+      set("blankLength", "");
+      return;
+    }
+    if (
+      calc.scores === null &&
+      values.scoresManual === false &&
+      (restyled || unsized) &&
+      values.millScores.length + values.crossScores.length > 0
+    ) {
+      set("millScores", []);
+      set("crossScores", []);
+      return;
+    }
     if (blank) {
       const same =
         sixteenths(values.blankWidth) === blank.width16ths &&

@@ -60,8 +60,7 @@ const AdjustStockForm = Schema.Struct({
   confirmShared: Schema.Boolean,
   reasonCode: Schema.String,
   reasonText: Schema.String.check(
-    Schema.isTrimmed({ message: "Remove the leading or trailing spaces" }),
-    Schema.isMinLength(3, { message: "Say why the stock is changing" }),
+    Schema.isPattern(/\S.+\S/s, { message: "Say why the stock is changing" }),
   ),
 });
 
@@ -153,7 +152,7 @@ function AdjustStockFormBody({
       payload: {
         partId: value.partId,
         quantityDelta: value.direction === "add" ? quantity : -quantity,
-        reasonText: value.reasonText,
+        reasonText: value.reasonText.trim(),
         ...(newPallet ? {} : { palletId: Number(value.palletId) }),
         ...(newPallet && value.locationCode ? { locationCode: value.locationCode } : {}),
         ...(newPallet && value.palletTypeCode !== NO_PALLET_TYPE

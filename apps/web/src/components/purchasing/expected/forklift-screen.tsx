@@ -1,6 +1,7 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { DELIVERY_KIND_LABELS, type ExpectedDelivery, type IsoDate } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
@@ -32,8 +33,12 @@ export function ForkliftScreen() {
   const canReceive = access.canCall("receiveGoods") && access.canCall("getPurchaseOrder");
   const today = todayIso();
   const tomorrow = addDays(today, 1);
-  const result = useAtomValue(expectedDeliveriesAtom({ to: tomorrow as IsoDate }));
-  const rows = AsyncResult.isSuccess(result) ? result.value : null;
+  const atom = expectedDeliveriesAtom({ to: tomorrow as IsoDate });
+  const result = useAtomValue(atom);
+  const refresh = useAtomRefresh(atom);
+  // After a failed refresh the last list that loaded stays up, with a note above it.
+  const rows = Option.getOrNull(AsyncResult.value(result));
+  const failed = AsyncResult.isFailure(result);
   const { todays, tomorrows } = useMemo(() => {
     const list = rows ? arrange(rows, today, "eta") : [];
     return {
@@ -54,8 +59,25 @@ export function ForkliftScreen() {
         <h1 className="text-2xl font-semibold sm:text-3xl">Deliveries coming in</h1>
         <span className="text-muted-foreground ml-auto">{date(today)}</span>
       </header>
+      {failed && (
+        <div
+          role="alert"
+          className="bg-warning-soft text-warning-ink mb-4 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3"
+        >
+          <span>
+            {rows === null
+              ? "Couldn't load the deliveries. Check the connection."
+              : "Couldn't refresh the deliveries: this is the last list that loaded."}
+          </span>
+          <Button variant="outline" size="lg" onClick={refresh}>
+            Try again
+          </Button>
+        </div>
+      )}
       {rows === null ? (
-        <Skeleton className="h-[60dvh] rounded-xl" />
+        failed ? null : (
+          <Skeleton className="h-[60dvh] rounded-xl" />
+        )
       ) : (
         <div className="space-y-8">
           <DaySection
@@ -96,7 +118,7 @@ function DaySection({
         </span>
       </div>
       {rows.length > 0 && (
-        <div className="overflow-hidden rounded-xl border">
+        <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-left">
             <thead className="bg-muted/50 text-muted-foreground text-sm">
               <tr>
@@ -105,9 +127,9 @@ function DaySection({
                 <th className="px-3 py-2 font-medium">What</th>
                 <th className="px-3 py-2 text-right font-medium">How many</th>
                 <th className="px-3 py-2 text-right font-medium">Pallets</th>
-                <th className="hidden px-3 py-2 font-medium md:table-cell">Unload to</th>
-                <th className="hidden px-3 py-2 font-medium lg:table-cell">For job</th>
-                {canReceive && <th className="px-3 py-2" />}
+                <th className="hidden px-3 py-2 font-medium xl:table-cell">Unload to</th>
+                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">For job</th>
+                {canReceive && <th className="hidden px-3 py-2 md:table-cell" />}
               </tr>
             </thead>
             <tbody>
@@ -133,6 +155,12 @@ function DaySection({
                       PO {d.poNo}/{d.lineNo}
                       {d.ourPickup ? " · our pickup" : ""}
                     </div>
+                    {/* On a phone the button goes under the supplier, so it is always on screen. */}
+                    {canReceive && (
+                      <div className="mt-2 md:hidden">
+                        <ReceiveButton poNo={d.poNo} size="lg" />
+                      </div>
+                    )}
                   </td>
                   <td className="px-3 py-3">
                     <div className="font-semibold">{whatText(d)}</div>
@@ -151,14 +179,14 @@ function DaySection({
                   <td className="px-3 py-3 text-right font-semibold tabular">
                     {d.pallets === null ? "—" : d.palletsSet ? d.pallets : `~${d.pallets}`}
                   </td>
-                  <td className="hidden px-3 py-3 md:table-cell">
+                  <td className="hidden px-3 py-3 xl:table-cell">
                     {unloadText(d) || (
                       <span className="text-muted-foreground">
                         {d.jobMachineCode ? `${d.jobMachineCode}?` : "—"}
                       </span>
                     )}
                   </td>
-                  <td className="hidden px-3 py-3 lg:table-cell">
+                  <td className="hidden px-3 py-3 2xl:table-cell">
                     {d.worksOrderNo === null ? (
                       "—"
                     ) : (
@@ -179,7 +207,7 @@ function DaySection({
                     )}
                   </td>
                   {canReceive && (
-                    <td className="px-3 py-3 text-right">
+                    <td className="hidden px-3 py-3 text-right md:table-cell">
                       <ReceiveButton poNo={d.poNo} size="lg" />
                     </td>
                   )}

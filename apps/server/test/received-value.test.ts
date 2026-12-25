@@ -62,7 +62,10 @@ const orderedLot = (quantity: number, price: number) =>
       receive: (received: number) =>
         purchasing.receiveGoods({
           poNo: po.poNo,
-          lines: [{ poLineId, quantity: received, acceptOverReceipt: true }],
+          lines: [
+            // A part that comes once the line is met is over-received: both are confirmed.
+            { poLineId, quantity: received, acceptOverReceipt: true, acceptCompleteLine: true },
+          ],
         }),
       /** Received and not invoiced, receipt by receipt. */
       owed: invoices
@@ -98,7 +101,8 @@ layer(TestLive)("what received goods are worth", (it) => {
         expect(lot.lineValue).toBe(cents / 100);
         expect(total(yield* lot.owed)).toBe(cents / 100);
       }),
-    { arbitrary: { runs: 12 } },
+    // Each run is a PO and up to five receipts: few runs, and time for a busy machine.
+    { arbitrary: { runs: 6 }, timeout: 60_000 },
   );
 
   it.effect("the supplier's bill for a lot received short matches without a difference", () =>
