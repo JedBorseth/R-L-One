@@ -34,8 +34,10 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
      numbers (`ZZA` gives `ZZA1000`).
    - **Delivery**: Delivery method (Our truck, Carrier, Customer pickup), Freight terms
      (Prepaid, Collect, Third party), Delivery window (Any time, Morning, Afternoon, or Between
-     set times), **Call ahead** with a note for the driver, and **Billing address on the map**
-     (paste a Google Maps link or coordinates; used to plan trips that deliver there).
+     set times), **Call ahead** with a note for the driver, **Delivery code** (the area or
+     carrier the goods go by, from Setup → Codes; freight can be priced by it), and **Billing
+     address on the map** (paste a Google Maps link or coordinates; used to plan trips that
+     deliver there).
    - **Standing instructions**: what applies to every order and delivery (see below).
    - **Notes**: Account notes.
 2. Press **Save**. "Customer saved" confirms it.

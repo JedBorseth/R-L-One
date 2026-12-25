@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { currencyChoicesAtom, taxCodeChoicesAtom } from "@/rpc/customers";
+import { currencyChoicesAtom, deliveryCodeChoicesAtom, taxCodeChoicesAtom } from "@/rpc/customers";
 
 export interface CodeOption {
   readonly value: string;
@@ -61,6 +61,12 @@ export const exportTaxHint = (
   country === "US" && value !== EXPORT_TAX_CODE && options.some((o) => o.value === EXPORT_TAX_CODE)
     ? `A US customer's goods are exported: they are usually taxed at ${EXPORT_TAX_CODE}, zero-rated.`
     : null;
+
+/** The delivery codes set up under Setup > Codes, plus `keep` when it is no longer there. */
+export const useDeliveryCodeOptions = (keep: string | null = null): Array<CodeOption> => {
+  const result = useAtomValue(deliveryCodeChoicesAtom);
+  return optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep);
+};
 
 /** The currencies a customer can trade in; CAD while they load. */
 export const useCurrencyOptions = (keep: string) => {

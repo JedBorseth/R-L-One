@@ -30,7 +30,9 @@ blank without `prices.view`.
 quantity, Pallet length (in) and width (in). **Save freight settings**.
 
 Freight is only added for accounts that tick **Apply delivery charge** (on the customer). The
-shipper sees it in the Create BOL dialog and can change or remove it.
+shipper sees it in the Create BOL dialog and can change or remove it. An account's **Delivery
+code** is set on the customer too: **Edit**, under Delivery
+([Edit a customer](../sales/edit-a-customer.md)).
 
 ## Delivery post codes
 
