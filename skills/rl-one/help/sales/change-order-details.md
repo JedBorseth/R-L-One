@@ -58,6 +58,14 @@ its own price list.
 
 Replaces amending the header and line details on Sales Order (`PCKt014`, `PCKt014a`).
 
+## Back-to-back orders
+
+When the order's supplier delivers straight to the customer (a back-to-back PO with **Deliver
+to** on **Customer's delivery address**), the PO goes wherever the order goes. Change **Deliver
+to** here and the PO shows and prints the new address; if the PO was already sent, tell
+purchasing so the supplier gets it again
+([Change or cancel a purchase order](../purchasing-stock/change-or-cancel-a-po.md)).
+
 ## Related
 
 - [A sales order](sales-order-record.md)

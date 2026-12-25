@@ -671,8 +671,9 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 one leaves a pending spec: the quote says it waits for approval and links to it.
 
 **Kits and pieces** (docs/quote-to-invoice-gaps.md 1.4 and 1.5). A spec holds one board and
-one blank that Board to order and the job sheet count (a second component's blank is kept but
-not counted, and a laminated box's inner sleeve has a board of its own). So:
+one blank that Board to order and the job sheet count (a second component's blank is counted too,
+on the same board and a sheet of its own size, and a laminated box's inner sleeve has a board of
+its own). So:
 
 - **A kitted quote** prices the kitting labour only. The convert dialog asks for the kit's
   components (`components`): existing items, or bought-in parts (parts of kind `other`), each
@@ -737,8 +738,9 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
 - **Plates and dies invoiced.** When Convert raises an order, the quote's one-time charges
   (`results.oneTime`: plates, cutting dies, tooling and freight billed separately) also become
   that order's charges, not recurring, so the despatch that raises the first invoice bills them
-  and later invoices do not. An order raised later from the spec, or a repeat order, gets none.
-  Converting without an order leaves them on the spec only; add them to the order by hand.
+  and later invoices do not. A repeat order gets none.
+  Converting without an order leaves them on the spec, and order entry fills them in on the spec's
+  first order, where staff can change or remove them.
 - **Order acknowledgement.** The sales order's "Order acknowledgement"
   (`/orders/<no>/acknowledgement`, `getOrderAcknowledgement`) prints bill-to and ship-to, the
   customer PO (or asks for it), our quote number (the quote that raised the order or priced its
@@ -1062,7 +1064,7 @@ converts the weight to the area and length it holds.
   weight into the other units, and every screen that shows a roll quantity shows them all:
   tons = lb ÷ 2,000; MSF = lb ÷ basis weight (what costing uses); linear feet = MSF × 12,000 ÷
   width in inches (what the floor uses).
-- **Roll POs.** Rolls go on a board PO (70xxx) as `per_ton` lines: the quantity is pounds and
+- **Roll POs.** Rolls go on a board PO as `per_ton` lines: the quantity is pounds and
   the price is per ton of 2,000 lb, so the value is lb ÷ 2,000 × $/ton and a received roll is
   costed at $/ton ÷ 2,000 per lb. Roll lines take no job: received rolls go to free stock.
   Purchasing's **New roll PO** orders rolls for stock in tons, MSF or linear feet.

@@ -12,7 +12,7 @@ import { CalendarPlusIcon, LockIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
-import { ConfirmDialog } from "@/components/confirm";
+import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -100,14 +100,23 @@ type Editing =
 function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   const { canCall } = useAccess();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [closing, setClosing] = useState(false);
+  // The period (and the one after it) as they were when Close was pressed: if a colleague
+  // closes it meanwhile, confirming is refused instead of closing the next one too.
+  const [closing, setClosing] = useState<Pick<AccountingCalendar, "current" | "next"> | null>(null);
+  const [adding, setAdding] = useState(false);
   const createNext = useAtomSet(createNextAccountingYearMutation, { mode: "promiseExit" });
-  const close = useAtomSet(closeAccountingPeriodMutation, { mode: "promiseExit" });
   const current = calendar.current;
   const canChange = canCall("createAccountingYear");
 
   const addNext = async () => {
-    const exit = await createNext({ payload: {}, reactivityKeys: [calendarKey] });
+    if (calendar.nextYearNo === null) return;
+    setAdding(true);
+    // Names the year on the button, so a second click can't make the one after it.
+    const exit = await createNext({
+      payload: { yearNo: calendar.nextYearNo },
+      reactivityKeys: [calendarKey],
+    });
+    setAdding(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Account year ${exit.value.years.at(-1)?.yearNo} created`);
     } else {
@@ -128,13 +137,16 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
               </Button>
             )}
             {canChange && calendar.nextYearNo !== null && (
-              <Button variant="outline" onClick={addNext}>
+              <Button variant="outline" onClick={addNext} disabled={adding}>
                 <CalendarPlusIcon />
                 Create next year ({calendar.nextYearNo})
               </Button>
             )}
             {canCall("closeAccountingPeriod") && current && (
-              <Button onClick={() => setClosing(true)} disabled={calendar.next === null}>
+              <Button
+                onClick={() => setClosing({ current, next: calendar.next })}
+                disabled={calendar.next === null}
+              >
                 <LockIcon />
                 Close period {periodLabel(current.yearNo, current.periodNo)}
               </Button>
@@ -197,37 +209,53 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
       ))}
 
       <YearDialog editing={editing} onClose={() => setEditing(null)} />
-      {current && (
-        <ConfirmDialog
-          open={closing}
-          onOpenChange={setClosing}
-          title={`Close period ${periodLabel(current.yearNo, current.periodNo)}?`}
-          description={
-            <>
-              Are you sure you wish to close the current period? Invoices issued from now on go into{" "}
-              {calendar.next
-                ? periodLabel(calendar.next.yearNo, calendar.next.periodNo)
-                : "the next period"}
-              . This cannot be undone.
-              {current.unposted > 0 &&
-                ` ${formatInteger(current.unposted)} invoices issued in it are not posted yet; they keep this period.`}
-              {current.endsOn > todayIso() && ` The period runs until ${date(current.endsOn)}.`}
-            </>
-          }
-          confirmLabel="Close period"
-          onConfirm={async () => {
-            const exit = await close({
-              payload: { yearNo: current.yearNo, periodNo: current.periodNo },
-              reactivityKeys: [calendarKey],
-            });
-            if (Exit.isSuccess(exit)) {
-              toast.success(`Period ${periodLabel(current.yearNo, current.periodNo)} closed`);
-            }
-            return exit;
-          }}
+      {closing?.current && (
+        <ClosePeriodDialog
+          period={closing.current}
+          next={closing.next}
+          onClose={() => setClosing(null)}
         />
       )}
     </>
+  );
+}
+
+function ClosePeriodDialog({
+  period,
+  next,
+  onClose,
+}: {
+  readonly period: AccountingPeriod;
+  readonly next: AccountingPeriod | null;
+  readonly onClose: () => void;
+}) {
+  const close = useAtomSet(closeAccountingPeriodMutation, { mode: "promiseExit" });
+  const label = periodLabel(period.yearNo, period.periodNo);
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Close period ${label}?`}
+      description={
+        <>
+          Are you sure you wish to close the current period? Invoices issued from now on go into{" "}
+          {next ? periodLabel(next.yearNo, next.periodNo) : "the next period"}. This cannot be
+          undone.
+          {period.unposted > 0 &&
+            ` ${formatInteger(period.unposted)} invoices issued in it are not posted yet; they keep this period.`}
+          {period.endsOn > todayIso() && ` The period runs until ${date(period.endsOn)}.`}
+        </>
+      }
+      confirmLabel="Close period"
+      onConfirm={async () => {
+        const exit = await close({
+          payload: { yearNo: period.yearNo, periodNo: period.periodNo },
+          reactivityKeys: [calendarKey],
+        });
+        if (Exit.isSuccess(exit)) toast.success(`Period ${label} closed`);
+        return exit;
+      }}
+    />
   );
 }
 
@@ -282,6 +310,9 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const typed = [yearNo, structure, beginsOn, weeks, week1Year, week1No].join("|");
+  const [opened] = useState(typed);
+  useDirtyDialog(typed !== opened);
 
   const periodWeeks = weeks
     .split(/[\s,]+/)

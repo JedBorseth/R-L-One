@@ -7,18 +7,20 @@ the old system, [departures.md](departures.md) says why.
 
 ## Draft despatch notes
 
-On the Despatch screen, "Save as draft" in the Create BOL dialog saves the lines, quantities,
+On the Shipping screen, "Save as draft" in the Create BOL dialog saves the lines, quantities,
 pallets, date, haulier, notes and delivery terms as a **draft note** (D1, D2, …) instead of
 shipping them. Nothing moves: the stock stays on its pallets and no invoice is raised. The
 draft gets the same checks as a despatch where they don't depend on stock (customer on stop,
-open lines of the customer, one delivery address, the over/under allowance, drop-ship).
+open lines of the customer, one delivery address, the over/under allowance, drop-ship). The
+Create BOL dialog also refuses more than is in stock, for a draft as for a BOL; the delivery
+board's **Print BOL** makes a draft ahead of stock.
 
 The draft's page (`/despatches/drafts/<n>`) prints the **draft note** for the warehouse to
 pick and load: one letter page with a column to write in what was loaded. "Confirm
 despatch…" takes what was actually loaded (quantities, pallets, lines left behind) and the
 despatch date, then makes the BOL and its invoice with every check `createDespatch` makes;
 the draft records the BOL it became. A draft not wanted is cancelled with a reason. Open
-drafts are listed on the Despatch screen's "Draft notes" tab.
+drafts are listed on the Shipping screen's "Draft notes" tab.
 
 An order line (or one call-off instalment) is on one open draft at a time.
 
@@ -35,18 +37,19 @@ draft, with the draft's number in the Draft note column).
 
 ## Balance list
 
-Despatch and invoicing > Balance list (`/despatch/balance-list`) takes a customer, a delivery
+Delivery and invoicing > Balance list (`/despatch/balance-list`) takes a customer, a delivery
 address (or all) and a due-by date and lists their open order lines due by then, stock or not.
 Tick the lines, adjust each one's despatch quantity, and print: one page with the quantity
 required, what goes, and the balance still owed. Nothing is saved.
 
 ## Despatching a trip's drops
 
-A planned trip's card shows "Despatch <customer>" for each customer with order lines planned
-on it. It opens the Despatch screen on those lines (`/despatch?trip=<n>&customer=<code>`), with
-the first delivery address's lines ticked. The BOL made there, or a draft confirmed from
-there, goes on the trip as its last stop; the trip must still be planned and the despatch go
-on our own truck.
+Each order line planned on a trip has a **Ship** button, on the trip's card and on the delivery
+schedule and board. It opens the Create BOL dialog over the view, first listing the customer's
+lines for the same address with those planned on that trip ticked. The Shipping screen can also
+be opened on a trip's lines for one customer (`/despatch?trip=<n>&customer=<code>`). The BOL
+made there, or a draft confirmed from there, goes on the trip as its last stop; the trip must
+still be planned and the despatch go on our own truck.
 
 ## Drop-ship back-to-back lines
 

@@ -2594,6 +2594,19 @@ layer(TestLayer)("quote RPCs", (it) => {
       }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("keeps whole and decimal quantities off the customer's copy together", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const draft = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const saved = yield* rpc.saveQuote({
+        quoteNo: draft.quoteNo,
+        copy: { hiddenQuantities: [500, 262.5] },
+      });
+      expect(saved.copy.hiddenQuantities).toEqual([262.5, 500]);
+    }).pipe(rolledBack),
+  );
+
   it.effect("stores the customer's copy fields, keeps them as sent and carries them on", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

@@ -131,8 +131,8 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
   credit note keeps the invoice's currency and rate. A manual invoice naming an order is in the
   order's currency; one without is in the account's, at today's divisor.
 - **Totals never mix currencies.** The dashboard, order book, invoice totals and morning numbers
-  count in Canadian dollars, a US$ document at its own rate, and say so. Exports (invoice CSV,
-  QuickBooks) carry each invoice's currency and rate.
+  count in Canadian dollars, a US$ document at its own rate, and say so. The invoice CSV
+  export carries each invoice's currency and rate.
 - Costs (`cost_price`, margins) stay in Canadian dollars. RL One sells only in Canadian and US
   dollars: an account on another currency is refused at ordering until its currency is changed.
 
