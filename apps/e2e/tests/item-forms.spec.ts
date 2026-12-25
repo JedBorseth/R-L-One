@@ -201,6 +201,28 @@ test("a die number typed past another die's leaves that die's size behind", asyn
   await expect(width).toHaveValue("");
 });
 
+test("a die number typed before the die register has loaded still takes the die's size", async ({
+  page,
+  request,
+}) => {
+  const die = await newDie(request, { width16ths: 288, length16ths: 360, numberUp: 4 });
+  const { specNo } = await newItem(request, { dieCut: true });
+  let arrive = () => {};
+  const typed = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"listTooling"')) await typed;
+    await route.continue();
+  });
+
+  const sheet = await openEdit(page, specNo);
+  await sheet.getByLabel("Die number").fill(die.number);
+  await expect(sheet.getByLabel("Die size width (in)")).toHaveValue("");
+  arrive();
+  await expect(sheet.getByLabel("Die size width (in)")).toHaveValue("18");
+});
+
 test("an item changed from a box to a pad loses the box's blank and scores", async ({
   page,
   request,
