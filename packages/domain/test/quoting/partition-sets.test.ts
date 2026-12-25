@@ -1,3 +1,6 @@
+import * as Arbitrary from "effect/Arbitrary";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import type { BoardSpec } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
@@ -14,6 +17,7 @@ import {
   partitionSetsOnRoll,
   partitionSetsOnSheet,
   partitionStripsText,
+  TRIM_TIE_PCT,
 } from "../../src/quoting/types/partition.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
 
@@ -62,6 +66,56 @@ describe("whole partitions on one sheet", () => {
     });
     expect(partitionSetsOnSheet(CARD, 48, 54, 5).sets).toBe(0);
     expect(partitionSetsOnSheet(CARD, 8, 80).sets).toBe(0);
+  });
+
+  it("a size in millimetres lays out like the same size in inches", () => {
+    // 710 × 385 × 508 mm, 12 cell: two long pieces end to end are 55.9054 in, on 55.906.
+    const mm = 0.03937;
+    const pieces = { h: 508 * mm, longL: 710 * mm, longN: 2, shortL: 385 * mm, shortN: 3 };
+    expect(partitionSetsOnRoll(pieces, [36, 42, 48], 80)).toMatchObject({
+      sets: 1,
+      sheetW: 42,
+      sheetL: 55.906,
+    });
+  });
+
+  it("holds its pieces, and wastes no more than the size rounded up would", async () => {
+    const size = (minimum: number, maximum: number) =>
+      Schema.Int.check(Schema.isBetween({ minimum, maximum }));
+    const sizes = Arbitrary.schema(
+      Schema.Struct({
+        L: size(150, 700),
+        W: size(150, 700),
+        H: size(100, 500),
+        longN: size(1, 4),
+        shortN: size(1, 4),
+      }),
+    );
+    const up = (v: number) => Math.ceil(v * 1000 - 1e-6) / 1000;
+    const result = await Effect.runPromise(
+      Arbitrary.checkEffect(
+        sizes,
+        ({ L, W, H, longN, shortN }) => {
+          const p = { h: H * 0.03937, longL: L * 0.03937, longN, shortL: W * 0.03937, shortN };
+          const lay = partitionSetsOnRoll(p, [36, 42, 48], 80);
+          const rounded = partitionSetsOnRoll(
+            { ...p, h: up(p.h), longL: up(p.longL), shortL: up(p.shortL) },
+            [36, 42, 48],
+            80,
+          );
+          const [along, across] =
+            lay.run === "length" ? [lay.sheetL, lay.sheetW] : [lay.sheetW, lay.sheetL];
+          return (
+            lay.strips * p.h <= across + 1e-9 &&
+            lay.patterns.every((s) => s.long * p.longL + s.short * p.shortL <= along + 1e-9) &&
+            // Layouts within a point of the least trim are equal; 0.1 is the rounding itself.
+            (rounded.sets === 0 || lay.trimPct <= rounded.trimPct + TRIM_TIE_PCT + 0.1)
+          );
+        },
+        { runs: 300, seed: "partition-sizes" },
+      ),
+    );
+    expect(Arbitrary.formatCheckFailure(result)).toBeUndefined();
   });
 
   it("chipboard off the roll: the least trim across the roll widths, then the most up", () => {
