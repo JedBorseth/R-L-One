@@ -187,6 +187,11 @@ export const DespatchLineInput = Schema.Struct({
    * taken. Only for a line bought on a back-to-back PO that delivers to the customer.
    */
   dropShip: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The customer's PO, for an order line that has none (`custorder`): saved on the line, so the
+   * BOL and its invoice carry it. Refused when the line has another: that is changed on the order.
+   */
+  customerPo: Schema.optionalKey(Schema.String),
 });
 export type DespatchLineInput = typeof DespatchLineInput.Type;
 
@@ -599,6 +604,8 @@ export const DraftDespatchLineInput = Schema.Struct({
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** The supplier ships it straight to the customer (back-to-back). */
   dropShip: Schema.optionalKey(Schema.Boolean),
+  /** As on `createDespatch`: the customer's PO for a line that has none, saved straight away. */
+  customerPo: Schema.optionalKey(Schema.String),
 });
 export type DraftDespatchLineInput = typeof DraftDespatchLineInput.Type;
 
@@ -730,6 +737,8 @@ export const ConfirmDraftDespatchPayload = Schema.Struct({
         quantity: Positive,
         palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
         completeLine: Schema.optionalKey(Schema.Boolean),
+        /** As on `createDespatch`: the customer's PO for a line that has none. */
+        customerPo: Schema.optionalKey(Schema.String),
       }),
     ).check(Schema.isMinLength(1)),
   ),
