@@ -138,16 +138,20 @@ test("a laminated item's step still makes the sleeve after it moves, and its fig
   expect(route[0]?.operators).toBe(2);
 });
 
-test("an item's form stays open while it saves, and its description can't be emptied", async ({
+test("an item's description can't be emptied", async ({ page, request }) => {
+  const { specNo } = await newItem(request);
+  const sheet = await openEdit(page, specNo);
+  await sheet.getByLabel("Description").fill(" ");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toContainText("Describe the product");
+});
+
+test("an item's form stays open while it saves, so a refusal is seen", async ({
   page,
   request,
 }) => {
   const { specNo } = await newItem(request);
   const sheet = await openEdit(page, specNo);
-  const description = sheet.getByLabel("Description");
-  await description.fill(" ");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toContainText("Describe the product");
 
   // The answer is held back: Escape does nothing until it comes, so a refusal is seen.
   let answer = () => {};
@@ -162,15 +166,18 @@ test("an item's form stays open while it saves, and its description can't be emp
     }
     await route.continue();
   });
-  await description.fill("ZZ carton, renamed");
-  await rpc(request, "updateSpecVersion", { specNo, length16ths: 224 });
+  await sheet.getByLabel("Description").fill("ZZ carton, renamed");
+  // Approved by someone else before the save arrives, so the save is refused.
+  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 500, priceEach: 1 }] });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => asked).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(sheet).toBeVisible();
   answer();
-  await expect(sheet).toContainText("yours was not saved");
+  await expect(sheet.getByRole("alert")).toBeVisible();
+  await expect(sheet.getByLabel("Description")).toHaveValue("ZZ carton, renamed");
 });
 
 test("a die number typed past another die's leaves that die's size behind", async ({
