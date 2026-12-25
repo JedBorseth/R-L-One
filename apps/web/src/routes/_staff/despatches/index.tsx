@@ -57,6 +57,7 @@ function DespatchesPage() {
             type="single"
             variant="outline"
             aria-label="View"
+            className="print:hidden"
             value={view}
             onValueChange={(next) =>
               next && setSearch({ view: next === "lines" ? "lines" : undefined })
