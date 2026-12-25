@@ -15,12 +15,14 @@ import { PlusIcon, RefreshCwIcon, RotateCcwIcon, SaveIcon, XIcon } from "lucide-
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import {
   FieldGrid,
   NumberInput,
   QField,
   QuoteHint,
   QuoteSection,
+  refusedBox,
   Segmented,
 } from "@/components/quotes/fields";
 import { LabelledField } from "@/components/quotes/increases/increase-meta";
@@ -93,7 +95,12 @@ export function QuotingSettingsCard({
     v: QuotingSettingsValue["approval"][K],
   ) => setDraft((d) => ({ ...d, approval: { ...d.approval, [key]: v } }));
 
+  const card = useRef<HTMLFieldSetElement>(null);
   const onSave = async () => {
+    if (refusedBox(card.current)) {
+      toast.error("Put the marked box right first.");
+      return;
+    }
     setSaving(true);
     const cleaned = withCleanNames(draft);
     // Only the settings changed here: the rest keep following the defaults until set.
@@ -164,7 +171,12 @@ export function QuotingSettingsCard({
       }
       contentClassName="grid gap-4 lg:grid-cols-2"
     >
-      <fieldset disabled={readOnly} className="contents">
+      <LeaveGuard
+        withinPage
+        shouldBlock={() => dirty && !saving && !readOnly}
+        description="The quoting settings you changed are not saved. Leaving now throws them away."
+      />
+      <fieldset ref={card} disabled={readOnly} className="contents">
         <QuoteSection
           title="Benefits on wages"
           hint={`Total ${round(benefitsTotal(draft) * 100, 2)}%`}

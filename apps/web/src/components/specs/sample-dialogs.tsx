@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -193,6 +194,7 @@ function NewSampleForm({
     setServerError(describeExit(exit));
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       noValidate
@@ -541,6 +543,7 @@ function EditSampleFields({
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       noValidate
@@ -700,6 +703,7 @@ function SampleReplyFields({
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       noValidate

@@ -3,6 +3,7 @@ import { HOME_CURRENCY, type PurchaseDeliverTo, type PurchaseOrder } from "@rl-o
 import { CircleAlertIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,6 +109,21 @@ function HeaderForm({
     order.deliverTo === "customer" || followsOrder
       ? ["company", "customer", "blank"]
       : ["company", "blank"];
+  /** The PO as the dialog opened: only what is changed here is saved, so a colleague's note stays. */
+  const [opened] = useState({
+    addressId,
+    salesOrder,
+    rate: rate.trim(),
+    notes: notes.trim(),
+    deliverTo,
+  });
+  useDirtyDialog(
+    addressId !== opened.addressId ||
+      rate.trim() !== opened.rate ||
+      notes.trim() !== opened.notes ||
+      deliverTo !== opened.deliverTo ||
+      salesOrder.trim() !== opened.salesOrder,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,11 +141,15 @@ function HeaderForm({
     const exit = await update({
       payload: {
         poNo: order.poNo,
-        notes: notes.trim(),
-        ...(sundry && orderNo !== order.salesOrderNo ? { salesOrderNo: orderNo } : {}),
-        supplierAddressId: addressId === OWN_ADDRESS ? null : Number(addressId),
-        ...(deliverTo === order.deliverTo ? {} : { deliverTo }),
-        ...(foreign ? { exchangeRate: rate.trim() === "" ? null : Number(rate) } : {}),
+        ...(notes.trim() === opened.notes ? {} : { notes: notes.trim() }),
+        ...(addressId === opened.addressId
+          ? {}
+          : { supplierAddressId: addressId === OWN_ADDRESS ? null : Number(addressId) }),
+        ...(deliverTo === opened.deliverTo ? {} : { deliverTo }),
+        ...(foreign && rate.trim() !== opened.rate
+          ? { exchangeRate: rate.trim() === "" ? null : Number(rate) }
+          : {}),
+        ...(sundry && salesOrder.trim() !== opened.salesOrder ? { salesOrderNo: orderNo } : {}),
       },
       reactivityKeys: [purchasingKey],
     });

@@ -152,9 +152,15 @@ const longText = (cell: Element) => {
 /** Whether a column holds long text. */
 const holdsLongText = (box: HTMLElement, id: string) => cellsOf(box, id).some(longText);
 
-/** CSS that wraps the cells `cell` selects, and the text in them that is kept on one line. */
-const wrapRule = (cell: string) =>
-  `${cell}{white-space:normal;overflow-wrap:anywhere;min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap){white-space:normal}`;
+/** A button, a badge or a number: broken over two lines it spills out of its box or misreads. */
+const WHOLE = "button,[data-slot=badge],[data-whole]";
+
+/**
+ * CSS that wraps the cells `cell` selects, and the text in them that is kept on one line, but
+ * nothing in `WHOLE`.
+ */
+export const wrapRule = (cell: string) =>
+  `${cell}{white-space:normal;overflow-wrap:anywhere;min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
 
 /** A style sheet of a table's own, removed with it. */
 const ownSheet = () => {

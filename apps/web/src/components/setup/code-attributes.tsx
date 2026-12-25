@@ -251,6 +251,7 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
         if (!isAmount(rate) || rate < 0) {
           return { error: `Enter the rate of ${c.name.trim()}.` };
         }
+        if (rate > 100) return { error: "A tax rate is at most 100%." };
         components.push({
           name: c.name.trim(),
           ratePct: rate,
@@ -259,6 +260,7 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
       }
       const ratePct = components.length > 0 ? sumOf(draft.components) : numberOf(draft.ratePct);
       if (!isAmount(ratePct) || ratePct < 0) return { error: "Enter the tax rate." };
+      if (ratePct > 100) return { error: "A tax rate is at most 100%." };
       attributes = {
         ratePct,
         ...(components.length === 0 && draft.registrationNo.trim()

@@ -45,6 +45,9 @@ Columns: Post code, Covers, Zone, Own price, Colour. **New post code**:
 5. **Colour on the schedules** tints its rows on the delivery schedules and collection schedule.
 6. **Save post code**.
 
+**Delete** on a row takes a post code off the list, after asking. A new post code already on the
+list is refused: edit the one there.
+
 ## Good to know
 
 - An exact post code wins over a prefix, and a longer prefix over a shorter one.

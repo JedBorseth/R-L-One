@@ -606,7 +606,11 @@ function BoardStockLoaded({
                         {l.usage.weeksOfCover === null ? "—" : formatNumber(l.usage.weeksOfCover)}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
-                        <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
+                        {l.level === "ok" && l.onHand <= 0 ? (
+                          <StatusBadge tone="neutral">No stock</StatusBadge>
+                        ) : (
+                          <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
+                        )}
                       </td>
                       <td className="py-1.5 pr-5 pl-3" data-testid={`standard-${l.partId}`}>
                         <div className="flex items-center justify-between gap-1">

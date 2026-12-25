@@ -53,6 +53,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate, formatMoneyWhole, formatNumber } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { itemNo } from "@/lib/search-params";
@@ -348,11 +349,11 @@ function SpecCatalogue() {
         </ListHead>
         {AsyncResult.builder(result)
           .onInitial(() => <DataTableSkeleton columns={7} />)
-          .onFailure(() => (
+          .onFailure((cause) => (
             <EmptyMessage
               icon={RulerIcon}
               title="Couldn't load items"
-              description="The server did not answer. Check your connection and reload the page."
+              description={describeCause(cause)}
             />
           ))
           .onSuccess(() => (
