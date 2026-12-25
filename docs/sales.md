@@ -63,7 +63,8 @@ unused at RL Packaging.
 shows each band's cost from the item's costed quantity breaks, with the allowance (markup) and
 margin; typing either works the price out. Recost moves each price by the change in cost since
 it was last approved, and Approve saves the prices with those costs and who approved them. A
-later change to the bands clears the approval; it never stops an order. Costs need
+later change to the bands, by hand or by a price increase, clears the approval; it never stops
+an order. On a US$ list the costs are shown in US dollars, at the US$ selling rate. Costs need
 `costs.view`, approving `prices.edit`.
 
 Deliver-to prices come second to a quoted break, as every band does ("How a line is priced").
@@ -97,7 +98,10 @@ price unit**. So the price taken from a break or band is multiplied by the unit'
 (100 for HUN, 1,000 for THO), and for a lot unit (`perValue` 0) by the line's quantity, since a
 lot price is one sum for the whole line. A break of 1,000 at 1.50 each orders as 1,500.00 per
 1,000, or a 1,500.00 lot. A first order's price list starts at the break's own per-piece
-figure; a typed price is divided back (by the quantity for a lot). The migration comment on
+figure; a typed price is divided back (by the quantity for a lot) and kept to 8 decimals, so a
+repeat is charged what was typed: $87.65 per 1,000 is 0.08765 a piece, $1,000.00 for a lot of
+7,500 is 0.13333333. Price-list screens show 5 decimals and save a band nobody typed over as it
+was. The migration comment on
 `spec_qty_breaks.price_each` ("per price unit") predates this and is wrong.
 
 A line must be worth at least the minimum order value of the break its quantity falls in: the
@@ -124,7 +128,10 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
   in US dollars, as it is; else the quote's US$ price when the line comes from a quote (its
   Canadian price ÷ the divisor); else the break or a Canadian dollar list ÷ the divisor. Each is
   rounded as the customer's copy of a quote rounds US$ unit prices (3 decimals under $10, else
-  2), then fixed on the line. A typed price, charge or freight is taken as US dollars. The first
+  2), then fixed on the line. A typed price, charge or freight is taken as US dollars. The
+  item's pallet price, the one-time charges of its quote that order entry offers and the
+  minimum order value of a break are in Canadian dollars, and converted at the order's rate to
+  the cent (`amountIn`); the line keeps an accepted minimum in US dollars. The first
   order of an item starts the customer's price list in the order's currency.
 - **Invoices follow the order.** A despatch's invoice carries the order's prices, currency and
   rate, with no re-conversion; lines of a US$ order and a C$ order cannot go on one shipment. A

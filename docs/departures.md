@@ -444,10 +444,17 @@ before another approved increase for the same customer. A part's first order pla
 approval and the date starts its price list at the new price, carrying the increase, so its
 repeats follow the same rule and undo still puts it back.
 
+The increase raises the version of an item that is on sale. A newer version still being worked on
+is raised with it, but only the breaks still at the price on sale, so a draft someone has already
+repriced is not raised twice. A version raised after the approval carries the increase as well,
+as does a copy for the same customer while the increase waits for its date; a copy for another
+customer starts at the price of the day. Undo puts every one of them back, and is refused when a
+newer version came from a won quote, whose prices may include the increase.
+
 - **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
   the date, and each of their prices before and after (their price list where a part has one,
-  else the spec's quoted breaks). It prints from the increase (Letters) with the letterhead,
-  or copies as text for an email. RL One sends nothing itself yet.
+  else the spec's quoted breaks), in the customer's currency. It prints from the increase
+  (Letters) with the letterhead, or copies as text for an email. RL One sends nothing itself yet.
 - **Past increases.** the old system keeps no record of a global change once it has run. RL One
   records each increase with its date and %s, and one from before go-live can be entered as
   record-only (no price changes), so a reorder years later shows the last order's price and

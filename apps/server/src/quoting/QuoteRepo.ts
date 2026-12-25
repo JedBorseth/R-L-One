@@ -151,17 +151,20 @@ type BreakRow = typeof BreakRow.Type;
 const decodeBreaks = Schema.decodeUnknownEffect(Schema.Array(BreakRow));
 const decodeJsonBreaks = decodeJsonRows(BreakRow);
 
+/** The breaks of the quote whose id is the SQL `quoteId`, as a JSON column. */
+const breaksJson = (quoteId: string) =>
+  jsonRows(
+    `SELECT qb.quote_id AS "quoteId", qb.seq, qb.quantity::float8 AS quantity,
+            qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
+            qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
+            qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
+            qb.labour_hours::float8 AS "labourHours",
+            qb.delivered_unit_price::float8 AS "deliveredUnitPrice"
+     FROM quote_breaks qb WHERE qb.quote_id = ${quoteId}`,
+    "x.seq",
+  );
 /** A quote `q`'s breaks as a JSON column. */
-const BREAKS_JSON = jsonRows(
-  `SELECT qb.quote_id AS "quoteId", qb.seq, qb.quantity::float8 AS quantity,
-          qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
-          qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
-          qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
-          qb.labour_hours::float8 AS "labourHours",
-          qb.delivered_unit_price::float8 AS "deliveredUnitPrice"
-   FROM quote_breaks qb WHERE qb.quote_id = q.id`,
-  "x.seq",
-);
+const BREAKS_JSON = breaksJson("q.id");
 
 /** The stored quoting settings (null without a row), for `settingsFrom`. */
 const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";
@@ -292,8 +295,24 @@ const VersionRow = Schema.Struct({
   wonAt: Schema.NullOr(Schema.Date),
   wonQuantity: Schema.NullOr(Schema.Number),
   hiddenQuantities: Schema.Array(Schema.Number),
+  breaks: Schema.Array(BreakRow),
 });
-const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
+const decodeJsonVersions = decodeJsonRows(VersionRow);
+/** Every version of quote `q`, itself included, each with its breaks, as a JSON column. */
+const VERSIONS_JSON = jsonRows(
+  `SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
+          f.sent_at AS "sentAt", f.status, f.requote_reason AS reason, fs.item_no AS "specNo",
+          CASE WHEN f.status = 'won' THEN f.decided_at END AS "wonAt",
+          CASE WHEN f.status = 'won' THEN
+            (SELECT l.quantity::float8 FROM sales_order_lines l
+             WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
+          END AS "wonQuantity",
+          f.copy_hidden_quantities::float8[] AS "hiddenQuantities",
+          ${breaksJson("f.id")} AS breaks
+   FROM quotes f LEFT JOIN specs fs ON fs.id = f.spec_id
+   WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)`,
+  `x."quoteNo"`,
+);
 const SendRow = Schema.Struct({
   id: Schema.Int,
   recipients: Schema.Array(Schema.String),
@@ -302,7 +321,15 @@ const SendRow = Schema.Struct({
   sentAt: Schema.Date,
   sentByName: Schema.NullOr(Schema.String),
 });
-const decodeSends = Schema.decodeUnknownEffect(Schema.Array(SendRow));
+const decodeJsonSends = decodeJsonRows(SendRow);
+/** Every time quote `q` was sent, as a JSON column. */
+const SENDS_JSON = jsonRows(
+  `SELECT qs.id, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
+          su.name AS "sentByName"
+   FROM quote_sends qs LEFT JOIN auth_user su ON su.id = qs.sent_by
+   WHERE qs.quote_id = q.id`,
+  "x.id",
+);
 const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ reference: Schema.String })),
 );
@@ -329,15 +356,21 @@ const decodeOwners = Schema.decodeUnknownEffect(Schema.Array(OwnerRow));
 const decodeDescriptions = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ description: Schema.String })),
 );
-const decodeFollowUps = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      taskId: Schema.Int,
-      quoteId: Schema.Int,
-      assignedTo: Schema.NullOr(Schema.String),
-      dueOn: Schema.String,
-    }),
-  ),
+const FollowUpRow = Schema.Struct({
+  taskId: Schema.Int,
+  quoteId: Schema.Int,
+  assignedTo: Schema.NullOr(Schema.String),
+  dueOn: Schema.String,
+});
+const decodeFollowUps = Schema.decodeUnknownEffect(Schema.Array(FollowUpRow));
+const decodeJsonFollowUps = decodeJsonRows(FollowUpRow);
+/** Quote `q`'s next open follow-up as a JSON column: a list of one, or none. */
+const NEXT_FOLLOW_UP_JSON = jsonRows(
+  `SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
+          t.due_on::text AS "dueOn"
+   FROM crm_tasks t WHERE t.quote_id = q.id AND t.completed_at IS NULL
+   ORDER BY t.due_on, t.id LIMIT 1`,
+  `x."taskId"`,
 );
 const decodeFollowUpsDue = Schema.decodeUnknownEffect(Schema.Array(QuoteFollowUpDue));
 const SummaryRow = Schema.Struct({
@@ -880,7 +913,10 @@ export class QuoteRepo extends Context.Service<
           ? Effect.succeed(null)
           : customerIncreasesSince(sql, customerCode, quoteDate);
 
-      /** The quote with its breaks, events and today's approval rules, in one statement. */
+      /**
+       * The quote with its breaks, events, versions, sends, next follow-up and today's approval
+       * rules, in one statement. Once sent, a second reads its customer's price increases.
+       */
       const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {
         const user = yield* CurrentUser;
         const [found] = yield* sql`
@@ -894,7 +930,10 @@ export class QuoteRepo extends Context.Service<
                       WHERE e.quote_id = q.id`,
                      "x.id",
                    ),
-                 )} AS events
+                 )} AS events,
+                 ${sql.literal(VERSIONS_JSON)} AS versions,
+                 ${sql.literal(SENDS_JSON)} AS sends,
+                 ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp"
           FROM ${from} WHERE q.quote_no = ${quoteNo}
         `.pipe(Effect.orDie);
         if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
@@ -902,36 +941,9 @@ export class QuoteRepo extends Context.Service<
         const rules = approvalRules(yield* settingsFrom(found.settingsValue));
         const breaks = yield* decodeJsonBreaks(found.breaks);
         const events = yield* decodeJsonEvents(found.events);
-        const versionRows = yield* sql`
-          SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
-                 f.sent_at AS "sentAt", f.status, f.requote_reason AS reason,
-                 s.item_no AS "specNo",
-                 CASE WHEN f.status = 'won' THEN f.decided_at END AS "wonAt",
-                 CASE WHEN f.status = 'won' THEN
-                   (SELECT l.quantity::float8 FROM sales_order_lines l
-                    WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
-                 END AS "wonQuantity",
-                 f.copy_hidden_quantities::float8[] AS "hiddenQuantities"
-          FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
-          WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
-          ORDER BY f.quote_no
-        `.pipe(Effect.flatMap(decodeVersions), Effect.orDie);
-        const versionBreaks = Arr.groupBy(yield* breaksOf(versionRows.map((v) => v.id)), (b) =>
-          String(b.quoteId),
-        );
-        const sends = yield* sql`
-          SELECT qs.id, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
-                 u.name AS "sentByName"
-          FROM quote_sends qs LEFT JOIN auth_user u ON u.id = qs.sent_by
-          WHERE qs.quote_id = ${row!.id}
-          ORDER BY qs.id
-        `.pipe(Effect.flatMap(decodeSends), Effect.orDie);
-        const [followUp] = yield* sql`
-          SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
-                 t.due_on::text AS "dueOn"
-          FROM crm_tasks t WHERE t.quote_id = ${row!.id} AND t.completed_at IS NULL
-          ORDER BY t.due_on, t.id LIMIT 1
-        `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
+        const versions = yield* decodeJsonVersions(found.versions);
+        const sends = yield* decodeJsonSends(found.sends);
+        const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
         const summary = summaryFields(row!, breaks, rules);
         const priceIncreaseSince =
           row!.status === "draft" ? null : yield* increaseSince(row!.customerCode, row!.quoteDate);
@@ -953,9 +965,9 @@ export class QuoteRepo extends Context.Service<
           copy: copyOf(row!),
           events,
           requoteOf: row!.requoteOf,
-          versions: versionRows.map(({ id, hiddenQuantities, ...v }) => ({
+          versions: versions.map(({ id, hiddenQuantities, breaks: priced, ...v }) => ({
             ...v,
-            prices: breaksSent(versionBreaks[String(id)] ?? [], hiddenQuantities).map(sentPrice),
+            prices: breaksSent(priced, hiddenQuantities).map(sentPrice),
           })),
           sends,
           priceIncreaseSince,

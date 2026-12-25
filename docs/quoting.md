@@ -1138,7 +1138,8 @@ lists each grade's prices before and after. A customer increase (`PCKm004`) can 
 one style, corrugated or non-corrugated products (the style's flag), live or pending specs
 (`specStatus`), specs with stock on hand, and specs raised before a date; a customer price list
 follows its part's spec, and with any limit a list for a part with no spec is left alone.
-Prospects can be covered only when the increase includes them (`includeProspects`).
+Prospects can be covered only when the increase includes them (`includeProspects`). The impact of
+a limited increase counts only the sales of the items it raises.
 
 A customer increase can also be **recorded only** (`recordOnly`), for one the prices already
 include, such as an increase from before RL One: recording it changes no price and sends no
