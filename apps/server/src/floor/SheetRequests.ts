@@ -444,7 +444,11 @@ export class SheetRequests extends Context.Service<
             `.pipe(Effect.flatMap(decodeNext), Effect.orDie),
             requests(
               sql.and([
-                sql`(r.status IN ('requested', 'on_the_way')
+                // Board or work for a step that is done, or a job that was cancelled, is not
+                // wanted any more; its pallets and scrap still have to go.
+                sql`((r.status IN ('requested', 'on_the_way')
+                      AND (r.kind NOT IN ('sheets', 'work') OR r.wo_no IS NULL
+                           OR (w.status IN ('open', 'in_progress') AND o.completed_at IS NULL)))
                      OR coalesce(r.delivered_at, r.cancelled_at) > now() - interval '2 hours')`,
               ]),
             ),

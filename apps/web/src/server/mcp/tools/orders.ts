@@ -96,7 +96,8 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
     title: "Find invoices",
     description:
       "Invoices, manual invoices and credit notes (type invoice, manual_invoice, credit_note), " +
-      "newest first, by customerCode, invoice date (from, to, inclusive), salesOrderNo or number. " +
+      "newest first, by customerCode, invoice date (from, to, inclusive), salesOrderNo, partId " +
+      "(with a line for that part) or number. " +
       "status pending is raised but not issued yet, issued is sent and waiting for accounting to " +
       "post it, posted is done, void is cancelled. Amounts on credit notes are positive. RL One " +
       "doesn't record customers' payments, so it can't say what is unpaid. Page with offset.",
@@ -127,8 +128,9 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "lineId is the line's id from getSalesOrder. Returns the current price and what it would be " +
       "re-priced to, the new cost price, the minimum order value if there is one, whether the job " +
       "can take the new quantity (jobQuantityCanFollow) and date (jobDueCanFollow) and why not " +
-      "(jobNotes), what happens to a kit's components (kitChanges), and the PO lines bought for it " +
-      "with a proposed new quantity (purchaseLines). It needs the same rights as the change " +
+      "(jobNotes), what happens to a kit's components (kitChanges), the PO lines bought for it " +
+      "with a proposed new quantity (purchaseLines), and the delivery trip the line is planned on " +
+      "(plannedTrip, null for none). It needs the same rights as the change " +
       "itself, and a connection allowed to make changes.",
     destructive: false,
     idempotent: true,
@@ -150,6 +152,9 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "acceptBelowMinimum true only if the person accepts that. The quantity can't go below what " +
       "is shipped or scheduled in call-offs, and one equal to the shipped quantity closes " +
       "the line. A line with call-offs is delivered on their dates: use setCallOffs to move them. " +
+      "A line planned on a delivery trip (the preview's plannedTrip) stays on it when dueOn " +
+      "changes: tell the person, and send removeFromTrip true only if they want it off the trip, " +
+      "which works while the trip's status is planned. " +
       "note is the reason, kept in the line's history." +
       CONFIRM,
     destructive: true,

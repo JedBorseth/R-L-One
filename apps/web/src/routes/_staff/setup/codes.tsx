@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
@@ -90,6 +91,9 @@ export const Route = createFileRoute("/_staff/setup/codes")({
 /** Code tables whose codes stand for one of our own people, named in the description. */
 const PERSON_KINDS: ReadonlySet<Kind> = new Set(["rep", "operator", "buyer"]);
 
+/** The code table whose description is a block of text: the note put on a purchase order. */
+const NOTE_KIND: Kind = "standard_po_note";
+
 const CODE_PATTERN = /^[A-Za-z0-9 _./-]{1,20}$/;
 
 const upsertAtom = RlOneClient.mutation("upsertReferenceCode");
@@ -141,7 +145,13 @@ function CodesPage() {
 
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
     { header: "Code", cell: (c) => <span className="font-mono">{c.code}</span> },
-    { header: "Description", cell: (c) => c.description || "—" },
+    kind === NOTE_KIND
+      ? {
+          header: "Note text",
+          cell: (c) => <span className="whitespace-pre-line">{c.description || "—"}</span>,
+          wrap: true,
+        }
+      : { header: "Description", cell: (c) => c.description || "—" },
     {
       header: "Details",
       cell: (c) => describeAttributes(c.kind, c.attributes),
@@ -329,9 +339,11 @@ function CodeForm({
     <Section
       title="Add or change a code"
       description={
-        hasAttributes
-          ? "Saving an existing code changes its description, sort order and details."
-          : "Saving an existing code changes its description and sort order."
+        kind === NOTE_KIND
+          ? "Saving an existing code changes its note text and sort order."
+          : hasAttributes
+            ? "Saving an existing code changes its description, sort order and details."
+            : "Saving an existing code changes its description and sort order."
       }
     >
       <form onSubmit={submit} className="grid gap-4">
@@ -345,8 +357,17 @@ function CodeForm({
             />
           </div>
           <div className="grid flex-1 gap-2">
-            <Label htmlFor="code-description">Description</Label>
-            {PERSON_KINDS.has(kind) ? (
+            <Label htmlFor="code-description">
+              {kind === NOTE_KIND ? "Note text" : "Description"}
+            </Label>
+            {kind === NOTE_KIND ? (
+              <Textarea
+                id="code-description"
+                rows={4}
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+              />
+            ) : PERSON_KINDS.has(kind) ? (
               <StaffInput
                 id="code-description"
                 fill="name"

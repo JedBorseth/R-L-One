@@ -54,6 +54,13 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - **Outside processes**: expense codes, and below the list, **Supplier contracts**: who does
   each process, at what cost, any blanket PO, and the preferred supplier that fills in a new
   outwork PO.
+- **Standard PO notes**: this table has **Note text** in place of **Description**, a box of
+  several lines: the text that goes on the purchase order. **Add standard note** on a
+  new PO, a PO's **Edit** and the back-to-back dialog copies it into the PO's notes (see
+  [Raise a purchase order](../purchasing-stock/raise-a-purchase-order.md)). A retired note is
+  no longer offered, and changing a note does not change POs already raised. A note whose text
+  is only its own code is not offered: that is how an empty block came across from the old
+  system.
 - **CRM task types**: the **Initial default task** raised to follow up a quote when it's sent.
 - **Income accounts**: which is the **Default income account** (exactly one), that goods lines
   are charged to.

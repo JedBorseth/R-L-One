@@ -3,6 +3,7 @@ import {
   BUSINESS_TIME_ZONE,
   type FloorJob,
   type FloorMachine,
+  type ProductionTimer,
   type TimerKind,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
@@ -382,6 +383,16 @@ function MachineBody({
     timer === null
       ? null
       : (machine.timedJobs.find((j) => j.operationId === timer.operationId) ?? null);
+  // A dialog open on the rail keeps its timer, so a count being typed is not lost when another
+  // screen changes the timer meanwhile.
+  const [asking, setAsking] = useState<{
+    readonly timer: ProductionTimer;
+    readonly job: FloorJob | null;
+  } | null>(null);
+  const railTimer = asking ? (timers.find((t) => t.id === asking.timer.id) ?? asking.timer) : timer;
+  const railJob = asking
+    ? (machine.timedJobs.find((j) => j.operationId === asking.timer.operationId) ?? asking.job)
+    : timedJob;
   // The list is fresher than the job as it was opened; a job nobody planned is not in it.
   const done = typeof pane === "object" && "nothingToRun" in pane ? pane : null;
   const job =
@@ -434,6 +445,37 @@ function MachineBody({
     return isTagged(failure, "NotFound") ? `Job ${woNo} was not found.` : describeFailure(exit);
   };
 
+  // A job opened from the lists that is no longer in them was cancelled, held or finished on
+  // another screen: look it up again, and say so when there is nothing to run.
+  const recheck = async (opened: FloorJob) => {
+    const exit = await find({
+      payload: { machineCode: machine.machineCode, woNo: opened.woNo },
+    });
+    if (Exit.isSuccess(exit)) return;
+    if (!isTagged(Cause.squash(exit.cause), "InvalidState")) return;
+    const reason = describeFailure(exit);
+    setPane((now) =>
+      typeof now === "object" && "operationId" in now && now.operationId === opened.operationId
+        ? { nothingToRun: opened.woNo, reason }
+        : now,
+    );
+  };
+  const wasListed = useRef<number | null>(null);
+  const openedJob = typeof pane === "object" && "operationId" in pane ? pane : null;
+  const listed =
+    openedJob !== null &&
+    [...machine.timedJobs, ...machine.jobs, ...machine.upcoming].some(
+      (j) => j.operationId === openedJob.operationId,
+    );
+  useEffect(() => {
+    if (openedJob === null) wasListed.current = null;
+    else if (listed) wasListed.current = openedJob.operationId;
+    else if (wasListed.current === openedJob.operationId) {
+      wasListed.current = null;
+      void recheck(openedJob);
+    }
+  });
+
   /** After the last of a job was booked here: its next step on this machine, or its stock. */
   const afterFinishing = async (woNo: number) => {
     setPane("queue");
@@ -473,6 +515,7 @@ function MachineBody({
     setBusy(false);
     if (Exit.isFailure(exit)) {
       setError(describeFailure(exit));
+      void recheck(target);
       return;
     }
     setDowntime(null);
@@ -581,11 +624,17 @@ function MachineBody({
             <JobQueue machine={machine} onOpen={openJob} onSaveOrder={saveOrder} />
           )}
         </div>
-        {timer && !startsBeside ? (
+        {railTimer && (asking !== null || !startsBeside) ? (
           <RunningRail
-            key={timer.id}
-            timer={timer}
-            job={timedJob}
+            key={railTimer.id}
+            timer={railTimer}
+            current={
+              timers.find((t) => t.id === railTimer.id) ??
+              timers.find((t) => t.operationId === railTimer.operationId) ??
+              null
+            }
+            job={railJob}
+            onAsking={(open) => setAsking(open ? { timer: railTimer, job: railJob } : null)}
             fetchedAt={fetchedAt}
             locked={locked}
             onChanged={(left) => {
@@ -594,16 +643,14 @@ function MachineBody({
               setError(null);
               setFocusId(null);
               // Stay on the job while there is more of it to do here.
-              if (left) void afterFinishing(timer.woNo);
-              else setPane(timedJob ?? "queue");
+              if (left) void afterFinishing(railTimer.woNo);
+              else setPane(railJob ?? "queue");
             }}
             onPaused={() => {
               setChangedAt(Date.now());
               setError(null);
             }}
-            onOfferTag={
-              timedJob ? (quantity) => setTagOffer({ job: timedJob, quantity }) : undefined
-            }
+            onOfferTag={railJob ? (quantity) => setTagOffer({ job: railJob, quantity }) : undefined}
           />
         ) : (
           <IdleRail

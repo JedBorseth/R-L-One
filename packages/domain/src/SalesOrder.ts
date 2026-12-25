@@ -196,6 +196,18 @@ export type PurchaseLineChange = typeof PurchaseLineChange.Type;
 // ---------------------------------------------------------------------------------------
 // Outputs
 
+/**
+ * The delivery trip an order line is planned on before it ships (`planOrderLines`,
+ * docs/transport.md): `planned` while the trip is being built, `dispatched` once its truck
+ * has left. A trip marked done gives its lines back, so it never shows here.
+ */
+export const OrderLineTrip = Schema.Struct({
+  tripNo: RowId,
+  tripDate: IsoDate,
+  status: Schema.Literals(["planned", "dispatched"]),
+});
+export type OrderLineTrip = typeof OrderLineTrip.Type;
+
 export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine")({
   id: RowId,
   orderNo: Schema.Int,
@@ -247,6 +259,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   outstandingQty: Schema.Number,
   status: SalesOrderStatus,
   worksOrderNo: Schema.NullOr(Schema.Int),
+  /** The trip an open line with something left to ship is planned on; null for none. */
+  plannedTrip: Schema.NullOr(OrderLineTrip),
   priceSource: Schema.NullOr(PriceSource),
   /** The latest customer price increase the price includes; null for none. */
   priceIncreaseId: Schema.NullOr(RowId),
@@ -445,6 +459,11 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   kitChanges: Schema.Array(KitComponentChange),
   /** PO lines bought for the line or its job's board, still to come. */
   purchaseLines: Schema.Array(LinkedPurchaseLine),
+  /**
+   * The trip the line is planned on. A new due date leaves it there unless the amendment asks
+   * for `removeFromTrip`, which only a trip still `planned` allows.
+   */
+  plannedTrip: Schema.NullOr(OrderLineTrip),
 }) {}
 
 /**
@@ -928,6 +947,13 @@ export const AmendOrderLineInput = Schema.Struct({
   adjustJobQuantity: Schema.optionalKey(Schema.Boolean),
   /** Move the works order's due date, and a kit's component jobs', with the line's (default true). */
   moveJobDue: Schema.optionalKey(Schema.Boolean),
+  /**
+   * With a new due date, take the line off the planned trip it is on
+   * (`OrderLineAmendmentPreview.plannedTrip`), as OrderlineBOX's "ORDER PLANNED - AMEND AND
+   * DELETE FROM TRIP?" does; default false, the line stays on its trip. A trip that has left
+   * keeps its lines either way. Kept on the line's history.
+   */
+  removeFromTrip: Schema.optionalKey(Schema.Boolean),
   /** Default `keep`. `set` needs `price`. */
   priceOption: Schema.optionalKey(AmendPriceOption),
   price: Schema.optionalKey(NonNegative),

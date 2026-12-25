@@ -42,6 +42,9 @@ A bought-in item has no size, board or route checks.
    description, size, board and pallet quantity (**Edit**), route ([Set the route](set-an-item-route.md)).
 3. Click **Approve**. With everything ticked it is approved at once. Otherwise a dialog lists what
    is missing: blockers must be fixed; with only warnings, **Approve anyway**.
+4. A new version whose old version has free stock always gets the dialog: tick **Move the … in
+   stock** to bring it to the new version, or leave it where it is
+   ([Stock of the old version](change-an-approved-item.md)).
 
 The status becomes **Approved** and the **New order** button appears.
 

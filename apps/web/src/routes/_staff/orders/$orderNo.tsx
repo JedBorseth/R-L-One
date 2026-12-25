@@ -5,9 +5,11 @@ import {
   type DespatchSummary,
   type InvoiceStatus,
   type InvoiceSummary,
+  type OrderLineTrip,
   type SalesOrder,
   type SalesOrderLine,
   type SalesOrderLineAmendment,
+  tripLabel,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -574,6 +576,25 @@ function UnitLabel({ code }: { readonly code: string }) {
   return usePriceUnits().label(code);
 }
 
+/**
+ * The delivery trip a line is planned on and its day, linked to the trips board for those who
+ * may open it. A trip that has left reads "Out on".
+ */
+function LineTrip({ trip }: { readonly trip: OrderLineTrip }) {
+  const mayOpen = useAccess().canCall("getTripBoard");
+  return (
+    <span className="text-muted-foreground text-xs">
+      {trip.status === "planned" ? "Planned on" : "Out on"}{" "}
+      {mayOpen ? (
+        <TripLink tripNo={trip.tripNo} tripDate={trip.tripDate} />
+      ) : (
+        tripLabel(trip.tripNo)
+      )}
+      , {formatDate(trip.tripDate)}
+    </span>
+  );
+}
+
 const lineColumns = lineHelper.columns([
   lineHelper.accessor("lineNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="#" />,
@@ -720,6 +741,7 @@ const lineColumns = lineHelper.columns([
                 : `Next delivery ${formatDate(line.nextDueOn)}, ${formatDue(line.nextDueOn)}`}
             </span>
           )}
+          {line.plannedTrip !== null && <LineTrip trip={line.plannedTrip} />}
         </span>
       );
     },
@@ -1242,8 +1264,9 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
 }
 
 /**
- * Purchase orders bought for this order: board for its jobs and bought-in items for its lines,
- * each linked to its PO. Nothing when there are none, or for staff who can't see purchasing.
+ * Purchase orders bought for this order: board for its jobs, bought-in items for its lines and
+ * sundry POs that name it, each linked to its PO. Nothing when there are none, or for staff who
+ * can't see purchasing.
  */
 function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
   const { canCall } = useAccess();
@@ -1255,7 +1278,7 @@ function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
   return (
     <Panel
       title="Purchase orders"
-      description="Board and bought-in items ordered from suppliers for this order"
+      description="Board, bought-in items and sundries ordered from suppliers for this order"
     >
       <ul className="divide-border/70 -my-2 divide-y" data-testid="order-purchase-lines">
         {lines.map((l) => (

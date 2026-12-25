@@ -1,6 +1,6 @@
 ---
 title: Edit a customer's details
-summary: Change an account's billing address, credit and terms, tax code, trading flags, item letters, delivery terms, standing instructions and notes, make it inactive, or make it the house account for stock items.
+summary: Change an account's billing address, classification, no further contact and lapsed reason, credit and terms, email invoices, tax code, trading flags, item letters, delivery terms, delivery code, zone and restrictions, standing instructions and notes, make it inactive, change its account code, or make it the house account for stock items.
 screens: ["/customers/$code"]
 roles: [sales, manager, admin]
 ---
@@ -18,13 +18,20 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 ## Steps
 
 1. Change what you need. The sheet is in sections:
-   - **Account**: Name, Rep, and **Status** (Active or Inactive).
+   - **Account**: Name, Rep, **Status** (Active or Inactive) and **Alternate code** (another
+     code the account is known by, such as its code in accounting).
+   - **Classification** (shown once Setup → Codes has codes for any of them): **Classification**,
+     **Area**, **Market**, **Sector** and **Enquiry source**. Each can be left at none.
+   - **Sales**: **No further contact** (the account is not to be contacted again) and **Lapsed
+     reason** (why it stopped buying; shown once Setup → Codes has lapsed reasons, and "Not
+     lapsed" takes it off).
    - **Contact**: Phone, Fax and Email.
    - **Billing address (bill-to)**: Street address (one line per row, up to 4), City, Province /
      state (two letters, like ON or WA), Country and Postcode. A US state sets the country to
      US; a state with the wrong country is refused. Invoices and quotes are addressed here; goods ship
      here too unless the customer has a default delivery address.
-   - **Credit and terms**: Credit status, Credit limit, Payment terms ("30 days net"), Tax number.
+   - **Credit and terms**: Credit status, Credit limit, Payment terms ("30 days net"), Tax
+     number, and **Email invoices** (the account takes its invoices by email).
    - **Tax and currency**: Tax code and Currency. A US account is pointed to the zero-rated
      export code Z. A new currency applies to new orders; orders already entered keep theirs
      ([Orders in US dollars](orders-in-us-dollars.md)).
@@ -34,8 +41,12 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
      numbers (`ZZA` gives `ZZA1000`).
    - **Delivery**: Delivery method (Our truck, Carrier, Customer pickup), Freight terms
      (Prepaid, Collect, Third party), Delivery window (Any time, Morning, Afternoon, or Between
-     set times), **Call ahead** with a note for the driver, and **Billing address on the map**
-     (paste a Google Maps link or coordinates; used to plan trips that deliver there).
+     set times), **Call ahead** with a note for the driver, **Delivery code** (the area or
+     carrier the goods go by, from Setup → Codes; freight can be priced by it; a code retired
+     since stays on the account until you choose another), **Zone** (shown once Setup → Codes
+     has zones), **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift, Pallet
+     truck, 24h booking) and **Billing address on the map** (paste a Google Maps link or
+     coordinates; used to plan trips that deliver there).
    - **Standing instructions**: what applies to every order and delivery (see below).
    - **Notes**: Account notes.
 2. Press **Save**. "Customer saved" confirms it.
@@ -53,6 +64,18 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
   and something for one order only goes in that order's **Special instructions**.
 - **Where goods ship**: to the default delivery address, else to the billing address. Change
   that on the [Delivery addresses](delivery-addresses.md) tab.
+- **No further contact** and **Lapsed reason** show in the record's **Sales** panel. The
+  Marketing campaign export (Reports → Exports) leaves out every account marked no further
+  contact, and its **Lapsed accounts only** filter picks the accounts with a lapsed reason. Neither
+  one stops orders or makes the account inactive: use **Status** for that.
+- **Email invoices** puts a mail icon beside the account's invoices on the Invoices list, so
+  whoever sends them knows. The icon shows only when the account also has an **Email**. RL One
+  does not send the email itself yet.
+- **Delivery restrictions** here are for deliveries to the billing address; each delivery
+  address has its own ([Delivery addresses](delivery-addresses.md)). A trip warns when its truck
+  doesn't meet a tail lift or short vehicle restriction.
+- **Delivery code** and **Zone** price the account's freight when Setup → Freight works freight
+  out by delivery code or by zone; a delivery address can carry its own.
 - **Cash account** is shown as a badge on the account and its orders. What else it should change
   is still being decided.
 - **Tax code**: once set it can't be cleared here, only changed. A delivery address can carry its
@@ -62,8 +85,29 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
   numbers they have. `XXX` is kept for quotes with no customer. Left empty, the first item
   suggests letters.
 - **Credit status** is described in [Put an account on stop](put-an-account-on-stop.md).
-- The account code can't be changed here. It can only change when a prospect is converted.
+- The account code isn't on this sheet. To change it, see below.
 - Every change is kept: **History** on the record shows who changed what.
+
+## Change the account code
+
+For a code that was keyed wrong. The account keeps everything and takes the new code.
+
+1. On the record, click the pencil beside the account code (**Change code**). Needs `setup.edit`.
+2. Type the **New account code**: letters and digits, up to 10. It is upper-cased as you type.
+3. Press **Change code**. The record reopens under the new code.
+
+- Contacts, delivery addresses, items, quotes, orders, invoices, comments, files and history all
+  follow. Item and quote numbers don't change: they start with the item letters, not the code.
+- A code another account has is refused: "That account code is already taken".
+- Links and bookmarks to the old code stop working ("No customer …").
+- An account can't be deleted. One keyed by mistake is given the right code, or set inactive.
+- If records are brought over from the old system again, an account that came from there is
+  still found: RL One remembers the code it came under, so its details, items, orders, shipments
+  and invoices land on the renamed account and no second account is made. The import's report
+  lists it under "Accounts renamed in RL One (imported under their new code)". This also holds
+  for an account added in RL One that the old system has under the same code, once an import
+  has met it.
+- A prospect's code can also be changed when it is [converted](convert-a-prospect.md).
 
 ## The house account
 
@@ -84,7 +128,11 @@ Make an item a stock item by raising it for the house account, or by moving it t
 
 Replaces amending an account in Customer Details (`SLPm010`). The old system's many flags (FSC,
 consignment, OTIF, GS1 and others) are not kept: only home or export, cash account and apply
-delivery charge, the three RL Packaging uses. The old system's `STOCK` customer, which owns its
+delivery charge, the three RL Packaging uses. Its classification, delivery code, alternate code,
+Email Invoices? tick and the Access button's delivery restrictions are on the same sheet here,
+and so are the Sales Diary's No Further Contact? tick and Lapsed Reason. The old system can't
+change an account code: staff Delete the account and key it again. RL One never deletes an
+account; **Change code** corrects the code and keeps everything on it. The old system's `STOCK` customer, which owns its
 "stocked specs", is RL One's house account; the import marks it.
 
 ## Related

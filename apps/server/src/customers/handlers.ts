@@ -166,6 +166,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       createCrmTask: (input) => tasks.create(input).pipe(visible(redactCrmTask)),
       updateCrmTask: (input) => tasks.update(input).pipe(visible(redactCrmTask)),
       completeCrmTask: (input) => completeTask(input).pipe(visible(redactCrmTaskCompletion)),
+      deleteCrmTask: ({ id }) => tasks.remove(id),
     };
   }),
 ).pipe(

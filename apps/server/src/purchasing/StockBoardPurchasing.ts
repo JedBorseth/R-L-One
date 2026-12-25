@@ -238,13 +238,17 @@ export class StockBoardPurchasing extends Context.Service<
             WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
               AND ol.works_order_no IS NULL
           ) so
+          -- The newest order's newest line. Aggregated, not ORDER BY … LIMIT 1: for that Postgres
+          -- walks every purchase order, newest first, looking for one of this sheet's, and a
+          -- sheet never ordered makes it read them all.
           LEFT JOIN LATERAL (
-            SELECT po.supplier_code, po.order_date,
-                   CASE WHEN ol.price_basis = 'per_msf' THEN ol.price::float8 END AS price_per_msf
+            SELECT (array_agg(po.supplier_code
+                      ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS supplier_code,
+                   max(po.order_date) AS order_date,
+                   (array_agg(CASE WHEN ol.price_basis = 'per_msf' THEN ol.price::float8 END
+                      ORDER BY po.order_date DESC, po.po_no DESC, ol.id DESC))[1] AS price_per_msf
             FROM purchase_order_lines ol JOIN purchase_orders po ON po.po_no = ol.po_no
             WHERE ol.part_id = p.id AND ol.status <> 'cancelled'
-            ORDER BY po.order_date DESC, po.po_no DESC
-            LIMIT 1
           ) last ON true
           -- Usage: sheets issued to jobs, less any returned (a reversal is a negative issue).
           CROSS JOIN LATERAL (

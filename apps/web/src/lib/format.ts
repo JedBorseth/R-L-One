@@ -217,6 +217,14 @@ export const amount = (value: number | null | undefined) =>
 export const price = (value: number | null | undefined) =>
   value == null ? dash : priceFormat.format(value);
 
+const priceEachFormat = new Intl.NumberFormat("en-CA", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 5,
+});
+/** A price list's price per piece, as `shownPriceEach` rounds it ("0.08765"). */
+export const priceEach = (value: number | null | undefined) =>
+  value == null ? dash : priceEachFormat.format(value);
+
 /** A quantity with thousands separators. */
 export const qty = (value: number | null | undefined) =>
   value == null ? dash : qtyFormat.format(value);

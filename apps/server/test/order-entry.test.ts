@@ -440,6 +440,43 @@ layer(
     }),
   );
 
+  it.effect("costs a line at its break, else the nearest break that has a cost", () =>
+    Effect.gen(function* () {
+      const { orders, specs } = yield* clients;
+      const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Order entry" });
+      const { specNo } = yield* fixtures.spec(customerCode, {
+        machines: [yield* fixtures.machine()],
+        status: "pending",
+      });
+      yield* specs.setSpecQtyBreaks({
+        specNo,
+        breaks: [
+          { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+          { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+          // Its price was typed without a cost.
+          { quantity: 5000, priceEach: 1.2 },
+        ],
+      });
+      yield* specs.setSpecStatus({ specNo, status: "approved" });
+      const enter = (quantity: number) =>
+        orders
+          .createOrderFromSpec({ specNo, quantity, price: 2.5, dueOn: DUE })
+          .pipe(Effect.map((o) => o.line));
+      expect((yield* enter(500)).costPrice).toBe(1.3);
+      expect((yield* enter(1200)).costPrice).toBe(1);
+      expect((yield* enter(5000)).costPrice).toBe(1);
+
+      // Under the smallest break, entered, added to an order or amended to.
+      const small = yield* enter(400);
+      expect(small.costPrice).toBe(1.3);
+      const repeat = { orderNo: small.orderNo, partId: small.partId, quantity: 300, dueOn: DUE };
+      const added = yield* orders.addOrderLine({ ...repeat, price: 2.5 });
+      expect(added.line.costPrice).toBe(1.3);
+      const amended = yield* orders.amendOrderLine({ lineId: small.id, quantity: 450 });
+      expect(amended.lines[0]).toMatchObject({ quantity: 450, costPrice: 1.3 });
+    }),
+  );
+
   it.effect("checks the minimum order value again when a line is amended (Q6)", () =>
     Effect.gen(function* () {
       const { entry, orders, specs } = yield* clients;

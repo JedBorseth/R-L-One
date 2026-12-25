@@ -269,7 +269,9 @@ const nonNegative = (message: string) =>
   );
 
 const EditBookingSchema = Schema.Struct({
-  goodQty: nonNegative("Good can't be negative"),
+  goodQty: Schema.Number.annotate({
+    message: "Enter the good quantity, or 0 to cancel the booking",
+  }).check(Schema.isGreaterThanOrEqualTo(0, { message: "Good can't be negative" })),
   scrapQty: nonNegative("Scrap can't be negative"),
   setupHours: nonNegative("Setup can't be negative"),
   runHours: nonNegative("Run can't be negative"),
@@ -339,9 +341,12 @@ function EditBookingForm({
 }) {
   const correct = useAtomSet(correctBookingAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
-  const now = netBooking(booking, job.bookings);
+  // As the form opened: only what is changed from here is sent, and the server refuses it when
+  // somebody else has corrected the booking since.
+  const [was] = useState(() => netBooking(booking, job.bookings));
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const crew = booking.crewSize !== null;
-  const defaultValues: EditBookingValues = { ...now, notes: "" };
+  const defaultValues: EditBookingValues = { ...was, notes: "" };
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(EditBookingSchema) },
@@ -349,7 +354,7 @@ function EditBookingForm({
       setServerError(null);
       const deltas: Partial<Record<Figure, number>> = {};
       for (const figure of FIGURES) {
-        const delta = round2((value[figure] ?? 0) - now[figure]);
+        const delta = round2((value[figure] ?? 0) - was[figure]);
         if (delta !== 0) deltas[figure] = delta;
       }
       if (Object.keys(deltas).length === 0) {
@@ -360,13 +365,15 @@ function EditBookingForm({
         payload: {
           bookingId: booking.id,
           ...deltas,
+          was,
+          idempotencyKey,
           ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
         },
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {
         toast.success("Booking corrected", {
-          description: `Job ${job.woNo}, step ${booking.seq} (${booking.machineCode})`,
+          description: `Job ${job.woNo}, step ${booking.seq} (${booking.machineCode}): now ${formatInteger(value.goodQty ?? 0)} good, ${formatInteger(value.scrapQty ?? 0)} scrap`,
         });
         onDone();
       } else {
@@ -462,6 +469,7 @@ function ReturnIssueForm({
   readonly onDone: () => void;
 }) {
   const reverse = useAtomSet(reverseMaterialIssueAtom, { mode: "promiseExit" });
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [serverError, setServerError] = useState<string | null>(null);
   const most = issue.returnableQty;
   const schema = Schema.Struct({
@@ -478,7 +486,7 @@ function ReturnIssueForm({
       setServerError(null);
       const quantity = value.quantity ?? most;
       const exit = await reverse({
-        payload: { issueId: issue.id, quantity },
+        payload: { issueId: issue.id, quantity, idempotencyKey },
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {

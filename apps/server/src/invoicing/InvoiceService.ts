@@ -37,6 +37,7 @@ import { IS_LOT_UNIT, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { specCostEach } from "../shared/specCost.ts";
 import { type InvoiceLineInput, InvoiceStore, type LockedInvoice } from "./InvoiceStore.ts";
 
 const decodeFreePallets = Schema.decodeUnknownEffect(
@@ -73,9 +74,6 @@ const PartRow = Schema.Struct({
   house: Schema.Boolean,
 });
 const decodePartRows = Schema.decodeUnknownEffect(Schema.Array(PartRow));
-const decodeCosts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ cost: Schema.NullOr(Schema.Number) })),
-);
 const decodeGoods = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ goods: Schema.Number })),
 );
@@ -447,12 +445,8 @@ export class InvoiceService extends Context.Service<
         quantity: number,
       ) {
         if (part.specVersionId !== null) {
-          const [row] = yield* sql`
-            SELECT (total_cost_per_1000 / 1000)::float8 AS cost FROM spec_qty_breaks
-            WHERE spec_version_id = ${part.specVersionId} AND quantity <= ${quantity}
-            ORDER BY quantity DESC LIMIT 1
-          `.pipe(Effect.flatMap(decodeCosts), Effect.orDie);
-          return row?.cost !== null && row?.cost !== undefined && row.cost > 0 ? row.cost : null;
+          const cost = yield* specCostEach(sql, part.specVersionId, quantity);
+          return cost !== null && cost > 0 ? cost : null;
         }
         return part.sheetCost > 0 ? part.sheetCost : null;
       });

@@ -10,6 +10,7 @@ import {
   type NewOrderLineInput,
   NotFound,
   OrderItem,
+  OrderItemCharge,
   OrderLinePreview,
   OrderLineRefused,
   type PreviewOrderLineInput,
@@ -30,7 +31,7 @@ import { QueueRepo } from "../queues/QueueRepo.ts";
 import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
-import { HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
+import { amountIn, HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
 import { lastOrderOf } from "./lastOrder.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
 import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
@@ -134,6 +135,18 @@ export class OrderEntry extends Context.Service<
       const queues = yield* QueueRepo;
       const boughtIn = yield* BoughtInPurchasing;
 
+      /**
+       * What an entered line is priced in: its saved order's currency and rate, else what a
+       * new order for the account would take today. An account in a currency RL One does not
+       * sell in is refused when ordered.
+       */
+      const entryCurrency = (orderNo: number | undefined, accountCurrency: string) =>
+        orderNo === undefined
+          ? saleCurrencyFor(sql, accountCurrency).pipe(
+              Effect.catchTag("ValidationFailed", () => Effect.succeed(HOME)),
+            )
+          : orderCurrency(sql, orderNo);
+
       const items = Effect.fn("OrderEntry.items")(function* (input: ListOrderItemsInput) {
         const search = input.search?.trim();
         const like = containsPattern(search ?? "");
@@ -226,7 +239,30 @@ export class OrderEntry extends Context.Service<
             ),
           )} AS items
         `.pipe(Effect.flatMap(decodeItemRows), Effect.orDie);
-        return yield* decodeItems(rows[0]?.items ?? []);
+        const found = yield* decodeItems(rows[0]?.items ?? []);
+        if (found.every((item) => item.quoteCharges.length === 0)) return found;
+        // The item keeps its charges in Canadian dollars; order entry saves them as offered.
+        const [account] = yield* sql<{ currencyCode: string }>`
+          SELECT currency_code AS "currencyCode" FROM customers WHERE code = ${input.customerCode}
+        `.pipe(Effect.orDie);
+        const currency = yield* entryCurrency(input.orderNo, account?.currencyCode ?? HOME.code);
+        return found.map(
+          (item) =>
+            new OrderItem({
+              ...item,
+              quoteCharges: item.quoteCharges.map(
+                (charge) =>
+                  new OrderItemCharge({
+                    ...charge,
+                    value: amountIn(charge.value, currency),
+                    amounts: charge.amounts.map((a) => ({
+                      ...a,
+                      amount: amountIn(a.amount, currency),
+                    })),
+                  }),
+              ),
+            }),
+        );
       });
 
       /**
@@ -285,14 +321,7 @@ export class OrderEntry extends Context.Service<
           input.orderDate,
           input.customerCode,
         );
-        // The order's currency and rate, else what a new order for the account would take
-        // today; an account in a currency RL One does not sell in is refused when ordered.
-        const currency =
-          input.orderNo === undefined
-            ? yield* saleCurrencyFor(sql, spec.accountCurrency).pipe(
-                Effect.catchTag("ValidationFailed", () => Effect.succeed(HOME)),
-              )
-            : yield* orderCurrency(sql, input.orderNo);
+        const currency = yield* entryCurrency(input.orderNo, spec.accountCurrency);
         const { proposed, options } = yield* optionsFor(
           spec,
           input.quantity,
@@ -302,7 +331,7 @@ export class OrderEntry extends Context.Service<
         const price = input.price ?? proposed?.price ?? null;
         const lineValue =
           price === null ? null : yield* prices.value(input.quantity, price, spec.priceUnitCode);
-        const minimum = yield* prices.minimum(spec.specVersionId, input.quantity);
+        const minimum = yield* prices.minimum(spec.specVersionId, input.quantity, currency);
         return new OrderLinePreview({
           specNo: input.specNo,
           versionNo: input.versionNo,

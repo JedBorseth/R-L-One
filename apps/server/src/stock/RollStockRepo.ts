@@ -473,10 +473,12 @@ export class RollStockRepo extends Context.Service<
                   WHERE mi.part_id = p.id
                     AND mi.issued_at >= now() - make_interval(days => ${USAGE_DAYS}))::float8
                    AS "usedLbs",
-                 (SELECT ol.price::float8 FROM purchase_order_lines ol
+                 -- Aggregated, not ORDER BY ol.id DESC LIMIT 1: for that Postgres can walk every
+                 -- purchase order line backwards for each roll that was never ordered.
+                 (SELECT (array_agg(ol.price ORDER BY ol.id DESC))[1]::float8
+                  FROM purchase_order_lines ol
                   WHERE ol.part_id = p.id AND ol.price_basis = 'per_ton'
-                    AND ol.status <> 'cancelled'
-                  ORDER BY ol.id DESC LIMIT 1) AS "lastPricePerTon"
+                    AND ol.status <> 'cancelled') AS "lastPricePerTon"
           FROM parts p
           WHERE p.kind = 'roll'
           ORDER BY p.active DESC, p.id

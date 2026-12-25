@@ -106,6 +106,11 @@ const main = async (): Promise<unknown> => {
           const value = setting.slice(at + 1).replaceAll("'", "''");
           await admin.query(`ALTER DATABASE ${mine(second)} SET ${option} TO '${value}'`);
         }
+        // `pnpm db:migrate` keeps only the newest few templates, except those marked "keep".
+        if (second.startsWith("rlone_tpl_"))
+          await admin.query(
+            `COMMENT ON DATABASE ${mine(second)} IS 'keep: the agent eval''s template, see evals/README.md'`,
+          );
         return true;
       case "drop":
         await admin.query(`DROP DATABASE IF EXISTS ${mine(first)} WITH (FORCE)`);

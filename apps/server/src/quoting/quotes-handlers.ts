@@ -65,6 +65,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "listQuotes"
     | "pageQuotes"
     | "listQuoteFilterOptions"
+    | "searchQuotesBySize"
     | "summarizeQuotes"
     | "listMyQuoteFollowUps"
     | "getQuote"
@@ -123,6 +124,8 @@ export const quotesHandlers = Effect.gen(function* () {
         return { rows: rows.map((q) => redactQuoteSummary(user, q)), next };
       }),
     listQuoteFilterOptions: () => quotes.filterOptions(),
+    // No price, cost or contact on a size match: nothing to hide.
+    searchQuotesBySize: (query) => quotes.searchBySize(query),
     summarizeQuotes: (filter) =>
       Effect.gen(function* () {
         const summary = yield* quotes.summarize(filter);
