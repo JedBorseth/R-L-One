@@ -312,10 +312,11 @@ layer(TestLive)("operations brief", (it) => {
           ],
         });
         const later = yield* job({ due, steps: [{ machine: a, on: after(9) }] });
-        // Already overdue: after the ones that can still be saved, the longest first.
+        // Already overdue: after the ones that can still be saved, the longest first. Later than
+        // any job other test files leave planned (planning.test.ts goes about 36,000 days).
         const overdue = yield* job({
           due: addDays(FUTURE, -1),
-          steps: [{ machine: a, on: addDays(FUTURE, 20_000) }],
+          steps: [{ machine: a, on: addDays(FUTURE, 100_000) }],
         });
         // On the day; done; a supplier's step; bought whole; finished; not planned.
         yield* job({ due, steps: [{ machine: a, on: due }] });
@@ -344,7 +345,7 @@ layer(TestLive)("operations brief", (it) => {
           [late.woNo, after(5), 5],
         ]);
         expect(ahead[1]).toMatchObject({ lastMachineCode: b, dueOn: due, specNo: late.specNo });
-        expect(finishingLate.rows[2]).toMatchObject({ woNo: overdue.woNo, daysAfterDue: 20_001 });
+        expect(finishingLate.rows[2]).toMatchObject({ woNo: overdue.woNo, daysAfterDue: 100_001 });
         expect(finishingLate.count).toBeGreaterThanOrEqual(3);
       }),
     ),

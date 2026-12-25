@@ -305,7 +305,7 @@ export class BookingService extends Context.Service<
                  ${sql.literal(HAND_WORK)} AS "handWork"
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${operationId}
-          FOR UPDATE OF o, w
+          FOR UPDATE OF w, o
         `.pipe(Effect.flatMap(decodeTargets), Effect.orDie);
         const [row] = rows;
         if (!row) return yield* new NotFound({ entity: "JobOperation", key: String(operationId) });
