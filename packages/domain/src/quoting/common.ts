@@ -54,7 +54,8 @@ export const parseInches = (text: string): number => {
     .replace(/["”]/g, "")
     .replace(/\s*-\s*(?=\d+\/)/, " ");
   if (s === "") return NaN;
-  const m = s.match(/^(\d+(?:\.\d+)?)?\s*(?:(\d+)\/(\d+))?$/);
+  // A space parts the whole inches from the fraction: "15/16" is not 1 and 5/16.
+  const m = s.match(/^(?:(\d+(?:\.\d+)?)(?:\s+|$))?(?:(\d+)\/(\d+))?$/);
   if (!m || (m[1] === undefined && m[2] === undefined)) return NaN;
   const whole = m[1] === undefined ? 0 : Number(m[1]);
   const part = m[2] === undefined ? 0 : Number(m[2]) / Number(m[3]);
