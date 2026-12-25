@@ -604,7 +604,10 @@ export class RollStockRepo extends Context.Service<
           const a = entry(r.grade, r.widthIn, r.lbPerMsf);
           a.rolls += 1;
           a.lbs += r.lbs;
-          for (const h of held.byPallet.get(r.palletId) ?? []) a.heldLbs += Math.min(h.lbs, r.lbs);
+          // Feet planned past what the roll holds are still to come off another: demand.
+          const planned = (held.byPallet.get(r.palletId) ?? []).reduce((sum, h) => sum + h.lbs, 0);
+          a.heldLbs += Math.min(planned, r.lbs);
+          a.demandLbs += Math.max(0, planned - r.lbs);
         }
         for (const d of demand) {
           if (d.widthIn === null) continue;

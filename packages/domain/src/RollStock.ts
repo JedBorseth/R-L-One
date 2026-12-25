@@ -252,10 +252,10 @@ export class JobRollChoice extends Schema.Class<JobRollChoice>("JobRollChoice")(
   across: Schema.NullOr(Schema.Int),
   turned: Schema.Boolean,
   trimIn: Schema.NullOr(Schema.Number),
-  /** Linear feet the whole job takes off this roll, set-up waste included. */
+  /** Linear feet the job, less what rolls used cover, takes off this roll, set-up waste included. */
   linFt: Schema.NullOr(Schema.Number),
   wastePct: Schema.NullOr(Schema.Number),
-  /** It has the feet free for the whole job. */
+  /** It has those feet free. */
   enough: Schema.Boolean,
 }) {}
 
@@ -286,6 +286,8 @@ export class JobRolls extends Schema.Class<JobRolls>("JobRolls")({
   plans: Schema.Array(JobRollPlan),
   /** Rolls used when the run was booked. */
   used: Schema.Array(JobRollPlan),
+  /** Feet of the grade issued to the job so far, planned or not, less any returned. */
+  issued: Schema.Array(Schema.Struct({ widthIn: Schema.Number, linFt: Schema.Number })),
   /** Sheets the planned rolls' feet do not cover. */
   shortSheets: Schema.Int,
   /** Rolls of the grade in stock, the one to start with first. */
