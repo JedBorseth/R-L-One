@@ -62,7 +62,10 @@ const orderedLot = (quantity: number, price: number) =>
       receive: (received: number) =>
         purchasing.receiveGoods({
           poNo: po.poNo,
-          lines: [{ poLineId, quantity: received, acceptOverReceipt: true }],
+          lines: [
+            // A part that comes once the line is met is over-received: both are confirmed.
+            { poLineId, quantity: received, acceptOverReceipt: true, acceptCompleteLine: true },
+          ],
         }),
       /** Received and not invoiced, receipt by receipt. */
       owed: invoices
