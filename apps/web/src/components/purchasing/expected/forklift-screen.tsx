@@ -1,6 +1,7 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { DELIVERY_KIND_LABELS, type ExpectedDelivery, type IsoDate } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
@@ -32,8 +33,12 @@ export function ForkliftScreen() {
   const canReceive = access.canCall("receiveGoods") && access.canCall("getPurchaseOrder");
   const today = todayIso();
   const tomorrow = addDays(today, 1);
-  const result = useAtomValue(expectedDeliveriesAtom({ to: tomorrow as IsoDate }));
-  const rows = AsyncResult.isSuccess(result) ? result.value : null;
+  const atom = expectedDeliveriesAtom({ to: tomorrow as IsoDate });
+  const result = useAtomValue(atom);
+  const refresh = useAtomRefresh(atom);
+  // After a failed refresh the last list that loaded stays up, with a note above it.
+  const rows = Option.getOrNull(AsyncResult.value(result));
+  const failed = AsyncResult.isFailure(result);
   const { todays, tomorrows } = useMemo(() => {
     const list = rows ? arrange(rows, today, "eta") : [];
     return {
@@ -54,8 +59,25 @@ export function ForkliftScreen() {
         <h1 className="text-2xl font-semibold sm:text-3xl">Deliveries coming in</h1>
         <span className="text-muted-foreground ml-auto">{date(today)}</span>
       </header>
+      {failed && (
+        <div
+          role="alert"
+          className="bg-warning-soft text-warning-ink mb-4 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3"
+        >
+          <span>
+            {rows === null
+              ? "Couldn't load the deliveries. Check the connection."
+              : "Couldn't refresh the deliveries: this is the last list that loaded."}
+          </span>
+          <Button variant="outline" size="lg" onClick={refresh}>
+            Try again
+          </Button>
+        </div>
+      )}
       {rows === null ? (
-        <Skeleton className="h-[60dvh] rounded-xl" />
+        failed ? null : (
+          <Skeleton className="h-[60dvh] rounded-xl" />
+        )
       ) : (
         <div className="space-y-8">
           <DaySection
