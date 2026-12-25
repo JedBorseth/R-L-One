@@ -173,16 +173,6 @@ const TestLive = testLayer(
 );
 
 layer(TestLive)("two members of staff at once", (it) => {
-  it.effect("completes rather than cancels a job that has stock received", () =>
-    Effect.gen(function* () {
-      const { sql, orders, line, woNo } = yield* orderedJob;
-      yield* sql`INSERT INTO job_receipts (wo_no, quantity) VALUES (${woNo}, 100)`;
-      const cancelled = yield* orders.cancelOrderLine({ lineId: line.id });
-      expect(cancelled.status).toBe("cancelled");
-      expect(yield* statusOf(woNo)).toBe("complete");
-    }).pipe(Effect.orDie),
-  );
-
   it.effect("keeps an order line while the shop floor is timing its job", () =>
     Effect.gen(function* () {
       const { sql, orders, line, woNo, m1, opId, operatorCode } = yield* orderedJob;

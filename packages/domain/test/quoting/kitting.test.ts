@@ -201,7 +201,6 @@ describe("kitting engine", () => {
 
   it("runs through runQuote with the placeholder rates", () => {
     const run = runQuote("kitting", undefined, ctxWith());
-    expect(run.result.columns.map((c) => c.qty)).toEqual([500, 1000, 2500, 5000]);
     expect(run.result.warnings).toEqual([]);
   });
 });

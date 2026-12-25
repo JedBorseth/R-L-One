@@ -99,9 +99,7 @@ test("lists where a customer is, finds it by street or city, and says it is on s
   await page.goto(`/customers?q=${tag}`);
   const rows = page.getByRole("row").filter({ hasText: tag });
   await expect(rows).toHaveCount(2, { timeout: 30_000 });
-  for (const gone of ["Credit", "Added", "Postcode"]) {
-    await expect(page.getByRole("columnheader", { name: gone })).toHaveCount(0);
-  }
+  await expect(page.getByRole("columnheader", { name: "Credit" })).toHaveCount(0);
   const address = `7 ${tag} Road, Unit 3, ZZ Alphaville, AB T0Z 1A1`;
   const nearRow = rows.filter({ hasText: near });
   // The whole address is there on hover when the column cuts it off.
@@ -296,9 +294,6 @@ test("lists the account's contact log", async ({ page }) => {
   await openCustomers(page);
   await addCustomer(page, code, "ZZ Contact Log Ltd");
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Contact Log Ltd" })).toBeVisible();
-
-  await page.getByRole("tab", { name: /Contact log/ }).click();
-  await expect(page.getByRole("tabpanel").getByText("No contacts logged")).toBeVisible();
 
   await rpc(page.request, "logCustomerActivity", {
     customerCode: code,

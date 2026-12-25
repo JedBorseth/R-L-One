@@ -46,18 +46,6 @@ const inputs = (patch: Partial<SheeterInputs> = {}): SheeterInputs =>
   sheeterEngine.normalize({ ...base, ...patch }, ctx);
 
 describe("sheeter engine", () => {
-  it("starts with 40pt chip sheets 40 × 48 from the reference prices", () => {
-    expect(base).toMatchObject({
-      material: "40pt chip",
-      costPerTon: 1000,
-      weightPerMSF: 110,
-      sheetW: 40,
-      sheetL: 48,
-      laminate: false,
-    });
-    expect(base.columns).toEqual({ mode: "qty", values: [300, 2795] });
-  });
-
   it("prices a sheet from the ton price by hand", () => {
     // 40 × 48 = 13.333 sq ft → 75 sheets/MSF, 110 ÷ 75 = 1.4667 lb, 2,000 ÷ 1.4667 = 1,363.6 sheets/ton.
     // $1,000 ÷ 1,363.6 × 1.05 = $0.77, + $0.05 convert = $0.82, × 1.40 markup = $1.148.

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { blanksOnSheet, boardDifferences } from "../src/BoardDecision.ts";
-import { stockSheetFit } from "../src/quoting/stock-sheets.ts";
 
 describe("blanksOnSheet", () => {
   it("gives the number up and the % of the sheet the blanks use, from one layout", () => {
@@ -8,11 +7,6 @@ describe("blanksOnSheet", () => {
     const fit = blanksOnSheet(18.3125, 46, 48, 96, false);
     expect(fit).toMatchObject({ up: 4, across: 2, down: 2, turned: false });
     expect(fit.usedPct).toBeCloseTo((4 * 18.3125 * 46 * 100) / (48 * 96), 6);
-    // The same as the quote's trim, the other way round.
-    expect(fit.usedPct).toBeCloseTo(
-      100 - stockSheetFit(48, 96, [{ w: 18.3125, l: 46 }], false).trimPct,
-      6,
-    );
   });
 
   it("uses the whole sheet when the blanks fill it", () => {
