@@ -162,8 +162,8 @@ scenario fails, make the fix, and watch it pass.
 
 ## First results (24 December 2026)
 
-"Before" is the tooling at the eval's base commit; "after" is the tooling as merged in #421 and
-#430. One run per scenario on Opus 5.6 (the three that failed before were run a second time
+"Before" is the tooling at the eval's base commit; "after" is the tooling as merged in #421.
+One run per scenario on Opus 5.6 (the three that failed before were run a second time
 and failed again); two runs per scenario on Opus 5.5, the model most of the history ran on, over
 the nine scenarios it was run on.
 
