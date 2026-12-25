@@ -66,6 +66,31 @@ browser test starts with an empty cache, so every test used to download the whol
 was about half the suite's time and why tests timed out on "a cold dev server".
 `E2E_DEV_SERVER=1 pnpm e2e …` uses the dev server, to debug with source files.
 
+### What browsers download after a deploy
+
+Files under `/assets/` are named after their content and kept for a year, so after a deploy a
+browser should fetch only the files that changed. `apps/web/deploy-cache.ts` keeps it that way;
+without it, one changed word renamed nearly every file. For a developer:
+
+- Built files import each other by names that don't change, and an import map on every page
+  (`apps/web/src/server.ts`) says which file each name is today. Without the map no page starts,
+  so the build fails if it is missing. The dev server has no map.
+- The map must come before the first script or preload on the page, or browsers before Chrome 133
+  and Safari 18.4 ignore it. Don't send `Link` headers that preload scripts (TanStack Start's
+  early hints): they would arrive before it.
+- A Content-Security-Policy that limits scripts would have to allow the map, an inline script.
+  Today's only limits who may put RL One in a frame.
+- Changing a shared component fetches the first file again (about 36 kB compressed), a new
+  Tailwind class that file and the stylesheet (71 kB), and the contract in `packages/domain`
+  its own file (97 kB). Updating a library fetches the libraries again (219 kB).
+- A tab left open across a deploy still asks for the old build's files, which are gone.
+  A screen whose file didn't change opens as usual; for one that did, the router reloads the page
+  once.
+
+`deploy-cache.spec.ts` checks the files a page loads for what would bring the renaming back. The
+map comes from Vite's `build.chunkImportMap`, which is still marked experimental: run that test
+after updating Vite.
+
 ### Postgres
 
 Jobs start Postgres with `.github/actions/postgres`, not a `services:` container. A service has
