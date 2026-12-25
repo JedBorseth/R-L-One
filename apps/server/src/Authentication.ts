@@ -5,7 +5,6 @@ import {
   canCall,
   Forbidden,
   isSave,
-  isWrite,
   permissionNeeded,
   RPC_PERMISSIONS,
   type RpcName,
@@ -26,11 +25,15 @@ import { ChangeNotices } from "./watching/ChangeNotices.ts";
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
 
 /**
- * Runs a write call as `user` for the record of changes (docs/change-history.md): in one
- * transaction that names them in `rlone.user_id`, which the `change_history` triggers read.
- * The setting is transaction-local, so it never leaks to the next call on a pooled
- * connection, and a handler's own transactions nest inside as savepoints. Reads run as they
- * are: a transaction would make their parallel queries wait on one connection.
+ * Runs a call that saves (`isSave`) as `user` for the record of changes
+ * (docs/change-history.md): in one transaction that names them in `rlone.user_id`, which the
+ * `change_history` triggers read. The setting is transaction-local, so it never leaks to the
+ * next call on a pooled connection, and a handler's own transactions nest inside as savepoints.
+ *
+ * Reads run as they are: a transaction would make their parallel queries wait on one
+ * connection, and add four statements to each. So do the lookups only those who may save can
+ * make (`READS_ON_WRITE_PERMISSION`): one that has to undo trial writes, as
+ * `previewOrderLineItemChange` does, opens a transaction of its own.
  *
  * Before it saves, whoever watches a record the call changed is told (`changes`,
  * docs/notifications.md); once it has saved, the pushes go out.
@@ -38,7 +41,7 @@ const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUs
 export const asActor =
   (sql: SqlClient.SqlClient, changes: ChangeNotices["Service"], user: StaffUser, name: RpcName) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    isWrite(name)
+    isSave(name)
       ? sql`SELECT set_config('rlone.user_id', ${user.id}, true)`.pipe(
           Effect.andThen(effect),
           Effect.tap(changes.send(user)),
@@ -79,7 +82,7 @@ const recordUse = (user: StaffUser, name: RpcName, via: "screen" | "claude") =>
  * Then checks the call against `RPC_PERMISSIONS`: a user without the permission
  * the RPC needs (including a pending or disabled user, who has none) gets
  * `Forbidden`. An RPC missing from the map is refused too, though the map's type
- * makes that a compile error. A write runs `asActor` the user, and is recorded for usage
+ * makes that a compile error. A call that saves runs `asActor` the user, and is recorded for usage
  * analytics once it has saved (`recordUse`).
  */
 export const AuthenticationLive = Layer.effect(

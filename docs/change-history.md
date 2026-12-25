@@ -12,14 +12,19 @@ route) in the same list.
    table writes a row to `change_history`
    (`apps/server/migrations/20270102200000_change_history.sql`). Every write path is covered:
    RPC handlers, the importer, the seed, and SQL run by hand.
-2. **The server names the user.** The `Authentication` middleware runs every call that can
-   write (anything needing more than an area's `view`, plus a short list in
-   `apps/server/src/Authentication.ts`) in one transaction that starts with
+2. **The server names the user.** The `Authentication` middleware runs every call that saves
+   (`isSave` in `packages/domain/src/RpcPermissions.ts`: anything needing more than an area's
+   `view`, plus the few writes in `WRITES_ON_READ_PERMISSION`, less the lookups in
+   `READS_ON_WRITE_PERMISSION`) in one transaction that starts with
    `set_config('rlone.user_id', <auth_user id>, true)`. The setting lasts for that transaction
    only, so it never leaks to the next call on a pooled (Hyperdrive) connection, and a handler's
    own transactions nest inside it. The same transaction tells whoever watches a record of its
-   key changes ([notifications.md](notifications.md#watching)). Reads run without a transaction: one would make their
-   parallel queries wait on a single connection.
+   key changes ([notifications.md](notifications.md#watching)). Reads run without a transaction:
+   one would make their parallel queries wait on a single connection and add four statements to
+   each. So do the lookups only those who may save can make, such as `previewOrderLine`. A save
+   listed among them by mistake would show here as "System" and tell no watcher, so
+   `apps/server/test/lookups-save-nothing.test.ts` calls every one and checks that it saves
+   nothing.
 3. **Scripts name themselves.** The old system importer connects as `orderline-import`, the
    RL ERP rates import as `rl-erp-import` and the seed as `dev-seed`, set as connection startup
    settings (`historySession` in `apps/server/src/history/session.ts`). Their new and removed

@@ -1886,6 +1886,10 @@ export class SalesOrderRepo extends Context.Service<
       /**
        * `changeItem` done and rolled back: what it would refuse, what staff would need to check,
        * and the prices and costs either side, exactly as the change would work them out.
+       *
+       * It really writes, and only the transaction here undoes that: the call counts as a lookup
+       * (`READS_ON_WRITE_PERMISSION`), so `Authentication` opens none around it. Keep
+       * `sql.withTransaction` and the `DryRun` failure that rolls it back, or a preview saves.
        */
       const previewItemChange = Effect.fn("SalesOrderRepo.previewItemChange")(function* (
         input: PreviewOrderLineItemChangeInput,
