@@ -11,11 +11,11 @@ export const AccessHandlers = AccessRpcs.toLayer(
     return {
       listStaffMembers: () => repo.list,
       listStaffDirectory: () => repo.directory,
-      setStaffRoles: ({ userId, roles }) =>
-        CurrentUser.use((actor) => repo.setRoles(actor.id, userId, roles)),
+      setStaffRoles: ({ userId, roles, seen }) =>
+        CurrentUser.use((actor) => repo.setRoles(actor.id, userId, roles, seen)),
       listExpectedStaff: () => repo.listExpected,
-      setExpectedStaffRoles: ({ email, roles }) =>
-        CurrentUser.use((actor) => repo.setExpectedRoles(actor.id, email, roles)),
+      setExpectedStaffRoles: ({ email, roles, seen }) =>
+        CurrentUser.use((actor) => repo.setExpectedRoles(actor.id, email, roles, seen)),
       setStaffDisabled: ({ userId, disabled }) =>
         CurrentUser.use((actor) => repo.setDisabled(actor.id, userId, disabled)),
       getStaffPreferences: ({ userId }) => preferences.get(userId),

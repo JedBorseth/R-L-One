@@ -38,7 +38,7 @@ import { stockCsvColumns } from "@/components/exports/list-columns";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
-import { BelowMinimumList } from "@/components/stock/below-minimum";
+import { BelowMinimumList, isBelowMinimum } from "@/components/stock/below-minimum";
 import {
   buildPartRows,
   buildStockRows,
@@ -527,7 +527,9 @@ function StockFigures({
 }) {
   const minimumResult = useAtomValue(minimumStockAtom);
   const palletsResult = useAtomValue(openPalletsAtom);
-  const minimum = AsyncResult.isSuccess(minimumResult) ? minimumResult.value : undefined;
+  const minimum = AsyncResult.isSuccess(minimumResult)
+    ? minimumResult.value.filter(isBelowMinimum)
+    : undefined;
   const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
   return (
     <>

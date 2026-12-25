@@ -1,11 +1,14 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  AlreadyExists,
   Code,
   NonNegative,
+  NonNegativeUpTo,
   NotFound,
   Positive,
   RowId,
@@ -96,6 +99,7 @@ export const ProposeDespatchFreightPayload = Schema.Struct({
 export type ProposeDespatchFreightPayload = typeof ProposeDespatchFreightPayload.Type;
 
 const PalletQty = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100_000 }));
+const PalletCost = NonNegativeUpTo(9_999_999);
 const PalletInches = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 999 }));
 
 /**
@@ -115,16 +119,16 @@ export const FreightSettings = Schema.Struct({
 });
 export type FreightSettings = typeof FreightSettings.Type;
 
+/** The settings to change: one left out keeps what is saved. */
 export const UpdateFreightSettingsPayload = Schema.Struct({
   method: FreightMethod,
-  /** Omitted keeps the cost already saved. */
-  singleWallCost: Schema.optionalKey(NonNegative),
-  doubleWallCost: Schema.optionalKey(NonNegative),
+  singleWallCost: PalletCost,
+  doubleWallCost: PalletCost,
   singleWallQty: PalletQty,
   doubleWallQty: PalletQty,
   palletLengthIn: PalletInches,
   palletWidthIn: PalletInches,
-});
+}).mapFields(Struct.map(Schema.optionalKey));
 export type UpdateFreightSettingsPayload = typeof UpdateFreightSettingsPayload.Type;
 
 /** The colours a post code can be highlighted in on the schedules (PCKm020). */
@@ -167,10 +171,13 @@ export const normalisePostCode = (postcode: string) =>
 
 export const SaveDeliveryPostCodePayload = Schema.Struct({
   postcode: PostCodeInput,
+  /** Adding one: refused (`AlreadyExists`) when the post code is already listed. */
+  create: Schema.optionalKey(Schema.Boolean),
   allCodes: Schema.optionalKey(Schema.Boolean),
-  zoneCode: Code,
+  /** Adding one needs it; left out of a change, it stays as it is. */
+  zoneCode: Schema.optionalKey(Code),
   /** Omitted keeps the price already saved; null clears it. Both or neither. */
-  price: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  price: Schema.optionalKey(Schema.NullOr(NonNegativeUpTo(9_999_999))),
   priceUnit: Schema.optionalKey(Schema.NullOr(Code)),
   colour: Schema.optionalKey(Schema.NullOr(PostCodeColour)),
 });
@@ -187,11 +194,11 @@ export class FreightRpcs extends RpcGroup.make(
   Rpc.make("listDeliveryPostCodes", {
     success: Schema.Array(DeliveryPostCode),
   }),
-  /** Adds the post code, or changes the one already there. */
+  /** Adds the post code, or, without `create`, changes the one already there. */
   Rpc.make("saveDeliveryPostCode", {
     payload: SaveDeliveryPostCodePayload,
     success: DeliveryPostCode,
-    error: Schema.Union([UnknownReference, ValidationFailed]),
+    error: Schema.Union([AlreadyExists, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("deleteDeliveryPostCode", {
     payload: { postcode: PostCodeInput },

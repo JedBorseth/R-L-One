@@ -37,6 +37,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { useCompactView } from "@/lib/compact-view";
+import { describeCause } from "@/lib/errors";
 import {
   formatInteger,
   formatMoney,
@@ -178,12 +179,12 @@ function RegisterFigures({ today }: { readonly today: string }) {
   const result = useAtomValue(invoiceSummaryAtom(today));
   return AsyncResult.builder(result)
     .onInitial(() => <FiguresLoading />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load the invoice figures"
-          description="The server didn't answer. Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))
@@ -260,12 +261,12 @@ function OrderRows({ orderNo }: { readonly orderNo: number }) {
   const result = useAtomValue(orderInvoicesQuery(orderNo));
   return AsyncResult.builder(result)
     .onInitial(() => <TableLoading />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load invoices"
-          description="The server didn't answer. Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))
@@ -277,12 +278,12 @@ function AllRows({ today }: { readonly today: string }) {
   const result = useAtomValue(invoiceRegisterAtom(today));
   return AsyncResult.builder(result)
     .onInitial(() => <TableLoading />)
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load invoices"
-          description="The server didn't answer. Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))

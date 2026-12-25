@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
@@ -38,6 +39,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
 import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
+import { checkUnitChange } from "./unitChange.ts";
 
 export interface ListPartsInput {
   readonly kind?: StockPartKind;
@@ -445,7 +447,7 @@ export class StockRepo extends Context.Service<
           ...(input.warehouseUseOnly ? [sql`p.warehouse_use`] : []),
           ...(input.search
             ? [
-                sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`})`,
+                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)})`,
               ]
             : []),
         ];
@@ -592,7 +594,10 @@ export class StockRepo extends Context.Service<
           patch.lb_per_msf = input.lbPerMsf;
         }
         if (input.description !== undefined) patch.description = input.description;
-        if (input.unitCode !== undefined) patch.unit_code = input.unitCode;
+        if (input.unitCode !== undefined) {
+          yield* checkUnitChange(sql, input.id, input.unitCode);
+          patch.unit_code = input.unitCode;
+        }
         if (input.isStockBoard !== undefined) {
           if (input.isStockBoard && part.isTrim) {
             return yield* new ValidationFailed({
@@ -740,6 +745,13 @@ export class StockRepo extends Context.Service<
             if (pallet.partId !== part.id) {
               return yield* new ValidationFailed({
                 message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+              });
+            }
+            if (change.was !== undefined && change.was !== pallet.quantity) {
+              return yield* new InvalidState({
+                entity: "Pallet",
+                key: String(pallet.id),
+                message: `Pallet ${pallet.id} now holds ${pallet.quantity}, not ${change.was}: somebody else moved stock on it. Check it and type its quantity again`,
               });
             }
             const delta = Math.round((change.quantity - pallet.quantity) * 100) / 100;
@@ -1110,8 +1122,8 @@ export class StockRepo extends Context.Service<
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...(input.search
             ? [
-                sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`}
-                     OR v.description ILIKE ${`%${input.search}%`})`,
+                sql`(p.part_no ILIKE ${containsPattern(input.search)} OR p.description ILIKE ${containsPattern(input.search)}
+                     OR v.description ILIKE ${containsPattern(input.search)})`,
               ]
             : []),
         ];

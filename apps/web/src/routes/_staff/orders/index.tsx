@@ -59,6 +59,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StarredOnly } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   addDays,
   daysBetween,
@@ -650,11 +651,11 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
       </ListHead>
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={7} />)
-        .onFailure(() => (
+        .onFailure((cause) => (
           <EmptyMessage
             icon={ShoppingCartIcon}
             title="Couldn't load the order book"
-            description="The server did not answer. Check your connection and reload the page."
+            description={describeCause(cause)}
           />
         ))
         .onSuccess(() => (

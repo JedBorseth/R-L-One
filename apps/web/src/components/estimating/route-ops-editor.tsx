@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Machine, StyleRouteOp, StyleRouteOpInput } from "@rl-one/domain";
+import type { Machine, SpecRouteOpInput, StyleRouteOp, StyleRouteOpInput } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { insertSeq } from "@/components/production/route-editor";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -43,9 +45,14 @@ export interface Row {
   readonly setupMinutes: number | undefined;
   readonly runSpeed: number | undefined;
   readonly operators: number | undefined;
-  /** Fields this editor does not show, kept with the step (a style step's conditions). */
-  readonly extra?: Partial<StyleRouteOpInput>;
+  /** Fields this editor does not show, kept with the step wherever it moves. */
+  readonly extra?: RouteOpExtras;
 }
+
+/** What a step holds that the editor does not show: a style step's conditions, an item's piece. */
+export type RouteOpExtras = Partial<StyleRouteOpInput> & Pick<SpecRouteOpInput, "piece">;
+/** A step to save. */
+export type RouteOpToSave = StyleRouteOpInput & Pick<SpecRouteOpInput, "piece">;
 
 let nextKey = 1;
 
@@ -64,7 +71,7 @@ export type RouteOp = Pick<
 /** Editor rows for saved steps, in sequence order. */
 export const rowsOf = <O extends RouteOp>(
   route: ReadonlyArray<O>,
-  carry?: (op: O) => Partial<StyleRouteOpInput>,
+  carry?: (op: O) => RouteOpExtras,
 ): Array<Row> =>
   [...route]
     .sort((a, b) => a.seq - b.seq)
@@ -80,12 +87,17 @@ export const rowsOf = <O extends RouteOp>(
       operators: op.operators,
     }));
 
+const wholeOrBlank = (value: number | undefined) =>
+  value === undefined || (Number.isInteger(value) && value >= 0);
+
 /** The route to save, or a sentence saying what is wrong with it. */
-function routeToSave(
+export function routeToSave(
   rows: ReadonlyArray<Row>,
-): { ok: true; route: Array<StyleRouteOpInput> } | { ok: false; message: string } {
+  /** The machine's own run speed; 0 or undefined when it has none. */
+  speedOf: (machineCode: string) => number | undefined,
+): { ok: true; route: Array<RouteOpToSave> } | { ok: false; message: string } {
   const seen = new Set<number>();
-  const route: Array<StyleRouteOpInput> = [];
+  const route: Array<RouteOpToSave> = [];
   for (const [i, row] of rows.entries()) {
     const label = `Step ${i + 1}`;
     if (row.seq === undefined || !Number.isInteger(row.seq) || row.seq <= 0) {
@@ -96,6 +108,20 @@ function routeToSave(
     }
     seen.add(row.seq);
     if (!row.machineCode) return { ok: false, message: `${label}: choose a machine.` };
+    if (!wholeOrBlank(row.setupMinutes)) {
+      return { ok: false, message: `${label}: the set-up is whole minutes, 0 or more.` };
+    }
+    if (!wholeOrBlank(row.operators)) {
+      return { ok: false, message: `${label}: operators is a whole number, 0 or more.` };
+    }
+    // A machine with no speed in Setup gives its steps 0, which saves as it is.
+    const noSpeed = row.runSpeed === 0 && (speedOf(row.machineCode) ?? 0) > 0;
+    if (row.runSpeed !== undefined && (!(row.runSpeed >= 0) || noSpeed)) {
+      return {
+        ok: false,
+        message: `${label}: the run speed is above 0, or blank for the machine's standard.`,
+      };
+    }
     route.push({
       ...row.extra,
       seq: row.seq,
@@ -104,9 +130,9 @@ function routeToSave(
         ? {}
         : { operationCode: row.operationCode === NONE ? null : row.operationCode }),
       outsideProcessCode: row.outsideProcessCode === NONE ? null : row.outsideProcessCode,
-      ...(row.setupMinutes !== undefined ? { setupMinutes: Math.round(row.setupMinutes) } : {}),
+      ...(row.setupMinutes !== undefined ? { setupMinutes: row.setupMinutes } : {}),
       ...(row.runSpeed !== undefined ? { runSpeed: row.runSpeed } : {}),
-      ...(row.operators !== undefined ? { operators: Math.round(row.operators) } : {}),
+      ...(row.operators !== undefined ? { operators: row.operators } : {}),
     });
   }
   return { ok: true, route: route.sort((a, b) => a.seq - b.seq) };
@@ -130,8 +156,8 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
 }: {
   readonly route: ReadonlyArray<O>;
   /** Fields of a saved step the editor keeps with it without showing them. */
-  readonly carry?: (op: O) => Partial<StyleRouteOpInput>;
-  readonly onSave: (route: Array<StyleRouteOpInput>) => Promise<string | null>;
+  readonly carry?: (op: O) => RouteOpExtras;
+  readonly onSave: (route: Array<RouteOpToSave>) => Promise<string | null>;
   readonly onDone: () => void;
   readonly emptyText: string;
   readonly hint: ReactNode;
@@ -144,6 +170,9 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
   const [rows, setRows] = useState<Array<Row>>(() => rowsOf(route, carry));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [opened] = useState(rows);
+  useDirtyDialog(rows !== opened);
+  useSavingDialog(busy);
 
   const machines = useMemo(() => {
     const list: Array<Machine> = AsyncResult.isSuccess(machinesResult)
@@ -220,7 +249,7 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
     });
 
   const save = async () => {
-    const checked = routeToSave(rows);
+    const checked = routeToSave(rows, (code) => byCode.get(code)?.runSpeed);
     if (!checked.ok) {
       setError(checked.message);
       return;
@@ -235,6 +264,10 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
 
   return (
     <div className="grid gap-4">
+      <LeaveGuard
+        shouldBlock={() => rows !== opened}
+        description="The route has changes that are not saved. Leaving now throws them away."
+      />
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
@@ -423,7 +456,15 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
             <PlusIcon />
             Add step
           </Button>
-          {tools?.((next) => setRows(rowsOf(next)))}
+          {tools?.((next) =>
+            // A step on a machine the route already had stays with the same piece.
+            setRows((current) =>
+              rowsOf(next, (op) => {
+                const piece = current.find((r) => r.machineCode === op.machineCode)?.extra?.piece;
+                return piece === undefined ? {} : { piece };
+              }),
+            ),
+          )}
         </div>
         <div className="flex gap-2">
           <Button type="button" variant="ghost" onClick={onDone} disabled={busy}>
