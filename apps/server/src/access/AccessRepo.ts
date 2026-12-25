@@ -220,6 +220,10 @@ export class AccessRepo extends Context.Service<
           } else {
             yield* sql`DELETE FROM staff_disabled WHERE user_id = ${userId}`;
           }
+          // Disconnect Claude. On enabling too, for a connection that was refreshing as they were
+          // disabled: they connect again.
+          yield* sql`DELETE FROM auth_oauth_refresh_token WHERE user_id = ${userId}`;
+          yield* sql`DELETE FROM auth_oauth_access_token WHERE user_id = ${userId}`;
           yield* sql`
             INSERT INTO staff_access_audit (actor_id, user_id, action)
             VALUES (${actorId}, ${userId}, ${disabled ? "disable" : "enable"})

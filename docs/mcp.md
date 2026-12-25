@@ -75,7 +75,10 @@ Backend          the same RPCs, Authentication middleware, permissions and redac
    (S256) and `resource=<site>/mcp`, and they sign in with Microsoft (`/oauth/sign-in` passes
    them to the usual sign-in page) and approve the app (`/oauth/consent`). Claude then gets a
    JWT access token for `<site>/mcp` only (1 hour), and a refresh token (30 days, rotated on
-   every use).
+   every use). 90 days after the sign-in the connection was approved with
+   (`CLAUDE_CONNECTION_MAX_DAYS`), or once the person is disabled, it stops refreshing and
+   Claude asks them to connect again. An access token already issued runs out its hour, so
+   someone enabled again within it can go on using theirs until then.
 2. **Who is calling.** Each request's token is verified (`apps/web/src/server/bearer.ts`) (signature with the stored keys,
    issuer, audience = this site's `/mcp`, type `at+jwt`); its subject is the Better Auth user.
    Their roles, disabled flag and access hours are then looked up exactly as for `/rpc`
