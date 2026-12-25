@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   Code,
+  InvalidState,
   NonNegative,
   NotFound,
   PositiveInt,
@@ -144,6 +145,13 @@ export class SupplierPriceChangeLine extends Schema.Class<SupplierPriceChangeLin
   newBands: Schema.Array(SupplierPriceBandValue),
 }) {}
 
+/** The bands a preview showed for one supplier material, sent back when it is applied. */
+export const SupplierPriceChangeSeen = Schema.Struct({
+  supplierMaterialId: RowId,
+  oldBands: Schema.Array(SupplierPriceBandValue),
+});
+export type SupplierPriceChangeSeen = typeof SupplierPriceChangeSeen.Type;
+
 export class SupplierPriceChangePreview extends Schema.Class<SupplierPriceChangePreview>(
   "SupplierPriceChangePreview",
 )({
@@ -234,12 +242,18 @@ export class PriceChangeRpcs extends RpcGroup.make(
   }),
   /**
    * Applies a supplier price change: replaces the bands of every supplier material it covers
-   * and keeps each one's old and new bands in its price history, with the reason.
+   * and keeps each one's old and new bands in its price history, with the reason. With `seen`
+   * (the preview's lines) it is refused (`InvalidState`) once any of those prices has moved, so
+   * a rise can't go on twice after a lost answer or a colleague's change.
    */
   Rpc.make("applySupplierPriceChange", {
-    payload: { ...SupplierPriceChangeFields, reason: Reason },
+    payload: {
+      ...SupplierPriceChangeFields,
+      reason: Reason,
+      seen: Schema.optionalKey(Schema.Array(SupplierPriceChangeSeen)),
+    },
     success: SupplierPriceChange,
-    error: Schema.Union([NotFound, ValidationFailed]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /** Supplier price changes applied, newest first. */
   Rpc.make("listSupplierPriceChanges", {

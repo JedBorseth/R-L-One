@@ -1,11 +1,13 @@
 import {
   type CurrentUser,
+  InvalidState,
   NotFound,
   type PriceIncreaseRounding,
   SupplierPriceChange,
   SupplierPriceChangeLine,
   type SupplierPriceChangeMethod,
   SupplierPriceChangePreview,
+  type SupplierPriceChangeSeen,
   SupplierPriceHistoryEntry,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -69,6 +71,16 @@ const HistoryRow = Schema.Struct({
   changedBy: Schema.NullOr(Schema.String),
 });
 
+/** The prices a preview showed, in one text whatever order they come in. */
+const priceKey = (lines: ReadonlyArray<SupplierPriceChangeSeen>) =>
+  lines
+    .map(
+      (l) =>
+        `${l.supplierMaterialId}:${l.oldBands.map((b) => [b.fromFt2, b.toFt2, b.pricePerMsf].join("/")).join(",")}`,
+    )
+    .sort()
+    .join(";");
+
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 
 /** A band's new price: the change, then the rounding to whole units (PCKs010's rounding). */
@@ -104,8 +116,15 @@ export class SupplierPriceChangeRepo extends Context.Service<
       input: SupplierPriceChangeInput,
     ) => Effect.Effect<SupplierPriceChangePreview, NotFound | ValidationFailed>;
     readonly apply: (
-      input: SupplierPriceChangeInput & { readonly reason: string },
-    ) => Effect.Effect<SupplierPriceChange, NotFound | ValidationFailed, CurrentUser>;
+      input: SupplierPriceChangeInput & {
+        readonly reason: string;
+        readonly seen?: ReadonlyArray<SupplierPriceChangeSeen>;
+      },
+    ) => Effect.Effect<
+      SupplierPriceChange,
+      NotFound | InvalidState | ValidationFailed,
+      CurrentUser
+    >;
     readonly list: (query: {
       readonly supplierCode?: string;
     }) => Effect.Effect<ReadonlyArray<SupplierPriceChange>>;
@@ -212,7 +231,10 @@ export class SupplierPriceChangeRepo extends Context.Service<
       `;
 
       const apply = Effect.fn("SupplierPriceChangeRepo.apply")(function* (
-        input: SupplierPriceChangeInput & { readonly reason: string },
+        input: SupplierPriceChangeInput & {
+          readonly reason: string;
+          readonly seen?: ReadonlyArray<SupplierPriceChangeSeen>;
+        },
       ) {
         const reason = input.reason.trim();
         if (reason === "") {
@@ -223,7 +245,21 @@ export class SupplierPriceChangeRepo extends Context.Service<
         const id = yield* sql
           .withTransaction(
             Effect.gen(function* () {
+              // One change of a supplier's prices at a time, so the next one reads this one's.
+              yield* sql`SELECT code FROM suppliers WHERE code = ${input.supplierCode} FOR UPDATE`;
+              yield* sql`
+                SELECT id FROM supplier_materials WHERE supplier_code = ${input.supplierCode}
+                ORDER BY id FOR UPDATE
+              `;
               const lines = yield* linesOf(input);
+              if (input.seen !== undefined && priceKey(lines) !== priceKey(input.seen)) {
+                return yield* new InvalidState({
+                  entity: "Supplier",
+                  key: input.supplierCode,
+                  message:
+                    "These prices have changed since your preview, so nothing was changed now",
+                });
+              }
               if (lines.length === 0) {
                 return yield* new ValidationFailed({
                   message: "No priced supplier material is in the range",
