@@ -142,13 +142,13 @@ const slowQueries = [
     () => morningNumbersQuery(TODAY),
     [productionKey, despatchKey, invoicesKey, quotesKey, companyKey],
   ],
-  ["invoiceSummary", () => invoiceSummaryAtom(TODAY), [invoicesKey, despatchKey]],
 ] as const;
 
 describe("the Overview's slow figures", () => {
   it("are fetched again at most every 30 seconds while others keep changing things", async () => {
     for (const [, query] of slowQueries) mount(query());
     mount(orderBookSummaryQuery(TODAY, 12));
+    mount(invoiceSummaryAtom(TODAY));
     await vi.advanceTimersByTimeAsync(1_000);
     for (const [tag, query] of slowQueries) {
       const shown: Atom.Atom<unknown> = query();
@@ -163,14 +163,19 @@ describe("the Overview's slow figures", () => {
       await vi.advanceTimersByTimeAsync(5_000);
     }
     const refetches = Object.fromEntries(
-      [...slowQueries.map(([tag]) => tag), "orderBookSummary"].map((tag) => [tag, count(tag)]),
+      [...slowQueries.map(([tag]) => tag), "orderBookSummary", "invoiceSummary"].map((tag) => [
+        tag,
+        count(tag),
+      ]),
     );
     for (const [tag] of slowQueries) {
       expect(refetches[tag], tag).toBeGreaterThanOrEqual(9);
       expect(refetches[tag], tag).toBeLessThanOrEqual(10);
     }
-    // Late orders and what is due this week still follow every change.
+    // Late orders and what is due this week still follow every change, and so do the invoices to
+    // issue and post: the same screens show live counts of those beside them.
     expect(refetches.orderBookSummary).toBeGreaterThanOrEqual(59);
+    expect(refetches.invoiceSummary).toBeGreaterThanOrEqual(59);
 
     // The last change is caught up with, not dropped.
     calls = [];

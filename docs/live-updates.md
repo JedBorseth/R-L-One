@@ -25,10 +25,11 @@ the one shown changes nothing, a network failure keeps what is on screen, and a 
 rests for four times what it took before it runs again.
 
 A mounted query is fetched again at most every tenth of its `staleTime`: every 3 seconds by
-default. The Overview's slow figures (`morningNumbers`, `invoiceSummary`, `supplierOnTime`) set 5
-minutes, so other people's changes refetch them at most every 30 seconds. The user's own changes
-still refetch them at once, through `reactivityKeys`. Set `staleTime` in the shared query function
-only: two values for one query make two wrappers, and both refetch.
+default. The Overview's slow figures (`morningNumbers`, `supplierOnTime`) set 5 minutes, so other
+people's changes refetch them at most every 30 seconds. The user's own changes still refetch them
+at once, through `reactivityKeys`. Don't do this to a figure shown beside a live count of the same
+thing (`invoiceSummary`'s invoices to issue): the two would disagree. Set `staleTime` in the shared
+query function only: two values for one query make two wrappers, and both refetch.
 
 ## When you change things
 

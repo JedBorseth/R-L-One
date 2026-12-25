@@ -33,14 +33,13 @@ export const invoiceRegisterAtom = (today: string) =>
 /**
  * The register's headline figures (invoiced by month, the issue and posting queues, this
  * month by type, the top seven customers), worked out by the server over the same window.
- * The invoices screen and the dashboard share it. Twelve months move slowly, so other people's
- * changes refetch it at most every 30 seconds (docs/live-updates.md).
+ * The invoices screen and the dashboard share it.
  */
 export const invoiceSummaryAtom = (today: string) =>
   RlOneClient.query(
     "invoiceSummary",
     { asOf: today as IsoDate, months: HISTORY_MONTHS, topCustomers: 7 },
-    { ...registerKeys, staleTime: "5 minutes" },
+    registerKeys,
   );
 
 export const invoiceAtom = (invoiceNo: number) =>

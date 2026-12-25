@@ -14,10 +14,9 @@ second or two.
 ## Good to know
 
 - A dashboard, a planning board or a list left open on a wall screen stays current all day.
-- Three sets of dashboard figures that move slowly (morning numbers, sales and invoice totals, and
-  supplier on-time) can take up to 30 seconds to show someone else's change. Your own changes show
-  at once. The invoice totals on the Invoices screen and a supplier's on-time figures work the
-  same way.
+- Two sets of figures that move slowly, the dashboard's morning numbers and supplier on-time (on the
+  dashboard and a supplier's page), can take up to 30 seconds to show someone else's change. Your
+  own changes show at once.
 - What you're typing is safe: a form you're filling in isn't replaced by someone else's change
   to the same record.
 - A refresh doesn't flash a loading screen; rows just change. If the network drops, what's on
