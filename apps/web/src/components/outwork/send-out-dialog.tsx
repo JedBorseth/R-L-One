@@ -5,7 +5,8 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,6 +103,7 @@ function SendOutForm({
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {

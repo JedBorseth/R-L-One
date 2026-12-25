@@ -1,10 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  AmendPriceOption,
-  IsoDate,
-  KitComponentChange,
-  OrderLineAmendmentPreview,
-  SalesOrderLine,
+import {
+  type AmendPriceOption,
+  type IsoDate,
+  type KitComponentChange,
+  type OrderLineAmendmentPreview,
+  type OrderLineTrip,
+  type SalesOrderLine,
+  tripLabel,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -34,12 +36,14 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
+import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { despatchKey } from "@/rpc/despatch";
 import { kitsKey } from "@/rpc/kits";
 import { amendOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
+import { tripsKey } from "@/rpc/trips";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -148,6 +152,7 @@ function AmendForm({
   const [dueOn, setDueOn] = useState<string>(line.dueOn);
   const [adjustJob, setAdjustJob] = useState(true);
   const [moveJobDue, setMoveJobDue] = useState(true);
+  const [offTrip, setOffTrip] = useState(true);
   const [priceOption, setPriceOption] = useState<AmendPriceOption>("keep");
   const [priceText, setPriceText] = useState(line.price === null ? "" : String(line.price));
   /** Re-pricing or typing a price needs `prices.edit`; without it the price is kept. */
@@ -156,8 +161,13 @@ function AmendForm({
   const [acceptMinimum, setAcceptMinimum] = useState(false);
   const [pending, setPending] = useState(false);
 
-  const quantity = Number(quantityText);
-  const quantityValid = quantityText.trim() !== "" && Number.isFinite(quantity) && quantity > 0;
+  // The line's own quantity stands as it is: an old line may hold part of one.
+  const typedQuantity =
+    quantityText.trim() === String(line.quantity)
+      ? line.quantity
+      : parseWholeQuantity(quantityText);
+  const quantity = typedQuantity ?? 0;
+  const quantityValid = typedQuantity !== null;
   const dueValid = ISO_DATE.test(dueOn);
   const settled = useSettled({
     quantity: quantityValid ? quantity : line.quantity,
@@ -177,6 +187,10 @@ function AmendForm({
   // The PO quantities on offer were worked out for the quantity typed.
   const previewCurrent = current?.quantity === (quantityValid ? quantity : line.quantity);
   const dueChanged = dueValid && dueOn !== line.dueOn;
+  // The trip the line is planned on: the preview's, and the order's own while that loads.
+  const trip = current ? current.plannedTrip : line.plannedTrip;
+  // Only a trip still being planned gives a line back; one that has left keeps it.
+  const leavesTrip = dueChanged && offTrip && trip?.status === "planned";
   const typedPrice = Number(priceText);
   const priceValid =
     priceOption !== "set" ||
@@ -221,6 +235,7 @@ function AmendForm({
         ...(dueChanged ? { dueOn: dueOn as IsoDate } : {}),
         adjustJobQuantity: adjustJob && (current?.jobQuantityCanFollow ?? false),
         moveJobDue,
+        ...(leavesTrip ? { removeFromTrip: true } : {}),
         priceOption,
         ...(priceOption === "set" ? { price: typedPrice } : {}),
         ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
@@ -235,15 +250,22 @@ function AmendForm({
         kitsKey,
         purchasingKey,
         stockKey,
+        tripsKey,
       ],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
+      // The trip may have left in the meantime: say the line came off only when it did.
+      const cameOff =
+        leavesTrip && exit.value.lines.some((l) => l.id === line.id && l.plannedTrip === null);
+      const notes = [
+        purchases.changes.length > 0
+          ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
+          : null,
+        cameOff && trip ? `It was taken off ${tripLabel(trip.tripNo)}.` : null,
+      ].filter((text) => text !== null);
       toast.success(`Line ${line.lineNo} amended`, {
-        description:
-          purchases.changes.length > 0
-            ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
-            : undefined,
+        description: notes.length > 0 ? notes.join(" ") : undefined,
       });
       onDone();
       return;
@@ -285,6 +307,7 @@ function AmendForm({
             aria-invalid={!quantityValid || belowShipped}
             autoFocus
           />
+          {!quantityValid && <p className="text-destructive text-xs">{WHOLE_QUANTITY}.</p>}
           {belowShipped && (
             <p className="text-destructive text-xs">
               Not below the {formatInteger(line.despatchedQty)} despatched.
@@ -314,6 +337,10 @@ function AmendForm({
           moveJobDue={moveJobDue}
           onMoveJobDue={setMoveJobDue}
         />
+      )}
+
+      {dueChanged && trip !== null && (
+        <TripOption trip={trip} dueOn={dueOn} remove={offTrip} onRemove={setOffTrip} />
       )}
 
       {purchases.element}
@@ -384,6 +411,7 @@ function AmendForm({
         <MinimumWarning
           lineValue={newValue}
           minimum={belowMinimum}
+          currencyCode={line.currencyCode}
           accepted={acceptMinimum}
           onAccept={setAcceptMinimum}
         />
@@ -433,6 +461,60 @@ function PriceChoice({
         {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
       </Label>
     </div>
+  );
+}
+
+/**
+ * A line planned onto a delivery trip whose due date is changing: it comes off the trip unless
+ * staff untick it, as OrderlineBOX asks "ORDER PLANNED - AMEND AND DELETE FROM TRIP?". A trip
+ * that has left keeps its lines.
+ */
+function TripOption({
+  trip,
+  dueOn,
+  remove,
+  onRemove,
+}: {
+  readonly trip: OrderLineTrip;
+  readonly dueOn: string;
+  readonly remove: boolean;
+  readonly onRemove: (value: boolean) => void;
+}) {
+  const id = useId();
+  const label = tripLabel(trip.tripNo);
+  return (
+    <fieldset className="bg-muted/40 grid gap-2.5 rounded-lg border px-4 py-3">
+      <legend className="sr-only">Trip</legend>
+      <div className="text-sm font-medium">
+        {trip.status === "planned" ? "Planned on" : "Out on"} {label}
+        <span className="text-muted-foreground font-normal"> · {formatDate(trip.tripDate)}</span>
+      </div>
+      {trip.status === "planned" ? (
+        <>
+          <div className="flex items-center gap-2.5">
+            <Checkbox
+              id={`${id}-trip`}
+              checked={remove}
+              onCheckedChange={(checked) => onRemove(checked === true)}
+            />
+            <Label htmlFor={`${id}-trip`} className="font-normal">
+              Take it off {label}
+            </Label>
+          </div>
+          <p className="text-muted-foreground flex gap-1.5 text-xs">
+            <InfoIcon className="mt-px size-3.5 shrink-0" />
+            {remove
+              ? `The line goes back to unplanned, ready to plan again for ${formatDate(dueOn)}.`
+              : `The line stays on the trip for ${formatDate(trip.tripDate)}.`}
+          </p>
+        </>
+      ) : (
+        <p className="text-muted-foreground flex gap-1.5 text-xs">
+          <InfoIcon className="mt-px size-3.5 shrink-0" />
+          The trip has left, so the line stays on it.
+        </p>
+      )}
+    </fieldset>
   );
 }
 

@@ -70,7 +70,13 @@ export const redactPriceChange = (
 ): OrderLinePriceChange =>
   user.can("prices.view")
     ? change
-    : new OrderLinePriceChange({ ...change, oldPrice: null, newPrice: null });
+    : new OrderLinePriceChange({
+        ...change,
+        oldPrice: null,
+        newPrice: null,
+        oldPalletPrice: null,
+        newPalletPrice: null,
+      });
 
 /** An item change preview without the prices (`prices.view`) or costs (`costs.view`). */
 export const redactItemChangePreview = (
@@ -82,7 +88,7 @@ export const redactItemChangePreview = (
   if (prices && costs) return preview;
   return new OrderLineItemChangePreview({
     ...preview,
-    ...(prices ? {} : { price: null, newPrice: null }),
+    ...(prices ? {} : { price: null, newPrice: null, palletPrice: null, newPalletPrice: null }),
     ...(costs ? {} : { costPrice: null, newCostPrice: null }),
   });
 };

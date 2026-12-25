@@ -349,8 +349,8 @@ export function CustomerIncreaseEditor({
           <div className="mt-3">
             <QuoteHint>
               {limitsText(draft)
-                ? `Applying raises each customer's selling prices on the items the limits above allow (${limitsText(draft)}): the quantity-break prices of their latest versions, and the price bands of those items.`
-                : "Applying raises each customer's current selling prices: the quantity-break prices of the latest version of their live or approved items, and their customer price bands."}
+                ? `Applying raises each customer's selling prices on the items the limits above allow (${limitsText(draft)}): their quantity-break prices, and the price bands of those items.`
+                : "Applying raises each customer's current selling prices: the quantity-break prices of their live or approved items, and their customer price bands. A newer version still being worked on goes up too, where its price is still the one on sale."}
             </QuoteHint>
           </div>
         )}

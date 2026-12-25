@@ -65,7 +65,7 @@ README: what the area is for, its screens and its words.
 - [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, buyer, tax code, currency, billing address and where its goods ship.
 - [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
 - [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, priced and saved the same way as a new order.
-- [Add, edit and complete a CRM task](sales/manage-a-crm-task.md): Raise a follow-up on an account or item, change it, and close it with an outcome and the next step.
+- [Add, edit, complete or delete a CRM task](sales/manage-a-crm-task.md): Raise a follow-up on an account or item, change it, close it with an outcome and the next step, or delete one raised by mistake.
 - [Amend an order line](sales/amend-an-order-line.md): Change an open line's quantity, due date or price, and choose whether its job and price follow.
 - [Cancel an order line](sales/cancel-an-order-line.md): Stop making and shipping one line of an order, with its job, and decide what happens to board or a PO bought for it.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
@@ -77,13 +77,13 @@ README: what the area is for, its screens and its words.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
 - [Customer requests](sales/customer-requests.md): Quote requests and repeat-order requests customers sent from their status link, each waiting to be accepted or declined.
 - [Customers](sales/customers.md): The list of trading accounts and prospects, with address, rep and headline numbers, and which are on stop.
-- [Edit a customer's details](sales/edit-a-customer.md): Change an account's billing address, credit and terms, tax code, trading flags, item letters, delivery terms, standing instructions and notes, make it inactive, or make it the house account for stock items.
+- [Edit a customer's details](sales/edit-a-customer.md): Change an account's billing address, classification, no further contact and lapsed reason, credit and terms, email invoices, tax code, trading flags, item letters, delivery terms, delivery code, zone and restrictions, standing instructions and notes, make it inactive, change its account code, or make it the house account for stock items.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
 - [Follow orders to delivery](sales/follow-orders.md): Star the orders you care about, see each one go from the customer's PO to delivery on your dashboard, hear when it is made and shipped, and narrow the order, production and shipping lists to one rep's customers.
 - [Handle a customer request](sales/handle-a-customer-request.md): Turn a customer's quote request into a quote, or their repeat-order request into an order, or decline it with a reply they see on their status page.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
 - [Log a call, visit or email](sales/log-customer-contact.md): Record a contact with a customer in its contact log, and raise a follow-up task at the same time.
-- [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, and how the tax code is picked for goods going to another province.
+- [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, in Canada or the US, and how the tax code is picked for goods going to another province.
 - [Order schedule](sales/order-lines.md): Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
@@ -108,17 +108,17 @@ README: what the area is for, its screens and its words.
 - [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
 - [Board price books](estimating/board-price-books.md): Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
 - [Box sizes, blanks and scores](estimating/box-geometry.md): Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up, the press sheet and the order sheet, as the quote and item screens use them.
-- [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered.
+- [Change an approved item (new version)](estimating/change-an-approved-item.md): Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered, and bring the old version's stock across.
 - [Check an AI-converted item or quote](estimating/check-an-ai-conversion.md): Compare an item or quote an AI read from an old file with that file, correct it, and mark it checked so it can be approved, sent or converted.
 - [Copy, move, archive or delete items](estimating/copy-move-archive-items.md): Copy an item for the same or another customer, move it to another customer, archive one or many old items, restore them, or delete unused items for good.
 - [Cost an item on the quote engine](estimating/cost-an-item.md): Price an item made without a quote the way a quote is priced, from the board price books and quoting rates, and put the costs and prices on its breaks.
 - [Create an item](estimating/create-an-item.md): Make a new item without a quote, then add its board, route and prices and approve it.
 - [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
 - [Die-cut sheet sizes (die size, press sheet, order sheet)](estimating/die-cut-sheet-sizes.md): The four sizes of a die-cut item (blank, die size, press sheet, order sheet), how Edit item works one out from another with width and length trim, and how the order sheet is suggested, checked against suppliers and counted.
-- [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
+- [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items, and quotes not yet made into items, for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
 - [Item flags](estimating/item-flags.md): Small coloured flags that show what kind of product an item is (Box, Pad, Die Cut, Partition…) next to items, quotes, order lines and jobs; setting them up, and giving an item flags of its own.
-- [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
+- [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, stock, samples, documents, versions and history, and the actions on it.
 - [Items list](estimating/items-list.md): Every item (box design) on file with its size, board, stock and status; filter, quick-look and open one.
 - [Linerboard combination](estimating/linerboard-combination.md): Tell the mill exactly what a board is made of (each liner and medium, its weight and paper, and the flutes), once on the board grade or on one item for a special board; every board purchase order, the job sheet and the item print it.
 - [Make an item a kit](estimating/make-a-kit.md): List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.
@@ -150,8 +150,8 @@ README: what the area is for, its screens and its words.
 - [Batch bookings](production/batch-bookings.md): Book good, scrap and hours on many jobs and machines at once from one screen.
 - [Book finished goods to stock](production/book-to-stock.md): Put what a job made into stock on pallets, print labels, and amend or reverse a receipt that was wrong.
 - [Book production in the office](production/book-production.md): Book good, scrap, hours, downtime and waste on a job's step from a PC, book the last step and its stock in one go, or book a hand-work crew.
-- [Bookings](production/bookings.md): Look up production bookings by machine, job and date, and see a machine's outstanding jobs.
-- [Change a job's route](production/change-a-job-route.md): Add a step, change the order of the steps, move a step to another machine, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
+- [Bookings](production/bookings.md): Look up production bookings by machine, job and date, and see, print or export a machine's outstanding jobs.
+- [Change a job's route](production/change-a-job-route.md): Add a step, change the order of the steps, move a step to another machine, change a step's operation, setup, speed or crew, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
 - [Complete, close out or reopen a job](production/complete-a-job.md): Finish a job, clear leftover stock off its pallets to waste or stock, or reopen a complete job to book more.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
@@ -172,7 +172,7 @@ README: what the area is for, its screens and its words.
 - [Print pallet labels](production/pallet-labels.md): Print a label for each pallet a job made, blind or with an address, or print labels ahead of production.
 - [Production calendar](production/production-calendar.md): Set the working week, holidays, closed days, short days and overtime for the plant or one machine, and the planning buffer.
 - [Production efficiency](production/report-production-efficiency.md): Standard setup and run time from each job's route against the time booked, and how much of each machine's working hours were used.
-- [Production plan](production/production-plan.md): Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board.
+- [Production plan](production/production-plan.md): Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board, or narrowed to one customer or one sales order.
 - [Production report](production/report-production.md): Quantities and hours booked, by day, operator, machine and job, with good per run hour and square feet.
 - [Production tags](production/production-tags.md): Print a large work-in-process tag for each pallet a step made, saying which job it is, which pallet, and where it goes next.
 - [Production valuation](production/report-production-valuation.md): The standard labour and fixed overhead value of what was made, by machine or by job.
@@ -207,7 +207,7 @@ README: what the area is for, its screens and its words.
 - [Chase a late purchase order](purchasing-stock/chase-late-purchase-orders.md): Find PO lines that are overdue or due soon, see who to call and what for, and record what you learn.
 - [Collection schedule](purchasing-stock/collection-schedule.md): PO lines due in over a date range, with their sales orders, pallets and area; set collection statuses and plan collections onto trips.
 - [Count stock on a phone or tablet](purchasing-stock/count-a-stocktake.md): Scan or type a part or pallet number and the quantity to count a stocktake from the floor.
-- [Customer location inventory](purchasing-stock/customer-location-stock.md): Customers' finished stock at RL's locations and at their own sites, and moving it between them.
+- [Customer location inventory](purchasing-stock/customer-location-stock.md): Customers' finished stock at RL's locations and at their own sites, to download as CSV or print, and moving it between them.
 - [Decide where a job's board comes from (Board decisions)](purchasing-stock/decide-where-board-comes-from.md): Send a job for a board decision, choose stock sheets or an order, and process the decision into a board PO or a job sheet.
 - [Delete board orders](purchasing-stock/delete-board-orders.md): Clear out old board order lines nothing needs any more, for a range of customers, ordered before a date.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
@@ -217,7 +217,7 @@ README: what the area is for, its screens and its words.
 - [Ink to order](purchasing-stock/ink-to-order.md): Inks short for open jobs and stock ink below its minimum, by supplier, raised as one ink PO.
 - [Inventory](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 - [Inventory audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
-- [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
+- [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet. Downloads as CSV and prints.
 - [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, with split receipts, price differences and charges, then mark it posted.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 - [Order board with or without mill scores](purchasing-stock/order-board-with-or-without-mill-scores.md): Choose whether a job's board sheets come from the mill scored with the item's mill scores (the default) or plain, and change it on the PO line before it is printed.
@@ -233,7 +233,7 @@ README: what the area is for, its screens and its words.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
 - [Read stock valuations](purchasing-stock/stock-valuation-reports.md): Material and finished stock valued as at any day, at pallet cost, rebuilt from the stock audit.
 - [Receive a delivery by supplier](purchasing-stock/receive-by-supplier.md): Book one supplier delivery note against lines of several POs at once.
-- [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage and rolls.
+- [Receive goods against a purchase order](purchasing-stock/receive-goods.md): Book what arrived on a PO, including part deliveries, closing a line short, over-deliveries, damage, splitting a line over pallets, and rolls.
 - [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
 - [Roll grades](purchasing-stock/roll-grades.md): Set up each roll grade's basis weight, caliper and widths stocked, and each roll supplier's truck.
 - [Roll stock](purchasing-stock/roll-stock.md): Masonite and chipboard rolls in stock, by roll and by width, in tons, linear feet and square feet, with job demand.
@@ -256,12 +256,12 @@ README: what the area is for, its screens and its words.
 
 - [Delivery, invoicing and finance](despatch-finance/README.md): How finished goods ship, get to the customer, are invoiced and posted, and how accounts close the period.
 - [A BOL's page](despatch-finance/bol-page.md): One shipment: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
-- [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet and booking in.
+- [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet (the trip's or one supplier's) and booking in.
 - [Accounting periods](despatch-finance/accounting-periods.md): The account years and their periods, the current period invoices are issued into, and setting up the calendar.
 - [All trips](despatch-finance/all-trips.md): Delivery trips across days, by status, truck and driver, with each trip's load and drops.
 - [Amend an issued invoice](despatch-finance/amend-an-issued-invoice.md): Change an issued but unposted invoice's PO, date, notes, quantities, prices, per, tax codes or costs, with a reason that is kept.
 - [An invoice's page](despatch-finance/invoice-page.md): One invoice or credit note: totals, details, lines, amendments, credit notes against it and goods returned.
-- [BOLs](despatch-finance/bols.md): Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late.
+- [BOLs](despatch-finance/bols.md): Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late; print or export the list, or reprint its BOLs in one run.
 - [Build a trip by hand](despatch-finance/build-a-trip.md): Start a trip on a truck, put the day's waiting BOLs on it as stops, and put them in driving order.
 - [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
@@ -276,7 +276,7 @@ README: what the area is for, its screens and its words.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
 - [Delivery board](despatch-finance/delivery-board.md): Plan deliveries by dragging cards between Unscheduled, Hold, Customer pick-up / courier and a lane per weekday with its trips; add trips and courier trips to a day; drag cards up and down to put a lane or trip in order; show only what is ready to deliver; see the week by trip on the Trips tab; tag cards, set appointment times, print BOLs and keep coloured notes anywhere among the cards, trips included; send a trip to Google Maps; add quick pick-ups, drop-offs and PO pickups as stops.
-- [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them and note the order.
+- [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them, note the order, and print or export the list.
 - [Delivery schedule](despatch-finance/delivery-schedule.md): Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
 - [Delivery schedule by day](despatch-finance/delivery-schedule-by-day.md): Ten working days of deliveries due, a table per day, with lines covered by stock shaded.
 - [Draft BOLs](despatch-finance/draft-despatch-notes.md): Save a BOL as a draft note to print for picking, then confirm what was actually loaded or cancel it.
@@ -296,9 +296,9 @@ README: what the area is for, its screens and its words.
 - [Plan an order line onto a trip](despatch-finance/plan-an-order-line-onto-a-trip.md): Put an open order line on a planned trip before it ships, so the load and pick list include it.
 - [Plan the day](despatch-finance/plan-the-day.md): Let RL One pack the day's waiting BOLs into the fewest trips, morning deliveries first, each in driving order.
 - [Print a balance list](despatch-finance/balance-list.md): For one customer, print what goes now and what each line still owes after it.
-- [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, with both addresses, the pallets and signature boxes.
+- [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, or several in one run, with both addresses, the pallets and signature boxes.
 - [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip.
-- [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number or date, marked "Copy" for reprints.
+- [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number, date or customer, marked "Copy" for reprints.
 - [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.

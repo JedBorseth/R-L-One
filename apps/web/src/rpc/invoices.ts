@@ -90,7 +90,10 @@ export const companySettingsAtom = RlOneClient.query("getCompanySettings", undef
 });
 export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
 
-/** Invoices and credit notes in a number range and/or date range, lowest number first. */
+/**
+ * Invoices and credit notes in a number range, a date range and/or one customer's, lowest
+ * number first: one more than a print run takes, so the print page can tell there are more.
+ */
 export const invoiceRangeAtom = (range: {
   readonly fromInvoiceNo?: number;
   readonly toInvoiceNo?: number;
@@ -101,6 +104,20 @@ export const invoiceRangeAtom = (range: {
   RlOneClient.query(
     "listInvoices",
     { ...range, order: "invoiceNo", limit: 101 },
+    { reactivityKeys: [invoicesKey] },
+  );
+
+/** The most documents the by-part register lists; the screen says so when it is reached. */
+export const PART_INVOICES_LIMIT = 500;
+
+/**
+ * Invoices and credit notes with a line for one part, newest first (OrderlineBOX's invoice
+ * lookup by part).
+ */
+export const partInvoicesQuery = (partId: number) =>
+  RlOneClient.query(
+    "listInvoices",
+    { partId, limit: PART_INVOICES_LIMIT },
     { reactivityKeys: [invoicesKey] },
   );
 
@@ -139,8 +156,8 @@ export const chargeItemsAtom = RlOneClient.query(
 );
 
 /**
- * How much of each line of an invoice its live (not void) credit notes already credit,
- * keyed by invoice line id. The credit note form starts from what is left.
+ * What of each line of an invoice its live (not void) credit notes already credit, keyed by
+ * invoice line id: the quantity, and the goods and tax (a price credit takes only these). The credit note form starts from what is left.
  */
 export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
   RlOneClient.runtime.factory
@@ -154,15 +171,20 @@ export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
             (note) => client("getInvoice", { invoiceNo: note.invoiceNo }),
             { concurrency: 4 },
           );
-          const credited = new Map<number, number>();
+          const credited = new Map<
+            number,
+            { readonly quantity: number; readonly goods: number; readonly tax: number }
+          >();
           for (const note of notes) {
             for (const line of note.lines) {
-              // A price credit leaves the quantity to credit alone.
-              if (line.creditedLineId === null || line.priceCredit) continue;
-              credited.set(
-                line.creditedLineId,
-                (credited.get(line.creditedLineId) ?? 0) + line.quantity,
-              );
+              if (line.creditedLineId === null) continue;
+              const before = credited.get(line.creditedLineId);
+              credited.set(line.creditedLineId, {
+                // A price credit leaves the quantity to credit alone.
+                quantity: (before?.quantity ?? 0) + (line.priceCredit ? 0 : line.quantity),
+                goods: (before?.goods ?? 0) + (line.goodsValue ?? 0),
+                tax: (before?.tax ?? 0) + (line.taxValue ?? 0),
+              });
             }
           }
           return credited;

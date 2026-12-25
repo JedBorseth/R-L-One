@@ -191,6 +191,17 @@ layer(
       // The call-ahead tick stays with its despatch.
       expect(reordered.stops[1]!.calledAt).not.toBeNull();
 
+      // A change made from an older look at the trip is refused, not put back as it was.
+      const stale = yield* rpc
+        .setTripStops({
+          tripNo: trip.tripNo,
+          stops: [{ despatchNo: two }],
+          seen: [two, one],
+        })
+        .pipe(Effect.flip);
+      expect(stale._tag).toBe("InvalidState");
+      expect((yield* rpc.getTrip({ tripNo: trip.tripNo })).stops).toHaveLength(2);
+
       // The shop floor sees where it goes by name only.
       const floor = yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles(["shopfloor"]));
       expect(floor.stops[0]!.deliverTo).toMatchObject({ lines: [], phone: "", city: "" });
@@ -289,6 +300,34 @@ layer(
         const after = yield* rpc.getTripBoard({ date });
         expect(after.trips.map((t) => t.status)).toEqual(["dispatched", "planned"]);
         expect(after.trips.some((t) => t.tripNo === board.trips[1]!.tripNo)).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect("plans each load onto a truck that can carry it", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        const date = testDate();
+        const settings = yield* setup.getTransportSettings();
+        yield* setup.updateTransportSettings({ ...settings, plantLocation: PLANT });
+        const big = yield* truck(12, 20_000);
+        const small = yield* truck(6, 8000);
+        const far = yield* customer({ lat: 49.2, lng: -122.8 });
+        const near = yield* customer({ lat: 49.05, lng: -122.1 });
+        const large = yield* despatch(far, date, { pallets: 10, grossWeight: 9000 });
+        // The morning stop goes out first, and not on the truck the big load needs.
+        const morning = yield* despatch(near, date, {
+          pallets: 5,
+          grossWeight: 2000,
+          deliveryWindow: "am",
+        });
+
+        yield* rpc.planTrips({ date, truckCodes: [big.code, small.code], apply: true });
+        const board = yield* rpc.getTripBoard({ date });
+        const loads = board.trips.map((t) => [t.truckCode, t.stops.map((s) => s.despatchNo)]);
+        expect(Object.fromEntries(loads)).toEqual({ [big.code]: [large], [small.code]: [morning] });
       }),
     ),
   );

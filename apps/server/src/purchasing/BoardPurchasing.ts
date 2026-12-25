@@ -10,6 +10,7 @@ import {
   boardQuote,
   type ConfirmedBoardLine,
   type CurrentUser,
+  cheapestInCad,
   INNER_SLEEVE_COMPONENT,
   InvalidState,
   type IsoDate,
@@ -42,6 +43,7 @@ import {
 import { RACK_TRIM } from "../production/rows.ts";
 import { DECIDED_STOCK_PART } from "../queues/boardSql.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
+import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
 
 /** Jobs due in a range: either end may be left open. */
@@ -147,6 +149,8 @@ const SupplierRow = Schema.Struct({
   supplierName: Schema.String,
   supplierRef: Schema.String,
   currencyCode: Schema.String,
+  /** The currency its prices for the grade are kept in, usually its own. */
+  priceCurrencyCode: Schema.String,
   minMsf: Schema.Number,
   smallOrderPremium: Schema.NullOr(Schema.Number),
   tolerancePct: Schema.Number,
@@ -628,10 +632,11 @@ export class BoardPurchasing extends Context.Service<
           ),
         ];
 
-        const suppliers = yield* sql`
+        const supplierRows = yield* sql`
           SELECT sm.material_id AS "materialId", su.code AS "supplierCode",
                  su.name AS "supplierName", sm.supplier_ref AS "supplierRef",
-                 sm.currency_code AS "currencyCode", su.board_min_msf::float8 AS "minMsf",
+                 su.currency_code AS "currencyCode", sm.currency_code AS "priceCurrencyCode",
+                 su.board_min_msf::float8 AS "minMsf",
                  su.board_small_order_premium::float8 AS "smallOrderPremium",
                  su.board_tolerance_pct::float8 AS "tolerancePct",
                  coalesce((SELECT json_agg(json_build_object(
@@ -643,6 +648,13 @@ export class BoardPurchasing extends Context.Service<
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        // The PO is in the supplier's currency, so its prices are read in it.
+        const rates = yield* buyingRates(sql);
+        const suppliers = supplierRows.map((s) => {
+          const { exchangeRate } = rates(s.currencyCode);
+          const bands = bandsIn(s.bands, rates(s.priceCurrencyCode), rates(s.currencyCode));
+          return { ...s, exchangeRate, bands };
+        });
 
         const boardParts = yield* sql`
           SELECT id, part_no AS "partNo", material_id AS "materialId",
@@ -707,10 +719,7 @@ export class BoardPurchasing extends Context.Service<
             const terms = suppliers.filter((s) => s.materialId === c.materialId);
             const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
             const preferred = priced.find((p) => p.terms.supplierCode === c.preferredSupplierCode);
-            const cheapest = priced
-              .filter((p) => p.value !== null)
-              .sort((a, b) => a.value! - b.value!)[0];
-            const chosen = preferred ?? cheapest ?? priced[0];
+            const chosen = preferred ?? cheapestInCad(priced) ?? priced[0];
             const stockSheets = stockRows
               .filter((r) => sameBoard(r, c))
               .map(
@@ -773,10 +782,12 @@ export class BoardPurchasing extends Context.Service<
               numberUp,
               sheetDeckle16ths: deckle,
               sheetChop16ths: chop,
-              sheetFt2: r4(sheetFt2),
+              // Unrounded: an order exactly on a price break must reach it.
+              sheetFt2,
               boardPartId: part?.id ?? null,
               boardPartNo: part?.partNo ?? null,
               sheets,
+              shortBlanks: shortQuantity,
               msf: r3(boardMsf(sheets, sheetFt2)),
               supplierCode: chosen?.terms.supplierCode ?? null,
               pricePerMsf: chosen?.pricePerMsf ?? null,
@@ -789,6 +800,7 @@ export class BoardPurchasing extends Context.Service<
                     preferred: p.terms.supplierCode === c.preferredSupplierCode,
                     supplierRef: p.terms.supplierRef,
                     currencyCode: p.terms.currencyCode,
+                    exchangeRate: p.terms.exchangeRate,
                     bands: p.terms.bands,
                     minMsf: p.terms.minMsf,
                     smallOrderPremium: p.terms.smallOrderPremium,

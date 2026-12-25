@@ -2,6 +2,7 @@ import type { CustomerRequest } from "@rl-one/domain";
 import { portalRequestKinds, portalRequestStatuses } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
+import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import {
   kindLabel,
   RequestStatusBadge,
@@ -77,7 +78,7 @@ function CustomerRequestsPage() {
   const atom = customerRequestsQuery({
     ...(search.status ? { status: search.status } : {}),
     ...(search.kind ? { kind: search.kind } : {}),
-    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
+    ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
   });
   const filtered = Boolean(search.status || search.kind || search.customer);
   return (
@@ -140,29 +141,31 @@ function CustomerRequestsPage() {
               onChange={(customer) => setSearch({ customer: customer || undefined })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(r) => r.id}
-                linkRows
-                limit={LIMIT}
-                empty={
-                  filtered ? (
-                    "No requests match."
-                  ) : (
-                    <>
-                      No requests yet. One arrives when a customer presses{" "}
-                      <strong>Ask for a quote</strong> or <strong>Order again</strong> on their
-                      order-status page. They can only do that on a link sent with “Let them send
-                      requests” ticked (the customer record's Customer status link panel).
-                    </>
-                  )
-                }
-              />
-            )}
-          </QueryView>
+          <CustomerCodeQuery customer={search.customer}>
+            <QueryView atom={atom}>
+              {(rows) => (
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={(r) => r.id}
+                  linkRows
+                  limit={LIMIT}
+                  empty={
+                    filtered ? (
+                      "No requests match."
+                    ) : (
+                      <>
+                        No requests yet. One arrives when a customer presses{" "}
+                        <strong>Ask for a quote</strong> or <strong>Order again</strong> on their
+                        order-status page. They can only do that on a link sent with “Let them send
+                        requests” ticked (the customer record's Customer status link panel).
+                      </>
+                    )
+                  }
+                />
+              )}
+            </QueryView>
+          </CustomerCodeQuery>
         </div>
       </Section>
     </Page>

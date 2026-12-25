@@ -115,7 +115,10 @@ test("a credit override lets one order through for an account on stop", async ({
   await expect(page.getByText("No credit overrides.")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Add override" }).click();
   const dialog = page.getByRole("dialog", { name: "Add credit override" });
-  await expect(dialog.getByLabel("Customer")).toHaveValue(code);
+  // Opened for one customer, the dialog starts on it, by name.
+  await expect(dialog.getByRole("combobox", { name: "Customer" })).toContainText(
+    `ZZ On stop ${code}`,
+  );
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
   await dialog.getByRole("button", { name: "Add override" }).click();
   await expect(dialog).toBeHidden();
@@ -149,8 +152,13 @@ test("creates an account year and closes the current period", async ({ page, req
   }
   // Update Accounting Calendar: the next year, so the current period can always close.
   const next = calendar.years.length === 0 ? 2728 : calendar.nextYearNo!;
-  await page.getByRole("button", { name: `Create next year (${next})` }).click();
+  // A double click makes one year, not two: a year can't be deleted.
+  await page.getByRole("button", { name: `Create next year (${next})` }).dblclick();
   await expect(page.getByRole("heading", { name: `Account year ${next}` })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Create next year (${next + 101})` }),
+  ).toBeEnabled();
+  await expect(page.getByRole("heading", { name: `Account year ${next + 101}` })).toHaveCount(0);
 
   // Period end.
   const current = page.getByTestId("current-period");
@@ -163,4 +171,29 @@ test("creates an account year and closes the current period", async ({ page, req
   await expect(confirm).toBeHidden();
   await expect(current.locator(".font-mono").first()).not.toHaveText(before);
   await expect(page.getByRole("row").filter({ hasText: before })).toContainText("Closed");
+
+  // A colleague closes the period while this confirmation is open: it closes nothing more.
+  const label = (await current.locator(".font-mono").first().textContent()) ?? "";
+  await page.getByRole("button", { name: `Close period ${label}` }).click();
+  await expect(confirm).toContainText(`Close period ${label}?`);
+  const open = await rpc<{ current: { yearNo: number; periodNo: number } }>(
+    request,
+    "getAccountingCalendar",
+    null,
+  );
+  const { yearNo, periodNo } = open.current;
+  await rpc(request, "closeAccountingPeriod", { yearNo, periodNo });
+  await expect(page.locator('[data-testid="current-period"] .font-mono').first()).not.toHaveText(
+    label,
+    { timeout: 25_000 },
+  );
+  const after = await page
+    .locator('[data-testid="current-period"] .font-mono')
+    .first()
+    .textContent();
+  await expect(confirm).toContainText(`Close period ${label}?`);
+  await confirm.getByRole("button", { name: "Close period" }).click();
+  await expect(confirm.getByRole("alert")).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(current.locator(".font-mono").first()).toHaveText(after ?? "");
 });

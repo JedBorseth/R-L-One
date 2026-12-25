@@ -26,7 +26,8 @@ machine can be reported once it is in use.
   `empty_pallets` and `scrap` for the other trips, which need no job. The tablet sends `load`
   and the server picks `sheets` or `work`.
 - **Quantity.** Sheets for what is left to run on the step by the counts booked: the job's sheets
-  (`JobBoard.sheetsRequired`) times what is left over what is planned, rounded up. For `work`,
+  (`JobBoard.sheetsRequired`, order sheets as they were bought, shown with that sheet's size)
+  times what is left over what is planned, rounded up. For `work`,
   the pieces left to run. Both are a guide.
 - **Status.** `requested` → `on_the_way` (Got it) → `delivered`, or `cancelled` by the operator
   before delivery. A driver can deliver without pressing Got it first; it then counts as taken

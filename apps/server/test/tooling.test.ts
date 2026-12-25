@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ToolingHandlers } from "../src/tooling/handlers.ts";
+import { VERSION_NAMES_TOOL } from "../src/tooling/toolingSql.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(ToolingRpcs);
@@ -208,6 +209,78 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       `.pipe(Effect.orDie);
       const [listed] = yield* rpc.listTooling({ kind: "die", search: dieNumber });
       expect(listed?.lastUsedOn).toBe("2033-03-05");
+    }),
+  );
+
+  it.effect("finds the items and last use of a tool named with stray spaces and mixed case", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      // A die and a plate share the number: each is matched on its own reference only.
+      const number = `${zz("T")}-Ab`;
+      const die = yield* rpc.createTooling({ kind: "die", number });
+      const plate = yield* rpc.createTooling({ kind: "plate", number });
+
+      /** An item with these references and a job of it completed on `day`. */
+      const item = (dieRef: string, printRef: string, day: string) =>
+        Effect.gen(function* () {
+          const spec = yield* fixtures.spec(customer);
+          yield* sql`
+            UPDATE spec_versions SET die_ref = ${dieRef}, print_ref = ${printRef}
+            WHERE id = ${spec.specVersionId}
+          `;
+          const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
+          yield* sql`
+            INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
+            VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', 'complete',
+                    ${`${day}T20:00:00Z`}::timestamptz)
+          `;
+          return spec.specNo;
+        }).pipe(Effect.orDie);
+      const dieItem = yield* item(`  ${number.toLowerCase()} `, "", "2033-02-10");
+      const plateItem = yield* item("   ", ` ${number.toUpperCase()}   `, "2033-03-05");
+      yield* item("", "  ", "2033-04-01");
+      yield* item(`${number}X`, `X${number}`, "2033-04-02");
+
+      const listed = yield* rpc.listTooling({ search: number });
+      expect(listed.map((t) => [t.id, t.specNos, t.lastUsedOn])).toEqual([
+        [die.id, [dieItem], "2033-02-10"],
+        [plate.id, [plateItem], "2033-03-05"],
+      ]);
+      const ofItem = (specNo: string) =>
+        rpc.listTooling({ specNo }).pipe(Effect.map((tools) => tools.map((t) => t.id)));
+      expect(yield* ofItem(dieItem)).toEqual([die.id]);
+      expect(yield* ofItem(plateItem)).toEqual([plate.id]);
+
+      // A retired tool still shows its items and last use.
+      yield* rpc.retireTooling({ id: plate.id });
+      const [retired] = yield* rpc.listTooling({ search: number, condition: "retired" });
+      expect(retired).toMatchObject({ specNos: [plateItem], lastUsedOn: "2033-03-05" });
+    }),
+  );
+
+  it.effect("looks a tool's items up through the die and plate reference indexes", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const plan = yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            // Leave only bitmap lookups, so the plan does not depend on how full the tables are.
+            yield* sql`SET LOCAL enable_seqscan = off`;
+            yield* sql`SET LOCAL enable_indexscan = off`;
+            yield* sql`SET LOCAL enable_indexonlyscan = off`;
+            yield* sql`SET LOCAL enable_material = off`;
+            return yield* sql`
+              EXPLAIN (COSTS OFF)
+              SELECT v.id FROM tooling t JOIN spec_versions v ON ${sql.literal(VERSION_NAMES_TOOL)}
+            `;
+          }),
+        )
+        .pipe(Effect.orDie);
+      const text = JSON.stringify(plan);
+      expect(text).toContain("Index Cond: (upper(btrim(die_ref)) = upper(t.number))");
+      expect(text).toContain("Index Cond: (upper(btrim(print_ref)) = upper(t.number))");
     }),
   );
 

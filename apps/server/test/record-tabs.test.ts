@@ -6,7 +6,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { CommentHandlers } from "../src/comments/handlers.ts";
 import { RecordTabsHandlers } from "../src/record-tabs/handlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /** The counts on a record page's tabs (docs/ui.md). */
 
@@ -54,6 +54,45 @@ layer(TestLive)("Record tabs", (it) => {
       const counts = yield* tabs.countRecordTabs({ kind: "spec", key: specNo });
       expect(counts).toEqual({ documents: 2, comments: 0 });
     }),
+  );
+
+  it.effect("counts nothing for a record that isn't there, and finds one by a padded key", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const tabs = yield* RpcTest.makeClient(RecordTabsRpcs);
+      const comments = yield* RpcTest.makeClient(CommentRpcs);
+      const documents = (kind: HistoryKind, key: string) =>
+        tabs.countRecordTabs({ kind, key }).pipe(Effect.map((counts) => counts.documents));
+      for (const kind of ["customer", "supplier", "spec"] as const) {
+        expect(yield* documents(kind, zz("NO"))).toBe(0);
+        expect(yield* documents(kind, " ")).toBe(0);
+      }
+      const numbered = ["quote", "salesOrder", "job", "purchaseOrder", "despatch"] as const;
+      for (const kind of numbered) {
+        for (const key of ["999999999", "0", "1.5", "9999999999", "ZZ", " "]) {
+          expect(yield* documents(kind, key)).toBe(0);
+        }
+      }
+
+      const code = yield* fixtures.customer(zz("TD"));
+      yield* addFile("customer_code", code);
+      expect(yield* documents("customer", ` ${code.toLowerCase()} `)).toBe(1);
+
+      const quoteNo = 89_999_999;
+      const [quote] = yield* sql<{ id: number }>`
+        INSERT INTO quotes ${sql.insert({ quote_no: quoteNo, quote_type: "custom" })} RETURNING id`;
+      yield* addFile("quote_id", quote!.id);
+      yield* comments.addComment({
+        kind: "quote",
+        key: String(quoteNo),
+        body: "ZZ",
+        mentions: [],
+      });
+      const count = (key: string) => tabs.countRecordTabs({ kind: "quote", key });
+      expect(yield* count(` ${quoteNo} `)).toEqual({ documents: 1, comments: 1 });
+      // Comments read a number with zeros in front; files don't.
+      expect(yield* count(`0${quoteNo}`)).toEqual({ documents: 0, comments: 1 });
+    }).pipe(rolledBack),
   );
 
   it.effect("leaves out what the kind hasn't got or the user may not see", () =>

@@ -17,11 +17,13 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Tracer from "effect/Tracer";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
+import { jobDemandOf, RollStockRepo } from "../src/stock/RollStockRepo.ts";
+import { RollStockHandlers, RollStockLive } from "../src/stock/rollStockHandlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
@@ -639,5 +641,103 @@ layer(TestLive)("roll stock", (it) => {
       const late = yield* rolls.removeJobRoll({ planId: after.used[0]!.id }).pipe(Effect.flip);
       expect(late._tag).toBe("InvalidState");
     }),
+  );
+
+  it.effect("counts each job's demand and held feet once, reading grades and holds once", () =>
+    Effect.gen(function* () {
+      const rolls = yield* RpcTest.makeClient(RollStockRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const code = zz("G");
+      const grade = yield* rolls.upsertRollGrade({
+        code,
+        lbPerMsf: 125,
+        supplierCode,
+        widths: [
+          { widthIn: 42, minRolls: 1, rollLbs: 2000 },
+          { widthIn: 48, minRolls: 0, rollLbs: 2000 },
+        ],
+      });
+      const po = yield* rolls.raiseRollStockOrder({
+        supplierCode,
+        lines: [{ grade: code, widthIn: 48, rolls: 1 }],
+        pricePerTon: 800,
+      });
+      yield* purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [
+          {
+            poLineId: po.lines[0]!.id,
+            quantity: 2000,
+            markComplete: true,
+            pallets: [{ quantity: 2000 }],
+          },
+        ],
+      });
+      const roll = (yield* rolls.rollStock()).rolls.find((r) => r.grade === code)!;
+
+      // 1,000 sheets 24" x 30" are two across a 48" roll: 1,250 lin ft, 625 lb at 125 lb/MSF.
+      // One job's feet are held on the roll; the other two jobs' are demand, 1,250 lb in all.
+      const planned = yield* rollJob(code, supplierCode, 24, 30, 1000);
+      yield* rolls.planJobRoll({ woNo: planned, palletId: roll.palletId });
+      const waiting = [
+        yield* rollJob(code, supplierCode, 24, 30, 1000),
+        yield* rollJob(code, supplierCode, 24, 30, 1000),
+      ];
+      const demand = (yield* rolls.rollJobDemand()).filter((d) => d.grade === code);
+      expect(demand.map((d) => [d.woNo, d.lbs, d.heldLbs, d.remainingLbs])).toEqual([
+        [planned, 625, 625, 0],
+        ...waiting.map((woNo) => [woNo, 625, 0, 625]),
+      ]);
+      const widths = (yield* rolls.rollStock()).widths.filter((w) => w.grade === code);
+      expect(
+        widths.map((w) => [
+          w.widthIn,
+          w.lbs,
+          w.heldLbs,
+          w.demandLbs,
+          w.belowMin,
+          w.demandOverStock,
+        ]),
+      ).toEqual([
+        [42, 0, 0, 0, true, false],
+        [48, 2000, 625, 1250, false, false],
+      ]);
+      const [truck] = yield* rolls.rollStockToOrder({ supplierCode });
+      expect(truck!.shortWidths).toBe(1);
+      expect(truck!.lines.map((l) => [l.widthIn, l.onHandLbs, l.demandLbs])).toEqual([
+        [42, 0, 0],
+        [48, 2000, 1875],
+      ]);
+
+      // Grades, roll parts, rolls, plans, planned jobs' sheets and jobs: one read each.
+      let reads = 0;
+      const counting = Tracer.make({
+        span: (options) => {
+          if (options.kind === "client") reads += 1;
+          return new Tracer.NativeSpan(options);
+        },
+      });
+      const repo = yield* RollStockRepo;
+      expect(yield* repo.countToOrder().pipe(Effect.withTracer(counting))).toBeGreaterThan(0);
+      expect(reads).toBe(6);
+
+      // A job on a grade added since the grades were read is left out, not a crash.
+      const job = {
+        woNo: planned,
+        status: "open",
+        customerName: null,
+        partNo: "ZZ",
+        description: "",
+        dueOn: null,
+        gradeId: grade.id,
+        sheetWidth16ths: 24 * 16,
+        sheetLength16ths: 30 * 16,
+        sheets: 1000,
+        issuedLbs: 0,
+      };
+      expect(jobDemandOf([job], [grade], new Map()).map((d) => d.lbs)).toEqual([625]);
+      expect(jobDemandOf([job], [], new Map())).toEqual([]);
+    }).pipe(Effect.provide(RollStockLive)),
   );
 });

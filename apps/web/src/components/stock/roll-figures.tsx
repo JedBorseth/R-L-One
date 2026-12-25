@@ -1,5 +1,5 @@
-import { LB_PER_TON, perTonToPerMsf, rollFigures } from "@rl-one/domain";
-import { formatInteger, formatMoney } from "@/lib/format";
+import { HOME_CURRENCY, LB_PER_TON, perTonToPerMsf, rollFigures } from "@rl-one/domain";
+import { formatInteger, formatMoneyIn } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,9 +46,13 @@ export const rollQuantityText = (lbs: number, spec: RollSpec) =>
   `${formatTons(lbs / LB_PER_TON)} · ${rollDetailText(lbs, spec)}`;
 
 /** A price per ton with what it comes to per MSF: "$800.00 / t ($40.00 / MSF)". */
-export const rollPriceText = (perTon: number, lbPerMsf: number | null) =>
-  `${formatMoney(perTon)} / t${
-    lbPerMsf ? ` (${formatMoney(perTonToPerMsf(perTon, lbPerMsf))} / MSF)` : ""
+export const rollPriceText = (
+  perTon: number,
+  lbPerMsf: number | null,
+  currencyCode: string = HOME_CURRENCY,
+) =>
+  `${formatMoneyIn(perTon, currencyCode)} / t${
+    lbPerMsf ? ` (${formatMoneyIn(perTonToPerMsf(perTon, lbPerMsf), currencyCode)} / MSF)` : ""
   }`;
 
 /** A weight of roll stock: tons on top, then pounds, MSF and linear feet. */

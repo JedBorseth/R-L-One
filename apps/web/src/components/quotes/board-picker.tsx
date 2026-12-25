@@ -57,6 +57,8 @@ export interface BoardPickerProps {
   readonly ctx: QuotingContext;
   /** Total board MSF of the order, for the price line's tier. */
   readonly msf?: number | undefined;
+  /** The sheet the board is bought in, inches, for the books' small-sheet prices. */
+  readonly sheet?: { readonly sheetW: number; readonly sheetL: number } | undefined;
   /** Fewer controls, for a component inside a bigger form. */
   readonly compact?: boolean | undefined;
   /** Shown above the picker, e.g. "Outer board". */
@@ -96,6 +98,7 @@ export function BoardPicker({
   onChange,
   ctx,
   msf,
+  sheet,
   compact,
   label,
   readOnly,
@@ -121,7 +124,13 @@ export function BoardPicker({
       ? g
       : { ...g, flute: defaultBoardFlute(g.wall, board.flutes(g.wall)) };
   }, [value, readOnly, board]);
-  const r = useMemo(() => board.resolve(s, msf ?? 0), [board, s, msf]);
+  const sheetW = sheet?.sheetW ?? 0;
+  const sheetL = sheet?.sheetL ?? 0;
+  const sized: Spec = useMemo(
+    () => (sheetW > 0 && sheetL > 0 ? { ...s, sheetW, sheetL } : s),
+    [s, sheetW, sheetL],
+  );
+  const r = useMemo(() => board.resolve(sized, msf ?? 0), [board, sized, msf]);
   const menu = useMemo(
     () => (readOnly || !board.books.length ? [] : boardUpgradeMenu(board, s)),
     [readOnly, board, s],
@@ -501,7 +510,7 @@ export function BoardPicker({
           </button>
           {showCompare && (
             <CompareTable
-              rows={board.compare(s, msf ?? 0)}
+              rows={board.compare(sized, msf ?? 0)}
               onUse={(code) => {
                 setAutoSwitch(null);
                 commit({ ...s, supplier: code });

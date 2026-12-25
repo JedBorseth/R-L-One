@@ -15,6 +15,10 @@ downloads CSV.
 Board, rolls and other material: stock, on order and what open jobs still need. **Available =
 stock + on order − required**; below zero is short.
 
+**Required** is the sheets open jobs still need: of the item's stock sheet, or the sheet a board
+decision put the job on. A job stops counting once it has its sheets (a substitute board counts),
+ran on rack trim, or its material issue is marked complete.
+
 - **Show**: Stock, on order or required; Required by open jobs; or Every material part.
 - Filter by **Kind** and **Part**; tick **Stock sheets only**.
 - Columns: **Part**, **Type** (Stock sheets, Rolls, Trim, Custom sheets, Other), **Grade**,
@@ -27,12 +31,16 @@ stock + on order − required**; below zero is short.
 The re-order list: stocked parts against their minimum and re-order levels. A part is flagged
 **Re-order** when it is below its minimum, or at or below its re-order level.
 
-- **Show**: Free + on order below minimum; Physical stock below minimum; Free + on order −
-  required below minimum; or Every part with a minimum.
+- **Show**: Free + on order below minimum; Physical stock below minimum; Free + on order less
+  what orders still need below minimum; or Every part with a minimum.
 - Filter by **Kind**, customer, a part number range and style.
 - Columns: **Part**, **Kind**, **Customer**, **Unit**, **Minimum**, **Re-order level**,
   **Physical**, **Free**, **On order**, **Required**, **Shortfall**, **Re-order**.
-- **Required** is open order lines for finished parts and open jobs' sheets for board.
+- **On order** is what is on order for stock. Stock on order for a job is that job's: it does not
+  count towards the minimum.
+- **Required** is open order lines for finished parts and open jobs' sheets for board. "What orders
+  still need" is the part of it with no stock held or on order for that order or job, so held
+  stock is not taken off twice.
 
 ## Customer stock status
 
@@ -47,7 +55,8 @@ below zero the orders need more than is in stock.
 ## Customer stock retention
 
 Customer pallets still held that were booked into stock on or before a date, oldest first: aged
-stock to talk to the customer about.
+stock to talk to the customer about. A pallet split off another, or part of one moved to the
+customer's location, was booked in when the first pallet was.
 
 - **Booked on or before** a date, and a customer.
 - Columns: **Customer**, **Part**, **Pallet**, **Location**, **Reference**, **Job**, **Booked**,

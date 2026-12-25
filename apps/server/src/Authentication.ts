@@ -14,11 +14,13 @@ import {
   Unauthorized,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { identity } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { isSqlError } from "effect/sql/SqlError";
+import { savedOnce } from "./SavedAnswers.ts";
 import { Analytics } from "./shared/Analytics.ts";
 import { afterCommit, runAfterCommit } from "./shared/afterCommit.ts";
 import { ChangeNotices } from "./watching/ChangeNotices.ts";
@@ -80,7 +82,8 @@ const recordUse = (user: StaffUser, name: RpcName, via: "screen" | "claude") =>
  * the RPC needs (including a pending or disabled user, who has none) gets
  * `Forbidden`. An RPC missing from the map is refused too, though the map's type
  * makes that a compile error. A write runs `asActor` the user, and is recorded for usage
- * analytics once it has saved (`recordUse`).
+ * analytics once it has saved (`recordUse`). A save sent again because its answer was lost
+ * answers the same again (`savedOnce`).
  */
 export const AuthenticationLive = Layer.effect(
   Authentication,
@@ -104,6 +107,7 @@ export const AuthenticationLive = Layer.effect(
           const via = headers[CALLER_HEADER] === "claude" ? "claude" : "screen";
           return Effect.provideService(effect, CurrentUser, user).pipe(
             Effect.tap(() => recordUse(user, name, via)),
+            isSave(name) ? savedOnce(sql, user, rpc, headers) : identity,
             asActor(sql, changes, user, name),
           );
         },

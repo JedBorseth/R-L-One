@@ -285,7 +285,8 @@ function PickRollForm({
   const chosen = choices.find((c) => c.palletId === palletId) ?? null;
 
   // The feet worked out for the roll chosen, after the other rolls planned (as the server
-  // works them out: the first roll carries the set-up waste, the last takes the rest).
+  // works them out: rolls already used come first, the first carries the set-up waste, the last
+  // takes the rest).
   const worked = useMemo(() => {
     if (!chosen || !job.sheetWidthIn || !job.sheetLengthIn) return null;
     const rolls = [
@@ -309,6 +310,7 @@ function PickRollForm({
       sheets: job.sheets,
       directional: job.directional,
       wasteLinFt: Number.isFinite(wasteFt) && wasteFt >= 0 ? wasteFt : 0,
+      used: job.issued,
       rolls: rolls.map((r) => ({
         widthIn: r.roll.widthIn,
         availableLinFt: r.roll.freeLinFt,

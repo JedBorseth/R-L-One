@@ -257,30 +257,49 @@ interface Bin {
   items: Array<Located>;
   spots: number;
   weight: number;
+  /** The truck it goes on, by its place in the trucks given. */
+  truck: number;
 }
 
-/** Trip k goes on truck k mod trucks: first fit, or `sequential` (a new trip once one is full). */
+const fitsTruck = (load: { spots: number; weight: number }, truck: PlanTruck) =>
+  load.spots <= truck.floorSpots && load.weight <= truck.maxWeightLb;
+
+/** The truck for a load: of those it fits, the one with the fewest `trips`, the first listed first. */
+const truckFor = (
+  load: { spots: number; weight: number },
+  trucks: ReadonlyArray<PlanTruck>,
+  trips: ReadonlyArray<{ truck: number }>,
+) => {
+  const tripsOf = trucks.map((_, t) => trips.filter((b) => b.truck === t).length);
+  let best = -1;
+  trucks.forEach((truck, t) => {
+    if (fitsTruck(load, truck) && (best < 0 || tripsOf[t]! < tripsOf[best]!)) best = t;
+  });
+  return best;
+};
+
+/** First fit, or `sequential` (a new trip once one is full), each trip within its own truck. */
 const pack = (
   order: ReadonlyArray<Located>,
   trucks: ReadonlyArray<PlanTruck>,
   sequential: boolean,
 ): Array<Bin> => {
-  const cap = (k: number) => trucks[k % trucks.length]!;
-  const fits = (b: Bin, s: Located, k: number) =>
-    b.spots + s.spots <= cap(k).floorSpots && b.weight + s.weightLb <= cap(k).maxWeightLb;
+  const fits = (b: Bin, s: Located) =>
+    fitsTruck({ spots: b.spots + s.spots, weight: b.weight + s.weightLb }, trucks[b.truck]!);
   const bins: Array<Bin> = [];
   for (const s of order) {
     const k = sequential
-      ? bins.length > 0 && fits(bins[bins.length - 1]!, s, bins.length - 1)
+      ? bins.length > 0 && fits(bins[bins.length - 1]!, s)
         ? bins.length - 1
         : -1
-      : bins.findIndex((b, i) => fits(b, s, i));
+      : bins.findIndex((b) => fits(b, s));
     if (k >= 0) {
       bins[k]!.items.push(s);
       bins[k]!.spots += s.spots;
       bins[k]!.weight += s.weightLb;
     } else {
-      bins.push({ items: [s], spots: s.spots, weight: s.weightLb });
+      const load = { spots: s.spots, weight: s.weightLb };
+      bins.push({ ...load, items: [s], truck: truckFor(load, trucks, bins) });
     }
   }
   return bins;
@@ -292,11 +311,27 @@ const count = (b: Bin, cls: 0 | 2) => b.items.filter((s) => classOf(s) === cls).
 const sortBins = (bins: ReadonlyArray<Bin>) =>
   bins.slice().sort((a, b) => count(b, 0) - count(a, 0) || count(a, 2) - count(b, 2));
 
-/** Morning stops that miss the first round of trips (one per truck). */
-const morningMisplaced = (bins: ReadonlyArray<Bin>, trucks: number) =>
-  sortBins(bins)
-    .slice(trucks)
-    .reduce((n, b) => n + count(b, 0), 0);
+/**
+ * The trips in the order they run, shared out between the trucks again now their loads are known:
+ * the loads fewest trucks can take choose first, so a small load never holds the only truck a big
+ * one fits. With trucks of one size, trip k goes on truck k modulo the trucks.
+ */
+const shareOut = (bins: ReadonlyArray<Bin>, trucks: ReadonlyArray<PlanTruck>): Array<Bin> => {
+  const sorted = sortBins(bins);
+  const choices = (b: Bin) => trucks.filter((t) => fitsTruck(b, t)).length;
+  const given = new Map<Bin, { truck: number }>();
+  for (const b of sorted.slice().sort((x, y) => choices(x) - choices(y)))
+    given.set(b, { truck: truckFor(b, trucks, [...given.values()]) });
+  return sorted.map((b) => ({ ...b, ...given.get(b)! }));
+};
+
+/** Whether trip `k` is its truck's first. */
+const isFirstTrip = (bins: ReadonlyArray<Bin>, k: number) =>
+  bins.findIndex((b) => b.truck === bins[k]!.truck) === k;
+
+/** Morning stops that miss their truck's first trip. */
+const morningMisplaced = (bins: ReadonlyArray<Bin>) =>
+  bins.reduce((n, b, k) => n + (isFirstTrip(bins, k) ? 0 : count(b, 0)), 0);
 
 /** Drive time, lateness and distance for the whole day, trips run one after another. */
 const simulate = (
@@ -308,8 +343,8 @@ const simulate = (
 ) => {
   const free: Record<string, number> = { ...freeAt };
   let total = 0;
-  bins.forEach((b, k) => {
-    const truck = trucks[k % trucks.length]!;
+  bins.forEach((b) => {
+    const truck = trucks[b.truck]!;
     const start = free[truck.code] ?? startMin;
     const tl = tripTimeline(orderStops(b.items, start, timing), start, timing);
     free[truck.code] = tl.endMin + timing.reloadMinutes;
@@ -370,34 +405,43 @@ const bestBins = (
   });
   // A small day is scored on the clock; a big one on distance alone, which is quicker.
   const byClock = stops.length <= 18 && pool.length <= 80;
-  let best = pool[0]!;
+  let best = shareOut(pool[0]!, trucks);
   let bestScore = Number.POSITIVE_INFINITY;
-  for (const c of pool) {
+  for (const packed of pool) {
+    const c = shareOut(packed, trucks);
     const score =
-      morningMisplaced(c, trucks.length) * 1e5 +
+      morningMisplaced(c) * 1e5 +
       (byClock
-        ? simulate(sortBins(c), trucks, timing, startMin, freeAt)
+        ? simulate(c, trucks, timing, startMin, freeAt)
         : c.reduce((n, b) => n + quickKm(b.items, plant), 0));
     if (score < bestScore) {
       bestScore = score;
       best = c;
     }
   }
-  const bins = sortBins(best).map((b) => ({ ...b, items: b.items.slice() }));
+  const bins = best.map((b) => ({ ...b, items: b.items.slice() }));
   // Pull morning stops left on later trips into the first ones, swapping out a stop that fits.
-  const cap = (k: number) => trucks[k % trucks.length]!;
-  for (let k = trucks.length; k < bins.length; k++) {
-    const later = bins[k]!;
+  const firsts = bins.filter((_, k) => isFirstTrip(bins, k));
+  for (const later of bins.filter((b) => !firsts.includes(b))) {
     for (const a of later.items.filter((s) => classOf(s) === 0)) {
-      for (let f = 0; f < Math.min(trucks.length, bins.length); f++) {
-        const first = bins[f]!;
+      for (const first of firsts) {
         const swap = first.items.find(
           (x) =>
             classOf(x) !== 0 &&
-            first.spots - x.spots + a.spots <= cap(f).floorSpots &&
-            first.weight - x.weightLb + a.weightLb <= cap(f).maxWeightLb &&
-            later.spots - a.spots + x.spots <= cap(k).floorSpots &&
-            later.weight - a.weightLb + x.weightLb <= cap(k).maxWeightLb,
+            fitsTruck(
+              {
+                spots: first.spots - x.spots + a.spots,
+                weight: first.weight - x.weightLb + a.weightLb,
+              },
+              trucks[first.truck]!,
+            ) &&
+            fitsTruck(
+              {
+                spots: later.spots - a.spots + x.spots,
+                weight: later.weight - a.weightLb + x.weightLb,
+              },
+              trucks[later.truck]!,
+            ),
         );
         if (swap) {
           first.items.splice(first.items.indexOf(swap), 1, a);
@@ -432,8 +476,8 @@ export interface TripPlan {
 }
 
 /**
- * Pack the day's stops into the fewest trips, give trip k to truck k mod trucks, and order
- * each trip's stops. A truck's next trip leaves when its last one is back plus the reload
+ * Pack the day's stops into the fewest trips, share them out between the trucks they fit, and
+ * order each trip's stops. A truck's next trip leaves when its last one is back plus the reload
  * time; `freeAt` says when a truck already busy that day is back at the plant (minutes after
  * midnight). Stops with no location, and stops too big for every truck, are not planned.
  */
@@ -464,8 +508,8 @@ export const planTrips = (input: {
     };
   }
   const free: Record<string, number> = { ...freeAt };
-  const trips = bestBins(plannable, trucks, timing, startMin, freeAt).map((b, k) => {
-    const truck = trucks[k % trucks.length]!;
+  const trips = bestBins(plannable, trucks, timing, startMin, freeAt).map((b) => {
+    const truck = trucks[b.truck]!;
     const start = free[truck.code] ?? startMin;
     const order = orderStops(b.items, start, timing);
     const timeline = tripTimeline(order, start, timing);

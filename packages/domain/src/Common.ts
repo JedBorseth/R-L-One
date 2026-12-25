@@ -46,12 +46,27 @@ export const businessDate = (at: Date = new Date()): IsoDate => {
 export const dateText = (isoDate: string): string =>
   `${isoDate.slice(5, 7)}/${isoDate.slice(8, 10)}/${isoDate.slice(2, 4)}`;
 
-/** Integer sixteenths of an inch. */
-export const Sixteenths = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+/**
+ * The most Postgres keeps in an `integer` column, and in a `numeric(14, 2)` one. A number typed
+ * past them is refused by name here, rather than by the database as an unexplained failure.
+ */
+const MAX_INT = 2_147_483_647;
+const MAX_AMOUNT = 999_999_999_999;
 
-export const NonNegative = Schema.Number.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-export const Positive = Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0)));
-export const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)));
+/** Integer sixteenths of an inch. */
+export const Sixteenths = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+);
+
+export const NonNegative = Schema.Number.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
+);
+export const Positive = Schema.Number.pipe(
+  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
+);
+export const PositiveInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+);
 
 /** Surrogate key of a database row. */
 export const RowId = PositiveInt;
