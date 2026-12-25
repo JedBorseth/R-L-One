@@ -12,6 +12,7 @@ import {
 } from "@/components/invoices/invoice-print";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,11 @@ const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{
 const positive = (v: unknown) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+/** An invoice number as typed, "700,007" too; undefined when blank, null when it isn't one. */
+const typedNo = (text: string) => {
+  const digits = text.replace(/[,\s]/g, "");
+  return digits === "" ? undefined : (positive(digits) ?? null);
 };
 /** An account code. One that is all digits arrives from the URL as a number. */
 const accountCode = (v: unknown) => {
@@ -198,14 +204,23 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
   const [to, setTo] = useState(search.to ?? "");
   const [customer, setCustomer] = useState<string | null>(search.customer ?? null);
   const [copy, setCopy] = useState(search.copy === true);
-  const empty = fromNo === "" && toNo === "" && from === "" && to === "" && customer === null;
+  const [error, setError] = useState<string | null>(null);
+  const empty =
+    fromNo.trim() === "" && toNo.trim() === "" && from === "" && to === "" && customer === null;
   return (
     <form
       className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-4 print:hidden"
       onSubmit={(e) => {
         e.preventDefault();
-        const a = positive(fromNo);
-        const b = positive(toNo);
+        const a = typedNo(fromNo);
+        const b = typedNo(toNo);
+        // Leaving out a number that can't be read would print a different range.
+        const unread = [a === null && fromNo, b === null && toNo].filter((t) => t !== false);
+        if (a === null || b === null) {
+          setError(`${unread.map((t) => `"${t.trim()}"`).join(" and ")} isn't an invoice number.`);
+          return;
+        }
+        setError(null);
         navigate({
           search: {
             ...(a === undefined ? {} : { fromNo: a }),
@@ -260,6 +275,11 @@ function RangeForm({ search }: { readonly search: InvoicesPrintSearch }) {
         <Label htmlFor="range-to-date">Dated to</Label>
         <Input id="range-to-date" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
+      {error && (
+        <div className="sm:col-span-4">
+          <FormAlert message={error} />
+        </div>
+      )}
       <div className="flex items-center gap-2 sm:col-span-3">
         <Checkbox
           id="range-copy"

@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -114,6 +115,7 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {

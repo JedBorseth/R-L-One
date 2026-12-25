@@ -132,7 +132,7 @@ export function InvoiceDocument({
         }
       >
         <FactList
-          className="ml-auto w-fit text-[12px]"
+          className="ml-auto w-fit max-w-[22rem] text-[12px] [&_dd]:wrap-anywhere"
           facts={[
             [`${title} no.`, <span className="font-mono">{inv.invoiceNo}</span>],
             ["Date", formatDate(inv.invoiceDate)],
@@ -189,7 +189,7 @@ export function InvoiceDocument({
                 </tr>
               )}
               <tr className="border-foreground/20 border-b align-top break-inside-avoid">
-                <td className="py-1.5 pr-2">
+                <td className="py-1.5 pr-2 wrap-anywhere">
                   <div className="font-medium">{l.description || "—"}</div>
                   {(l.partNo || l.isCharge || lineAdjustments(l)) && (
                     <div className="text-muted-foreground text-[11px]">
@@ -224,11 +224,11 @@ export function InvoiceDocument({
       </table>
 
       <div className="flex items-start justify-between gap-8 break-inside-avoid">
-        <div className="max-w-[55%] space-y-2">
+        <div className="min-w-0 max-w-[55%] space-y-2">
           {inv.narrative && (
             <div>
               <SectionHeading>{credit ? "Reason" : "Notes"}</SectionHeading>
-              <p className="whitespace-pre-line">{inv.narrative}</p>
+              <p className="wrap-anywhere whitespace-pre-line">{inv.narrative}</p>
             </div>
           )}
           {credit && inv.returnGoods && <p>Goods returned.</p>}
@@ -252,7 +252,7 @@ export function InvoiceDocument({
             </div>
           )}
         </div>
-        <dl className="ml-auto w-72 space-y-1">
+        <dl className="ml-auto w-72 shrink-0 space-y-1">
           <TotalRow label="Goods" value={amount(inv.goodsTotal)} />
           {inv.taxes.map((t) => (
             <TotalRow
