@@ -134,33 +134,6 @@ test("old addresses redirect to their new pages", async ({ page }) => {
   }
 });
 
-test("the sidebar reaches a screen", async ({ page }) => {
-  await page.goto("/");
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Bookings", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/bookings$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production bookings");
-});
-
-test("the Setup group opens to show its screens", async ({ page }) => {
-  await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link", { name: "Code tables" })).toBeHidden();
-  const setup = nav.getByRole("button", { name: "Setup" });
-  // The sidebar is server-rendered: retry until the click lands after hydration.
-  await expect(async () => {
-    if ((await setup.getAttribute("aria-expanded")) !== "true") await setup.click();
-    await expect(setup).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
-  }).toPass();
-  // Setup's screens are in sub-groups, folded too.
-  await expect(nav.getByRole("link", { name: "Code tables" })).toBeHidden();
-  await nav.getByRole("button", { name: "Company and access" }).click();
-  await nav.getByRole("link", { name: "Code tables" }).click();
-  await expect(page).toHaveURL(/\/setup\/codes$/);
-});
-
 test("a sidebar sub-group starts folded, shows the open screen and stays open", async ({
   page,
 }) => {

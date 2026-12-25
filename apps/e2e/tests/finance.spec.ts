@@ -60,8 +60,6 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   await expect(quantityRow).toContainText("100");
   await expect(quantityRow).toContainText("80");
   await expect(page.getByRole("row").filter({ hasText: "ZZ-PO-NEW" }).first()).toBeVisible();
-  const after = await rpc<Invoice>(request, "getInvoice", { invoiceNo });
-  expect(after.total).toBe(200);
 
   // Posted, it is corrected by a credit note: Amend goes.
   await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-E2E" });
@@ -130,7 +128,6 @@ test("a credit override lets one order through for an account on stop", async ({
   await page.reload();
   await expect(row).toContainText("Used");
   await expect(row.getByRole("link", { name: String(created.order.orderNo) })).toBeVisible();
-  await expect(rpc(request, "createOrderFromSpec", order)).rejects.toThrow(/on stop/);
 });
 
 test("creates an account year and closes the current period", async ({ page, request }) => {

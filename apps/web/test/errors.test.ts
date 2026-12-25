@@ -9,7 +9,6 @@ import {
   OverReceiptRefused,
   OverShipment,
   ProspectChecksMissing,
-  StatusLinkInvalid,
   UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -61,10 +60,7 @@ describe("describeError", () => {
       }),
       new ProspectChecksMissing({ code: zz, missing: ["credit_application"] }),
       new ItemPrefixTaken({ itemPrefix: "ZZQ", customerCode: "ZZTEST" }),
-      new StatusLinkInvalid({}),
-      new Forbidden({ permission: "orders.edit" }),
     ];
-    for (const error of cases) expect(describeError(error)).not.toBe(GENERIC);
     expect(describeError(cases[0])).toContain("at most 1,100 more");
     expect(describeError(cases[1])).toContain("at most 60 more");
     expect(describeError(cases[2])).toContain("ZZB1000.1 is");

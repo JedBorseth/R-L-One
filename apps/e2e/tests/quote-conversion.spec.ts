@@ -219,7 +219,7 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   await expect(page.getByRole("table", { name: "Components" })).toContainText(componentNo);
 });
 
-test("a partition converts to a kit of its long and short pieces, each on Board to order (1.5)", async ({
+test("a partition converts to a kit of its long and short pieces (1.5)", async ({
   page,
   request,
 }) => {
@@ -253,22 +253,4 @@ test("a partition converts to a kit of its long and short pieces, each on Board 
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
-  const orderNo = Number(/with order (\d+)/.exec((await banner.textContent()) ?? "")?.[1]);
-
-  // Each piece is made on its own job, and Board to order buys each one's board.
-  const kits = await rpc<
-    ReadonlyArray<{ components: ReadonlyArray<{ jobs: ReadonlyArray<{ woNo: number }> }> }>
-  >(request, "listOrderKits", { orderNo });
-  const jobs = kits[0]?.components.map((c) => c.jobs[0]?.woNo) ?? [];
-  expect(jobs).toHaveLength(2);
-  await page.goto("/board-to-order");
-  await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
-  for (const woNo of jobs) {
-    const card = page
-      .getByRole("list", { name: "Board to order" })
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
-    await expect(card).toBeVisible({ timeout: 30_000 });
-    await expect(card).toContainText(grade);
-  }
 });

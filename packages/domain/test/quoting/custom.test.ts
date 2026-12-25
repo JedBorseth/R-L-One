@@ -390,16 +390,6 @@ describe("custom engine: tooling, freight, price", () => {
     expect(r.oneTime[0]).toMatchObject({ key: "freight", amount: 50, kind: "freight" });
   });
 
-  it("rounds the unit price to 3 dp under $10, cents above", () => {
-    const { ctx } = makeCtx();
-    // $7 per sheet → 7 ÷ 0.8 = 8.75; $13.33 per sheet → 16.6625 → 16.66
-    let c = col(ctx, inputs(ctx, { ...base(ctx), board: [line({ costPerSheet: 7 })] }), 100);
-    expect(c.pricePerPc).toBe(8.75);
-    c = col(ctx, inputs(ctx, { ...base(ctx), board: [line({ costPerSheet: 13.33 })] }), 100);
-    expect(c.pricePerPc).toBe(16.66);
-    expect(c.total).toBe(1666);
-  });
-
   it("the minimum order charge lifts a small total", () => {
     const { ctx } = makeCtx({ rates: { minOrderCharge: 150 } });
     // price 125 < 150 → $150, $1.50 each

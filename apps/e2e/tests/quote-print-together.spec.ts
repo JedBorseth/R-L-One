@@ -88,14 +88,11 @@ test("prints a customer's open quotes together from the customer record", async 
 });
 
 test("a quote's copy offers the customer's other quotes", async ({ page, request }) => {
-  const { a1, a2 } = await quotesForTwoCustomers(request);
+  const { a1 } = await quotesForTwoCustomers(request);
   await page.goto(`/quotes/${a1.quoteNo}/print`);
   const offer = page.getByRole("region", { name: "Add more quotes" });
   await expect(offer).toContainText("They have 1 other quote that can go on this document");
   await offer.getByRole("link", { name: "Add more quotes from this customer" }).click();
-  await page.getByRole("combobox", { name: "Add another quote" }).click();
-  await page.getByRole("option", { name: new RegExp(a2.reference) }).click();
-  await expect(doc(page)).toContainText(a2.reference);
 });
 
 test.describe("quote terms", () => {

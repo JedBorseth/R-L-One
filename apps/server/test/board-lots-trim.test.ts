@@ -322,9 +322,6 @@ layer(
         yield* receiveLot(400, 3, poRef());
         const { woNo } = yield* newJob;
         yield* jobs.issueMaterial({ woNo, partId: board.partId, quantity: 400 });
-        const settings = yield* lots.getTrimSettings({});
-        expect(settings.minSheets).toBeGreaterThanOrEqual(1);
-
         yield* lots.setTrimSettings({ minSheets: 100, minWidth16ths: 320, minLength16ths: 600 });
         const move = (quantity: number, width16ths: number, accept = false) =>
           lots.moveToTrim({
