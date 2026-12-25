@@ -20,7 +20,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
+import { date, dateTime, formatRate, label, money, price, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -71,7 +71,7 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
   { header: "Goods", cell: (l) => money(l.goodsValue), numeric: true },
   {
     header: "Tax code",
-    cell: (l) => (l.taxCode ? `${l.taxCode} (${qty(l.taxRatePct)}%)` : "—"),
+    cell: (l) => (l.taxCode ? `${l.taxCode} (${formatRate(l.taxRatePct)}%)` : "—"),
   },
   { header: "Tax", cell: (l) => money(l.taxValue), numeric: true },
   {

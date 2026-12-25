@@ -39,11 +39,11 @@ has shipped, or it is a bought-in or kit line. The notice says which.
    instead.
 4. **Version** proposes the item's latest version. Pick another if you need to.
 5. Before you press anything, the dialog shows what will happen: whether the job moves with
-   the line, what to check after, and the line's **price** and **cost each** beside the new
-   version's (prices need `prices.view`, costs `costs.view`). If the change would be refused, it
+   the line, what to check after, and the line's **price**, price per pallet (**Pallets**) and
+   **cost each** beside the new version's (prices need `prices.view`, costs `costs.view`). If the change would be refused, it
    says why here and **Change item** stays greyed out.
-6. When the new version's price differs (its quoted break, else the customer's price list),
-   **Use new price** is offered. Left clear, the line keeps the price the customer agreed.
+6. When the new version's price (its quoted break, else the customer's price list) or its price
+   per pallet differs, **Use new price** is offered. Left clear, the line keeps the price the customer agreed.
    Ticked, see [Price changes](#price-changes) below.
 7. Press **Change item**. **Keep item** backs out.
 8. Read what it says to check, then press **Print job sheet** to print the corrected docket, or
@@ -74,7 +74,7 @@ has shipped, or it is a bought-in or kit line. The notice says which.
 
 ## Price changes
 
-Ticking **Use new price**:
+Ticking **Use new price** takes the new version's price and its price per pallet:
 
 - **With `prices.edit`** (Manager, Admin, Estimating): the line takes the new version's price
   straight away. The change shows under **Line changes** on the order.

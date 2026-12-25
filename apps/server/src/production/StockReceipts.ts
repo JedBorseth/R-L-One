@@ -48,9 +48,10 @@ const ReceiptPallet = Schema.Struct({
 const decodeReceiptPallets = Schema.decodeUnknownEffect(Schema.Array(ReceiptPallet));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
-/** A pallet a receipt made, as an amendment reads it. */
+/** A pallet a receipt made, or one split off it, as an amendment reads it. */
 const AmendPallet = Schema.Struct({
   id: Schema.Int,
+  splitOff: Schema.Boolean,
   quantity: Schema.Number,
   locationCode: Schema.String,
   palletTypeCode: Schema.NullOr(Schema.String),
@@ -203,8 +204,9 @@ export class StockReceipts extends Context.Service<
 
       /**
        * Changes what a receipt put into stock, its stock with it (OrderlineBOX's amend of a BTS
-       * booking): less is taken back off its pallets from the first on, more goes on its last
-       * pallet still in stock. Despatched pallets are left alone.
+       * booking): less is taken back off its pallets from the first on, those split off them
+       * last, more goes on the last pallet it made still in stock. Despatched pallets are left
+       * alone.
        */
       const amend = Effect.fn("StockReceipts.amend")(function* (input: AmendJobReceiptInput) {
         const id = yield* Effect.gen(function* () {
@@ -230,11 +232,13 @@ export class StockReceipts extends Context.Service<
           }
 
           const pallets = yield* sql`
-            SELECT pl.id, pl.quantity::float8 AS quantity, pl.location_code AS "locationCode",
+            SELECT pl.id, pl.split_from IS NOT NULL AS "splitOff",
+                   pl.quantity::float8 AS quantity, pl.location_code AS "locationCode",
                    pl.pallet_type_code AS "palletTypeCode",
                    EXISTS (SELECT 1 FROM despatch_pallets dp WHERE dp.pallet_id = pl.id)
                      AS despatched
-            FROM pallets pl WHERE pl.source_job_receipt_id = ${receipt.id}
+            FROM pallets pl JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+            WHERE src.source_job_receipt_id = ${receipt.id}
             ORDER BY pl.id
             FOR UPDATE OF pl
           `.pipe(Effect.flatMap(decodeAmendPallets));
@@ -274,7 +278,7 @@ export class StockReceipts extends Context.Service<
               left = Math.round((left - quantity) * 100) / 100;
             }
           } else {
-            const last = inStock.at(-1);
+            const last = inStock.filter((p) => !p.splitOff).at(-1);
             if (last) {
               yield* ledger.addToPallet({
                 type: "production_receipt",

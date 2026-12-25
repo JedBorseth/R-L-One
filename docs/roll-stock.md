@@ -68,7 +68,10 @@ job page's **Roll** panel (`jobRolls`, `planJobRoll`, `removeJobRoll`, `setJobRo
   each way round unless the grade is directional (`rollFitAt`). The first roll carries the
   job's set-up waste (`works_orders.roll_waste_ft`, 0 until set). With several rolls, each but
   the last gives what it has free (its feet less other jobs' holds) and the last takes the rest;
-  a roll planned past what it has free is flagged short.
+  a roll planned past what it has free is flagged short. Sheets are order sheets
+  ([sheet-sizes.md](sheet-sizes.md)), as roll demand counts them. Rolls of the grade already
+  issued to the job, planned or not and less any returned, come first: the plans cover the
+  sheets they left, and the set-up waste went with the first of them.
 - **The roll to start with**: of the rolls of the grade in stock (not allocated to another job),
   the width whose fit takes least board (then less trim, then the narrower), and on it the
   oldest roll with the feet free, else the one with most free.
@@ -79,7 +82,8 @@ job page's **Roll** panel (`jobRolls`, `planJobRoll`, `removeJobRoll`, `setJobRo
   including **Use on job** on Roll stock, marks the plan used, so feet are never taken twice.
 - **No double count**: Roll stock shows held feet per roll and per width. A job's remaining
   demand is its need less what is issued and what its plans hold; the truck and the
-  "demand over stock" flag count held feet once, as demand against the stock that holds them.
+  "demand over stock" flag count held feet once, as demand against the stock that holds them. Feet planned past
+  what the roll holds are held nowhere, so they stay the width's demand.
 - A cancelled or complete job's plans hold nothing (its status is read, nothing is deleted), so
   reopening a job brings its hold back.
 

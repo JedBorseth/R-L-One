@@ -129,6 +129,84 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   await trip.getByLabel(`Spots for BOL ${stop.despatchNo}`).fill("2");
   await trip.getByLabel(`Spots for BOL ${stop.despatchNo}`).blur();
   await expect(trip).toContainText("2 / 1 · over");
+  // Spots that can't be go back to what is saved.
+  const spots = trip.getByLabel(`Spots for BOL ${stop.despatchNo}`);
+  await spots.fill("99");
+  await spots.blur();
+  await expect(page.getByText("Floor spots: a whole number from 1 to 60")).toBeVisible();
+  await expect(spots).toHaveValue("2");
+
+  // Deleting asks first.
   await trip.getByRole("button", { name: /^Delete RT-/ }).click();
+  const sure = page.getByRole("alertdialog", { name: /^Delete RT-/ });
+  await expect(sure).toContainText("Its 1 BOL goes back to Waiting for a trip.");
+  await sure.getByRole("button", { name: "Cancel" }).click();
+  await expect(trip).toBeVisible();
+  await trip.getByRole("button", { name: /^Delete RT-/ }).click();
+  await sure.getByRole("button", { name: "Delete trip" }).click();
+  await expect(trip).toBeHidden();
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
+});
+
+test("keeps every press of a stop's arrow, and never undoes a colleague's change", async ({
+  page,
+  request,
+}) => {
+  const date = testDate();
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 9000,
+  });
+  const drops: Array<number> = [];
+  for (let i = 0; i < 4; i++) {
+    drops.push((await delivery(request, date, { lat: 49.1 + i / 100, lng: -122.3 })).despatchNo);
+  }
+  const [a, b, c, d] = drops as [number, number, number, number];
+  const { tripNo } = await rpc<{ tripNo: number }>(request, "createTrip", {
+    tripDate: date,
+    truckCode,
+    despatchNos: [a, b, c],
+  });
+  const order = async () =>
+    (
+      await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(request, "getTrip", { tripNo })
+    ).stops.map((s) => s.despatchNo);
+  try {
+    // On a phone, where a stop's customer keeps room to be read.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`/trips?date=${date}`);
+    const trip = page.getByRole("article", { name: `RT-${tripNo}` });
+    const up = trip.getByRole("button", { name: `Move BOL ${c} up` });
+    await expect(up).toBeVisible({ timeout: 30_000 });
+    const name = trip.getByRole("listitem").first().getByRole("link").first();
+    expect((await name.boundingBox())!.width).toBeGreaterThan(90);
+
+    // Two quick presses move it two places.
+    await up.click();
+    await up.click();
+    await expect.poll(order).toEqual([c, a, b]);
+
+    // A colleague adds a BOL; a change made before this screen shows it is refused.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await trip.getByRole("button", { name: `Move BOL ${b} up` }).click();
+    await rpc(request, "setTripStops", {
+      tripNo,
+      stops: [c, a, b, d].map((despatchNo) => ({ despatchNo })),
+    });
+    release();
+    await expect(page.getByText(/Someone else has just changed its stops/)).toBeVisible();
+    expect(await order()).toEqual([c, a, b, d]);
+  } finally {
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
 });

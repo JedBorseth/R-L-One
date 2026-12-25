@@ -10,18 +10,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { HELD_QTY, USED_QTY } from "../production/kitRows.ts";
-import {
-  HAS_SECOND_COMPONENT,
-  PIECES_PER_BOX,
-  SECOND_COMPONENT_SHEETS,
-  SECOND_SHEET_CHOP,
-  SECOND_SHEET_DECKLE,
-} from "../production/pieces.ts";
+import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "../production/pieces.ts";
 import {
   BOARD_KINDS,
-  ORDER_SHEET_LENGTH,
-  ORDER_SHEET_WIDTH,
+  isSecondSheet,
   PRESS_PER_ORDER_SHEET,
+  TWO_SHEETS,
 } from "../production/rows.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 
@@ -37,19 +31,6 @@ const STOCK_LINES_WHERE = `l.status IN ('open', 'part_received') AND l.received_
   AND NOT (po.type = 'back_to_back' AND l.sales_order_line_id IS NOT NULL)
   AND po.category <> 'out_work'
   AND (po.category <> 'sundries' OR l.works_order_no IS NOT NULL)`;
-
-/**
- * The spec `v` has a second component cut from a sheet of another size, so each component's
- * board is counted apart. With one sheet size for both, their board is one pile.
- */
-const TWO_SHEETS = `(${HAS_SECOND_COMPONENT}
-  AND (${SECOND_SHEET_DECKLE}, ${SECOND_SHEET_CHOP})
-      IS DISTINCT FROM (${ORDER_SHEET_WIDTH}, ${ORDER_SHEET_LENGTH}))`;
-
-/** Board part `alias` is the second component's sheet. */
-const isSecondSheet = (alias: string) =>
-  `(${alias}.deckle_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_DECKLE}
-    AND ${alias}.chop_16ths IS NOT DISTINCT FROM ${SECOND_SHEET_CHOP})`;
 
 /** Board `alias` counts towards what line part `pt` is for: the same component's sheet. */
 const samePile = (alias: string) =>

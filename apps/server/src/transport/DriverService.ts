@@ -72,7 +72,7 @@ export class DriverService extends Context.Service<
       poLineId: number,
       collected: boolean,
       quantity?: number,
-    ) => Effect.Effect<CollectionTrip, NotFound | Forbidden, CurrentUser>;
+    ) => Effect.Effect<CollectionTrip, NotFound | Forbidden | ValidationFailed, CurrentUser>;
     /**
      * A quick stop made (or not after all). The first puts a planned trip on the road, the
      * last of the trip's stops brings it home; taking one back from a done trip puts it back

@@ -286,6 +286,50 @@ describe("following the change feed", () => {
     stop();
   });
 
+  it("says once that asking fails or is refused, until it works again", async () => {
+    stubBrowser();
+    const answers = ["ok", "down", "down", "signed out", "ok", "signed out", "signed out"];
+    const ask = vi.fn(async (): Promise<LiveAnswer | null> => {
+      const answer = answers.shift() ?? "ok";
+      if (answer === "down") throw new Error("offline");
+      return answer === "ok" ? { marker: "0:0" } : null;
+    });
+    const onTrouble = vi.fn();
+    const stop = startLiveUpdates({ onChange: () => {}, onTrouble, ask });
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(onTrouble).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(80_000); // down, down, signed out
+    expect(ask).toHaveBeenCalledTimes(4);
+    expect(onTrouble).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(80_000); // ok, signed out
+    expect(onTrouble).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(70_000); // signed out still
+    expect(answers).toEqual([]);
+    expect(onTrouble).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("does not take Neon refusing the connection for the server being down", async () => {
+    stubBrowser();
+    const onTrouble = vi.fn();
+    const connect = vi.fn(async () => {
+      throw new Error("refused");
+    });
+    const stop = startLiveUpdates({
+      onChange: () => {},
+      onTrouble,
+      connect,
+      ask: async () => ({
+        marker: "0:0",
+        realtime: { url: "wss://zz", query: sealed, renewInMs: 50_000 },
+      }),
+    });
+    await vi.advanceTimersByTimeAsync(30_500);
+    expect(connect).toHaveBeenCalledTimes(4);
+    expect(onTrouble).not.toHaveBeenCalled();
+    stop();
+  });
+
   it("keeps going when the site can't be reached", async () => {
     stubBrowser();
     const ask = vi.fn(async (): Promise<LiveAnswer> => {

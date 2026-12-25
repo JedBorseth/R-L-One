@@ -515,6 +515,9 @@ export function VersionList({
               <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                 {v.versionReason || (v.versionNo === 1 ? "First version" : "No reason given")}
               </span>
+              {v.stock > 0 && (
+                <span className="shrink-0 text-xs tabular">{formatInteger(v.stock)} in stock</span>
+              )}
               <span className="text-muted-foreground text-xs tabular">
                 {formatDate(v.createdAt)}
               </span>

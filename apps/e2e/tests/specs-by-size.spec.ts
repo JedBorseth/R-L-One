@@ -4,7 +4,9 @@ import { newStyle, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Search Items By Size (OrderlineBOX PCKe027): items of any customer within a tolerance of a
- * length, width and depth, closest first. Made-up ZZ customers and items only.
+ * length, width and depth, closest first, and the quotes not yet made into items (in
+ * OrderlineBOX a quote is a spec, so its search finds both). Made-up ZZ customers, items and
+ * quotes only.
  */
 
 test.use({ storageState: STAFF_STATE });
@@ -115,4 +117,62 @@ test("takes decimals or fractions, and shows the style and the board in their ow
   await expect(row).toBeVisible();
   await page.getByLabel("Length").fill("18 3/8");
   await expect(page.getByText("No items within the tolerance.")).toBeVisible();
+});
+
+test("lists an item's alternate reference, stock and date, and finds quotes not yet items", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Sizes ${code}` });
+  const item = await newItem(request, code, `ZZ on file ${code}`, [14, 9, 5], {
+    altRef: `ZZ-ALT-${code}`,
+  });
+  // Two box quotes: one the size searched for, one half an inch longer. A third is far off.
+  const quote = (title: string, L: number) =>
+    rpc<{ quoteNo: number; reference: string }>(request, "createQuote", {
+      quoteType: "slotted",
+      customerCode: code,
+      title,
+      inputs: { L, W: 9, D: 5 },
+    });
+  const close = await quote(`ZZ close ${code}`, 14.5);
+  const same = await quote(`ZZ same ${code}`, 14);
+  const far = await quote(`ZZ far ${code}`, 30);
+
+  // Wide enough that the items table leaves no column out.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const query = new URLSearchParams({ l: "14", w: "9", d: "5", customer: code });
+  await page.goto(`/specs/by-size?${query.toString()}`);
+
+  const items = page.getByRole("region", { name: "Items", exact: true });
+  const itemRow = items.getByRole("row").filter({ hasText: item.specNo });
+  await expect(itemRow).toBeVisible({ timeout: 30_000 });
+  await expect(items.getByRole("columnheader", { name: "Alt ref" })).toBeVisible();
+  await expect(items.getByRole("columnheader", { name: "Stock" })).toBeVisible();
+  await expect(items.getByRole("columnheader", { name: "Created" })).toBeVisible();
+  await expect(itemRow).toContainText(`ZZ-ALT-${code}`);
+
+  // The quotes, closest first, each a link to its quote.
+  const quotes = page.getByRole("region", { name: "Quotes not yet made into items" });
+  const rows = quotes.getByRole("row");
+  await expect(rows.nth(1)).toContainText(same.reference);
+  await expect(rows.nth(1)).toContainText(`ZZ same ${code}`);
+  // What the quote worked out, under its title: the style and the size.
+  await expect(rows.nth(1)).toContainText("RSC 14 × 9 × 5");
+  await expect(rows.nth(1).getByRole("cell").nth(6)).toHaveText("14 × 9 × 5");
+  await expect(rows.nth(1)).toContainText("Draft");
+  await expect(rows.nth(2)).toContainText(close.reference);
+  await expect(rows.nth(2)).toContainText('0.5"');
+  await expect(quotes.getByText(far.reference)).toHaveCount(0);
+
+  await quotes.getByRole("link", { name: same.reference }).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${same.quoteNo}$`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Quote ${same.reference}` }),
+  ).toBeVisible();
+
+  // A size no quote has.
+  await page.goto(`/specs/by-size?l=90&w=9&d=5&customer=${code}`);
+  await expect(page.getByText("No quotes within the tolerance.")).toBeVisible({ timeout: 30_000 });
 });

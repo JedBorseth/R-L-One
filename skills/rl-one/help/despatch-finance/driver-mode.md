@@ -51,7 +51,10 @@ Manager and Admin but not Purchasing / Stores.
 - "No trips for you today." means none are planned for this driver today.
 - "This account is not set up as a driver" means the office hasn't put this email on a driver
   in [Transport setup](set-up-a-driver.md).
-- The call-ahead tick is the same one the office sees on the trip card.
+- The call-ahead tick is the same one the office sees on the trip card. It needs signal: without
+  it the tick comes off again and says so.
+- The phone's Back button goes from a delivery to the list of stops. If the delivery is signed
+  but not confirmed, it asks first.
 - A trip is done once every stop is delivered, collected or done.
 - The day's stops are kept on the phone, so the list opens without signal
   ([no signal](driver-mode-offline.md)).

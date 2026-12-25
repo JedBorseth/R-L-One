@@ -339,11 +339,12 @@ purpose:
 - Drivers and vehicles (to `drivers` and `trucks`), and `trips` (delivery and collection trips,
   with their drops).
 - A partition's slots and a two-piece box's second blank.
-- Code tables RL One has no table for: delivery post codes, default delivery costs, lead times,
-  pallet transport costs.
-- Stages RL One has no table for: `quality` (quality reports), `live` (open production runs and
-  portal order and quote requests) and `history_reports` (reports over past years: RL One works its
-  reports out from its own records). The report counts their records.
+- Code tables: delivery post codes, default delivery costs (both on Setup > Freight) and lead times
+  (Setup > Document numbers) are entered by hand; RL One has no table for pallet transport costs.
+- Stages read for the archive only: `quality` (quality reports, which RL One has no table for),
+  `live` (production runs, and portal order and quote requests, open when it was read)
+  and `history_reports` (reports over past years: RL One works its reports out from its own
+  records). The report counts their records.
 - Credit notes: the old system's reads do not say which invoice a credit note credits, and RL
   One requires that link.
 - Stock movement history (each part's last 100 movements, in `stock` and `stock_history`):

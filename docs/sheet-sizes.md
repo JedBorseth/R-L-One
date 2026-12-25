@@ -38,7 +38,7 @@ blank (times the number out).
 - **Board to order / board PO** (`BoardPurchasing`): the order sheet's size, quantity over the
   number up over the press sheets per order sheet. The item's mill scores are left off when
   more than one press sheet sits across the order sheet, or it has width cut-down trim.
-- **Board required, stock on order, roll demand** (`BOARD_REQUIRED`, `BOARD_LAYOUT_JSON`,
+- **Board required, stock on order, roll demand, a job's roll plan** (`BOARD_REQUIRED`, `BOARD_LAYOUT_JSON`,
   `ORDER_SHEET_WIDTH` / `_LENGTH` and `PRESS_PER_ORDER_SHEET` in `production/rows.ts`): board is
   received, held and issued as order sheets.
 - **Job sheet** (`JobSheetRepo`): the press sheet and press sheets, plus `board.orderSheet` (size,

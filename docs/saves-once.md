@@ -1,0 +1,31 @@
+# Saving once
+
+A save can reach the server while its answer is lost on the way back: the wifi drops, a laptop
+sleeps. The form then says "Couldn't reach the server. Check your connection and try again", and
+pressing the button again would add a second order, invoice or movement of stock. So the second
+press gives the first one's answer and saves nothing.
+
+## How it works
+
+1. **The key.** For every RPC in `SAVES_ONCE` (`packages/domain/src/SavesOnce.ts`) the browser
+   sends a random key in the `x-rl-one-save-key` header (`apps/web/src/lib/save-keys.ts`, used by
+   `rpc-client.ts`). The same call with the same payload keeps its key until it has an answer, a
+   refusal included, or an hour has passed. After an answer the next one gets a new key, so doing
+   the same thing twice on purpose works. Changing the form first is a different save.
+2. **The answer.** The server keeps the key and the answer in `saved_answers`, in the save's own
+   transaction (`apps/server/src/SavedAnswers.ts`, from `Authentication.ts`). A save that fails
+   keeps nothing. The same key from the same person gets the kept answer back. A second press that
+   arrives while the first is still saving waits for it.
+3. **Clearing up.** Answers more than a day old are deleted as new ones are kept.
+
+Reloading the page forgets the keys, along with what was typed: look for the record before
+entering it again.
+
+## When you add an RPC
+
+If running it twice would add two of something, add it to `SAVES_ONCE`. Nothing else is needed in
+the handler or on the screen. A domain test fails for an RPC named like one that adds (`create…`,
+`add…`, `raise…`) that is not in the list, unless its payload has its own `idempotencyKey` or the
+test lists it as safe to repeat.
+
+The customer pages under `/s/` have no signed-in user, so their requests are not covered.

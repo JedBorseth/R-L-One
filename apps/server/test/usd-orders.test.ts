@@ -4,7 +4,10 @@ import {
   InvoiceRpcs,
   type IsoDate,
   OrderEntryRpcs,
+  QuoteRpcs,
   SalesOrderRpcs,
+  SpecRpcs,
+  specChargeAt,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,8 +15,10 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
+import { SpecHandlers } from "../src/specs/handlers.ts";
 import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
@@ -34,6 +39,8 @@ const clients = Effect.all({
   orders: RpcTest.makeClient(SalesOrderRpcs),
   despatch: RpcTest.makeClient(DespatchRpcs),
   invoices: RpcTest.makeClient(InvoiceRpcs),
+  quotes: RpcTest.makeClient(QuoteRpcs),
+  specs: RpcTest.makeClient(SpecRpcs),
 });
 
 /** Sets the US$ selling divisor (Canadian dollars per US dollar). */
@@ -63,6 +70,26 @@ const account = (currency: "CAD" | "USD") =>
     return { customerCode, a, b };
   }).pipe(Effect.orDie);
 
+/** A quote for 1,000 boxes at a divisor of 1.25, with a C$30 pallet and a C$330 cutting die. */
+const quoteAt125 = (customerCode: string) =>
+  Effect.gen(function* () {
+    const { quotes } = yield* clients;
+    yield* quotes.updateQuotingSettings({
+      settings: { usdSell: 1.25, minBreakValue: 0, approval: { required: "off" } },
+    });
+    const created = yield* quotes.createQuote({ quoteType: "slotted", customerCode });
+    return yield* quotes.saveQuote({
+      quoteNo: created.quoteNo,
+      inputs: {
+        ...(created.inputs as object),
+        msfOverride: 100,
+        oneTimeCharges: [{ label: "Cutting die", amount: 330 }],
+        columns: { mode: "qty", values: [1000] },
+      },
+      copy: { palletPrice: 30 },
+    });
+  });
+
 /** Free stock of a part, so a despatch can take it. */
 const stock = (partId: number, quantity: number) =>
   Effect.gen(function* () {
@@ -78,7 +105,14 @@ const stock = (partId: number, quantity: number) =>
 
 layer(
   testLayer(
-    Layer.mergeAll(OrderEntryHandlers, SalesOrderHandlers, DespatchHandlers, InvoiceHandlers),
+    Layer.mergeAll(
+      OrderEntryHandlers,
+      SalesOrderHandlers,
+      DespatchHandlers,
+      InvoiceHandlers,
+      QuoteHandlers,
+      SpecHandlers,
+    ),
   ),
 )("orders in US dollars", (it) => {
   it.effect(
@@ -105,6 +139,9 @@ layer(
 
           // The divisor changes: the order keeps its rate, and a line added later takes it too.
           yield* setUsdSell(1.4);
+          // The list carries the rate, so its figures can be added up in C$.
+          const [listed] = yield* orders.listSalesOrders({ customerCode });
+          expect(listed).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
           expect(yield* orders.getSalesOrder({ orderNo: order.orderNo })).toMatchObject({
             currencyCode: "USD",
             exchangeRate: 1.25,
@@ -256,6 +293,127 @@ layer(
         expect(
           invoice.lines.filter((l) => !l.isCharge).map((l) => [l.price, l.goodsValue]),
         ).toEqual([[2, 1000]]);
+      }),
+    ),
+  );
+
+  it.effect("converts a quote with its order at the quote's rate, pallets included", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { orders, quotes } = yield* clients;
+        const { quoteNo } = yield* quoteAt125((yield* account("USD")).customerCode);
+        // The divisor on Setup moves before the quote is won.
+        yield* setUsdSell(1.5);
+        const won = yield* quotes.convertQuote({
+          quoteNo,
+          boughtIn: "receive_to_stock",
+          order: { breakSeq: 1 },
+        });
+        const order = yield* orders.getSalesOrder({ orderNo: won.salesOrderNo! });
+        expect(order).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
+        // C$330 and C$30 ÷ 1.25.
+        expect(order.charges.map((c) => [c.description, c.value])).toEqual([["Cutting die", 264]]);
+        expect(order.lines[0]!.palletPrice).toBe(24);
+      }),
+    ),
+  );
+
+  it.effect("offers a quote's one-time charges in the order's currency, at its rate", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { entry, quotes, specs } = yield* clients;
+        const usd = yield* account("USD");
+        const { quoteNo } = yield* quoteAt125(usd.customerCode);
+        const saved = yield* entry.enterSalesOrder({
+          customerCode: usd.customerCode,
+          lines: [{ specNo: usd.a.specNo, quantity: 500, dueOn: DUE }],
+        });
+        const { specNo } = yield* quotes.convertQuote({ quoteNo, boughtIn: "receive_to_stock" });
+        yield* specs.setSpecCharges({
+          specNo,
+          charges: [
+            {
+              description: "Cutting die",
+              price: 330,
+              amounts: [{ quantity: 1000, amount: 300 }],
+            },
+          ],
+        });
+        yield* specs.setSpecStatus({ specNo, status: "approved" });
+        const offered = (orderNo?: number) =>
+          entry
+            .listOrderItems({
+              customerCode: usd.customerCode,
+              specNo,
+              ...(orderNo === undefined ? {} : { orderNo }),
+            })
+            .pipe(
+              Effect.map(([item]) =>
+                item!.quoteCharges.map((c) =>
+                  [500, 1000].map((q) => specChargeAt({ price: c.value, amounts: c.amounts }, q)),
+                ),
+              ),
+            );
+        // C$330 and C$300 ÷ 1.25.
+        expect(yield* offered()).toEqual([[264, 240]]);
+
+        // A new order takes today's divisor; the order already entered keeps its own.
+        yield* setUsdSell(1.5);
+        expect(yield* offered()).toEqual([[220, 200]]);
+        expect(yield* offered(saved.orderNo)).toEqual([[264, 240]]);
+
+        // The account moves to Canadian dollars: they are as the item keeps them.
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE customers SET currency_code = 'CAD' WHERE code = ${usd.customerCode}`;
+        expect(yield* offered()).toEqual([[330, 300]]);
+      }),
+    ),
+  );
+
+  it.effect("holds a US$ line to the minimum order value in US dollars", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        yield* setUsdSell(1.25);
+        const { entry, orders, specs } = yield* clients;
+        /** 500 of an item at C$2.00 (C$1,000), whose 500 break has this C$ minimum. */
+        const item = (currency: "CAD" | "USD", minOrderValue: number) =>
+          Effect.gen(function* () {
+            const { a } = yield* account(currency);
+            yield* specs.setSpecMinOrderValues({
+              specNo: a.specNo,
+              minimums: [{ quantity: 500, minOrderValue }],
+            });
+            return { specNo: a.specNo, quantity: 500 };
+          });
+        const preview = (line: { readonly specNo: string; readonly quantity: number }) =>
+          entry
+            .previewOrderLine({ ...line, versionNo: 1 })
+            .pipe(Effect.map((p) => [p.lineValue, p.minimum?.minOrderValue, p.belowMinimum]));
+        expect(yield* preview(yield* item("CAD", 900))).toEqual([1000, 900, false]);
+        expect(yield* preview(yield* item("CAD", 1100))).toEqual([1000, 1100, true]);
+
+        // US$800 is the same C$1,000: above C$900 (US$720), below C$1,100 (US$880).
+        const above = yield* item("USD", 900);
+        expect(yield* preview(above)).toEqual([800, 720, false]);
+        const { line } = yield* orders.createOrderFromSpec({ ...above, dueOn: DUE });
+        expect(line).toMatchObject({ price: 1.6, belowMinOrderValue: null });
+
+        const below = yield* item("USD", 1100);
+        expect(yield* preview(below)).toEqual([800, 880, true]);
+        const enter = { ...below, dueOn: DUE };
+        expect(yield* orders.createOrderFromSpec(enter).pipe(Effect.flip)).toMatchObject({
+          _tag: "BelowMinimumOrderValue",
+          minOrderValue: 880,
+          lineValue: 800,
+        });
+        const accepted = yield* orders.createOrderFromSpec({ ...enter, acceptBelowMinimum: true });
+        expect(accepted.line.belowMinOrderValue).toBe(880);
+
+        // Amending the line down checks it the same way: 440 at US$1.60 is US$704, under US$720.
+        const amend = (quantity: number) => orders.amendOrderLine({ lineId: line.id, quantity });
+        expect((yield* amend(450)).lines[0]).toMatchObject({ quantity: 450, lineValue: 720 });
+        const refused = yield* amend(440).pipe(Effect.flip);
+        expect(refused).toMatchObject({ _tag: "BelowMinimumOrderValue", minOrderValue: 720 });
       }),
     ),
   );
