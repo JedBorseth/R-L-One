@@ -1,13 +1,20 @@
 import { PgClient } from "@effect/sql-pg";
 import { expect, layer } from "@effect/vitest";
-import { type CustomerCode, isWrite, RlOneRpcs, staffUserWithRoles } from "@rl-one/domain";
+import {
+  type CustomerCode,
+  HISTORY_ROOT_TABLES,
+  isWrite,
+  RlOneRpcs,
+  type Role,
+  staffUserWithRoles,
+} from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
-import { mayRead } from "../src/history/ChangeHistoryRepo.ts";
+import { HISTORY_FIELDS, mayRead } from "../src/history/fields.ts";
 import { historySession } from "../src/history/session.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
@@ -86,11 +93,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         ["contact_email", "dock@zz.example"],
         ["contact_name", "Zed Dock"],
       ]);
-      const office = staffUserWithRoles(testUser, ["readonly"]);
-      const floor = staffUserWithRoles(testUser, ["shopfloor"]);
-      for (const field of ["phone", "contact_name", "contact_email"]) {
-        expect([mayRead(office, field), mayRead(floor, field)]).toEqual([true, false]);
-      }
     }),
   );
 
@@ -170,6 +172,112 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
     }),
   );
 
+  it.effect("shows a quote's inputs and notes as its page does", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const quote = yield* client.createQuote({
+        quoteType: "custom",
+        customerCode: yield* fixtures.customer(),
+      });
+      yield* client.saveQuote({
+        quoteNo: quote.quoteNo,
+        inputs: { columns: { mode: "qty", values: [1000] }, unitCost: 1, gpPct: 50 },
+        notesDoc: [{ id: "a", type: "p", text: "Call Zed\n604-555-0100 first" }],
+      });
+      const quoteAs = (role: Role) =>
+        Effect.gen(function* () {
+          const shown = yield* client.getQuote({ quoteNo: quote.quoteNo }).pipe(asRoles([role]));
+          const { entries } = yield* client
+            .listRecordHistory({ kind: "quote", key: String(quote.quoteNo) })
+            .pipe(asRoles([role]));
+          const field = (name: string) =>
+            entries.flatMap((e) => e.fields).find((f) => f.field === name);
+          return { shown, inputs: field("inputs"), notes: field("notes_doc") };
+        });
+
+      for (const role of [
+        "sales",
+        "estimating",
+        "production",
+        "purchasing",
+        "shopfloor",
+      ] as const) {
+        const { shown, inputs, notes } = yield* quoteAs(role);
+        expect(inputs?.hidden, role).toBe(shown.inputs === null);
+        expect(notes?.after, role).toContain(JSON.stringify(shown.notesDoc[0]!.text));
+        expect(notes?.after?.includes("555"), role).toBe(role !== "shopfloor");
+      }
+      expect((yield* quoteAs("sales")).inputs?.hidden).toBe(false);
+      expect((yield* quoteAs("production")).inputs?.hidden).toBe(true);
+    }),
+  );
+
+  it.effect("shows a sample's people and phone numbers to staff who see contact details", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const spec = yield* fixtures.spec(yield* fixtures.customer());
+      yield* client.createSpecSample({
+        specNo: spec.specNo,
+        requestedBy: "Zed Asker",
+        quantity: 5,
+        notes: "Two flat, call 604-555-0100",
+      });
+      const sampleAs = (roles: ReadonlyArray<Role>) =>
+        client.listRecordHistory({ kind: "spec", key: spec.specNo }).pipe(
+          asRoles(roles),
+          Effect.map((page) => {
+            const entry = page.entries.find((e) => e.table === "spec_samples");
+            const field = (name: string) => entry?.fields.find((f) => f.field === name);
+            return { by: field("requested_by"), notes: field("notes"), qty: field("quantity") };
+          }),
+        );
+
+      expect(yield* sampleAs(["shopfloor"])).toMatchObject({
+        by: { hidden: true, before: null, after: null },
+        notes: { hidden: false, after: "Two flat, call [contact hidden]" },
+        qty: { hidden: false, after: "5" },
+      });
+      for (const role of ["readonly", "sales", "production", "estimating"] as const) {
+        expect(yield* sampleAs([role]), role).toMatchObject({
+          by: { hidden: false, after: "Zed Asker" },
+          notes: { hidden: false, after: "Two flat, call 604-555-0100" },
+        });
+      }
+    }),
+  );
+
+  it.effect("shows a purchase order's prices to staff who see costs", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+      });
+      const lineAs = (role: Role) =>
+        client.listRecordHistory({ kind: "purchaseOrder", key: String(po.poNo) }).pipe(
+          asRoles([role]),
+          Effect.map((page) => {
+            const entry = page.entries.find((e) => e.table === "purchase_order_lines");
+            const field = (name: string) => entry?.fields.find((f) => f.field === name);
+            return { label: entry?.label, price: field("price"), what: field("description") };
+          }),
+        );
+
+      for (const role of ["purchasing", "estimating", "accounts", "manager"] as const) {
+        expect(yield* lineAs(role), role).toMatchObject({ price: { hidden: false, after: "4" } });
+      }
+      for (const role of ["sales", "production", "readonly"] as const) {
+        expect(yield* lineAs(role), role).toMatchObject({
+          label: "1",
+          price: { hidden: true, before: null, after: null },
+          what: { hidden: false, after: "ZZ tape" },
+        });
+      }
+    }),
+  );
+
   it.effect("has an empty page for a record that doesn't exist", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
@@ -204,6 +312,30 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
     }),
   );
 
+  it.effect("says who sees every column it records", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      // `recorded` leaves out the columns `track_change_history` does.
+      const columns = yield* sql<{ name: string; recorded: boolean }>`
+        SELECT h.table_name || '.' || a.attname AS name,
+               a.attgenerated = '' AND a.atttypid <> 'tsvector'::regtype AND a.attname NOT IN
+                 ('created_at', 'updated_at', 'updated_by', 'idempotency_key') AS recorded
+        FROM change_history_tables h
+        JOIN pg_attribute a ON a.attrelid = h.table_name::regclass
+        WHERE a.attnum > 0 AND NOT a.attisdropped
+          AND coalesce(h.root_table, h.table_name) IN
+            ${sql.in(Object.values(HISTORY_ROOT_TABLES))}`;
+      const listed = Object.entries(HISTORY_FIELDS).flatMap(([table, groups]) =>
+        Object.values(groups).flatMap((names) => names.map((name) => `${table}.${name}`)),
+      );
+      const missing = columns.filter((c) => c.recorded).map((c) => c.name);
+      expect(missing.filter((name) => !listed.includes(name))).toEqual([]);
+      const real = columns.map((c) => c.name);
+      expect(listed.filter((name) => !real.includes(name))).toEqual([]);
+      expect(listed.filter((name, i) => listed.indexOf(name) !== i)).toEqual([]);
+    }),
+  );
+
   it.effect("records every table it lists, and keeps its own rows out of the live feed", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -217,6 +349,56 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
       expect(ignored!.ignored).toBe(true);
     }),
   );
+});
+
+layer(Layer.empty)("who sees a recorded field", (it) => {
+  const ROLES_WITH = {
+    prices: ["admin", "manager", "sales", "estimating", "accounts"],
+    costs: ["admin", "manager", "estimating", "purchasing", "accounts"],
+    both: ["admin", "manager", "estimating", "accounts"],
+  } as const;
+  const OFFICE = [
+    "admin",
+    "manager",
+    "sales",
+    "estimating",
+    "production",
+    "purchasing",
+    "accounts",
+    "readonly",
+  ] as const;
+  const seenBy = (table: string, field: string) =>
+    [...OFFICE, "shopfloor" as const].filter((role) =>
+      mayRead(staffUserWithRoles(testUser, [role]), table, field),
+    );
+
+  it.each([
+    ["sales_order_lines", "price", ROLES_WITH.prices],
+    ["sales_order_lines", "rolled_back_from", ROLES_WITH.prices],
+    ["sales_order_lines", "cost_price", ROLES_WITH.costs],
+    ["quotes", "usd_sell", ROLES_WITH.prices],
+    ["quotes", "ai_notes", ROLES_WITH.prices],
+    ["quotes", "results", ROLES_WITH.both],
+    ["quotes", "inputs", ["admin", "manager", "sales", "estimating", "accounts"]],
+    ["quotes", "price_unit", [...OFFICE, "shopfloor"]],
+    ["quotes", "fx_usdcad", ROLES_WITH.prices],
+    ["quote_breaks", "margin_pct", ROLES_WITH.both],
+    ["quotes", "copy_attention", OFFICE],
+    ["spec_samples", "replied_by", OFFICE],
+    ["delivery_addresses", "contact_name", OFFICE],
+    ["delivery_addresses", "address_lines", OFFICE],
+    ["supplier_part_prices", "price", ROLES_WITH.costs],
+    ["purchase_order_lines", "discount_pct", [...OFFICE, "shopfloor"]],
+    ["customer_prices", "description", ROLES_WITH.prices],
+    ["customer_price_bands", "from_qty", ROLES_WITH.prices],
+    ["invoice_lines", "discount_pct", [...OFFICE, "shopfloor"]],
+    ["invoice_lines", "price", ROLES_WITH.prices],
+    ["works_orders", "due_on", [...OFFICE, "shopfloor"]],
+    ["works_orders", "a_column_nobody_listed", []],
+    ["a_table_nobody_listed", "id", []],
+  ])("%s.%s", (table, field, roles) => {
+    expect(seenBy(table, field)).toEqual(roles);
+  });
 });
 
 layer(Layer.empty)("which calls run as their user", (it) => {

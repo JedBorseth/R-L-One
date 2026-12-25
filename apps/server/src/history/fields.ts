@@ -1,0 +1,364 @@
+import { type StaffUser, seesQuoteWorkings } from "@rl-one/domain";
+
+/**
+ * Who sees a recorded field's values in History (docs/change-history.md, "Who sees what"). A
+ * field follows the page it is on: History shows its values to the staff its record's page
+ * shows it to.
+ */
+type Visibility =
+  /** Whoever may open the record. */
+  | "open"
+  /** Selling prices and values: `prices.view`. */
+  | "price"
+  /** Costs, markups and what suppliers charge: `costs.view`. */
+  | "cost"
+  /** Cost against price: both. */
+  | "margin"
+  /** A quote's inputs and buying exchange rate: `seesQuoteWorkings`. */
+  | "workings"
+  /** Addresses, phone numbers, emails, contact people and credit standing: `contacts.view`. */
+  | "contact"
+  /** Bookkeeping that means nothing to a reader. */
+  | "never";
+
+type FieldsByVisibility = { readonly [V in Visibility]?: ReadonlyArray<string> };
+
+const fields = (names: string): ReadonlyArray<string> => names.trim().split(/\s+/);
+
+/**
+ * Every recorded column of the tables a History panel shows, by table. A column that isn't
+ * here shows only that it changed, to everyone, so a migration that adds one lists it here too
+ * (`apps/server/test/change-history.test.ts` checks).
+ */
+export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = {
+  customers: {
+    open: fields(`
+      code name account_type rep_code sales_coordinator_code area_code classification_code
+      market_code sector_code enquiry_source_code delivery_code zone_code tax_code currency_code
+      delivery_instructions delivery_restrictions tax_number email_invoices alt_code notes
+      inactive no_further_contact lapsed_reason_code created_by item_prefix
+      apply_delivery_charge home_or_export new_customer_form_on new_customer_form_by
+      converted_at converted_by converted_without_checks po_required next_item_no
+      delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account
+    `),
+    contact: fields(`
+      address_lines postcode phone fax email credit_limit credit_status payment_terms city
+      region country cash_account credit_application_on credit_application_by latitude longitude
+    `),
+  },
+  contacts: {
+    open: fields("id customer_code exclude_from_mailshots"),
+    contact: fields("surname forename salutation job_title phone mobile email notes position fax"),
+  },
+  credit_overrides: {
+    open: fields("id customer_code created_by"),
+    contact: fields("kind reason used_at used_by used_ref cancelled_at cancelled_by"),
+  },
+  customer_price_bands: {
+    price: fields("customer_price_id from_qty price_each"),
+    cost: fields("approved_cost_each"),
+  },
+  customer_prices: {
+    price: fields(`
+      id customer_code part_id customer_part_no description currency_code live
+      delivery_address_id prices_approved_at prices_approved_by
+    `),
+  },
+  delivery_addresses: {
+    open: fields(`
+      id customer_code number name is_default trade_delivery delivery_restrictions delivery_code
+      zone_code active tax_code short_name
+    `),
+    contact: fields(`
+      address_lines postcode phone city region country latitude longitude contact_name
+      contact_email
+    `),
+  },
+  suppliers: {
+    open: fields(`
+      code name currency_code tax_code is_outworker notes inactive created_by board_min_msf
+      board_small_order_premium board_tolerance_pct buyer_code home_import default_nominal
+      board_lead_days board_cover_weeks board_max_cover_weeks board_breaks_per_order
+    `),
+    contact: fields(`
+      address_lines postcode phone fax email po_email city region country latitude longitude
+    `),
+  },
+  supplier_addresses: {
+    open: fields("id supplier_code number name active"),
+    contact: fields("address_lines postcode phone city region country latitude longitude"),
+  },
+  supplier_contacts: {
+    open: fields("id supplier_code is_main"),
+    contact: fields(`
+      surname forename salutation job_title phone mobile email notes fax contact_code
+    `),
+  },
+  supplier_material_price_bands: {
+    open: fields("supplier_material_id band_no from_ft2 to_ft2"),
+    cost: fields("price_per_msf"),
+  },
+  supplier_materials: {
+    open: fields("contract_prices id material_id supplier_code supplier_ref currency_code active"),
+    cost: fields("transport_cost"),
+  },
+  supplier_part_prices: {
+    open: fields("id supplier_code part_id unit_code pack_size supplier_ref"),
+    cost: fields("price"),
+  },
+  specs: {
+    open: fields(`
+      id spec_no customer_code latest_version archived created_by item_no ai_source_file
+      ai_converted_at ai_confidence ai_reviewed_at ai_reviewed_by
+    `),
+    price: fields("potential_value ai_notes"),
+  },
+  spec_charges: {
+    open: fields("id spec_version_id description unit_code"),
+    price: fields("price amounts"),
+  },
+  spec_components: {
+    open: fields(`
+      spec_version_id seq component_spec_id qty_per_kit notes component_part_id supplier_code
+      moq overs_pct
+    `),
+    cost: fields("unit_cost setup_cost"),
+  },
+  spec_documents: {
+    open: fields(`
+      id spec_id reference url notes remind_on_job_sheet remind_on_acknowledgement created_by
+    `),
+  },
+  spec_qty_breaks: {
+    open: fields("spec_version_id seq quantity"),
+    price: fields("price_each price_fixed min_order_value"),
+    cost: fields("total_cost_per_1000 markup_pct"),
+  },
+  spec_route_ops: {
+    open: fields(`
+      spec_version_id seq machine_code operation_code setup_minutes run_speed operators
+      outside_process_code piece
+    `),
+  },
+  spec_samples: {
+    open: fields(`
+      id spec_id sample_no version_no requested_on due_on quantity notes status replied_on
+      reply_notes
+    `),
+    contact: fields("requested_by replied_by"),
+  },
+  spec_versions: {
+    open: fields(`
+      price_unit_code id spec_id version_no status lost_reason_code customer_ref alt_ref
+      description classification_code delivery_address_id style_id length_16ths width_16ths
+      depth_16ths joint closure glue_flap_16ths number_out_deckle number_out_chop die_cut
+      die_ref trim_deckle_16ths trim_chop_16ths supplier_material_id stock_board_part_id
+      blank_width_16ths blank_length_16ths printed print_method print_ref colours
+      pallet_type_code pallet_qty bundled bundle_qty bought_in bought_in_type job_notes
+      special_requirements external_notes version_reason created_by mill_scores_16ths
+      cross_scores_16ths inner_sleeve inner_supplier_material_id inner_stock_board_part_id
+      sheet_deckle_16ths sheet_chop_16ths sheet_custom hand_holes labels_per_pallet straps
+      max_pallet_height_16ths overhang shrink_wrap shroud pallet_qty_fixed blank2_width_16ths
+      blank2_length_16ths number_out_deckle2 number_out_chop2 component2_mill_scores_16ths
+      component2_cross_scores_16ths component3_mill_scores_16ths component3_cross_scores_16ths
+      blank_manual scores_manual sheet_manual board_combination cross_reverse_scores
+      internal_notes inner_blank_width_16ths inner_blank_length_16ths inner_cross_scores_16ths
+      die_cut_type die_width_16ths die_length_16ths order_across order_along
+      order_trim_width_16ths order_trim_length_16ths
+    `),
+    price: fields("pallet_price"),
+    contact: fields("contact_id"),
+  },
+  quotes: {
+    open: fields(`
+      price_unit id quote_no quote_type customer_code title quote_date valid_days status
+      lost_reason_code lost_note sent_at decided_at customer_notes internal_notes notes_doc
+      approval_status spec_id sales_order_no created_by description quote_code requote_of_id
+      family_id requote_reason win_rating_pct item_no item_version our_ref your_ref join_type
+      printed copy_hidden_quantities copy_show_delivered copy_note copy_special_instructions
+      copy_approved_by ai_source_file ai_converted_at ai_confidence ai_reviewed_at
+      ai_reviewed_by pallet_size new_die_needed new_plate_needed new_plate_colours
+    `),
+    price: fields("price_overrides ai_notes pallet_price usd_sell"),
+    margin: fields("results"),
+    workings: fields("inputs fx_usdcad"),
+    contact: fields("contact_id ship_to_address_id copy_attention"),
+  },
+  quote_breaks: {
+    open: fields("quote_id seq quantity labour_hours"),
+    price: fields("calc_unit_price unit_price price_override total delivered_unit_price"),
+    cost: fields("unit_cost"),
+    margin: fields("margin_pct"),
+  },
+  sales_orders: {
+    open: fields(`
+      order_no customer_code order_date customer_po delivery_address_id special_instructions
+      status created_by ack_sent_at ack_sent_by currency_code exchange_rate
+    `),
+    never: fields("ack_sent_digest"),
+  },
+  order_line_price_changes: {
+    open: fields(`
+      id sales_order_line_id line_no from_part_no to_part_id status requested_at requested_by
+      decided_at decided_by
+    `),
+    price: fields("old_price new_price price_source price_increase_id pre_increase_price"),
+  },
+  sales_order_call_offs: {
+    open: fields("id sales_order_line_id seq due_on quantity reference created_by"),
+  },
+  sales_order_charges: {
+    open: fields("id order_no description recurring invoiced"),
+    price: fields("value"),
+  },
+  sales_order_lines: {
+    open: fields(`
+      price_unit_code price_source price_increase_id id order_no line_no part_id description
+      order_type quantity due_on plan_on customer_po delivery_ref despatched_qty status
+      created_by rolled_back_increase_id rolled_back_at rolled_back_by rollback_reason
+      below_min_accepted_by exact_qty disposable_pallets v_on_flats
+    `),
+    price: fields("price pre_increase_price rolled_back_from below_min_order_value pallet_price"),
+    cost: fields("cost_price"),
+  },
+  sales_order_notes: {
+    open: fields("id order_no note created_by"),
+  },
+  works_orders: {
+    open: fields(`
+      wo_no sales_order_line_id part_id quantity due_on status job_notes special_requirements
+      job_sheet_printed_at completed_at created_by kit_wo_no completion_reason auto_completed
+      board_required_on board_no_overage board_overage_pct spec_sample_id
+      board_issue_completed_at job_sheet_void_note roll_waste_ft
+    `),
+    cost: fields("unit_cost"),
+  },
+  job_close_outs: {
+    open: fields(`
+      id wo_no planned_board_part_id actual_board_part_id board_switched planned_number_up
+      actual_number_up planned_sheets issued_sheets actual_sheets planned_good booked_good
+      actual_good booked_scrap actual_scrap planned_pallets booked_pallets actual_pallets
+      expected_good unaccounted variance_pct tolerance_pct last_off_initials warnings reason
+      created_by
+    `),
+  },
+  job_operations: {
+    open: fields(`
+      id wo_no seq machine_code operation_code setup_minutes run_speed operators planned_qty
+      planned_on sequence_on_day date_locked booked_qty scrapped_qty setup_hours run_hours
+      down_hours completed_at outside_process_code piece
+    `),
+  },
+  job_receipts: {
+    open: fields(`
+      id wo_no quantity received_at notes created_by operator_code crew_size reversal_of reason
+      amends_id final_booking last_off_initials check_warnings
+    `),
+    cost: fields("unit_cost"),
+  },
+  kit_job_components: {
+    open: fields("kit_wo_no seq part_id qty_per_kit bought_in supplier_code use_stock"),
+    cost: fields("unit_cost"),
+  },
+  material_issues: {
+    open: fields(`
+      id wo_no pallet_id part_id quantity issued_at reversal_of created_by damaged_qty short_qty
+      notes substitute
+    `),
+    cost: fields("unit_cost"),
+  },
+  production_bookings: {
+    open: fields(`
+      id job_operation_id good_qty scrap_qty setup_hours run_hours down_hours reason_code
+      operator_code booked_at notes corrects_id created_by downtime_reason_code
+      waste_reason_code crew_size
+    `),
+  },
+  purchase_orders: {
+    open: fields(`
+      po_no type category supplier_code supplier_address_id deliver_to
+      customer_delivery_address_id sales_order_no order_date currency_code notes status
+      created_by exchange_rate printed_at printed_by unlocked_at unlocked_by
+    `),
+  },
+  purchase_order_lines: {
+    open: fields(`
+      price_basis discount_pct expense_cost_centre id po_no line_no part_id description quantity
+      unit_code sheet_ft2 due_on works_order_no sales_order_line_id received_qty status
+      completed_at expense_department expense_nominal pack_size supplier_ref job_operation_id
+      step_qty_each acknowledged_at acknowledged_by collection_status collection_status_at
+      collection_status_by tooling_kind tooling_id tooling_number tooling_die_type
+      tooling_colours tooling_spec_ids mill_scores_16ths with_mill_scores tooling_repair
+    `),
+    cost: fields("price expected_value"),
+  },
+  despatch_notes: {
+    open: fields(`
+      despatch_no customer_code delivery_address_id despatch_date narrative haulier status
+      created_by blind gross_weight net_weight volume delivery_method delivery_window
+      freight_terms call_ahead call_ahead_note pallet_count pallet_groups freight_method
+      freight_description freight_invoice_line_id
+    `),
+    price: fields("freight_amount"),
+  },
+  despatch_lines: {
+    open: fields(`
+      id despatch_no sales_order_line_id part_id quantity complete_line call_off_id pallet_count
+      drop_ship prebilled_qty
+    `),
+  },
+  despatch_pallets: {
+    open: fields("despatch_line_id pallet_id quantity"),
+  },
+  despatch_proofs: {
+    open: fields("despatch_no file_name content_type size_bytes content uploaded_by uploaded_at"),
+    never: fields("storage_key"),
+  },
+  invoices: {
+    open: fields(`
+      id invoice_no type customer_code delivery_address_id despatch_no sales_order_no
+      credited_invoice_id invoice_date customer_po narrative currency_code return_goods status
+      issued_at posted_at posting_ref created_by haulier note_no credit_ref invoice_only
+      period_year_no period_no exchange_rate
+    `),
+    price: fields("goods_total tax_total total"),
+  },
+  invoice_lines: {
+    open: fields(`
+      price_unit_code plussage_pct discount_pct price_credit id invoice_id line_no
+      sales_order_line_id despatch_line_id credited_line_id part_id description quantity
+      tax_code tax_rate_pct is_charge sales_order_charge_id sales_order_no customer_po
+      space_before income_account bills_ahead prebill_released_qty
+    `),
+    price: fields("price goods_value tax_value"),
+    cost: fields("cost_price"),
+  },
+};
+
+const visibilityOf: ReadonlyMap<string, Visibility> = new Map(
+  Object.entries(HISTORY_FIELDS).flatMap(([table, groups]) =>
+    Object.entries(groups).flatMap(([visibility, names]) =>
+      names.map((name) => [`${table}.${name}`, visibility as Visibility] as const),
+    ),
+  ),
+);
+
+/** Whether `user` may see the values of `field` of `table` in History. */
+export const mayRead = (user: StaffUser, table: string, field: string): boolean => {
+  switch (visibilityOf.get(`${table}.${field}`)) {
+    case "open":
+      return true;
+    case "price":
+      return user.can("prices.view");
+    case "cost":
+      return user.can("costs.view");
+    case "margin":
+      return user.can("prices.view") && user.can("costs.view");
+    case "workings":
+      return seesQuoteWorkings((permission) => user.can(permission));
+    case "contact":
+      return user.can("contacts.view");
+    default:
+      return false;
+  }
+};
