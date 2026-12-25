@@ -154,8 +154,8 @@ function MoveToTrimBody({
       return setError("Enter how many trimmed sheets, a whole number.");
     }
     const taken = fromQuantity.trim() === "" ? undefined : Number(fromQuantity);
-    if (taken !== undefined && !(taken > 0)) {
-      return setError("Sheets of stock board taken is more than 0.");
+    if (taken !== undefined && !(Number.isInteger(taken) && taken > 0)) {
+      return setError("Enter how many sheets of stock board were taken, a whole number.");
     }
     if (from.kind === "stock" && reason.trim() === "") {
       return setError("Stock board moved to trim is written off: say why.");

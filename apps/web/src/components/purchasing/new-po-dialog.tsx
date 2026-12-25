@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { CircleAlertIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -137,6 +138,9 @@ function NewPurchaseOrderBody({
   const [notes, setNotes] = useState("");
   // The sales order a sundry PO is bought for (OrderlineBOX's Manual Order box).
   const [salesOrder, setSalesOrder] = useState("");
+  useDirtyDialog(
+    supplierCode !== "" || typedRate !== null || notes.trim() !== "" || salesOrder.trim() !== "",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const supplier = suppliers.find((s) => s.code === supplierCode);

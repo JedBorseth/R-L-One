@@ -56,6 +56,8 @@ const decodeFromPart = Schema.decodeUnknownEffect(
       partNo: Schema.String,
       kind: Schema.String,
       isTrim: Schema.Boolean,
+      width16ths: Schema.NullOr(Schema.Int),
+      length16ths: Schema.NullOr(Schema.Int),
     }),
   ),
 );
@@ -365,7 +367,8 @@ export class BoardLotRepo extends Context.Service<
               });
             }
             const [from] = yield* sql`
-              SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim"
+              SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim",
+                     deckle_16ths AS "width16ths", chop_16ths AS "length16ths"
               FROM parts WHERE id = ${input.fromPartId}
             `.pipe(Effect.flatMap(decodeFromPart), Effect.orDie);
             if (!from) {
@@ -378,6 +381,33 @@ export class BoardLotRepo extends Context.Service<
             }
             fromPartId = from.id;
             fromQuantity = Math.round((input.fromQuantity ?? input.quantity) * 100) / 100;
+            if (!Number.isInteger(fromQuantity)) {
+              return yield* new ValidationFailed({
+                message: "Stock board is taken in whole sheets",
+              });
+            }
+            if (from.width16ths !== null && from.length16ths !== null) {
+              const across = Math.max(from.width16ths, from.length16ths);
+              const along = Math.min(from.width16ths, from.length16ths);
+              const size = `${from.width16ths / 16} × ${from.length16ths / 16} in`;
+              if (
+                Math.max(input.width16ths, input.length16ths) > across ||
+                Math.min(input.width16ths, input.length16ths) > along
+              ) {
+                return yield* new ValidationFailed({
+                  message: `The trimmed size is bigger than the ${size} sheet it is cut from`,
+                });
+              }
+              const most = Math.floor(
+                (fromQuantity * from.width16ths * from.length16ths) /
+                  (input.width16ths * input.length16ths),
+              );
+              if (input.quantity > most) {
+                return yield* new ValidationFailed({
+                  message: `${fromQuantity} ${fromQuantity === 1 ? "sheet" : "sheets"} of ${size} can't make ${input.quantity} trimmed sheets of that size: at most ${most}`,
+                });
+              }
+            }
             const fromPo =
               input.fromPoRef === undefined
                 ? sql`true`
@@ -470,7 +500,9 @@ export class BoardLotRepo extends Context.Service<
       const toRack = Effect.fn("BoardLotRepo.toRack")(
         function* (partId: number, poRefText: string | null) {
           const [part] = yield* sql`
-            SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim" FROM parts WHERE id = ${partId}
+            SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim",
+                   deckle_16ths AS "width16ths", chop_16ths AS "length16ths"
+            FROM parts WHERE id = ${partId}
           `.pipe(Effect.flatMap(decodeFromPart), Effect.orDie);
           if (!part) return yield* new NotFound({ entity: "Part", key: String(partId) });
           if (!part.isTrim) {

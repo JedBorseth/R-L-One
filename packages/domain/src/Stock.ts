@@ -312,6 +312,8 @@ export type CustomerLocationTransferLine = typeof CustomerLocationTransferLine.T
 export const PalletQuantityChange = Schema.Struct({
   palletId: RowId,
   quantity: NonNegative,
+  /** What the pallet held when the new quantity was typed: refused if that has changed since. */
+  was: Schema.optionalKey(NonNegative),
 });
 export type PalletQuantityChange = typeof PalletQuantityChange.Type;
 

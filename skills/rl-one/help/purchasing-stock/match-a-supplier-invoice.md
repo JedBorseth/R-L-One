@@ -19,14 +19,14 @@ Purchasing → **Supplier invoices** (needs `costs.view`). **Allocate invoice** 
 ## Steps
 
 1. Click **Allocate invoice**.
-2. Enter the **Supplier code**, **Supplier invoice no.**, and optionally **Internal ref**,
-   **Invoice date** and **Due date**.
+2. Enter the **Supplier code**, **Supplier invoice no.** and **Invoice date** (today to start
+   with), and optionally **Internal ref** and **Due date** (not before the invoice date).
 3. **Receipts not yet invoiced** lists the supplier's receipt lines with something still to
    match (**To match**, **Unit cost**, **PO value**). Tick each receipt the invoice bills.
 4. To bill only part of one, type a **Quantity** (a split). Where the supplier charged a
    different amount, type the **Invoiced value**; the **Variance** shows.
 5. Under **Charges**, **Add charge** for delivery or anything else with no receipt behind it:
-   a description and a value.
+   a description and a value. Amounts can have a thousands comma, like 1,250.50.
 6. Check **Allocate**: Receipts, Charges, **Invoice total** and **Variance from PO prices**.
    If there is a variance, tick **Accept the difference from the PO prices**.
 7. Click **Allocate invoice**.

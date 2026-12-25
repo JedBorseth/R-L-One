@@ -2,6 +2,7 @@ import {
   type BoardOrderKind,
   BoardOrderToPrint,
   bandPrice,
+  businessDate,
   type CollectionStatus,
   CurrentUser,
   GoodsReceipt,
@@ -1342,6 +1343,9 @@ export class PurchasingRepo extends Context.Service<
             if (part?.kind !== "board") {
               return yield* refuse("A board PO line needs a board or roll part");
             }
+            if (!Number.isInteger(line.quantity)) {
+              return yield* refuse("Board is ordered in whole sheets");
+            }
             priceBasis = line.priceBasis ?? "per_msf";
             if (priceBasis !== "per_msf") {
               return yield* refuse("Board is priced per MSF");
@@ -1797,6 +1801,9 @@ export class PurchasingRepo extends Context.Service<
                 message: `The quantity cannot go below the ${line.receivedQty} already received`,
               });
             }
+            if (line.partKind === "board" && !Number.isInteger(input.quantity)) {
+              return yield* new ValidationFailed({ message: "Board is ordered in whole sheets" });
+            }
             patch.quantity = input.quantity;
           }
           if (line.status === "complete") {
@@ -2101,6 +2108,11 @@ export class PurchasingRepo extends Context.Service<
         const ids = input.lines.map((l) => l.poLineId);
         if (new Set(ids).size !== ids.length) {
           return yield* new ValidationFailed({ message: "A PO line appears twice" });
+        }
+        if (input.receivedOn !== undefined && input.receivedOn > businessDate()) {
+          return yield* new ValidationFailed({
+            message: "Goods can't be received on a date still to come",
+          });
         }
         const locked = yield* lockLines(ids);
         const byId = new Map(locked.map((l) => [l.id, l]));

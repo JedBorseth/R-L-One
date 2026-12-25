@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { useDieTypeOptions } from "@/components/tooling/die-types";
@@ -391,8 +392,12 @@ function LineForm({
   /** Board and roll lines keep their own unit (sheets, pounds). */
   const fixedUnit = kind === "board" || kind === "roll";
   const [draft, setDraft] = useState<Draft>(() => draftOf(line));
+  const [opened] = useState(draft);
   const [part, setPart] = useState<PurchasablePart | null>(null);
   const [board, setBoard] = useState<StockPart | null>(null);
+  useDirtyDialog(
+    part !== null || board !== null || JSON.stringify(draft) !== JSON.stringify(opened),
+  );
   /** The price a stock sheet line takes when the supplier's breaks count the whole order. */
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
   const onOrderPrice = useCallback((price: number | null) => setOrderPrice(price), []);
@@ -449,6 +454,12 @@ function LineForm({
         : undefined;
     if (!NUMBER.test(draft.quantity) || !(Number(draft.quantity) > 0)) {
       return setError("Enter the quantity to order.");
+    }
+    if (kind === "board" && !Number.isInteger(Number(draft.quantity))) {
+      return setError("Enter a whole number of sheets.");
+    }
+    if (showCosts && line && line.price !== null && draft.price.trim() === "") {
+      return setError("Enter the price, or 0 for none.");
     }
     for (const [label, value] of [
       ["price", draft.price],
