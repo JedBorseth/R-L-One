@@ -154,6 +154,11 @@ export function CreateDespatchBody({
   const [dropShips, setDropShips] = useState<ReadonlyArray<boolean>>(() =>
     rows.map((r) => r.dropShip),
   );
+  // Lines to close although less than is outstanding ships (PCKt009's complete tick).
+  // By row id: the rows are a live list, so a line someone else ships can leave it.
+  const [closeShort, setCloseShort] = useState<Readonly<Record<string, boolean>>>({});
+  // The customer's PO for lines that came with none (PCKt009's `custorder`).
+  const [customerPos, setCustomerPos] = useState<Readonly<Record<string, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const customer = useDespatchCustomer(rows[0]?.customerCode);
   const creditStatus = customer?.creditStatus ?? null;
@@ -277,6 +282,12 @@ export function CreateDespatchBody({
     return null;
   };
 
+  /** The customer's PO typed on a line that still has none. */
+  const keyedPo = (r: ReadyRow) => {
+    const customerPo = r.customerPo.trim() === "" ? (customerPos[r.id] ?? "").trim() : "";
+    return customerPo === "" ? {} : { customerPo };
+  };
+
   /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
   const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
     const groups = palletGroups.filter(
@@ -292,6 +303,8 @@ export function CreateDespatchBody({
         ...(r.line.callOffId !== null || r.line.unscheduled ? { callOffId: r.line.callOffId } : {}),
         ...(value.linePallets[i] !== undefined ? { palletCount: value.linePallets[i] } : {}),
         ...(dropShips[i] ? { dropShip: true } : {}),
+        ...(closeShort[r.id] && shipsShort(r, value.quantities[i]) ? { completeLine: true } : {}),
+        ...keyedPo(r),
       })),
       ...(shipTo !== null ? { deliveryAddressId: shipTo } : {}),
       ...(elsewhere ? { moveOrdersToAddress: true } : {}),
@@ -431,6 +444,19 @@ export function CreateDespatchBody({
                     <p className="text-muted-foreground max-w-56 truncate text-xs">
                       {r.callOffLabel ? `${r.callOffLabel} · ${r.description}` : r.description}
                     </p>
+                    {r.customerPo.trim() ? (
+                      <p className="text-muted-foreground text-xs">PO {r.customerPo}</p>
+                    ) : (
+                      <Input
+                        className="mt-1 h-7 w-40 text-xs"
+                        aria-label={`Customer PO for line ${r.orderRef}`}
+                        placeholder="No customer PO: add it"
+                        value={customerPos[r.id] ?? ""}
+                        onChange={(e) =>
+                          setCustomerPos((prev) => ({ ...prev, [r.id]: e.target.value }))
+                        }
+                      />
+                    )}
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {formatNumber(r.outstanding)}
@@ -484,6 +510,22 @@ export function CreateDespatchBody({
                         );
                       }}
                     </form.Field>
+                    <form.Subscribe selector={(state) => state.values.quantities[i]}>
+                      {(quantity) =>
+                        shipsShort(r, quantity) && (
+                          <Label className="mt-1 justify-end text-xs font-normal">
+                            <Checkbox
+                              checked={closeShort[r.id] ?? false}
+                              onCheckedChange={(v) =>
+                                setCloseShort((prev) => ({ ...prev, [r.id]: v === true }))
+                              }
+                              aria-label={`Close line ${r.orderRef} short`}
+                            />
+                            Close {formatNumber(shortBy(r, quantity))} short
+                          </Label>
+                        )
+                      }
+                    </form.Subscribe>
                   </td>
                   <td className="text-right">
                     <form.Field name={`linePallets[${i}]`}>
@@ -874,6 +916,19 @@ export function CreateDespatchBody({
     </form>
   );
 }
+
+const shortBy = (r: ReadyRow, quantity: number | undefined) =>
+  Math.round((r.outstanding - (quantity ?? 0)) * 100) / 100;
+
+/**
+ * Whether the line can be closed on this shipment with some of it never shipped. Not while a
+ * call-off schedule has more to deliver than this row: closing the line would drop the rest.
+ */
+const shipsShort = (r: ReadyRow, quantity: number | undefined) =>
+  r.outstanding >= r.line.quantity - r.line.despatchedQty &&
+  quantity !== undefined &&
+  quantity > 0 &&
+  shortBy(r, quantity) > 0;
 
 const onStopMessage = (name: string | undefined) =>
   `${name ?? "The customer"} is on stop: nothing can be shipped to it.`;

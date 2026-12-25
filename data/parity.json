@@ -158,7 +158,10 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "notes": "Reference code kind standard_po_note."
+      "notes": "Reference code kind standard_po_note.",
+      "gaps": [
+        "The standard PO notes on Setup cannot be put on a purchase order."
+      ]
     },
     "PCKm006": {
       "area": "sales",
@@ -230,7 +233,8 @@
         "apps/e2e/tests/usd-orders.spec.ts"
       ],
       "gaps": [
-        "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
+        "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later).",
+        "The customer's last quote date is worked out from item versions, not from quotes."
       ],
       "notes": "Tax code (the old system `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/departures.md, \"PO number required\"). Of the old system's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The old-system import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md). One account can be the house account, which holds RL's generic stock items (the old system's STOCK customer): a House account box on the Edit sheet for setup.edit, a badge on the record, and a houseAccount filter on listCustomers. The account's own address is its bill-to; adding an account can take a separate ship-to (createCustomer shipTo), saved in the same transaction as its default delivery address, which new orders, quotes and freight use (else the bill-to), and the buyer's name, email and phone (createCustomer buyer), saved as its first contact. The record shows Bill to and Default ship to side by side, and the account's delivery instructions as Standing instructions, editable in place and shown in order entry and on each sales order as well as on every BOL. A US state as the province / state makes the country US (a mismatch is refused), and a US account is pointed to the zero-rated export tax code."
     },
@@ -835,7 +839,9 @@
         "apps/web/src/routes/_staff/customers/$code.tsx",
         "apps/web/src/routes/_staff/setup/sheet-limits.tsx"
       ],
-      "gaps": [],
+      "gaps": [
+        "The item's page does not show finished stock, on this version or older ones, and raising a new version does not offer to move the old version's stock to it."
+      ],
       "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute. Documents (PCKt001g) are kept on the spec page as a reference, a link to where the document is (a web address or a file share) and notes, with remind on job sheet and remind on acknowledgement; the job sheet lists those marked for it, and the order acknowledgement prints those marked for it as enclosed and lists them, with their links, for staff to send with it (docs/departures.md, \"Spec documents are links\"). The files themselves (artwork, drawings, PDFs, photos) are uploaded on the spec page's Files panel, which customers, quotes, sales orders, jobs, purchase orders, suppliers and despatches have too (docs/attachments.md). Ordering a bought-in item can raise its supplier PO in the same transaction (PCKt001ebp), from the cheapest supplier with a price on file or one picked. Deliver-to prices have a Margins step (PCKt015a): each band shows the spec's cost at its quantity, the markup and margin, an allowance, Recost (price moved by the change in cost since approval) and Approve, which records the costs and who approved them. Every design field of a version is shown on the spec page and set on its edit sheet: the delivery address and contact (picked from the customer's), classification, selling price unit, trims, the ordered sheet (deckle, chop, custom size) and each component's scores, which the job sheet prints. Like the old system's Dimensions, Update Blank Sizes and Reset Scores actions, Edit item works the blank, scores and ordered sheet out again from the style, sizes and glue flap (the quote's calculation) whenever they change; a value typed over stays, marked manual, with Recalculate (docs/departures.md, \"Edit item recalculates the blank unless it is typed over\"). Scores are edited a row each (add, delete, drag into order) against a running total and a drawing of the blank. The Production sheet on Edit item plans the sheet the item's jobs run on (a stock sheet size or a typed one with the blanks laid out on it, or a different number up) with its trim, waste and the sheets a quantity needs; the job sheet, Board to order, board decisions and material issue use it. Like the old system's Internal notes on Maintain Specifications, an item keeps internal notes for the office, never printed; converting a quote writes what it worked out there (its notes, sheets to order, scores, custom inks, charges to confirm), so the job sheet prints only the job notes and special requirements staff write. Die-cut sheet sizes (Trello card 101; docs/sheet-sizes.md): the die-cut trim popup (PCKt001t) is the Sheet sizes section of Edit item, with four named sizes (blank, die size, press sheet, order sheet), separate width and length trim each of which can be 0, a die-cut type that sets the starting trim (full, partial, box with die-cut features), the order sheet with suggested layouts near 40 x 48, and Setup > Supplier sheet limits (each board supplier's smallest and largest sheet) to check it against.",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
@@ -886,6 +892,9 @@
       ],
       "e2e": [
         "apps/e2e/tests/specs-by-size.spec.ts"
+      ],
+      "gaps": [
+        "The search by size finds items only, not quotes, and its results leave out stock, date and alternate reference."
       ]
     },
     "PCKe021": {
@@ -1094,7 +1103,9 @@
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
         "apps/web/src/routes/_staff/despatch/index.tsx"
       ],
-      "gaps": [],
+      "gaps": [
+        "The despatch history cannot be printed or exported, and BOLs cannot be reprinted as a batch."
+      ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
@@ -1378,7 +1389,9 @@
         "apps/web/src/routes/_staff/production/$woNo.tsx",
         "apps/web/src/routes/_staff/production/plan.tsx"
       ],
-      "gaps": [],
+      "gaps": [
+        "The Production plan cannot be narrowed to one customer or order."
+      ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
@@ -1486,7 +1499,8 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job sheet prints from the browser; no PDF is stored with the job."
+        "The job sheet prints from the browser; no PDF is stored with the job.",
+        "A job step's operation code, setup time, run speed and crew cannot be changed on screen (Maintain Works Operation)."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
@@ -1657,7 +1671,9 @@
         "apps/web/src/routes/_staff/production/index.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
-      "gaps": [],
+      "gaps": [
+        "A machine's outstanding jobs, overdue ones included, cannot be printed or exported."
+      ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
@@ -1803,7 +1819,9 @@
         "pageDespatchableLines",
         "createDespatch"
       ],
-      "gaps": [],
+      "gaps": [
+        "No screen can raise a PO that delivers to the customer's delivery address, and the printed PO does not give that address."
+      ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
@@ -1892,7 +1910,7 @@
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/ship-from-planning.spec.ts"
       ],
-      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives. A trip's drops for one customer despatch together: the trip card's \"Despatch <customer>\" opens the Shipping screen on the order lines planned on it (`listDespatchableLines` `tripNo`), and the BOL goes on the trip as its last stop (`createDespatch` `tripNo`; the trip must be planned and the despatch on our own truck). The note's line table prints each line's Job # (its order line's works order; \"—\" for bought-in and stock lines) next to our order number, as staff asked on a marked-up the old system packing slip; the blind note leaves it off with RL Packaging's other references."
+      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives. A trip's drops for one customer despatch together: the trip card's \"Despatch <customer>\" opens the Shipping screen on the order lines planned on it (`listDespatchableLines` `tripNo`), and the BOL goes on the trip as its last stop (`createDespatch` `tripNo`; the trip must be planned and the despatch on our own truck). The note's line table prints each line's Job # (its order line's works order; \"—\" for bought-in and stock lines) next to our order number, as staff asked on a marked-up the old system packing slip; the blind note leaves it off with RL Packaging's other references. A line shipped short can be closed on the shipment (`completeLine`, the old complete tick), when creating a BOL or confirming a draft; not while the line has other call-offs to deliver. A line with no customer PO takes one while shipping (`customerPo`, the old `custorder`); one it has is changed on the order."
     },
     "PCKt027": {
       "area": "despatch",
@@ -2185,7 +2203,8 @@
         "apps/web/src/routes/_staff/stock/ink-to-order.tsx"
       ],
       "gaps": [
-        "RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent."
+        "RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.",
+        "A sundry PO cannot be tied to a job or sales order on screen."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
@@ -2252,6 +2271,9 @@
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/supplier-invoices.spec.ts"
+      ],
+      "gaps": [
+        "Bought-in goods cannot be split into pallets as they are received: a delivery is booked as one pallet."
       ]
     },
     "PCKt025": {
@@ -2498,7 +2520,8 @@
         "apps/e2e/tests/quote-laminated.spec.ts"
       ],
       "gaps": [
-        "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002)."
+        "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",
+        "An item that was not made from a quote (imported, or added with New item) cannot be quoted: the old system prints any spec as a quotation."
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too. Stocked specs (extract type 'Customer and Stocked Specs', the STOCK customer): RL One's house account (customers.house_account, one at most, set on the customer's Edit sheet by setup.edit; the import marks STOCK) owns RL's generic items, and order entry lists them to every customer as Stock items after the customer's own (docs/departures.md, \"Stock items belong to a house account any customer orders from\"). A quote names its ink colours, stock or custom, and they go on the customer's copy and the item (docs/departures.md, \"Quotes name their ink colours, and an item holds six\"). A quote sets what each pallet costs the customer; the item, the order (as an estimate) and each despatch's invoice take it (docs/departures.md, \"Pallets are charged from the item, by the pallets shipped\"). The buying exchange rate follows the Bank of Canada plus a buffer set on Setup, and each quote keeps the US$ buying rate and selling divisor it was priced with, which the person quoting may change for that quote (owner's decision 2026-12-18; docs/departures.md, \"The buying exchange rate follows the Bank of Canada\"). A box quote's pallet area takes a bundle quantity (15, 25, typed or none; flat work defaults to 25) and the worked-out quantity per pallet rounds down to whole bundles; converting makes the item bundled in that many (docs/departures.md, \"A quote's pallet quantity is whole bundles\"). Laminated quotes can be priced by the blank size (octagons), and a Custom laminated type laminates two to eight layers (owner's request 2026-12-18; docs/departures.md, \"Laminated quotes by the blank size, and with more than two layers\"). A laminated quote's inner piece has its own size, blank and sheet beside the outer's, and a won quote's item keeps the inner sleeve's own blank and panels for the job sheet and Board to order (staff request, Trello card 53; docs/departures.md, \"Laminated boxes: an inner sleeve cut to the outer's scores\")."
     },
@@ -2637,7 +2660,9 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
         "apps/web/src/routes/_staff/invoices/print.tsx"
       ],
-      "gaps": [],
+      "gaps": [
+        "Posted invoices cannot be reprinted by customer, only by number and date."
+      ],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts"

@@ -95,6 +95,29 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await expect(sheet).toContainText("2 × 250, 1 × 120");
 });
 
+test("closes a line short and adds the customer's PO the order came without", async ({ page }) => {
+  const { code, orderNo, line } = await readyLine(page, 950);
+  await rpc(page.request, "updateSalesOrder", { orderNo, customerPo: "" });
+  const ref = `${line.orderNo}/${line.lineNo}`;
+  const dialog = await openDialog(page, code, ref);
+  const po = `PO-LATE-${code}`;
+
+  await dialog.getByLabel(`Customer PO for line ${ref}`).fill(po);
+  // 950 of the 1,000 is all there is: nothing more will be made.
+  await expect(dialog.getByText("Close 50 short")).toBeVisible();
+  await dialog.getByRole("checkbox", { name: `Close line ${ref} short` }).check();
+  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+  const order = await rpc<{
+    status: string;
+    lines: ReadonlyArray<{ status: string; customerPo: string; quantity: number }>;
+  }>(page.request, "getSalesOrder", { orderNo });
+  // Closed at what shipped, with the quantity ordered kept.
+  expect(order.lines[0]).toMatchObject({ status: "complete", customerPo: po, quantity: 1000 });
+  expect(order.status).toBe("complete");
+});
+
 test("ships to another delivery address and moves the order there", async ({ page }) => {
   const { code, orderNo, line } = await readyLine(page, 300);
   const site = await rpc<{ id: number }>(page.request, "createDeliveryAddress", {
