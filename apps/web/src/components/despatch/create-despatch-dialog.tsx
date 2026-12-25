@@ -60,7 +60,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatMoneyIn, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   createDespatchAtom,
@@ -995,7 +995,10 @@ export function CreateDespatchBody({
                 <div>
                   <p className="font-medium">
                     This also raises the invoice
-                    {priced && value > 0 ? ` (about ${formatMoney(value)} before tax)` : ""}.
+                    {priced && value > 0
+                      ? ` (about ${formatMoneyIn(value, rows[0]!.currencyCode)} before tax)`
+                      : ""}
+                    .
                   </p>
                   <p className="opacity-90">
                     The stock comes off its pallets now. Until the invoice is issued the shipment

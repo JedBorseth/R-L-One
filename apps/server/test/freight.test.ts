@@ -319,6 +319,33 @@ layer(
     ),
   );
 
+  it.effect("prices a load by weight and volume in the unit of the price", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { freight } = yield* clients;
+        yield* useMethod("delivery_code");
+        // A shipment is weighed in pounds and measured in cubic feet.
+        for (const [unit, price, amount, basis] of [
+          ["LB", 0.1, 100, "1,000 lb"],
+          ["KG", 0.1, 45.36, "453.59 kg"],
+          ["LTR", 0.01, 28.32, "2,831.68 litres"],
+        ] as const) {
+          const s = yield* shipment({
+            deliveryCode: yield* priced("delivery_code", price, unit),
+          });
+          const { proposal } = yield* freight.proposeDespatchFreight({
+            customerCode: s.customerCode,
+            lines: [{ salesOrderLineId: s.lineId, quantity: 1000 }],
+            grossWeight: 1000,
+            volume: 100,
+          });
+          expect(proposal).toMatchObject({ amount });
+          expect(proposal?.basis).toContain(basis);
+        }
+      }),
+    ),
+  );
+
   it.effect("charges the default delivery cost per pallet, double wall at its own cost", () =>
     rolledBack(
       Effect.gen(function* () {
@@ -346,6 +373,33 @@ layer(
         });
         expect(proposed.proposal).toMatchObject({ amount: 70 });
         expect(proposed.proposal?.basis).toContain("double wall");
+
+        // Pallets typed on one line of two are not the shipment's: no freight is shown until
+        // the rest are known, and the BOL's counts the other line's stock pallet.
+        const sql = yield* SqlClient.SqlClient;
+        const partly = yield* shipment();
+        const [other] = yield* sql`
+          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                         price_unit_code, cost_price, due_on)
+          SELECT order_no, 2, part_id, order_type, 500, price, price_unit_code, cost_price, due_on
+          FROM sales_order_lines WHERE id = ${partly.lineId}
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const lines = [
+          { salesOrderLineId: partly.lineId, quantity: 500, palletCount: 3 },
+          { salesOrderLineId: other!.id, quantity: 500 },
+        ];
+        const unknown = yield* freight.proposeDespatchFreight({
+          customerCode: partly.customerCode,
+          lines,
+        });
+        expect(unknown.proposal).toBeNull();
+        expect(unknown.reason).toContain("every line");
+        const shipped = yield* despatch.createDespatch({
+          customerCode: partly.customerCode,
+          lines,
+        });
+        expect(shipped.freight).toMatchObject({ amount: 80 });
       }),
     ),
   );

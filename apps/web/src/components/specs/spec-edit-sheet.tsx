@@ -662,11 +662,15 @@ function SpecDesignFields({
     readonly before: ReturnType<typeof dieFields>;
     readonly after: ReturnType<typeof dieFields>;
   } | null>(null);
+  /** The die size when a number was typed before the die register had loaded. */
+  const typedEarly = useRef<string | null>(null);
+  const dieSize = () => `${form.getFieldValue("dieWidth")} x ${form.getFieldValue("dieLength")}`;
   /**
    * Fills in from the die number as it is typed. Typing X-12 passes X-1: what that die filled in
    * goes back once the number no longer names it, unless it was typed over since.
    */
   const fillFromDie = (number: string) => {
+    typedEarly.current = dies === null ? dieSize() : null;
     if (dieFill.current !== null) {
       const { before, after } = dieFill.current;
       const now = dieFields();
@@ -693,6 +697,12 @@ function SpecDesignFields({
     const after = dieFields();
     dieFill.current = JSON.stringify(before) === JSON.stringify(after) ? null : { before, after };
   };
+  // The register has loaded: fill in from a number typed before it, unless a size was typed since.
+  useEffect(() => {
+    if (dies === null || typedEarly.current === null) return;
+    if (typedEarly.current === dieSize()) fillFromDie(form.getFieldValue("dieRef"));
+    typedEarly.current = null;
+  });
   /** A die number that names a die in the register takes its die size and number up. */
   const takeDie = (number: string) => {
     const key = number.trim().toUpperCase();
