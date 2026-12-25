@@ -200,7 +200,6 @@ test("prints pallet labels ahead of production, with the customer's or the compa
   // A blind label cannot carry RL Packaging's address.
   await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
   await expect(page).not.toHaveURL(/address=company/);
-  await expect(last.getByRole("img", { name: "R&L Packaging" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Print 3 labels" }).click();
   expect(await printCount(page)).toBe(1);

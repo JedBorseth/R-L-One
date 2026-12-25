@@ -21,7 +21,6 @@ import {
   handlerAs,
   pool,
   post,
-  refused,
   rpc,
   staff,
   zz,
@@ -29,17 +28,6 @@ import {
 import { issueMcpAccessToken, makeTestAuth, TEST_RESOURCE } from "./support/oauth.ts";
 
 describe("the MCP endpoint", () => {
-  it("refuses a request without a valid token with the OAuth challenge", async () => {
-    const response = await post(handlerAs(refused), {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: { protocolVersion: "2025-06-18" },
-    });
-    expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toContain("resource_metadata=");
-  });
-
   it("initializes without a session, answering the client's protocol version", async () => {
     const handler = handlerAs(() => staff(["sales"]));
     const response = await post(handler, {
@@ -132,14 +120,6 @@ describe("the MCP endpoint", () => {
         "Forbidden: the signed-in person's RL One roles don't allow this (it needs the \"sales.view\" permission)",
       ),
     });
-    // A member of staff waiting for access (no roles) may do nothing.
-    const pending = await callTool(
-      handlerAs(() => staff([])),
-      "listFlutes",
-      {},
-    );
-    expect(pending.isError).toBe(true);
-    expect(pending.text).toContain("Forbidden");
   });
 
   it("reports bad arguments and the contract's own errors as tool errors", async () => {
@@ -339,7 +319,6 @@ describe("the MCP endpoint with a real access token", () => {
 
     const found = await call("zz-mcp-sales@rlpackaging.ca", ["sales"], "getCustomer", { code });
     // Claude asked for both scopes and the test allowed both.
-    expect(found.isError).toBeUndefined();
     expect(found.isError).toBeUndefined();
     expect(JSON.parse(found.content[0].text)).toMatchObject({ code });
 

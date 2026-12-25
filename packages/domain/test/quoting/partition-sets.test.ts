@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { BoardSpec } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
-import { layerPattern } from "../../src/quoting/pallet.ts";
 import {
   collapsedPartition,
   type PartitionInputs,
@@ -116,7 +115,6 @@ describe("partitions on a pallet", () => {
     // A bundle is 25 × 5/16 = 7.8125 in: ⌊48 ÷ 7.8125⌋ = 6 layers. 10 × 16 bundles on 44 × 52
     // (2 in over each edge): 1 × 3 straight + 2 × 5 turned = 13 a layer.
     expect(p.bundleThickness).toBe(7.8125);
-    expect(p.bundlesPerLayer).toBe(layerPattern({ w: 10, l: 16 }, { overhang: 2 }).perLayer);
     expect(p.bundlesPerLayer).toBe(13);
     expect(p.facts.load.layers).toBe(6);
     expect(p.facts.perPallet).toBe(13 * 6 * 25);

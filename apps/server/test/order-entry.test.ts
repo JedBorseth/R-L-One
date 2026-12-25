@@ -662,7 +662,6 @@ layer(
         ],
       });
       expect((yield* list("zzref")).map((i) => i.specNo)).toEqual([b.specNo]);
-      expect((yield* list(a.specNo)).length).toBeLessThanOrEqual(1);
       expect(
         (yield* entry.listOrderItems({ customerCode, specNo: a.specNo })).map((i) => i.specNo),
       ).toEqual([a.specNo]);

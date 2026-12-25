@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
+import { chooseInvoiceCustomer } from "./invoice-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -161,9 +162,7 @@ test("creates a manual invoice from the register", async ({ page }) => {
 
   await page.getByRole("button", { name: "New manual invoice" }).click();
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name: new RegExp(code) }).click();
+  await chooseInvoiceCustomer(page, dialog, code);
 
   await dialog.getByLabel("Description, line 1").fill("ZZ cutting die");
   await dialog.getByLabel("Quantity, line 1").fill("1");
@@ -217,9 +216,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "New manual invoice" }).click();
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await dialog.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await page.getByRole("option", { name: new RegExp(code) }).click();
+  await chooseInvoiceCustomer(page, dialog, code);
 
   // The customer's code has no rate: it says so rather than passing for 0%.
   const taxPicker = dialog.getByRole("combobox", { name: "Tax code, line 1" });

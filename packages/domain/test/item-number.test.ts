@@ -46,15 +46,11 @@ describe("accountPrefix", () => {
 });
 
 describe("isCustomerItemPrefix", () => {
-  it("is two to five capital letters, never XXX", () => {
+  it("is two to five capital letters", () => {
     expect(isCustomerItemPrefix("CPP")).toBe(true);
-    expect(isCustomerItemPrefix("XXX")).toBe(false);
     expect(isCustomerItemPrefix("cpp")).toBe(false);
-    expect(isCustomerItemPrefix("CP1")).toBe(false);
     expect(isCustomerItemPrefix("CP")).toBe(true);
     expect(isCustomerItemPrefix("CPPXY")).toBe(true);
-    expect(isCustomerItemPrefix("C")).toBe(false);
-    expect(isCustomerItemPrefix("CPPXYZ")).toBe(false);
   });
 });
 

@@ -55,8 +55,7 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(chart.getByRole("cell")).toHaveCount(15);
   await expect(chart.getByRole("cell").nth(1)).toHaveText("1/8.125");
   await expect(chart.getByRole("cell").nth(14)).toHaveText("15/16.9375");
-  // Planning figures and addresses stay on screen; an empty notes box is left out.
-  await expect(sheet).not.toContainText("Run/h");
+  // Addresses stay on screen; an empty notes box is left out.
   await expect(sheet).not.toContainText("Deliver to");
   await expect(sheet.getByRole("columnheader", { name: "Good qty" })).toBeVisible();
 

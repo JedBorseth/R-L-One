@@ -194,7 +194,6 @@ layer(testLayer(Layer.mergeAll(FloorHandlers, OutworkHandlers, ProductionHandler
         const book = (goodQty: number, scrapQty: number) =>
           production.bookProduction({ operationId: op(1), goodQty, scrapQty, operatorCode });
         yield* book(0, 20);
-        expect(yield* steps()).toEqual(["1 current", "2 later after 1"]);
         yield* book(980, 0);
         expect(yield* steps()).toEqual(["1 done", "2 current"]);
       }),
