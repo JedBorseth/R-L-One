@@ -168,8 +168,9 @@ run `pnpm parity report`, and list the originals in the body. One CI run then co
 After it merges, close the originals with a link to it. Leave out a PR that is on hold or still
 changing, and tell the owners first so they stop pushing.
 
-Two PRs can each pass and still break together. CI tests every commit on `main` and staging
-deploys only if it passes, so after a merge check that run (step 8). If it fails, fixing `main`
+Two PRs can each pass and still break together. CI tests every commit on `main` whose files
+a pull request has not already tested (one merged while behind `main`), and staging deploys
+only if it passes, so after a merge check that run (step 8). If it fails, fixing `main`
 comes before any other merge.
 
 Do not merge if the PR is a draft, has a "changes requested" review, or the user asked you to

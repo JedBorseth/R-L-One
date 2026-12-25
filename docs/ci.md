@@ -7,7 +7,7 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
+| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute). A push to `main` skips all of these when the pull request already ran them on the same files ("Not checking the same files twice", below) |
 | Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard's tests take about 10 minutes on a quick runner and have passed 15 on a slow one, which used to fail the shard with tests left unrun. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Deploy staging | pushes to `main`, after the check job passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
@@ -55,6 +55,27 @@ running. Each run therefore uses few jobs:
 
 Each shard keeps Playwright's default of 2 workers. 4 was tried (PR #189): the dev stack then
 answered too slowly and tests across the suite failed on their 15-second waits.
+
+### Not checking the same files twice
+
+A pull request's checks run on its merge with `main`. When the pull request was up to date
+with `main` as it merged, the commit the squash merge puts on `main` holds exactly the files
+those checks passed on. On a push to `main`, the check job's "Has the pull request already
+checked these files?" step (`.github/scripts/already-checked.sh`) looks for that case, and
+the job then skips lint, typecheck, the migrations, the tests and the demo-data seed and goes
+straight to the deploy: about half a minute instead of four. It skips only when all of these
+hold, and says which one did not in the step's log otherwise:
+
+- the commit is the squash merge of exactly one pull request into `main`;
+- `main`'s previous commit is an ancestor of the pull request's head, so no run of its
+  checks merged in anything the head did not already have;
+- the commit and the pull request's head have the same tree (the same files);
+- `Lint, typecheck, test` passed on the pull request's head.
+
+About 4 merges in 10 were up to date when this was added (79 of the 200 before it). A pull
+request merged while behind `main` is a combination nothing has tested, so it is checked in
+full, as before. If the GitHub API does not answer, every check runs. The parity tracker and
+the Claude skill steps always run.
 
 ### Migration file names
 
