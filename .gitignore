@@ -4,6 +4,7 @@ dist
 .nitro
 .tanstack
 .alchemy
+.evals
 .wrangler
 *.tsbuildinfo
 .env

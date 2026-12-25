@@ -51,6 +51,7 @@ export {
   boxType as boxTypeOf,
   DIE_CUTTERS,
   FLAP_STYLES,
+  missingBoxSize,
 } from "./boxes/geometry.ts";
 export type { BoxesInputs, BoxStyleId, FlapStyle } from "./boxes/inputs.ts";
 export { boxDefaults, normalizeBoxes } from "./boxes/inputs.ts";

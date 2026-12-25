@@ -5,9 +5,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -28,7 +28,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMoney, formatNumber } from "@/lib/format";
+import { describeExit } from "@/lib/errors";
+import { formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import {
   invoiceKey,
@@ -86,18 +87,21 @@ export function EditInvoiceDialog({
 }
 
 function EditInvoiceForm({
-  invoice,
+  invoice: live,
   onDone,
 }: {
   readonly invoice: InvoiceDetail;
   readonly onDone: () => void;
 }) {
+  // The invoice as it was when the form opened. Live updates replace the prop while someone
+  // types; comparing with that would send every untouched field back to its old value.
+  const [invoice] = useState(live);
   const update = useAtomSet(updatePendingInvoiceMutation, { mode: "promiseExit" });
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
   const accounts = useIncomeAccounts();
   const [customerPo, setCustomerPo] = useState(invoice.customerPo);
   const [narrative, setNarrative] = useState(invoice.narrative);
-  const [lines, setLines] = useState<Record<number, LineDraft>>(() =>
+  const [opened] = useState<Record<number, LineDraft>>(() =>
     Object.fromEntries(
       invoice.lines.map((l) => [
         l.id,
@@ -112,6 +116,7 @@ function EditInvoiceForm({
       ]),
     ),
   );
+  const [lines, setLines] = useState(opened);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const per = new Map(invoice.priceUnits.map((u) => [u.code, u.perValue]));
@@ -123,7 +128,8 @@ function EditInvoiceForm({
 
   /** The line's goods and tax as the server will work them out. */
   const lineValue = (line: InvoiceLine, draft: LineDraft) => {
-    const price = Number(draft.price);
+    // As the server prices it: to four decimals.
+    const price = Math.round(Number(draft.price) * 10_000) / 10_000;
     const quantity = Number(draft.quantity);
     if (draft.price.trim() === "" || !Number.isFinite(price)) return null;
     if (draft.quantity.trim() === "" || !Number.isFinite(quantity)) return null;
@@ -148,6 +154,12 @@ function EditInvoiceForm({
 
   const setLine = (id: number, change: Partial<LineDraft>) =>
     setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
+
+  useDirtyDialog(
+    customerPo !== invoice.customerPo ||
+      narrative !== invoice.narrative ||
+      JSON.stringify(lines) !== JSON.stringify(opened),
+  );
 
   const submit = async () => {
     setError(null);
@@ -198,7 +210,7 @@ function EditInvoiceForm({
       });
       onDone();
     } else {
-      setError(mutationErrorMessage(exit.cause));
+      setError(describeExit(exit));
     }
   };
 
@@ -235,7 +247,7 @@ function EditInvoiceForm({
       </div>
 
       <div className="max-h-[45vh] overflow-auto rounded-lg border">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[42rem] text-sm">
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
               <th className="text-left">Line</th>
@@ -351,7 +363,7 @@ function EditInvoiceForm({
                         {line.taxCode !== null &&
                           !taxCodes.some((t) => t.code === line.taxCode) && (
                             <SelectItem value={line.taxCode}>
-                              {line.taxCode} · {formatNumber(line.taxRatePct)}%
+                              {line.taxCode} · {formatRate(line.taxRatePct)}%
                             </SelectItem>
                           )}
                       </SelectContent>

@@ -11,6 +11,7 @@ import {
   ArrowLeftRightIcon,
   LinkIcon,
   PencilIcon,
+  ReceiptTextIcon,
   RefreshCwIcon,
   ScissorsIcon,
   SlidersHorizontalIcon,
@@ -30,6 +31,7 @@ import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog"
 import { categoryLabels } from "@/components/stock/model";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
+import { PartStocktakes } from "@/components/stock/part-stocktakes";
 import {
   formatRollWidth,
   isRoll,
@@ -317,6 +319,7 @@ function PartDetail({ id }: { id: number }) {
                 )}
               </QueryView>
             </Section>
+            <PartStocktakes partId={part.id} />
           </Page>
         );
       }}
@@ -326,7 +329,8 @@ function PartDetail({ id }: { id: number }) {
 
 /**
  * Adjust, transfer, allocate and edit, with their dialogs, for the ones the user may do: the
- * same actions as the part's sheet on the stock list.
+ * same actions as the part's sheet on the stock list. Then the links only this page has: the
+ * part's invoices, and recosting for a board.
  */
 function PartActions({ part }: { readonly part: StockPartDetail }) {
   const { canCall } = useAccess();
@@ -370,6 +374,15 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
         <Button variant="outline" onClick={() => setOpen("edit")}>
           <PencilIcon />
           Edit part
+        </Button>
+      )}
+      {canCall("listInvoices") && (
+        // OrderlineBOX's invoice lookup by part: every invoice and credit note with a line for it.
+        <Button variant="outline" asChild>
+          <Link to="/invoices" search={{ part: part.id }}>
+            <ReceiptTextIcon />
+            Invoices
+          </Link>
         </Button>
       )}
       {part.kind === "board" && canCall("previewSpecRecost") && (

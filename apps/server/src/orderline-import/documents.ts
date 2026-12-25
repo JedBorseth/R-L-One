@@ -998,10 +998,9 @@ export const importCrmTasks = Effect.fn("OrderlineImport.crmTasks")(function* (r
             const [u] = yield* run.sql`
               UPDATE crm_tasks SET ${run.sql.update(columns)} WHERE id = ${known} RETURNING id
             `.pipe(Effect.flatMap(decodeIds));
-            if (u) {
-              count(run, "crm_tasks", "updated");
-              return;
-            }
+            // Gone: staff have deleted it in RL One, and it is not brought back.
+            count(run, "crm_tasks", u ? "updated" : "skipped");
+            return;
           }
           const [r] = yield* run.sql`
             INSERT INTO crm_tasks ${run.sql.insert({ ...columns, created_by: IMPORT_USER.id })} RETURNING id

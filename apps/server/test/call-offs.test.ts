@@ -5,6 +5,7 @@ import {
   InvoiceRpcs,
   type IsoDate,
   SalesOrderRpcs,
+  SummaryRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,7 +15,8 @@ import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { SummaryHandlers } from "../src/summaries/handlers.ts";
+import { fixtures, rolledBack, testLayer } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -47,8 +49,51 @@ const jobStock = (partId: number, quantity: number, worksOrderNo: number | null)
   });
 
 layer(
-  testLayer(Layer.mergeAll(SalesOrderHandlers, CallOffHandlers, DespatchHandlers, InvoiceHandlers)),
+  testLayer(
+    Layer.mergeAll(
+      SalesOrderHandlers,
+      CallOffHandlers,
+      DespatchHandlers,
+      InvoiceHandlers,
+      SummaryHandlers,
+    ),
+  ),
 )("call-off schedules", (it) => {
+  it.effect("refuses a schedule made from one that has changed since", () =>
+    Effect.gen(function* () {
+      const callOffs = yield* RpcTest.makeClient(CallOffRpcs);
+      const { order, line } = yield* blanketLine;
+      // Two people open the empty schedule; the first saves.
+      yield* callOffs.setCallOffs({
+        lineId: line.id,
+        callOffs: [{ dueOn: day("2033-04-01"), quantity: 600, reference: "REL-ZZ1" }],
+        seen: [],
+      });
+      const second = yield* callOffs
+        .setCallOffs({
+          lineId: line.id,
+          callOffs: [{ dueOn: day("2033-05-01"), quantity: 300 }],
+          seen: [],
+        })
+        .pipe(Effect.flip);
+      expect(second).toMatchObject({ _tag: "InvalidState" });
+      expect(second).toHaveProperty("message", expect.stringContaining("changed since"));
+      const [schedule] = yield* callOffs.listCallOffs({ orderNo: order.orderNo });
+      expect(schedule?.callOffs).toHaveLength(1);
+      const [kept] = schedule!.callOffs;
+      expect(kept).toMatchObject({ quantity: 600, reference: "REL-ZZ1" });
+
+      // Made from the schedule as it is, the change is saved.
+      const { id, dueOn, quantity, reference } = kept!;
+      const changed = yield* callOffs.setCallOffs({
+        lineId: line.id,
+        callOffs: [{ id, dueOn, quantity: 700, reference }],
+        seen: [{ id, dueOn, quantity, reference }],
+      });
+      expect(changed.scheduledQty).toBe(700);
+    }),
+  );
+
   it.effect("schedules instalments, lists each on its date and delivers each on its own", () =>
     Effect.gen(function* () {
       const callOffs = yield* RpcTest.makeClient(CallOffRpcs);
@@ -207,6 +252,55 @@ layer(
       expect(closing.lines[0]!.completeLine).toBe(true);
       expect((yield* nextDue)[0]).toBe("complete");
     }),
+  );
+
+  it.effect("counts the quantity no instalment calls off as due with the last instalment", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const callOffs = yield* RpcTest.makeClient(CallOffRpcs);
+        const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+        const summaries = yield* RpcTest.makeClient(SummaryRpcs);
+        // The line's own due date is 2033-04-01.
+        const { customerCode, line } = yield* blanketLine;
+        yield* jobStock(line.partId, 1000, line.worksOrderNo);
+        yield* callOffs.setCallOffs({
+          lineId: line.id,
+          callOffs: [
+            { dueOn: day("2034-08-23"), quantity: 1000 },
+            { dueOn: day("2034-09-19"), quantity: 1000 },
+          ],
+        });
+        const balance = { salesOrderLineId: line.id, callOffId: null, quantity: 1000 };
+        const draft = yield* despatch.createDraftDespatch({ customerCode, lines: [balance] });
+        expect(draft.lines[0]!.dueOn).toBe("2034-09-19");
+        yield* despatch.cancelDraftDespatch({ draftNo: draft.draftNo, reason: "ZZ test" });
+        // Naming no instalment ships the earliest.
+        const next = yield* despatch.createDraftDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: line.id, quantity: 1000 }],
+        });
+        expect(next.lines[0]!.dueOn).toBe("2034-08-23");
+        yield* despatch.cancelDraftDespatch({ draftNo: next.draftNo, reason: "ZZ test" });
+
+        const shippedOn = day("2034-08-15");
+        const monthBefore = (yield* summaries.morningNumbers({ asOf: shippedOn })).onTime!.month;
+        const made = yield* despatch.createDespatch({
+          customerCode,
+          despatchDate: shippedOn,
+          lines: [balance],
+        });
+        expect(made.lines[0]!.dueOn).toBe("2034-09-19");
+        const [history] = yield* despatch.listDespatchHistory({ customerCode });
+        expect(history).toMatchObject({ dueOn: "2034-09-19", timing: "early", daysLate: -35 });
+        // The month's figures are the whole company's: this delivery adds one, on time. No
+        // other test may ship in this month, as they run at the same time.
+        const { onTime } = yield* summaries.morningNumbers({ asOf: shippedOn });
+        expect(onTime!.month).toMatchObject({
+          delivered: monthBefore.delivered + 1,
+          onTime: monthBefore.onTime + 1,
+        });
+      }),
+    ),
   );
 
   it.effect("amends a schedule within the line and keeps what was despatched", () =>

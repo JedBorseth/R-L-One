@@ -96,6 +96,9 @@ const NotificationRow = Schema.Struct({
   readAt: Schema.NullOr(Schema.Date),
 });
 const decodeNotifications = Schema.decodeUnknownEffect(Schema.Array(NotificationRow));
+const decodeUnread = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ unread: Schema.Number })),
+);
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
 
 const SubscriptionRow = Schema.Struct({
@@ -169,29 +172,38 @@ export class NotificationRepo extends Context.Service<
         input: ListNotificationsInput,
       ) {
         const limit = input.limit ?? 20;
-        const page = sql`
-          SELECT n.id::float8 AS id, n.kind, u.name AS "actorName", n.record_kind AS "recordKind",
-                 n.record_key AS "recordKey", n.record_label AS "recordLabel", n.path, n.excerpt,
-                 n.created_at AS "createdAt", n.read_at AS "readAt"
-          FROM notifications n
-          LEFT JOIN auth_user u ON u.id = n.actor_id
-          WHERE n.user_id = ${userId}
-            AND (n.read_at IS NULL
-                 OR n.read_at > now() - make_interval(days => ${READ_NOTIFICATION_DAYS}))
-            ${input.before === undefined ? sql`` : sql`AND n.id < ${input.before}`}
-          ORDER BY n.id DESC
-          LIMIT ${limit + 1}
-        `.pipe(Effect.flatMap(decodeNotifications), Effect.orDie);
-        // Side by side: the bell on every page reads this.
-        const [rows, unread] = yield* Effect.all([page, unreadCount(userId)], {
-          concurrency: "unbounded",
-        });
+        // One statement: the bell on every page reads this. The count is always one row, so it
+        // comes back with an empty page too (one row, its notification columns null).
+        const found = yield* sql`
+          SELECT p.*, c.unread
+          FROM (SELECT count(*)::int AS unread FROM notifications
+                WHERE user_id = ${userId} AND read_at IS NULL) c
+          LEFT JOIN (
+            SELECT n.id::float8 AS id, n.kind, u.name AS "actorName",
+                   n.record_kind AS "recordKind", n.record_key AS "recordKey",
+                   n.record_label AS "recordLabel", n.path, n.excerpt,
+                   n.created_at AS "createdAt", n.read_at AS "readAt"
+            FROM notifications n
+            LEFT JOIN auth_user u ON u.id = n.actor_id
+            WHERE n.user_id = ${userId}
+              AND (n.read_at IS NULL
+                   OR n.read_at > now() - make_interval(days => ${READ_NOTIFICATION_DAYS}))
+              ${input.before === undefined ? sql`` : sql`AND n.id < ${input.before}`}
+            ORDER BY n.id DESC
+            LIMIT ${limit + 1}
+          ) p ON true
+          ORDER BY p.id DESC
+        `.pipe(Effect.orDie);
+        const [counted] = yield* decodeUnread(found).pipe(Effect.orDie);
+        const rows = yield* decodeNotifications(found.filter((row) => row.id !== null)).pipe(
+          Effect.orDie,
+        );
         const shown = rows.slice(0, limit);
         return new NotificationsPage({
           notifications: shown.map(
             (row) => new Notification({ ...row, recordKind: row.recordKind as CommentKind }),
           ),
-          unread,
+          unread: counted?.unread ?? 0,
           nextBefore: rows.length > limit ? shown[shown.length - 1]!.id : null,
         });
       });

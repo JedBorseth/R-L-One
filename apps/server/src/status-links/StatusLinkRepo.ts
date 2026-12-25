@@ -27,6 +27,7 @@ import { addDays, type CalendarView, ProductionCalendar } from "../production/Ca
 import { IN_HOUSE, LINE_DUE_BACK } from "../production/outworkSql.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { describeLine, latest, plannedReadyOn } from "./progress.ts";
 import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.ts";
@@ -145,10 +146,10 @@ const linesJson = jsonRows(
           CASE WHEN wo.wo_no IS NOT NULL
                THEN coalesce((SELECT sum(pa.quantity) FROM pallets pa
                               WHERE pa.works_order_no = wo.wo_no AND pa.part_id = l.part_id
-                                AND pa.quantity > 0), 0)
+                                AND pa.quantity > 0 AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0)
                ELSE coalesce((SELECT sum(pa.quantity) FROM pallets pa
                               WHERE pa.part_id = l.part_id AND pa.works_order_no IS NULL
-                                AND pa.quantity > 0), 0)
+                                AND pa.quantity > 0 AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0)
           END::float8 AS "stockOnHand",
           ${jsonRows(
             `SELECT co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,

@@ -142,6 +142,42 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, FinanceHandler
       }),
     );
 
+    it.effect("leaves a lot price already billed out of what is left to invoice", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const o = yield* order();
+        const [lot] = yield* sql`
+          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                         price_unit_code, cost_price, due_on)
+          VALUES (${o.orderNo}, 2, ${o.partId}, 'sales_only', 100, 500, 'LOT', 1, '2026-12-01')
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        const left = invoices
+          .invoiceableOrders({ customerCode: o.customerCode })
+          .pipe(Effect.map((orders) => orders.map((x) => x.outstandingValue)));
+        expect(yield* left).toEqual([2550]);
+
+        // Half the lot bills all of its price: the other half owes nothing.
+        const invoice = yield* invoices.createManualInvoice({
+          customerCode: o.customerCode,
+          salesOrderNo: o.orderNo,
+          lines: [{ description: "", quantity: 50, salesOrderLineId: lot!.id }],
+        });
+        expect(invoice.goodsTotal).toBe(500);
+        expect(yield* left).toEqual([2050]);
+
+        // Credited for goods never shipped, the lot is to be invoiced again.
+        yield* invoices.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+        yield* invoices.createCreditNote({
+          invoiceNo: invoice.invoiceNo,
+          narrative: "ZZ not going ahead",
+          lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 50 }],
+        });
+        expect(yield* left).toEqual([2550]);
+      }),
+    );
+
     it.effect("refuses lines of another customer's order, or goods shipped on the invoice", () =>
       Effect.gen(function* () {
         const invoices = yield* RpcTest.makeClient(InvoiceRpcs);

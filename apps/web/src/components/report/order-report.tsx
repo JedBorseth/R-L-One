@@ -17,8 +17,18 @@ import {
   SpecLink,
   SupplierLink,
 } from "@/components/links";
+import { homeValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
-import { date, formatDate, formatMoney, formatNumber, label, todayIso } from "@/lib/format";
+import {
+  date,
+  formatDate,
+  formatMoney,
+  formatMoneyIn,
+  formatNumber,
+  price as formatPrice,
+  label,
+  todayIso,
+} from "@/lib/format";
 import {
   ReportActions,
   type ReportColumn,
@@ -145,6 +155,7 @@ export const rangeText = (from: string | undefined, to: string | undefined) => {
 
 const qtyFormat = (value: number) => formatNumber(value);
 const moneyFormat = (value: number) => formatMoney(value);
+const priceFormat = (value: number) => formatPrice(value);
 
 // ---------------------------------------------------------------------------------------
 // Outstanding sales order lines
@@ -234,7 +245,7 @@ export const outstandingColumns = {
     format: qtyFormat,
   },
   value: {
-    header: "Value",
+    header: "Value (C$)",
     priority: 2,
     value: (l) => l.outstandingValue,
     numeric: true,
@@ -261,6 +272,17 @@ export const outstandingKey = (l: Outstanding) => String(l.lineId);
 // Purchase order lines
 
 type PoLine = PurchaseOrderBookLine;
+
+/** A total of the lines' `value` in Canadian dollars; lines with no rate to convert at are left out. */
+const homeTotal = (value: (l: PoLine) => number | null) => (lines: ReadonlyArray<PoLine>) =>
+  lines.reduce((sum, l) => {
+    const home = homeValue(l);
+    return sum + (home && l.value ? ((value(l) ?? 0) * home) / l.value : 0);
+  }, 0);
+
+/** Said by the reports that total `poColumns`' money. */
+export const PO_TOTALS_NOTE =
+  "Totals are in C$ at each PO's exchange rate; a foreign PO with no rate entered is left out.";
 
 export const poColumns = {
   po: {
@@ -323,22 +345,46 @@ export const poColumns = {
     format: qtyFormat,
   },
   unit: { header: "Unit", priority: 3, value: (l) => l.unitCode },
+  // The line's price and what it is for (OrderlineBOX `PCKe007` lists "price and unit").
+  price: {
+    header: "Price",
+    priority: 2,
+    value: (l) => l.price,
+    numeric: true,
+    format: priceFormat,
+  },
+  pricePer: {
+    header: "Per",
+    priority: 2,
+    value: (l) =>
+      l.priceBasis === "per_msf" ? "MSF" : l.priceBasis === "per_ton" ? "ton" : l.unitCode,
+  },
+  discount: {
+    header: "Disc %",
+    priority: 3,
+    value: (l) => (l.discountPct > 0 ? l.discountPct : null),
+    numeric: true,
+    format: qtyFormat,
+  },
   value: {
     header: "Value",
     priority: 2,
     value: (l) => l.value,
+    cell: (l) => formatMoneyIn(l.value, l.currencyCode),
     numeric: true,
     format: moneyFormat,
-    total: "sum",
+    total: homeTotal((l) => l.value),
   },
   receivedValue: {
     header: "Received value",
     priority: 3,
     value: (l) => l.receivedValue,
+    cell: (l) => formatMoneyIn(l.receivedValue, l.currencyCode),
     numeric: true,
     format: moneyFormat,
-    total: "sum",
+    total: homeTotal((l) => l.receivedValue),
   },
+  currency: { header: "Currency", priority: 3, value: (l) => l.currencyCode },
   job: {
     header: "Job",
     priority: 2,

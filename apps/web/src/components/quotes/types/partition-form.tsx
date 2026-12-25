@@ -435,6 +435,7 @@ export function PartitionForm({
               onChange={(board: BoardSpec) => set({ board })}
               ctx={ctx}
               msf={firstCol?.msf ?? undefined}
+              sheet={h.boardSheet}
               compact
               readOnly={readOnly}
             />
