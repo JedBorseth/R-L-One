@@ -7,7 +7,7 @@ name: CI
 # them. To run them against staging, use the Deploy workflow by hand.
 #
 # The account runs at most 20 jobs at once across every run, so each run keeps
-# its job count low: four browser-test shards, the seed check rides in the
+# its job count low: eight browser-test shards, the seed check rides in the
 # check job, and there is no separate "CI passed" gate job until a ruleset
 # needs one (docs/ci.md).
 
@@ -81,21 +81,20 @@ jobs:
           pnpm db:seed
 
   e2e:
-    name: Browser tests (alchemy dev, shard ${{ matrix.shard }}/4)
+    name: Browser tests (alchemy dev, shard ${{ matrix.shard }}/8)
     # Not on pushes to main: the pull request ran them on its merge with main, and running
     # them again after every merge doubled the jobs waiting for the 20-job limit.
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04
-    # Checkout, install, Chromium and boot take 3-4 minutes; Playwright then stops itself at
-    # E2E_GLOBAL_TIMEOUT_MINUTES, so it reports what it finished before the job is killed.
-    # A shard's tests take 10 minutes on a quick runner and have taken over 15 on a slow one.
+    # A shard takes 4-6 minutes. Playwright stops itself at E2E_GLOBAL_TIMEOUT_MINUTES, so it
+    # reports what it finished before the job is killed.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        # Each shard spends about 1.5 minutes setting up before its tests start, so four
-        # shards use a third fewer job slots than six for a couple of minutes more each.
-        shard: [1, 2, 3, 4]
+        # Each shard spends about 75 seconds setting up before its tests start, so eight
+        # shards finish sooner than four but use more runner time in all (docs/ci.md).
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/postgres
@@ -111,7 +110,7 @@ jobs:
       - name: Boot the stack and run Playwright
         env:
           E2E_GLOBAL_TIMEOUT_MINUTES: 20
-        run: pnpm e2e --shard=${{ matrix.shard }}/4
+        run: pnpm e2e --shard=${{ matrix.shard }}/8
       - name: Flaky and slowest tests
         if: ${{ always() }}
         run: node .github/scripts/e2e-summary.mjs apps/e2e/test-results/results.json >>"$GITHUB_STEP_SUMMARY"

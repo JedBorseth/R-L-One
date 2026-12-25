@@ -8,7 +8,7 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 | Job | Runs on | What it does |
 | --- | --- | --- |
 | Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 container (`.github/actions/postgres`), and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
-| Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, builds the website, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the job's Postgres, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard's tests take about 10 minutes on a quick runner and have passed 15 on a slow one, which used to fail the shard with tests left unrun. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
+| Browser tests (alchemy dev, shard 1/8 to 8/8) | pull requests, merge queue, manual runs; not pushes to `main` | Eight parallel jobs, each running an eighth of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, builds the website, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the job's Postgres, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard takes 4 to 6 minutes, set-up included. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Deploy staging | pushes to `main`, after the check job passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
 The **Protect main** ruleset (GitHub, Settings > Rules) refuses direct and force pushes to
@@ -43,9 +43,12 @@ running. Each run therefore uses few jobs:
   A pull request merged while behind `main` is not browser-tested in that exact combination;
   the lint, typecheck and Vitest run on `main` still is, and the next pull request's run (on its
   merge with the new `main`) runs the browser tests on it.
-- Four browser-test shards, not six. Each spends about a minute and a half on checkout,
-  install, Chromium and boot before its tests start, so fewer shards waste fewer slots, for
-  a couple of minutes more per run.
+- Eight browser-test shards, no more. Each spends about 75 seconds on checkout, install,
+  Chromium, the website build and boot before its tests start. Against four shards, eight cut
+  the longest one from about 9 minutes to 6½ and took about 40 runner-minutes a run instead of
+  31. So a run finishes sooner when runners are free, and the queue drains more slowly when
+  many pull requests are open at once. If waiting for runners becomes the usual case, go back
+  to four or raise the account's limit (GitHub Pro allows 40 jobs at once).
 - The demo-data seed runs in the lint, typecheck and test job instead of a job of its own.
 - No `CI passed` gate job (above).
 - `navigation.spec.ts` opens ten screens per test rather than one. Playwright splits the suite
@@ -241,7 +244,7 @@ catch the rest. GitHub auto-merge stays off: it would not wait for the browser t
 pnpm db:up && pnpm db:migrate
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e quotes.spec.ts       # Playwright against alchemy dev; args go to playwright
-pnpm e2e --shard=2/4          # one quarter of the suite, as one CI job runs it
+pnpm e2e --shard=2/8          # one eighth of the suite, as one CI job runs it
 pnpm e2e --only-changed=origin/main   # only spec files changed since main (and files they import)
 .github/scripts/check-migrations.sh   # migration names, after `git fetch origin`
 ```
