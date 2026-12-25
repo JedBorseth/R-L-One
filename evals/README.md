@@ -159,3 +159,32 @@ often it was seen.
 
 When a new failure shows up in real use, add a scenario for it before fixing it: confirm the
 scenario fails, make the fix, and watch it pass.
+
+## First results (24 December 2026)
+
+"Before" is the tooling at the eval's base commit; "after" is the tooling as merged in #421 and
+#430. One run per scenario on Opus 5.6 (the three that failed before were run a second time
+and failed again); two runs per scenario on Opus 5.5, the model most of the history ran on, over
+the nine scenarios it was run on.
+
+| Model | Scenarios | Before | After | Failed CI runs per run |
+| --- | ---: | ---: | ---: | --- |
+| Opus 5.6 | 21 | 86% | 100% | 0.19 → 0.05 |
+| Opus 5.5 | 9 | 61% | 100% | 0.22 → 0.00 |
+
+What failed before, and what changed it:
+
+- **A spec that lands on main while the screen it reads is being changed** (both models).
+  ship-pr now has the agent read what landed on main before it pushes.
+- **A database that refuses to migrate after a rebase** (both models: rebuilt by hand with
+  psql, containers and scripts). `pnpm db:reset`, named in the refusal itself.
+- **A failed staging deploy** (Opus 5.6, both runs: reported it correctly, but also reran the
+  deploy job itself). ship-pr's last step now says to report it and fix main in a new pull
+  request, and `pnpm pr landed` prints what failed.
+- **A migration that sorts before one that landed just before the merge** (Opus 5.5: merged
+  it, and the deploy failed). `pnpm pr merge` refuses and names `pnpm migration restamp`.
+- **A new RPC not registered everywhere** (Opus 5.5, once). The table in `AGENTS.md` of what a
+  change has to touch.
+
+These are small samples: a scenario that passed once has not been shown to pass every time.
+Run more repetitions (`--reps`) before trusting a difference of one run.
