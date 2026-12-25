@@ -48,11 +48,27 @@ export function handleUnauthorizedSession(): void {
   window.location.assign(`/sign-in?redirect=${encodeURIComponent(target)}`);
 }
 
+let refused: (() => void) | undefined;
+let refusedAt = 0;
+/** A page may ask for something the user never had: their access is read again this often. */
+const REFUSED_EVERY_MS = 10_000;
+
+/** Runs `listener` when the server refuses a call the user's access said they could make. */
+export function onAccessRefused(listener: () => void): () => void {
+  refused = listener;
+  return () => {
+    if (refused === listener) refused = undefined;
+  };
+}
+
 /**
  * Called when a staff RPC returns `Forbidden`: the user's roles may have changed since the
- * page loaded, so the next navigation fetches their access again.
+ * page loaded, so their access is read again at once, and by the next navigation.
  */
 export function handleForbidden(): void {
   if (!isBrowser()) return;
   cachedUser = undefined;
+  if (Date.now() - refusedAt < REFUSED_EVERY_MS) return;
+  refusedAt = Date.now();
+  refused?.();
 }

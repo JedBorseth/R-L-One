@@ -28,6 +28,10 @@ Purchasing, Accounts, Manager, Admin); **Apply change** needs `setup.edit` (Mana
    and the new ones.
 6. Give a **Reason** (kept with the old and new prices) and click **Apply change**.
 
+If the prices have moved since your preview, nothing is changed: RL One says so and shows a new
+preview. Look at **Past changes** before you apply it. After "Couldn't reach the server" your
+change may already have gone on; pressing **Apply change** again can't put it on twice.
+
 ## Looking back
 
 - **Past changes**: each change with when, supplier, the change, how many grades, reason and who.

@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { NONE, ServerError } from "@/components/estimating/dialog-parts";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
@@ -100,6 +101,8 @@ function NewSpecForm({
   const [size, setSize] = useState({ length: "", width: "", depth: "" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useDirtyDialog(styleId !== NONE || customerCode !== (fixedCustomer ?? null));
+  useSavingDialog(pending);
 
   const submit = async () => {
     if (!customerCode) return setError("Choose the customer.");

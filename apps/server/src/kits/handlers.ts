@@ -1,9 +1,11 @@
 import {
   CurrentUser,
+  KitProgress,
   KitRpcs,
   SpecComponent,
   type SpecComponentInput,
   SpecKit,
+  type StaffUser,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -31,6 +33,10 @@ const visible = <E, R>(effect: Effect.Effect<SpecKit, E, R>) =>
           ),
         });
   });
+
+/** A kit's assembly labour needs `costs.view`; its counts don't. */
+const progressFor = (user: StaffUser, kit: KitProgress): KitProgress =>
+  user.can("costs.view") ? kit : new KitProgress({ ...kit, labourEach: null });
 
 /**
  * Components as sent by someone who may not see costs: each bought-in part keeps the cost it
@@ -61,9 +67,22 @@ export const KitHandlers = KitRpcs.toLayer(
             : keepCosts(components, yield* kits.specKit(ref));
           return yield* visible(kits.setComponents(ref, entered));
         }),
-      getKitProgress: ({ woNo }) => kits.progress(woNo),
-      listOrderKits: ({ orderNo }) => kits.orderKits(orderNo),
-      assembleKits: (input) => kits.assemble(input),
+      getKitProgress: ({ woNo }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const kit = yield* kits.progress(woNo);
+          return kit && progressFor(user, kit);
+        }),
+      listOrderKits: ({ orderNo }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return (yield* kits.orderKits(orderNo)).map((kit) => progressFor(user, kit));
+        }),
+      assembleKits: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return progressFor(user, yield* kits.assemble(input));
+        }),
     };
   }),
 ).pipe(Layer.provide(KitsLive));

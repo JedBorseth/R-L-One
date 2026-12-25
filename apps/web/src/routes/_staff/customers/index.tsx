@@ -30,6 +30,7 @@ import { type TableSearch, tableSearch } from "@/components/data-table/url-state
 import { customerCsvColumns } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatAddressLine, formatInteger, initials } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
@@ -323,12 +324,12 @@ function CustomerTable() {
         <DataTableSkeleton columns={6} />
       </Panel>
     ))
-    .onFailure(() => (
+    .onFailure((cause) => (
       <Panel>
         <EmptyMessage
           icon={CircleAlertIcon}
           title="Couldn't load customers"
-          description="The server didn't answer. Check your connection and reload the page."
+          description={describeCause(cause)}
         />
       </Panel>
     ))
