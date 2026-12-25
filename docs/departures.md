@@ -1421,12 +1421,18 @@ substitute board, is not used.
 cost price (a component or stock job's own unit cost) takes the job's board at a planned cost a
 sheet; stock booked from the job goes in at that cost price plus, for each box, its sheets
 (the board the job needs, no overs, over its quantity) times what the board issued so far cost
-a sheet less the planned cost.
+a sheet less the planned cost. Sheets are counted as they are bought and issued: order sheets,
+each of which may hold several press sheets.
 
 - The planned cost of a sheet is the spec's stock sheet's register cost; for a mill grade, or a
   sheet with no register cost, what the spec's own board issued to the job cost, else what its
-  own board held for the job cost. With none of those (only substitute board issued to a mill
-  grade's job, none of its own in), it is not known and stock goes in at the cost price.
+  own board held for the job cost. Trim of the spec's grade is not its own board here: it is at
+  $0 because another job paid for it, so a job run partly on trim costs less by the board it
+  saved. With none of those (only substitute board or trim issued to a mill grade's job, none
+  of its own in), it is not known and stock goes in at the cost price.
+- Board sheeted off a roll is issued in pounds and counted as the sheets its area makes (its
+  weight per 1,000 sq ft over the sheet's area), so its cost is compared a sheet with the
+  plan's.
 - So a substitute board, or the spec's own stock sheet at a pallet cost other than its register
   cost, changes the cost; the spec's own mill board, bought for the job against the price book
   the cost price came from, does not. It is the cost a sheet that counts: issuing part of the
@@ -1435,7 +1441,10 @@ a sheet less the planned cost.
   after, not stock already booked. Leftover stock written off to the order when the job is
   completed (P11) goes at the cost its pallets carry, so it is charged with the same board.
 - Labour and other conversion costs stay in the cost price; a laminated job's inner-sleeve board
-  is not counted, as it is costed with the outer's cost price.
+  is not counted, as it is costed with the outer's cost price. Nor is a second component's board
+  when it is cut from a sheet of another size than the first's (a tray and lid on two sheets):
+  it has its own planned cost, which the cost price already holds. With one sheet size for
+  both, their sheets are one pile and all count.
 - The job page's costs show the board planned (sheets, cost a sheet and where it came from)
   against the board issued, and what stock goes in at.
 
