@@ -1,7 +1,14 @@
 import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
 import { placeOf } from "./outworkSql.ts";
 import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
-import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
+import {
+  BOARD_KINDS,
+  innerBoard,
+  NEEDS_BOARD,
+  ORDER_SHEET_LENGTH,
+  ORDER_SHEET_WIDTH,
+  PRESS_PER_ORDER_SHEET,
+} from "./rows.ts";
 
 /**
  * A job's board and where it is (domain `JobBoard`), as one JSON column, for job `w` joined to
@@ -12,12 +19,12 @@ import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
  */
 
 /**
- * Sheets job `w` needs: quantity x pieces per box / number up, rounded up, no overs, plus the
- * second component's sheets when the spec has one (`SECOND_COMPONENT_SHEETS`).
+ * Sheets job `w`'s main blank needs, as they are bought, held and issued (order sheets):
+ * quantity x pieces per box / (number up x press sheets on an order sheet), rounded up, no overs.
  */
-export const SHEETS_REQUIRED = `(ceil(w.quantity * ${PIECES_PER_BOX}
-    / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))
-  + ${SECOND_COMPONENT_SHEETS})::int`;
+export const FIRST_SHEETS = `ceil(w.quantity * ${PIECES_PER_BOX}
+    / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
+       * ${PRESS_PER_ORDER_SHEET}))`;
 
 /** The spec `v` names a board: a stock sheet or a grade bought from a supplier. */
 const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
@@ -34,24 +41,31 @@ export const JOB_BOARD_JSON = `(
     'supplierName', coalesce(jpo.supplier_name, jsu.name),
     'poNo', jpo.po_no,
     'dueOn', CASE WHEN b.on_order > 0 THEN b.due_on::text END,
-    'sheetsRequired', coalesce(jsb.sheets, jr.sheets),
+    'sheetsRequired', jr.sheets,
+    'sheetWidth16ths', coalesce(jsb.sheet_width, ${ORDER_SHEET_WIDTH}),
+    'sheetLength16ths', coalesce(jsb.sheet_length, ${ORDER_SHEET_LENGTH}),
     'onOrderQty', b.on_order, 'heldQty', b.held, 'issuedQty', b.issued,
     'stockQty', jfs.qty,
     'locations', coalesce(CASE WHEN b.held > 0 THEN jhl.locs ELSE jfs.locs END, '{}'),
     'inStock', NOT ${NEEDS_BOARD} OR b.issued > 0
-               OR b.held + jfs.qty >= greatest(coalesce(jsb.sheets, jr.sheets), 1))
-  FROM (SELECT ${SHEETS_REQUIRED} AS sheets) jr
-  -- The item's stock sheet, else one a board decision chose (with its sheets).
-  CROSS JOIN LATERAL (
+               OR b.held + jfs.qty >= greatest(jr.sheets, 1))
+  -- The item's stock sheet, else one a board decision chose (with its size and sheets).
+  FROM (
     SELECT coalesce(v.stock_board_part_id, jbd.stock_part_id) AS part_id,
-           CASE WHEN v.stock_board_part_id IS NULL THEN jbd.sheets END AS sheets
+           CASE WHEN v.stock_board_part_id IS NULL THEN jbd.sheets END AS sheets,
+           CASE WHEN v.stock_board_part_id IS NULL THEN jbd.sheet_deckle_16ths END AS sheet_width,
+           CASE WHEN v.stock_board_part_id IS NULL THEN jbd.sheet_chop_16ths END AS sheet_length
     FROM (SELECT NULL) one
     LEFT JOIN LATERAL (
-      SELECT bdd.stock_part_id, bdd.sheets FROM board_decisions bdd
+      SELECT bdd.stock_part_id, bdd.sheets, bdd.sheet_deckle_16ths, bdd.sheet_chop_16ths
+      FROM board_decisions bdd
       WHERE bdd.wo_no = w.wo_no AND bdd.choice = 'stock'
         AND bdd.status IN ('decided', 'processed')
       ORDER BY bdd.id DESC LIMIT 1) jbd ON true
   ) jsb
+  CROSS JOIN LATERAL (
+    SELECT (coalesce(jsb.sheets, ${FIRST_SHEETS}) + ${SECOND_COMPONENT_SHEETS})::int AS sheets
+  ) jr
   LEFT JOIN parts jbp ON jbp.id = jsb.part_id
   LEFT JOIN materials jbm ON jbm.id = jbp.material_id
   LEFT JOIN supplier_materials jsm ON jsm.id = v.supplier_material_id
@@ -79,6 +93,7 @@ export const JOB_BOARD_JSON = `(
     FROM (SELECT hp.location_code AS loc, sum(hp.quantity) AS q
           FROM pallets hp JOIN parts hpp ON hpp.id = hp.part_id
           WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0 AND hpp.kind IN ${BOARD_KINDS}
+            AND NOT ${innerBoard("hpp")}
           GROUP BY hp.location_code) g
   ) jhl
   WHERE ${NAMES_BOARD})`;

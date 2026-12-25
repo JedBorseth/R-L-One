@@ -155,7 +155,11 @@ function MoveToTrimBody({
     }
     const taken = fromQuantity.trim() === "" ? undefined : Number(fromQuantity);
     if (taken !== undefined && !(Number.isInteger(taken) && taken > 0)) {
-      return setError("Enter how many sheets of stock board were taken, a whole number.");
+      return setError(
+        from.kind === "job"
+          ? "Full sheets it was cut from is a whole number above 0."
+          : "Sheets of stock board taken is a whole number above 0.",
+      );
     }
     if (from.kind === "stock" && reason.trim() === "") {
       return setError("Stock board moved to trim is written off: say why.");
@@ -168,11 +172,11 @@ function MoveToTrimBody({
       payload: {
         source: from.kind,
         ...(from.kind === "job" ? { woNo: from.woNo } : {}),
+        ...(taken !== undefined ? { fromQuantity: taken } : {}),
         ...(from.kind === "stock" && chosenBoard
           ? {
               fromPartId: chosenBoard.id,
               ...(fromLot !== OLDEST ? { fromPoRef: fromLot === UNKNOWN ? null : fromLot } : {}),
-              ...(taken !== undefined ? { fromQuantity: taken } : {}),
             }
           : {}),
         materialId: Number(materialId),
@@ -362,6 +366,22 @@ function MoveToTrimBody({
               <label htmlFor="trim-anyway">Track it anyway</label>
             </div>
           </div>
+        )}
+        {from.kind === "job" && (
+          <Field>
+            <FieldLabel htmlFor="trim-from-qty">Cut from (full sheets)</FieldLabel>
+            <Input
+              id="trim-from-qty"
+              inputMode="decimal"
+              placeholder={quantity || "Same as trimmed"}
+              value={fromQuantity}
+              onChange={(e) => setFromQuantity(e.target.value)}
+            />
+            <FieldDescription>
+              The job's unused sheets this came from, when it is not one for one. Reconcile job no
+              longer counts them as with the job.
+            </FieldDescription>
+          </Field>
         )}
         <Field>
           <FieldLabel htmlFor="trim-reason">

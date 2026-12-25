@@ -95,10 +95,12 @@ export class StockReportRepo extends Context.Service<
           Effect.orDie,
         );
 
-      /** Each pallet's quantity and value at the end of `asAt`, rebuilt from the ledger. */
+      /** Each pallet's quantity, value and location at the end of `asAt`, rebuilt from the ledger. */
       const palletsAsAt = (asAt: IsoDate) => sql`
         SELECT sm.pallet_id, sm.part_id, sum(sm.quantity_delta) AS qty,
-               sum(sm.quantity_delta * sm.unit_cost) AS val
+               sum(sm.quantity_delta * sm.unit_cost) AS val,
+               (array_agg(sm.location_code ORDER BY sm.occurred_at DESC, sm.id DESC))[1]
+                 AS location_code
         FROM stock_movements sm
         WHERE sm.occurred_at < ${asAt}::date + 1
         GROUP BY sm.pallet_id, sm.part_id
@@ -158,7 +160,7 @@ export class StockReportRepo extends Context.Service<
         ];
         const pallets = input.detailed
           ? sql`json_agg(json_build_object(
-                'palletId', pl.id, 'locationCode', pl.location_code, 'reference', pl.reference,
+                'palletId', pl.id, 'locationCode', pa.location_code, 'reference', pl.reference,
                 'quantity', pa.qty::float8,
                 'unitCost', round(pa.val / pa.qty, 4)::float8,
                 'value', round(pa.val, 2)::float8) ORDER BY pl.id)`
@@ -196,7 +198,7 @@ export class StockReportRepo extends Context.Service<
         const where = [
           sql`p.kind = 'finished'`,
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
-          ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
+          ...(input.locationCode ? [sql`pa.location_code = ${input.locationCode}`] : []),
           ...partRangeWhere(sql, input),
         ];
         const lines = yield* sql`
@@ -213,7 +215,6 @@ export class StockReportRepo extends Context.Service<
                       AND sm.occurred_at < ${asAt}::date + 1) AS "lastMovementOn"
             FROM pa
             JOIN parts p ON p.id = pa.part_id
-            JOIN pallets pl ON pl.id = pa.pallet_id
             LEFT JOIN customers c ON c.code = p.customer_code
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN specs sp ON sp.id = v.spec_id
@@ -291,8 +292,8 @@ export class StockReportRepo extends Context.Service<
         const where = [
           sql`p.kind = 'finished'`,
           sql`pl.quantity > 0`,
-          sql`pl.created_at::date <= coalesce(${input.bookedBefore ?? null}::date,
-                                                current_date - 90)`,
+          sql`src.created_at::date <= coalesce(${input.bookedBefore ?? null}::date,
+                                                 current_date - 90)`,
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...partRangeWhere(sql, input),
         ];
@@ -303,17 +304,19 @@ export class StockReportRepo extends Context.Service<
                    pl.location_code AS "locationCode", pl.reference,
                    coalesce(pl.works_order_no,
                             (SELECT jr.wo_no FROM job_receipts jr
-                             WHERE jr.id = pl.source_job_receipt_id)) AS "worksOrderNo",
-                   pl.created_at::date::text AS "bookedOn",
-                   (current_date - pl.created_at::date)::int AS "ageDays",
+                             WHERE jr.id = src.source_job_receipt_id)) AS "worksOrderNo",
+                   src.created_at::date::text AS "bookedOn",
+                   (current_date - src.created_at::date)::int AS "ageDays",
                    pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                    round(pl.quantity * pl.unit_cost, 2)::float8 AS value
             FROM pallets pl
+            -- A pallet split off another was booked in with it.
+            JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
             JOIN parts p ON p.id = pl.part_id
             JOIN customers c ON c.code = p.customer_code
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             WHERE ${sql.and(where)}
-            ORDER BY pl.created_at, pl.id
+            ORDER BY src.created_at, pl.id
             LIMIT ${REPORT_LIMIT}
           `.pipe(Effect.flatMap(decodeRetained), Effect.orDie);
       });

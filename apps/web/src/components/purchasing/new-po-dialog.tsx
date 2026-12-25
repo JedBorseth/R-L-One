@@ -3,6 +3,7 @@ import {
   type FxRate,
   HOME_CURRENCY,
   IsoDate,
+  type PriceCurrency,
   type PurchaseOrderCategory,
   type Supplier,
   type SupplierAddress,
@@ -34,7 +35,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { date, todayIso } from "@/lib/format";
+import { addDays, date, todayIso } from "@/lib/format";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { latestFxRateAtom } from "@/rpc/quoting-setup";
 import { supplierAddressesAtom, suppliersAtom } from "@/rpc/suppliers";
@@ -72,6 +73,19 @@ export const ORDER_NO_PROBLEM = "Enter the sales order number, or leave it blank
 export function useBankRateFor(currencyCode: string | undefined): FxRate | null {
   const fx = AsyncResult.getOrElse(useAtomValue(latestFxRateAtom), () => null);
   return currencyCode === "USD" ? fx : null;
+}
+
+/**
+ * The currency a PO to a supplier is in, with the rate its filled-in prices are converted at. No
+ * rate (null) when the bank's is over a week old: the server then converts at Setup's rate.
+ */
+export function useBuyingRates(): (currencyCode: string | undefined) => PriceCurrency {
+  const fx = useBankRateFor("USD");
+  const usd = fx && fx.rateDate >= addDays(todayIso(), -7) ? fx.rate : null;
+  return (currencyCode = HOME_CURRENCY) => ({
+    currencyCode,
+    exchangeRate: currencyCode === HOME_CURRENCY ? 1 : currencyCode === "USD" ? usd : null,
+  });
 }
 
 /** Where a filled-in exchange rate came from. */

@@ -428,7 +428,7 @@ export const UpsertSupplierMaterialInput = Schema.Struct({
   /** Adding a price: refused (ValidationFailed) when the supplier already has one. */
   create: Schema.optionalKey(Schema.Boolean),
   supplierRef: Schema.optionalKey(Schema.String),
-  /** Defaults to CAD on create. */
+  /** Defaults to the supplier's currency on create. */
   currencyCode: Schema.optionalKey(Code),
   transportCost: Schema.optionalKey(Rate),
   contractPrices: Schema.optionalKey(Schema.Boolean),

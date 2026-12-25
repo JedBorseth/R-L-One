@@ -27,6 +27,11 @@ export const HAS_SECOND_COMPONENT = `(coalesce(v.blank2_width_16ths, 0) > 0
 export const SECOND_SHEET_DECKLE = `(v.blank2_width_16ths * v.number_out_deckle2)`;
 export const SECOND_SHEET_CHOP = `(v.blank2_length_16ths * v.number_out_chop2)`;
 
+/** The blanks one box of spec version `v` is made of, square sixteenths; 0 when not known. */
+export const BOX_BLANK_AREA = `(coalesce(v.blank_width_16ths * v.blank_length_16ths, 0)
+      * ${PIECES_PER_BOX}
+    + coalesce(v.blank2_width_16ths * v.blank2_length_16ths, 0) * ${PIECES2_PER_BOX})`;
+
 /**
  * Sheets of the second component job `w` (spec version `v`) needs: its quantity times the
  * component's pieces a box over its own number up, rounded up, no overs; 0 when the spec has no

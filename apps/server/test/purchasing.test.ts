@@ -211,7 +211,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const stockBoardPart = yield* stock.getPart({ id: stockBoard });
       expect(stockBoardPart.physical).toBe(12);
       expect(stockBoardPart.free).toBe(12);
-      expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.6667]);
+      expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.66666667]);
       expect(stockBoardPart.pallets.map((p) => p.poRef)).toEqual([String(po.poNo)]);
       const jobBoardPart = yield* stock.getPart({ id: jobBoard });
       expect(jobBoardPart.allocated).toBe(40);

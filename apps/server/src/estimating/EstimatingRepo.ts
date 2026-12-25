@@ -340,6 +340,7 @@ export class EstimatingRepo extends Context.Service<
       const decodeMachines = decodeRows(Machine);
       const decodeCalendarDays = decodeRows(CalendarDay);
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
+      const decodeSupplierCurrency = decodeRows(Schema.Struct({ currencyCode: Schema.String }));
       const decodeCounts = decodeRows(Schema.Struct({ n: Schema.Int }));
 
       const exists = (statement: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
@@ -797,9 +798,10 @@ export class EstimatingRepo extends Context.Service<
         const id = yield* transaction(
           Effect.gen(function* () {
             yield* getMaterial(input.materialId);
-            const supplier = yield* exists(
-              sql`SELECT 1 FROM suppliers WHERE code = ${input.supplierCode}`,
-            );
+            const [supplier] = yield* decodeSupplierCurrency(sql`
+              SELECT currency_code AS "currencyCode" FROM suppliers
+              WHERE code = ${input.supplierCode}
+            `);
             if (!supplier) {
               return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
             }
@@ -828,6 +830,8 @@ export class EstimatingRepo extends Context.Service<
                 INSERT INTO supplier_materials ${sql.insert({
                   material_id: input.materialId,
                   supplier_code: input.supplierCode,
+                  // A supplier prices in its own currency unless told otherwise.
+                  currency_code: supplier.currencyCode,
                   ...patch,
                 })}
                 ON CONFLICT (material_id, supplier_code) ${onConflict}

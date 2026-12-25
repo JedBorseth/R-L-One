@@ -1,9 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  convertPrice,
+  HOME_PRICE_CURRENCY,
   IsoDate,
   LB_PER_TON,
   linFtToLbs,
   msfToLbs,
+  type PriceCurrency,
+  roundPrice,
   type StockPart,
   type Supplier,
 } from "@rl-one/domain";
@@ -42,10 +46,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatMoney, todayIso } from "@/lib/format";
+import { formatMoneyIn, moneyUnit, todayIso } from "@/lib/format";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
+import { useBuyingRates } from "./new-po-dialog";
 
 /** What a roll line's quantity is typed in; it is ordered in pounds, priced per ton. */
 type OrderUnit = "t" | "msf" | "linft";
@@ -56,14 +61,26 @@ interface DraftLine {
   readonly partId: string;
   readonly amount: number | undefined;
   readonly unit: OrderUnit;
-  readonly perTon: number | undefined;
+  /** The price as typed: null when the box was cleared, undefined until it is touched. */
+  readonly perTon: number | null | undefined;
 }
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-/** A roll part's cost per lb as a price per ton; none when it has no cost or it's hidden. */
-const perTonOf = (costPerLb: number | null | undefined) =>
-  costPerLb ? costPerLb * LB_PER_TON : undefined;
+/**
+ * A line's price per ton in the supplier's currency: as typed, else the roll part's cost per lb,
+ * which is in Canadian dollars. None when it has no cost or it's hidden.
+ */
+const perTonOf = (
+  line: DraftLine,
+  costPerLb: number | null | undefined,
+  currency: PriceCurrency,
+): number | undefined => {
+  if (line.perTon !== undefined) return line.perTon ?? undefined;
+  if (!costPerLb) return undefined;
+  const price = convertPrice(costPerLb * LB_PER_TON, HOME_PRICE_CURRENCY, currency);
+  return price === null ? undefined : roundPrice(price);
+};
 
 /** The pounds a line orders, from what was typed in its unit. */
 const poundsOf = (line: DraftLine, roll: RollSpec | undefined) => {
@@ -126,9 +143,12 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
 
   const setLine = (key: number, patch: Partial<DraftLine>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const buyingRates = useBuyingRates();
+  const currency = buyingRates(suppliers.find((s) => s.code === supplierCode)?.currencyCode);
+  const priceOf = (l: DraftLine) => perTonOf(l, byId.get(l.partId)?.sheetCost, currency);
   const total = lines.reduce((s, l) => {
     const lbs = poundsOf(l, byId.get(l.partId));
-    return s + (lbs / LB_PER_TON) * (l.perTon ?? 0);
+    return s + (lbs / LB_PER_TON) * (priceOf(l) ?? 0);
   }, 0);
 
   const submit = async () => {
@@ -144,7 +164,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
         partId: roll.id,
         quantity: lbs,
         priceBasis: "per_ton" as const,
-        price: l.perTon ?? 0,
+        price: priceOf(l) ?? 0,
         ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
       });
     }
@@ -214,17 +234,13 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
         {lines.map((line, i) => {
           const roll = byId.get(line.partId);
           const lbs = poundsOf(line, roll);
+          const perTon = priceOf(line);
           return (
             <div key={line.key} className="grid gap-2 rounded-lg border p-3">
               <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_6.5rem_8rem_auto]">
                 <Select
                   value={line.partId}
-                  onValueChange={(partId) =>
-                    setLine(line.key, {
-                      partId,
-                      perTon: line.perTon ?? perTonOf(byId.get(partId)?.sheetCost),
-                    })
-                  }
+                  onValueChange={(partId) => setLine(line.key, { partId })}
                 >
                   <SelectTrigger aria-label={`Roll on line ${i + 1}`} className="w-full">
                     <SelectValue placeholder="Choose a roll" />
@@ -272,12 +288,12 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                   min={0}
                   step="any"
                   aria-label={`Price per ton on line ${i + 1}`}
-                  placeholder="$ / ton"
+                  placeholder={`${moneyUnit(currency.currencyCode)} / ton`}
                   className="tabular"
-                  value={line.perTon ?? ""}
+                  value={perTon ?? ""}
                   onChange={(e) =>
                     setLine(line.key, {
-                      perTon: e.target.value === "" ? undefined : e.target.valueAsNumber,
+                      perTon: e.target.value === "" ? null : e.target.valueAsNumber,
                     })
                   }
                 />
@@ -294,9 +310,10 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
               <p className="text-muted-foreground text-xs tabular">
                 {roll && lbs > 0
                   ? `${rollQuantityText(lbs, roll)}${
-                      line.perTon !== undefined
-                        ? ` · ${rollPriceText(line.perTon, roll.lbPerMsf)} · ${formatMoney(
-                            (lbs / LB_PER_TON) * line.perTon,
+                      perTon !== undefined
+                        ? ` · ${rollPriceText(perTon, roll.lbPerMsf, currency.currencyCode)} · ${formatMoneyIn(
+                            (lbs / LB_PER_TON) * perTon,
+                            currency.currencyCode,
                           )}`
                         : ""
                     }`
@@ -340,7 +357,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
 
       <DialogFooter className="items-center sm:justify-between">
         <span className="text-muted-foreground text-sm tabular">
-          Order value {formatMoney(total)}
+          Order value {formatMoneyIn(total, currency.currencyCode)}
         </span>
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={onDone}>

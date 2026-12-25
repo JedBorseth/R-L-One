@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { LEFTOVERS_FROM } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -35,6 +36,12 @@ export interface MarkRackTrimInput {
   readonly woNo: number;
   readonly poRef: string | null;
   readonly note?: string;
+}
+
+/** The board issued to a job its leftovers were cut from, and how many of its sheets. */
+export interface LeftoversFrom {
+  readonly partId: number;
+  readonly sheets: number;
 }
 
 const decodeLots = Schema.decodeUnknownEffect(Schema.Array(BoardLot));
@@ -107,6 +114,7 @@ export class BoardLotRepo extends Context.Service<
     readonly setSettings: (input: TrimSettings) => Effect.Effect<TrimSettings>;
     readonly moveToTrim: (
       input: MoveToTrimInput,
+      leftoversFrom?: LeftoversFrom,
     ) => Effect.Effect<
       TrimMove,
       NotFound | InvalidState | ValidationFailed | InsufficientStock,
@@ -322,7 +330,7 @@ export class BoardLotRepo extends Context.Service<
       });
 
       const moveToTrim = Effect.fn("BoardLotRepo.moveToTrim")(
-        function* (input: MoveToTrimInput) {
+        function* (input: MoveToTrimInput, leftoversFrom?: LeftoversFrom) {
           const reason = input.reason?.trim() ?? "";
           const cutOff = yield* settings;
           const below = trimBelowCutOff(cutOff, input);
@@ -342,7 +350,7 @@ export class BoardLotRepo extends Context.Service<
                 message: "Name the job the leftovers are from",
               });
             }
-            if (input.fromPartId !== undefined || input.fromQuantity !== undefined) {
+            if (input.fromPartId !== undefined) {
               return yield* new ValidationFailed({
                 message: "A job's leftovers take no stock board: they were issued to the job",
               });
@@ -352,6 +360,17 @@ export class BoardLotRepo extends Context.Service<
             `.pipe(Effect.flatMap(decodeJob), Effect.orDie);
             if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
             if (poRef === undefined) poRef = null;
+            if (leftoversFrom === undefined) {
+              const [from] = yield* sql<{ partId: number | null }>`
+                SELECT ${sql.literal(LEFTOVERS_FROM(String(job.woNo), String(input.materialId)))}
+                  AS "partId"
+              `.pipe(Effect.orDie);
+              fromPartId = from?.partId ?? null;
+              fromQuantity = input.fromQuantity ?? input.quantity;
+            } else {
+              fromPartId = leftoversFrom.partId;
+              fromQuantity = leftoversFrom.sheets;
+            }
           } else {
             if (input.fromPartId === undefined) {
               return yield* new ValidationFailed({ message: "Choose the stock board to trim" });

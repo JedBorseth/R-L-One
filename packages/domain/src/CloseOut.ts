@@ -41,7 +41,7 @@ export const YieldTolerancePct = Schema.Number.check(
 /** Initials of whoever checked the last box off the machine. */
 export const LastOffInitials = Schema.String.check(Schema.isMaxLength(10));
 
-/** A board issued to a job, net of returns. */
+/** A board issued to a job, net of returns and of leftovers moved to trim. */
 export class CheckBoard extends Schema.Class<CheckBoard>("CheckBoard")({
   partId: RowId,
   partNo: Schema.String,
@@ -50,7 +50,7 @@ export class CheckBoard extends Schema.Class<CheckBoard>("CheckBoard")({
   length16ths: Schema.NullOr(Schema.Int),
   /** The job's own board: the item's (or its board decision's) sheet or mill grade. */
   own: Schema.Boolean,
-  /** Sheets issued, net of returns. */
+  /** Sheets issued, net of returns and of the sheets its leftover trim was cut from. */
   sheets: Schema.Number,
   /** Blanks the job gets out of one sheet of it; null when that can't be worked out. */
   numberUp: Schema.NullOr(Schema.Number),
@@ -88,7 +88,7 @@ export class JobCheckFacts extends Schema.Class<JobCheckFacts>("JobCheckFacts")(
   layout: Schema.NullOr(JobBoardLayout),
   /** Pieces of the blank a box takes (2 for a two-piece box). */
   piecesPerBox: Schema.Number,
-  /** Board and its sheets issued, net of returns. */
+  /** Board and its sheets issued, net of returns and of leftovers moved to trim. */
   boards: Schema.Array(CheckBoard),
   /** Good off the last machine. */
   madeQty: Schema.Number,
@@ -400,7 +400,7 @@ export class JobCloseOut extends Schema.Class<JobCloseOut>("JobCloseOut")({
   plannedNumberUp: Schema.NullOr(Schema.Number),
   actualNumberUp: Schema.NullOr(Schema.Number),
   plannedSheets: Schema.NullOr(Schema.Number),
-  /** Board issued (net) before the reconciliation. */
+  /** Board issued, net of returns and of leftovers moved to trim, before the reconciliation. */
   issuedSheets: Schema.Number,
   actualSheets: Schema.Number,
   plannedGood: Schema.Number,
