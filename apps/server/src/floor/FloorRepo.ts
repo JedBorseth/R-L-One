@@ -348,17 +348,21 @@ export class FloorRepo extends Context.Service<
           return yield* refuse("a job is listed more than once");
         }
         yield* Effect.gen(function* () {
-          // Today's list as the tablet shows it: still to do, planned today or behind.
+          // Today's list as the tablet shows it: still to do, planned today or behind. Locked in
+          // id order, as planning locks steps, so neither holds what the other waits for.
           const day = yield* sql`
-            SELECT o.id, o.wo_no AS "woNo", o.planned_on::text AS "plannedOn",
-                   o.sequence_on_day AS "sequenceOnDay"
-            FROM job_operations o
-            JOIN works_orders w ON w.wo_no = o.wo_no
-            WHERE o.machine_code IN ${codesOf(found)} AND o.completed_at IS NULL
-              AND w.status IN ('open', 'in_progress') AND o.planned_on <= ${today}::date
-              AND ${sql.literal(IN_HOUSE)}
-            ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
-            FOR UPDATE OF o
+            WITH locked AS (
+              SELECT o.id, o.wo_no AS "woNo", o.seq, o.planned_on::text AS "plannedOn",
+                     o.sequence_on_day AS "sequenceOnDay"
+              FROM job_operations o
+              JOIN works_orders w ON w.wo_no = o.wo_no
+              WHERE o.machine_code IN ${codesOf(found)} AND o.completed_at IS NULL
+                AND w.status IN ('open', 'in_progress') AND o.planned_on <= ${today}::date
+                AND ${sql.literal(IN_HOUSE)}
+              ORDER BY o.id
+              FOR UPDATE OF o
+            )
+            SELECT * FROM locked ORDER BY "plannedOn", "sequenceOnDay" NULLS LAST, "woNo", seq
           `.pipe(Effect.flatMap(decodeDay), Effect.orDie);
           const byId = new Map(day.map((row) => [row.id, row]));
           const missing = operationIds.find((id) => !byId.has(id));
@@ -371,14 +375,16 @@ export class FloorRepo extends Context.Service<
           const order = [...operationIds, ...day.filter((r) => !given.has(r.id)).map((r) => r.id)];
           // The list is sorted by day before its order, so the whole list is planned for today:
           // otherwise a job left from an earlier day would jump back ahead of the order saved.
-          for (const [i, id] of order.entries()) {
-            const row = byId.get(id)!;
-            if (row.plannedOn === today && row.sequenceOnDay === i + 1) continue;
-            yield* sql`
-              UPDATE job_operations SET planned_on = ${today}::date, sequence_on_day = ${i + 1}
-              WHERE id = ${id}
-            `.pipe(Effect.orDie);
-          }
+          const changed = order
+            .map((id, i) => ({ id, place: i + 1, was: byId.get(id)! }))
+            .filter((r) => r.was.plannedOn !== today || r.was.sequenceOnDay !== r.place);
+          if (changed.length === 0) return;
+          yield* sql`
+            UPDATE job_operations o SET planned_on = ${today}::date, sequence_on_day = x.place
+            FROM unnest(${changed.map((r) => r.id)}::int[],
+                        ${changed.map((r) => r.place)}::int[]) AS x(id, place)
+            WHERE o.id = x.id
+          `.pipe(Effect.orDie);
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 

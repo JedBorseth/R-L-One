@@ -3,6 +3,7 @@ import { type IsoDate, ProductionRpcs, type WeekCrew } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Tracer from "effect/Tracer";
 import { addDays } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
@@ -64,6 +65,25 @@ const runOrder = (ids: ReadonlyArray<number>) =>
       WHERE id IN ${sql.in(ids)} ORDER BY sequence_on_day NULLS LAST, id
     `;
     return rows.map((r) => [r.id, r.seq, r.plannedOn]);
+  });
+
+/** How many statements `effect` sends to the database. */
+const statements = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    let sent = 0;
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        const end = span.end.bind(span);
+        span.end = (time, exit) => {
+          if (span.attributes.has("db.query.text")) sent++;
+          end(time, exit);
+        };
+        return span;
+      },
+    });
+    yield* effect.pipe(Effect.withTracer(tracer));
+    return sent;
   });
 
 /** A random Monday well in the future, so repeated runs do not share a week. */
@@ -274,6 +294,141 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
         plannedOn: day("2033-06-08"),
       });
       expect(later.map((o) => o.plannedOn)).toEqual(["2033-06-08", "2033-06-09"]);
+    }),
+  );
+
+  it.effect("saves a batch of moves as the same moves saved one at a time", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const week = randomMonday();
+      const on = (days: number) => day(addDays(week, days));
+
+      /** Five jobs over two machines of their own, four moved about, and what that left. */
+      const run = (batch: boolean) =>
+        Effect.gen(function* () {
+          const resource = yield* machine({ runSpeed: 1000 });
+          const other = yield* machine({ resource, setupMinutes: 7, runSpeed: 812.5 });
+          const last = yield* machine({ resource, setupMinutes: 9, runSpeed: 300 });
+          const after = yield* machine({});
+          const jobs = [];
+          for (let i = 0; i < 5; i++) jobs.push(yield* stockJob([resource, after]));
+          const { client } = jobs[0]!;
+          const first = jobs.map((j) => j.ops[0]!.id);
+          const second = jobs.map((j) => j.ops[1]!.id);
+          const steps = jobs.flatMap((j) => j.ops.map((o) => o.id));
+          yield* sql`UPDATE job_operations SET planned_on = ${on(1)}::date, sequence_on_day = NULL
+                     WHERE id IN ${sql.in(first)}`;
+          yield* sql`UPDATE job_operations SET planned_on = ${on(2)}::date
+                     WHERE id IN ${sql.in(second)}`;
+          yield* sql`UPDATE job_operations SET date_locked = true WHERE id = ${second[1]!}`;
+          const [before] = yield* sql<{ from: string }>`
+            SELECT coalesce(max(id), 0)::text AS "from" FROM change_history`;
+          const moves = [
+            { operationId: first[4]!, plannedOn: on(1), position: 0 },
+            // Pushes its second step on, but not past a locked one.
+            { operationId: first[0]!, plannedOn: on(3), machineCode: other },
+            { operationId: first[1]!, plannedOn: on(3), position: 0, machineCode: last },
+            // The same step again, now that others have moved around it.
+            { operationId: first[4]!, plannedOn: on(3), position: 1 },
+            // A second step onto the day another was pushed to.
+            { operationId: second[2]!, plannedOn: on(4), position: 0 },
+            { operationId: first[3]!, plannedOn: null },
+          ] as const;
+          if (batch) {
+            const whatIf = yield* client.planWhatIf({ from: week, to: on(13), moves });
+            expect(yield* client.applyPlanMoves({ moves })).toBe(moves.length);
+            const { operations } = yield* client.machineSchedule({ from: week, to: on(13) });
+            expect(whatIf.schedule.operations).toEqual(operations);
+          } else {
+            for (const { plannedOn, ...move } of moves) {
+              yield* plannedOn === null
+                ? client.unplanOperation(move)
+                : client.moveOperation({ ...move, plannedOn });
+            }
+          }
+          const plan = yield* sql<Record<string, unknown>>`
+            SELECT id, planned_on::text AS "plannedOn", sequence_on_day AS place, date_locked,
+                   machine_code AS machine, setup_minutes, run_speed::float8 AS speed
+            FROM job_operations WHERE id IN ${sql.in(steps)} ORDER BY id`;
+          const history = yield* sql<{ step: string; changes: unknown }>`
+            SELECT record_id AS step, changes FROM change_history
+            WHERE table_name = 'job_operations' AND id > ${before!.from}::bigint
+              AND record_id IN ${sql.in(steps.map(String))}
+            ORDER BY record_id::int, id`;
+          // The two runs have their own steps and machines: say which, not their codes.
+          const machines = [resource, other, last, after];
+          const said = JSON.stringify([
+            plan.map((row) => ({ ...row, id: steps.indexOf(row.id as number) })),
+            history.map((row) => ({ ...row, step: steps.indexOf(Number(row.step)) })),
+          ]);
+          return JSON.parse(
+            machines.reduce(
+              (text, code, i) => text.replaceAll(`"${code}"`, `"machine ${i}"`),
+              said,
+            ),
+          );
+        });
+
+      const [plan, history] = yield* run(false);
+      expect(plan.filter((o: { place: number | null }) => o.place !== null)).not.toHaveLength(0);
+      expect(history.length).toBeGreaterThan(8);
+      expect(yield* run(true)).toEqual([plan, history]);
+    }),
+  );
+
+  it.effect("moves a card, or a batch, without a statement for every card on the day", () =>
+    Effect.gen(function* () {
+      const press = yield* machine({});
+      const monday = randomMonday();
+      const tuesday = day(addDays(monday, 1));
+      const jobs = [];
+      for (let i = 0; i < 10; i++) jobs.push(yield* stockJob([press]));
+      const { client } = jobs[0]!;
+      const ids = jobs.map((j) => j.ops[0]!.id);
+      const [a, b, c, ...rest] = ids as [number, number, number, ...Array<number>];
+      const top = (operationId: number) => ({ operationId, plannedOn: tuesday, position: 0 });
+
+      yield* client.moveOperation(top(a));
+      const one = yield* statements(client.moveOperation(top(b)));
+      yield* client.applyPlanMoves({
+        moves: rest.map((operationId) => ({ operationId, plannedOn: tuesday })) as never,
+      });
+      expect(yield* statements(client.moveOperation(top(c)))).toBe(one);
+      expect(yield* runOrder(ids)).toEqual([c, b, a, ...rest].map((id, i) => [id, i + 1, tuesday]));
+      const whatIf = (moves: ReadonlyArray<number>) =>
+        statements(client.planWhatIf({ from: monday, to: tuesday, moves: moves.map(top) }));
+      expect(yield* whatIf(rest)).toBe(yield* whatIf([a]));
+    }),
+  );
+
+  it.effect("lets planners rearrange the same days at once", () =>
+    Effect.gen(function* () {
+      const press = yield* machine({});
+      const monday = randomMonday();
+      const days = [day(addDays(monday, 1)), day(addDays(monday, 2))] as const;
+      const jobs = [];
+      for (let i = 0; i < 6; i++) jobs.push(yield* stockJob([press]));
+      const { client } = jobs[0]!;
+      const ids = jobs.map((j) => j.ops[0]!.id);
+      for (const [i, operationId] of ids.entries()) {
+        yield* client.moveOperation({ operationId, plannedOn: days[i % 2]! });
+      }
+      // Each takes cards from one day to the other, as the rest do the opposite.
+      yield* Effect.forEach(
+        ids,
+        (operationId, i) =>
+          Effect.forEach([1, 2, 3, 4, 5], (turn) =>
+            client.moveOperation({
+              operationId,
+              plannedOn: days[(i + turn) % 2]!,
+              position: 0,
+            }),
+          ),
+        { concurrency: "unbounded" },
+      );
+      expect((yield* runOrder(ids)).map((r) => r[2]).sort()).toEqual(
+        ids.map((_, i) => days[(i + 5) % 2]!).sort(),
+      );
     }),
   );
 

@@ -90,6 +90,13 @@ export const previousNormalDay = (
   return start;
 };
 
+/**
+ * The day an operation planned by hand on `day` lands on: `day` itself when the machine works
+ * then (a catch-up day included), else the next normal working day.
+ */
+export const plannableDay = (view: CalendarView, machineCode: string, day: IsoDate): IsoDate =>
+  view.day(machineCode, day).hours > 0 ? day : nextNormalDay(view, machineCode, day);
+
 const WeekRow = Schema.Struct({
   machineCode: Schema.NullOr(Schema.String),
   weekday: Schema.Int,
@@ -245,9 +252,7 @@ export class ProductionCalendar extends Context.Service<
         day: IsoDate,
       ) {
         const calendar = yield* view([machineCode], day, addDays(day, SEARCH_DAYS + 1));
-        return calendar.day(machineCode, day).hours > 0
-          ? day
-          : nextNormalDay(calendar, machineCode, day);
+        return plannableDay(calendar, machineCode, day);
       });
 
       // -- The working week ---------------------------------------------------------
