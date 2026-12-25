@@ -146,6 +146,9 @@ function MachineJobs({
   );
 }
 
+/** The biggest number the database keeps a job number in. */
+const MAX_JOB_NO = 2_147_483_647;
+
 function BookingsPage() {
   const { canCall } = useAccess();
   const search = Route.useSearch();
@@ -153,10 +156,17 @@ function BookingsPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const job = Number(search.job);
+  const job = Number((search.job ?? "").replaceAll(",", ""));
+  /** What the filters can't be, in words: no list then, rather than every booking. */
+  const unreadable =
+    search.job && !(Number.isInteger(job) && job > 0 && job <= MAX_JOB_NO)
+      ? `“${search.job}” is not a job number.`
+      : search.machine && !/^[A-Z0-9]{1,6}$/.test(search.machine)
+        ? `No machine has the code “${search.machine}”.`
+        : null;
   const atom = RlOneClient.query("listBookings", {
-    ...(search.machine ? { machineCode: search.machine } : {}),
-    ...(Number.isInteger(job) && job > 0 ? { woNo: job } : {}),
+    ...(search.machine && !unreadable ? { machineCode: search.machine } : {}),
+    ...(search.job && !unreadable ? { woNo: job } : {}),
     ...(search.from ? { from: search.from as IsoDate } : {}),
     ...(search.to ? { to: search.to as IsoDate } : {}),
     limit: LIMIT,
@@ -202,17 +212,23 @@ function BookingsPage() {
             <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(b) => b.id}
-                limit={LIMIT}
-                empty="No bookings match."
-              />
-            )}
-          </QueryView>
+          {unreadable ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              {unreadable}
+            </p>
+          ) : (
+            <QueryView atom={atom}>
+              {(rows) => (
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={(b) => b.id}
+                  limit={LIMIT}
+                  empty="No bookings match."
+                />
+              )}
+            </QueryView>
+          )}
         </div>
       </Section>
     </Page>

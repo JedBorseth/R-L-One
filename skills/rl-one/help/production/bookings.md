@@ -36,6 +36,7 @@ Loaded, Booked, **Bookable** and **Labels**.
 
 ## Good to know
 
+- A job number or machine code that can't be right is named, with no list under it.
 - To book, open the job, or use **Batch bookings** (top right).
 - To fix a booking, edit it on the job: [Correct a booking](correct-a-booking.md).
 

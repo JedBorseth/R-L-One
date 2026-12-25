@@ -260,6 +260,15 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         .pipe(Effect.flip);
       expect(negative._tag).toBe("ValidationFailed");
 
+      // Two people had the booking open: the second is told, not taken off again.
+      const { goodQty, scrapQty, setupHours, runHours, downHours } = booking;
+      const was = { goodQty, scrapQty, setupHours, runHours, downHours };
+      const stale = yield* client
+        .correctBooking({ bookingId: booking.id, goodQty: -100, was })
+        .pipe(Effect.flip);
+      expect(stale._tag).toBe("InvalidState");
+      expect(stale.message).toContain("Somebody else corrected this booking");
+
       const listed = yield* client.listBookings({ woNo: job.woNo });
       expect(listed.map((b) => b.id).sort()).toEqual([booking.id, correction.id].sort());
       const byMachine = yield* client.listBookings({ machineCode: m1 });
