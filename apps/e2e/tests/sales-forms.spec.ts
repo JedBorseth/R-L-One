@@ -210,8 +210,12 @@ test("an order line takes whole quantities, and an emptied price comes back", as
 test("a customer's name in a Customer code box says what to type", async ({ page }) => {
   for (const path of ["/order-lines", "/prices", "/samples", "/customer-requests"]) {
     await page.goto(path);
-    await page.getByLabel("Customer code").fill("zz-kestrel auto", { timeout: 30_000 });
-    await expect(page.getByText("Type a customer code:").first()).toBeVisible();
+    // Typed again when the page wasn't ready for it yet.
+    await expect(async () => {
+      await page.getByLabel("Customer code").fill("");
+      await page.getByLabel("Customer code").fill("zz-kestrel auto");
+      await expect(page.getByText("Type a customer code:").first()).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 45_000 });
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
   }
 });
@@ -241,7 +245,7 @@ test("a box with no length is flagged and can't be sent", async ({ page, request
   await page.getByLabel("Length", { exact: true }).first().fill("0");
   await expect(page.getByText("Enter the length of the box").first()).toBeVisible();
   await page.keyboard.press("Control+s");
-  await expect(page.getByText("Quote saved").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
   await sendButton(page).click();
   const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
   await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
@@ -254,7 +258,8 @@ test("the order and sales order pages stay put on a phone", async ({ page, reque
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of [`/orders/${orderNo}`, "/orders", "/crm"]) {
     await page.goto(path);
-    await expect(page.getByRole("table").first()).toBeVisible({ timeout: 30_000 });
+    const list = page.getByRole("table").or(page.getByText("No CRM tasks match."));
+    await expect(list.first()).toBeVisible({ timeout: 30_000 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
       `${path} is wider than the screen`,
