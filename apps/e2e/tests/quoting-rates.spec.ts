@@ -93,6 +93,13 @@ test("saves a quoting setting, keeps it after a reload, and puts it back", async
   expect((await getSetup(request)).settings.nearBreakPct).toBe(before);
 });
 
+test("a rate table's help text is valid markup", async ({ page }) => {
+  await openRates(page);
+  await expect(page.getByText("A collapsed partition is (long + short pieces)")).toBeVisible();
+  // React reports a paragraph inside a paragraph as a hydration error.
+  await expect(page.locator("p p")).toHaveCount(0);
+});
+
 test("sets a minimum order value per quantity break", async ({ page, request }) => {
   releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
   const before = (await getSetup(request)).settings.minBreakValue;
