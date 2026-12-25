@@ -3,7 +3,6 @@ import { tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
-import { SelectFilter } from "@/components/filters";
 import {
   DocumentSkeleton,
   PrintButton,
@@ -11,8 +10,19 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { CollectionSheetDocument } from "@/components/trips/collection-sheet";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { code, searchParams } from "@/lib/search-params";
 import { collectionTripAtom } from "@/rpc/collection-trips";
+
+/** The select's value for the whole trip's sheet. */
+const WHOLE_TRIP = "__whole";
 
 /** `supplier`: one supplier's own sheet; the whole trip's without it. */
 const printSearch = searchParams({ supplier: code });
@@ -87,6 +97,8 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
   ];
   const known =
     supplier === undefined || suppliers.some(([supplierCode]) => supplierCode === supplier);
+  const showSheetFor = (next: string | undefined) =>
+    void navigate({ search: next === undefined ? {} : { supplier: next }, replace: true });
   return (
     <PrintShell
       title={title}
@@ -94,18 +106,23 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
       actions={
         <>
           {suppliers.length > 1 && (
-            <SelectFilter
-              label="Sheet for"
-              value={known ? supplier : undefined}
-              options={suppliers}
-              allLabel="Whole trip"
-              onChange={(next) =>
-                void navigate({
-                  search: next === undefined ? {} : { supplier: next },
-                  replace: true,
-                })
-              }
-            />
+            // A supplier no longer on the trip is no choice: the select then shows none chosen.
+            <Select
+              value={known ? (supplier ?? WHOLE_TRIP) : ""}
+              onValueChange={(v) => showSheetFor(v === WHOLE_TRIP ? undefined : v)}
+            >
+              <SelectTrigger className="w-64" aria-label="Sheet for">
+                <SelectValue placeholder="Sheet for…" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={WHOLE_TRIP}>Whole trip</SelectItem>
+                {suppliers.map(([supplierCode, supplierName]) => (
+                  <SelectItem key={supplierCode} value={supplierCode}>
+                    {supplierName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
           <PrintButton disabled={trip.collections.length === 0 || !known} />
         </>
@@ -120,7 +137,11 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
         <PrintNotice
           title="Nothing to print"
           reasons={[`${tripLabel(tripNo)} collects nothing from ${supplier}.`]}
-        />
+        >
+          <Button variant="outline" onClick={() => showSheetFor(undefined)}>
+            Show the whole trip
+          </Button>
+        </PrintNotice>
       ) : (
         <CollectionSheetDocument trip={trip} supplierCode={supplier} />
       )}

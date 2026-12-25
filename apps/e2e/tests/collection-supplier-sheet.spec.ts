@@ -79,4 +79,14 @@ test("a collection trip prints one supplier's own collection sheet", async ({ pa
   await page.getByRole("option", { name: "Whole trip" }).click();
   await expect(whole).toContainText("ZZ first to collect");
   await expect(page).not.toHaveURL(/supplier=/);
+
+  // A link to a supplier the truck no longer calls at says so, and leads back to the trip's.
+  await page.goto(`/trips/collections/${trip.tripNo}/print?supplier=ZZNOTONIT`);
+  await expect(page.getByText("collects nothing from ZZNOTONIT.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Show the whole trip" }).click();
+  await expect(whole).toContainText("2 calls · 2 lines");
+  await expect(page).not.toHaveURL(/supplier=/);
 });

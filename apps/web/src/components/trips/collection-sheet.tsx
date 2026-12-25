@@ -1,18 +1,14 @@
-import {
-  type CollectionTrip,
-  TRIP_STATUS_LABELS,
-  type TripCollection,
-  tripLabel,
-} from "@rl-one/domain";
+import { type CollectionTrip, TRIP_STATUS_LABELS, tripLabel } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { AddressBlock, FactList, Letterhead, PrintSheet } from "@/components/print/print-page";
+import { supplierCalls } from "@/components/trips/collection-calls";
 import { formatDate, qty } from "@/lib/format";
 
 /**
  * A collection trip's collection sheet: for the driver, each supplier in the order the truck
  * calls, what to pick up there, and a box for who handed it over. Fits one letter page. With
  * `supplierCode` it is one supplier's own sheet (OrderlineBOX PCKm031 SupplierSheet): only
- * what the truck collects from them, to send ahead or hand over at the dock.
+ * what the truck collects from them, each call keeping its number on the trip.
  */
 
 function Th({
@@ -41,17 +37,6 @@ function Td({
     <td className={`border-border border-b px-1 py-1 align-top ${className ?? ""}`}>{children}</td>
   );
 }
-
-/** The trip's collections as calls: one per run of lines from the same supplier. */
-export const supplierCalls = (collections: ReadonlyArray<TripCollection>) => {
-  const calls: Array<{ supplierCode: string; lines: Array<TripCollection> }> = [];
-  for (const c of collections) {
-    const last = calls[calls.length - 1];
-    if (last && last.supplierCode === c.supplierCode) last.lines.push(c);
-    else calls.push({ supplierCode: c.supplierCode, lines: [c] });
-  }
-  return calls;
-};
 
 export function CollectionSheetDocument({
   trip,

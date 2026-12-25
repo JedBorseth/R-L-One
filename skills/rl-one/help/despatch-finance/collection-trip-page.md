@@ -26,7 +26,7 @@ Collection trips → click the trip. Needs `despatch.view`; changes need `despat
 2. **Collection sheet** prints the driver's sheet: suppliers in calling order, what to collect,
    pallets and a column for who handed it over. When the truck calls at more than one
    supplier, **Sheet for** on the print page picks one supplier's own sheet: only what the
-   truck collects from them, to send ahead or hand over at the dock. **Whole trip** goes back.
+   truck collects from them. **Whole trip** goes back.
 3. **Truck has left** when it goes (the trip is locked). **Back to planned** to change it.
 4. **Back with the goods** marks it Done: every line records what it collected and becomes
    Collected if nothing is left. **Not back yet** reopens it.
