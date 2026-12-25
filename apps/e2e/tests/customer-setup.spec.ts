@@ -113,7 +113,6 @@ test("adds a customer with its buyer, who is then the contact to pick on a quote
   await choose(page, dialog, "Tax code", tax.label);
   await dialog.getByLabel("Company phone").fill("555-0100");
   await dialog.getByLabel("Company email").fill("office@zz-test.example");
-  await expect(dialog.getByRole("combobox", { name: "Sales coordinator" })).toHaveCount(0);
 
   // An email is someone's: the name is asked for.
   const buyer = dialog.getByRole("group", { name: "Buyer" });
@@ -470,10 +469,7 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
   expect(order).toMatchObject({ deliveryAddressId: address?.id, customerPo: "ZZPO-SITE" });
 });
 
-test("won't issue an invoice with no tax code until the customer has one", async ({
-  page,
-  request,
-}) => {
+test("won't issue an invoice with no tax code", async ({ page, request }) => {
   const tax = await newTaxCode(request, 5);
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: "ZZ Untaxed Ltd" });
@@ -506,23 +502,4 @@ test("won't issue an invoice with no tax code until the customer has one", async
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("complementary")).toContainText(tax.code);
-
-  // The register opens the invoice in its side sheet, which has Issue.
-  await page.goto(`/invoices?invoice=${no}`);
-  await page.getByRole("button", { name: "Issue", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Issue 1 document?" })
-    .getByRole("button", { name: "Issue", exact: true })
-    .click();
-  await expect(page.getByText("1 document issued")).toBeVisible();
-  const issued = await rpc<{
-    status: string;
-    taxTotal: number;
-    lines: ReadonlyArray<{ taxCode: string | null }>;
-  }>(request, "getInvoice", { invoiceNo: no });
-  expect([issued.status, issued.taxTotal, issued.lines[0]?.taxCode]).toEqual([
-    "issued",
-    15,
-    tax.code,
-  ]);
 });

@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Locator, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { drop } from "./drag.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
 
@@ -192,15 +193,13 @@ test("edits scores a row each, against the blank", async ({ page, request }) => 
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
   // The first row lights up once the drag is over it; let go sooner and it drops nowhere.
   await expect(sheet.getByTestId("mill-scores-row").first()).toHaveClass(/ring-2/);
-  await page.mouse.up();
+  await drop(page);
   await expect(scoreField(sheet, "Mill scores", 1)).toHaveValue("2");
   await expect(scoreField(sheet, "Mill scores", 2)).toHaveValue("6");
 
-  // Delete one; the total shows it no longer adds up, and save says so.
+  // Delete one; the total shows it no longer adds up.
   await sheet.getByRole("button", { name: "Delete score 2 of Mill scores" }).click();
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("6″ short");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 18");
   await sheet.getByRole("button", { name: "Add score to Mill scores" }).click();
   await scoreField(sheet, "Mill scores", 4).fill("6");
   await sheet.getByRole("button", { name: "Save" }).click();

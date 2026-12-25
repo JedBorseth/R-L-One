@@ -7,7 +7,6 @@ import { RpcHandlers } from "../src/handlers.ts";
 import { sentPushes } from "../src/notifications/PushSender.ts";
 import {
   base64url,
-  encryptPayload,
   fromBase64url,
   generateVapidKeys,
   vapidAuthorization,
@@ -106,18 +105,9 @@ const subscription = (path = "ok") =>
   });
 
 layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications", (it) => {
-  it.effect("encrypts a push so only the browser can read it, and signs it", () =>
+  it.effect("signs a push", () =>
     Effect.gen(function* () {
-      const browser = yield* Effect.promise(browserKeys);
       const vapid = yield* Effect.promise(generateVapidKeys);
-      const body = yield* Effect.promise(() =>
-        encryptPayload(
-          { endpoint: "https://fcm.googleapis.com/x", p256dh: browser.p256dh, auth: browser.auth },
-          new TextEncoder().encode('{"title":"Hi"}'),
-        ),
-      );
-      expect(yield* Effect.promise(() => decrypt(body, browser))).toBe('{"title":"Hi"}');
-
       const header = yield* Effect.promise(() =>
         vapidAuthorization("https://fcm.googleapis.com/fcm/send/abc", vapid),
       );

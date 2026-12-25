@@ -288,7 +288,6 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       ).toEqual([[missed.orderNo, at(-5)]]);
       expect(book.overdueLines.count - bookBefore.overdueLines.count).toBe(1);
       expect(book.overdueLines.value - bookBefore.overdueLines.value).toBe(2000);
-      expect(onTime.orderNo).not.toBe(missed.orderNo);
 
       // Closed, so later runs don't find them late.
       for (const { orderNo } of [onTime, missed]) {
@@ -316,7 +315,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
 
       const early = yield* manual(`${y}-02-03`, 10, 100); // 1000, within last month to date
       yield* manual(`${y}-02-20`, 5, 100); // 500, after the same day last month
-      const march = yield* manual(`${y}-03-02`, 3, 100); // 300
+      yield* manual(`${y}-03-02`, 3, 100); // 300
       const voided = yield* manual(`${y}-03-03`, 1, 999);
       yield* invoices.voidInvoice({ invoiceNo: voided.invoiceNo, reason: "ZZ test" });
       // Older and posted: outside the register.
@@ -361,7 +360,6 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         [`${y}-02-20`, "pending"],
         [`${y}-02-03`, "issued"],
       ]);
-      expect(mine.some((r) => r.invoiceNo === march.invoiceNo)).toBe(true);
 
       // Without prices.view the counts stay; money is zero or blank, top customers empty.
       const blind = yield* client

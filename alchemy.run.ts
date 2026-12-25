@@ -22,6 +22,26 @@ const ASSET_HEADERS = `/assets/*
   Cache-Control: public, max-age=31536000, immutable
 `;
 
+/** What the website Worker is given however its code is built. */
+const websiteProps = Effect.gen(function* () {
+  const { stage } = yield* Alchemy.Stack;
+  return {
+    name: yield* resourceName(),
+    compatibility: { flags: ["enable_request_signal" as const] },
+    placement: DatabasePlacement,
+    ...(yield* WebsiteDomain),
+    env: {
+      BACKEND: Backend,
+      STAGE: stage,
+      HYPERDRIVE: yield* Hyperdrive,
+      BETTER_AUTH_URL: Cloudflare.Workers.URL,
+      ...(yield* AuthEnv),
+      ...(yield* RealtimeEnv),
+      ...(yield* AnalyticsEnv),
+    },
+  };
+});
+
 /**
  * The TanStack Start web app, deployed as a Worker + static assets. The
  * backend RPC worker is bound privately as `BACKEND`; the `/rpc` route
@@ -42,26 +62,31 @@ const ASSET_HEADERS = `/assets/*
 export class Website extends Cloudflare.Website.Vite<Website>()(
   "Website",
   Effect.gen(function* () {
-    const { stage } = yield* Alchemy.Stack;
     return {
-      name: yield* resourceName(),
+      ...(yield* websiteProps),
       rootDir: "apps/web",
-      compatibility: { flags: ["enable_request_signal"] },
-      placement: DatabasePlacement,
       assets: { headers: ASSET_HEADERS },
-      ...(yield* WebsiteDomain),
-      env: {
-        BACKEND: Backend,
-        STAGE: stage,
-        HYPERDRIVE: yield* Hyperdrive,
-        BETTER_AUTH_URL: Cloudflare.Workers.URL,
-        ...(yield* AuthEnv),
-        ...(yield* RealtimeEnv),
-        ...(yield* AnalyticsEnv),
-      },
     };
   }),
 ) {}
+
+/**
+ * The same website from a production build that is already on disk (`tools/vite.e2e.config.ts`),
+ * for the browser tests: `.github/scripts/e2e.sh` builds it and sets E2E_BUILT_SITE. `alchemy dev` otherwise serves the app from Vite's dev server, one request
+ * per source file, and every browser test starts with an empty cache, so each one downloaded the
+ * whole app again: most of the suite's time (docs/ci.md). Never deployed.
+ */
+const BuiltWebsite = Cloudflare.Worker(
+  "Website",
+  Effect.gen(function* () {
+    return {
+      ...(yield* websiteProps),
+      main: "apps/web/dist/server/server.js",
+      bundle: false,
+      assets: { directory: "apps/web/dist/client", headers: ASSET_HEADERS },
+    };
+  }),
+);
 
 /**
  * Deploys keep their state in the Cloudflare account (the shared
@@ -87,7 +112,8 @@ export default Alchemy.Stack(
   },
   Effect.gen(function* () {
     const { hyperdrive, branchId } = yield* Database;
-    const website = yield* Website;
+    const context = yield* Alchemy.AlchemyContext;
+    const website = yield* context.dev && process.env.E2E_BUILT_SITE ? BuiltWebsite : Website;
     return {
       websiteUrl: website.url.as<string>(),
       hyperdriveId: hyperdrive.hyperdriveId,

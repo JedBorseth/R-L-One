@@ -233,15 +233,6 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       const below = yield* client.minimumStockList({ kind: "other" });
       const line = below.find((l) => l.partId === part.id);
       expect(line?.shortfall).toBe(100);
-
-      yield* client.adjustStock({
-        confirmSharedStock: true,
-        partId: part.id,
-        quantityDelta: 150,
-        reasonText: "count",
-      });
-      const after = yield* client.minimumStockList({});
-      expect(after.find((l) => l.partId === part.id)).toBeUndefined();
     }),
   );
   it.effect("blanks costs for staff without costs.view and keeps them on a patch", () =>

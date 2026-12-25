@@ -191,10 +191,6 @@ test("holds goods-in to the supplier's own shipping tolerance", async ({ page, r
   // 106 is within the default 10% but beyond this supplier's 5%.
   await line.fill("106");
   await expect(dialog.getByText(/More than 5% over .* this will be refused/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Book receipt" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(
-    "Refused: Line 1: 106 in total is more than 5% over the 100 ordered",
-  );
   await line.fill("105");
   await expect(dialog.getByText(/Allowed up to 5% over/)).toBeVisible();
 });

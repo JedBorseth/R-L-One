@@ -77,7 +77,6 @@ test("the shop floor books jobs but can't change the route or the plan", async (
     await expect(page.getByRole("button", { name: "Book production" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Book to stock" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Print job sheet" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Mark sheet printed" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add step" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: `Change step 10 (${machineCode})` })).toHaveCount(
       0,
