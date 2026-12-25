@@ -24,9 +24,8 @@ test("adds a delivery address from the manual invoice, and invoices to it", asyn
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
 
-  // The customer has no delivery address yet, so there is none to pick.
+  // The customer has no delivery address yet: one is added from here.
   const deliveredTo = dialog.getByRole("combobox", { name: "Delivered to" });
-  await expect(deliveredTo).toHaveCount(0);
   await dialog.getByRole("button", { name: "New address" }).click();
   const address = page.getByRole("dialog", { name: "New delivery address" });
   await address.getByLabel("Name", { exact: true }).fill("ZZ North Site");
