@@ -6,7 +6,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { nameOnly, seesContacts } from "../shared/Contacts.ts";
+import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 
@@ -16,6 +16,7 @@ export const collectionTripFor = (user: StaffUser, trip: CollectionTrip): Collec
     ? trip
     : {
         ...trip,
+        notes: withoutContacts(trip.notes),
         collections: trip.collections.map((c) => ({ ...c, collectFrom: nameOnly(c.collectFrom) })),
       };
 

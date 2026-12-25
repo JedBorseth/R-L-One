@@ -49,6 +49,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatPlace, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -77,6 +78,7 @@ export function StopSummary({
   readonly stop: TripStop;
   readonly extra?: ReactNode;
 }) {
+  const { can } = useAccess();
   const shipTo = stop.deliverTo.name !== stop.customerName ? stop.deliverTo.name : "";
   return (
     // Room for a name to read: what is beside it goes to the next line on a phone.
@@ -98,7 +100,7 @@ export function StopSummary({
         <span className="tabular">
           {stop.weightLb === null ? "no weight" : `${qty(stop.weightLb)} lb`}
         </span>
-        {!stop.location && (
+        {!stop.location && can("contacts.view") && (
           <span className="text-warning-foreground inline-flex items-center gap-1">
             <TriangleAlertIcon className="size-3" />
             Not on the map
@@ -213,6 +215,7 @@ export function TripCard({
     } else toast.error(describeExit(exit) ?? "Could not change the trip");
   };
 
+  const { can } = useAccess();
   const [leaveCheck, setLeaveCheck] = useState(false);
   const changeStatus = async (n: { readonly status: TripStatus; readonly label: string }) =>
     report(
@@ -650,7 +653,7 @@ export function TripCard({
         onOpenChange={setLeaveCheck}
         onLeave={() => void changeStatus(NEXT.planned[0]!)}
       />
-      {route.skipped.length > 0 && (
+      {route.skipped.length > 0 && can("contacts.view") && (
         <p className="text-muted-foreground text-xs" data-maps-skipped>
           Not in Google Maps (no address): {route.skipped.join(", ")}
         </p>

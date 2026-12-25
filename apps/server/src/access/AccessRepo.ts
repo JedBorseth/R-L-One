@@ -7,6 +7,7 @@ import {
   StaffDirectoryEntry,
   StaffMember,
   ValidationFailed,
+  withinAccessHours,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,7 +15,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-const decodeMembers = Schema.decodeUnknownEffect(Schema.Array(StaffMember));
+const MemberRow = Schema.Struct({
+  ...StaffMember.fields,
+  hoursFrom: Schema.NullOr(Schema.String),
+  hoursUntil: Schema.NullOr(Schema.String),
+});
+const decodeMembers = Schema.decodeUnknownEffect(Schema.Array(MemberRow));
 const decodeDirectory = Schema.decodeUnknownEffect(Schema.Array(StaffDirectoryEntry));
 const decodeExpected = Schema.decodeUnknownEffect(Schema.Array(ExpectedStaff));
 const decodeAudit = Schema.decodeUnknownEffect(Schema.Array(AccessAuditEntry));
@@ -41,12 +47,14 @@ export class AccessRepo extends Context.Service<
       actorId: string,
       userId: string,
       roles: ReadonlyArray<Role>,
+      seen?: ReadonlyArray<Role>,
     ) => Effect.Effect<StaffMember, NotFound | ValidationFailed>;
     readonly listExpected: Effect.Effect<ReadonlyArray<ExpectedStaff>>;
     readonly setExpectedRoles: (
       actorId: string,
       email: string,
       roles: ReadonlyArray<Role>,
+      seen?: ReadonlyArray<Role>,
     ) => Effect.Effect<void, ValidationFailed>;
     readonly setDisabled: (
       actorId: string,
@@ -73,11 +81,14 @@ export class AccessRepo extends Context.Service<
             WHEN EXISTS (SELECT 1 FROM staff_roles r WHERE r.user_id = u.id) THEN 'active'
             ELSE 'pending'
           END AS status,
+          to_char(p.access_from, 'HH24:MI') AS "hoursFrom",
+          to_char(p.access_until, 'HH24:MI') AS "hoursUntil",
           (SELECT max(s.updated_at) FROM auth_session s WHERE s.user_id = u.id) AS "lastSeenAt",
           (SELECT count(*)::int FROM auth_session s
             WHERE s.user_id = u.id AND s.expires_at > now()) AS "activeSessions"
         FROM auth_user u
         LEFT JOIN staff_disabled d ON d.user_id = u.id
+        LEFT JOIN staff_preferences p ON p.user_id = u.id
         WHERE ${userId === undefined ? sql`true` : sql`u.id = ${userId}`}
         ORDER BY
           CASE WHEN d.user_id IS NOT NULL THEN 2
@@ -86,9 +97,16 @@ export class AccessRepo extends Context.Service<
           lower(u.name), u.email
       `.pipe(
           Effect.flatMap(decodeMembers),
-          Effect.map((rows) =>
-            rows.map((m) => new StaffMember({ ...m, roles: inCatalogueOrder(m.roles) })),
-          ),
+          Effect.map((rows) => {
+            const now = new Date();
+            return rows.map(({ hoursFrom: from, hoursUntil: until, ...m }) => {
+              const hours = from !== null && until !== null ? { from, until } : null;
+              // Locked out by their hours for now, as the sign-in check says (`resolveAccess`).
+              const status =
+                m.status === "active" && !withinAccessHours(hours, now) ? "restricted" : m.status;
+              return new StaffMember({ ...m, status, roles: inCatalogueOrder(m.roles) });
+            });
+          }),
           Effect.orDie,
         );
 
@@ -134,9 +152,23 @@ export class AccessRepo extends Context.Service<
         );
 
       const setRoles = Effect.fn("AccessRepo.setRoles")(
-        function* (actorId: string, userId: string, roles: ReadonlyArray<Role>) {
+        function* (
+          actorId: string,
+          userId: string,
+          roles: ReadonlyArray<Role>,
+          seen?: ReadonlyArray<Role>,
+        ) {
           const before = yield* find(userId);
-          const wanted = new Set(roles);
+          // Another admin may have changed the roles since the form opened: theirs stay.
+          const wanted = new Set(
+            seen === undefined
+              ? roles
+              : ROLES.filter((r) =>
+                  seen.includes(r) === roles.includes(r)
+                    ? before.roles.includes(r)
+                    : roles.includes(r),
+                ),
+          );
           const added = ROLES.filter((r) => wanted.has(r) && !before.roles.includes(r));
           const removed = before.roles.filter((r) => !wanted.has(r));
           if (removed.includes("admin")) {
@@ -183,14 +215,35 @@ export class AccessRepo extends Context.Service<
       );
 
       const setExpectedRoles = Effect.fn("AccessRepo.setExpectedRoles")(
-        function* (actorId: string, email: string, roles: ReadonlyArray<Role>) {
+        function* (
+          actorId: string,
+          email: string,
+          roles: ReadonlyArray<Role>,
+          seen?: ReadonlyArray<Role>,
+        ) {
           const known = yield* sql`SELECT 1 FROM auth_user WHERE email = ${email}`;
           if (known.length > 0 && roles.length > 0) {
             return yield* new ValidationFailed({
               message: `${email} has already signed in. Edit their roles in the Users list.`,
             });
           }
-          yield* sql`DELETE FROM expected_staff_roles WHERE email = ${email}`;
+          const removed = yield* sql<{ role: Role }>`
+            DELETE FROM expected_staff_roles WHERE email = ${email} RETURNING role
+          `;
+          const now = inCatalogueOrder(removed.map((r) => r.role)).join();
+          // The same save again, after its answer was lost, is not a clash.
+          if (
+            seen !== undefined &&
+            now !== inCatalogueOrder(seen).join() &&
+            now !== inCatalogueOrder(roles).join()
+          ) {
+            return yield* new ValidationFailed({
+              message:
+                seen.length === 0
+                  ? `${email} is already on the list. Edit their roles there.`
+                  : `Someone else has changed the roles for ${email}. Close this and open it again.`,
+            });
+          }
           for (const role of new Set(roles)) {
             yield* sql`
               INSERT INTO expected_staff_roles (email, role, granted_by)

@@ -1,8 +1,16 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { Authentication } from "./Auth.ts";
-import { Code, InvalidState, NotFound, StaffEmail, ValidationFailed } from "./Common.ts";
+import {
+  AlreadyExists,
+  Code,
+  InvalidState,
+  NotFound,
+  StaffEmail,
+  ValidationFailed,
+} from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
 /**
@@ -36,12 +44,19 @@ export type Driver = typeof Driver.Type;
 
 export const SaveDriverPayload = Schema.Struct({
   code: TransportCode,
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+  /** Adding one: refused (`AlreadyExists`) when the code is taken, by a retired one too. */
+  create: Schema.optionalKey(Schema.Boolean),
+  /** Adding one needs it; left out of a change, it stays as it is, as the rest do. */
+  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
   mobile: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(40))),
   email: Schema.optionalKey(Schema.NullOr(StaffEmail)),
 });
 export type SaveDriverPayload = typeof SaveDriverPayload.Type;
 
+const WeightLb = Schema.Number.check(
+  Schema.isGreaterThan(0),
+  Schema.isLessThanOrEqualTo(999_999_999),
+);
 const PalletInches = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
 
 /** The pallets a truck takes: its floor spots times how many high they stack. */
@@ -82,9 +97,12 @@ export type Truck = typeof Truck.Type;
 
 export const SaveTruckPayload = Schema.Struct({
   code: TransportCode,
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-  floorSpots: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 })),
-  maxWeightLb: Schema.Number.check(Schema.isGreaterThan(0)),
+  /** Adding one: refused (`AlreadyExists`) when the code is taken, by a retired one too. */
+  create: Schema.optionalKey(Schema.Boolean),
+  /** Adding one needs these three; left out of a change, each stays as it is. */
+  name: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
+  floorSpots: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }))),
+  maxWeightLb: Schema.optionalKey(WeightLb),
   /** An active driver, or null for none. */
   usualDriverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
   notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
@@ -94,7 +112,7 @@ export const SaveTruckPayload = Schema.Struct({
   heightFt: Schema.optionalKey(
     Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
   ),
-  grossWeightLb: Schema.optionalKey(Schema.NullOr(Schema.Number.check(Schema.isGreaterThan(0)))),
+  grossWeightLb: Schema.optionalKey(Schema.NullOr(WeightLb)),
   tailLift: Schema.optionalKey(Schema.Boolean),
   rearLoading: Schema.optionalKey(Schema.Boolean),
   shortVehicle: Schema.optionalKey(Schema.Boolean),
@@ -124,6 +142,12 @@ export const TransportSettings = Schema.Struct({
 });
 export type TransportSettings = typeof TransportSettings.Type;
 
+/** The settings to change: one left out keeps what is saved. */
+export const UpdateTransportSettingsPayload = TransportSettings.mapFields(
+  Struct.map(Schema.optionalKey),
+);
+export type UpdateTransportSettingsPayload = typeof UpdateTransportSettingsPayload.Type;
+
 export const ListTransportPayload = Schema.Struct({
   includeInactive: Schema.optionalKey(Schema.Boolean),
 });
@@ -133,11 +157,11 @@ export class TransportSetupRpcs extends RpcGroup.make(
     payload: ListTransportPayload,
     success: Schema.Array(Driver),
   }),
-  /** Adds the driver, or changes the one with that code. */
+  /** Adds the driver, or, without `create`, changes the one with that code. */
   Rpc.make("saveDriver", {
     payload: SaveDriverPayload,
     success: Driver,
-    error: ValidationFailed,
+    error: Schema.Union([AlreadyExists, ValidationFailed]),
   }),
   /** A driver usual on an active truck can't be made inactive. */
   Rpc.make("setDriverActive", {
@@ -149,11 +173,11 @@ export class TransportSetupRpcs extends RpcGroup.make(
     payload: ListTransportPayload,
     success: Schema.Array(Truck),
   }),
-  /** Adds the truck, or changes the one with that code. */
+  /** Adds the truck, or, without `create`, changes the one with that code. */
   Rpc.make("saveTruck", {
     payload: SaveTruckPayload,
     success: Truck,
-    error: ValidationFailed,
+    error: Schema.Union([AlreadyExists, ValidationFailed]),
   }),
   Rpc.make("setTruckActive", {
     payload: { code: TransportCode, active: Schema.Boolean },
@@ -164,7 +188,7 @@ export class TransportSetupRpcs extends RpcGroup.make(
     success: TransportSettings,
   }),
   Rpc.make("updateTransportSettings", {
-    payload: TransportSettings,
+    payload: UpdateTransportSettingsPayload,
     success: TransportSettings,
   }),
 ).middleware(Authentication) {}
