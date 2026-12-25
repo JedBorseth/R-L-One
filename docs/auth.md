@@ -95,7 +95,17 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   names or another customer's orders: every order is selected by the link's customer as well
   as its order.
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
-  the token is not sent to sites it links to.
+  the token is not sent to sites it links to. Its HTML holds the orders, so it goes out as
+  `no-store`: no cache keeps it.
+- **Fast on a phone.** The website reads the order from the backend, as nobody, and puts it in
+  the page's HTML (`apps/web/src/server/order-status.ts`), so it shows before any JavaScript
+  arrives, and without it. If the backend is down or takes over 4 seconds the page says it
+  couldn't be loaded, and the browser asks once more by itself. Only the requests form needs an
+  RPC client, a small one with the customers' RPCs alone (`apps/web/src/rpc/customer-page.ts`),
+  loaded on links that take requests.
+- **Views.** Staff see how often a link was opened and when last. The browser counts a view once
+  it shows the page (`countOrderStatusView`); reading the HTML counts nothing, so email scanners
+  and link previews that don't run JavaScript are not mistaken for the customer.
 - **Requests** (the old system `PCKt022`, `PCKt023`). A customer's link (never an order's) can be
   created to take requests. Its page then lets the customer ask for a quote, or for a repeat of
   one of their items that has been ordered before, and lists their requests with status and
