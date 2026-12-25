@@ -18,7 +18,7 @@ cancelling needs `credit.override` (Accounts, Manager, Admin).
 ## Steps
 
 1. Click **Add override**.
-2. **Customer**: the account code (ZZACME).
+2. **Customer**: choose the account; type part of its name or its code (ZZACME) to find it.
 3. **Lets through**: **One order** or **One shipment**.
 4. **Reason**: why ("Cheque received, clears next week").
 5. Click **Add override**. RL One says "Override added for ZZACME".

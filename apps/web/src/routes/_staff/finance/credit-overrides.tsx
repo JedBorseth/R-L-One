@@ -11,6 +11,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { CustomerPicker } from "@/components/quotes/quote-header";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -216,9 +216,9 @@ function AddOverrideForm({
 
   const submit = async () => {
     setError(null);
-    const code = customerCode.trim().toUpperCase();
-    if (!/^[A-Z0-9]{1,10}$/.test(code)) {
-      setError("Enter the customer's account code.");
+    const code = customerCode;
+    if (code === "") {
+      setError("Choose the customer.");
       return;
     }
     if (reason.trim() === "") {
@@ -251,12 +251,13 @@ function AddOverrideForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor="override-customer">Customer</Label>
-          <Input
+          {/* Found by name or code, as the old screen's customer search does (PCKs017). */}
+          <CustomerPicker
             id="override-customer"
-            value={customerCode}
-            autoComplete="off"
-            className="font-mono uppercase"
-            onChange={(e) => setCustomerCode(e.target.value)}
+            value={customerCode || null}
+            allowNone={false}
+            placeholder="Choose a customer"
+            onChange={(code) => setCustomerCode(code ?? "")}
           />
         </div>
         <div className="grid gap-2">
