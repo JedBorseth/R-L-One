@@ -77,11 +77,14 @@ export function SpecSamples({
   specNo,
   versionNo,
   versions,
+  archived,
 }: {
   readonly specNo: string;
   /** The version on screen, which a new request starts on. */
   readonly versionNo: number;
   readonly versions: ReadonlyArray<SpecVersionSummary>;
+  /** An archived item can't be made, so no sample of it is asked for. */
+  readonly archived: boolean;
 }) {
   const [creating, setCreating] = useState(false);
   const [replying, setReplying] = useState<SpecSample | null>(null);
@@ -95,7 +98,7 @@ export function SpecSamples({
       title="Samples"
       description="Sample requests, the jobs making them and the customer's replies"
       action={
-        canCall("createSpecSample") ? (
+        canCall("createSpecSample") && !archived ? (
           <Button variant="outline" size="sm" className="h-8" onClick={() => setCreating(true)}>
             <PlusIcon />
             New sample

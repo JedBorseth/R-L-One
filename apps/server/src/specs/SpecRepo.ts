@@ -41,7 +41,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { containsSized, customerMatches } from "../customers/sqlHelpers.ts";
+import {
+  containsPattern,
+  containsSized,
+  customerMatches,
+  startsPattern,
+} from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { MADE_QTY } from "../production/rows.ts";
@@ -75,6 +80,11 @@ export interface QuotedItem {
 export interface SpecRef {
   readonly specNo: string;
   readonly versionNo?: number;
+}
+
+/** The part's fingerprint on the screen a save was made from (`SpecDetail.revisions`). */
+export interface Seen {
+  readonly seen?: string;
 }
 
 /** How `pageSpecs` orders each sort; the item number makes every spec unique. */
@@ -312,6 +322,38 @@ const listing = (items: ReadonlyArray<string>) =>
     ? (items[0] ?? "")
     : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
+/** The parts of a version a save can say it was made from (`SpecDetail.revisions`). */
+type SpecPart = keyof SpecDetail["revisions"];
+
+/**
+ * When the rows of a part were written, not what they hold: a fingerprint of prices would let
+ * staff who may not see them check a guess.
+ */
+const rowsWritten = (table: string) =>
+  `md5(coalesce((SELECT string_agg(r.xmin::text, ',' ORDER BY r.xmin::text) FROM ${table} r
+                 WHERE r.spec_version_id = v.id), ''))`;
+
+/** The fingerprint of each part of `spec_versions v`. */
+const REVISION: Record<SpecPart, string> = {
+  design: `md5(row(${Object.values(designColumns)
+    .map((column) => `v.${column}`)
+    .join(", ")})::text)`,
+  breaks: rowsWritten("spec_qty_breaks"),
+  route: rowsWritten("spec_route_ops"),
+  charges: rowsWritten("spec_charges"),
+};
+
+const CHANGED: Record<SpecPart, string> = {
+  design: "Someone changed the item's design",
+  breaks: "Someone changed the price breaks",
+  route: "Someone changed the route",
+  charges: "Someone changed the charges",
+};
+
+const REVISIONS = `json_build_object(${Object.entries(REVISION)
+  .map(([part, sql]) => `'${part}', ${sql}`)
+  .join(", ")})`;
+
 /** A version's lists as JSON columns, for `spec_versions v` of `specs s`. */
 const DETAIL_LISTS = `
   ${jsonRows(
@@ -388,7 +430,7 @@ export class SpecRepo extends Context.Service<
       CurrentUser
     >;
     readonly update: (
-      input: SpecRef & SpecDesignPatch,
+      input: SpecRef & Seen & SpecDesignPatch,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     readonly raiseVersion: (
       specNo: string,
@@ -398,7 +440,7 @@ export class SpecRepo extends Context.Service<
       ref: SpecRef & { readonly customerCode?: string },
     ) => Effect.Effect<SpecDetail, NotFound, CurrentUser>;
     readonly setQtyBreaks: (
-      ref: SpecRef,
+      ref: SpecRef & Seen,
       breaks: ReadonlyArray<SpecQtyBreakInput>,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed>;
     readonly setMinOrderValues: (
@@ -411,11 +453,11 @@ export class SpecRepo extends Context.Service<
       palletPrice: number | null,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState>;
     readonly setRoute: (
-      ref: SpecRef,
+      ref: SpecRef & Seen,
       route: ReadonlyArray<SpecRouteOpInput>,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     readonly setCharges: (
-      ref: SpecRef,
+      ref: SpecRef & Seen,
       charges: ReadonlyArray<SpecChargeInput>,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     /** Sets or clears the spec's potential value a year (on the spec, every version). */
@@ -449,7 +491,9 @@ export class SpecRepo extends Context.Service<
     }) => Effect.Effect<ToolLocation>;
     readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
     readonly getSample: (id: number) => Effect.Effect<SpecSample, NotFound>;
-    readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
+    readonly createSample: (
+      input: SampleRequest,
+    ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
     readonly updateSample: (
       input: SampleChange,
     ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
@@ -563,6 +607,28 @@ export class SpecRepo extends Context.Service<
         return found;
       });
 
+      /**
+       * Refuses a save made from a screen that shows the part as it was before someone else
+       * changed it (`seen`), for a version locked by `findEditable`.
+       */
+      const checkSeen = Effect.fn("SpecRepo.checkSeen")(function* (
+        found: { readonly specNo: string; readonly versionNo: number; readonly versionId: number },
+        part: SpecPart,
+        seen: string | undefined,
+      ) {
+        if (seen === undefined) return;
+        const [now] = yield* sql<{ revision: string }>`
+          SELECT ${sql.literal(REVISION[part])} AS revision
+          FROM spec_versions v WHERE v.id = ${found.versionId}
+        `.pipe(Effect.orDie);
+        if (now?.revision === seen) return;
+        return yield* new InvalidState({
+          entity: "Spec",
+          key: itemNumber(found.specNo, found.versionNo),
+          message: `${CHANGED[part]} after you opened this, so yours was not saved; note what you typed, close this and make your change again`,
+        });
+      });
+
       /** A version with its prices, route, charges and the spec's versions, in one statement. */
       const readVersion = (where: Statement.Fragment) =>
         Effect.gen(function* () {
@@ -591,6 +657,7 @@ export class SpecRepo extends Context.Service<
                        WHERE sm.id = v.supplier_material_id),
                       (SELECT bp.material_id FROM parts bp WHERE bp.id = v.stock_board_part_id)))
                      AS "gradeBoardCombination",
+                   ${sql.literal(REVISIONS)} AS revisions,
                    ${sql.literal(DETAIL_LISTS)}
             FROM spec_versions v
             JOIN specs s ON s.id = v.spec_id
@@ -707,9 +774,9 @@ export class SpecRepo extends Context.Service<
                                    WHERE lower(u.email) = ${query.createdBy.toLowerCase()})`,
           !search
             ? sql`true`
-            : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
-                   OR s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
-                   OR v.alt_ref ILIKE ${`%${search}%`} OR ${containsSized(sql, "v.description", search)})`,
+            : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
+                   OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
+                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)})`,
         ]);
         return yield* decodeSummaries(sql`
           ${summaryFrom} ${summaryJoins}
@@ -737,10 +804,10 @@ export class SpecRepo extends Context.Service<
           query.aiUnreviewed ? sql.literal(aiUnreviewedSql("s")) : sql`true`,
           !search
             ? sql`true`
-            : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
-                   OR s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
-                   OR v.alt_ref ILIKE ${`%${search}%`} OR ${containsSized(sql, "v.description", search)}
-                   OR ${customerMatches(sql, "s.customer_code", `%${search}%`)})`,
+            : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
+                   OR s.spec_no::text LIKE ${startsPattern(search)} OR v.customer_ref ILIKE ${containsPattern(search)}
+                   OR v.alt_ref ILIKE ${containsPattern(search)} OR ${containsSized(sql, "v.description", search)}
+                   OR ${customerMatches(sql, "s.customer_code", containsPattern(search))})`,
           paging.where ?? sql`true`,
         ]);
         const rows = yield* decodeSummaries(sql`
@@ -1208,10 +1275,22 @@ export class SpecRepo extends Context.Service<
         },
       );
 
-      const update = Effect.fn("SpecRepo.update")(function* (input: SpecRef & SpecDesignPatch) {
+      const update = Effect.fn("SpecRepo.update")(function* (
+        input: SpecRef & Seen & SpecDesignPatch,
+      ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findEditable(input);
+            yield* checkSeen(found, "design", input.seen);
+            if (input.description?.trim() === "") {
+              const [held] = yield* sql<{ described: boolean }>`
+                SELECT description <> '' AS described FROM spec_versions
+                WHERE id = ${found.versionId}
+              `.pipe(Effect.orDie);
+              if (held?.described) {
+                return yield* new ValidationFailed({ message: "Describe the product" });
+              }
+            }
             yield* requireNoSampleBeingMade(found);
             yield* checkDesign(found.customerCode, input);
             const patch = designRow(input);
@@ -1318,7 +1397,7 @@ export class SpecRepo extends Context.Service<
       });
 
       const setQtyBreaks = Effect.fn("SpecRepo.setQtyBreaks")(function* (
-        ref: SpecRef,
+        ref: SpecRef & Seen,
         breaks: ReadonlyArray<SpecQtyBreakInput>,
       ) {
         if (breaks.length > 10) {
@@ -1363,6 +1442,7 @@ export class SpecRepo extends Context.Service<
         const versionId = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findEditable(ref);
+            yield* checkSeen(found, "breaks", ref.seen);
             yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${found.versionId}`.pipe(
               Effect.orDie,
             );
@@ -1455,12 +1535,13 @@ export class SpecRepo extends Context.Service<
       });
 
       const setRoute = Effect.fn("SpecRepo.setRoute")(function* (
-        ref: SpecRef,
+        ref: SpecRef & Seen,
         route: ReadonlyArray<SpecRouteOpInput>,
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findEditable(ref);
+            yield* checkSeen(found, "route", ref.seen);
             yield* writeRoute(found.versionId, route);
             yield* touch(found.versionId);
             return found.versionId;
@@ -1470,12 +1551,13 @@ export class SpecRepo extends Context.Service<
       });
 
       const setCharges = Effect.fn("SpecRepo.setCharges")(function* (
-        ref: SpecRef,
+        ref: SpecRef & Seen,
         charges: ReadonlyArray<SpecChargeInput>,
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findEditable(ref);
+            yield* checkSeen(found, "charges", ref.seen);
             yield* references.checkAll(
               charges.map((charge) => ["charges.unitCode", "unit", charge.unitCode] as const),
             );
@@ -1876,6 +1958,13 @@ export class SpecRepo extends Context.Service<
         const id = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findVersion(input, true);
+            if (found.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: itemNumber(found.specNo, found.versionNo),
+                message: "The item is archived; restore it to have a sample made",
+              });
+            }
             const [row] = yield* decodeIds(sql`
               INSERT INTO spec_samples (spec_id, sample_no, version_no, requested_by, requested_on,
                                         due_on, quantity, notes)

@@ -17,6 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
 
@@ -241,7 +242,7 @@ export class PurchaseInvoices extends Context.Service<
           ...(input.invoicedTo ? [sql`pi.invoice_date <= ${input.invoicedTo}::date`] : []),
           ...(input.poLineId ? [billing(sql`l.id = ${input.poLineId}`)] : []),
           ...(input.poNo ? [billing(sql`l.po_no = ${input.poNo}`)] : []),
-          ...(search ? [sql`pi.invoice_no ILIKE ${`%${search}%`}`] : []),
+          ...(search ? [sql`pi.invoice_no ILIKE ${containsPattern(search)}`] : []),
         ];
         return yield* sql`
           ${summarySelect} WHERE ${sql.and(where)}

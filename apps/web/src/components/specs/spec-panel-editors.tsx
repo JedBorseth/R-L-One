@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { ServerError } from "@/components/estimating/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,8 @@ function QtyBreaksForm({
 }) {
   const save = useAtomSet(setSpecQtyBreaksMutation, { mode: "promiseExit" });
   const showCosts = useAccess().can("costs.view");
+  // The breaks as they were when this opened: the server refuses to save over newer ones.
+  const [seen] = useState(spec.revisions.breaks);
   const perThousand = spec.priceUnitCode === "THO";
   const [rows, setRows] = useState<Array<BreakRow>>(() =>
     spec.qtyBreaks.map((b) => ({
@@ -106,6 +109,9 @@ function QtyBreaksForm({
     })),
   );
   const [pending, setPending] = useState(false);
+  const [opened] = useState(rows);
+  useDirtyDialog(rows !== opened);
+  useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
   const change = (key: number, patch: Partial<BreakRow>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -142,7 +148,7 @@ function QtyBreaksForm({
     setPending(true);
     setError(null);
     const exit = await save({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, breaks },
+      payload: { specNo: spec.specNo, versionNo: spec.versionNo, seen, breaks },
       reactivityKeys: [specsKey],
     });
     setPending(false);
@@ -278,8 +284,6 @@ export function SpecRouteDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const save = useAtomSet(setSpecRouteMutation, { mode: "promiseExit" });
-  const styleId = spec.styleId;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl">
@@ -290,38 +294,47 @@ export function SpecRouteDialog({
             theirs.
           </DialogDescription>
         </DialogHeader>
-        {open && (
-          <RouteOpsEditor
-            route={spec.route}
-            onDone={() => onOpenChange(false)}
-            emptyText="No steps: jobs of this item would have nothing to plan."
-            hint="Steps run in sequence order. Leave setup, speed or operators blank to use the machine's standard. A step a supplier does keeps the machine it would run on in-house."
-            tools={(replace) =>
-              styleId !== null && <StyleRouteButton styleId={styleId} replace={replace} />
-            }
-            onSave={async (route) => {
-              // The editor knows nothing of a laminated box's inner sleeve: keep each step's
-              // piece by its sequence (the Laminated panel says which steps make the sleeve).
-              const pieces = new Map(spec.route.map((op) => [op.seq, op.piece]));
-              const exit = await save({
-                payload: {
-                  specNo: spec.specNo,
-                  versionNo: spec.versionNo,
-                  route: route.map((op) => ({ ...op, piece: pieces.get(op.seq) ?? "outer" })),
-                },
-                reactivityKeys: [specsKey],
-              });
-              if (Exit.isFailure(exit)) return describeExit(exit);
-              toast.success("Route saved", {
-                description:
-                  exit.value.route.length === 1 ? "1 step" : `${exit.value.route.length} steps`,
-              });
-              return null;
-            }}
-          />
-        )}
+        {open && <SpecRouteForm spec={spec} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SpecRouteForm({
+  spec,
+  onDone,
+}: {
+  readonly spec: SpecDetail;
+  readonly onDone: () => void;
+}) {
+  const save = useAtomSet(setSpecRouteMutation, { mode: "promiseExit" });
+  const [seen] = useState(spec.revisions.route);
+  const styleId = spec.styleId;
+  return (
+    <RouteOpsEditor
+      route={spec.route}
+      // The Laminated panel says which steps make the inner sleeve; a step keeps that
+      // wherever it moves.
+      carry={(op) => ({ piece: op.piece })}
+      onDone={onDone}
+      emptyText="No steps: jobs of this item would have nothing to plan."
+      hint="Steps run in sequence order. Leave setup, speed or operators blank to use the machine's standard. A step a supplier does keeps the machine it would run on in-house."
+      tools={(replace) =>
+        styleId !== null && <StyleRouteButton styleId={styleId} replace={replace} />
+      }
+      onSave={async (route) => {
+        const exit = await save({
+          payload: { specNo: spec.specNo, versionNo: spec.versionNo, seen, route },
+          reactivityKeys: [specsKey],
+        });
+        if (Exit.isFailure(exit)) return describeExit(exit);
+        toast.success("Route saved", {
+          description:
+            exit.value.route.length === 1 ? "1 step" : `${exit.value.route.length} steps`,
+        });
+        return null;
+      }}
+    />
   );
 }
 
@@ -388,6 +401,7 @@ export function SpecChargesDialog({
 
 function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
   const save = useAtomSet(setSpecChargesMutation, { mode: "promiseExit" });
+  const [seen] = useState(spec.revisions.charges);
   const [rows, setRows] = useState<Array<ChargeRow>>(() =>
     spec.charges.map((c) => ({
       key: nextKey++,
@@ -399,6 +413,9 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
   );
   const breakQtys = [...new Set(spec.qtyBreaks.map((b) => b.quantity))].sort((a, b) => a - b);
   const [pending, setPending] = useState(false);
+  const [opened] = useState(rows);
+  useDirtyDialog(rows !== opened);
+  useSavingDialog(pending);
   const [error, setError] = useState<string | null>(null);
   const change = (key: number, patch: Partial<ChargeRow>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -428,7 +445,7 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
     setPending(true);
     setError(null);
     const exit = await save({
-      payload: { specNo: spec.specNo, versionNo: spec.versionNo, charges },
+      payload: { specNo: spec.specNo, versionNo: spec.versionNo, seen, charges },
       reactivityKeys: [specsKey],
     });
     setPending(false);

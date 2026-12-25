@@ -373,10 +373,11 @@ export const specBlankOf = (
   ctx: QuotingContext,
 ): SpecBlankCalc => {
   const layout = facts.blankLayout;
-  if (facts.dimsMode === "manual" || layout === null || layout === "pad" || layout === "die_cut") {
+  if (facts.dimsMode === "manual" || layout === null || layout === "die_cut") {
     return NO_BLANK;
   }
-  if (!(facts.lengthIn > 0 && facts.widthIn > 0 && facts.depthIn > 0)) {
+  // A pad is flat: it has no depth.
+  if (!(facts.lengthIn > 0 && facts.widthIn > 0 && (facts.depthIn > 0 || layout === "pad"))) {
     return NO_BLANK;
   }
   const seed = seedSpecCosting(

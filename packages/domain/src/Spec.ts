@@ -437,6 +437,18 @@ export class ToolLocation extends Schema.Class<ToolLocation>("ToolLocation")({
   location: Schema.NullOr(Schema.String),
 }) {}
 
+/**
+ * A fingerprint of each part of a version that is edited on its own. It changes when what the
+ * part holds does, whoever changed it.
+ */
+export const SpecRevisions = Schema.Struct({
+  design: Schema.String,
+  breaks: Schema.String,
+  route: Schema.String,
+  charges: Schema.String,
+});
+export type SpecRevisions = typeof SpecRevisions.Type;
+
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
@@ -460,6 +472,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   qtyBreaks: Schema.Array(SpecQtyBreak),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
+  /** What each part holds now, to send back as `seen` when saving it. */
+  revisions: SpecRevisions,
   versions: Schema.Array(SpecVersionSummary),
   /** The customer's last order of the item (any version), with the increases since. */
   lastOrder: Schema.NullOr(LastOrder),
@@ -758,6 +772,12 @@ const SpecRef = {
   versionNo: Schema.optionalKey(PositiveInt),
 };
 
+/**
+ * The part's fingerprint (`SpecDetail.revisions`) on the screen a save was made from. Given, the
+ * save is refused (`InvalidState`) when the part has changed since, so nobody's work is undone.
+ */
+const Seen = { seen: Schema.optionalKey(Schema.String) };
+
 const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]);
 
 export class SpecRpcs extends RpcGroup.make(
@@ -812,7 +832,7 @@ export class SpecRpcs extends RpcGroup.make(
     error: SpecWriteError,
   }),
   Rpc.make("updateSpecVersion", {
-    payload: Schema.Struct({ ...SpecRef, ...SpecDesignPatch.fields }),
+    payload: Schema.Struct({ ...SpecRef, ...Seen, ...SpecDesignPatch.fields }),
     success: SpecDetail,
     error: SpecWriteError,
   }),
@@ -854,6 +874,7 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("setSpecQtyBreaks", {
     payload: {
       ...SpecRef,
+      ...Seen,
       breaks: Schema.Array(SpecQtyBreakInput).pipe(Schema.check(Schema.isMaxLength(10))),
     },
     success: SpecDetail,
@@ -884,12 +905,12 @@ export class SpecRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("setSpecRoute", {
-    payload: { ...SpecRef, route: Schema.Array(SpecRouteOpInput) },
+    payload: { ...SpecRef, ...Seen, route: Schema.Array(SpecRouteOpInput) },
     success: SpecDetail,
     error: SpecWriteError,
   }),
   Rpc.make("setSpecCharges", {
-    payload: { ...SpecRef, charges: Schema.Array(SpecChargeInput) },
+    payload: { ...SpecRef, ...Seen, charges: Schema.Array(SpecChargeInput) },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
@@ -1011,7 +1032,7 @@ export class SpecRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: SpecSample,
-    error: NotFound,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
    * Change a sample request still waiting for the customer's reply. Its job follows a new

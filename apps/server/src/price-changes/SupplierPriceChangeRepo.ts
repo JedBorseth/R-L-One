@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { replaceBands } from "../estimating/priceHistory.ts";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -155,7 +156,7 @@ export class SupplierPriceChangeRepo extends Context.Service<
           WHERE ${sql.and([
             sql`sm.supplier_code = ${input.supplierCode}`,
             sql`sm.active`,
-            filter === "" ? sql`true` : sql`m.grade ILIKE ${`%${filter}%`}`,
+            filter === "" ? sql`true` : sql`m.grade ILIKE ${containsPattern(filter)}`,
             flute === null ? sql`true` : sql`m.flute_code = ${flute}`,
           ])}
           ORDER BY m.grade

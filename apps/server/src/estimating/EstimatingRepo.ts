@@ -45,6 +45,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/index.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { replaceBands } from "./priceHistory.ts";
@@ -625,7 +626,7 @@ export class EstimatingRepo extends Context.Service<
         const where = sql.and([
           query.search === undefined
             ? sql`true`
-            : sql`(grade ILIKE ${`%${query.search}%`} OR description ILIKE ${`%${query.search}%`})`,
+            : sql`(grade ILIKE ${containsPattern(query.search)} OR description ILIKE ${containsPattern(query.search)})`,
           query.fluteCode === undefined ? sql`true` : sql`flute_code = ${query.fluteCode}`,
           query.includeInactive ? sql`true` : sql`active`,
         ]);

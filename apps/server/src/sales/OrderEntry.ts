@@ -22,7 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsSized } from "../customers/sqlHelpers.ts";
+import { containsPattern, containsSized, startsPattern } from "../customers/sqlHelpers.ts";
 import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
@@ -136,7 +136,7 @@ export class OrderEntry extends Context.Service<
 
       const items = Effect.fn("OrderEntry.items")(function* (input: ListOrderItemsInput) {
         const search = input.search?.trim();
-        const like = `%${search}%`;
+        const like = containsPattern(search ?? "");
         // The customer's own items, and the house account's stock items, which anyone orders.
         const where = [
           sql`(s.customer_code = ${input.customerCode} OR ${sql.literal(HOUSE_SPEC)})`,
@@ -144,8 +144,8 @@ export class OrderEntry extends Context.Service<
           ...(input.specNo === undefined ? [] : [sql`s.item_no = ${input.specNo}`]),
           ...(search
             ? [
-                sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
-                     OR s.spec_no::text LIKE ${`${search}%`}
+                sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
+                     OR s.spec_no::text LIKE ${startsPattern(search)}
                      OR v.customer_ref ILIKE ${like} OR v.alt_ref ILIKE ${like}
                      OR ${containsSized(sql, "v.description", search)}
                      OR EXISTS (SELECT 1 FROM customer_prices cp

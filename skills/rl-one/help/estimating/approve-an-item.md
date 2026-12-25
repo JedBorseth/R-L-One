@@ -27,17 +27,19 @@ While an item can still change, the **Before approval** panel lists:
 | --- | --- |
 | Checked after AI conversion (AI-read items only) | **Blocks approval.** Check it against its file and mark it checked. |
 | A price at every quantity break | **Blocks approval.** An item is approved at its prices. |
+| Description | Warning: orders, the job sheet and the invoice name the item without one. |
+| Size | Warning: the job sheet has no box size to make it to. |
 | Board | Warning: its jobs never show on Board to order. |
 | Route | Warning: its jobs have no steps, so Planning never sees them. |
 | Pallet quantity | Warning: stock and labels can't be split into pallets. |
 
-A bought-in item has no board or route checks.
+A bought-in item has no size, board or route checks.
 
 ## Steps
 
 1. Open the item and read **Before approval**.
 2. Fix what you can: prices ([Set prices](set-item-prices.md) or [Cost it](cost-an-item.md)),
-   board and pallet quantity (**Edit**), route ([Set the route](set-an-item-route.md)).
+   description, size, board and pallet quantity (**Edit**), route ([Set the route](set-an-item-route.md)).
 3. Click **Approve**. With everything ticked it is approved at once. Otherwise a dialog lists what
    is missing: blockers must be fixed; with only warnings, **Approve anyway**.
 

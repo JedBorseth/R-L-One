@@ -319,7 +319,12 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           {canCall("listOrderLines") && <OrderHistory specNo={spec.specNo} />}
           <SpecJobs specNo={spec.specNo} />
           {/* In the wide column: a table with buttons in it needs the room. */}
-          <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
+          <SpecSamples
+            specNo={spec.specNo}
+            versionNo={spec.versionNo}
+            versions={spec.versions}
+            archived={spec.archived}
+          />
         </div>
         <div className="min-w-0 space-y-6">
           {editable && <SpecReadinessPanel checks={checks} />}

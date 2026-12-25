@@ -68,7 +68,7 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Jobs**: the item's latest 20 jobs, sample jobs included, each with its order (or Sample or
   Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
 - **Samples**: sample requests and the customer's replies, with **New sample**
-  ([Request a sample](request-a-sample.md)).
+  ([Request a sample](request-a-sample.md)); an archived item takes no new ones.
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
   `prices.edit` to set).
@@ -146,8 +146,10 @@ Each of the three shows **Calculated** or **Manual**:
   calculation it opens as **Manual**, with **Recalculate** offered. Nothing changes unless you
   press it.
 - Manual or calculated is saved with the item, so it opens the same next time.
-- A style whose blank or scores are keyed (manual dimensions, pads, die cut) says so, and you
-  type them.
+- A pad's blank is its length and width. It has no scores unless you type them.
+- A style whose blank or scores are keyed (manual dimensions, die cut) says so, and you type
+  them. Changing a box to such a style clears the blank and scores that were worked out for the
+  box; ones you typed stay.
 
 ### Production sheet
 
@@ -185,6 +187,10 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 ## Good to know
 
 - Only the latest version, while pending or unapproved and never ordered, can be changed.
+- If someone else saves the item's design, price breaks, route or charges while you have the same
+  form open, your save is refused: "… after you opened this, so yours was not saved". Note what
+  you typed, close the form and make your change again. Nothing of theirs is lost.
+- Closing a form with something typed in it asks **Discard changes?** first.
 - Only approved and live items, not archived, can be ordered. The first order makes it Live.
 - Shop floor staff see the item without prices, costs or customer contact details.
 
