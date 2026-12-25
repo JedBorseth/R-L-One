@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { PortalRequestRepo } from "../portal-requests/PortalRequestRepo.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { blankOrder } from "../purchasing/redact.ts";
+import { visibleOrders } from "../purchasing/redact.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
@@ -65,8 +65,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
       listJobsWithoutRoute: () => repo.jobsWithoutRoute(),
       stockOnOrder: ({ asOf }) => onOrder.list(asOf),
       listBoughtInLinesToOrder: () => repo.boughtInToOrder().pipe(withCosts(eachOf(blankBoughtIn))),
-      raiseBoughtInPurchaseOrders: ({ lines }) =>
-        boughtIn.raise(lines).pipe(withCosts(eachOf(blankOrder))),
+      raiseBoughtInPurchaseOrders: ({ lines }) => boughtIn.raise(lines).pipe(visibleOrders),
     };
   }),
 ).pipe(

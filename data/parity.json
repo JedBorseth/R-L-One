@@ -1849,15 +1849,13 @@
         "pageDespatchableLines",
         "createDespatch"
       ],
-      "gaps": [
-        "Staff cannot make a back-to-back PO deliver to the customer, as the old system's Customer Delivery Address choice does: the Back-to-back order form and Edit PO offer only our works or no address, and buying a line from the order or from Board to order asks for no deliver-to, so on screen no line can be set to ship direct from the supplier and the goods are received into stock and shipped from here.",
-        "The printed PO of an order the supplier delivers to the customer does not print the customer's delivery address: it says \"Our customer's address, as arranged with you\"."
-      ],
+      "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
         "apps/web/src/routes/_staff/despatch/index.tsx",
-        "apps/web/src/routes/_staff/orders/$orderNo.tsx"
+        "apps/web/src/routes/_staff/orders/$orderNo.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
@@ -1866,7 +1864,7 @@
         "apps/e2e/tests/despatch-drafts.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts"
       ],
-      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock, though no screen can set a PO to deliver to the customer yet, only the RPC (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before."
+      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/departures.md (\"Outwork\"). Back-to-back lines despatch from the Shipping screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before. A back-to-back PO can be set to deliver to the customer's delivery address when the order is entered or with Edit on the PO: it goes wherever its sales order goes, following the order if its address changes (the account's own address when the order has no delivery address), and the PO page and the printed PO give that address, without the customer's phone number or contact until the owner asks for them."
     },
     "PCKt004": {
       "area": "despatch",
@@ -2205,7 +2203,8 @@
         "apps/e2e/tests/roll-stock.spec.ts"
       ],
       "gaps": [
-        "Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt."
+        "Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.",
+        "A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner."
       ]
     },
     "PCKt016": {

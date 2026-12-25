@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 159 | 99% |
 | Has a screen | 159 | 99% |
 | Browser-tested | 158 | 99% |
-| Done | 101 | 63% |
+| Done | 102 | 64% |
 
 Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 
@@ -108,8 +108,8 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 17 |  |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 2 |  |
-| `PCKt018` | Back to Back Order | `phase-1` | `e2e` | 20 | Staff cannot make a back-to-back PO deliver to the customer, as the old system's Customer Delivery Address choice does: the Back-to-back order form and Edit PO offer only our works or no address, and buying a line from the order or from Board to order asks for no deliver-to, so on screen no line can be set to ship direct from the supplier and the goods are received into stock and shipped from here.; The printed PO of an order the supplier delivers to the customer does not print the customer's delivery address: it says "Our customer's address, as arranged with you". |
-| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 20 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt. |
+| `PCKt018` | Back to Back Order | `phase-1` | `done` | 20 |  |
+| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 20 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 14 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 16 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent.; A sundry PO raised by hand cannot be linked to a sales order or job on screen, as the old system's Manual Order field does: only outwork POs, raised from the job, carry one.; A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 9 | Receive by supplier books a line as one quantity on one pallet: the old receipt form it opens splits a line into up to four groups of pallets x quantity per pallet, and RL One's screen has no pallet split. |

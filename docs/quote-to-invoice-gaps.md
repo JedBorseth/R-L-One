@@ -37,8 +37,7 @@ Fixed by these pull requests:
 Still open:
 
 - **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), tax by province, and the behaviour chosen for make-only lines (6.6, to check against the old system).
-- **Not built yet:** balances and statements (6.7), and a way on screen to have a back-to-back PO
-  deliver to the customer (5.9).
+- **Not built yet:** balances and statements (6.7).
 
 The tables below are the findings as they were checked on the day; the status above says which
 are closed.
@@ -160,7 +159,7 @@ and proof of delivery.
 | 5.6 | Hurts | Pallets can only split evenly: 1,000 at 300 a pallet becomes 4 of 250, so labels are wrong. | Enter each pallet's quantity. The server accepts it. |
 | 5.7 | Hurts | After shipping in full, the job can still show as in progress on Production and Planning (seen). | Offer to complete the job when its order ships in full. |
 | 5.8 | Hurts | No delivery planning: no trucks, drivers, loads or pick list. Haulier is free text. | Built, following rl-erp ([transport.md](transport.md)). Delivery terms, trucks and drivers, trips with the load planner, and driver mode with signed proof of delivery are done, and each trip prints a pick list and a drop list. Decision 4 answered. |
-| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. Part done: a line on a back-to-back PO delivered to the customer despatches direct, with no stock ([despatch-drafts.md](despatch-drafts.md)), but no screen yet lets staff set the PO to deliver to the customer. |
+| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. Done: a back-to-back PO can be set to deliver to the customer, and its line despatches direct, with no stock ([despatch-drafts.md](despatch-drafts.md)). |
 | 5.10 | Hurts | Returned goods are only a tick on the credit note. Stock and the order do not change. | A return that restocks or scraps, and can reopen the line. |
 
 ## 6. Invoice to QuickBooks
