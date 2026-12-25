@@ -1014,7 +1014,15 @@ export class DailyTasks extends Schema.Class<DailyTasks>("DailyTasks")({
   previous: Schema.NullOr(Schema.Struct({ day: IsoDate, sheet: DailySheet })),
 }) {}
 
-export const SaveDailyTasksInput = Schema.Struct({ day: IsoDate, sheet: DailySheet });
+export const SaveDailyTasksInput = Schema.Struct({
+  day: IsoDate,
+  sheet: DailySheet,
+  /**
+   * The kept sheet's `updatedAt` these changes were made on, null for none kept: refused if
+   * somebody has changed the day's sheet since. Without it the sheet replaces whatever is kept.
+   */
+  was: Schema.optionalKey(Schema.NullOr(Schema.Date)),
+});
 
 /** An outstanding job due soon, for the daily tasks sheet to put on someone's line. */
 export class UpcomingJob extends Schema.Class<UpcomingJob>("UpcomingJob")({
@@ -1230,7 +1238,7 @@ export class WorksOrderCounts extends Schema.Class<WorksOrderCounts>("WorksOrder
 export const CreateStockWorksOrderInput = Schema.Struct({
   /** A finished part; the job copies its spec version's route. */
   partId: RowId,
-  quantity: Positive,
+  quantity: PositiveInt,
   dueOn: IsoDate,
   jobNotes: Schema.optionalKey(Schema.String),
   specialRequirements: Schema.optionalKey(Schema.String),
@@ -1242,7 +1250,7 @@ export const UpdateWorksOrderInput = Schema.Struct({
   jobNotes: Schema.optionalKey(Schema.String),
   specialRequirements: Schema.optionalKey(Schema.String),
   /** Also the planned quantity of operations not yet complete. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   dueOn: Schema.optionalKey(IsoDate),
 });
 export type UpdateWorksOrderInput = typeof UpdateWorksOrderInput.Type;
@@ -1513,6 +1521,13 @@ export const PlanMove = Schema.Struct({
   plannedOn: Schema.NullOr(IsoDate),
   /** Place in the day's run order, 0 = first; omit for last. */
   position: Schema.optionalKey(NonNegativeInt),
+  /**
+   * Where the saved plan had it when the move was tried: `applyPlanMoves` refuses if somebody
+   * has moved it since. Without it the move is saved over whatever is planned.
+   */
+  was: Schema.optionalKey(
+    Schema.Struct({ plannedOn: Schema.NullOr(IsoDate), machineCode: Schema.String }),
+  ),
 });
 export type PlanMove = typeof PlanMove.Type;
 
@@ -1891,6 +1906,8 @@ export class ProductionRpcs extends RpcGroup.make(
   /** Keeps a day's daily tasks sheet, replacing what was kept. */
   Rpc.make("saveDailyTasks", {
     payload: SaveDailyTasksInput,
+    success: Schema.Struct({ updatedAt: Schema.Date }),
+    error: InvalidState,
   }),
   /** Forgets a day's sheet, so it starts again from the plan. */
   Rpc.make("clearDailyTasks", {

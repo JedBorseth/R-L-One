@@ -1523,10 +1523,45 @@ export class WorksOrderRepo extends Context.Service<
         );
       });
 
+      /** Refuses moves of steps the saved plan no longer has where the what-if found them. */
+      const refuseMovedMeanwhile = Effect.fnUntraced(function* (moves: ReadonlyArray<PlanMove>) {
+        const was = new Map(
+          moves.flatMap((m) => (m.was === undefined ? [] : [[m.operationId, m.was] as const])),
+        );
+        if (was.size === 0) return;
+        const now = yield* sql<{
+          id: number;
+          woNo: number;
+          plannedOn: IsoDate | null;
+          machineCode: string;
+        }>`
+          SELECT id, wo_no AS "woNo", planned_on::text AS "plannedOn",
+                 machine_code AS "machineCode"
+          FROM job_operations WHERE id IN ${sql.in([...was.keys()])}
+          ORDER BY id FOR UPDATE
+        `;
+        const moved = now.filter((o) => {
+          const before = was.get(o.id);
+          return before?.plannedOn !== o.plannedOn || before.machineCode !== o.machineCode;
+        });
+        if (moved.length === 0) return;
+        return yield* new InvalidState({
+          entity: "JobOperation",
+          key: String(moved[0]!.id),
+          message: `Somebody else changed the plan meanwhile: ${moved
+            .map(
+              (o) =>
+                `job ${o.woNo} is now ${o.plannedOn ? `on ${o.machineCode}, ${dateText(o.plannedOn)}` : "off the plan"}`,
+            )
+            .join("; ")}`,
+        });
+      });
+
       const applyMoves = Effect.fn("WorksOrderRepo.applyMoves")(function* (
         input: ApplyPlanMovesInput,
       ) {
         return yield* Effect.gen(function* () {
+          yield* refuseMovedMeanwhile(input.moves);
           for (const m of input.moves) yield* applyMove(m);
           return input.moves.length;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));

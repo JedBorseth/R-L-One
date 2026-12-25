@@ -32,9 +32,16 @@ import {
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { useDirtyDialog } from "@/components/confirm";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { describeFailure } from "@/components/production/status";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
+import {
+  badPriceText,
+  dayPassedText,
+  isBadPrice,
+  manyTimesText,
+} from "@/components/purchasing/order-checks";
 import {
   ChosenStockSheet,
   type StockBoardJob,
@@ -179,10 +186,16 @@ const coverText = (d: BoardDecision) =>
 export function BoardDecisionCard({
   decision: d,
   showJob = true,
+  onDecide,
 }: {
   readonly decision: BoardDecision;
   /** Off on the job's own page. */
   readonly showJob?: boolean;
+  /**
+   * Opens the decision above the list: the card leaves its list as soon as somebody else
+   * decides, and a dialog of its own would go with it.
+   */
+  readonly onDecide?: (() => void) | undefined;
 }) {
   const { user, canCall } = useAccess();
   const navigate = useNavigate();
@@ -335,7 +348,7 @@ export function BoardDecisionCard({
       <div className="flex flex-wrap items-center gap-2">
         {canDecide && (d.status === "awaiting_decision" || d.status === "decided") && (
           <>
-            <Button size="sm" onClick={() => setDeciding(true)}>
+            <Button size="sm" onClick={onDecide ?? (() => setDeciding(true))}>
               {d.status === "decided" ? "Change decision" : "Decide"}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setReturning(true)}>
@@ -568,7 +581,7 @@ function ErrorLine({ message }: { readonly message: string }) {
 }
 
 /** The decider's dialog: what the job needs, and stock sheets or an order. */
-function DecideDialog({
+export function DecideDialog({
   decisionId,
   woNo,
   onClose,
@@ -672,6 +685,21 @@ function DecideForm({
   const [note, setNote] = useState(d.decisionNote);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // As the dialog opened: the server refuses a decision somebody else has made since.
+  const [wasDecidedAt] = useState(d.decidedAt);
+  const filled = JSON.stringify([
+    choice,
+    stockPartId,
+    stockSheets,
+    supplierCode,
+    orderSheets,
+    price,
+    dueOn,
+    withMillScores,
+    note,
+  ]);
+  const [opened] = useState(filled);
+  useDirtyDialog(filled !== opened);
 
   if (!p) {
     return (
@@ -716,10 +744,12 @@ function DecideForm({
     }
     if (choice === "stock" && stockPartId === null) return setError("Choose the stock sheet.");
     if (choice === "order" && !option) return setError("Choose the supplier.");
+    if (choice === "order" && isBadPrice(price)) return setError(badPriceText);
     setBusy(true);
     const exit = await decide({
       payload: {
         id: d.id,
+        wasDecidedAt,
         choice,
         sheets,
         ...(choice === "stock" && stockPartId !== null ? { stockPartId } : {}),
@@ -908,6 +938,13 @@ function DecideForm({
               />
             </Field>
           </div>
+          {[manyTimesText(orderSheets, p.sheets || p.neededSheets), dayPassedText(dueOn)]
+            .filter((text) => text !== null)
+            .map((text) => (
+              <p key={text} role="status" className="text-warning-ink text-sm">
+                {text}
+              </p>
+            ))}
           <p className="text-muted-foreground text-sm tabular">
             {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)} sheets ·{" "}
             {formatNumber(boardMsf(orderSheets ?? 0, p.sheetFt2))} MSF

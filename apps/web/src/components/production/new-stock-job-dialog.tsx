@@ -6,6 +6,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
+import { MAX_JOB_QUANTITY } from "@/components/production/job-lifecycle-dialogs";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -53,12 +55,24 @@ function NewStockJobFields({ onDone }: { readonly onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qty = Number(quantity);
-  const ready = part !== null && qty > 0 && /^\d{4}-\d{2}-\d{2}$/.test(dueOn);
+  const tooMany = qty > MAX_JOB_QUANTITY;
+  const ready =
+    part !== null &&
+    qty > 0 &&
+    Number.isInteger(qty) &&
+    !tooMany &&
+    /^\d{4}-\d{2}-\d{2}$/.test(dueOn);
+
+  useDirtyDialog(part !== null || quantity !== "" || notes !== "");
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!ready || part === null) {
-      setError("Choose a part, a quantity above 0 and a due date.");
+      setError(
+        tooMany
+          ? `At most ${formatInteger(MAX_JOB_QUANTITY)} on one job.`
+          : "Choose a part, a whole quantity above 0 and a due date.",
+      );
       return;
     }
     setBusy(true);
@@ -141,7 +155,7 @@ function NewStockJobFields({ onDone }: { readonly onDone: () => void }) {
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={busy || !ready}>
+        <Button type="submit" disabled={busy || (!ready && !tooMany)}>
           Raise job
         </Button>
       </DialogFooter>

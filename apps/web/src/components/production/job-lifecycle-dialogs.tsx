@@ -5,7 +5,8 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -138,14 +139,27 @@ export function ReopenJobDialog({
 
 /* Edit job ----------------------------------------------------------------------------------- */
 
-const EditJobSchema = Schema.Struct({
-  quantity: Schema.Number.annotate({ message: "Enter the quantity" }).check(
-    Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
-  ),
-  dueOn: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" })),
-  jobNotes: Schema.String,
-  specialRequirements: Schema.String,
-});
+/** A job for more than this is a slipped digit; customer requests stop here too. */
+export const MAX_JOB_QUANTITY = 10_000_000;
+
+/** An imported job may be for part of a piece: that figure stays, a new one is whole. */
+const editJobSchema = (job: WorksOrder) =>
+  Schema.Struct({
+    quantity: Schema.Number.annotate({ message: "Enter the quantity" }).check(
+      Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
+      Schema.isLessThanOrEqualTo(Math.max(MAX_JOB_QUANTITY, job.quantity), {
+        message: `At most ${formatInteger(MAX_JOB_QUANTITY)} on one job`,
+      }),
+      Schema.makeFilter((n: number) => Number.isInteger(n) || n === job.quantity, {
+        message: "Whole numbers only",
+      }),
+    ),
+    dueOn: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" }),
+    ),
+    jobNotes: Schema.String,
+    specialRequirements: Schema.String,
+  });
 
 interface EditJobValues {
   quantity: number | undefined;
@@ -176,6 +190,7 @@ export function EditJobDialog({
 function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone: () => void }) {
   const update = useAtomSet(updateWorksOrderAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
+  const [schema] = useState(() => Schema.toStandardSchemaV1(editJobSchema(job)));
   const defaultValues: EditJobValues = {
     quantity: job.quantity,
     dueOn: job.dueOn,
@@ -184,7 +199,7 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
   };
   const form = useAppForm({
     defaultValues,
-    validators: { onChange: Schema.toStandardSchemaV1(EditJobSchema) },
+    validators: { onChange: schema },
     onSubmit: async ({ value }) => {
       setServerError(null);
       const quantity = value.quantity ?? job.quantity;
@@ -211,6 +226,7 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {
@@ -381,6 +397,7 @@ function EditBookingForm({
     </form.AppField>
   );
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {
@@ -495,6 +512,7 @@ function ReturnIssueForm({
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {
