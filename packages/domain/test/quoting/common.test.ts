@@ -214,6 +214,20 @@ describe("applyMinimumPerBreak", () => {
     expect(priceBreaks(res, {})[0]).toMatchObject({ unitPrice: 3, total: 150, marginPct: 50 });
   });
 
+  it("counts what the break is billed, at its rounded price", () => {
+    // 0.095486 × 10,500 is $1,002.60, but the break bills $0.095 each: $997.50.
+    const res = applyMinimumPerBreak(
+      resultOf(col({ qty: 10500, pricePerPc: 0.095486, total: 0.095486 * 10500 })),
+      1000,
+    );
+    expect(priceBreaks(res, {})[0]).toMatchObject({ unitPrice: 0.0952, total: 1000 });
+    // A higher minimum the engine charged stays.
+    const engine = resultOf(
+      col({ qty: 3000, pricePerPc: 0.3334, total: 1000.1, values: { minApplied: 1 } }),
+    );
+    expect(applyMinimumPerBreak(engine, 1000)).toBe(engine);
+  });
+
   it("a typed price still wins over the minimum", () => {
     const res = applyMinimumPerBreak(resultOf(small), 150);
     expect(priceBreaks(res, { "50": 1 })[0]).toMatchObject({ unitPrice: 1, total: 50 });

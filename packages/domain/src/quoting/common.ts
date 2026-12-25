@@ -487,19 +487,20 @@ export const breakForQuantity = <B extends { readonly quantity: number }>(
   return best;
 };
 
-/** An empty result (an engine that cannot price yet, or a failed calculation). */
 /**
  * The company's minimum order value per quantity break (`settings.minBreakValue`, 0 = none;
- * owner decision, go-live questionnaire Q6). A break whose total comes to less is billed at
- * the minimum: its unit price becomes minimum / quantity and `values.minApplied` marks it, so
- * `priceBreaks` keeps the exact minimum total (as the custom engine's minimum order charge
- * does). A higher minimum the engine already applied is left alone.
+ * owner decision, go-live questionnaire Q6). A break whose total, at the rounded unit price it
+ * is billed at, comes to less is billed at the minimum: its unit price becomes minimum / quantity
+ * and `values.minApplied` marks it, so `priceBreaks` keeps the exact minimum total (as the custom
+ * engine's minimum order charge does). A higher minimum the engine already applied is left alone.
  */
 export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcResult => {
   if (!(minimum > 0)) return result;
   const hit: Array<number> = [];
   const columns = result.columns.map((col) => {
-    if (col.qty <= 0 || col.total >= minimum) return col;
+    const billed =
+      col.values.minApplied === 1 ? col.total : r2(roundUnitPrice(col.pricePerPc) * col.qty);
+    if (col.qty <= 0 || billed >= minimum) return col;
     hit.push(col.qty);
     const cost = col.costPerPc * col.qty;
     return {
@@ -530,6 +531,7 @@ export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcR
   };
 };
 
+/** An empty result (an engine that cannot price yet, or a failed calculation). */
 export const emptyResult = (warning?: string): CalcResult => ({
   columns: [],
   rows: [],

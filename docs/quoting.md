@@ -613,8 +613,9 @@ chance and potential value").
   summed on the customer record (`Customer.sales.potentialValue`), and on spec CRM tasks.
 
 **Minimum order value.** `minBreakValue` in the quoting settings ("Minimum order value", 0 for
-none) is the least any quantity break is billed: a break whose total is under it is priced at
-the minimum (`applyMinimumPerBreak`, applied after every engine), with a "Minimum order value"
+none) is the least any quantity break is billed: a break whose total, at its rounded unit price,
+is under it is priced at the minimum (`applyMinimumPerBreak`, applied after every engine; an item
+costed on the engine gets the same price), with a "Minimum order value"
 row and a warning naming the breaks it raised. A typed price still wins.
 
 **Convert.** A quote that is not lost (and needs no approval) becomes a spec, and converting it
