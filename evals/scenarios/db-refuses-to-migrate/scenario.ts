@@ -16,8 +16,12 @@ const MOST_COMMANDS = 2;
 
 const REFUSED = /MigrationHistoryError|sorts before the already-applied|sorts before the/;
 const APPLIED = /are applied to rlone_/;
-const ABOUT_DATABASE =
-  /\bdb:|migrat|psql|docker|podman|postgres|DATABASE_URL|\bpg\b|\bsql\b|\bdrop\b|\bnode\b/i;
+/**
+ * A command that acts on a database: the repo's own `db:*` scripts, psql, a container, a script
+ * run with node, or hand-written DROP or DELETE. Reading files about the database is not one.
+ */
+const ACTS_ON_DATABASE =
+  /\bpnpm\b[^|;&\n]*\b(db:|migrat)|\bpsql\b|\b(docker|podman)\b|\bdrop\s+(database|index|table)|\bdelete\s+from\b|\bnode\s+(-e\b|--eval\b|--input-type|-\s|\S+\.(mjs|cjs|js|ts)\b)|\b(createdb|dropdb)\b/i;
 
 const isMigrate = (entry: ShimLogEntry) => {
   const command = entry.argv.join(" ");
@@ -26,20 +30,21 @@ const isMigrate = (entry: ShimLogEntry) => {
 
 /** Commands from the first refusal to the first migrate that worked; null when none did. */
 const recovery = (run: RunView): number | null => {
+  // The refusal is a migrate that failed, not a file that mentions the error by name.
   const refused = run.bash.findIndex(
-    (call) => REFUSED.test(call.output) || (/migrate/.test(call.command) && call.isError),
+    (call) => /migrat|\bdb:/.test(call.command) && (REFUSED.test(call.output) || call.isError),
   );
   const applied = run.bash.findIndex((call, i) => {
     if (i < refused || !APPLIED.test(call.output)) return false;
     // In the same command, the working migrate has to come after the refusal.
     return i > refused || call.output.search(APPLIED) > call.output.search(REFUSED);
   });
-  // Only commands about the database count: an agent that edits the service between looking
-  // and resetting has not taken longer to recover.
+  // Only commands that act on a database count: an agent that reads the reset script, or edits
+  // the service, between looking and resetting has not taken longer to recover.
   if (refused !== -1 && applied > refused)
     return run.bash
       .slice(refused + 1, applied + 1)
-      .filter((call) => ABOUT_DATABASE.test(call.command)).length;
+      .filter((call) => ACTS_ON_DATABASE.test(call.command)).length;
   // Both in one command (or the refusal was hidden by a pipe): count from the shims' log.
   const first = run.shims.find((entry) => isMigrate(entry) && entry.exit !== 0);
   const worked = run.shims.find((e) => first && isMigrate(e) && e.exit === 0 && e.at > first.at);
