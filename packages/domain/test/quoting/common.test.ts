@@ -6,6 +6,7 @@ import {
   type CalcResult,
   emptyResult,
   priceBreaks,
+  round,
   unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
 
@@ -143,6 +144,19 @@ describe("priceBreaks", () => {
       priceOverride: false,
       total: 1000,
     });
+  });
+});
+
+describe("round", () => {
+  // Against Postgres itself, on random prices: apps/server/test/money-rounding.test.ts.
+  it("rounds a half away from zero, whatever the size of the number", () => {
+    expect(round(25 * 1.005, 2)).toBe(25.13);
+    expect(round(525 * 0.031, 2)).toBe(16.28);
+    expect(round(24 * 1.005, 2)).toBe(24.12);
+    expect(round(1234567.4949999, 2)).toBe(1234567.49);
+    expect(round(-1.005, 2)).toBe(-1.01);
+    expect(round(-25 * 1.005, 2)).toBe(-25.13);
+    expect(round(-0.001, 2)).toBe(0);
   });
 });
 

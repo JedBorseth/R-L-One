@@ -189,7 +189,8 @@ colours in order: `name` (free text, "" while unnamed), `kind` (`stock`, kept in
 **Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
 `modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
 from $10, so $2.70146 is $2.701 and $12.3456 is $12.35. `priceBreaks` rounds every break's price
-that way and totals it as unit × quantity to the cent, and the customer's copy and "Copy quote
+that way and totals it as unit × quantity to the cent (a half cent rounds up, as the order's line
+does in Postgres), and the customer's copy and "Copy quote
 text" print unit prices the same way (rl-erp's PDF `m4`: 3 decimals under $10, else 2). The
 same rounding applies to:
 
