@@ -53,8 +53,9 @@ running. Each run therefore uses few jobs:
 - `playwright install-deps` runs only when Chromium is missing a library (`ldd`), not on
   every job.
 - Playwright records a trace only for the retry of a failed test (`on-first-retry`), not for every
-  test. In two local comparisons, recording all of them made the run 19% and 36% slower, and
-  nearly every recording was thrown away. The cost: a test that fails and then passes on its
+  test. In two local comparisons against Vite's dev server, recording all of them made the run
+  19% and 36% slower, and nearly every recording was thrown away. Against a build, which makes
+  far fewer requests, the difference is probably smaller; it has not been measured. The cost: a test that fails and then passes on its
   retry leaves no trace of the failure itself. To chase one, set `trace` back to
   `retain-on-failure` on a branch.
 
