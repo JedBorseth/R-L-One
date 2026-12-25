@@ -1,4 +1,10 @@
 import type { PurchaseOrderBookLine } from "@rl-one/domain";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -28,13 +34,19 @@ const unrated = line(3, { currencyCode: "USD" });
 
 describe("purchase orders in more than one currency", () => {
   it("total in Canadian dollars on the reports, each line in its own", () => {
+    const table = createElement(ReportTable<PurchaseOrderBookLine>, {
+      rows: [cad, usd, unrated],
+      columns: [poColumns.unit, poColumns.value, poColumns.receivedValue],
+      rowKey: (l) => String(l.id),
+      label: "ZZ",
+    });
+    // The table asks the router which history entry it is on.
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory(),
+    });
     const html = renderToStaticMarkup(
-      createElement(ReportTable<PurchaseOrderBookLine>, {
-        rows: [cad, usd, unrated],
-        columns: [poColumns.unit, poColumns.value, poColumns.receivedValue],
-        rowKey: (l) => String(l.id),
-        label: "ZZ",
-      }),
+      createElement(RouterContextProvider, { router: router as never, children: table }),
     );
     const [body, foot] = html.split("<tfoot").map((part) => part.match(/\$[\d,.]+( USD)?/g));
     expect(body).toEqual([
