@@ -73,6 +73,9 @@ export class OrderReportRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const purchasing = yield* PurchasingRepo;
+      // The reports add orders up, so they are in Canadian dollars, a US dollar order at its own
+      // rate (docs/sales.md, "Orders in US dollars").
+      const toCad = sql.literal("coalesce(so.exchange_rate, 1)");
 
       const outstandingOrders = Effect.fn("OrderReportRepo.outstandingOrders")(function* (
         input: OutstandingOrdersInput,
@@ -121,7 +124,8 @@ export class OrderReportRepo extends Context.Service<
                  l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
                  (l.quantity - l.despatched_qty)::float8 AS "outstandingQty",
                  l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
-                 round(${sql.literal(OUTSTANDING_VALUE())}, 2)::float8 AS "outstandingValue",
+                 round(${sql.literal(OUTSTANDING_VALUE())} * ${toCad}, 2)::float8
+                   AS "outstandingValue",
                  coalesce(fs.free, 0)::float8 AS "freeStock",
                  w.wo_no AS "worksOrderNo", w.status AS "worksOrderStatus",
                  ${routing} AS routing
@@ -190,7 +194,7 @@ export class OrderReportRepo extends Context.Service<
                  l.part_id AS "partId", p.part_no AS "partNo", l.description,
                  d.seq AS "callOffSeq", d.reference AS "callOffReference",
                  d.due_on::text AS "dueOn", d.quantity::float8 AS quantity,
-                 round(${sql.literal(VALUE_TO_SHIP("d.quantity"))}, 2)::float8 AS value,
+                 round(${sql.literal(VALUE_TO_SHIP("d.quantity"))} * ${toCad}, 2)::float8 AS value,
                  w.wo_no AS "worksOrderNo", m.code AS "machineCode", m.description AS "machineName"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no

@@ -6,6 +6,7 @@ import {
   poColumns as c,
   codeOf,
   OrderReportPage,
+  PO_TOTALS_NOTE,
   poKey,
   rangeText,
 } from "@/components/report/order-report";
@@ -75,14 +76,14 @@ function PurchaseOrdersBySupplierPage() {
     c.received,
     c.outstanding,
     c.unit,
-    ...(showCosts ? [c.price, c.pricePer, c.discount, c.value] : []),
+    ...(showCosts ? [c.price, c.pricePer, c.discount, c.value, c.currency] : []),
     c.status,
   ];
 
   return (
     <OrderReportPage
       title="Purchase orders by supplier"
-      description="Purchase order lines placed over the dates, per supplier."
+      description={`Purchase order lines placed over the dates, per supplier.${showCosts ? ` ${PO_TOTALS_NOTE}` : ""}`}
       filename="purchase-orders-by-supplier"
       atom={atom}
       columns={columns}

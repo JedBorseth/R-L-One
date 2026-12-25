@@ -1,5 +1,6 @@
 import {
   breaksByQuantity,
+  businessDate,
   type CustomerSummary,
   type QuoteSummary,
   type SalesOrderSummary,
@@ -19,7 +20,8 @@ import { label } from "@/lib/format";
 /** "On stop" for `on_stop`; empty for none. */
 const words = (value: string | null | undefined) => (value ? label(value) : "");
 
-const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+/** The day by the business calendar: made at 5 p.m., it is made today. */
+const isoDate = (at: Date) => businessDate(at);
 
 export const customerCsvColumns: ReadonlyArray<CsvColumn<CustomerSummary>> = [
   { header: "Code", value: (c) => c.code },
@@ -62,7 +64,7 @@ export const supplierCsvColumns: ReadonlyArray<CsvColumn<SupplierListRow>> = [
   { header: "Status", value: (s) => s.status },
   { header: "Postcode", value: (s) => s.postcode },
   { header: "Open POs", value: (s) => s.openPos },
-  { header: "On order", value: (s) => s.onOrder },
+  { header: "On order (C$)", value: (s) => s.onOrder },
 ];
 
 export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> = [
