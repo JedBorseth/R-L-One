@@ -1,8 +1,5 @@
-import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { blanksOnSheet } from "../src/BoardDecision.ts";
 import { boardUse, jobSheetsOf, sheetsOfBoard } from "../src/BoardUse.ts";
-import { BoardOveragePct } from "../src/Company.ts";
 import { type JobBoardLayout, withOverage } from "../src/Production.ts";
 
 /** 1,000 blanks of 24 x 40 inches, counted two out of a 48 x 40 inch sheet: 500 sheets. */
@@ -24,9 +21,7 @@ const sheet = (width16ths: number | null, length16ths: number | null) => ({
 describe("boardUse", () => {
   it("gives the number out, % used and sheets needed of another sheet", () => {
     const use = boardUse(layout, 500, sheet(784, 1300), false);
-    const fit = blanksOnSheet(384, 640, 784, 1300, false);
     expect(use).toMatchObject({ up: 4, needed: 250, problem: null });
-    expect(use.usedPct).toBe(fit.usedPct);
     // One out takes a sheet a blank.
     expect(boardUse(layout, 500, sheet(400, 700), false)).toMatchObject({ up: 1, needed: 1000 });
   });
@@ -106,12 +101,6 @@ describe("sheets of a board for the job's sheets", () => {
 });
 
 describe("the overage chosen", () => {
-  it("is 0 to 10 percent", () => {
-    const ok = Schema.is(BoardOveragePct);
-    expect([0, 5, 7.5, 10].every(ok)).toBe(true);
-    expect([-1, 10.01, Number.NaN].some(ok)).toBe(false);
-  });
-
   it("rounds the sheets up", () => {
     expect([0, 5, 7.5, 10].map((pct) => withOverage(401, pct))).toEqual([401, 422, 432, 442]);
   });

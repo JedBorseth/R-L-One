@@ -173,6 +173,14 @@ layer(
             },
           ],
         });
+      // Closing the line short would drop the instalments still to deliver.
+      const early = yield* despatch
+        .createDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: line.id, quantity: 500, completeLine: true }],
+        })
+        .pipe(Effect.flip);
+      expect(String(early)).toContain("has call-offs still to deliver");
       // The unscheduled quantity can go first, and leaves the instalments as they are.
       const rest = yield* ship(null);
       expect(rest.lines[0]).toMatchObject({ callOff: null, completeLine: false });

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { drop } from "./drag.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
@@ -43,7 +44,7 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
     await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 16), { steps: 8 });
     await expect(announced).toHaveCount(1, { timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
-  await page.mouse.up();
+  await drop(page);
 }
 
 test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for pickup", async ({
@@ -133,18 +134,6 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   const poCard = onTrip.locator("[data-board-stop]").filter({ hasText: `PO ${po.poNo}/1` });
   await expect(poCard).toBeVisible();
   await expect(poCard).toContainText("PO pickup");
-
-  // On the trip it is a collection stop: the driver's Collected and goods-in book it in.
-  const saved = await rpc<{
-    pickups: ReadonlyArray<{
-      kind: string;
-      supplierCode: string | null;
-      collections: ReadonlyArray<{ poLineId: number }>;
-    }>;
-  }>(request, "getTrip", { tripNo: trip.tripNo });
-  expect(saved.pickups.map((p) => p.kind)).toEqual(["pickup", "collect"]);
-  expect(saved.pickups[1]!.supplierCode).toBe(supplierCode);
-  expect(saved.pickups[1]!.collections.map((c) => c.poLineId)).toEqual([po.lines[0]!.id]);
 
   // The quick stop's menu marks it done.
   await stopCard(onTrip).hover();

@@ -19,8 +19,17 @@ The line stays open with the rest outstanding and comes back on Ready to ship wh
 stock is on a pallet. The BOL marks the line **Part**; a line shipped in full is marked
 **Complete** and closes.
 
-To stop owing the rest, change the order line on the sales order: the shipment dialog has no
-"close short" tick.
+## Close a line short
+
+When the rest will never be made or shipped, tick **Close … short** under the **Ship** quantity
+before **Ship and invoice**. Example: ZZ1001 ordered 1,000 and 950 came off the machine: ship
+950 and tick **Close 50 short**. The line is finished, the BOL says **Complete**, and it leaves
+Ready to ship, Delivery requirements and Outstanding orders. The order still shows the 1,000
+ordered. **Confirm shipment…** on a [draft](draft-despatch-notes.md) has the same tick.
+
+The tick only shows when less than what is outstanding ships. A line with call-offs has it on
+the last one still to deliver, not while others are to come: to drop those, take them off the
+order and amend the line's quantity. Cancelling the BOL opens the line again.
 
 ## Ship more (overs)
 
@@ -41,7 +50,8 @@ Example: ZZ1001 ordered 1,000, 600 already shipped. The line owes 400 and can sh
 ## Coming from the old system
 
 The old system asks "Despatch Excess Stock to Customer" and then takes any quantity. RL One asks
-nothing but holds the line to its order quantity plus the over/under %.
+nothing but holds the line to its order quantity plus the over/under %. **Close … short** is the
+old complete tick on the despatch row.
 
 ## Related
 

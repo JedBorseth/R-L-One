@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "catalog:",
+    "@alchemy.run/cloudflare-runtime": "catalog:",
     "@alchemy.run/neon": "catalog:",
     "@biomejs/biome": "2.6.10",
     "@cloudflare/workers-types": "catalog:",

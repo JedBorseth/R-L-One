@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { addDays, businessDaysFromToday } from "./dates.ts";
+import { drop } from "./drag.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -81,7 +82,7 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
     await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 24), { steps: 8 });
     await expect(announced).toHaveCount(1, { timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
-  await page.mouse.up();
+  await drop(page);
 }
 
 /** Cards in a lane, top to bottom, as job numbers. */

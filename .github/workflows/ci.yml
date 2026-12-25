@@ -41,24 +41,22 @@ jobs:
       # For the "already checked" step below, which reads the merged pull request and its checks.
       pull-requests: read
       checks: read
-    services:
-      postgres:
-        # Docker Hub's official image, from AWS's public mirror: no login and no Docker Hub
-        # pull limits, which have failed whole CI runs.
-        image: public.ecr.aws/docker/library/postgres:18
-        env:
-          POSTGRES_USER: rlone
-          POSTGRES_PASSWORD: rlone
-          POSTGRES_DB: rlone
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U rlone"
-          --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
         with:
           # On a pull request HEAD is the merge commit and HEAD^1 the base branch's tip.
           fetch-depth: 2
+      # A pull request that was up to date with main when it merged puts on main the very
+      # files its own checks passed on. Those are not checked a second time (docs/ci.md).
+      # Decided first, so a run that skips them does not start (or wait for) Postgres either.
+      - name: Has the pull request already checked these files?
+        id: checked
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/already-checked.sh
+      - uses: ./.github/actions/postgres
+        if: ${{ steps.checked.outputs.skip != 'true' }}
       - name: Migration file names
         if: ${{ github.event_name == 'pull_request' }}
         run: .github/scripts/check-migrations.sh HEAD^1
@@ -68,14 +66,6 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # A pull request that was up to date with main when it merged puts on main the very
-      # files its own checks passed on. Those are not checked a second time (docs/ci.md).
-      - name: Has the pull request already checked these files?
-        id: checked
-        if: ${{ github.event_name == 'push' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/already-checked.sh
       - name: Lint and format
         if: ${{ steps.checked.outputs.skip != 'true' }}
         run: pnpm lint
@@ -126,21 +116,9 @@ jobs:
         # Each shard spends about 1.5 minutes setting up before its tests start, so four
         # shards use a third fewer job slots than six for a couple of minutes more each.
         shard: [1, 2, 3, 4]
-    services:
-      postgres:
-        # Docker Hub's official image, from AWS's public mirror: no login and no Docker Hub
-        # pull limits, which have failed whole CI runs.
-        image: public.ecr.aws/docker/library/postgres:18
-        env:
-          POSTGRES_USER: rlone
-          POSTGRES_PASSWORD: rlone
-          POSTGRES_DB: rlone
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U rlone"
-          --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/postgres
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:

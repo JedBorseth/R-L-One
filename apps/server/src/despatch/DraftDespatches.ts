@@ -32,6 +32,7 @@ import {
   DROP_SHIP_PO,
   maxQuantityFor,
 } from "./DespatchService.ts";
+import { fillCustomerPo } from "./fillCustomerPo.ts";
 
 /** A draft's summary columns over `dd` (draft_despatches) and `c` (its customer). */
 const SUMMARY_COLUMNS = `
@@ -94,6 +95,7 @@ const OrderLineRow = Schema.Struct({
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   customerCode: Schema.String,
+  customerPo: Schema.String,
   status: Schema.String,
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
@@ -284,6 +286,7 @@ export class DraftDespatches extends Context.Service<
               const orderLines = yield* sql`
                 SELECT sol.id, sol.order_no AS "orderNo", sol.line_no AS "lineNo",
                        so.customer_code AS "customerCode", sol.status,
+                       coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                        sol.quantity::float8 AS quantity,
                        sol.despatched_qty::float8 AS "despatchedQty", sol.exact_qty AS "exactQty",
                        so.delivery_address_id AS "deliveryAddressId",
@@ -321,6 +324,9 @@ export class DraftDespatches extends Context.Service<
                   });
                 }
               }
+
+              // The order's own fact, not the draft's: it stays if the draft is cancelled.
+              yield* fillCustomerPo(sql, orderLines, input.lines);
 
               // One place per despatch, as on createDespatch.
               const lineAddresses = [...new Set(orderLines.map((l) => l.deliveryAddressId))];
@@ -565,13 +571,27 @@ export class DraftDespatches extends Context.Service<
                   salesOrderLineId: line.salesOrderLineId,
                   quantity: line.quantity,
                   ...(completeLine ? { completeLine: true } : {}),
+                  ...("customerPo" in line && line.customerPo !== undefined
+                    ? { customerPo: line.customerPo }
+                    : {}),
                   ...(drafted.callOffNamed ? { callOffId: drafted.callOffId } : {}),
                   ...(palletCount === null || palletCount === undefined ? {} : { palletCount }),
                   ...(drafted.dropShip ? { dropShip: true } : {}),
                 };
               });
-              // The pallet breakdown holds what was drafted: it stands only if nothing changed.
-              const unchanged = input.lines === undefined && input.palletCount === undefined;
+              // The pallet breakdown holds what was drafted: it stands only if that is what was
+              // loaded (closing a line short does not change it).
+              const unchanged =
+                input.palletCount === undefined &&
+                picked.length === draftLines.length &&
+                draftLines.every((d) =>
+                  picked.some(
+                    (l) =>
+                      l.salesOrderLineId === d.salesOrderLineId &&
+                      cents(l.quantity) === cents(d.quantity) &&
+                      (l.palletCount ?? null) === d.palletCount,
+                  ),
+                );
               const palletCount = input.palletCount ?? draft.palletCount;
               const grossWeight = input.grossWeight ?? draft.grossWeight;
               const netWeight = input.netWeight ?? draft.netWeight;
