@@ -168,7 +168,12 @@ const withSheetsNeeded = (row: typeof RawJob.Type): ForkliftJob => {
       : plannedQty > 0
         ? Math.ceil((board.sheetsRequired * Math.min(remainingQty, plannedQty)) / plannedQty)
         : board.sheetsRequired;
-  return new ForkliftJob({ ...row, sheetsNeeded });
+  // Sheets come to the machine as they were bought; a later step's work is on press sheets.
+  const size =
+    sheetsNeeded !== null && board?.sheetWidth16ths && board.sheetLength16ths
+      ? { sheetWidth16ths: board.sheetWidth16ths, sheetLength16ths: board.sheetLength16ths }
+      : {};
+  return new ForkliftJob({ ...row, ...size, sheetsNeeded });
 };
 
 /**

@@ -64,7 +64,7 @@ export interface IssueOptions {
   readonly closingOut?: boolean;
 }
 
-/** The operation of a booking being corrected, and its crew. */
+/** The operation (or id) of a booking being corrected, and its crew. */
 const decodeCorrected = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, crewSize: Schema.NullOr(Schema.Int) })),
 );
@@ -1086,9 +1086,10 @@ export class BookingService extends Context.Service<
           });
         }
         const [latest] = yield* sql`
-          SELECT id FROM production_bookings WHERE job_operation_id = ${op.id}
+          SELECT id, crew_size AS "crewSize" FROM production_bookings
+          WHERE job_operation_id = ${op.id} AND corrects_id IS NULL
           ORDER BY booked_at DESC, id DESC LIMIT 1
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(Effect.flatMap(decodeCorrected), Effect.orDie);
         // Every booking names who ran it (P5); one adjusting a booking carries its operator.
         if (!latest && input.operatorCode === undefined) {
           return yield* new ValidationFailed({
@@ -1105,8 +1106,10 @@ export class BookingService extends Context.Service<
             scrap_qty: input.scrapQty,
             notes: input.notes,
             operator_code: input.operatorCode ?? null,
-            // Shown as a correction of the step's last booking, when it has one.
+            // Shown as a correction of the step's last booking, when it has one, and costed with
+            // its crew (`correct` does the same).
             corrects_id: latest?.id ?? null,
+            crew_size: latest?.crewSize ?? null,
             created_by: yield* actorId,
           })}
           RETURNING id

@@ -14,6 +14,7 @@ import {
   BOARD_LAYOUT_JSON,
   BOARD_REQUIRED,
   JOB_BOARD_PART,
+  LEFTOVERS_FROM,
   MADE_QTY,
   NEEDS_BOARD,
 } from "./rows.ts";
@@ -136,7 +137,9 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
         coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
           AS "bookedToStockQty",
         (SELECT count(*) FROM pallets pl JOIN job_receipts r ON r.id = pl.source_job_receipt_id
-         WHERE r.wo_no = w.wo_no)::int AS "palletsBooked",
+         WHERE r.wo_no = w.wo_no
+           AND NOT EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id))::int
+          AS "palletsBooked",
         (w.status = 'complete' OR coalesce((
            SELECT o.completed_at IS NOT NULL FROM job_operations o WHERE o.wo_no = w.wo_no
            ORDER BY o.seq DESC LIMIT 1), false)) AS "lastStepDone",
@@ -159,8 +162,22 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
                    'width16ths', nullif(ip.deckle_16ths, 0),
                    'length16ths', nullif(ip.chop_16ths, 0),
                    'materialId', ip.material_id, 'sheets', t.sheets) ORDER BY ip.part_no)
-          FROM (SELECT i.part_id, sum(i.quantity)::float8 AS sheets FROM material_issues i
-                WHERE i.wo_no = w.wo_no GROUP BY i.part_id) t
+          FROM (
+            -- Leftovers moved to trim are no longer with the job (a move saved before trim kept
+            -- its board: as many sheets as it made, off the job's board of the grade).
+            SELECT m.part_id, sum(m.sheets)::float8 AS sheets
+            FROM (
+              SELECT i.part_id, i.quantity AS sheets FROM material_issues i
+              WHERE i.wo_no = w.wo_no
+              UNION ALL
+              SELECT coalesce(tm.from_part_id,
+                              ${sql.literal(LEFTOVERS_FROM("w.wo_no", "tp.material_id"))}),
+                     -(CASE WHEN tm.from_part_id IS NULL AND tm.from_quantity = 0
+                            THEN tm.quantity ELSE tm.from_quantity END)
+              FROM trim_moves tm JOIN parts tp ON tp.id = tm.part_id
+              WHERE tm.source = 'job' AND tm.from_wo_no = w.wo_no
+            ) m GROUP BY m.part_id
+          ) t
           JOIN parts ip ON ip.id = t.part_id
           WHERE ip.kind = 'board' AND t.sheets > 0), '[]'::json) AS boards
       FROM works_orders w
