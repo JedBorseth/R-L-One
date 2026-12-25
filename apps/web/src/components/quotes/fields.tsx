@@ -86,7 +86,8 @@ export function QuoteSection({
         {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </header>
       {children}
-      {help && <QuoteHint>{help}</QuoteHint>}
+      {/* A div, not QuoteHint's <p>: help is often paragraphs, and a <p> can't hold another. */}
+      {help && <div className="text-muted-foreground text-xs leading-relaxed">{help}</div>}
     </section>
   );
 }

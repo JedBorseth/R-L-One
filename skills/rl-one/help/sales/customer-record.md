@@ -36,6 +36,8 @@ Buttons, each shown only to those who may use it:
 
 Four tiles: **Ordered, 12 months** (with the date of the last order), **Open orders** (value
 left to ship), **Invoiced, 12 months** (goods, net of credit notes) and **Open CRM tasks**.
+The money is in C$: US dollar orders and invoices count at their order's rate, and a note under the
+tiles says so when there are any.
 Without `prices.view` the tiles count orders and invoices instead of showing money.
 
 ## Addresses and standing instructions

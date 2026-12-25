@@ -38,6 +38,11 @@ and status (To deliver, Part shipped, Shipped).
 
 - The instalments together can't exceed the line's quantity. What isn't scheduled is the
   **unscheduled** balance, still to be called off.
+- Quantities are whole numbers.
+- If someone else saves the schedule while you have it open, your save is refused, so nobody's
+  instalments are wiped. Close it, open it again and check.
+- A cancelled or completed line has nothing **Remaining**: what was not shipped reads
+  **Cancelled** or **Closed**.
 - An instalment can't be cut below what has been shipped against it, or removed once anything
   has.
 - The line's quantity can't be cut below its schedule.
