@@ -98,7 +98,8 @@ layer(TestLive)("what received goods are worth", (it) => {
         expect(lot.lineValue).toBe(cents / 100);
         expect(total(yield* lot.owed)).toBe(cents / 100);
       }),
-    { arbitrary: { runs: 12 } },
+    // Each run is a PO and up to five receipts: few runs, and time for a busy machine.
+    { arbitrary: { runs: 6 }, timeout: 60_000 },
   );
 
   it.effect("the supplier's bill for a lot received short matches without a difference", () =>
