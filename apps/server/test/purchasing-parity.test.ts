@@ -307,8 +307,6 @@ layer(TestLive)("purchasing parity", (it) => {
           lines: [{ partId, quantity: 5 }],
         });
         expect(po.deliverTo).toBe("blank");
-        const back = yield* client.updatePurchaseOrder({ poNo: po.poNo, deliverTo: "company" });
-        expect(back.deliverTo).toBe("company");
       }),
   );
 

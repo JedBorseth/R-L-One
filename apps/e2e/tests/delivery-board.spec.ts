@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { drop } from "./drag.ts";
 import { rpc, stubPrint, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
@@ -81,7 +82,7 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
     await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 16), { steps: 8 });
     await expect(announced).toHaveCount(1, { timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
-  await page.mouse.up();
+  await drop(page);
 }
 
 test("plans a delivery by dragging it onto a day's trip", async ({ page, request }) => {

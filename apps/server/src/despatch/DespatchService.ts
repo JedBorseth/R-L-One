@@ -51,6 +51,7 @@ import {
   DeliveryFields,
   deliveryOf,
 } from "../transport/stopDeliveries.ts";
+import { fillCustomerPo } from "./fillCustomerPo.ts";
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
 const SUMMARY_COLUMNS = `
@@ -775,7 +776,16 @@ export class DespatchService extends Context.Service<
         readonly lotBilled: ReadonlySet<number>;
       }) {
         const sold = input.shipped.filter((s) => s.line.orderType !== "works_only");
-        const orderPo = new Map(sold.map((s) => [s.line.orderNo, s.line.orderCustomerPo]));
+        // An order with no PO of its own goes by its lines' when they share one, as when it was
+        // keyed on them while shipping (`fillCustomerPo`).
+        const orderPo = new Map(
+          sold.map(({ line }) => {
+            const pos = new Set(
+              sold.filter((s) => s.line.orderNo === line.orderNo).map((s) => s.line.customerPo),
+            );
+            return [line.orderNo, line.orderCustomerPo || (pos.size === 1 ? line.customerPo : "")];
+          }),
+        );
         const orderNos = [...orderPo.keys()].sort((a, b) => a - b);
         if (orderNos.length === 0) return;
         const billed = sold.filter((s) => cents(s.quantity) > cents(s.billedAhead));
@@ -1182,6 +1192,30 @@ export class DespatchService extends Context.Service<
                     overUnderPct: linePct,
                   });
                 }
+              }
+
+              // Closing a line short ends it, so not while other call-offs are still to deliver.
+              for (const request of input.lines) {
+                if (request.completeLine !== true) continue;
+                const line = byId.get(request.salesOrderLineId)!;
+                const others = openCallOffs.filter(
+                  (c) =>
+                    c.lineId === line.id &&
+                    c.outstanding > 0 &&
+                    c.id !== callOffFor.get(line.id)?.id,
+                );
+                if (
+                  others.length > 0 &&
+                  cents(line.despatchedQty) + cents(request.quantity) < cents(line.quantity)
+                ) {
+                  return yield* new ValidationFailed({
+                    message: `Order line ${line.orderNo}/${line.lineNo} has call-offs still to deliver: change them on the order before closing it short`,
+                  });
+                }
+              }
+
+              for (const line of yield* fillCustomerPo(sql, orderLines, input.lines)) {
+                byId.set(line.id, line);
               }
 
               // A drop-ship goes from the supplier straight to the customer: only a line bought on
