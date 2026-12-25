@@ -34,9 +34,9 @@ test("delivery requirements export as CSV and print as a list laid out for paper
     .split("\r\n");
   expect(lines).toHaveLength(2);
   expect(lines[0]).toBe(
-    "Due,Order,Line,Call-off,Customer PO,Customer,Customer name,Deliver to,Post code,Customer ref,Item,Description,Draft note,Quantity,Pallets,Order notes,Value",
+    "Due,Order,Line,Call-off,Call-off ref,Customer PO,Customer,Customer name,Del no,Deliver to,Post code,Customer ref,Item,Description,Draft note,Quantity,Pallets,Order notes,Value",
   );
-  expect(lines[1]).toContain(`,${orderNo},1,,PO-${code},${code},ZZ Print ${code},`);
+  expect(lines[1]).toContain(`,${orderNo},1,,,PO-${code},${code},ZZ Print ${code},`);
   // 1,000 outstanding on 4 pallets, no order notes, worth $1,500.
   expect(lines[1]).toMatch(/,1000,4,0,1500$/);
 
@@ -44,8 +44,14 @@ test("delivery requirements export as CSV and print as a list laid out for paper
   await page.getByRole("button", { name: "Print list" }).click();
   expect(await printCount(page)).toBe(1);
 
-  // On paper the list is its own table: every column of the old report, the order value with
-  // a total, the filters in words, and none of the screen's tick boxes or buttons.
+  // On paper the list is its own table: every column of the old report, the order value, the
+  // filters in words, and none of the screen's tick boxes or buttons. Its text wraps, so no
+  // column runs off the page: that is set before the page is ever laid out for paper.
+  const wraps = await page
+    .getByTestId("printed-requirements")
+    .locator("td", { hasText: `ZZ Print ${code}` })
+    .evaluate((cell) => getComputedStyle(cell).whiteSpace);
+  expect(wraps).toBe("normal");
   await page.emulateMedia({ media: "print" });
   const printed = page.getByRole("table", { name: "Delivery requirements, printed" });
   await expect(printed).toBeVisible();
@@ -53,6 +59,7 @@ test("delivery requirements export as CSV and print as a list laid out for paper
     "Due",
     "Order",
     "Customer PO",
+    "Del no",
     "Deliver to",
     "Post code",
     "Customer ref",
@@ -61,8 +68,8 @@ test("delivery requirements export as CSV and print as a list laid out for paper
   }
   const row = printed.getByRole("row").filter({ hasText: `PO-${code}` });
   await expect(row).toContainText(`${orderNo}/1`);
-  await expect(row).toContainText("$1,500.00");
-  await expect(printed.getByRole("row").filter({ hasText: "Total" })).toContainText("$1,500.00");
+  await expect(row.getByRole("cell", { name: "$1,500.00" })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "1,000", exact: true })).toBeVisible();
   await expect(page.getByText(`Customer: ${code}`)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: `Select ${orderNo}/1` })).toBeHidden();
   await expect(page.getByRole("button", { name: "Print list" })).toBeHidden();

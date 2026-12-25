@@ -48,6 +48,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
+import { allPages } from "@/lib/all-pages";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
@@ -102,23 +103,37 @@ const orderLine = (l: DespatchableLine) =>
   `${l.orderNo}/${l.lineNo}${l.callOffSeq === null ? "" : ` call-off ${l.callOffSeq}`}`;
 
 /**
+ * The table is laid out for paper only, so it is never measured to fit a screen: its text
+ * columns wrap instead, to keep every column on the page.
+ */
+const WRAPS = "whitespace-normal";
+
+/**
  * The printed list's columns: the old Delivery Requirements By Date Report's, without the
- * screen's tick boxes, stars and note buttons. Order value prints when the screen shows it.
+ * screen's tick boxes, stars and note buttons. Order value prints when the screen shows it,
+ * with no total: each row's value is in its own order's currency.
  */
 const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<DespatchableLine>> => [
   { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
   { header: "Notes", numeric: true, value: (l) => l.orderNoteCount || null },
   { header: "Order", value: orderLine },
-  { header: "Customer PO", value: (l) => l.customerPo },
+  { header: "Customer PO", className: WRAPS, value: (l) => l.customerPo },
   {
     header: "Customer",
+    className: WRAPS,
     value: (l) => l.customerCode,
     cell: (l) => `${l.customerCode} ${l.customerName}`,
   },
-  { header: "Deliver to", value: deliverToLabel },
+  { header: "Del no", numeric: true, value: (l) => l.deliveryAddressNumber },
+  { header: "Deliver to", className: WRAPS, value: deliverToLabel },
   { header: "Post code", value: (l) => l.postcode },
-  { header: "Customer ref", value: (l) => l.customerRef },
-  { header: "Item", value: (l) => l.partNo, cell: (l) => `${l.partNo} ${l.description}` },
+  { header: "Customer ref", className: WRAPS, value: (l) => l.customerRef },
+  {
+    header: "Item",
+    className: WRAPS,
+    value: (l) => l.partNo,
+    cell: (l) => `${l.partNo} ${l.description}`,
+  },
   {
     header: "Draft note",
     value: (l) => (l.draftNo === null ? null : `D${l.draftNo}`),
@@ -132,7 +147,6 @@ const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<Despatchab
           numeric: true,
           value: (l: DespatchableLine) => l.outstandingValue,
           format: money,
-          total: "sum",
         } as const,
       ]
     : []),
@@ -147,9 +161,11 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>>
   { header: "Order", value: (l) => l.orderNo },
   { header: "Line", value: (l) => l.lineNo },
   { header: "Call-off", value: (l) => l.callOffSeq },
+  { header: "Call-off ref", value: (l) => l.callOffReference },
   { header: "Customer PO", value: (l) => l.customerPo },
   { header: "Customer", value: (l) => l.customerCode },
   { header: "Customer name", value: (l) => l.customerName },
+  { header: "Del no", value: (l) => l.deliveryAddressNumber },
   { header: "Deliver to", value: deliverToLabel },
   { header: "Post code", value: (l) => l.postcode },
   { header: "Customer ref", value: (l) => l.customerRef },
@@ -204,17 +220,16 @@ function DeliveryRequirementsPage() {
 
   const fetchPage = useAtomSet(requirementsLookup, { mode: "promiseExit" });
   /** Every row that matches the filters, not only those listed: a page at a time. */
-  const fetchAll = async (): Promise<ReadonlyArray<DespatchableLine>> => {
-    const rows = new Map<string, DespatchableLine>();
-    for (let offset = 0; ; offset += LIMIT) {
-      const exit = await fetchPage({ payload: { ...payload, limit: LIMIT, offset } });
-      if (Exit.isFailure(exit)) throw exit.cause;
-      // A row that moved to the next page while the pages came is listed once.
-      for (const row of exit.value) rows.set(rowKey(row), row);
-      if (exit.value.length < LIMIT) break;
-    }
-    return [...rows.values()];
-  };
+  const fetchAll = () =>
+    allPages<DespatchableLine>(
+      async (offset) => {
+        const exit = await fetchPage({ payload: { ...payload, limit: LIMIT, offset } });
+        if (Exit.isFailure(exit)) throw exit.cause;
+        return exit.value;
+      },
+      LIMIT,
+      rowKey,
+    );
   const [busy, setBusy] = useState<"export" | "print" | null>(null);
   // Every matching row, while the list prints.
   const [printing, setPrinting] = useState<ReadonlyArray<DespatchableLine> | null>(null);
@@ -245,8 +260,9 @@ function DeliveryRequirementsPage() {
         setBusy(null);
       }
     }
+    // Back to the listed rows once the page has been taken, wherever print() returns first.
+    window.addEventListener("afterprint", () => setPrinting(null), { once: true });
     window.print();
-    setPrinting(null);
   };
 
   const toggle = (line: DespatchableLine) =>
@@ -470,7 +486,7 @@ function DeliveryRequirementsPage() {
             </FilterBar>
           </ListHead>
           {/* The screen's list: its tick boxes, stars and note buttons are not for paper. */}
-          <div className="print:hidden">
+          <div className="mb-0! print:hidden">
             <QueryView atom={atom}>
               {(rows) => (
                 <DataTable
@@ -484,8 +500,11 @@ function DeliveryRequirementsPage() {
               )}
             </QueryView>
           </div>
-          {/* The printed list: every column, sized for the page. */}
-          <div className="hidden space-y-2 print:block" data-testid="printed-requirements">
+          {/* The printed list: every column, wrapped to the page and never cut off. */}
+          <div
+            className="hidden space-y-2 print:block print:[&_[data-slot=table-container]]:overflow-visible"
+            data-testid="printed-requirements"
+          >
             <ReportTable
               label="Delivery requirements, printed"
               rows={printing ?? listed}
@@ -502,9 +521,7 @@ function DeliveryRequirementsPage() {
         </div>
       </Section>
       {selected.size > 0 && (
-        <div className="print:hidden">
-          <RescheduleBar rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
-        </div>
+        <RescheduleBar rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
       )}
       <NotesDialog line={noteFor} canAdd={canNote} onClose={() => setNoteFor(null)} />
     </Page>
@@ -550,7 +567,7 @@ function RescheduleBar({
     }
   };
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4 md:left-[var(--sidebar-width)]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4 md:left-[var(--sidebar-width)] print:hidden">
       <div className="bg-popover text-popover-foreground pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border py-2 pr-2 pl-4 text-sm shadow-lg">
         <span className="font-medium tabular">
           {rows.length} {rows.length === 1 ? "line" : "lines"}
