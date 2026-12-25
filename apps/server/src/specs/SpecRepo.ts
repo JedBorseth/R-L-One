@@ -1682,6 +1682,13 @@ export class SpecRepo extends Context.Service<
               specNo: input.specNo,
               versionNo: input.fromVersionNo,
             });
+            if (to.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: itemNumber(to.specNo, to.versionNo),
+                message: "The item is archived",
+              });
+            }
             if (to.status !== "approved" && to.status !== "live") {
               return yield* new InvalidState({
                 entity: "Spec",

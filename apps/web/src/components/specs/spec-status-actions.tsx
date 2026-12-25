@@ -347,10 +347,14 @@ function NewVersionForm({
         />
         <FieldDescription>Kept in the version list.</FieldDescription>
       </Field>
-      {current !== undefined && current.freeStock > 0 && (
+      {current !== undefined && current.stock > 0 && (
         <p className="text-muted-foreground text-sm">
-          The {qty(current.freeStock)} in stock stays on {itemNumber(spec.specNo, spec.versionNo)}.
-          Approving the new version offers to move it across.
+          The {qty(current.stock)} in stock stays on {itemNumber(spec.specNo, spec.versionNo)}.
+          {current.freeStock === current.stock
+            ? " Approving the new version offers to move it across."
+            : current.freeStock > 0
+              ? ` Approving the new version offers to move the ${qty(current.freeStock)} not held for a job across.`
+              : " It is all held for jobs, so none of it moves to the new version."}
         </p>
       )}
       <ServerError message={error} />
