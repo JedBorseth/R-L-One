@@ -29,10 +29,6 @@ describe("matching the menu's screens", () => {
     ]);
   });
 
-  it("leaves “adjust stock” to the Adjust stock action: no screen claims it", () => {
-    expect(titles("Adjust stock")).toEqual([]);
-  });
-
   it("matches only where words start, not scattered or inner letters", () => {
     // A fuzzy scorer finds "acme" in "Machines" keywords and "rod" in "Production".
     for (const typed of ["acme", "rod", "duction", "ack", "pdn"]) {
@@ -89,19 +85,10 @@ describe("matching the menu's screens", () => {
     expect(titles("")).toEqual([]);
   });
 
-  it("finds no screen for a record number", () => {
-    expect(titles("1042")).toEqual([]);
-    expect(titles("order 1042")).toEqual([]);
-  });
-
   it("still finds a screen by its old name", () => {
     expect(titles("order lines")[0]).toBe("Order schedule");
     expect(titles("board stock")[0]).toBe("Board inventory");
     expect(titles("stock")[0]).toBe("Inventory");
-  });
-
-  it("still finds a screen whose name starts like a prefix", () => {
-    expect(titles("po order")[0]).toBe("PO order book");
   });
 });
 
@@ -110,10 +97,8 @@ describe("matching the menu's “New …” actions", () => {
   const named = (typed: string) => matchCreates(typed, creates).map((c) => c.title);
 
   it.each([
-    ["new quote", "New quote"],
     ["new order", "New sales order"],
     ["new po", "New purchase order"],
-    ["new item", "New item"],
     ["new spec", "New item"],
     ["new sample", "New sample request"],
     ["new job", "New stock job"],

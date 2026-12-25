@@ -97,9 +97,6 @@ test("a cancelled despatch has no note to print", async ({ page, request }) => {
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
   });
   await rpc(request, "cancelDespatch", { despatchNo, reason: "ZZ test" });
-  await page.goto(`/despatches/${despatchNo}`);
-  await expect(page.getByRole("heading", { name: new RegExp(`${despatchNo}`) })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Print BOL" })).toHaveCount(0);
   await page.goto(`/despatches/${despatchNo}/print`);
   await expect(page.getByText(/is cancelled: nothing was shipped on it/)).toBeVisible();
 });

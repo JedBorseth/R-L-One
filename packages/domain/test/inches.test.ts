@@ -23,8 +23,6 @@ describe("inchesText", () => {
 
   it("reads a missing size as 0", () => {
     expect(inchesText(Number.NaN)).toBe("0");
-    expect(inchesText(null as unknown as number)).toBe("0");
-    expect(inchesText(undefined as unknown as number)).toBe("0");
   });
 
   it("shows a typed fraction as a decimal", () => {

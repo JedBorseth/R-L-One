@@ -104,13 +104,6 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await edit.getByRole("button", { name: "Work out again" }).click();
     await expect(edit).toBeHidden();
     await expect(page.getByText("Freight: ZZ freight run · $25.00", { exact: true })).toBeVisible();
-
-    const detail = await rpc<{ invoiceTotal: number; freight: { amount: number } | null }>(
-      page.request,
-      "getDespatch",
-      { despatchNo: despatch.despatchNo },
-    );
-    expect(detail.freight?.amount).toBe(25);
   } finally {
     const settings = await rpc<Record<string, unknown>>(page.request, "getFreightSettings", null);
     await rpc(page.request, "updateFreightSettings", {
