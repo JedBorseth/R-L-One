@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   businessDate,
+  CustomerRequest,
   CustomerRequestRpcs,
   type IsoDate,
   MAX_OPEN_PORTAL_REQUESTS,
@@ -8,18 +9,20 @@ import {
   PortalRequestRpcs,
   QueueRpcs,
   SalesOrderRpcs,
+  StaffUser,
   StatusLinkRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerRequestHandlers, PortalRequestHandlers } from "../src/portal-requests/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { OrderStatusHandlers, StatusLinkHandlers } from "../src/status-links/handlers.ts";
-import { asRoles, fixtures, testLayer } from "./support.ts";
+import { as, asRoles, fixtures, testLayer, testUser } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 const WANTED = day("2034-05-02");
@@ -218,6 +221,29 @@ layer(
         reply: "We'll send the quote this week.",
         quoteNo: accepted.quoteNo,
       });
+    }),
+  );
+
+  it.effect("staff who can't see contact details read a request without them", () =>
+    Effect.gen(function* () {
+      const { portal, staff } = yield* clients;
+      const { token, customerCode } = yield* customerWithLink;
+      const sent = yield* portal.requestQuote(quoteRequest(token));
+      // No built-in role reads requests without `contacts.view` today; a role could.
+      const reader = as(
+        new StaffUser({ ...testUser, roles: ["readonly"], permissions: ["sales.view"] }),
+      );
+
+      const one = yield* staff.getCustomerRequest({ id: sent.id }).pipe(reader);
+      expect(one).toMatchObject({ id: sent.id, contactEmail: "", contactPhone: "" });
+      const listed = yield* staff
+        .listCustomerRequests({ customerCode, status: "new" })
+        .pipe(reader);
+      expect(listed[0]).toMatchObject({ id: sent.id, contactEmail: "", contactPhone: "" });
+      // `RpcTest` hands answers over as they are; the browser gets them encoded, which a
+      // copy that is not a `CustomerRequest` fails.
+      yield* Schema.encodeUnknownEffect(CustomerRequest)(one);
+      yield* Schema.encodeUnknownEffect(Schema.Array(CustomerRequest))(listed);
     }),
   );
 

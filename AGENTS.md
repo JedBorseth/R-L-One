@@ -102,6 +102,11 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
 - Model every input and output with `Schema`; never parse by hand.
 - Expected failures are tagged errors in the RPC contract. Unexpected ones (database outages,
   decode bugs) become defects with `Effect.orDie`, so error channels match the contract.
+- `pnpm typecheck` runs TypeScript through Effect's own checker (`@effect/tsgo`, set up in
+  `tsconfig.base.json`). It fails on an Effect that is made but never run (a save missing its
+  `yield*` does nothing) and on a plain object passed off as a `Schema.Class`, which encodes
+  only as a real instance (`new X({ ...x, field })`, not `{ ...x, field }`). Server tests don't
+  catch that one: `RpcTest` hands answers over without encoding them.
 
 ## Saves that add something
 

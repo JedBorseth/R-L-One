@@ -555,9 +555,12 @@ function LineForm({
     );
   };
 
-  const unitOptions = units.some((u) => u.code === draft.unitCode)
+  // A unit the list no longer has still shows, by its code alone.
+  const unitOptions: ReadonlyArray<Pick<ReferenceCode, "code" | "description">> = units.some(
+    (u) => u.code === draft.unitCode,
+  )
     ? units
-    : [...units, { code: draft.unitCode, description: "" } as ReferenceCode];
+    : [...units, { code: draft.unitCode, description: "" }];
 
   const priceLabel = kind === "board" ? "Price / MSF" : kind === "roll" ? "Price / ton" : "Price";
   const quantityLabel =

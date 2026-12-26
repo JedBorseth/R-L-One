@@ -14,6 +14,7 @@ import { useAtomSet } from "@effect/atom-react";
 import {
   type CrewAssignment,
   type IsoDate,
+  JobStep,
   type Machine,
   type MachineSchedule,
   type PlanMove,
@@ -74,6 +75,9 @@ import {
   type PlanItem,
 } from "./model";
 import { BoardCard } from "./op-card";
+
+/** The step the legend shows: the first of two, running now. */
+const LEGEND_STEP = new JobStep({ no: 1, of: 2, state: "current", waitsFor: null });
 
 /** The calendar (machines by days) or the lanes (a column per machine, jobs by day). */
 export type PlanningLayout = "calendar" | "lanes";
@@ -816,7 +820,7 @@ function Legend() {
         <span className="bg-critical h-3 w-[3px] rounded-full" /> Late, behind, or before its
         previous operation
       </span>
-      <StepLine step={{ no: 1, of: 2, state: "current", waitsFor: null }} className="text-xs" />
+      <StepLine step={LEGEND_STEP} className="text-xs" />
       <span className="flex items-center gap-1.5">
         <span className="bg-muted/50 border-muted-foreground/60 h-3 w-5 rounded-sm border border-dashed" />
         Later step: waits for the one it names

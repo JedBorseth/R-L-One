@@ -28,7 +28,7 @@
     "pr": "node tools/pr.ts",
     "routes": "node tools/routes.ts",
     "test": "pnpm -r --no-bail test",
-    "typecheck": "pnpm -r --no-bail typecheck && tsc -p tsconfig.json --noEmit",
+    "typecheck": "pnpm -r --no-bail typecheck && effect-tsgo tsc -p tsconfig.json --noEmit",
     "skill": "node tools/skill.ts"
   },
   "devDependencies": {
@@ -39,6 +39,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@effect/platform-bun": "4.2.1",
     "@effect/platform-node": "catalog:",
+    "@effect/tsgo": "0.80.0",
     "@types/node": "catalog:",
     "alchemy": "catalog:",
     "effect": "catalog:",
