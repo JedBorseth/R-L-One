@@ -2,7 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type AmendPriceOption,
   type IsoDate,
-  type KitComponentChange,
+  KitComponentChange,
   type OrderLineAmendmentPreview,
   type OrderLineTrip,
   type SalesOrderLine,
@@ -80,7 +80,7 @@ function appliedChange(
   const quantityTo = resized ? c.quantityTo : c.quantityFrom;
   const dates = moved ? { dueFrom: c.dueFrom, dueTo: c.dueTo } : { dueFrom: null, dueTo: null };
   if (quantityTo === c.quantityFrom && dates.dueTo === null) return null;
-  return { ...c, quantityTo, ...dates };
+  return new KitComponentChange({ ...c, quantityTo, ...dates });
 }
 
 /** What a kit line's amendment does to its components, with the options as ticked. */

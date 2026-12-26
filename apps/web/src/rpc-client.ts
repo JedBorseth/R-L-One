@@ -121,7 +121,7 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
       ((tag, payload, options) => {
         const saveCall = mutationTags.has(tag) ? callKey(tag, payload) : undefined;
         const saveKey = saveKeyFor(tag, saveCall);
-        const sent = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
+        const sent = client(tag, payload, options) as Effect.Effect<unknown, unknown, unknown>;
         const result =
           saveKey === undefined
             ? sent

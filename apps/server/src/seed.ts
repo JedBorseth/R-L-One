@@ -324,7 +324,8 @@ const SqlLive = Layer.unwrap(
 );
 
 program.pipe(
-  Effect.provide(SeedHandlers.pipe(Layer.provideMerge(SqlLive))),
-  Effect.provide(NodeServices.layer),
+  Effect.provide(
+    SeedHandlers.pipe(Layer.provideMerge(SqlLive), Layer.provideMerge(NodeServices.layer)),
+  ),
   NodeRuntime.runMain,
 );

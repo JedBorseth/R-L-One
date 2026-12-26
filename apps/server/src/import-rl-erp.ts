@@ -34,6 +34,7 @@ import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import { Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -452,12 +453,15 @@ const importRlErp = Command.make(
     });
 
     const result = yield* load.pipe(
-      Effect.provide(PriceBookRepo.layer),
       Effect.provide(
-        PgClient.layer({
-          url: Redacted.make(url),
-          startupParameters: historySession("rl-erp-import"),
-        }),
+        PriceBookRepo.layer.pipe(
+          Layer.provideMerge(
+            PgClient.layer({
+              url: Redacted.make(url),
+              startupParameters: historySession("rl-erp-import"),
+            }),
+          ),
+        ),
       ),
       Effect.mapError(
         (e) =>

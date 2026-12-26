@@ -167,8 +167,12 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       );
     }).pipe(Effect.provideContext(services));
   }).pipe(
-    Effect.provide(Cloudflare.Workers.CronEventSourceLive),
-    Effect.provide(Cloudflare.Hyperdrive.ConnectBinding),
-    Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
+    Effect.provide(
+      Layer.mergeAll(
+        Cloudflare.Workers.CronEventSourceLive,
+        Cloudflare.Hyperdrive.ConnectBinding,
+        Cloudflare.R2.ReadWriteBucketBinding,
+      ),
+    ),
   ),
 ) {}
