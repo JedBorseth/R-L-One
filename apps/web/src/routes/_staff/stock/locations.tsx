@@ -161,7 +161,7 @@ function StockByLocationPage() {
             to="/stock/pallets"
             className="text-primary text-sm underline-offset-4 hover:underline"
           >
-            Every pallet
+            Finished stock
           </Link>
           <Link
             to="/stock/customer-locations"
