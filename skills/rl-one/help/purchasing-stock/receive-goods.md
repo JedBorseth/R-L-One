@@ -65,9 +65,9 @@ products, back-to-back lines, stocked parts on a sundry PO) once it has a quanti
   quantity received afterwards, change the breakdown to match.
 - **One pallet** goes back to booking the line as one pallet.
 - Each pallet goes into stock at the PO price. They are listed in the receipt's **Pallets**
-  column ([Goods received](goods-received.md)) and on [Pallets](pallets.md).
+  column ([Goods received](goods-received.md)) and on [Finished stock](finished-stock.md).
 - A finished-goods pallet can still be split after it is in stock (**Split** on
-  [Pallets](pallets.md)); other stocked parts cannot, so split them here.
+  [Finished stock](finished-stock.md)); other stocked parts cannot, so split them here.
 - No stock location is asked for at goods in.
 
 ## Board

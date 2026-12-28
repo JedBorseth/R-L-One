@@ -1,0 +1,179 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { testCode } from "./test-codes.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * The sidebar goes in the order a job moves (Trello card 111), and the old Pallets screen is
+ * Finished stock (Trello card 116): finished boxes by default, board and other material one
+ * filter away, at the same address so pins and bookmarks still open it.
+ */
+
+/** Calls a staff RPC with the signed-in cookies and returns its success value. */
+async function rpc<A = unknown>(
+  request: APIRequestContext,
+  tag: string,
+  payload: unknown,
+): Promise<A> {
+  const response = await request.post("/rpc", {
+    headers: { "content-type": "application/json" },
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  const body = await response.text();
+  const messages = JSON.parse(body) as Array<{
+    _tag: string;
+    exit?: { _tag: string; value?: unknown };
+  }>;
+  const exit = messages.find((m) => m._tag === "Exit")?.exit;
+  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
+  return exit.value as A;
+}
+
+/** A finished part (made by a ZZ customer's order) and a bought-in part, both at one new bay. */
+async function stockAtOneBay(request: APIRequestContext) {
+  const location = testCode("FS", 10);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: `ZZ e2e bay ${location}`,
+  });
+
+  const code = testCode("C");
+  await rpc(request, "createCustomer", { code, name: `ZZ Finished ${code}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ finished stock carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 100,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+  });
+  const [finished] = await rpc<Array<{ id: number; partNo: string }>>(request, "listParts", {
+    customerCode: code,
+    kind: "finished",
+  });
+  if (finished === undefined) throw new Error("the order made no finished part");
+
+  const material = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+    kind: "other",
+    partNo: testCode("FSM-", 14),
+    description: "ZZ e2e bought-in widget",
+  });
+  for (const part of [finished, material]) {
+    await rpc(request, "adjustStock", {
+      partId: part.id,
+      quantityDelta: 40,
+      locationCode: location,
+      reasonText: "ZZ e2e finished stock",
+      confirmSharedStock: true,
+    });
+  }
+  return { location, finished: finished.partNo, material: material.partNo };
+}
+
+/** Wait for a client-rendered list: nothing is busy any more. */
+async function settled(page: Page) {
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+}
+
+test("the sidebar goes Sales, Purchasing, Inventory, Production, and names Finished stock", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const order = [
+    "Sales",
+    "Purchasing",
+    "Inventory",
+    "Production",
+    "Delivery and invoicing",
+    "Finance",
+    "Reports",
+    "Setup",
+  ];
+  await expect(nav.getByRole("button", { name: "Setup", exact: true })).toBeVisible();
+  // Text, not inner text: the section labels are styled in capitals.
+  const buttons = (await nav.getByRole("button").allTextContents()).map((t) => t.trim());
+  expect(buttons.filter((name) => order.includes(name))).toEqual(order);
+
+  // One menu entry for finished boxes, and none called just "Pallets".
+  await expect(nav.getByRole("link", { name: "Pallets", exact: true })).toHaveCount(0);
+  const finished = nav.getByRole("link", { name: "Finished stock", exact: true });
+  await expect(finished).toHaveAttribute("href", "/stock/pallets");
+});
+
+test("a pin saved for the Pallets screen opens Finished stock", async ({ page }) => {
+  // Pins are a cookie of screen addresses (nav-pins.ts); the screen kept its address.
+  await page.goto("/");
+  await page.evaluate(() => {
+    const pins = encodeURIComponent(JSON.stringify(["/stock/pallets"]));
+    // biome-ignore lint/suspicious/noDocumentCookie: the sidebar keeps its pins in this cookie.
+    document.cookie = `rl-one-nav-pins=${pins}; Path=/; SameSite=Lax`;
+  });
+  await page.reload();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const links = nav.getByRole("link");
+  await expect(links.nth(0)).toHaveAccessibleName("Dashboard");
+  await expect(links.nth(1)).toHaveAccessibleName("Finished stock");
+  await links.nth(1).click();
+  await expect(page).toHaveURL(/\/stock\/pallets$/);
+  await expect(page.getByRole("heading", { name: "Finished stock", level: 1 })).toBeVisible();
+});
+
+test("Finished stock lists finished boxes; board and material are one filter away", async ({
+  page,
+  request,
+}) => {
+  const { location, finished, material } = await stockAtOneBay(request);
+
+  await page.goto(`/stock/pallets?location=${location}`);
+  await expect(page.getByRole("heading", { name: "Finished stock", level: 1 })).toBeVisible();
+  await settled(page);
+  const rowOf = (partNo: string) => page.getByRole("row").filter({ hasText: partNo });
+  await expect(rowOf(finished)).toBeVisible({ timeout: 30_000 });
+  await expect(rowOf(material)).toHaveCount(0);
+  await expect(rowOf(finished).getByRole("button", { name: /^Split pallet/ })).toBeVisible();
+
+  const stock = page.getByRole("combobox", { name: "Stock" });
+  await expect(stock).toHaveText("Finished boxes");
+  // The page is server-rendered: retry until the click lands after hydration.
+  await expect(async () => {
+    await stock.click();
+    await page.getByRole("option", { name: "Board and material" }).click({ timeout: 2_000 });
+    await expect(page).toHaveURL(/stock=material/, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await settled(page);
+  await expect(rowOf(material)).toBeVisible({ timeout: 30_000 });
+  await expect(rowOf(finished)).toHaveCount(0);
+
+  await stock.click();
+  await page.getByRole("option", { name: "All stock" }).click();
+  await expect(page).toHaveURL(/stock=all/);
+  await settled(page);
+  await expect(rowOf(material)).toBeVisible({ timeout: 30_000 });
+  await expect(rowOf(finished)).toBeVisible();
+
+  // A part's own link names the part, so it shows that part's pallets whatever its kind.
+  await page.goto(`/stock/locations?q=${material}`);
+  await page
+    .getByRole("row")
+    .filter({ hasText: location })
+    .getByRole("link", { name: location })
+    .click();
+  await expect(page).toHaveURL(/\/stock\/pallets\?/);
+  await settled(page);
+  await expect(rowOf(material)).toBeVisible({ timeout: 30_000 });
+});
