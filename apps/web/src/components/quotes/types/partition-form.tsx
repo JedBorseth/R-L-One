@@ -192,11 +192,21 @@ export function PartitionForm({
       : I.material !== "board" && I.sheet.mode === "stock"
         ? "custom"
         : I.sheet.mode;
+    // Card 121: the cutting follows, as rl-erp's machines do: chipboard die cut, corrugated
+    // slotted. Either can be changed under Cutting afterwards.
+    const switched = toChip !== chip;
+    const method = toChip ? "diecut" : "slotted";
     set({
       material: m,
       sheet: { ...I.sheet, mode },
       sheeter: toChip,
-      slotter: toChip ? false : I.diecut ? I.slotter : true,
+      ...(I.cutting && switched
+        ? {
+            cutting: { ...I.cutting, method },
+            slotter: method === "slotted",
+            diecut: method === "diecut",
+          }
+        : { slotter: toChip ? false : I.diecut ? I.slotter : true }),
     });
   };
   // Card 121: how it is cut. A quote saved before it has none and keeps its prices.

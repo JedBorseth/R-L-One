@@ -98,7 +98,9 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   pieces tracked underneath. **Cut**: **Slotted** (no trim, on the slotter) or **Die cut** (on the
   die cutter, with **Trim round the die (each side)**, 0.5" to start: a 20 × 25 die runs on a
   21 × 26 sheet). **Pieces**: **Pieces together** (every piece from one sheet, or one die making
-  whole partitions) or **Pieces separately** (a sheet, or a die, for each piece). Die cut
+  whole partitions) or **Pieces separately** (a sheet, or a die, for each piece). A new quote
+  starts on chipboard, die cut, pieces together; switching **Material** to corrugated makes it
+  slotted, and back to chipboard die cut. Die cut
   separately shows **Number out on the die** for each piece (blank = worked out; they don't have
   to match) and a second one-time charge, **New die, short pieces**; the die cutter's set-up
   counts once a die. Board is priced on the whole sheets (or chipboard roll footage) the job

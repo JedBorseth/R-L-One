@@ -864,6 +864,9 @@ quote's **Cutting** section picks one of four layouts (`PartitionInputs.cutting`
 | Die cut | together | One die making one or more whole partitions; the sheet is the die plus trim. |
 | Die cut | separately | A die for each piece, each with its own number out; the two need not match. |
 
+- **New quotes.** A new partition starts on chipboard, die cut, pieces together, as rl-erp's
+  does (chipboard always die cut, round 18). Switching to corrugated makes it slotted, as
+  rl-erp's slotter tick does; switching back makes it die cut. Either can be changed after.
 - **Trim.** Slotted has none. Die cut has **Trim round the die (each side)**, 0.5" by default
   (Quoting rates, "Die trim, each side"), so a 20 × 25 die runs on a 21 × 26 sheet. On a custom
   sheet the die fits within the largest sheet less the trim; on a stock sheet the die fits inside
