@@ -49,6 +49,7 @@ import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
 import { SpecJobs } from "@/components/specs/spec-jobs";
 import { SpecLamination } from "@/components/specs/spec-lamination";
+import { OpenOriginalQuote, SpecOriginalQuoteFiles } from "@/components/specs/spec-original-quote";
 import {
   QtyBreaksDialog,
   SpecChargesDialog,
@@ -422,6 +423,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         tabs={[{ value: "details", label: "Details", content: details }]}
         documents={
           <>
+            <SpecOriginalQuoteFiles specNo={spec.specNo} conversion={spec.aiConversion} />
             <SpecDocuments specNo={spec.specNo} />
             <SpecToolingFiles specNo={spec.specNo} />
           </>
@@ -458,6 +460,11 @@ function SpecAiConversion({ spec }: { readonly spec: SpecDetail }) {
     <AiConversionNotice
       conversion={spec.aiConversion}
       what="item"
+      original={
+        spec.aiConversion && (
+          <OpenOriginalQuote specNo={spec.specNo} conversion={spec.aiConversion} />
+        )
+      }
       canCheck={canCall("markSpecAiReviewed")}
       onCheck={async () => {
         const exit = await mark({ payload: { specNo: spec.specNo }, reactivityKeys: [specsKey] });

@@ -1,6 +1,6 @@
 import type { AiConfidence, AiConversion } from "@rl-one/domain";
 import { CheckIcon, SparklesIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
@@ -38,9 +38,12 @@ export function AiConversionNotice({
   what,
   canCheck,
   onCheck,
+  original,
 }: {
   readonly conversion: AiConversion | null;
   readonly what: keyof typeof heldFrom;
+  /** Opens the file it was read from, when RL One keeps a copy (an imported item's). */
+  readonly original?: ReactNode;
   /** The user may mark it checked. */
   readonly canCheck: boolean;
   /** Marks it checked; returns the mutation's exit so a failure shows in the dialog. */
@@ -52,14 +55,17 @@ export function AiConversionNotice({
 
   if (conversion.reviewedAt !== null) {
     return (
-      <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
-        <SparklesIcon className="mt-px size-3.5 shrink-0" aria-hidden />
-        <span>
-          Converted by AI from {source} on {formatDate(conversion.convertedAt)}; checked
-          {conversion.reviewedByName ? ` by ${conversion.reviewedByName}` : ""} on{" "}
-          {formatDate(conversion.reviewedAt)}.
-        </span>
-      </p>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <p className="text-muted-foreground flex min-w-0 flex-1 items-start gap-1.5 text-xs">
+          <SparklesIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+          <span>
+            Converted by AI from {source} on {formatDate(conversion.convertedAt)}; checked
+            {conversion.reviewedByName ? ` by ${conversion.reviewedByName}` : ""} on{" "}
+            {formatDate(conversion.reviewedAt)}.
+          </span>
+        </p>
+        {original}
+      </div>
     );
   }
 
@@ -80,17 +86,20 @@ export function AiConversionNotice({
           <p className="whitespace-pre-line opacity-90">{conversion.notes}</p>
         )}
       </div>
-      {canCheck && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="shrink-0 self-start"
-          onClick={() => setOpen(true)}
-        >
-          <CheckIcon />
-          Mark checked
-        </Button>
-      )}
+      <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+        {original}
+        {canCheck && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0 self-start sm:self-end"
+            onClick={() => setOpen(true)}
+          >
+            <CheckIcon />
+            Mark checked
+          </Button>
+        )}
+      </div>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}

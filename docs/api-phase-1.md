@@ -130,7 +130,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | RPC | What |
 | --- | --- |
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
-| `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived and with stock on the server ([paging](#paged-lists)). |
+| `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived, with stock, AI not checked and imported items with no original quote on the server ([paging](#paged-lists)). |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
@@ -965,7 +965,7 @@ over RPC: it is streamed over plain HTTP under `/files/attachments`, with the sa
 
 | RPC | Purpose |
 | --- | --- |
-| `listAttachments` | A record's files, newest first, without their content. |
+| `listAttachments` | A record's files, newest first, without their content. An item's original quote files only for staff who may see them (docs/attachments.md, "Original quote files"). |
 | `updateAttachment` | Rename a file (keeping its type) or change its note. |
 | `deleteAttachment` | Delete a file for good. |
 

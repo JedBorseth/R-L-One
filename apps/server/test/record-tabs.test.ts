@@ -53,6 +53,24 @@ layer(TestLive)("Record tabs", (it) => {
       yield* sql`INSERT INTO spec_documents ${sql.insert({ spec_id: specId, reference: "ZZ art" })}`;
       const counts = yield* tabs.countRecordTabs({ kind: "spec", key: specNo });
       expect(counts).toEqual({ documents: 2, comments: 0 });
+
+      // An original quote file counts only for staff who may see it.
+      yield* sql`
+        INSERT INTO attachments ${sql.insert({
+          spec_id: specId,
+          file_name: "zz docket.xlsx",
+          content_type: "application/vnd.ms-excel",
+          size_bytes: 4,
+          content: new Uint8Array([1, 2, 3, 4]),
+          original_quote: true,
+        })}`;
+      const documents = (roles: Parameters<typeof asRoles>[0]) =>
+        tabs.countRecordTabs({ kind: "spec", key: specNo }).pipe(
+          asRoles(roles),
+          Effect.map((c) => c.documents),
+        );
+      expect(yield* documents(["estimating"])).toBe(3);
+      expect(yield* documents(["shopfloor"])).toBe(2);
     }),
   );
 

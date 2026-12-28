@@ -15,6 +15,7 @@
     "import:orderline": "pnpm --filter @rl-one/server import-orderline",
     "import:rl-erp": "pnpm --filter @rl-one/server import-rl-erp",
     "import:quotes": "pnpm --filter @rl-one/server import-quotes",
+    "import:quote-files": "pnpm --filter @rl-one/server import-quote-files",
     "db:up": "tools/db-up.sh",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",
