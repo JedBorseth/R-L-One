@@ -3,6 +3,7 @@ import { wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
+import { quotingSetupKey } from "./quoting-setup";
 
 /** Mutations that change specs pass this key so every spec query refetches. */
 export const specsKey = "specs";
@@ -93,6 +94,17 @@ export const setSpecMinOrderValuesMutation = RlOneClient.mutation("setSpecMinOrd
 
 /** What each pallet costs the customer, in place at any status. */
 export const setSpecPalletPriceMutation = RlOneClient.mutation("setSpecPalletPrice");
+
+/**
+ * Existing items by their pallet charge against the default pallet price (Setup › Quoting rates
+ * › Pallet prices › Apply to items).
+ */
+export const itemPalletChargeCountsAtom = RlOneClient.query("countItemPalletCharges", undefined, {
+  reactivityKeys: [specsKey, quotingSetupKey],
+});
+
+/** Gives existing items the default pallet price: only those with none, or all of them. */
+export const applyItemPalletChargeMutation = RlOneClient.mutation("applyItemPalletCharge");
 
 export const setSpecPotentialValueMutation = RlOneClient.mutation("setSpecPotentialValue");
 

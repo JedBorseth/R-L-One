@@ -2578,7 +2578,9 @@
         "suggestItemPrefix",
         "markQuoteAiReviewed",
         "latestFxRate",
-        "refreshFxRate"
+        "refreshFxRate",
+        "countItemPalletCharges",
+        "applyItemPalletCharge"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
