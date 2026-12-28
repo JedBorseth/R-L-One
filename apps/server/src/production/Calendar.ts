@@ -326,9 +326,10 @@ export class ProductionCalendar extends Context.Service<
 
       const settings = Effect.fn("ProductionCalendar.settings")(function* () {
         const rows = yield* sql`
-          SELECT buffer_days AS "bufferDays" FROM planning_settings WHERE id = 1
+          SELECT buffer_days AS "bufferDays", board_lead_days AS "boardLeadDays"
+          FROM planning_settings WHERE id = 1
         `.pipe(Effect.flatMap(decodeSettings), Effect.orDie);
-        return rows[0] ?? new PlanningSettings({ bufferDays: 1 });
+        return rows[0] ?? new PlanningSettings({ bufferDays: 1, boardLeadDays: 3 });
       });
 
       const updateSettings = Effect.fn("ProductionCalendar.updateSettings")(function* (
@@ -336,11 +337,20 @@ export class ProductionCalendar extends Context.Service<
       ) {
         const updatedBy = yield* actorId;
         yield* sql`
-          INSERT INTO planning_settings (id, buffer_days, updated_at, updated_by)
-          VALUES (1, ${input.bufferDays}, now(), ${updatedBy})
+          INSERT INTO planning_settings (id, buffer_days, board_lead_days, updated_at, updated_by)
+          VALUES (1, ${input.bufferDays ?? 1}, ${input.boardLeadDays ?? 3}, now(), ${updatedBy})
           ON CONFLICT (id) DO UPDATE
-            SET buffer_days = EXCLUDED.buffer_days, updated_at = now(),
-                updated_by = EXCLUDED.updated_by
+            SET buffer_days = ${
+              input.bufferDays === undefined
+                ? sql`planning_settings.buffer_days`
+                : sql`EXCLUDED.buffer_days`
+            },
+                board_lead_days = ${
+                  input.boardLeadDays === undefined
+                    ? sql`planning_settings.board_lead_days`
+                    : sql`EXCLUDED.board_lead_days`
+                },
+                updated_at = now(), updated_by = EXCLUDED.updated_by
         `.pipe(Effect.orDie);
         return yield* settings();
       });

@@ -18,7 +18,9 @@ The **Purchasing** dashboard: "Board and parts to order, goods due in and what's
 - **Waiting on you**: Board decisions, Board decisions to process, Jobs needing board, Stock board
   below min, Bought-in lines to order, Goods due in today, PO lines overdue, Supplier follow-ups,
   Lines ready to ship, Trips today, Proofs of delivery missing.
-- Print board orders (stock board and job orders not yet printed or sent), Supplier on-time,
+- **Board decisions sent back** (jobs the decider sent back with a question, with **Answer**;
+  hidden when there are none), Print board orders (stock board and job orders not yet printed or
+  sent), Supplier on-time,
   Below minimum stock, Late, Production load, Needs attention.
 - Buttons for **Goods in** and **Purchase orders**.
 
