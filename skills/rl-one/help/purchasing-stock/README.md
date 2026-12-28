@@ -71,7 +71,7 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Purchase orders](purchase-orders.md): the PO list. [A purchase order's page](purchase-order-page.md).
 - [Raise a purchase order](raise-a-purchase-order.md), [change or cancel one](change-or-cancel-a-po.md).
 - [Back-to-back order](back-to-back-order.md), [order chipboard rolls](order-chipboard-rolls.md), [order bought-in and kit parts](order-bought-in-and-kit-parts.md).
-- [To order](to-order.md): one page with a tab for board, stock sheets, rolls, ink and tooling, and every PO not sent.
+- [To order](to-order.md): one page with a tab for board, stock sheets, rolls, ink, tooling and empty pallets, and every PO not sent.
 - [Board to order](board-to-order.md), [Board decisions](decide-where-board-comes-from.md).
 - [Send a PO](send-a-purchase-order.md), [Print board orders](print-board-orders.md).
 - [PO order book](po-order-book.md), [PO chase list](chase-late-purchase-orders.md), [Collection schedule](collection-schedule.md).

@@ -55,7 +55,10 @@ const decodeCounts = Schema.decodeUnknownEffect(
 );
 const decodeNotSent = Schema.decodeUnknownEffect(Schema.Array(PurchaseOrderNotSent));
 
-/** Every tab's count but Rolls, which `RollStockRepo.countToOrder` works out. */
+/**
+ * Every tab's count but Rolls and Empty pallets, which `RollStockRepo.countToOrder` and
+ * `EmptyPalletRepo.countToOrder` work out the way their screens do.
+ */
 export interface ToOrderSqlCounts {
   readonly board: number;
   readonly stockSheets: number;

@@ -94,13 +94,22 @@ layer(TestLive)("to order", (it) => {
     Effect.gen(function* () {
       const queues = yield* RpcTest.makeClient(QueueRpcs);
       const buyer = yield* queues.toOrderCounts({}).pipe(asRoles(["purchasing"]));
-      for (const tab of ["board", "stockSheets", "rolls", "ink", "tooling", "notSent"] as const) {
+      for (const tab of [
+        "board",
+        "stockSheets",
+        "rolls",
+        "ink",
+        "tooling",
+        "emptyPallets",
+        "notSent",
+      ] as const) {
         expect(buyer[tab]).toEqual(expect.any(Number));
       }
       // The shop floor sees stock but not purchase orders or supplier prices.
       const floor = yield* queues.toOrderCounts({}).pipe(asRoles(["shopfloor"]));
       expect(floor).toMatchObject({ board: null, tooling: null, notSent: null });
       expect(floor.ink).toEqual(expect.any(Number));
+      expect(floor.emptyPallets).toEqual(expect.any(Number));
       const refused = yield* queues
         .listPurchaseOrdersNotSent({})
         .pipe(asRoles(["shopfloor"]), Effect.flip);

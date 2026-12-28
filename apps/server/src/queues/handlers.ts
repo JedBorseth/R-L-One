@@ -18,6 +18,8 @@ import { visibleOrders } from "../purchasing/redact.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { EmptyPalletRepo } from "../stock/EmptyPalletRepo.ts";
+import { EmptyPalletLive } from "../stock/emptyPalletHandlers.ts";
 import { RollStockRepo } from "../stock/RollStockRepo.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { RollStockLive } from "../stock/rollStockHandlers.ts";
@@ -41,6 +43,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
     const onOrder = yield* StockOnOrderRepo;
     const rolls = yield* RollStockRepo;
     const toOrder = yield* ToOrderRepo;
+    const pallets = yield* EmptyPalletRepo;
     return {
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
@@ -78,11 +81,15 @@ export const QueueHandlers = QueueRpcs.toLayer(
           const user = yield* CurrentUser;
           const mine = (tab: ToOrderTab) => user.can(TO_ORDER_TAB_PERMISSIONS[tab]);
           // Two at a time, as `workQueues`: each takes its own connection.
-          const [counts, rollCount] = yield* Effect.all(
-            [toOrder.counts(), mine("rolls") ? rolls.countToOrder() : Effect.succeed(null)],
+          const [counts, rollCount, palletCount] = yield* Effect.all(
+            [
+              toOrder.counts(),
+              mine("rolls") ? rolls.countToOrder() : Effect.succeed(null),
+              mine("emptyPallets") ? pallets.countToOrder() : Effect.succeed(null),
+            ],
             { concurrency: 2 },
           );
-          const all: ToOrderCounts = { ...counts, rolls: rollCount };
+          const all: ToOrderCounts = { ...counts, rolls: rollCount, emptyPallets: palletCount };
           const visible = { ...all };
           for (const tab of toOrderTabs) if (!mine(tab)) visible[tab] = null;
           return visible;
@@ -107,5 +114,6 @@ export const QueueHandlers = QueueRpcs.toLayer(
   Layer.provide(PortalRequestRepo.layer),
   Layer.provide(StockOnOrderRepo.layer),
   Layer.provide(ToOrderRepo.layer),
+  Layer.provide(EmptyPalletLive),
   Layer.provide(RollStockLive),
 );

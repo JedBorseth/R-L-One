@@ -1,6 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { EmptyPalletSize } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { HistoryIcon, MinusIcon, PencilIcon, PlusIcon, RecycleIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -309,7 +309,11 @@ function EmptyPalletsPage() {
         <p className="text-muted-foreground text-sm">
           Stocked sizes short for open jobs or below their minimum, less what is on hand and on
           order. Change the amounts, then raise one PO per supplier. Receiving it adds the pallets
-          to stock.
+          to stock. Also under Purchasing,{" "}
+          <Link to="/to-order/empty-pallets" className="underline underline-offset-4">
+            To order
+          </Link>
+          .
         </p>
         <EmptyPalletsToOrder />
       </div>
