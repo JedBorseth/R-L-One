@@ -543,6 +543,11 @@ export const PageSpecsInput = Schema.Struct({
   stockedOnly: Schema.optionalKey(Schema.Boolean),
   /** Only items converted by AI that nobody has checked yet. */
   aiUnreviewed: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Only items converted by AI that have none of their original quote files (Trello card 115):
+   * the ones still to be attached by hand.
+   */
+  noOriginalQuote: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(specSorts)),
   ...PageRequest,
 });

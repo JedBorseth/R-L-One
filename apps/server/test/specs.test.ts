@@ -683,6 +683,21 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       expect(waiting.rows.map((r) => r.specNo).sort()).toEqual([specNo, copy.specNo].sort());
       expect(waiting.rows.every((r) => r.aiUnreviewed)).toBe(true);
 
+      // Until its original quote is attached, it is on the list to attach by hand.
+      const noQuote = () =>
+        rpc
+          .pageSpecs({ customerCode, noOriginalQuote: true })
+          .pipe(Effect.map((p) => p.rows.map((r) => r.specNo).sort()));
+      expect(yield* noQuote()).toEqual([specNo, copy.specNo].sort());
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO attachments (spec_id, file_name, content_type, size_bytes, content,
+                                 original_quote, source_path)
+        SELECT id, 'ZZ1 RSC 12x10x8.xlsx', 'application/vnd.ms-excel', 4, ${new Uint8Array([1, 2, 3, 4])},
+               true, 'ZZ Quotes/ZZ1 RSC 12x10x8.xlsx'
+        FROM specs WHERE item_no = ${specNo}`;
+      expect(yield* noQuote()).toEqual([copy.specNo]);
+
       const forbidden = yield* rpc
         .markSpecAiReviewed({ specNo })
         .pipe(asRoles(["shopfloor"]), Effect.flip);

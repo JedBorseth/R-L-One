@@ -4,6 +4,7 @@ import {
   COMMENT_KIND_PERMISSIONS,
   CurrentUser,
   canViewAttachments,
+  canViewOriginalQuotes,
   type HistoryKind,
   RecordTabsRpcs,
 } from "@rl-one/domain";
@@ -27,7 +28,11 @@ export const RecordTabsHandlers = RecordTabsRpcs.toLayer(
           {
             documents:
               keepsFiles(kind) && canViewAttachments(kind, (p) => user.can(p))
-                ? files.countDocuments(kind, key)
+                ? files.countDocuments(
+                    kind,
+                    key,
+                    canViewOriginalQuotes((p) => user.can(p)),
+                  )
                 : Effect.succeed(null),
             comments: user.can(COMMENT_KIND_PERMISSIONS[kind])
               ? comments

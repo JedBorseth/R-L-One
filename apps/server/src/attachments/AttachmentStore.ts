@@ -8,8 +8,10 @@ import {
   canEditAttachments,
   canUploadAttachments,
   canViewAttachments,
+  canViewOriginalQuotes,
   Forbidden,
   NotFound,
+  ORIGINAL_QUOTE_VIEW,
   type UpdateAttachmentPayload,
   type UploadAttachmentParams,
   ValidationFailed,
@@ -44,7 +46,7 @@ const decodeKeys = Schema.decodeUnknownEffect(
 );
 const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 const decodeKinds = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ kind: AttachmentKind })),
+  Schema.Array(Schema.Struct({ kind: AttachmentKind, originalQuote: Schema.Boolean })),
 );
 
 /**
@@ -131,7 +133,8 @@ const COLUMNS = `
            a.po_no::text, a.supplier_code, a.despatch_no::text, a.tooling_id::text) AS key,
   a.file_name AS "fileName", a.content_type AS "contentType", a.size_bytes AS "sizeBytes",
   a.note, up.name AS "uploadedBy", a.uploaded_at AS "uploadedAt",
-  ed.name AS "updatedBy", a.updated_at AS "updatedAt"`;
+  ed.name AS "updatedBy", a.updated_at AS "updatedAt",
+  a.original_quote AS "originalQuote", a.source_path AS "sourcePath"`;
 
 const FROM = `
   attachments a
@@ -189,6 +192,11 @@ const SIGNATURE_BYTES = 12;
 export interface AttachmentUpload extends UploadAttachmentParams {
   readonly size: number;
   readonly body: FileBody;
+  /**
+   * Where the bulk run of original quote files copied it from (`pnpm import:quote-files`);
+   * never from a browser. Makes it an original quote file.
+   */
+  readonly sourcePath?: string;
 }
 
 /** A file to send to the browser: what it is, and its content. */
@@ -220,7 +228,12 @@ export class AttachmentStore extends Context.Service<
      * How many documents a record has: its files, and an item's linked documents. 0 when there
      * is no such record. The caller checks the user may see the kind's files.
      */
-    readonly countDocuments: (kind: AttachmentKind, key: string) => Effect.Effect<number>;
+    readonly countDocuments: (
+      kind: AttachmentKind,
+      key: string,
+      /** Count an item's original quote files: the user may see them. */
+      originalQuotes?: boolean,
+    ) => Effect.Effect<number>;
     readonly upload: (
       input: AttachmentUpload,
     ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
@@ -238,22 +251,32 @@ export class AttachmentStore extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      /** Fails with `Forbidden`, naming the first permission missing, unless the user may. */
+      /**
+       * Fails with `Forbidden`, naming the first permission missing, unless the user may. An
+       * original quote file needs `ORIGINAL_QUOTE_VIEW` too, and `edit` to add one (the shop
+       * floor's upload-only right never reaches them).
+       */
       const allowed = Effect.fn("AttachmentStore.allowed")(function* (
         kind: AttachmentKind,
         action: "view" | "edit" | "upload",
+        originalQuote = false,
       ) {
         const user = yield* CurrentUser;
         const can = (p: Parameters<typeof user.can>[0]) => user.can(p);
+        const effective = originalQuote && action === "upload" ? "edit" : action;
         const ok =
-          action === "view"
+          (effective === "view"
             ? canViewAttachments(kind, can)
-            : action === "upload"
+            : effective === "upload"
               ? canUploadAttachments(kind, can)
-              : canEditAttachments(kind, can);
+              : canEditAttachments(kind, can)) &&
+          (!originalQuote || canViewOriginalQuotes(can));
         if (ok) return;
         const access = ATTACHMENT_KIND_ACCESS[kind];
-        const needed = action === "view" ? access.view : [...access.view, access.edit];
+        const needed = [
+          ...(effective === "view" ? access.view : [...access.view, access.edit]),
+          ...(originalQuote ? ORIGINAL_QUOTE_VIEW : []),
+        ];
         return yield* new Forbidden({ permission: needed.find((p) => !can(p)) ?? access.edit });
       });
 
@@ -285,18 +308,27 @@ export class AttachmentStore extends Context.Service<
         action: "view" | "edit",
       ) {
         const [row] = yield* sql`
-          SELECT ${sql.literal(KIND_SQL)} AS kind FROM attachments a WHERE a.id = ${id}
+          SELECT ${sql.literal(KIND_SQL)} AS kind, a.original_quote AS "originalQuote"
+          FROM attachments a WHERE a.id = ${id}
         `.pipe(Effect.flatMap(decodeKinds), Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "File", key: String(id) });
-        yield* allowed(row.kind, action);
+        // Someone who may not see an original quote file is told it isn't there.
+        const user = yield* CurrentUser;
+        if (row.originalQuote && !canViewOriginalQuotes((p) => user.can(p))) {
+          return yield* new NotFound({ entity: "File", key: String(id) });
+        }
+        yield* allowed(row.kind, action, row.originalQuote);
       });
 
       const list = Effect.fn("AttachmentStore.list")(function* (kind: AttachmentKind, key: string) {
         yield* allowed(kind, "view");
         const { column, value } = yield* record(kind, key);
+        const user = yield* CurrentUser;
+        const originals = canViewOriginalQuotes((p) => user.can(p));
         return yield* sql`
           SELECT ${sql.literal(COLUMNS)} FROM ${sql.literal(FROM)}
           WHERE ${sql.literal(`a.${column}`)} = ${value}
+            AND ${originals ? sql`true` : sql`NOT a.original_quote`}
           ORDER BY a.uploaded_at DESC, a.id DESC
         `.pipe(Effect.flatMap(decodeAttachments), Effect.orDie);
       });
@@ -304,6 +336,7 @@ export class AttachmentStore extends Context.Service<
       const countDocuments = Effect.fn("AttachmentStore.countDocuments")(function* (
         kind: AttachmentKind,
         key: string,
+        originalQuotes = false,
       ) {
         const { column, lookup } = RECORDS[kind];
         const param = lookupKey(kind, key);
@@ -315,7 +348,8 @@ export class AttachmentStore extends Context.Service<
         // One statement with the lookup: every record page reads this. No record, no row.
         const [row] = yield* sql
           .unsafe(
-            `SELECT ((SELECT count(*) FROM attachments a WHERE a.${column} = r.value)
+            `SELECT ((SELECT count(*) FROM attachments a WHERE a.${column} = r.value
+                       ${originalQuotes ? "" : "AND NOT a.original_quote"})
                      + ${linked})::int AS count
              FROM (${lookup}) r`,
             [param],
@@ -325,7 +359,13 @@ export class AttachmentStore extends Context.Service<
       });
 
       const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
-        yield* allowed(input.kind, "upload");
+        const originalQuote = input.originalQuote === "true" || input.sourcePath !== undefined;
+        if (originalQuote && input.kind !== "spec") {
+          return yield* new ValidationFailed({
+            message: "Only an item keeps original quote files",
+          });
+        }
+        yield* allowed(input.kind, "upload", originalQuote);
         const storage = yield* Effect.serviceOption(FileStorage);
         const fileName = cleanName(input.fileName);
         const type = attachmentFileType(fileName);
@@ -380,6 +420,8 @@ export class AttachmentStore extends Context.Service<
             ...stored,
             note: input.note?.trim() ?? "",
             uploaded_by: uploadedBy,
+            original_quote: originalQuote,
+            source_path: input.sourcePath ?? null,
           })}
           RETURNING id
         `.pipe(

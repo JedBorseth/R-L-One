@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { pageAs, STAFF_STATE } from "./auth.ts";
 import { newCustomer, rpc, sendButton } from "./quotes-helpers.ts";
 
 /**
@@ -97,4 +97,75 @@ test("a quote converted by AI goes nowhere until someone has checked it", async 
   await page.getByRole("alertdialog").getByRole("button", { name: "Mark checked" }).click();
   await expect(notice).toBeHidden();
   await expect(page.getByText("Converted by AI from ZZ Quotes/ZZ2 Pads.pdf")).toBeVisible();
+});
+
+test("an imported item opens its original quote, which the shop floor never sees", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const { code } = await newCustomer(request);
+  const source = `04 Quotes/Z/ZZ Quotes ${code} - 2026/Actualized/ZZ1 Box/ZZ1 NEW Docket.pdf`;
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ imported item ${code}`,
+    aiConversion: { sourceFile: source, confidence: "medium" },
+  });
+
+  // None attached yet: the item is on the list to attach by hand.
+  await page.goto("/specs?noquote=true");
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  await expect(page.getByRole("row").filter({ hasText: spec.specNo })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.goto(`/specs/${spec.specNo}`);
+  const notice = page.getByRole("region", { name: "AI conversion" });
+  await expect(notice).toContainText("Its original quote isn't attached yet");
+
+  // Attached by hand under Original quote, it opens from the notice in one click.
+  await page.getByRole("tab", { name: "Documents", exact: true }).click();
+  const original = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Original quote", exact: true }),
+  });
+  await original.getByLabel("Upload original quote").setInputFiles({
+    name: "ZZ1 NEW Docket.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n% ZZ old docket\n"),
+  });
+  await expect(original.getByRole("list", { name: "Original quote" })).toContainText(
+    "ZZ1 NEW Docket.pdf",
+  );
+  const files = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Files", exact: true }),
+  });
+  await expect(files).toContainText("No files yet");
+  const open = notice.getByRole("link", { name: "Open original quote" });
+  await expect(open).toHaveAttribute("href", /^\/files\/attachments\/\d+$/);
+  const href = (await open.getAttribute("href")) ?? "";
+  const opened = await request.get(href);
+  expect(opened.status()).toBe(200);
+  expect((await opened.body()).toString()).toContain("ZZ old docket");
+
+  await page.goto("/specs?noquote=true");
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  await expect(page.getByText("No items match")).toBeVisible({ timeout: 30_000 });
+
+  // The shop floor sees the item's other files, but not this one, and can't open it.
+  const floor = await pageAs(browser, ["shopfloor"]);
+  try {
+    await floor.goto(`/specs/${spec.specNo}`);
+    await expect(floor.getByRole("region", { name: "AI conversion" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(floor.getByRole("link", { name: "Open original quote" })).toHaveCount(0);
+    await floor.getByRole("tab", { name: "Documents", exact: true }).click();
+    await expect(floor.getByRole("heading", { name: "Original quote", exact: true })).toHaveCount(
+      0,
+    );
+    await expect(floor.getByText("ZZ1 NEW Docket.pdf")).toHaveCount(0);
+    const refused = await floor.request.get(href);
+    expect(refused.status()).toBe(404);
+  } finally {
+    await floor.close();
+  }
 });
