@@ -127,8 +127,8 @@ export const WorkQueues = Schema.Struct({
    */
   sundryPosNotSent: Schema.NullOr(Schema.Int),
   /**
-   * Problems reported from the shop floor tablets not fixed yet (docs/floor-problems.md,
-   * `production.view`, which answering needs).
+   * Problems reported from the shop floor tablets not fixed yet (docs/floor-problems.md): for
+   * the staff who act on them (`production.edit`, `production.book` or `purchasing.edit`).
    */
   floorProblemsOpen: Schema.NullOr(Schema.Int),
 });
@@ -178,8 +178,20 @@ export const QUEUE_PERMISSIONS = {
   toolingPosNotSent: "purchasing.edit",
   toolingToRepair: "purchasing.edit",
   sundryPosNotSent: "purchasing.edit",
-  floorProblemsOpen: "production.view",
-} as const satisfies { readonly [K in keyof WorkQueues]: Permission };
+  // Planning, the floor's supervisors and Purchasing act on problems; read-only staff don't.
+  floorProblemsOpen: ["production.edit", "production.book", "purchasing.edit"],
+} as const satisfies {
+  readonly [K in keyof WorkQueues]: Permission | ReadonlyArray<Permission>;
+};
+
+/** Whether someone who holds `can` sees queue `key`: any one of its permissions will do. */
+export const canSeeQueue = (
+  key: keyof WorkQueues,
+  can: (permission: Permission) => boolean,
+): boolean => {
+  const needs: Permission | ReadonlyArray<Permission> = QUEUE_PERMISSIONS[key];
+  return typeof needs === "string" ? can(needs) : needs.some(can);
+};
 
 // ---------------------------------------------------------------------------
 // A job's board

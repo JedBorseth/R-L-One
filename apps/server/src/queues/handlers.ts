@@ -1,6 +1,7 @@
 import {
   type BoughtInLineToOrder,
   CurrentUser,
+  canSeeQueue,
   QUEUE_PERMISSIONS,
   QueueRpcs,
   type WorkQueues,
@@ -62,7 +63,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
           };
           const visible = { ...all };
           for (const key of Object.keys(QUEUE_PERMISSIONS) as Array<keyof WorkQueues>) {
-            if (!user.can(QUEUE_PERMISSIONS[key])) visible[key] = null;
+            if (!canSeeQueue(key, (p) => user.can(p))) visible[key] = null;
           }
           return visible;
         }),

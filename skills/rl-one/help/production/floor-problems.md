@@ -79,7 +79,7 @@ too. A fixed problem can't be answered again.
 ## Where else it shows
 
 - **Dashboard**: "Shop floor problems" in Waiting on you counts the problems not fixed yet
-  (Overview, Production and Purchasing dashboards).
+  (Overview, Production, Shop floor and Purchasing dashboards; not for read-only staff).
 - **The job's page**: "Problems from the shop floor", with each photo. The photo is also in the
   job's **Documents**.
 - **Notification settings**: "Problems on the shop floor" is its own row, to turn the push off.

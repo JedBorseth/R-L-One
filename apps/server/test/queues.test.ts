@@ -316,11 +316,17 @@ layer(TestLive)("queues", (it) => {
       expect(buyer.linesReadyToShip).not.toBeNull();
       expect(buyer.quotesToApprove).toBeNull();
       expect(buyer.ordersToAcknowledge).toBeNull();
+      expect(buyer.floorProblemsOpen).not.toBeNull();
 
       const estimator = yield* client.workQueues({ asOf: today }).pipe(asRoles(["estimating"]));
       expect(estimator.quotesToApprove).not.toBeNull();
       expect(estimator.specsToApprove).not.toBeNull();
       expect(estimator.jobsToBookToStock).toBeNull();
+      expect(estimator.floorProblemsOpen).toBeNull();
+
+      // A supervisor on the Shop floor role answers problems from the tablets.
+      const floor = yield* client.workQueues({ asOf: today }).pipe(asRoles(["shopfloor"]));
+      expect(floor.floorProblemsOpen).not.toBeNull();
     }),
   );
 

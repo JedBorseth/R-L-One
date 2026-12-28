@@ -166,7 +166,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
   shopfloor: {
     label: "Shop floor",
     description: "The jobs behind, the board to issue and the work booked to stock.",
-    queues: ["boardToIssue", "jobsToBookToStock"],
+    queues: ["floorProblemsOpen", "boardToIssue", "jobsToBookToStock"],
     panels: ["shortcuts", "queues", "late", "productionLoad", "morning"],
   },
   purchasing: {
