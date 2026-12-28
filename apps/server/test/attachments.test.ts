@@ -335,6 +335,65 @@ layer(TestLive)("attachments", (it) => {
     }),
   );
 
+  it.effect("keeps an item's original quote files from staff who don't see prices", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(AttachmentRpcs);
+      const customerCode = yield* fixtures.customer();
+      const { specNo } = yield* fixtures.spec(customerCode);
+      yield* upload({ kind: "spec", key: specNo, fileName: "artwork.pdf", data: pdf });
+      const quote = yield* upload({
+        kind: "spec",
+        key: specNo,
+        fileName: "ZZ docket.xlsx",
+        originalQuote: "true",
+        data: dxf,
+      });
+      expect(quote).toMatchObject({ originalQuote: true, sourcePath: null });
+
+      // Quoting sees both; the shop floor and planning see only the artwork, and can't open it.
+      const estimating = asRoles(["estimating"]);
+      const all = yield* client.listAttachments({ kind: "spec", key: specNo }).pipe(estimating);
+      expect(all.map((f) => [f.fileName, f.originalQuote])).toEqual([
+        ["ZZ docket.xlsx", true],
+        ["artwork.pdf", false],
+      ]);
+      for (const role of ["shopfloor", "production"] as const) {
+        const seen = yield* client
+          .listAttachments({ kind: "spec", key: specNo })
+          .pipe(asRoles([role]));
+        expect(seen.map((f) => f.fileName)).toEqual(["artwork.pdf"]);
+        expect((yield* open(quote.id, withRoles([role])).pipe(Effect.flip))._tag).toBe("NotFound");
+        const rename = yield* client
+          .updateAttachment({ id: quote.id, note: "ZZ" })
+          .pipe(asRoles([role]), Effect.flip);
+        expect(rename._tag).toBe("NotFound");
+      }
+      expect((yield* open(quote.id, withRoles(["estimating"]))).data).toEqual(dxf);
+
+      // Adding one needs the same, and editing the item: the floor's upload right isn't enough.
+      const floorAdds = yield* upload(
+        { kind: "spec", key: specNo, fileName: "x.pdf", originalQuote: "true", data: pdf },
+        withRoles(["shopfloor"]),
+      ).pipe(Effect.flip);
+      expect(floorAdds._tag).toBe("Forbidden");
+      const salesAdds = yield* upload(
+        { kind: "spec", key: specNo, fileName: "letter.pdf", originalQuote: "true", data: pdf },
+        withRoles(["sales"]),
+      );
+      expect(salesAdds.originalQuote).toBe(true);
+
+      // Only an item keeps them.
+      const onCustomer = yield* upload({
+        kind: "customer",
+        key: customerCode,
+        fileName: "x.pdf",
+        originalQuote: "true",
+        data: pdf,
+      }).pipe(Effect.flip);
+      expect(onCustomer._tag).toBe("ValidationFailed");
+    }),
+  );
+
   it.effect("keeps content in storage, and deletes it from there 30 days after the row", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(AttachmentRpcs);

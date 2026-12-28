@@ -1,4 +1,4 @@
-import type { StaffPreferences } from "@rl-one/domain";
+import { canSendForBoardDecision, type StaffPreferences } from "@rl-one/domain";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import {
   CalendarRangeIcon,
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Panel } from "@/components/app/page";
+import { BoardDecisionsSentBackPanel } from "@/components/dashboard/board-decisions-sent-back";
 import { FollowedOrdersPanel } from "@/components/dashboard/followed-orders";
 import { MorningNumbersSection } from "@/components/dashboard/morning-numbers";
 import { OrderStagesPanel } from "@/components/dashboard/order-stages";
@@ -276,6 +277,15 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
     size: "half",
     allowed: ({ canCall }) => canCall("markPurchaseOrdersPrinted"),
     render: ({ today }) => <PrintBoardOrdersPanel today={today} />,
+  },
+  boardDecisionsSentBack: {
+    label: "Board decisions sent back",
+    description: "Jobs the decider sent back with a question, to answer and send again",
+    size: "full",
+    // The office's: whoever may send a job for a decision answers it.
+    allowed: ({ user, canCall }) =>
+      canSendForBoardDecision(user.permissions) && canCall("listBoardDecisions"),
+    render: () => <BoardDecisionsSentBackPanel />,
   },
 };
 

@@ -3218,6 +3218,24 @@ PO line's due date stays blank.
 Why: due dates elsewhere in RL One are calendar dates the customer or supplier gives; working
 days would need the plant calendar, which a proposal staff can change does not justify.
 
+## Board needed by
+
+**The old system** keys a board required date on the order (`PCKt001`) and lists board shortages
+by the job's required date (`PCKe009`); a job with no board date has its board wanted on the day
+its boxes are due.
+
+**RL One** shows **Board needed by** beside **Customer due** on Board to order and Board
+decisions, from one rule (`BOARD_NEEDED_BY`, `apps/server/src/queues/boardSql.ts`): the board
+required date the order was entered with, else the day of the job's first planned step not done
+yet, else an estimate, marked as one: the board lead days (Setup › Production calendar, 3 to
+start with) of the plant's working days before the customer's due date (the order line's).
+Catch-up days and days the company calendar closes don't count. The estimate is also the board
+PO's proposed due date.
+
+Why: the board decider asked to see the customer's due date when choosing when board is due, and
+it was not clear what "Wanted" meant; board wanted on the day the boxes are due leaves no time to
+make them (Trello card 112). Migration `20270209171303_board_needed_by.sql`.
+
 ## A record of changes on every document
 
 **The old system** keeps a stock audit, a booking history and a price history for customer
@@ -3326,6 +3344,12 @@ stock until they are issued), and the order takes the item's grade and sheet siz
 changing either means changing the item. A decision covers the item's first component;
 "Use stock board" is offered only on that line. Who processes a stock decision is
 `purchasing.edit`, as for a board order.
+
+**Sent back** (Trello card 113): the question is required (refused on the server too, as
+`ValidationFailed`), the job shows on the office's dashboard (**Board decisions sent back**,
+with the question, who and when, and the customer's due date) until the office answers it, and
+whoever sent the job is told on the bell. The office's answer sends it for a decision again,
+and whoever sent it back is told the answer; the questions and answers stay on the decision.
 
 Why: RL Packaging's office asked that one person decide whether a job runs from stock sheets or
 from board ordered for it, and from where, then hand it back to the office to raise the PO or

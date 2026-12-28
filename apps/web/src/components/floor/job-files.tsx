@@ -94,7 +94,11 @@ export function JobFiles({
         (isCad(file) ? 2 : 0) +
         (attachmentPreview(file.contentType) !== null ? 1 : 0);
   const files = [
-    ...tagged(specFiles, "item"),
+    // An item's original quote files are for the office, not the machine (Trello card 115).
+    ...tagged(
+      specFiles.filter((f) => !f.originalQuote),
+      "item",
+    ),
     ...tagged(jobFiles, "job"),
     ...tagged(dieFiles, "die"),
     ...tagged(plateFiles, "plate"),

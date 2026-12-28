@@ -5,6 +5,8 @@ import {
   ProductionRpcs,
   PurchasingRpcs,
   QueueRpcs,
+  type Role,
+  staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,7 +17,7 @@ import { ProductionHandlers } from "../src/production/handlers.ts";
 import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
  * Board sourcing decisions (BoardDecision.ts): the office sends a job, the decider chooses
@@ -81,6 +83,34 @@ const setup = Effect.gen(function* () {
   `.pipe(Effect.orDie);
   return { supplier, woNo, stockPartId, stockPartNo };
 });
+
+/** A member of staff with `roles` and a sign-in row, to send, decide and be told. */
+const staff = (roles: ReadonlyArray<Role>, name: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const id = `zz-${zz("U").toLowerCase()}`;
+    const email = `${id}@rlpackaging.ca`;
+    yield* sql`
+      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
+    `;
+    for (const role of roles) {
+      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
+    }
+    return staffUserWithRoles({ id, email, name }, roles);
+  }).pipe(Effect.orDie);
+
+const decodeTold = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      userId: Schema.String,
+      kind: Schema.String,
+      excerpt: Schema.String,
+      path: Schema.String,
+    }),
+  ),
+);
+
+const decodeDay = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
 
 const clients = Effect.gen(function* () {
   return {
@@ -492,5 +522,142 @@ layer(TestLive)("board sourcing decisions", (it) => {
       const after = yield* c.production.getJobSheet({ woNo: s.woNo });
       expect(after.board).toMatchObject({ source: "stock", sheetsRequired: 175, msf: 5.6 });
     }),
+  );
+
+  it.effect(
+    "needs a question to send back, tells who sent the job, and tells the decider the answer",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const c = yield* clients;
+        const s = yield* setup;
+        const office = yield* staff(["sales"], "ZZ Office");
+        const decider = yield* staff(["purchasing"], "ZZ Decider");
+        const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo }).pipe(as(office));
+
+        // A question of spaces is no question: refused, and nothing changes.
+        const blank = yield* c.decisions
+          .returnBoardDecision({ id: sent.id, note: "   " })
+          .pipe(as(decider), Effect.flip);
+        expect(blank).toMatchObject({ _tag: "ValidationFailed" });
+        const told = () =>
+          sql`
+          SELECT user_id AS "userId", kind, excerpt, path FROM notifications
+          WHERE record_kind = 'job' AND record_key = ${String(s.woNo)}
+          ORDER BY id
+        `.pipe(Effect.flatMap(decodeTold), Effect.orDie);
+        expect(yield* told()).toEqual([]);
+
+        const returned = yield* c.decisions
+          .returnBoardDecision({ id: sent.id, note: "Can the customer take 44 ECT?" })
+          .pipe(as(decider));
+        expect(returned).toMatchObject({ status: "returned", returnedByName: "ZZ Decider" });
+        // Whoever sent the job is told, opening the office's Sent back tab.
+        expect(yield* told()).toEqual([
+          {
+            userId: office.id,
+            kind: "change",
+            excerpt: "Board decision sent back to the office: Can the customer take 44 ECT?",
+            path: "/board-decisions?view=returned",
+          },
+        ]);
+        const backs = yield* c.decisions
+          .listBoardDecisions({ status: "returned" })
+          .pipe(as(office));
+        expect(backs.find((d) => d.id === sent.id)).toMatchObject({
+          returnNote: "Can the customer take 44 ECT?",
+          customerDueOn: expect.any(String),
+        });
+
+        // The office answers: back to the decider, who is told the answer.
+        const resent = yield* c.decisions
+          .sendForBoardDecision({ woNo: s.woNo, note: "Yes, 44 ECT is fine" })
+          .pipe(as(office));
+        expect(resent.status).toBe("awaiting_decision");
+        expect(resent.events.map((e) => [e.action, e.note, e.byName])).toEqual([
+          ["sent", "", "ZZ Office"],
+          ["returned", "Can the customer take 44 ECT?", "ZZ Decider"],
+          ["resent", "Yes, 44 ECT is fine", "ZZ Office"],
+        ]);
+        expect((yield* told()).slice(1)).toEqual([
+          {
+            userId: decider.id,
+            kind: "change",
+            excerpt: "Sent for a board decision again, with the answer: Yes, 44 ECT is fine",
+            path: "/board-decisions?view=decide",
+          },
+        ]);
+        const stillBack = yield* c.decisions.listBoardDecisions({ status: "returned" });
+        expect(stillBack.map((d) => d.id)).not.toContain(sent.id);
+      }),
+  );
+
+  it.effect("works out when the board is needed the same way as Board to order", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const c = yield* clients;
+        const s = yield* setup;
+        // The plant's working days only: Monday is a catch-up day, weekends are closed, and so
+        // is a day the company calendar closes. Fri 06/15/35 less 3: Thu, Wed, Tue.
+        const before = (day: string, days: number) =>
+          sql`SELECT plant_working_days_before(${day}::date, ${days})::text AS day`.pipe(
+            Effect.flatMap(decodeDay),
+            Effect.map((rows) => rows[0]!.day),
+            Effect.orDie,
+          );
+        expect(yield* before("2035-06-15", 3)).toBe("2035-06-12");
+        expect(yield* before("2035-06-15", 0)).toBe("2035-06-15");
+        yield* sql`
+          INSERT INTO calendar_days (machine_code, day, hours) VALUES (NULL, '2035-06-13', 0)
+        `.pipe(Effect.orDie);
+        expect(yield* before("2035-06-15", 3)).toBe("2035-06-08");
+        yield* sql`DELETE FROM calendar_days WHERE machine_code IS NULL AND day = '2035-06-13'`.pipe(
+          Effect.orDie,
+        );
+
+        // Nothing planned and no board date: an estimate, the board lead days before it is due.
+        yield* sql`UPDATE works_orders SET due_on = '2035-06-15' WHERE wo_no = ${s.woNo}`.pipe(
+          Effect.orDie,
+        );
+        yield* c.production.updatePlanningSettings({ boardLeadDays: 3 });
+        const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
+        expect(sent).toMatchObject({
+          customerDueOn: "2035-06-15",
+          boardRequiredOn: "2035-06-12",
+          boardRequiredEstimated: true,
+        });
+        const proposal = (yield* c.purchasing.listJobBoardProposals({})).find(
+          (p) => p.worksOrderNo === s.woNo,
+        );
+        expect(proposal).toMatchObject({
+          customerDueOn: "2035-06-15",
+          requiredBy: "2035-06-12",
+          requiredByEstimated: true,
+        });
+
+        // The setting moves it; the planning buffer stays as it was.
+        const { bufferDays } = yield* c.production.planningSettings();
+        const set = yield* c.production.updatePlanningSettings({ boardLeadDays: 1 });
+        expect(set).toMatchObject({ boardLeadDays: 1, bufferDays });
+        const [later] = yield* c.decisions.listBoardDecisions({ woNo: s.woNo });
+        expect(later?.boardRequiredOn).toBe("2035-06-14");
+
+        // A board date on the order is no estimate, on both screens.
+        yield* sql`
+          UPDATE works_orders SET board_required_on = '2035-06-01' WHERE wo_no = ${s.woNo}
+        `.pipe(Effect.orDie);
+        const [dated] = yield* c.decisions.listBoardDecisions({ woNo: s.woNo });
+        expect(dated).toMatchObject({
+          boardRequiredOn: "2035-06-01",
+          boardRequiredEstimated: false,
+        });
+        const options = yield* c.decisions.getBoardDecisionOptions({ id: sent.id });
+        expect(options.proposal).toMatchObject({
+          requiredBy: "2035-06-01",
+          requiredByEstimated: false,
+        });
+      }),
+    ),
   );
 });

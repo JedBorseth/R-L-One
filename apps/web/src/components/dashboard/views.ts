@@ -49,6 +49,7 @@ export const PANEL_IDS = [
   "orderStages",
   "supplierOnTime",
   "printBoardOrders",
+  "boardDecisionsSentBack",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
@@ -93,6 +94,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     queues: HAND_OFFS,
     panels: [
       "queues",
+      "boardDecisionsSentBack",
       "printBoardOrders",
       "morning",
       "orderStages",
@@ -122,6 +124,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     ],
     panels: [
       "queues",
+      "boardDecisionsSentBack",
       "myOrders",
       "followedOrders",
       "quoteFollowUps",
@@ -196,6 +199,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     ],
     panels: [
       "queues",
+      "boardDecisionsSentBack",
       "printBoardOrders",
       "supplierOnTime",
       "lowStock",

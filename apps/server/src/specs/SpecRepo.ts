@@ -858,6 +858,10 @@ export class SpecRepo extends Context.Service<
           query.statuses?.length ? sql`v.status IN ${sql.in(query.statuses)}` : sql`true`,
           query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
           query.aiUnreviewed ? sql.literal(aiUnreviewedSql("s")) : sql`true`,
+          query.noOriginalQuote
+            ? sql`(s.ai_source_file IS NOT NULL AND NOT EXISTS (
+                     SELECT 1 FROM attachments a WHERE a.spec_id = s.id AND a.original_quote))`
+            : sql`true`,
           !search
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}

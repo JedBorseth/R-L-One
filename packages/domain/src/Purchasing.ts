@@ -1015,11 +1015,17 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: IsoDate,
+  /** The customer's due date: the order line's, else the job's for a job with no order. */
+  customerDueOn: IsoDate,
   /**
-   * When the board is wanted: the board required date the order was entered with, else the
-   * job's first planned operation, else its due date.
+   * When the board is needed ("Board needed by"), the same rule as Board decisions: the board
+   * required date the order was entered with, else the day of the job's first planned step not
+   * done yet, else an estimate (`requiredByEstimated`): the planning settings' board lead days
+   * (`PlanningSettings.boardLeadDays`) of the plant's working days before `customerDueOn`.
    */
   requiredBy: IsoDate,
+  /** `requiredBy` is the estimate: the job has no board required date and nothing planned. */
+  requiredByEstimated: Schema.Boolean,
   materialId: RowId,
   grade: Schema.String,
   fluteCode: Schema.NullOr(Schema.String),

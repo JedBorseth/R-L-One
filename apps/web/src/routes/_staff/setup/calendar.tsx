@@ -12,7 +12,11 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CalendarDayDialog, dayClassLabel } from "@/components/setup/calendar-day-dialog";
 import { CalendarRangeDialog } from "@/components/setup/calendar-range-dialog";
-import { PlanningBufferSection, WorkingWeekSection } from "@/components/setup/working-week";
+import {
+  BoardLeadSection,
+  PlanningBufferSection,
+  WorkingWeekSection,
+} from "@/components/setup/working-week";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
@@ -154,6 +158,7 @@ function CalendarPage() {
         </div>
       </Section>
       <PlanningBufferSection />
+      <BoardLeadSection />
     </Page>
   );
 }

@@ -93,6 +93,23 @@ export const canUploadAttachments = (
 };
 
 /**
+ * Who may see an item's original quote files (Trello card 115): the docket, letter and CAD an
+ * imported item was read from, copied from its folder in the old quotes on the shared drive.
+ * The old spreadsheets can show costs, margins, selling prices and the customer's address, so
+ * they need more than an item's other files (`estimating.view`, which the shop floor holds):
+ * `prices.view` and `contacts.view` too. Changing them needs `estimating.edit` as well.
+ */
+export const ORIGINAL_QUOTE_VIEW: ReadonlyArray<Permission> = [
+  "estimating.view",
+  "prices.view",
+  "contacts.view",
+];
+
+/** True when someone holding `permissions` may see items' original quote files. */
+export const canViewOriginalQuotes = (can: (permission: Permission) => boolean): boolean =>
+  ORIGINAL_QUOTE_VIEW.every(can);
+
+/**
  * The largest file, in bytes (90 MB): under the 100 MB a request to a Worker may carry
  * (docs/attachments.md).
  */
@@ -242,6 +259,16 @@ export const Attachment = Schema.Struct({
   poLineId: Schema.NullOr(RowId),
   /** The record it was copied from ("item ZZ0001", "PO 123"); null for a file uploaded here. */
   copiedFrom: Schema.NullOr(Schema.String),
+  /**
+   * One of an item's original quote files (`ORIGINAL_QUOTE_VIEW`): listed only to staff who
+   * may see them, and kept apart from the item's artwork and drawings.
+   */
+  originalQuote: Schema.Boolean,
+  /**
+   * Where the bulk run copied it from (`04 Quotes/...` on the shared drive); null for a file
+   * uploaded by hand. The item's AI conversion names the same path for its source file.
+   */
+  sourcePath: Schema.NullOr(Schema.String),
 });
 export type Attachment = typeof Attachment.Type;
 
@@ -268,6 +295,8 @@ export const UploadAttachmentParams = Schema.Struct({
   approved: Schema.optionalKey(Schema.Literal("1")),
   /** A tooling PO's file only: the id of the line it goes with, as digits. */
   poLineId: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,9}$/))),
+  /** "true" to keep it as one of an item's original quote files (`ORIGINAL_QUOTE_VIEW`). */
+  originalQuote: Schema.optionalKey(Schema.Literal("true")),
 });
 export type UploadAttachmentParams = typeof UploadAttachmentParams.Type;
 

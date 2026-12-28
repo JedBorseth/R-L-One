@@ -1095,10 +1095,20 @@ export type SetWorkingWeekDayInput = typeof SetWorkingWeekDayInput.Type;
 export class PlanningSettings extends Schema.Class<PlanningSettings>("PlanningSettings")({
   /** Working days between a suggested plan's finish and the due date. */
   bufferDays: Schema.Int,
+  /**
+   * The plant's working days before the customer's due date that a job with nothing planned
+   * (and no board required date) needs its board: Board to order's and Board decisions'
+   * estimated "Board needed by".
+   */
+  boardLeadDays: Schema.Int,
 }) {}
 
+const SettingDays = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 30 })));
+
+/** What to change; a setting left out stays as it is. */
 export const UpdatePlanningSettingsInput = Schema.Struct({
-  bufferDays: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 30 }))),
+  bufferDays: Schema.optionalKey(SettingDays),
+  boardLeadDays: Schema.optionalKey(SettingDays),
 });
 export type UpdatePlanningSettingsInput = typeof UpdatePlanningSettingsInput.Type;
 

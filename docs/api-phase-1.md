@@ -130,7 +130,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | RPC | What |
 | --- | --- |
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
-| `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived and with stock on the server ([paging](#paged-lists)). |
+| `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived, with stock, AI not checked and imported items with no original quote on the server ([paging](#paged-lists)). |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
@@ -271,7 +271,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `upcomingJobs` | Outstanding jobs due on or before a day (overdue too), soonest first, with route and quantity: the daily tasks sheet's jobs due soon. |
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. A new job is planned on them as it is made. |
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
-| `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
+| `planningSettings`, `updatePlanningSettings` | The planning buffer (working days between a suggested plan's finish and the due date) and the board lead days (working days before the customer's due date an unplanned job needs its board: Board to order's and Board decisions' estimated "Board needed by"). A setting left out stays as it is. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. Takes the job's planned rolls off stock at the feet used (`rollUsed`, else the planned feet). |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. With `final`, it is checked first (close-out checks): any warning needs a reason, kept on the receipt. |
 | `bookProductionToStock` | Book production on a job's step and its finished goods to stock in one transaction (the office's booking dialog on the last step booked complete): both or neither, with every rule `bookProduction` and `bookToStock` apply. |
@@ -352,13 +352,13 @@ processes it ([departures](departures.md#board-sourcing-is-decided-then-processe
 
 | RPC | What |
 | --- | --- |
-| `listBoardDecisions` | Decisions by status or job (open ones by default), each with its job, the board it needs and has on order, held or issued, the decision and its history. Prices need `costs.view`. |
+| `listBoardDecisions` | Decisions by status or job (open ones by default), each with its job, its customer's due date and when its board is needed (as Board to order works it out), the board it needs and has on order, held or issued, the decision and its history. Prices need `costs.view`. |
 | `sendForBoardDecision` | Sends an open job on mill board for a decision, with a note; one sent back goes again on the same decision. Needs `orders.edit` or `purchasing.edit`. Order entry offers it per line. |
 | `getBoardDecisionOptions` | What the decider chooses from: the job's proposed board order (sheet size, sheets still short, suppliers with their price bands) and the free stock sheets of its grade. |
 | `decideBoardSourcing` | Stock sheets (any stock sheet, of any grade, sheets no more than are free; the blank must fit) or an order (a supplier of the grade, sheets, price, due date), with a note; changeable until processed. |
 | `listStockBoardSheets` | Every stock board sheet with free stock, of any grade, with its grade, flute and liner read from the grade's text, size, free sheets and cost (blanked without `costs.view`): the stock board picker's list, on Board decisions, Board to order and issuing a sample's board. Needs `stock.view`, so the shop floor can pick a sample's sheet. |
 | `useStockBoardForJob` | Board to order's "Use stock board": sends the job for a decision (or takes its open one) and decides stock sheets on it in one step (`purchasing.decide`). |
-| `returnBoardDecision` | Sends a decision back to the office with a question. |
+| `returnBoardDecision` | Sends a decision back to the office with a question, which is required; whoever sent the job for the decision is told on the bell. Sending it again (`sendForBoardDecision`) carries the office's answer, and tells whoever sent it back. |
 | `processBoardDecision` | Raises the board PO for an order decision, for the job, refused once its board is covered; marks a stock decision processed, its job sheet printing the stock sheet. |
 | `cancelBoardDecision` | Cancels an open decision with a reason; cancelling or completing the job cancels it too. Needs `orders.edit` or `purchasing.edit`. |
 
@@ -965,7 +965,7 @@ over RPC: it is streamed over plain HTTP under `/files/attachments`, with the sa
 
 | RPC | Purpose |
 | --- | --- |
-| `listAttachments` | A record's files, newest first, without their content. |
+| `listAttachments` | A record's files, newest first, without their content. An item's original quote files only for staff who may see them (docs/attachments.md, "Original quote files"). |
 | `updateAttachment` | Rename a file (keeping its type) or change its note; mark it as a CAD or artwork with its revision, approve it (who and when are kept), and on a tooling PO name the line it goes with ([attachments.md](attachments.md#drawings)). |
 | `copyAttachments` | Put files from other records on this one without uploading them again: an item's or quote's CAD on the tooling PO for it. Copies keep their drawing, revision and approval and share the stored content; a file already copied there is skipped. |
 | `deleteAttachment` | Delete a file for good. |
