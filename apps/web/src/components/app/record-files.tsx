@@ -10,6 +10,7 @@ import {
   attachmentUrl,
   canEditAttachments,
   canViewAttachments,
+  canViewOriginalQuotes,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import {
@@ -59,6 +60,10 @@ import {
  * photos and PDFs kept with the record. Staff who may change the record's files upload them
  * (a button, or dropped on the panel), rename them, add a note and delete them; everyone who
  * may see them opens or downloads them. Hidden from staff who may not see the kind's files.
+ *
+ * An item's original quote files (`originalQuote`, Trello card 115) have a panel of their own,
+ * shown only to staff who see prices and contacts (`canViewOriginalQuotes`); the item's
+ * Files panel leaves them out.
  */
 export function RecordFiles({
   kind,
@@ -67,6 +72,7 @@ export function RecordFiles({
   onUploaded,
   title,
   description,
+  originalQuote = false,
 }: {
   readonly kind: AttachmentKind;
   /** The key the record's page address has: a code, an item number or a document number. */
@@ -78,9 +84,12 @@ export function RecordFiles({
   readonly description?: ReactNode;
   /** Called once files are saved: an upload isn't an RPC, so it refreshes no other query. */
   readonly onUploaded?: (() => void) | undefined;
+  /** The item's original quote files instead of its other files. */
+  readonly originalQuote?: boolean;
 }) {
   const { can } = useAccess();
   if (!canViewAttachments(kind, can)) return null;
+  if (originalQuote && !canViewOriginalQuotes(can)) return null;
   return (
     <FilesPanel
       kind={kind}
@@ -90,6 +99,7 @@ export function RecordFiles({
       onUploaded={onUploaded}
       title={title}
       description={description}
+      originalQuote={originalQuote}
     />
   );
 }
@@ -119,6 +129,7 @@ function FilesPanel({
   onUploaded,
   title,
   description,
+  originalQuote,
 }: {
   readonly kind: AttachmentKind;
   readonly recordKey: string;
@@ -127,6 +138,7 @@ function FilesPanel({
   readonly onUploaded?: (() => void) | undefined;
   readonly title?: ReactNode;
   readonly description?: ReactNode;
+  readonly originalQuote: boolean;
 }) {
   const files = attachmentsQuery(kind, recordKey);
   const refresh = useAtomRefresh(files);
@@ -155,7 +167,12 @@ function FilesPanel({
       for (const [i, file] of accepted.entries()) {
         setProgress({ done: i, total: accepted.length, sent: 0 });
         const result = await uploadAttachmentFile(
-          { kind, key: recordKey, fileName: file.name.slice(-200) },
+          {
+            kind,
+            key: recordKey,
+            fileName: file.name.slice(-200),
+            ...(originalQuote ? { originalQuote: "true" as const } : {}),
+          },
           file,
           (sent) => setProgress({ done: i, total: accepted.length, sent }),
         );
@@ -222,7 +239,7 @@ function FilesPanel({
             multiple
             accept={ATTACHMENT_ACCEPT}
             className="sr-only"
-            aria-label="Files to upload"
+            aria-label={originalQuote ? "Upload original quote" : "Files to upload"}
             tabIndex={-1}
             onChange={(e) => void send(Array.from(e.target.files ?? []))}
           />
@@ -249,19 +266,20 @@ function FilesPanel({
             </div>
           )}
           <QueryView atom={files} loading={<Skeleton className="h-16" />}>
-            {(files) =>
-              files.length === 0 ? (
+            {(all) => {
+              const files = all.filter((f) => f.originalQuote === originalQuote);
+              return files.length === 0 ? (
                 <p className="text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm">
                   {canEdit ? "No files yet. Drop files here or choose Upload files." : "No files."}
                 </p>
               ) : (
-                <ul className="divide-y" aria-label="Files">
+                <ul className="divide-y" aria-label={originalQuote ? "Original quote" : "Files"}>
                   {files.map((f) => (
                     <FileRow key={f.id} file={f} canEdit={canEdit} />
                   ))}
                 </ul>
-              )
-            }
+              );
+            }}
           </QueryView>
           {canEdit && (
             <p className="text-muted-foreground text-xs">
@@ -302,6 +320,11 @@ function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdi
           {formatSize(file.sizeBytes)} · {file.uploadedBy ?? "someone"} ·{" "}
           {dateTime(file.uploadedAt)}
         </p>
+        {file.sourcePath && (
+          <p className="text-muted-foreground truncate text-xs" title={file.sourcePath}>
+            From {file.sourcePath}
+          </p>
+        )}
         {file.note && <p className="mt-0.5 whitespace-pre-wrap">{file.note}</p>}
       </div>
       <div className="flex shrink-0 gap-1">

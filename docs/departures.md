@@ -298,6 +298,16 @@ part carries its version's number.
   lists it ([old-system-import.md](old-system-import.md)). The old-system number stays
   searchable and shows on the item's page.
 - Quotes numbered before this (CPP0001, 10001) keep the number the customer was sent.
+- **Renumbering** (`renumberSpec`, **Renumber** on the item page, `setup.edit` like changing an
+  account code): an item takes a new number, every version with it, for when a customer's letters
+  change and its items should match. A trigger on `specs.item_no` carries it to everything that
+  keeps the number as text (finished parts, quotes, recost lines, comments, watches,
+  notifications); orders, jobs, stock, purchase orders, despatches and invoices name the part by
+  id. The old number is kept in `spec_former_item_nos`: search finds the item by it ("was
+  CPP1000"), an old link opens it, no other item is given it, and the item's history records the
+  change. Changing a customer's letters alone leaves its items as they are and its count goes on
+  (CPP1000 and CPP1001, then the letters change to ABC: the next is ABC1002). An imported item
+  keeps a new number through later imports. Migration `20270209171135_renumber_items.sql`.
 
 Why: the owner's word (2026-12-15). These are the numbers staff, customers and the floor already
 say, and one number follows a job of work from quote to repeat order. `specs.item_no`,
@@ -1239,6 +1249,14 @@ cost includes it. A new ink is customer ink in litres, bought in 20 litre pails 
 "make the ink default customer ink and measured in liters"): Stock, Ink shows stock as pails and
 Ink to order proposes whole pails, raised on the PO in litres; an ink can be set to pounds or
 kilograms instead.
+
+Ink used on a job is a guess, so on hand drifts from the shelf. Ink to order lets staff count any
+ink in full pails and a part pail (or in its unit), and the count replaces on hand there and then,
+with the proposal updated (Trello card "Ink to order: create an adjustable PO from the
+suggestions, and correct on-hand ink on the same screen"). The old system has no ink stock to
+count; RL One keeps each count (`ink_counts`, with the old and new amounts, who and when), makes
+the difference a stock adjustment in the ledger, never re-costs jobs, and flags inks not counted
+in 30 days (Setup, Company). An ink with no supplier takes the supplier it is first ordered from.
 
 Why: the owner asked for it (Trello card "Ink: stock tracking and ordering"). Choices made where
 the card left it open: ink POs are sundry POs (how ink is bought today) rather than a new PO type;
@@ -3214,6 +3232,24 @@ PO line's due date stays blank.
 Why: due dates elsewhere in RL One are calendar dates the customer or supplier gives; working
 days would need the plant calendar, which a proposal staff can change does not justify.
 
+## Board needed by
+
+**The old system** keys a board required date on the order (`PCKt001`) and lists board shortages
+by the job's required date (`PCKe009`); a job with no board date has its board wanted on the day
+its boxes are due.
+
+**RL One** shows **Board needed by** beside **Customer due** on Board to order and Board
+decisions, from one rule (`BOARD_NEEDED_BY`, `apps/server/src/queues/boardSql.ts`): the board
+required date the order was entered with, else the day of the job's first planned step not done
+yet, else an estimate, marked as one: the board lead days (Setup › Production calendar, 3 to
+start with) of the plant's working days before the customer's due date (the order line's).
+Catch-up days and days the company calendar closes don't count. The estimate is also the board
+PO's proposed due date.
+
+Why: the board decider asked to see the customer's due date when choosing when board is due, and
+it was not clear what "Wanted" meant; board wanted on the day the boxes are due leaves no time to
+make them (Trello card 112). Migration `20270209171303_board_needed_by.sql`.
+
 ## A record of changes on every document
 
 **The old system** keeps a stock audit, a booking history and a price history for customer
@@ -3322,6 +3358,12 @@ stock until they are issued), and the order takes the item's grade and sheet siz
 changing either means changing the item. A decision covers the item's first component;
 "Use stock board" is offered only on that line. Who processes a stock decision is
 `purchasing.edit`, as for a board order.
+
+**Sent back** (Trello card 113): the question is required (refused on the server too, as
+`ValidationFailed`), the job shows on the office's dashboard (**Board decisions sent back**,
+with the question, who and when, and the customer's due date) until the office answers it, and
+whoever sent the job is told on the bell. The office's answer sends it for a decision again,
+and whoever sent it back is told the answer; the questions and answers stay on the decision.
 
 Why: RL Packaging's office asked that one person decide whether a job runs from stock sheets or
 from board ordered for it, and from where, then hand it back to the office to raise the PO or

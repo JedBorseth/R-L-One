@@ -796,6 +796,7 @@
         "raiseSpecVersion",
         "cloneSpec",
         "moveSpec",
+        "renumberSpec",
         "moveSpecVersionStock",
         "setSpecQtyBreaks",
         "setSpecRoute",
@@ -874,7 +875,8 @@
         "apps/e2e/tests/edit-item-production-sheet.spec.ts",
         "apps/e2e/tests/sheet-sizes.spec.ts",
         "apps/e2e/tests/item-stock.spec.ts",
-        "apps/e2e/tests/stocktake.spec.ts"
+        "apps/e2e/tests/stocktake.spec.ts",
+        "apps/e2e/tests/item-renumber.spec.ts"
       ]
     },
     "PCKe006": {
@@ -2284,7 +2286,7 @@
         "apps/e2e/tests/ink.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
-      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
+      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file (amounts changed up or down, inks added to top up, one PO per supplier; an ink with no supplier takes the one it is ordered from); a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
     },
     "PCKt029": {
       "area": "purchasing",
@@ -3707,7 +3709,8 @@
         "setTrimSettings",
         "moveToTrim",
         "moveTrimToRack",
-        "listTrimMoves"
+        "listTrimMoves",
+        "countInk"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
@@ -3716,7 +3719,8 @@
         "apps/web/src/routes/_staff/stock/pallets.tsx",
         "apps/web/src/routes/_staff/stock/locations.tsx",
         "apps/web/src/routes/_staff/stock/board.tsx",
-        "apps/web/src/routes/_staff/stock/trim.tsx"
+        "apps/web/src/routes/_staff/stock/trim.tsx",
+        "apps/web/src/routes/_staff/stock/ink-to-order.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
@@ -3725,10 +3729,11 @@
         "apps/e2e/tests/adjust-stock-entry.spec.ts",
         "apps/e2e/tests/purchasing-access.spec.ts",
         "apps/e2e/tests/warehouse-use.spec.ts",
-        "apps/e2e/tests/board-trim.spec.ts"
+        "apps/e2e/tests/board-trim.spec.ts",
+        "apps/e2e/tests/ink.spec.ts"
       ],
       "gaps": [],
-      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Finished stock, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Finished stock, the part's sheet and the Adjust pallet stock list."
+      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Finished stock, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Finished stock, the part's sheet and the Adjust pallet stock list. Ink is counted on Ink to order (countInk, docs/ink.md \"Counting ink\"): the count replaces on hand through adjustment movements whose reason gives the old and new amounts, and is kept as the ink's last count."
     },
     "PCKt012": {
       "area": "stock",

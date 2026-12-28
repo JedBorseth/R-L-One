@@ -42,7 +42,12 @@ import {
   secondSheetOf,
 } from "../production/pieces.ts";
 import { RACK_TRIM } from "../production/rows.ts";
-import { DECIDED_STOCK_PART } from "../queues/boardSql.ts";
+import {
+  BOARD_NEEDED_BY,
+  BOARD_NEEDED_ESTIMATED,
+  CUSTOMER_DUE_ON,
+  DECIDED_STOCK_PART,
+} from "../queues/boardSql.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
@@ -72,6 +77,8 @@ const JobRow = Schema.Struct({
   jobQuantity: Schema.Number,
   jobDueOn: Schema.String,
   requiredBy: Schema.String,
+  requiredByEstimated: Schema.Boolean,
+  customerDueOn: Schema.String,
   /** The outer's board is mill board to propose: the item names its grade, not a stock sheet. */
   outerOnMill: Schema.Boolean,
   materialId: Schema.NullOr(Schema.Int),
@@ -566,10 +573,9 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
                  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
-                 coalesce(w.board_required_on,
-                          (SELECT min(o.planned_on) FROM job_operations o
-                           WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
-                          w.due_on)::text AS "requiredBy",
+                 ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
+                 ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
+                 ${sql.literal(CUSTOMER_DUE_ON)}::text AS "customerDueOn",
                  ${outerOnMill} AS "outerOnMill",
                  m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
                  sm.supplier_code AS "preferredSupplierCode",
@@ -777,6 +783,8 @@ export class BoardPurchasing extends Context.Service<
               jobQuantity: job.jobQuantity,
               jobDueOn: job.jobDueOn as IsoDate,
               requiredBy: job.requiredBy as IsoDate,
+              requiredByEstimated: job.requiredByEstimated,
+              customerDueOn: job.customerDueOn as IsoDate,
               materialId: c.materialId,
               grade: c.grade,
               fluteCode: c.fluteCode,

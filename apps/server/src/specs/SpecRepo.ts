@@ -5,6 +5,7 @@ import {
   InvalidState,
   type IsoDate,
   ItemNo,
+  type ItemPrefixTaken,
   itemNumber,
   NotFound,
   type PageSpecsInput,
@@ -144,6 +145,12 @@ export interface ArchiveCutOff {
 export interface SpecMove {
   readonly specNo: string;
   readonly customerCode: string;
+  readonly reason?: string;
+}
+
+export interface SpecRenumber {
+  readonly specNo: string;
+  readonly newSpecNo: string;
   readonly reason?: string;
 }
 
@@ -507,6 +514,13 @@ export class SpecRepo extends Context.Service<
     readonly move: (
       input: SpecMove,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /**
+     * Gives the item a new number, every version with it; the database carries it to every
+     * record that keeps the number as text (migration `20270209171135_renumber_items.sql`).
+     */
+    readonly renumber: (
+      input: SpecRenumber,
+    ) => Effect.Effect<SpecDetail, NotFound | ValidationFailed | ItemPrefixTaken, CurrentUser>;
     readonly archive: (
       specNo: string,
       archived: boolean,
@@ -578,6 +592,10 @@ export class SpecRepo extends Context.Service<
        * Finds a version; `lock` holds the spec and version rows until the transaction ends.
        * Entering an order on a version locks the same two rows (SalesOrderRepo.placeLine).
        */
+      /** The item that had `specNo` before it was renumbered, as a subquery. */
+      const formerSpec = (specNo: string) =>
+        sql`SELECT spec_id FROM spec_former_item_nos WHERE former_item_no = ${specNo}`;
+
       const findVersion = Effect.fn("SpecRepo.findVersion")(function* (ref: SpecRef, lock = false) {
         const [row] = yield* decodeRefs(sql`
           SELECT s.id AS "specId", s.item_no AS "specNo", s.customer_code AS "customerCode",
@@ -588,7 +606,9 @@ export class SpecRepo extends Context.Service<
           FROM specs s
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
-          WHERE s.item_no = ${ref.specNo}
+          WHERE s.item_no = ${ref.specNo} OR s.id = (${formerSpec(ref.specNo)})
+          ORDER BY s.item_no = ${ref.specNo} DESC
+          LIMIT 1
           ${lock ? sql`FOR UPDATE OF s, v` : sql``}
         `);
         if (!row) {
@@ -672,6 +692,9 @@ export class SpecRepo extends Context.Service<
                    v.lost_reason_code AS "lostReasonCode",
                    s.potential_value::float8 AS "potentialValue",
                    s.spec_no AS "legacySpecNo", ${sql.literal(aiSelect("s"))},
+                   ARRAY(SELECT f.former_item_no FROM spec_former_item_nos f
+                         WHERE f.spec_id = s.id
+                         ORDER BY f.changed_at DESC, f.former_item_no) AS "formerItemNos",
                    ${designSelect}, v.pallet_price::float8 AS "palletPrice",
                    v.version_reason AS "versionReason", v.created_at AS "createdAt",
                    v.updated_at AS "updatedAt",
@@ -746,7 +769,12 @@ export class SpecRepo extends Context.Service<
             ? yield* readVersion(
                 sql`s.item_no = ${whole[1]!} AND v.version_no = ${Number(whole[2]) + 1}`,
               )
-            : undefined);
+            : undefined) ??
+          // A number it had before it was renumbered: an old link or old paperwork.
+          (yield* readVersion(
+            sql`s.id = (${formerSpec(ref.specNo)})
+                AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)`,
+          ));
         if (!found) {
           const key = itemNumber(ref.specNo, ref.versionNo);
           return yield* new NotFound({ entity: "Spec", key });
@@ -835,6 +863,10 @@ export class SpecRepo extends Context.Service<
           query.statuses?.length ? sql`v.status IN ${sql.in(query.statuses)}` : sql`true`,
           query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
           query.aiUnreviewed ? sql.literal(aiUnreviewedSql("s")) : sql`true`,
+          query.noOriginalQuote
+            ? sql`(s.ai_source_file IS NOT NULL AND NOT EXISTS (
+                     SELECT 1 FROM attachments a WHERE a.spec_id = s.id AND a.original_quote))`
+            : sql`true`,
           !search
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
@@ -1861,6 +1893,8 @@ export class SpecRepo extends Context.Service<
           readonly otherSpecId?: number;
           readonly fromCustomerCode?: string;
           readonly toCustomerCode?: string;
+          readonly fromItemNo?: string;
+          readonly toItemNo?: string;
           readonly note?: string;
         } = {},
       ) {
@@ -1871,6 +1905,8 @@ export class SpecRepo extends Context.Service<
             other_spec_id: fields.otherSpecId ?? null,
             from_customer_code: fields.fromCustomerCode ?? null,
             to_customer_code: fields.toCustomerCode ?? null,
+            from_item_no: fields.fromItemNo ?? null,
+            to_item_no: fields.toItemNo ?? null,
             note: fields.note ?? "",
             created_by: yield* actorId,
           })}
@@ -1926,6 +1962,41 @@ export class SpecRepo extends Context.Service<
             yield* recordEvent(found.specId, "moved", {
               fromCustomerCode: found.customerCode,
               toCustomerCode: input.customerCode,
+              note: input.reason?.trim() ?? "",
+            });
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const renumber = Effect.fn("SpecRepo.renumber")(function* (input: SpecRenumber) {
+        const newNo = input.newSpecNo.trim().toUpperCase();
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findVersion({ specNo: input.specNo }, true);
+            if (found.specNo === newNo) {
+              // Sent again after it went through: the old number found the item.
+              if (input.specNo !== found.specNo) return found.versionId;
+              return yield* new ValidationFailed({
+                message: `Item ${found.specNo} already has that number`,
+              });
+            }
+            const versions = yield* sql<{ readonly versionNo: number }>`
+              SELECT version_no AS "versionNo" FROM spec_versions WHERE spec_id = ${found.specId}
+            `.pipe(Effect.orDie);
+            yield* itemNumbers.checkRenumber({
+              itemNo: newNo,
+              specId: found.specId,
+              customerCode: found.customerCode,
+              versionNos: versions.map((v) => v.versionNo),
+            });
+            yield* sql`UPDATE specs SET item_no = ${newNo} WHERE id = ${found.specId}`.pipe(
+              Effect.orDie,
+            );
+            yield* recordEvent(found.specId, "renumbered", {
+              fromItemNo: found.specNo,
+              toItemNo: newNo,
               note: input.reason?.trim() ?? "",
             });
             return found.versionId;
@@ -2037,7 +2108,8 @@ export class SpecRepo extends Context.Service<
         return yield* decodeEvents(sql`
           SELECT e.id, e.kind, e.occurred_at AS "occurredAt", o.item_no AS "otherSpecNo",
                  e.from_customer_code AS "fromCustomerCode",
-                 e.to_customer_code AS "toCustomerCode", e.note, u.name AS "byName"
+                 e.to_customer_code AS "toCustomerCode", e.from_item_no AS "fromItemNo",
+                 e.to_item_no AS "toItemNo", e.note, u.name AS "byName"
           FROM spec_events e
           LEFT JOIN specs o ON o.id = e.other_spec_id
           LEFT JOIN auth_user u ON u.id = e.created_by
@@ -2275,6 +2347,7 @@ export class SpecRepo extends Context.Service<
         setCharges,
         setStatus,
         move,
+        renumber,
         archive,
         previewArchive,
         archiveOld,

@@ -16,8 +16,9 @@ Sales → **Items**. Needs `estimating.view` (every role but Driver).
 
 ## What it shows
 
-Tabs **Current** and **Archived**, and two ticks: **With stock only** (items with finished stock
-on hand) and **AI, not checked**.
+Tabs **Current** and **Archived**, and ticks: **With stock only** (items with finished stock
+on hand), **AI, not checked**, and **No original quote** (items imported from the old quotes
+with no copy of their old quote yet; shown to staff who see prices and contact details).
 
 | Column | What it is |
 | --- | --- |

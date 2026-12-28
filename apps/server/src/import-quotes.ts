@@ -17,16 +17,14 @@ import * as NodePath from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { PgClient } from "@effect/sql-pg";
 import { CurrentUser, staffUserWithRoles } from "@rl-one/domain";
-import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import { Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { devDatabaseUrl } from "../../../infra/dev-database.ts";
 import { historySession } from "./history/session.ts";
+import { databaseFor, explain, csvField as field, fromCwd, Refused } from "./quote-import/cli.ts";
 import {
   IMPORT_USER,
   type ItemResult,
@@ -35,25 +33,6 @@ import {
   type QuoteImportReport,
 } from "./quote-import/QuoteImport.ts";
 import { SharedLive } from "./shared/index.ts";
-
-const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
-/** The import was refused before it touched the database. */
-class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema.String }) {}
-
-const databaseUrl = Effect.gen(function* () {
-  const configured = yield* Config.option(Config.Redacted("DATABASE_URL"));
-  return Option.isSome(configured) ? Redacted.value(configured.value) : devDatabaseUrl(repoRoot);
-});
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return "";
-  }
-};
 
 const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(PreparedItem));
 
@@ -69,12 +48,6 @@ const readItems = (file: string) =>
         ),
       ),
   );
-
-/** A CSV field, quoted when it needs to be. */
-const field = (value: unknown) => {
-  const text = value === null || value === undefined ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-};
 
 /** `folder,code` rows; a folder name may be quoted. */
 const readMatches = (file: string): Map<string, string> => {
@@ -151,21 +124,8 @@ const importQuotes = Command.make(
     ),
   },
   Effect.fn("importQuotes")(function* ({ input, dryRun, confirmRemote }) {
-    const url = yield* databaseUrl;
-    const host = hostOf(url);
-    if (!LOCAL_HOSTS.has(host)) {
-      const confirmed = Option.getOrUndefined(confirmRemote);
-      if (confirmed !== host)
-        return yield* new Refused({
-          message:
-            `DATABASE_URL points at ${host || "an unreadable URL"}, not this machine. ` +
-            `To load into it, pass --confirm-remote ${host || "<host>"}.`,
-        });
-    }
-    const cwd = (yield* Config.option(Config.String("INIT_CWD"))).pipe(
-      Option.getOrElse(() => process.cwd()),
-    );
-    const dir = NodePath.resolve(cwd, input);
+    const { url, host } = yield* databaseFor(confirmRemote);
+    const dir = yield* fromCwd(input);
     const items = yield* readItems(NodePath.join(dir, "records.jsonl"));
     const matches = readMatches(NodePath.join(dir, "customer-matches.csv"));
     const report = yield* QuoteImport.use((s) => s.run({ items, matches, dryRun })).pipe(
@@ -187,19 +147,9 @@ const importQuotes = Command.make(
   }),
 ).pipe(Command.withDescription("Load items read from old quote letters into RL One"));
 
-/** Expected failures as one plain line (and a failing exit code), not a stack trace. */
-const explain = (message: string) =>
-  Console.error(`import-quotes: ${message}`).pipe(
-    Effect.andThen(
-      Effect.sync(() => {
-        process.exitCode = 1;
-      }),
-    ),
-  );
-
 importQuotes.pipe(
   Command.run({ version: "1.0.0" }),
-  Effect.catchTag("Refused", (e) => explain(e.message)),
+  Effect.catchTag("Refused", (e) => explain("import-quotes")(e.message)),
   Effect.provide(NodeServices.layer),
   NodeRuntime.runMain,
 );
