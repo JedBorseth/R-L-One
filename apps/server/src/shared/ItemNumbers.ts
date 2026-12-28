@@ -78,8 +78,8 @@ export class ItemNumbers extends Context.Service<
     readonly followCustomer: (customerCode: string, prefix: string) => Effect.Effect<void>;
     /**
      * Checks a number staff typed to renumber item `specId` of `customerCode` to, at each of
-     * the item's versions: no other item, part or quote has it, no other item had it, and its
-     * letters are no other customer's. Holds the letters until the transaction ends.
+     * the item's versions: no other item, part or quote has it and no other item had it (told
+     * first, as the more particular), then that its letters are no other customer's. Holds the letters until the transaction ends.
      */
     readonly checkRenumber: (input: {
       readonly itemNo: string;
@@ -277,13 +277,6 @@ export class ItemNumbers extends Context.Service<
         });
       }
       yield* lock;
-      const letters = /^[A-Z]+/.exec(itemNo)?.[0];
-      if (letters !== undefined && (yield* customerOf(customerCode))?.prefix !== letters) {
-        const owner = yield* ownerOf(letters, customerCode);
-        if (owner !== undefined) {
-          return yield* new ItemPrefixTaken({ itemPrefix: letters, customerCode: owner });
-        }
-      }
       const numbers = input.versionNos.map((v) => itemNumber(itemNo, v));
       const [taken] = yield* sql<{ what: string; number: string }>`
         SELECT 'item' AS what, item_no AS number FROM specs
@@ -306,6 +299,13 @@ export class ItemNumbers extends Context.Service<
         return yield* new ValidationFailed({
           message: `${had} the number ${taken.number}: pick another`,
         });
+      }
+      const letters = /^[A-Z]+/.exec(itemNo)?.[0];
+      if (letters !== undefined && (yield* customerOf(customerCode))?.prefix !== letters) {
+        const owner = yield* ownerOf(letters, customerCode);
+        if (owner !== undefined) {
+          return yield* new ItemPrefixTaken({ itemPrefix: letters, customerCode: owner });
+        }
       }
     });
 
