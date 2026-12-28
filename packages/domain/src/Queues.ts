@@ -16,9 +16,10 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoardState } from "./JobBoard.ts";
+import { purchaseOrderKinds, type toOrderTabs } from "./literals.ts";
 import type { Permission } from "./Permissions.ts";
 import { WorksOrderStatus } from "./Production.ts";
-import { PurchaseOrder } from "./Purchasing.ts";
+import { PurchaseOrder, PurchaseOrderType } from "./Purchasing.ts";
 
 /**
  * Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step"): how many things wait
@@ -394,6 +395,64 @@ export const ConfirmedBoughtInLine = Schema.Struct({
 export type ConfirmedBoughtInLine = typeof ConfirmedBoughtInLine.Type;
 
 // ---------------------------------------------------------------------------
+// To order (Trello card 117)
+
+/**
+ * The "To order" page's tabs and who may open each (`toOrderTabs`, `TO_ORDER_TAB_PERMISSIONS`
+ * in `literals.ts`, where the page's redirect can read them).
+ */
+export { TO_ORDER_TAB_PERMISSIONS, toOrderTabs } from "./literals.ts";
+export type ToOrderTab = (typeof toOrderTabs)[number];
+
+/**
+ * How many things wait on each "To order" tab, worked out as the dashboard's queues work them
+ * out, so a tab and its "Waiting on you" tile agree. Null for a tab the user cannot open
+ * (`TO_ORDER_TAB_PERMISSIONS`).
+ */
+export const ToOrderCounts = Schema.Struct({
+  /** Outstanding jobs whose board is still to order: the "Jobs needing board" queue. */
+  board: Schema.NullOr(Schema.Int),
+  /** Stock sheet sizes below their minimum or at their re-order level ("Stock board below min"). */
+  stockSheets: Schema.NullOr(Schema.Int),
+  /** Roll grades and widths below their minimum or short for open jobs ("Roll stock to order"). */
+  rolls: Schema.NullOr(Schema.Int),
+  /**
+   * Inks Ink to order lists: short for open jobs, or stock ink below its minimum. An ink that is
+   * both counts once (the "Ink to order" and "Ink below minimum" queues count it in each).
+   */
+  ink: Schema.NullOr(Schema.Int),
+  /** New dies and plates to order, and tools needing repair that orders need. */
+  tooling: Schema.NullOr(Schema.Int),
+  /** Open POs of every type not yet printed or marked as sent (`listPurchaseOrdersNotSent`). */
+  notSent: Schema.NullOr(Schema.Int),
+});
+export type ToOrderCounts = typeof ToOrderCounts.Type;
+
+/** What a PO buys, as the "POs not sent" list names it (`purchaseOrderKinds`). */
+export const PurchaseOrderKind = Schema.Literals(purchaseOrderKinds);
+export type PurchaseOrderKind = typeof PurchaseOrderKind.Type;
+
+/**
+ * An open PO raised and not yet printed or marked as sent to the supplier. POs brought over
+ * from the old system and untouched since are left out: the old system sent them.
+ */
+export const PurchaseOrderNotSent = Schema.Struct({
+  poNo: PositiveInt,
+  kind: PurchaseOrderKind,
+  type: PurchaseOrderType,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  orderDate: IsoDate,
+  /** Who raised it; null when not kept. */
+  createdByName: Schema.NullOr(Schema.String),
+  /** Lines not cancelled. */
+  lineCount: Schema.Int,
+  /** The earliest due date of its open lines; null when none has one. */
+  earliestDueOn: Schema.NullOr(IsoDate),
+});
+export type PurchaseOrderNotSent = typeof PurchaseOrderNotSent.Type;
+
+// ---------------------------------------------------------------------------
 // The group
 
 export class QueueRpcs extends RpcGroup.make(
@@ -401,6 +460,16 @@ export class QueueRpcs extends RpcGroup.make(
   Rpc.make("workQueues", {
     payload: WorkQueuesInput,
     success: WorkQueues,
+  }),
+  /** How many things wait on each "To order" tab: counts only, null for a tab not the user's. */
+  Rpc.make("toOrderCounts", {
+    payload: {},
+    success: ToOrderCounts,
+  }),
+  /** Open POs of every type not yet printed or marked as sent, oldest first. */
+  Rpc.make("listPurchaseOrdersNotSent", {
+    payload: {},
+    success: Schema.Array(PurchaseOrderNotSent),
   }),
   /** Where the board is for one job, or for every outstanding job. */
   Rpc.make("jobBoardStatus", {

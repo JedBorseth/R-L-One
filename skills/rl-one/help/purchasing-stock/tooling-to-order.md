@@ -13,7 +13,7 @@ When it arrives, receiving the line puts the tool in the register and on its ite
 
 ## Where
 
-Purchasing → **Tooling to order**. Needs `purchasing.view` to look; raising a PO and dismissing
+Purchasing → **To order** → **Tooling** (a tab of [To order](to-order.md)). Needs `purchasing.view` to look; raising a PO and dismissing
 need `purchasing.edit` (Purchasing / Stores, Manager, Admin). Costs and charges need
 `costs.view`.
 

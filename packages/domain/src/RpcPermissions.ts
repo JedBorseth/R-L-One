@@ -827,6 +827,11 @@ export const RPC_PERMISSIONS = {
   // Queues: whose turn it is. Each count is null for staff without the permission of the
   // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
   workQueues: "signedIn",
+  // The "To order" page's tab counts: each is null for a tab the user cannot open
+  // (`TO_ORDER_TAB_PERMISSIONS`), so anyone signed in may ask.
+  toOrderCounts: "signedIn",
+  // PO numbers, suppliers and dates: no prices.
+  listPurchaseOrdersNotSent: "purchasing.view",
   // The operations brief: each section is null for staff without its `view` permission
   // (`BRIEF_PERMISSIONS`). No money or contact details.
   operationsBrief: "signedIn",

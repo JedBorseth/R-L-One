@@ -26,8 +26,10 @@ The **Purchasing** dashboard: "Board and parts to order, goods due in and what's
 
 1. **Decide where board comes from**: stock sheets or order, and from which supplier
    ([Decide where board comes from](../purchasing-stock/decide-where-board-comes-from.md)).
-2. **Order board for jobs** ([Board to order](../purchasing-stock/board-to-order.md)) and print
-   the board orders ([Print board orders](../purchasing-stock/print-board-orders.md)).
+2. **Order what is short** from Purchasing → [To order](../purchasing-stock/to-order.md): a tab
+   each for board for jobs ([Board to order](../purchasing-stock/board-to-order.md)), stock
+   sheets, rolls, ink and tooling, and every PO not yet sent; print the board orders
+   ([Print board orders](../purchasing-stock/print-board-orders.md)).
 3. **Raise and send purchase orders** ([Raise a purchase order](../purchasing-stock/raise-a-purchase-order.md),
    [Send a purchase order](../purchasing-stock/send-a-purchase-order.md)).
 4. **Chase late POs** ([Chase late purchase orders](../purchasing-stock/chase-late-purchase-orders.md)).

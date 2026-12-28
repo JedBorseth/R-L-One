@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { inkTypeLabels, pailsLabel, pailsText } from "@/components/stock/ink-model";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ const amountOf = (text: string) => {
 function InkToOrderPage() {
   return (
     <Page
+      tabs={<ToOrderTabs current="ink" />}
       title="Ink to order"
       description="Inks short for open jobs, and stock ink below its minimum, by supplier. Tick the inks, check the amounts, then raise one ink PO."
       actions={
