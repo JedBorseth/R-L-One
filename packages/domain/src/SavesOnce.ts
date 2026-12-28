@@ -37,6 +37,7 @@ export const SAVES_ONCE = [
   "cloneStyle",
   "convertProspect",
   "convertQuote",
+  "countInk",
   "createAccountingYear",
   "createCollectionTrip",
   "createContact",
