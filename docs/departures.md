@@ -1250,6 +1250,14 @@ cost includes it. A new ink is customer ink in litres, bought in 20 litre pails 
 Ink to order proposes whole pails, raised on the PO in litres; an ink can be set to pounds or
 kilograms instead.
 
+Ink used on a job is a guess, so on hand drifts from the shelf. Ink to order lets staff count any
+ink in full pails and a part pail (or in its unit), and the count replaces on hand there and then,
+with the proposal updated (Trello card "Ink to order: create an adjustable PO from the
+suggestions, and correct on-hand ink on the same screen"). The old system has no ink stock to
+count; RL One keeps each count (`ink_counts`, with the old and new amounts, who and when), makes
+the difference a stock adjustment in the ledger, never re-costs jobs, and flags inks not counted
+in 30 days (Setup, Company). An ink with no supplier takes the supplier it is first ordered from.
+
 Why: the owner asked for it (Trello card "Ink: stock tracking and ordering"). Choices made where
 the card left it open: ink POs are sundry POs (how ink is bought today) rather than a new PO type;
 a job needs an ink until some of it is booked against the job; and without a usual amount per job

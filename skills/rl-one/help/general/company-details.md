@@ -1,6 +1,6 @@
 ---
 title: Company details
-summary: RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+summary: RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs, how often ink is counted and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 screens: ["/setup/company"]
 roles: [admin, manager, sales, estimating, production, purchasing, accounts, readonly]
 ---
@@ -32,6 +32,9 @@ Setup → Company and access → **Company**. Anyone who can view setup can look
   last booking to stock, or its reconciliation, is further than this from what the board issued
   should give (sheets × number up), whoever books it is asked why. See
   [Book to stock](../production/book-to-stock.md) and [Reconcile a job](../production/reconcile-job.md).
+- **Counting ink**: **Count ink every (days)**, 30 unless changed, from 1 to 365.
+  [Ink to order](../purchasing-stock/ink-to-order.md) flags an ink whose on hand hasn't been
+  counted in that many days as **Count due**.
 - **Morning numbers**: **Revenue per labour hour target ($)**, which the dashboard compares
   with invoiced goods per labour hour booked, month to date. Leave it empty for no target.
   Only shown to staff who can see selling prices.

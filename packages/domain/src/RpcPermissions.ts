@@ -614,7 +614,8 @@ export const RPC_PERMISSIONS = {
   setJobRollWaste: "production.edit",
   // Ink (docs/ink.md): the inks and what jobs need are stock; adding or changing an ink is
   // editing a part; linking a plate's colours is editing the plate; raising the ink PO is
-  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`).
+  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`). Counting ink
+  // on the shelf changes on hand, like any stock adjustment.
   listInks: "stock.view",
   upsertInk: "stock.edit",
   listPlateInks: "production.view",
@@ -622,6 +623,7 @@ export const RPC_PERMISSIONS = {
   jobInks: "production.view",
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
+  countInk: "stock.adjust",
   locationStock: "stock.view",
   pageLocationStock: "stock.view",
   customerLocationStock: "stock.view",
