@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { NonNegative } from "./Common.ts";
+import { NonNegative, NonNegativeInt } from "./Common.ts";
 
 /**
  * What a customer pays for pallets (docs/quoting.md, "The pallet charge"). Each pallet is
@@ -41,6 +41,43 @@ export const defaultPalletSize = (options: ReadonlyArray<PalletPriceOption>): st
   const d = options.find((o) => o.isDefault);
   return d === undefined || d.price === null ? "" : (d.size ?? "").trim();
 };
+
+/**
+ * Which existing items "Apply to items" (Setup › Quoting › Pallet prices) gives the default
+ * pallet price: only those with no pallet charge, or all of them, free ones and other prices
+ * included.
+ */
+export const ItemPalletChargeScope = Schema.Literals(["no_charge", "all"]);
+export type ItemPalletChargeScope = typeof ItemPalletChargeScope.Type;
+
+/**
+ * Existing items by what they charge for a pallet against the default, before applying it: an
+ * item counts once, by its versions that are not dead, in the first group one of them is in.
+ * Archived items are left out.
+ */
+export const ItemPalletChargeCounts = Schema.Struct({
+  /** The default pallet price; null while the default has none (nothing can be applied). */
+  price: PalletPrice,
+  /** The default's pallet size, blank for none. */
+  size: Schema.String,
+  /** Items with a version that has no pallet charge. */
+  noCharge: NonNegativeInt,
+  /** Items with a version that is free or at another price, and none without a charge. */
+  other: NonNegativeInt,
+  /** Items already at the default price. */
+  standard: NonNegativeInt,
+});
+export type ItemPalletChargeCounts = typeof ItemPalletChargeCounts.Type;
+
+/** What applying the default pallet price to items changed. */
+export const AppliedItemPalletCharge = Schema.Struct({
+  price: NonNegative,
+  /** Items changed. */
+  items: NonNegativeInt,
+  /** Their versions changed: an item can have several. */
+  versions: NonNegativeInt,
+});
+export type AppliedItemPalletCharge = typeof AppliedItemPalletCharge.Type;
 
 /** Whole pallets for a quantity; null when the quantity per pallet is not known. */
 export const palletsFor = (quantity: number, perPallet: number | null): number | null =>

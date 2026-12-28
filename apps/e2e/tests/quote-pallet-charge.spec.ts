@@ -251,6 +251,48 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await expect(copy).toContainText("2,000: 7 pallets, $245.00");
 });
 
+test("Apply to items says how many items each choice changes before it changes any", async ({
+  page,
+  request,
+}) => {
+  await rpc(request, "updateQuotingSettings", {
+    settings: {
+      palletPrices: [
+        { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
+        { name: "Oversize", price: null, isDefault: false },
+      ],
+    },
+  });
+  await page.goto("/setup/quoting-rates");
+  const prices = page.getByRole("list", { name: "Pallet prices" });
+  const priceOfStandard = prices.getByRole("textbox", { name: "Price of Standard" });
+  await expect(priceOfStandard).toHaveValue("12", { timeout: 60_000 });
+  const apply = page.getByRole("button", { name: "Apply to items" });
+
+  // The items take the saved default, so it waits while a pallet price is changed and unsaved.
+  await priceOfStandard.fill("13");
+  await expect(apply).toBeDisabled();
+  await page.getByRole("button", { name: "Discard", exact: true }).first().click();
+  await expect(priceOfStandard).toHaveValue("12");
+
+  // Other tests share the items, so the dialog is only read and cancelled: nothing changes.
+  await apply.click();
+  const dialog = page.getByRole("dialog", { name: "Apply the pallet charge to items" });
+  await expect(dialog).toContainText("Default: $12.00 each 40 × 48 pallet.", { timeout: 30_000 });
+  const onlyNone = dialog.getByRole("radio", { name: /Only items with no pallet charge/ });
+  await expect(onlyNone).toBeChecked();
+  await expect(dialog).toContainText(/[\d,]+ items? with no pallet charge/);
+  const confirm = dialog.getByRole("button", { name: /^(Change [\d,]+ items?|Apply)$/ });
+  await expect(confirm).toBeVisible();
+  await dialog.getByRole("radio", { name: /All items/ }).click();
+  await expect(dialog.getByRole("radio", { name: /All items/ })).toBeChecked();
+  await expect(dialog).toContainText(
+    /No item will change\.|[\d,]+ items? will change to \$12\.00 a pallet\./,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test("free pallets read as included, and a quote from before the charge says nothing", async ({
   page,
   request,
