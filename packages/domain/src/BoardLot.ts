@@ -13,6 +13,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { withoutItemCode } from "./PoItemCode.ts";
 
 /**
  * Board by the sheet, traced by PO, and trim at $0 (docs/departures.md, "Board is tracked by
@@ -28,9 +29,13 @@ import { ItemNo } from "./ItemNumber.ts";
  * so (`markRackTrim`) with the PO from the load tag.
  */
 
-/** A board PO reference as typed: trimmed, and "unknown" (any case) or empty means not known. */
+/**
+ * A board PO reference as typed: trimmed, and "unknown" (any case) or empty means not known.
+ * The item code a load tag carries after the PO number (`70158-Z1014A`, PoItemCode.ts) is cut
+ * off: the lot is the PO's.
+ */
 export const normalisePoRef = (text: string | null | undefined): string | null => {
-  const trimmed = (text ?? "").trim().replace(/^PO\s*#?\s*/i, "");
+  const trimmed = withoutItemCode((text ?? "").trim().replace(/^PO\s*#?\s*/i, "")).trim();
   return trimmed === "" || trimmed.toLowerCase() === "unknown" ? null : trimmed;
 };
 

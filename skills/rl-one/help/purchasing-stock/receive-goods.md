@@ -74,7 +74,9 @@ products, back-to-back lines, stocked parts on a sundry PO) once it has a quanti
 
 Board is received as one number of sheets per line, with no pallets or location. The sheets keep
 the PO they came in on, so a size on two POs is one total in stock with the sheets per PO
-underneath, and [Trace a board PO](trace-a-board-po.md) finds every job that used them.
+underneath, and [Trace a board PO](trace-a-board-po.md) finds every job that used them. A
+board line for a customer's item shows **Load tag 70158-Z1014A**, the PO number as the
+supplier's tag gives it ([Item codes on board POs](board-po-item-codes.md)).
 
 ## Rolls
 
