@@ -132,7 +132,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
-| `PCKm030` | Pallets | `phase-1` | `done` | 3 |  |
+| `PCKm030` | Pallets | `phase-1` | `done` | 11 |  |
 | `PCKp046` | Location Stock | `phase-1` | `done` | 8 |  |
 | `PCKp048` | Customer Location Stock | `phase-1` | `done` | 2 |  |
 | `PCKp078` | Located Stock | `phase-1` | `done` | 2 |  |

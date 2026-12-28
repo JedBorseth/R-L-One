@@ -47,6 +47,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/supplier-invoices", "Supplier invoices"],
   ["/stock", "Inventory"],
   ["/stock/pallets", "Finished stock"],
+  ["/stock/empty-pallets", "Empty pallets"],
   ["/stock/locations", "Inventory by location"],
   ["/stock/movements", "Inventory audit"],
   ["/stock/valuation", "Valuation and minimums"],

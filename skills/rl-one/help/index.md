@@ -211,6 +211,7 @@ README: what the area is for, its screens and its words.
 - [Customer location inventory](purchasing-stock/customer-location-stock.md): Customers' finished stock at RL's locations and at their own sites, to download as CSV or print, and moving it between them.
 - [Decide where a job's board comes from (Board decisions)](purchasing-stock/decide-where-board-comes-from.md): Send a job for a board decision, choose stock sheets or an order, and process the decision into a board PO or a job sheet.
 - [Delete board orders](purchasing-stock/delete-board-orders.md): Clear out old board order lines nothing needs any more, for a range of customers, ordered before a date.
+- [Empty pallets](purchasing-stock/empty-pallets.md): The pallet sizes items are packed on, and RL's stock of empty pallets: count them, add reused ones, take off broken ones, and order more.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
 - [Expected deliveries](purchasing-stock/expected-deliveries.md): What is still to arrive on POs, by day, with an ETA (and AM/PM) kept apart from the due date; change ETAs one line or many at once, see the calendar, and the forklift tablet view.
 - [Finished stock](purchasing-stock/finished-stock.md): Finished boxes on hand, pallet by pallet, with pallet quantities and the job they're for; board and other material one filter away.

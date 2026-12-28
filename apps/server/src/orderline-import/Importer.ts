@@ -37,6 +37,7 @@ import {
   importSuppliers,
   loadMasterIds,
   loadReferenceCodes,
+  mergePalletSizes,
   REFERENCE_NOT_IMPORTED,
 } from "./master.ts";
 import {
@@ -158,6 +159,7 @@ const steps: ReadonlyArray<(run: Run) => Effect.Effect<unknown, SqlError>> = [
   importInvoices,
   importCrmTasks,
   markHouseAccount,
+  mergePalletSizes,
 ];
 
 export class OrderlineImport extends Context.Service<

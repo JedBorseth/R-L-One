@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { returnEmptyPallets, useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { decodeReceipts, RECEIPT_COLUMNS, receiptReference } from "./rows.ts";
 
@@ -180,7 +181,8 @@ export class StockReceipts extends Context.Service<
             })}
             RETURNING id
           `.pipe(Effect.flatMap(decodeIds));
-          const reference = `${receiptReference(receipt.woNo, receipt.id)} reversed`;
+          const bookedAs = receiptReference(receipt.woNo, receipt.id);
+          const reference = `${bookedAs} reversed`;
           for (const pallet of pallets) {
             if (pallet.quantity <= 0) continue;
             yield* ledger.take({
@@ -191,6 +193,11 @@ export class StockReceipts extends Context.Service<
               reasonText: input.reason.trim(),
             });
           }
+          // The empty pallets the booking used go back into stock (docs/empty-pallets.md).
+          yield* returnEmptyPallets(sql, ledger, bookedAs, {
+            reference,
+            reasonText: input.reason.trim(),
+          });
           return reversal!.id;
         }).pipe(
           sql.withTransaction,
@@ -289,7 +296,7 @@ export class StockReceipts extends Context.Service<
               });
             } else {
               const first = pallets[0];
-              yield* ledger.receive({
+              const palletId = yield* ledger.receive({
                 type: "production_receipt",
                 partId: receipt.partId,
                 quantity: change,
@@ -301,6 +308,8 @@ export class StockReceipts extends Context.Service<
                 reference,
                 reasonText,
               });
+              // A new pallet takes an empty one off stock (docs/empty-pallets.md).
+              yield* useEmptyPallets(sql, ledger, [palletId], reference);
             }
           }
           return amendment!.id;

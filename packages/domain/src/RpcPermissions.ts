@@ -634,6 +634,17 @@ export const RPC_PERMISSIONS = {
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
   countInk: "stock.adjust",
+  // Empty pallets (docs/empty-pallets.md): the sizes and their stock are stock; adding or
+  // changing a size is editing a part; counts, reused pallets and take-offs are stock
+  // adjustments; raising the pallet PO is purchasing.
+  listPalletSizes: "stock.view",
+  upsertPalletSize: "stock.edit",
+  countEmptyPallets: "stock.adjust",
+  addReusedPallets: "stock.adjust",
+  takeOffEmptyPallets: "stock.adjust",
+  emptyPalletHistory: "stock.view",
+  emptyPalletsToOrder: "stock.view",
+  raiseEmptyPalletOrder: "purchasing.edit",
   locationStock: "stock.view",
   pageLocationStock: "stock.view",
   customerLocationStock: "stock.view",

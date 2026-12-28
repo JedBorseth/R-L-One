@@ -1264,6 +1264,37 @@ a job needs an ink until some of it is booked against the job; and without a usu
 any ink on hand covers a job, so the shortage check works before anyone knows how much a job
 takes. Migration `20270206100000_ink_stock.sql`; `apps/server/src/stock/inkSql.ts`, `InkRepo`.
 
+## Empty pallets are stocked
+
+**The old system** keeps pallet types as a code table (Maintain Pallet Types, `PCKm030`): a code,
+a description and a weight. It keeps no stock of empty pallets; they are bought on a sundry PO by
+description. Its import brought each size twice ("4048" from the code table, "40 x 48" from the
+items).
+
+**RL One** keeps one code per size and stocks the sizes RL keeps (Trello card 110,
+docs/empty-pallets.md). A stocked size is a part (kind other, with an `empty_pallet_sizes` row)
+with a supplier, a cost on file, a minimum and a usual order quantity, so it has on hand, on order,
+goods in, the stock audit and the valuation as any part does. Staff type a new count over on hand
+on **Stock, Empty pallets** (an adjustment with who and when, the old and new amounts shown on the
+row); booking finished goods onto pallets takes one empty pallet of the pallet's size (else the
+item's) off for each pallet booked (`pallet_use`), and reversing the booking puts them back;
+**Add reused** adds pallets kept from deliveries at no cost (`pallet_reuse`); **Take off** takes off
+broken pallets or pallets used otherwise, with the reason. **Pallets to order** proposes what open
+jobs need plus the minimum, less on hand and on order, at least the usual order, raised as one
+sundry PO per supplier.
+
+Why: Mike asked for it, and agreed to the plan (Trello card 110). Choices made where the card left
+it open: a stocked size is an ordinary part, so receiving its PO needs nothing new; usage never
+takes a count below 0, since a count that was low is put right at the next weekly count rather
+than refusing a booking; an upward count is valued at the cost on file and reused pallets at $0;
+a job's pallets are its quantity not yet booked over its item's pallet quantity, rounded up, or 1
+when the item has none. Duplicate codes are merged on the description with spaces and case
+ignored, keeping the code that reads as its description; the others are retired, and the
+old-system import merges them again after each load (`merge_pallet_type_duplicates()`). Only
+sizes written as two numbers are stocked to begin with: Any, Own, CHEP and custom sizes are not
+RL's stock. Migration `20270209171350_empty_pallets.sql`; `EmptyPalletRepo`,
+`apps/server/src/shared/EmptyPalletUse.ts`.
+
 ## Chipboard rolls are bought by weight
 
 **The old system** buys board as sheets: a board PO line is a board size priced per 1000 ft²

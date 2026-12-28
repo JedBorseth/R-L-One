@@ -238,4 +238,6 @@ export const movementLabels: Record<StockMovementType, string> = {
   stocktake: "Stocktake",
   warehouse_use: "Warehouse use",
   trim: "Trim",
+  pallet_use: "Pallets used",
+  pallet_reuse: "Pallets reused",
 };
