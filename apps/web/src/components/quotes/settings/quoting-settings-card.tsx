@@ -27,6 +27,7 @@ import {
 } from "@/components/quotes/fields";
 import { LabelledField } from "@/components/quotes/increases/increase-meta";
 import { PrintedTerms, PrintedText, QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
+import { ApplyPalletChargeButton } from "@/components/quotes/settings/apply-pallet-charge";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -347,6 +348,7 @@ export function QuotingSettingsCard({
         {seesPrices && (
           <PalletPricesSection
             value={draft.palletPrices}
+            unsaved={JSON.stringify(draft.palletPrices) !== JSON.stringify(value.palletPrices)}
             onChange={(v) => set("palletPrices", v)}
           />
         )}
@@ -590,12 +592,17 @@ const MAX_PALLET_PRICES = 12;
  */
 function PalletPricesSection({
   value,
+  unsaved,
   onChange,
 }: {
   readonly value: QuotingSettingsValue["palletPrices"];
+  /** The list differs from the one saved. */
+  readonly unsaved: boolean;
   readonly onChange: (next: QuotingSettingsValue["palletPrices"]) => void;
 }) {
   const group = useId();
+  const access = useAccess();
+  const canApply = access.canCall("applyItemPalletCharge") && access.can("prices.edit");
   const change = (i: number, patch: Partial<(typeof value)[number]>) =>
     onChange(value.map((o, j) => (j === i ? { ...o, ...patch } : o)));
   return (
@@ -657,24 +664,31 @@ function PalletPricesSection({
           );
         })}
       </ul>
-      {value.length < MAX_PALLET_PRICES && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            onChange([...value, { name: "", size: "", price: null, isDefault: value.length === 0 }])
-          }
-        >
-          <PlusIcon />
-          Add a pallet price
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {value.length < MAX_PALLET_PRICES && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              onChange([
+                ...value,
+                { name: "", size: "", price: null, isDefault: value.length === 0 },
+              ])
+            }
+          >
+            <PlusIcon />
+            Add a pallet price
+          </Button>
+        )}
+        {canApply && <ApplyPalletChargeButton unsaved={unsaved} />}
+      </div>
       <QuoteHint>
         What each pallet costs the customer, charged per pallet beside the goods, and the pallet it
         is for. Every new quote starts at the default (the standard 40 × 48 at $12) and prints it;
         staff take it off or pick a custom pallet on the quote. While the default has no price, new
         quotes have no pallet charge. The price then stays with the item: changing it here changes
-        no quote, item or order already made.
+        no quote, item or order already made. To give items already made the default, use Apply to
+        items.
       </QuoteHint>
     </QuoteSection>
   );

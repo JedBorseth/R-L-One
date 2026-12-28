@@ -1035,6 +1035,17 @@ needs `prices.view`.
   `setSpecPalletPrice` (`prices.edit`) changes it in place at any status, as the minimum order
   values are; new versions and copies take it. A requote that says nothing about pallets leaves
   the item's price as it is. A kit has one for the kit; its pieces have none.
+- **Applying the default to items** (Trello card 123, December 2026). Staff: "make the standard
+  pallet charge for all items $12 each". Items imported from the old system and from old quotes
+  have none. **Apply to items**, beside the pallet prices on Setup › Quoting rates, gives existing
+  items the saved default's price in one go: **only items with no pallet charge** (the default
+  choice) or **all items**, which also replaces free and other prices. The dialog counts the items
+  each choice changes first (`countItemPalletCharges`). `applyItemPalletCharge` needs
+  `setup.edit` and `prices.edit` (managers and admins) and refuses a price that is no longer the
+  default's. It changes every version that is not dead of each item that is not archived, in
+  place as `setSpecPalletPrice` does; order lines keep the copy they took and invoices stay as
+  billed. The change-history trigger records each version in its item's History under whoever
+  applied it. `apps/server/src/quoting/ItemPalletCharges.ts`.
 - **The order.** `SalesOrderRepo.insertLine`, which every way of entering a line goes through,
   copies the item's price onto the line (`sales_order_lines.pallet_price`), so a later change to
   the item leaves it alone. Staff with `prices.edit` change it on the line. Putting the line on
