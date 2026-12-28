@@ -271,6 +271,20 @@ const gen = (r: Rng) => {
         sets: pick([0, 0, 0, 2]),
       },
       pallet: { perPallet: pick([0, 0, 500]), bundleQty: pick([null, 10, 25]) },
+      // Card 121's cutting, or none (a quote saved before it).
+      cutting:
+        rnd() < 0.25
+          ? undefined
+          : {
+              method: pick(["slotted", "diecut"]),
+              together: rnd() < 0.5,
+              dieTrim: pick([0.5, 0.5, 0, 1]),
+              dies: {
+                long: { out: pick([0, 0, 4, 6]), w: 0, l: 0 },
+                short: { out: pick([0, 0, 6, 8]), w: 0, l: 0 },
+              },
+              die2Cost: pick([0, 300]),
+            },
     }),
     sheeter: (i) => ({
       ...i,

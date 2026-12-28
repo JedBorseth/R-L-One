@@ -94,7 +94,19 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Partition** (partitions): **Cells**, **Length**, **Width** (the box's inside length and
   width), **Height** (the partition's) and **Metric (mm)**, on one line; it wraps on a narrow
   screen. Under it: sq ft per partition, the cells and their size, and the rule inches.
-- **Lay out** (partitions): **Whole partitions on one sheet** (new quotes) cuts every piece of a
+- **Cutting** (partitions): every partition is one item with one price, its long and short
+  pieces tracked underneath. **Cut**: **Slotted** (no trim, on the slotter) or **Die cut** (on the
+  die cutter, with **Trim round the die (each side)**, 0.5" to start: a 20 × 25 die runs on a
+  21 × 26 sheet). **Pieces**: **Pieces together** (every piece from one sheet, or one die making
+  whole partitions) or **Pieces separately** (a sheet, or a die, for each piece). Die cut
+  separately shows **Number out on the die** for each piece (blank = worked out; they don't have
+  to match) and a second one-time charge, **New die, short pieces**; the die cutter's set-up
+  counts once a die. Board is priced on the whole sheets (or chipboard roll footage) the job
+  uses. Stock sheets add 5% spoilage to the sheets to order (not the price); custom sheets and
+  rolls add none. Chipboard is never custom board: it takes the roll width and length with the
+  least waste. A quote saved before shows **Quote it slotted or die cut**: it keeps its prices
+  until you press it.
+- **Lay out** (partitions saved before Cutting): **Whole partitions on one sheet** cuts every piece of a
   partition from the same sheet, so the sheet carries whole partitions and the order is
   partitions ÷ partitions a sheet. The sheet is cut in strips as wide as the partition is high,
   each with pieces end to end: a 12 × 10 × 10, 12 cell partition is 4 rows of 2 long + 3 short
@@ -103,9 +115,9 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   sheet the most partitions on it; chipboard the least trim off the rolls. Type **Partitions a
   sheet** to set the number up yourself (blank is worked out; **Use the worked-out number** goes
   back); a warning says when that
-  many don't fit. **Each piece on its own sheet** is the older layout: quotes saved before
-  keep it, and their prices, until you switch. A partition on one sheet becomes one item when
-  converted; each piece on its own sheet becomes a kit of the pieces.
+  many don't fit. **Each piece on its own sheet** is the older layout. Pieces together lay out
+  the same way under **Cutting**, and **Partitions a sheet** (**Partitions a die** when die cut)
+  works as here. Every partition converts to one item, never a kit.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type

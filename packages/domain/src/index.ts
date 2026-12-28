@@ -45,6 +45,7 @@ export * from "./OrderEntry.ts";
 export * from "./OrderReport.ts";
 export * from "./Outwork.ts";
 export * from "./PalletCharge.ts";
+export * from "./PartitionPieces.ts";
 export * from "./Permissions.ts";
 export * from "./PortalRequest.ts";
 export * from "./PriceChange.ts";

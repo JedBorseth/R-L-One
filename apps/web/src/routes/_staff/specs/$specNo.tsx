@@ -54,6 +54,7 @@ import {
   SpecChargesDialog,
   SpecRouteDialog,
 } from "@/components/specs/spec-panel-editors";
+import { SpecPartitionPieces } from "@/components/specs/spec-partition";
 import { SpecPotentialValue } from "@/components/specs/spec-potential";
 import { SpecPriceHistory } from "@/components/specs/spec-price-history";
 import {
@@ -353,6 +354,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
             )}
           </Panel>
+          <SpecPartitionPieces spec={spec} />
           <SpecLamination spec={spec} />
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />

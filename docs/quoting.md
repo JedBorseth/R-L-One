@@ -424,8 +424,9 @@ default `oversPct` is 0 and migration `20261229010500_quoting_overs_zero` set a 
 (any other stored value was set by hand and stays). A per-line overs typed on a quote still
 works for the quote's own sheet count (Convert never carries overs to the job; see "No overs"
 under Convert). With no overs, the notes and sheet-to-order lines print the sheets with no "+ 0% overs".
-Overs change only the sheets to order, never a quote price, except on a partition with "Cost
-from ordered sheets" ticked: there material is the ordered sheets (overs included) × $/MSF, so
+Overs change only the sheets to order, never a quote price, except on a partition saved before
+card 121 with "Cost from ordered sheets" ticked (a partition quoted slotted or die cut prices
+the sheets it uses, not the sheets ordered; see "Partition cutting"): there material is the ordered sheets (overs included) × $/MSF, so
 dropping overs lowers that cost about in proportion, unless the smaller ordered MSF falls into
 a dearer $/MSF bracket, which can raise it.
 
@@ -697,10 +698,10 @@ its own). So:
   first) or a bought-in part; a part's supplier and buying terms are set on the item afterwards.
   Components are refused on other quote types and on a bought-in conversion.
 - **Pieces.** A product of pieces that each need their own blank and sheet becomes a kit of an
-  item per piece (`toSpec().kit`): a partition's long and short pieces when each is on its own
-  sheet (whole partitions on one sheet, and a divider pad, stay one item), and a custom quote with two or more board lines (one item per line
-  with a sheet). Several of one piece a unit (a custom line at 2 pieces a unit, a partition of
-  long pieces only) are a kit of that one piece, so its job orders and times them all. Each piece
+  item per piece (`toSpec().kit`): a custom quote with two or more board lines (one item per line
+  with a sheet). A partition is never a kit (Trello card 121): it is one item, its pieces
+  underneath (see "Partition cutting"). Several of one piece a unit (a custom line at 2 pieces a
+  unit) are a kit of that one piece, so its job orders and times them all. Each piece
   item is for the same customer and carries its blank, number out,
   ordered sheet, board, die cut and the steps that cut it, with no depth, so its job prints a
   flat docket and Board to order proposes its board. Its quantity breaks are the kit's times the
@@ -848,6 +849,53 @@ Pads are one piece and lay out as before. `types/partition/sets.ts`:
   partitions a sheet), not a kit of pieces (docs/departures.md, "Partition sheet layout"): a
   step counted in pieces runs at pieces an hour ÷ the pieces it makes a partition. The stock
   sheets card still ranks sheets by each piece's number up.
+
+### Partition cutting
+
+Trello card 121 (December 2026): every partition is one item with one price, and its long and
+short pieces are tracked underneath. This replaces OrderlineBOX's partition kits. A partition
+quote's **Cutting** section picks one of four layouts (`PartitionInputs.cutting`,
+`types/partition/dies.ts`):
+
+| Cut | Pieces | What it means |
+| --- | --- | --- |
+| Slotted | together | Every piece of a partition in strips on one sheet ("Partition sheet layout"), no trim. |
+| Slotted | separately | A sheet for each piece (often a stock sheet), no trim. |
+| Die cut | together | One die making one or more whole partitions; the sheet is the die plus trim. |
+| Die cut | separately | A die for each piece, each with its own number out; the two need not match. |
+
+- **Trim.** Slotted has none. Die cut has **Trim round the die (each side)**, 0.5" by default
+  (Quoting rates, "Die trim, each side"), so a 20 × 25 die runs on a 21 × 26 sheet. On a custom
+  sheet the die fits within the largest sheet less the trim; on a stock sheet the die fits inside
+  the trim; off a chipboard roll the sheet is a roll width wide and the die's length plus trim
+  long. **Number out on the die** fixes each piece's die (die cut separately); blank = worked out,
+  the most compact grid.
+- **Board.** Corrugated takes a stock sheet that fits or a custom sheet up to the stock sheet
+  size; chipboard takes the stocked roll width and cut length with the least waste (chipboard is
+  never custom board). Chipboard may be slotted: the card's chipboard example has no trim.
+- **Spoilage.** Stock sheets add **Stock sheet spoilage** (5%, Quoting rates) to the sheets to
+  order; ordered (custom) sheets and roll footage add none. Spoilage is not priced: the price
+  carries rl-erp's waste on the layout (10%) as its allowance, as rl-erp does.
+- **Price.** Board is the whole sheets the job uses, ⌈partitions × pieces ÷ number up⌉ ×
+  sheet area × (1 + waste) × $/MSF (chipboard: the roll footage used, by the pound). "Cost from
+  ordered sheets" is not offered. Die cut separately with different pieces needs two dies: the
+  second has its own one-time charge (**New die, short pieces**) and the die cutter's set-up
+  counts twice. The cutting decides the machines: slotted runs on the slotter, die cut on the
+  die cutter.
+- **The card's example** (domain test `partition-cutting.test.ts`): 1,000 of a 12 × 10 × 10,
+  12 cell (2 long + 3 short pieces) is 250 sheets of 40 × 54 slotted together; 334 sheets of
+  25 × 31 and 375 of 21 × 41 die cut separately at 6 and 8 out; chipboard on a 42" roll, 4 up at
+  54" long, 250 cuts = 1,125 ft.
+- **Convert.** One item, never a kit. Together: the item's blank is the first piece and its
+  number out the partitions a sheet. Separately: the long pieces are the item's blank, number out
+  and sheet, the short pieces its second component (`blank2_*`, `sheet2_*`), each with how many a
+  partition takes (`pieces_per_unit`, `pieces2_per_unit`), so Board to order proposes each
+  piece's sheets, and the job sheet and job board show each. The item keeps the pieces and
+  sheets (`spec_versions.partition_pieces`), listed on the item page under **Partition pieces**
+  and on the job sheet's Partition band with the job's sheets. Route steps run in partitions an
+  hour; the slotter and die cutter get a step per piece when the pieces are cut separately.
+- **Saved quotes** (no `cutting`) keep their prices and layout until someone requotes them with
+  **Quote it slotted or die cut**, which picks the cutting from the machines ticked.
 
 ### Stock sheets
 

@@ -9,6 +9,8 @@ import {
   PARTITION_MACHINE_ORDER,
   PARTITION_SET_KEY,
   type PartitionCell,
+  type PartitionCutting,
+  type PartitionDieInput,
   type PartitionInputs,
   type PartitionMachine,
   type PartitionMachineKey,
@@ -20,6 +22,7 @@ import {
   partitionMachPerPc,
   partitionMachSetup,
   partitionStockPieces,
+  partitionWithCutting,
   r4,
   stockSheetOnPartition,
 } from "@rl-one/domain/quoting";
@@ -196,6 +199,24 @@ export function PartitionForm({
       slotter: toChip ? false : I.diecut ? I.slotter : true,
     });
   };
+  // Card 121: how it is cut. A quote saved before it has none and keeps its prices.
+  const cut = I.cutting;
+  const setCut = (patch: Partial<PartitionCutting>) => {
+    if (!cut) return;
+    const next = { ...cut, ...patch };
+    // The sheet layout follows the pieces: together is whole partitions on one sheet.
+    set({
+      cutting: next,
+      sheet: { ...I.sheet, layout: next.together ? "sets" : "pieces" },
+      slotter: next.method === "slotted",
+      diecut: next.method === "diecut",
+    });
+  };
+  const setDie = (key: "long" | "short", patch: Partial<PartitionDieInput>) => {
+    if (!cut) return;
+    setCut({ dies: { ...cut.dies, [key]: { ...cut.dies[key], ...patch } } });
+  };
+  const dieCut = cut?.method === "diecut";
 
   const editLine = (key: string, patch: Partial<PartitionOrderLine>) => {
     const cur = h.orderLines.find((l) => l.key === key);
@@ -444,9 +465,104 @@ export function PartitionForm({
       </QuoteSection>
 
       <QuoteSection
+        title="Cutting"
+        hint={cut ? h.cuttingText : "quoted before slotted or die cut layouts"}
+        help={
+          <div className="space-y-1">
+            <p>
+              Slotted pieces are cut on common lines with no trim. Die cut sheets have trim all
+              round the die: 0.5" each side makes a 20 × 25 die run on a 21 × 26 sheet.
+            </p>
+            <p>
+              Together: every piece of a partition from one sheet (strips, or one die of whole
+              partitions). Separately: a sheet, or a die, for each piece, each with its own number
+              out. The partition is still one item with one price.
+            </p>
+          </div>
+        }
+      >
+        {cut ? (
+          <>
+            <div className="flex flex-wrap gap-2">
+              <Segmented
+                label="Cut"
+                value={cut.method}
+                options={[
+                  { value: "slotted", label: "Slotted" },
+                  { value: "diecut", label: "Die cut" },
+                ]}
+                onChange={(method) => setCut({ method })}
+              />
+              {!g.cell.pad && (
+                <Segmented
+                  label="Pieces"
+                  value={cut.together ? "together" : "separately"}
+                  options={[
+                    { value: "together", label: "Pieces together" },
+                    { value: "separately", label: "Pieces separately" },
+                  ]}
+                  onChange={(v) => setCut({ together: v === "together" })}
+                />
+              )}
+            </div>
+            {dieCut && (
+              <FieldGrid cols={3}>
+                <InchInput
+                  label="Trim round the die (each side)"
+                  value={cut.dieTrim}
+                  onChange={(dieTrim) => setCut({ dieTrim: Math.max(0, dieTrim) })}
+                />
+                {(!cut.together || g.cell.pad) &&
+                  g.parts
+                    .filter((p) => p.ppu > 0)
+                    .map((p) => {
+                      const key = p.key === "short" ? "short" : "long";
+                      const die = cut.dies[key];
+                      const laid = p.lay && p.lay.up > 0 ? p.lay.up : null;
+                      return (
+                        <NumberInput
+                          key={p.key}
+                          label={`${p.label}: number out on the die`}
+                          value={die.out > 0 ? die.out : null}
+                          allowBlank
+                          min={0}
+                          placeholder={laid ? `auto ${laid}` : "auto"}
+                          onChange={(v) => setDie(key, { out: v && v > 0 ? Math.round(v) : 0 })}
+                        />
+                      );
+                    })}
+              </FieldGrid>
+            )}
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-muted-foreground">
+              Saved before slotted or die cut layouts: it keeps its prices, machines as ticked.
+            </span>
+            {!readOnly && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => onChange(partitionWithCutting(I, ctx))}
+              >
+                Quote it slotted or die cut
+              </Button>
+            )}
+          </div>
+        )}
+      </QuoteSection>
+
+      <QuoteSection
         title="Sheet layout"
         hint={chip ? "chipboard off the roll" : "corrugated stock or custom sheets"}
-        help={<p>Waste is on top of the sheet area.</p>}
+        help={
+          <p>
+            {cut
+              ? "Board is priced on the whole sheets used, with the waste on top. Stock sheets take 5% extra from stock for spoilage; sheets ordered to size and roll cuts take none."
+              : "Waste is on top of the sheet area."}
+          </p>
+        }
       >
         {chip ? (
           <Segmented
@@ -473,7 +589,7 @@ export function PartitionForm({
             }}
           />
         )}
-        {!g.cell.pad && (
+        {!g.cell.pad && !cut && (
           <Segmented
             label="Lay out"
             value={I.sheet.layout}
@@ -544,7 +660,7 @@ export function PartitionForm({
           )}
           {sets && layoutMode !== "manual" && (
             <NumberInput
-              label="Partitions a sheet"
+              label={dieCut ? "Partitions a die" : "Partitions a sheet"}
               value={I.sheet.sets > 0 ? I.sheet.sets : null}
               allowBlank
               min={0}
@@ -622,6 +738,9 @@ export function PartitionForm({
                   {mc.label} <b>{money4(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/{per}{" "}
                   · set-up <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
                   {k === "slotter" && h.slotterSetups === 2 ? " × 2 (long and short pieces)" : ""}
+                  {(k === "rotary" || k === "flatbed") && h.dies === 2
+                    ? " × 2 (a die for each piece)"
+                    : ""}
                 </div>
               );
             })}
@@ -652,17 +771,22 @@ export function PartitionForm({
           <CheckChip checked={I.guillotine} onChange={(guillotine) => set({ guillotine })}>
             Guillotine
           </CheckChip>
-          <CheckChip checked={I.slotter} onChange={(slotter) => set({ slotter })}>
-            Slotter
-          </CheckChip>
-          <CheckChip
-            checked={chip || I.diecut}
-            disabled={chip}
-            title={chip ? "Chipboard is always die cut" : undefined}
-            onChange={(diecut) => set({ diecut })}
-          >
-            Die cutter{chip ? " (always for chipboard)" : ""}
-          </CheckChip>
+          {/* Card 121: Cutting decides the slotter or the die cutter. */}
+          {!cut && (
+            <>
+              <CheckChip checked={I.slotter} onChange={(slotter) => set({ slotter })}>
+                Slotter
+              </CheckChip>
+              <CheckChip
+                checked={chip || I.diecut}
+                disabled={chip}
+                title={chip ? "Chipboard is always die cut" : undefined}
+                onChange={(diecut) => set({ diecut })}
+              >
+                Die cutter{chip ? " (always for chipboard)" : ""}
+              </CheckChip>
+            </>
+          )}
           <CheckChip
             checked={I.assembly}
             onChange={(assembly) => set({ assembly })}
@@ -688,10 +812,10 @@ export function PartitionForm({
               title="0 = an existing die. A new one is billed separately."
             >
               <span className="text-muted-foreground text-xs font-medium" aria-hidden>
-                New die (one-time)
+                {h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
               </span>
               <NumberInput
-                aria-label="New die (one-time)"
+                aria-label={h.dies === 2 ? "New die, long pieces" : "New die (one-time)"}
                 className="w-24"
                 value={I.dieCost}
                 prefix="$"
@@ -708,6 +832,35 @@ export function PartitionForm({
                 onChange(on ? { ...rest, dieToConfirm: true } : rest);
               }}
             />
+            {cut && h.dies === 2 && (
+              <>
+                <span
+                  className="flex items-center gap-2"
+                  title="Pieces cut separately can be charged a die each. 0 = an existing die."
+                >
+                  <span className="text-muted-foreground text-xs font-medium" aria-hidden>
+                    New die, short pieces
+                  </span>
+                  <NumberInput
+                    aria-label="New die, short pieces"
+                    className="w-24"
+                    value={cut.die2Cost}
+                    prefix="$"
+                    min={0}
+                    disabled={cut.die2ToConfirm === true}
+                    onChange={(v) => setCut({ die2Cost: v ?? 0 })}
+                  />
+                </span>
+                <ToConfirm
+                  what="New die, short pieces"
+                  checked={cut.die2ToConfirm === true}
+                  onChange={(on) => {
+                    const { die2ToConfirm: _, ...rest } = cut;
+                    set({ cutting: on ? { ...rest, die2ToConfirm: true } : rest });
+                  }}
+                />
+              </>
+            )}
             <CheckChip
               checked={I.strip}
               onChange={(strip) => set({ strip })}
@@ -740,9 +893,11 @@ export function PartitionForm({
         }
         help={
           <p>
-            {I.costFromSheets
-              ? "Material cost from the ordered sheets (incl. overs), $/MSF tier at the total ordered MSF."
-              : `Material cost: ${g.laid ? (g.set ? "sheet area ÷ partitions a sheet, incl. trim" : "sheet area per piece incl. trim") : "piece area"} + ${g.waste}% waste. Tick “Cost from ordered sheets” to cost what you actually buy.`}
+            {cut
+              ? `Material cost: the whole sheets the quantity takes + ${g.waste}% waste. Stock sheets take ${R.stockSpoilagePct}% spoilage from stock; custom sheets and roll cuts none.`
+              : I.costFromSheets
+                ? "Material cost from the ordered sheets (incl. overs), $/MSF tier at the total ordered MSF."
+                : `Material cost: ${g.laid ? (g.set ? "sheet area ÷ partitions a sheet, incl. trim" : "sheet area per piece incl. trim") : "piece area"} + ${g.waste}% waste. Tick “Cost from ordered sheets” to cost what you actually buy.`}
           </p>
         }
       >
@@ -795,7 +950,7 @@ export function PartitionForm({
                     onChange={(v) => v !== null && v >= 1 && editLine(l.key, { up: Math.round(v) })}
                   />
                   <NumberInput
-                    label="Overs"
+                    label={cut ? "Spoilage" : "Overs"}
                     value={l.oversPct}
                     suffix="%"
                     min={0}
@@ -805,7 +960,7 @@ export function PartitionForm({
                 </FieldGrid>
                 <p className="text-muted-foreground text-xs tabular-nums">
                   {os && firstCol
-                    ? `${intText(firstCol.qty)} partitions${l.piecesPerUnit !== 1 ? ` × ${l.piecesPerUnit}` : ""} → ${intText(os.sheetsNet)} sheets${os.oversPct > 0 ? ` (+${os.oversPct}% = ${intText(os.sheets)})` : ""}`
+                    ? `${intText(firstCol.qty)} partitions${l.piecesPerUnit !== 1 ? ` × ${l.piecesPerUnit}` : ""} → ${intText(os.sheetsNet)} sheets${os.oversPct > 0 ? ` (+${os.oversPct}%${cut ? " spoilage" : ""} = ${intText(os.sheets)})` : ""}`
                     : "Add a quantity to see the sheets."}
                   {os?.yieldPct != null ? ` · yield ${Math.round(os.yieldPct)}%` : ""}
                 </p>
@@ -813,15 +968,17 @@ export function PartitionForm({
             );
           })}
         </div>
-        <ChipRow>
-          <CheckChip
-            checked={I.costFromSheets}
-            onChange={(costFromSheets) => set({ costFromSheets })}
-            title="Material = sheets to order (incl. overs) × $/sheet ÷ partitions"
-          >
-            Cost from ordered sheets
-          </CheckChip>
-        </ChipRow>
+        {!cut && (
+          <ChipRow>
+            <CheckChip
+              checked={I.costFromSheets}
+              onChange={(costFromSheets) => set({ costFromSheets })}
+              title="Material = sheets to order (incl. overs) × $/sheet ÷ partitions"
+            >
+              Cost from ordered sheets
+            </CheckChip>
+          </ChipRow>
+        )}
       </QuoteSection>
 
       <Helpers
@@ -1148,6 +1305,19 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
             suffix="%"
             min={0}
             onChange={(v) => set({ wastePct: v ?? 0 })}
+          />
+          <NumberInput
+            label="Stock sheet spoilage"
+            hint="extra stock sheets taken; custom sheets take none"
+            value={R.stockSpoilagePct}
+            suffix="%"
+            min={0}
+            onChange={(v) => set({ stockSpoilagePct: v ?? 0 })}
+          />
+          <InchInput
+            label="Die trim, each side"
+            value={R.dieTrim}
+            onChange={(dieTrim) => set({ dieTrim })}
           />
           <NumberInput
             label="Metric factor (mm → in)"

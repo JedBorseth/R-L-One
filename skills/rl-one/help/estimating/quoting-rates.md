@@ -110,6 +110,10 @@ pallets**:
 
 - **Partitions in a bundle**: the bundle quantity a partition quote uses when its own is blank, a
   multiple of 5 (25 to start).
+- **Stock sheet spoilage**: the percentage added to the stock sheets a partition orders (5 to
+  start). Custom sheets and chipboard rolls add none, and it is not priced.
+- **Die trim, each side**: the trim round a partition's die (0.5" to start), so a die cut sheet
+  is 1" bigger each way than its die. A quote can change it.
 - **Collapsed: boards per piece**: how thick an assembled partition is folded flat: (long + short
   pieces) × this × the board caliper. 1 means the pieces lie flat on one another. Partitions use
   the box table's pallet size, overhang and stack height.

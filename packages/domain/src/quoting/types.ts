@@ -1,3 +1,4 @@
+import type { SpecPartition } from "../PartitionPieces.ts";
 import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
 import type { BoardPricer } from "./board.ts";
 import type { PalletFacts } from "./pallet.ts";
@@ -304,6 +305,29 @@ export interface SpecDraft {
     readonly pieces: ReadonlyArray<SpecPieceDraft>;
     readonly route: ReadonlyArray<SpecRouteDraft>;
   };
+  /**
+   * Pieces of the blank one unit takes, when the quote says (a partition's long pieces);
+   * left out for one. The item's own count, not its style's.
+   */
+  readonly piecesPerUnit?: number;
+  /**
+   * A second blank cut from sheets of its own, on the same board (a partition's short pieces
+   * when its pieces are cut separately, Trello card 121): the item's component 2.
+   */
+  readonly second?: {
+    readonly blankWidthIn: number;
+    readonly blankLengthIn: number;
+    readonly numberUp: number;
+    readonly layout?: { readonly across: number; readonly along: number; readonly turned: boolean };
+    readonly orderedSheet?: {
+      readonly widthIn: number;
+      readonly lengthIn: number;
+      readonly custom: boolean;
+    };
+    readonly piecesPerUnit: number;
+  };
+  /** A partition's pieces and how they are cut, for the item page and job sheet (card 121). */
+  readonly partition?: SpecPartition;
 }
 
 /** One piece of a product made of several, as its own item (`SpecDraft.kit`). */

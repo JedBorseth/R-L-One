@@ -39,6 +39,7 @@ import {
   PIECES2_PER_BOX,
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
+  secondSheetOf,
 } from "../production/pieces.ts";
 import { RACK_TRIM } from "../production/rows.ts";
 import { DECIDED_STOCK_PART } from "../queues/boardSql.ts";
@@ -121,6 +122,8 @@ const JobRow = Schema.Struct({
   numberOutDeckle2: Schema.Int,
   numberOutChop2: Schema.Int,
   pieces2PerBox: Schema.Int,
+  sheet2Deckle16ths: Schema.Int,
+  sheet2Chop16ths: Schema.Int,
   orderedSheets: Schema.Number,
   heldSheets: Schema.Number,
   issuedSheets: Schema.Number,
@@ -387,8 +390,8 @@ const outerOf = (
     return [{ ...first, cover: all }];
   }
   const numberUp2 = Math.max(1, job.numberOutDeckle2 * job.numberOutChop2);
-  const deckle2 = job.blank2Width16ths * job.numberOutDeckle2;
-  const chop2 = job.blank2Length16ths * job.numberOutChop2;
+  // Its own sheet when the item has one (a partition's short pieces, Trello card 121).
+  const { deckle16ths: deckle2, chop16ths: chop2 } = secondSheetOf(job);
   const sameSheet = deckle2 === deckle && chop2 === chop;
   const cover2 = coverLess(
     { ordered: job.orderedSheets2, held: job.heldSheets2, issued: job.issuedSheets2 },
@@ -595,6 +598,8 @@ export class BoardPurchasing extends Context.Service<
                  v.number_out_deckle2 AS "numberOutDeckle2",
                  v.number_out_chop2 AS "numberOutChop2",
                  ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
+                 v.sheet2_deckle_16ths AS "sheet2Deckle16ths",
+                 v.sheet2_chop_16ths AS "sheet2Chop16ths",
                  ${coverColumns}, ${coverOf("2")}
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id

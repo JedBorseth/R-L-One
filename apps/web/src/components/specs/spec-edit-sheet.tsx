@@ -518,7 +518,9 @@ function SpecDesignFields({
           blankManual: value.blankManual,
           scoresManual: value.scoresManual,
           sheetManual: value.sheetManual,
-          ...(count === null
+          // A partition's short pieces are its component 2 whatever its style (Trello card
+          // 121): they come from the quote and stay as they are.
+          ...(count === null || spec.partitionPieces !== null
             ? {}
             : {
                 blank2Width16ths: blank2Width,
