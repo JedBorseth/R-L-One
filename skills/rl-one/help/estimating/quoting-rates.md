@@ -25,10 +25,31 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Benefits on wages | Added to every wage rate to give the burdened labour cost per hour. |
 | Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **Buffer on the bank's rate** (a % added to the bank's rate; see below), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote, and on orders for customers on US dollars, which keep the divisor of the day they were entered: [Orders in US dollars](../sales/orders-in-us-dollars.md); always typed in, with the bank's latest rate shown under it for reference; a quote can use its own), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
 | Customer's quote | **Valid for**, **Lead time**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Print an approval line** (off: customers send a PO instead), **Print "Prices are valid until …" with the terms** (turn it off when your terms already say so). |
-| Pallet prices | What each pallet costs the customer, by name (Standard, Oversize…), with its **Size** (e.g. 40 × 48) and the **Default** a new quote starts at. Up to 12. The standard is a 40 × 48 pallet at $12, the default, so every new quote charges it until staff change it on the quote. While the default has no price, new quotes have no pallet charge. Changing one here changes no quote, item or order already made. Needs `prices.view`. |
+| Pallet prices | What each pallet costs the customer, by name (Standard, Oversize…), with its **Size** (e.g. 40 × 48) and the **Default** a new quote starts at. Up to 12. The standard is a 40 × 48 pallet at $12, the default, so every new quote charges it until staff change it on the quote. While the default has no price, new quotes have no pallet charge. Changing one here changes no quote, item or order already made; **Apply to items** does that for items (below). Needs `prices.view`. |
 | Quote terms | **Closing (printed above the terms)** and **Terms**: see below. |
 | Follow-up | **Follow up after** (working days, Mon–Fri, after a quote is sent; 0 raises no task), **Second follow-up after** (default 10; must be more than the first; 0 for none) and the **Task type** of the CRM tasks. |
 | Approval | **Approval required** (Every quote / Off), **Auto-approve under**, **Minimum margin** (approvers are warned below it), and the **Approvers** (add each by email). With nobody named, nothing needs approval. |
+
+## Giving existing items the pallet charge
+
+Items imported from the old system and from old quotes often have no pallet charge, so their
+orders bill no pallets. **Apply to items**, under the pallet prices, gives existing items the
+default pallet price in one go:
+
+1. Set the default's price (the standard is $12) and **Save settings** first. The button waits
+   while the pallet prices have unsaved changes.
+2. Click **Apply to items** and pick which items:
+   - **Only items with no pallet charge** (the default): items that are free or have another
+     price keep it.
+   - **All items**: every item takes the default, including free ones and other prices.
+3. The dialog says how many items each choice changes, and how many already charge the default.
+   Click **Change *n* items** to apply it.
+
+It changes the item only, every version that is not dead, so new orders charge it. Order lines
+already entered keep their price, invoices stay as they are, and archived items are left alone.
+Each item's **History** shows the change and who made it. Needs `setup.edit` and `prices.edit`
+(Manager, Admin).
+To change one item, use **Price per pallet** on the item.
 
 ## Quote terms
 
