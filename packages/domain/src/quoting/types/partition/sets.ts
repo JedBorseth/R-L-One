@@ -51,6 +51,8 @@ export interface PartitionSetLayout {
   /** Chipboard off the roll: the roll width used. */
   readonly roll?: boolean;
   readonly rollW?: number;
+  /** Die cut (Trello card 121): the die's size inside the sheet's trim, inches. */
+  readonly die?: { readonly w: number; readonly l: number };
 }
 
 export interface PartitionSetPieces {

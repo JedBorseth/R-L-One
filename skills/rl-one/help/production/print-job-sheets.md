@@ -65,7 +65,9 @@ straight to the tablet's default printer.
   shows its sheets and MSF under it. On stock board, "To issue" adds the overage stores issue
   with ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).
 - A box with a second component shows that component's sheets and MSF in its **Component 2**
-  band, and the board's **MSF with comp. 2**. A laminated box's inner sleeve page shows the
+  band, and the board's **MSF with comp. 2**. A partition shows a **Partition** band instead: how
+  it is cut, each piece with how many the job makes, and each sheet with its number up, its die
+  and the sheets the job takes. A laminated box's inner sleeve page shows the
   sleeve board's MSF.
 - The machine route with write-ins for good quantity and initials; packing with pallet tallies;
   notes only when there are any, in a black border (the item's internal notes never print).

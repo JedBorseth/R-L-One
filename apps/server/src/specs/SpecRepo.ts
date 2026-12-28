@@ -243,6 +243,11 @@ const designColumns = {
   component2CrossScores16ths: "component2_cross_scores_16ths",
   component3MillScores16ths: "component3_mill_scores_16ths",
   component3CrossScores16ths: "component3_cross_scores_16ths",
+  piecesPerUnit: "pieces_per_unit",
+  pieces2PerUnit: "pieces2_per_unit",
+  sheet2Deckle16ths: "sheet2_deckle_16ths",
+  sheet2Chop16ths: "sheet2_chop_16ths",
+  partitionPieces: "partition_pieces",
   printed: "printed",
   printMethod: "print_method",
   printRef: "print_ref",
@@ -1092,9 +1097,15 @@ export class SpecRepo extends Context.Service<
           WHERE id = ${versionId} AND NOT die_cut AND die_cut_type IS NOT NULL
         `.pipe(Effect.orDie);
         // Component 2's and 3's sizes and scores belong to a style with that many components.
-        const [pieces] = yield* sql<{ components: number; second: boolean; third: boolean }>`
+        const [pieces] = yield* sql<{
+          components: number;
+          partition: boolean;
+          second: boolean;
+          third: boolean;
+        }>`
           SELECT (SELECT count(*) FROM style_components sc WHERE sc.style_id = v.style_id)::int
                    AS components,
+                 (v.partition_pieces IS NOT NULL) AS partition,
                  (v.blank2_width_16ths > 0 OR v.blank2_length_16ths > 0
                   OR v.number_out_deckle2 > 1 OR v.number_out_chop2 > 1
                   OR cardinality(v.component2_mill_scores_16ths) > 0
@@ -1108,7 +1119,8 @@ export class SpecRepo extends Context.Service<
             message: "Only an item whose style has three components has component 3 scores",
           });
         }
-        if (pieces?.second && pieces.components < 2) {
+        // A partition carries its short pieces as component 2 whatever its style (card 121).
+        if (pieces?.second && pieces.components < 2 && !pieces.partition) {
           return yield* new ValidationFailed({
             message:
               "Only an item whose style has two or more components has a second component's blank, number out or scores",
@@ -1123,6 +1135,10 @@ export class SpecRepo extends Context.Service<
           row.board_combination = combination === null ? null : JSON.stringify(combination);
         }
         if (input.colours !== undefined) row.colours = [...input.colours];
+        if (input.partitionPieces !== undefined) {
+          row.partition_pieces =
+            input.partitionPieces === null ? null : JSON.stringify(input.partitionPieces);
+        }
         if (input.millScores16ths !== undefined) row.mill_scores_16ths = [...input.millScores16ths];
         if (input.crossScores16ths !== undefined) {
           row.cross_scores_16ths = [...input.crossScores16ths];

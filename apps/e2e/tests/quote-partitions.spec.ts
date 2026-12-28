@@ -89,6 +89,8 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
       slotter: true,
       sheeter: false,
       sheet: { ...stored.inputs.sheet, mode: "custom", stockW: 48, stockL: 80, layout: "sets" },
+      // Card 121: slotted together, so no trim.
+      cutting: { method: "slotted", together: true, dieTrim: 0.5, dies: {}, die2Cost: 0 },
       columns: { mode: "qty", values: [1000] },
     },
   });
@@ -109,7 +111,11 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   expect(Math.abs((metric?.y ?? 0) - cells)).toBeLessThan(24);
 
   // Card 54: four rows of 2 long + 3 short pieces, 40 × 54, 4 up.
-  await expect(page.getByRole("group", { name: "Lay out" })).toBeVisible();
+  const pieces = page.getByRole("group", { name: "Pieces", exact: true });
+  await expect(pieces.getByRole("button", { name: "Pieces together" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(page.getByText("Whole partitions:")).toContainText(
     "4 up on 40 × 54 · 4 rows of 2 long + 3 short, rows along the Length · no trim",
   );
@@ -124,11 +130,10 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   await page.getByRole("button", { name: "Use the worked-out number" }).click();
   await expect(page.getByText("Whole partitions:")).toContainText("4 up on 40 × 54");
 
-  // Each piece on its own sheet is still there, as rl-erp laid them.
-  const layOut = page.getByRole("group", { name: "Lay out" });
-  await layOut.getByRole("button", { name: "Each piece on its own sheet" }).click();
+  // Pieces cut separately: a sheet for each piece (card 121).
+  await pieces.getByRole("button", { name: "Pieces separately" }).click();
   await expect(page.getByText(/^Long pieces 10 × 12:/)).toBeVisible();
-  await layOut.getByRole("button", { name: "Whole partitions on one sheet" }).click();
+  await pieces.getByRole("button", { name: "Pieces together" }).click();
 
   // Card 56: collapsed 10 × 16, five C-flute boards thick (0.78125 in); bundles of 25 are
   // 19.53 in, 2 layers in 48 in; 13 bundles a layer on the pallet with 2 in overhang.

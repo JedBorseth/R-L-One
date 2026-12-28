@@ -110,7 +110,8 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
 
   // Board and packing in the edit sheet.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.getByRole("dialog");
+  // By name: a combobox's popover is a dialog too, and lingers while it animates closed.
+  const sheet = page.getByRole("dialog", { name: `Edit item ${specNo}` });
   await choose(page, "Board from", "A mill");
   await sheet.getByLabel("Grade and supplier").click();
   await page.getByPlaceholder("Search grade or supplier…").fill(grade);

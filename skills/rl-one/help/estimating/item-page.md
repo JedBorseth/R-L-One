@@ -82,6 +82,11 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
   `prices.edit` to set).
 - **Route**: how the job runs through the factory ([Set an item's route](set-an-item-route.md)).
+- **Partition pieces** (partitions converted from a quote): how the partition is cut (slotted or
+  die cut, pieces together or separately), each piece with how many a partition takes, its size
+  and slots, and each sheet with its number up, its die and the sheets the first price break
+  takes. The design shows the long pieces as the blank and the short pieces under it, with how
+  many a partition takes. Requote the item to change how it is cut.
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
   ([Cost an item](cost-an-item.md)).

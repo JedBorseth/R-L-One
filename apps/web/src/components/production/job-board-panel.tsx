@@ -41,9 +41,11 @@ export const jobBoardLines = (sheet: JobSheet): ReadonlyArray<BoardLine> => {
     ].join(" · ");
   const inner = sheet.innerSleeve?.board ?? null;
   const second = sheet.secondComponent;
+  // A partition's pieces cut separately (Trello card 121): its long and short pieces.
+  const pieces = sheet.partition !== null && second !== null;
   return [
     {
-      label: inner ? "Outer" : second ? "Component 1" : "Board",
+      label: inner ? "Outer" : pieces ? "Long pieces" : second ? "Component 1" : "Board",
       grade: board.grade,
       what: what(board),
       sheet: [board.sheetDeckle16ths, board.sheetChop16ths],
@@ -53,7 +55,7 @@ export const jobBoardLines = (sheet: JobSheet): ReadonlyArray<BoardLine> => {
     ...(second
       ? [
           {
-            label: "Component 2",
+            label: pieces ? "Short pieces" : "Component 2",
             grade: board.grade,
             what: `${board.grade} · its own sheets`,
             sheet: [second.sheetDeckle16ths, second.sheetChop16ths],

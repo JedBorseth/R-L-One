@@ -2,7 +2,10 @@ import {
   boardMsf,
   combinationText,
   type DocketType,
+  inchesText,
   type JobSheet,
+  partitionCutText,
+  partitionSheetsFor,
   sheetFt2Of,
   withOverage,
 } from "@rl-one/domain";
@@ -170,8 +173,14 @@ function DocketPage({
       />
 
       {docket !== "labour" && <ToolingBands sheet={sheet} />}
-      {sheet.piecesPerBox > 1 && <TwoPieceBand sheet={sheet} />}
-      {sheet.secondComponent && <SecondComponentBand sheet={sheet} />}
+      {sheet.partition ? (
+        <PartitionBand sheet={sheet} />
+      ) : (
+        <>
+          {sheet.piecesPerBox > 1 && <TwoPieceBand sheet={sheet} />}
+          {sheet.secondComponent && <SecondComponentBand sheet={sheet} />}
+        </>
+      )}
       {inner && <LaminatedBand side="outer" inner={inner} />}
 
       <Box>
@@ -665,6 +674,34 @@ function TwoPieceBand({ sheet }: { readonly sheet: JobSheet }) {
         {formatInteger(sheet.quantity * sheet.piecesPerBox)}
       </BandFact>
       <BandFact label="Boxes">{formatInteger(sheet.quantity)}</BandFact>
+    </Band>
+  );
+}
+
+/**
+ * PARTITION (Trello card 121): one item, its long and short pieces underneath. Each piece, how
+ * many the job makes, and each sheet they are cut from with the sheets the job takes.
+ */
+function PartitionBand({ sheet }: { readonly sheet: JobSheet }) {
+  const p = sheet.partition!;
+  const sheets = partitionSheetsFor(p, sheet.quantity);
+  const inches = (w: number, l: number) => `${inchesText(w)} × ${inchesText(l)}″`;
+  return (
+    <Band label="Partition" note={`${p.cells} · ${partitionCutText(p)}.`}>
+      {p.pieces.map((x) => (
+        <BandFact key={x.key} label={`${x.label} (H × L)`}>
+          {x.perUnit} × {inches(x.heightIn, x.lengthIn)} ·{" "}
+          {formatInteger(sheet.quantity * x.perUnit)}
+        </BandFact>
+      ))}
+      {sheets.map(({ sheet: s, sheets: n }) => (
+        <BandFact key={s.key} label={`${s.label} sheet (W × L)`}>
+          {inches(s.widthIn, s.lengthIn)} · {s.up} up · {formatInteger(n)} sheets
+          {s.dieWidthIn !== null && s.dieLengthIn !== null
+            ? ` · die ${inches(s.dieWidthIn, s.dieLengthIn)}`
+            : ""}
+        </BandFact>
+      ))}
     </Band>
   );
 }

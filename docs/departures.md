@@ -2464,14 +2464,29 @@ minimum. Migration `20261230050000_spec_packing_and_charge_breaks.sql`; `boughtI
 
 A product quoted in pieces: **the old system** keeps a partition's A and B pieces as components 1
 and 2 of one spec (`dimwidth2`, `nodecal2`) and one board. **RL One** converts a quote whose
-pieces each need their own blank and sheet (a partition's long and short pieces, a custom quote's
-board lines), or that takes several of one piece, into a kit with an item per piece, the kit
+pieces each need their own blank and sheet (a custom quote's board lines), or that takes several
+of one piece, into a kit with an item per piece, the kit
 taking as many of each as the quote
 puts in a unit; the pieces are approved with the kit's order (docs/quoting.md, "Kits and
 pieces"). A laminated box stays one item, its inner sleeve with its own board. Why: Board to
 order, the job sheet and the stock screen count only a spec's first blank, and a custom quote's
 lines can be on different boards; as items, each piece's board is proposed, cut and booked like
 any job's, through the kit machinery that already exists. `ConvertQuote`, `SpecDraft.kit`.
+A partition is no longer a kit: see "Partitions are one item".
+
+Partitions are one item: **OrderlineBOX** set partitions up as kits of a long-piece and a
+short-piece item, and rl-erp prices each piece on a sheet of its own, always die cut on
+chipboard (round 18). **RL One** keeps every partition as one item with one price, its long and
+short pieces tracked underneath (Trello card 121, December 2026), and quotes it slotted or die
+cut, the pieces together or separately (docs/quoting.md, "Partition cutting"). Die cut adds 0.5"
+trim round the die; slotted adds none, chipboard included. Board is priced on the whole sheets or
+roll footage used plus rl-erp's waste on the layout; stock sheets add 5% to the sheets to order,
+not to the price; custom sheets add nothing. Converted, the long pieces are the item's blank and
+the short pieces its second component, as the old system kept partitions (`dimwidth2`), with
+their own ordered sheet and pieces a partition (`sheet2_*`, `pieces_per_unit`). Quotes saved
+before keep their prices until requoted. Why: staff sell and make a partition as one thing;
+the kits made two items to approve, stock and price for one product. Migration
+`20270209182215_partition_pieces.sql`; `PartitionInputs.cutting`, `SpecPartition`.
 
 Partition sheet layout: **the old system**'s partition calculator (`PCKt001y`) works out the A
 and B pieces per sheet one piece at a time, and rl-erp lays each piece on a sheet of its own.
@@ -3851,6 +3866,18 @@ RPCs stay (`listDespatches`, `pageDespatches`, `listDespatchHistory`); `pageDesp
 the order and missing-proof filters. `apps/web/src/routes/_staff/despatches/index.tsx`.
 
 ## Waiting on a decision
+
+- **Partitions outside the four layouts** (Trello card 121). RL One quotes partitions slotted or
+  die cut, the pieces together or separately. Whether any partition RL makes fits none of the
+  four is open; no fifth layout is built.
+- **Corrugator sheet limits for partitions** (Trello card 121). A custom partition sheet is cut
+  down from the stock sheet size on Quoting rates; each corrugator's minimum and maximum, and
+  keeping close to 40 × 48, are not applied, since RL One holds no corrugator sheet limits for
+  quoting yet.
+- **Partition spoilage** (Trello card 121). Stock sheets add 5% to the sheets to order and custom
+  sheets none; the price carries rl-erp's waste on the layout (10%), not the 5%. Whether the 5%
+  should also be priced, and whether Board to order should add it to stock sheets bought for a
+  job (it orders exactly), is the owner's to confirm.
 
 - **Credit status codes.** RL One keeps the old system's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from

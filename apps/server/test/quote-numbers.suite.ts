@@ -222,7 +222,8 @@ export const quoteNumbersSuite = () =>
               expect(yield* ordered(quote), `${each} a unit`).toEqual({ sheets, hours: [hours] });
             }
 
-            // Three long pieces a partition and no short ones, 32 off a 48 × 80 sheet.
+            // Three long pieces a partition and no short ones, slotted separately (no trim): 32
+            // off a 48 × 80 sheet. A new quote starts die cut together (Trello card 121).
             const partition = yield* quoted("partition", (d) => ({
               ...d,
               columns: { mode: "qty", values: [1000] },
@@ -234,6 +235,7 @@ export const quoteNumbersSuite = () =>
               W: 10,
               H: 10,
               sheet: { ...(d.sheet as object), mode: "custom", layout: "pieces" },
+              cutting: { ...(d.cutting as object), method: "slotted", together: false },
             }));
             expect(priced(partition).sheets).toBe(94);
             expect((yield* ordered(partition)).sheets).toBe(94);

@@ -29,6 +29,7 @@ import { ItemNo, ItemPrefixTaken } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { specSampleMakings, specSampleStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
+import { SpecPartition } from "./PartitionPieces.ts";
 import { DieCutType } from "./SheetSize.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
@@ -224,6 +225,21 @@ const SpecDesignFields = {
   component2CrossScores16ths: Scores,
   component3MillScores16ths: Scores,
   component3CrossScores16ths: Scores,
+  /**
+   * Pieces of component 1's blank, and of component 2's, one unit takes, when the item says (a
+   * partition's 2 long and 3 short pieces, Trello card 121); 0 = the style's component
+   * quantity. Board to order and the job sheet count sheets with them.
+   */
+  piecesPerUnit: NonNegativeInt,
+  pieces2PerUnit: NonNegativeInt,
+  /**
+   * Component 2's own sheet, sixteenths (a partition's short pieces on their die's sheet or a
+   * stock sheet); 0 = its blank times its number out.
+   */
+  sheet2Deckle16ths: Sixteenths,
+  sheet2Chop16ths: Sixteenths,
+  /** A partition's pieces and how they are cut (Trello card 121); null for anything else. */
+  partitionPieces: Schema.NullOr(SpecPartition),
   printed: Schema.Boolean,
   printMethod: Schema.NullOr(SpecPrintMethod),
   printRef: Schema.String,

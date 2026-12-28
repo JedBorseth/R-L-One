@@ -29,6 +29,7 @@ import { BoardOveragePct } from "./Company.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard, JobBoardState } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
+import { SpecPartition } from "./PartitionPieces.ts";
 import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
 import { JobSample, SpecRoutePiece } from "./Spec.ts";
 
@@ -656,6 +657,11 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
       msf: Schema.Number,
     }),
   ),
+  /**
+   * A partition's pieces and how they are cut (Trello card 121): the docket lists each piece
+   * and the sheets it is cut from. Null for anything else.
+   */
+  partition: Schema.NullOr(SpecPartition),
   quantity: Schema.Number,
   dueOn: IsoDate,
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
