@@ -84,6 +84,8 @@ export const specEventsQuery = (specNo: string) =>
 
 export const cloneSpecMutation = RlOneClient.mutation("cloneSpec");
 export const moveSpecMutation = RlOneClient.mutation("moveSpec");
+/** A new number for an item, every version with it (managers and admins). */
+export const renumberSpecMutation = RlOneClient.mutation("renumberSpec");
 export const archiveSpecMutation = RlOneClient.mutation("archiveSpec");
 export const previewSpecArchiveMutation = RlOneClient.lookup("previewSpecArchive");
 export const archiveOldSpecsMutation = RlOneClient.mutation("archiveOldSpecs");

@@ -139,6 +139,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
+| `renumberSpec` | Give an item a new number, every version with it (after a customer's item letters change): parts, quotes, recosts, comments and watches take it, everything else follows by id; the old number stays searchable, opens the item and is in its history (docs/departures.md, "Item numbers"). Managers and admins (`setup.edit`). |
 | `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
 | `setSpecPalletPrice` | What each pallet costs the customer (0 for free, null for no pallet charge), in place at any status; orders already entered keep theirs. |

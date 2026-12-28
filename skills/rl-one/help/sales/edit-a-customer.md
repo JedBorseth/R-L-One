@@ -84,7 +84,11 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
   own tax code, which wins for goods delivered there ([Which tax code is
   used](delivery-addresses.md#which-tax-code-is-used)).
 - **Item letters**: draft quotes take new letters straight away; items and sent quotes keep the
-  numbers they have. `XXX` is kept for quotes with no customer. Left empty, the first item
+  numbers they have. The customer's count carries on: with `ZZA1000` and `ZZA1001` already made,
+  changing the letters to `ZZB` makes the next new quote or item `ZZB1002`. To give an existing
+  item the new letters, a manager or admin renumbers it from its item page ([Renumber an
+  item](../estimating/copy-move-archive-items.md#renumber-an-item)). Letters another customer
+  uses are refused. `XXX` is kept for quotes with no customer. Left empty, the first item
   suggests letters.
 - **Credit status** is described in [Put an account on stop](put-an-account-on-stop.md).
 - The account code isn't on this sheet. To change it, see below.

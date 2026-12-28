@@ -18,6 +18,7 @@ import {
   ArchiveRestoreIcon,
   ArrowRightLeftIcon,
   CopyIcon,
+  HashIcon,
   HistoryIcon,
   type LucideIcon,
   SparklesIcon,
@@ -48,6 +49,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatInteger, todayIso } from "@/lib/format";
 import {
   deleteSpecsMutation,
@@ -61,6 +63,7 @@ import {
   cloneSpecMutation,
   moveSpecMutation,
   previewSpecArchiveMutation,
+  renumberSpecMutation,
   specEventsQuery,
   specsKey,
 } from "@/rpc/specs";
@@ -81,9 +84,12 @@ const failure = (exit: Exit.Exit<unknown, unknown>, fallback = "The server did n
 /* Header actions on the spec page                                                            */
 /* ------------------------------------------------------------------------------------------ */
 
-type Open = "copy" | "move" | "archive" | null;
+type Open = "copy" | "move" | "renumber" | "archive" | null;
 
-/** Copy, move to another customer, archive or restore: the spec page's header actions. */
+/**
+ * Copy, move to another customer, renumber, archive or restore: the spec page's header
+ * actions.
+ */
 export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail }) {
   const { canCall } = useAccess();
   const [open, setOpen] = useState<Open>(null);
@@ -110,6 +116,12 @@ export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail })
         <Button variant="outline" size="sm" onClick={() => setOpen("copy")}>
           <CopyIcon />
           Copy
+        </Button>
+      )}
+      {canCall("renumberSpec") && (
+        <Button variant="outline" size="sm" onClick={() => setOpen("renumber")}>
+          <HashIcon />
+          Renumber
         </Button>
       )}
       {!canCall("archiveSpec") ? null : spec.archived ? (
@@ -139,6 +151,11 @@ export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail })
       <Dialog open={open === "move"} onOpenChange={close}>
         <DialogContent className="sm:max-w-md">
           {open === "move" && <MoveForm spec={spec} onDone={() => setOpen(null)} />}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={open === "renumber"} onOpenChange={close}>
+        <DialogContent className="sm:max-w-md">
+          {open === "renumber" && <RenumberForm spec={spec} onDone={() => setOpen(null)} />}
         </DialogContent>
       </Dialog>
       <Dialog open={open === "archive"} onOpenChange={close}>
@@ -327,6 +344,111 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
   );
 }
 
+function RenumberForm({
+  spec,
+  onDone,
+}: {
+  readonly spec: SpecDetail;
+  readonly onDone: () => void;
+}) {
+  const navigate = useNavigate();
+  const renumber = useAtomSet(renumberSpecMutation, { mode: "promiseExit" });
+  const [newNo, setNewNo] = useState<string>(spec.specNo);
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const typed = newNo.trim().toUpperCase();
+
+  const submit = async () => {
+    if (!/^[A-Z0-9][A-Z0-9.-]{0,23}$/.test(typed)) {
+      setError("Type the new item number: letters and digits, like ABC1000.");
+      return;
+    }
+    if (typed === spec.specNo) {
+      setError(`Item ${spec.specNo} already has that number.`);
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const exit = await renumber({
+      payload: {
+        specNo: spec.specNo,
+        newSpecNo: typed,
+        ...(reason.trim() ? { reason: reason.trim() } : {}),
+      },
+      reactivityKeys: [specsKey],
+    });
+    setPending(false);
+    if (Exit.isFailure(exit)) {
+      setError(describeExit(exit));
+      return;
+    }
+    toast.success(`Item ${spec.specNo} is now ${exit.value.specNo}`);
+    onDone();
+    void navigate({
+      to: "/specs/$specNo",
+      params: { specNo: exit.value.specNo },
+      search: {},
+      replace: true,
+    });
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Renumber item {spec.specNo}</DialogTitle>
+        <DialogDescription>
+          Every version takes the new number, and so do its stock, quotes, orders, jobs, purchase
+          orders, despatches and invoices. Search still finds it by {spec.specNo}, and its history
+          keeps the change. Labels and paperwork already printed keep the old number.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-2">
+        <Label htmlFor="renumber-spec-no">New item number</Label>
+        <Input
+          id="renumber-spec-no"
+          value={newNo}
+          onChange={(e) => {
+            setNewNo(e.target.value.toUpperCase());
+            setError(null);
+          }}
+          className="font-mono"
+          autoComplete="off"
+          maxLength={24}
+          aria-invalid={error !== null}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="renumber-spec-reason">Reason</Label>
+        <Input
+          id="renumber-spec-reason"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Optional; kept in the item's history"
+          autoComplete="off"
+          maxLength={200}
+        />
+      </div>
+      <FormError message={error} />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Renumbering…" : "Renumber item"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
 function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
   const archive = useAtomSet(archiveSpecMutation, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
@@ -402,6 +524,7 @@ const eventIcon: Record<SpecEvent["kind"], LucideIcon> = {
   copied_from: CopyIcon,
   copied_to: CopyIcon,
   moved: ArrowRightLeftIcon,
+  renumbered: HashIcon,
   archived: ArchiveIcon,
   restored: ArchiveRestoreIcon,
   ai_reviewed: SparklesIcon,
@@ -441,6 +564,12 @@ function EventText({ event }: { readonly event: SpecEvent }) {
           Moved from <Code>{event.fromCustomerCode}</Code> to <Code>{event.toCustomerCode}</Code>
         </>
       );
+    case "renumbered":
+      return (
+        <>
+          Renumbered from <Code>{event.fromItemNo}</Code> to <SpecLink specNo={event.toItemNo} />
+        </>
+      );
     case "archived":
       return <>Archived</>;
     case "restored":
@@ -450,7 +579,10 @@ function EventText({ event }: { readonly event: SpecEvent }) {
   }
 }
 
-/** Copies, moves, archiving and restoring, and an AI conversion checked, newest first. */
+/**
+ * Copies, moves, renumbering, archiving and restoring, and an AI conversion checked, newest
+ * first.
+ */
 export function SpecHistory({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specEventsQuery(specNo));
   const events = AsyncResult.isSuccess(result) ? result.value : undefined;

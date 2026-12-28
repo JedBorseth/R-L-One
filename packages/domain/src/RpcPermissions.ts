@@ -208,6 +208,9 @@ export const RPC_PERMISSIONS = {
   // it, `prices.view`, which the handlers enforce by blanking it).
   setSpecPotentialValue: "prices.edit",
   moveSpec: "estimating.edit",
+  // A new item number reaches every record that names the item, and paperwork already out
+  // carries the old one: managers and admins only, like changing an account code.
+  renumberSpec: "setup.edit",
   // Whoever keeps the item moves its stock to a new version, as does whoever keeps stock.
   moveSpecVersionStock: ["estimating.edit", "stock.edit"],
   archiveSpec: "estimating.edit",

@@ -1,14 +1,15 @@
 ---
-title: Copy, move, archive or delete items
-summary: Copy an item for the same or another customer, move it to another customer, archive one or many old items, restore them, or delete unused items for good.
+title: Copy, move, renumber, archive or delete items
+summary: Copy an item for the same or another customer, move it to another customer, give it a new item number, archive one or many old items, restore them, or delete unused items for good.
 screens: ["/specs/$specNo", "/specs"]
 roles: [estimating, sales, manager, admin]
 ---
 
-# Copy, move, archive or delete items
+# Copy, move, renumber, archive or delete items
 
-Housekeeping on items. Every copy, move, archive and restore is written to the item's
-**History** tab with who did it and why. All need `estimating.edit`.
+Housekeeping on items. Every copy, move, renumber, archive and restore is written to the item's
+**History** tab with who did it and why. All need `estimating.edit`, except renumbering, which
+only managers and admins can do.
 
 ## Copy an item
 
@@ -27,6 +28,29 @@ On the item page, **Move**. Pick the **New customer**, give an optional **Reason
   being used; delivery address and contact are cleared.
 - Refused while the item has open orders, open jobs, open purchase order lines or stock: finish,
   cancel or transfer them first.
+
+## Renumber an item
+
+For when a customer's item letters change (Edit on the customer, **Item letters**) and its
+existing items should match, or a number was given by mistake. Managers and admins only
+(`setup.edit`).
+
+On the item page, **Renumber**. Type the **New item number** (it starts as the current one:
+change the letters, say `ZZA1000` to `ZZB1000`), give an optional **Reason**, and click
+**Renumber item**. The page opens under the new number.
+
+- Every version takes it: `ZZA1000.1` becomes `ZZB1000.1`.
+- Stock, quotes, orders, jobs, purchase orders, despatches, invoices, comments and watchers all
+  show the new number. Open orders, jobs and stock don't stop it.
+- The old number isn't lost: the header says **Was ZZA1000**, search finds the item by it, an old
+  link opens it, and History shows "Renumbered from ZZA1000 to ZZB1000". No other item can be
+  given an old number.
+- Refused when another item has or had the number, a part or quote has it, or its letters are
+  another customer's.
+- Pallet labels, job sheets and paperwork already printed keep the old number: reprint any still
+  in use.
+- The customer's next new item carries on from its count in its letters now (`ZZB1002` after
+  `ZZB1000` and `ZZB1001`), and skips any number already taken.
 
 ## Archive and restore one item
 
@@ -59,7 +83,8 @@ why.
 ## Coming from the old system
 
 Replaces Amend Specification Customer (`PCKs022`), Archive Specifications (`PCKs020`) and Delete
-Specifications (`PCKs004`). The old system moved archived specs to a separate file with everyone out
+Specifications (`PCKs004`). The old system had no item numbers of its own to change (staff typed
+them into the customer reference), so renumbering is new. The old system moved archived specs to a separate file with everyone out
 of the system and kept no record; RL One archives in place, one click undoes it, and each step is
 recorded.
 
