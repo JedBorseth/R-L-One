@@ -130,7 +130,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | RPC | What |
 | --- | --- |
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
-| `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived and with stock on the server ([paging](#paged-lists)). |
+| `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived, with stock, AI not checked and imported items with no original quote on the server ([paging](#paged-lists)). |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `searchQuotesBySize` | Quotes not yet made into items within a tolerance of L x W x D, any customer, closest first; a requoted quote shows as its newest version. No prices. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
@@ -139,6 +139,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
+| `renumberSpec` | Give an item a new number, every version with it (after a customer's item letters change): parts, quotes, recosts, comments and watches take it, everything else follows by id; the old number stays searchable, opens the item and is in its history (docs/departures.md, "Item numbers"). Managers and admins (`setup.edit`). |
 | `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
 | `setSpecPalletPrice` | What each pallet costs the customer (0 for free, null for no pallet charge), in place at any status; orders already entered keep theirs. |
@@ -270,7 +271,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `upcomingJobs` | Outstanding jobs due on or before a day (overdue too), soonest first, with route and quantity: the daily tasks sheet's jobs due soon. |
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. A new job is planned on them as it is made. |
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
-| `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
+| `planningSettings`, `updatePlanningSettings` | The planning buffer (working days between a suggested plan's finish and the due date) and the board lead days (working days before the customer's due date an unplanned job needs its board: Board to order's and Board decisions' estimated "Board needed by"). A setting left out stays as it is. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. Takes the job's planned rolls off stock at the feet used (`rollUsed`, else the planned feet). |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. With `final`, it is checked first (close-out checks): any warning needs a reason, kept on the receipt. |
 | `bookProductionToStock` | Book production on a job's step and its finished goods to stock in one transaction (the office's booking dialog on the last step booked complete): both or neither, with every rule `bookProduction` and `bookToStock` apply. |
@@ -351,13 +352,13 @@ processes it ([departures](departures.md#board-sourcing-is-decided-then-processe
 
 | RPC | What |
 | --- | --- |
-| `listBoardDecisions` | Decisions by status or job (open ones by default), each with its job, the board it needs and has on order, held or issued, the decision and its history. Prices need `costs.view`. |
+| `listBoardDecisions` | Decisions by status or job (open ones by default), each with its job, its customer's due date and when its board is needed (as Board to order works it out), the board it needs and has on order, held or issued, the decision and its history. Prices need `costs.view`. |
 | `sendForBoardDecision` | Sends an open job on mill board for a decision, with a note; one sent back goes again on the same decision. Needs `orders.edit` or `purchasing.edit`. Order entry offers it per line. |
 | `getBoardDecisionOptions` | What the decider chooses from: the job's proposed board order (sheet size, sheets still short, suppliers with their price bands) and the free stock sheets of its grade. |
 | `decideBoardSourcing` | Stock sheets (any stock sheet, of any grade, sheets no more than are free; the blank must fit) or an order (a supplier of the grade, sheets, price, due date), with a note; changeable until processed. |
 | `listStockBoardSheets` | Every stock board sheet with free stock, of any grade, with its grade, flute and liner read from the grade's text, size, free sheets and cost (blanked without `costs.view`): the stock board picker's list, on Board decisions, Board to order and issuing a sample's board. Needs `stock.view`, so the shop floor can pick a sample's sheet. |
 | `useStockBoardForJob` | Board to order's "Use stock board": sends the job for a decision (or takes its open one) and decides stock sheets on it in one step (`purchasing.decide`). |
-| `returnBoardDecision` | Sends a decision back to the office with a question. |
+| `returnBoardDecision` | Sends a decision back to the office with a question, which is required; whoever sent the job for the decision is told on the bell. Sending it again (`sendForBoardDecision`) carries the office's answer, and tells whoever sent it back. |
 | `processBoardDecision` | Raises the board PO for an order decision, for the job, refused once its board is covered; marks a stock decision processed, its job sheet printing the stock sheet. |
 | `cancelBoardDecision` | Cancels an open decision with a reason; cancelling or completing the job cancels it too. Needs `orders.edit` or `purchasing.edit`. |
 
@@ -474,13 +475,14 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `setJobRollWaste` | A job's set-up waste, linear feet added to its first roll. |
 | `rollStockToOrder` | Roll stock to order: for each roll supplier, each width's on hand, on order, open demand and minimum, the rolls it is short, and a full truck proposed (shortages first, then the most-used widths up to the truck's minimum, within its maximum). |
 | `raiseRollStockOrder` | One roll PO for a supplier's truck as edited: each width's rolls in pounds at a price per ton, to general stock, adding a roll part where none exists. |
-| `listInks` | Ink (docs/ink.md): every ink colour, stock or customer ink, with its customer, supplier and price on file (blank without `costs.view`), unit and pail size, minimum and re-order level, the amount a job usually takes and the least to order, on hand, free, on order and used in the last 90 days, the open jobs still to print with it and what they need, the plates linked to it, and whether it is below its minimum, short for jobs or waiting on a PO. |
+| `listInks` | Ink (docs/ink.md): every ink colour, stock or customer ink, with its customer, supplier and price on file (blank without `costs.view`), unit and pail size, minimum and re-order level, the amount a job usually takes and the least to order, on hand, free, on order and used in the last 90 days, the open jobs still to print with it and what they need, the plates linked to it, and whether it is below its minimum, short for jobs or waiting on a PO, and when it was last counted and by whom. |
 | `upsertInk` | Add an ink (a new stocked part, kind other) or change one: colour, type, customer, supplier, the supplier's price per unit on file (`costs.view`), unit (litres for a new ink), pail size (20 for a new ink in litres), minimum, re-order level, amount per job, least to order, in use. |
 | `listPlateInks` | A print plate set's colours and the ink each is linked to. |
 | `setPlateInks` | Link or unlink a plate set's colours to inks; links for colours no longer on the plate go. |
 | `jobInks` | The inks a job prints with, from its item's plate: each with free stock, on order, booked against the job, and whether it is in, on order (or late), to order, or already booked; and the plate colours not linked to an ink. |
-| `inkToOrder` | Ink to order: inks whose free stock plus on order does not cover their open jobs, and stock ink below its minimum, by supplier, each with the jobs waiting and the quantity proposed (at least the least to order, in whole pails for ink bought in pails) and the pail size. |
-| `raiseInkOrder` | One sundry PO to a supplier for the inks given, in each ink's unit at the price on file unless one is typed; receiving it puts the ink in stock. |
+| `inkToOrder` | Ink to order: inks whose free stock plus on order does not cover their open jobs, and stock ink below its minimum, by supplier, each with on hand, its last count, the jobs waiting (with the day each is planned to run) and the quantity proposed (at least the least to order, in whole pails for ink bought in pails) and the pail size. |
+| `raiseInkOrder` | One sundry PO to a supplier for the inks given, in each ink's unit at the price on file unless one is typed; receiving it puts the ink in stock. An ink with no supplier on file takes this supplier. |
+| `countInk` | A count of an ink on the shelf: on hand becomes the amount counted, as stock adjustments whose reason gives the old and new amounts (who and when are on the movement), refused if on hand moved since it was typed; kept as the ink's last count even when nothing changed. Past job costs are untouched. |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 | `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
 | `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |
@@ -713,6 +715,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms) and one rate table. |
 | `latestFxRate` | The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch); any signed-in staff. |
 | `refreshFxRate` | Fetch the Bank of Canada's rate now, save it, and set the buying FX to it while "follow the bank" (`fxAuto`) is on. |
+| `countItemPalletCharges`, `applyItemPalletCharge` | Existing items by their pallet charge against the default pallet price, and giving them that price in one go: only items with no pallet charge, or all items (Setup > Quoting rates > Pallet prices > Apply to items). Every version that is not dead of each item that is not archived; order lines and invoices keep what they took (`prices.view` to count; `setup.edit` and `prices.edit` to apply). |
 | `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. |
 | `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`setup.edit`). |
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
@@ -897,6 +900,8 @@ the bought-in order lines still to order.
 | RPC | What |
 | --- | --- |
 | `workQueues` | The dashboard's queues as counts: quotes to approve, specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue PO lines, board in but not issued, finished jobs not booked to stock, lines ready to ship, despatches without their proof of delivery. Each is null for staff without the permission of the action that clears it (`QUEUE_PERMISSIONS`). |
+| `toOrderCounts` | The "To order" page's tab counts, worked out as the dashboard's queues are: jobs needing board, stock sheet sizes to re-order, roll widths to order, inks short for jobs or below minimum (each once), dies and plates to order or repair, POs not sent. Each is null for a tab the user cannot open (`TO_ORDER_TAB_PERMISSIONS`). |
+| `listPurchaseOrdersNotSent` | Open POs of every type not yet printed or marked as sent, oldest first: number, what they buy (board, stock sheets, rolls, ink, tooling, sundry, bought-in), supplier, date raised, who raised it, lines and earliest due date. Leaves out POs brought over from the old system. No prices. |
 | `jobBoardStatus` | Where the board is for one job, or every outstanding job: not needed, to order, from stock, ordered (and when due), late, in but not issued, issued; from the job's POs, pallets and issues. |
 | `listJobsWithoutRoute` | Outstanding jobs with no operations, so on no machine's plan. |
 | `stockOnOrder` | Purchase order lines for stock that hasn't all come in, the job each is for, whether that job waits for it or is planned before it is due, and the jobs the planning board can hide. First 500 lines. |
@@ -962,7 +967,7 @@ over RPC: it is streamed over plain HTTP under `/files/attachments`, with the sa
 
 | RPC | Purpose |
 | --- | --- |
-| `listAttachments` | A record's files, newest first, without their content. |
+| `listAttachments` | A record's files, newest first, without their content. An item's original quote files only for staff who may see them (docs/attachments.md, "Original quote files"). |
 | `updateAttachment` | Rename a file (keeping its type) or change its note. |
 | `deleteAttachment` | Delete a file for good. |
 

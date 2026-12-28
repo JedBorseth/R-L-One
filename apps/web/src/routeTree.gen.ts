@@ -152,6 +152,8 @@ import { Route as StaffSupplierInvoicesIdRouteImport } from './routes/_staff/sup
 import { Route as StaffSupplierInvoicesNewRouteImport } from './routes/_staff/supplier-invoices/new'
 import { Route as StaffSuppliersIndexRouteImport } from './routes/_staff/suppliers/index'
 import { Route as StaffSuppliersCodeRouteImport } from './routes/_staff/suppliers/$code'
+import { Route as StaffToOrderIndexRouteImport } from './routes/_staff/to-order/index'
+import { Route as StaffToOrderNotSentRouteImport } from './routes/_staff/to-order/not-sent'
 import { Route as StaffToolingDiesRouteImport } from './routes/_staff/tooling/dies'
 import { Route as StaffToolingPlatesRouteImport } from './routes/_staff/tooling/plates'
 import { Route as StaffToolingToOrderRouteImport } from './routes/_staff/tooling/to-order'
@@ -932,6 +934,16 @@ const StaffSuppliersCodeRoute = StaffSuppliersCodeRouteImport.update({
   path: '/suppliers/$code',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffToOrderIndexRoute = StaffToOrderIndexRouteImport.update({
+  id: '/to-order/',
+  path: '/to-order/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffToOrderNotSentRoute = StaffToOrderNotSentRouteImport.update({
+  id: '/to-order/not-sent',
+  path: '/to-order/not-sent',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffToolingDiesRoute = StaffToolingDiesRouteImport.update({
   id: '/tooling/dies',
   path: '/tooling/dies',
@@ -1253,6 +1265,7 @@ export interface FileRoutesByFullPath {
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
   '/tooling/to-order': typeof StaffToolingToOrderRoute
@@ -1280,6 +1293,7 @@ export interface FileRoutesByFullPath {
   '/stock/': typeof StaffStockIndexRoute
   '/supplier-invoices/': typeof StaffSupplierInvoicesIndexRoute
   '/suppliers/': typeof StaffSuppliersIndexRoute
+  '/to-order/': typeof StaffToOrderIndexRoute
   '/trips/': typeof StaffTripsIndexRoute
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/despatches/drafts/$draftNo': typeof StaffDespatchesDraftsDraftNoRoute
@@ -1432,6 +1446,7 @@ export interface FileRoutesByTo {
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
   '/tooling/to-order': typeof StaffToolingToOrderRoute
@@ -1459,6 +1474,7 @@ export interface FileRoutesByTo {
   '/stock': typeof StaffStockIndexRoute
   '/supplier-invoices': typeof StaffSupplierInvoicesIndexRoute
   '/suppliers': typeof StaffSuppliersIndexRoute
+  '/to-order': typeof StaffToOrderIndexRoute
   '/trips': typeof StaffTripsIndexRoute
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/despatches/drafts/$draftNo': typeof StaffDespatchesDraftsDraftNoRoute
@@ -1613,6 +1629,7 @@ export interface FileRoutesById {
   '/_staff/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/_staff/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/_staff/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/_staff/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/_staff/tooling/dies': typeof StaffToolingDiesRoute
   '/_staff/tooling/plates': typeof StaffToolingPlatesRoute
   '/_staff/tooling/to-order': typeof StaffToolingToOrderRoute
@@ -1640,6 +1657,7 @@ export interface FileRoutesById {
   '/_staff/stock/': typeof StaffStockIndexRoute
   '/_staff/supplier-invoices/': typeof StaffSupplierInvoicesIndexRoute
   '/_staff/suppliers/': typeof StaffSuppliersIndexRoute
+  '/_staff/to-order/': typeof StaffToOrderIndexRoute
   '/_staff/trips/': typeof StaffTripsIndexRoute
   '/_staff/despatches/$despatchNo_/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/_staff/despatches/drafts/$draftNo': typeof StaffDespatchesDraftsDraftNoRoute
@@ -1794,6 +1812,7 @@ export interface FileRouteTypes {
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
     | '/suppliers/$code'
+    | '/to-order/not-sent'
     | '/tooling/dies'
     | '/tooling/plates'
     | '/tooling/to-order'
@@ -1821,6 +1840,7 @@ export interface FileRouteTypes {
     | '/stock/'
     | '/supplier-invoices/'
     | '/suppliers/'
+    | '/to-order/'
     | '/trips/'
     | '/despatches/$despatchNo/print'
     | '/despatches/drafts/$draftNo'
@@ -1973,6 +1993,7 @@ export interface FileRouteTypes {
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
     | '/suppliers/$code'
+    | '/to-order/not-sent'
     | '/tooling/dies'
     | '/tooling/plates'
     | '/tooling/to-order'
@@ -2000,6 +2021,7 @@ export interface FileRouteTypes {
     | '/stock'
     | '/supplier-invoices'
     | '/suppliers'
+    | '/to-order'
     | '/trips'
     | '/despatches/$despatchNo/print'
     | '/despatches/drafts/$draftNo'
@@ -2153,6 +2175,7 @@ export interface FileRouteTypes {
     | '/_staff/supplier-invoices/$id'
     | '/_staff/supplier-invoices/new'
     | '/_staff/suppliers/$code'
+    | '/_staff/to-order/not-sent'
     | '/_staff/tooling/dies'
     | '/_staff/tooling/plates'
     | '/_staff/tooling/to-order'
@@ -2180,6 +2203,7 @@ export interface FileRouteTypes {
     | '/_staff/stock/'
     | '/_staff/supplier-invoices/'
     | '/_staff/suppliers/'
+    | '/_staff/to-order/'
     | '/_staff/trips/'
     | '/_staff/despatches/$despatchNo_/print'
     | '/_staff/despatches/drafts/$draftNo'
@@ -3229,6 +3253,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSuppliersCodeRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/to-order/': {
+      id: '/_staff/to-order/'
+      path: '/to-order'
+      fullPath: '/to-order/'
+      preLoaderRoute: typeof StaffToOrderIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/to-order/not-sent': {
+      id: '/_staff/to-order/not-sent'
+      path: '/to-order/not-sent'
+      fullPath: '/to-order/not-sent'
+      preLoaderRoute: typeof StaffToOrderNotSentRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/tooling/dies': {
       id: '/_staff/tooling/dies'
       path: '/tooling/dies'
@@ -3590,6 +3628,7 @@ interface StaffRouteChildren {
   StaffSupplierInvoicesIdRoute: typeof StaffSupplierInvoicesIdRoute
   StaffSupplierInvoicesNewRoute: typeof StaffSupplierInvoicesNewRoute
   StaffSuppliersCodeRoute: typeof StaffSuppliersCodeRoute
+  StaffToOrderNotSentRoute: typeof StaffToOrderNotSentRoute
   StaffToolingDiesRoute: typeof StaffToolingDiesRoute
   StaffToolingPlatesRoute: typeof StaffToolingPlatesRoute
   StaffToolingToOrderRoute: typeof StaffToolingToOrderRoute
@@ -3615,6 +3654,7 @@ interface StaffRouteChildren {
   StaffStockIndexRoute: typeof StaffStockIndexRoute
   StaffSupplierInvoicesIndexRoute: typeof StaffSupplierInvoicesIndexRoute
   StaffSuppliersIndexRoute: typeof StaffSuppliersIndexRoute
+  StaffToOrderIndexRoute: typeof StaffToOrderIndexRoute
   StaffTripsIndexRoute: typeof StaffTripsIndexRoute
   StaffDespatchesDespatchNoPrintRoute: typeof StaffDespatchesDespatchNoPrintRoute
   StaffDespatchesDraftsDraftNoRoute: typeof StaffDespatchesDraftsDraftNoRoute
@@ -3764,6 +3804,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSupplierInvoicesIdRoute: StaffSupplierInvoicesIdRoute,
   StaffSupplierInvoicesNewRoute: StaffSupplierInvoicesNewRoute,
   StaffSuppliersCodeRoute: StaffSuppliersCodeRoute,
+  StaffToOrderNotSentRoute: StaffToOrderNotSentRoute,
   StaffToolingDiesRoute: StaffToolingDiesRoute,
   StaffToolingPlatesRoute: StaffToolingPlatesRoute,
   StaffToolingToOrderRoute: StaffToolingToOrderRoute,
@@ -3789,6 +3830,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffStockIndexRoute: StaffStockIndexRoute,
   StaffSupplierInvoicesIndexRoute: StaffSupplierInvoicesIndexRoute,
   StaffSuppliersIndexRoute: StaffSuppliersIndexRoute,
+  StaffToOrderIndexRoute: StaffToOrderIndexRoute,
   StaffTripsIndexRoute: StaffTripsIndexRoute,
   StaffDespatchesDespatchNoPrintRoute: StaffDespatchesDespatchNoPrintRoute,
   StaffDespatchesDraftsDraftNoRoute: StaffDespatchesDraftsDraftNoRoute,

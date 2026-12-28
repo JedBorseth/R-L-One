@@ -9,7 +9,7 @@ compare it with its files and mark it checked before it can be approved or order
 Only `Actualized` folders count: they are the quotes the customer accepted. Old documents and
 obsolete folders inside them are skipped.
 
-## The four steps
+## The steps
 
 Nothing but the code is in git: the files, what is read from them and every report stay on
 the machine that runs the import (`~/rl-quote-import/` below), because they hold customer
@@ -76,6 +76,51 @@ names and prices.
    The database is DATABASE_URL, or this checkout's on the shared dev server; any other host
    needs `--confirm-remote <host>`. It writes `load-report.csv` (every item and what happened)
    and `unmatched-customers.csv` beside the input.
+
+5. **Attach the original files** to the items the load made, dry run first, then one customer:
+
+   ```sh
+   pnpm import:quote-files --snapshot ~/rl-quote-import/snapshot --dry-run
+   pnpm import:quote-files --snapshot ~/rl-quote-import/snapshot --customer <code>
+   pnpm import:quote-files --snapshot ~/rl-quote-import/snapshot
+   ```
+
+   On staging or production, also give `--confirm-remote <host>` and `--bucket` (see below).
+   It writes `quote-files-report.csv` (every item) and `quote-files-to-do.csv` (the items a
+   person has to finish) beside the snapshot.
+
+## Attaching the original files
+
+Each imported item gets copies of the files it was read from, as **original quote files** on
+its Documents tab ([attachments.md](attachments.md#original-quote-files)), so whoever checks it
+has the old quote beside it, and it still opens if the folder on the shared drive is moved
+(Trello card 115). `pnpm import:quote-files` (`apps/server/src/import-quote-files.ts`, rules in
+`apps/server/src/quote-import/QuoteFiles.ts`):
+
+- Reads the **snapshot** the import read, not OneDrive, so every item's source path
+  (`aiConversion.sourceFile`) matches a file. Four of the item folders were moved or renamed on
+  OneDrive in the 11 days after the import; the snapshot still has them.
+- Attaches the **source file** and the **rest of its folder**, subfolders included, except
+  files RL One doesn't keep (shortcuts, Photoshop, video) and files over 90 MB.
+- **A folder holding several items** (a top and a tray): a file whose name gives item numbers
+  goes on those items; one that names none, such as the letter quoting them all, goes on every
+  item of the folder. A file loose in a customer's `Actualized` folder goes on an item only
+  when its name gives the item's number, and the item is listed for a person to finish.
+- **Twice is safe:** a file already attached from the same path is skipped
+  (`attachments.source_path`, unique per item).
+- **Lists what didn't match:** `quote-files-to-do.csv` has every item whose source file could not
+  be attached, or that was only partly attached. On the Items list, **No original quote** shows
+  every imported item with no original quote file, to attach by hand.
+- **Storage:** on this machine's database without `--bucket`, files go in their rows, as the
+  demo seed keeps them. Staging and production keep files in R2, so they need `--bucket`
+  (`rl-one-files-staging`, `rl-one-files`), written through Cloudflare's API with
+  `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, or the Alchemy profile's token. The run
+  refuses a bucket that doesn't hold a file the database names, so files can't go to the wrong
+  stage's bucket.
+
+Against the 12/17 snapshot, the 1,202 items the production load made all have their source
+file: 1,201 get their whole folder (3,927 files, 800 MB) and one, loose in its customer's
+`Actualized` folder, is listed for a person.
 
 ## What the loader does
 

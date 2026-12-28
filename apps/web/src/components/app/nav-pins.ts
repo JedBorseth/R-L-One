@@ -73,3 +73,26 @@ export const withPins = (
     )
     .filter((section) => section.items.length > 0);
 };
+
+/**
+ * The sidebar's `sections` (after `withPins`) without the screens that are tabs of another page
+ * (`NavItem.tabOf`), which the sidebar lists as that page: only a pinned one stays, at the top.
+ */
+export const withoutTabs = (sections: ReadonlyArray<NavSection>): ReadonlyArray<NavSection> =>
+  sections
+    .map((section) =>
+      section.label === PINNED_SECTION
+        ? section
+        : { ...section, items: section.items.filter((item) => item.tabOf === undefined) },
+    )
+    .filter((section) => section.items.length > 0);
+
+/**
+ * The entry the sidebar shows as open for `active` (the screen's own entry): the page it is a
+ * tab of, unless the screen itself is pinned.
+ */
+export const sidebarActiveTo = (
+  active: Pick<NavItem, "to" | "tabOf"> | undefined,
+  pins: NavPins,
+): string | undefined =>
+  active?.tabOf !== undefined && !pins.includes(active.to) ? active.tabOf : active?.to;

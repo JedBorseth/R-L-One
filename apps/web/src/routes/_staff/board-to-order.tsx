@@ -34,7 +34,11 @@ import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
-import { BoardDecisionStatusBadge, decisionText } from "@/components/purchasing/board-decisions";
+import {
+  BoardDates,
+  BoardDecisionStatusBadge,
+  decisionText,
+} from "@/components/purchasing/board-decisions";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
@@ -50,6 +54,7 @@ import {
   StockBoardPicker,
   type StockSheetUse,
 } from "@/components/purchasing/stock-board-picker";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -158,6 +163,7 @@ const draftOf = (p: BoardProposal): Draft => ({
 function BoardToOrderPage() {
   return (
     <Page>
+      <ToOrderTabs current="board" />
       <PageHeader
         title="Board to order"
         description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). An item with a second component gets a second line for that component's sheet, and a laminated item whose inner sleeve is bought for the job gets a line for the sleeve's sheets. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
@@ -500,7 +506,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted-foreground text-sm">
-              {qty(jobCount)} {jobCount === 1 ? "job" : "jobs"} need board, by when it is wanted.
+              {qty(jobCount)} {jobCount === 1 ? "job" : "jobs"} need board, by when it is needed.
               Nothing is ordered until you raise the POs.
             </p>
             <div className="flex gap-2">
@@ -714,7 +720,11 @@ function ProposalCard({
             </div>
             <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">
               <span>{qty(p.jobQuantity)} off</span>
-              <span>Wanted {date(p.requiredBy)}</span>
+              <BoardDates
+                neededBy={p.requiredBy}
+                estimated={p.requiredByEstimated}
+                customerDueOn={p.customerDueOn}
+              />
               <span>
                 <Code>{p.grade}</Code>
               </span>

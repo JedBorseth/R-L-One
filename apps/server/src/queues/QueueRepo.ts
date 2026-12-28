@@ -127,6 +127,17 @@ const STOCK_BOARD_TO_REORDER = `
     AND ((p.min_stock > 0 AND a.available < p.min_stock)
          OR (p.reorder_level > 0 AND a.available <= p.reorder_level))`;
 
+/** The "Stock board below min" queue, and the "To order" page's Stock sheets tab. */
+export const STOCK_BOARD_TO_REORDER_COUNT = `(SELECT count(*)::int FROM ${STOCK_BOARD_TO_REORDER})`;
+
+/** Outstanding jobs whose board is still to order: "Jobs needing board", and the Board tab. */
+export const JOBS_NEEDING_BOARD_COUNT = `(SELECT count(*)::int FROM ${BOARD_JOBS_FROM}
+  WHERE w.status IN ('open', 'in_progress') AND ${boardState("CURRENT_DATE")} = 'to_order')`;
+
+/** New dies and plates won quotes need, with no tooling PO yet ("Tooling to order"). */
+export const TOOLING_TO_ORDER_COUNT = `(SELECT count(*)::int FROM tooling_needs n
+  WHERE ${NEEDS_TO_ORDER_WHERE})`;
+
 const BOUGHT_IN_WHERE = `l.order_type = 'bought_in' AND l.status = 'open' AND so.status = 'open'
   AND t.to_order > 0`;
 
@@ -165,10 +176,7 @@ export class QueueRepo extends Context.Service<
              WHERE so.status = 'open'
                AND (so.ack_sent_at IS NULL OR ${sql.literal(ACK_CHANGED("so"))}))
               AS "ordersToAcknowledge",
-            (SELECT count(*)::int FROM ${sql.literal(BOARD_JOBS_FROM)}
-             WHERE w.status IN ('open', 'in_progress')
-               AND ${sql.literal(boardState("CURRENT_DATE"))} = 'to_order')
-              AS "jobsNeedingBoard",
+            ${sql.literal(JOBS_NEEDING_BOARD_COUNT)} AS "jobsNeedingBoard",
             (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'awaiting_decision')
               AS "boardDecisionsAwaiting",
             (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'decided')
@@ -178,8 +186,7 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM ${sql.literal(BOUGHT_IN_FROM)}
              WHERE ${sql.literal(BOUGHT_IN_WHERE)})
               AS "boughtInToOrder",
-            (SELECT count(*)::int FROM ${sql.literal(STOCK_BOARD_TO_REORDER)})
-              AS "stockBoardToReorder",
+            ${sql.literal(STOCK_BOARD_TO_REORDER_COUNT)} AS "stockBoardToReorder",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(BOARD_ORDER_TO_PRINT)} AND NOT ${sql.literal(BOARD_ORDER_IS_JOB)})
               AS "stockBoardOrdersToPrint",
@@ -255,9 +262,7 @@ export class QueueRepo extends Context.Service<
               AS "supplierInvoicesToPost",
             ${sql.literal(INK_TO_ORDER_COUNT)} AS "inkToOrder",
             ${sql.literal(INK_BELOW_MIN_COUNT)} AS "inkBelowMinimum",
-            (SELECT count(*)::int FROM tooling_needs n
-             WHERE ${sql.literal(NEEDS_TO_ORDER_WHERE)})
-              AS "toolingToOrder",
+            ${sql.literal(TOOLING_TO_ORDER_COUNT)} AS "toolingToOrder",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(TOOLING_POS_NOT_SENT_WHERE)})
               AS "toolingPosNotSent",

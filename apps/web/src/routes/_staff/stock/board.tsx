@@ -43,6 +43,7 @@ import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import {
@@ -150,6 +151,8 @@ function BoardStockPage() {
   const [newSize, setNewSize] = useState(false);
   return (
     <Page>
+      {/* Due a re-order only, it is the "To order" page's Stock sheets tab. */}
+      {search.reorder && <ToOrderTabs current="stockSheets" />}
       <PageHeader
         title="Board inventory"
         description="Stock sheet sizes kept for any job, by grade, with sheets on hand, held for jobs and on order against each size's minimum. Tick the sizes that are short and raise the board POs."

@@ -796,6 +796,7 @@
         "raiseSpecVersion",
         "cloneSpec",
         "moveSpec",
+        "renumberSpec",
         "moveSpecVersionStock",
         "setSpecQtyBreaks",
         "setSpecRoute",
@@ -874,7 +875,8 @@
         "apps/e2e/tests/edit-item-production-sheet.spec.ts",
         "apps/e2e/tests/sheet-sizes.spec.ts",
         "apps/e2e/tests/item-stock.spec.ts",
-        "apps/e2e/tests/stocktake.spec.ts"
+        "apps/e2e/tests/stocktake.spec.ts",
+        "apps/e2e/tests/item-renumber.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1295,12 +1297,14 @@
         "processBoardDecision",
         "cancelBoardDecision",
         "listStockBoardSheets",
-        "useStockBoardForJob"
+        "useStockBoardForJob",
+        "toOrderCounts"
       ],
       "screens": [
         "apps/web/src/routes/_staff/board-to-order.tsx",
         "apps/web/src/routes/_staff/board-decisions.tsx",
-        "apps/web/src/routes/_staff/stock/board.tsx"
+        "apps/web/src/routes/_staff/stock/board.tsx",
+        "apps/web/src/routes/_staff/to-order/index.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/board-to-order.spec.ts",
@@ -1310,7 +1314,8 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/board-decisions.spec.ts",
-        "apps/e2e/tests/board-stock.spec.ts"
+        "apps/e2e/tests/board-stock.spec.ts",
+        "apps/e2e/tests/to-order.spec.ts"
       ],
       "gaps": [],
       "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/departures.md, \"Job board is proposed, then confirmed\"). A job can also be sent for a board decision: whoever holds purchasing.decide chooses stock sheets or an order and from which supplier, and the office raises the PO or prints the job sheet with the stock sheet (docs/departures.md, \"Board sourcing is decided, then processed\") Stock sheets are chosen in a stock board picker of every stock board with free stock, filtered by grade, flute and liner, showing the number up and % of the sheet used; Board to order's \"Use stock board\" decides stock sheets for a job in one step, and the decided sheet is issued as the job's own board. A spec with a second component's blank (the old system `dimwidth2`, `nodecal2`) gets a second proposal for that component's sheet, on the spec's grade and supplier, covered only by board of that sheet size. A laminated job whose inner sleeve is bought for it (the item names the sleeve's mill grade) gets an Inner sleeve proposal on the sleeve's grade and supplier: one sheet a box, as tall as the outer's depth score and as long as its blank, as the job sheet and the job's board count it, covered only by board of that grade and size, and proposed even when the outer is on stock board. Like the old system's \"Scores?\" tick on the board order, a proposal or order decision whose sheet has the item's mill scores offers \"With mill scores\", ticked by default; the PO line keeps the scores and the choice, can change it while the PO is unprinted, and the PO prints the scores or \"No mill scores\" (Trello card 86). Jobs on stock board are not proposed on purpose: Board inventory nets stock, on order and what open jobs need per grade and size, and re-orders the stock sheets (owner's answers U3, U4, 2026-12-14)."
@@ -2284,7 +2289,7 @@
         "apps/e2e/tests/ink.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
-      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file; a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
+      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file (amounts changed up or down, inks added to top up, one PO per supplier; an ink with no supplier takes the one it is ordered from); a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
     },
     "PCKt029": {
       "area": "purchasing",
@@ -2569,7 +2574,9 @@
         "suggestItemPrefix",
         "markQuoteAiReviewed",
         "latestFxRate",
-        "refreshFxRate"
+        "refreshFxRate",
+        "countItemPalletCharges",
+        "applyItemPalletCharge"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -2691,17 +2698,20 @@
         "listPurchaseOrdersToPrint",
         "getPurchaseOrder",
         "listBoardOrdersToPrint",
-        "markPurchaseOrdersPrinted"
+        "markPurchaseOrdersPrinted",
+        "listPurchaseOrdersNotSent"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/print.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx",
-        "apps/web/src/routes/_staff/purchasing/board-orders.tsx"
+        "apps/web/src/routes/_staff/purchasing/board-orders.tsx",
+        "apps/web/src/routes/_staff/to-order/not-sent.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
         "apps/e2e/tests/print-board-orders.spec.ts",
-        "apps/e2e/tests/board-po-item-code.spec.ts"
+        "apps/e2e/tests/board-po-item-code.spec.ts",
+        "apps/e2e/tests/to-order.spec.ts"
       ],
       "gaps": [
         "RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF."
@@ -3707,7 +3717,8 @@
         "setTrimSettings",
         "moveToTrim",
         "moveTrimToRack",
-        "listTrimMoves"
+        "listTrimMoves",
+        "countInk"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
@@ -3716,7 +3727,8 @@
         "apps/web/src/routes/_staff/stock/pallets.tsx",
         "apps/web/src/routes/_staff/stock/locations.tsx",
         "apps/web/src/routes/_staff/stock/board.tsx",
-        "apps/web/src/routes/_staff/stock/trim.tsx"
+        "apps/web/src/routes/_staff/stock/trim.tsx",
+        "apps/web/src/routes/_staff/stock/ink-to-order.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
@@ -3725,10 +3737,11 @@
         "apps/e2e/tests/adjust-stock-entry.spec.ts",
         "apps/e2e/tests/purchasing-access.spec.ts",
         "apps/e2e/tests/warehouse-use.spec.ts",
-        "apps/e2e/tests/board-trim.spec.ts"
+        "apps/e2e/tests/board-trim.spec.ts",
+        "apps/e2e/tests/ink.spec.ts"
       ],
       "gaps": [],
-      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Finished stock, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Finished stock, the part's sheet and the Adjust pallet stock list."
+      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Finished stock, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Finished stock, the part's sheet and the Adjust pallet stock list. Ink is counted on Ink to order (countInk, docs/ink.md \"Counting ink\"): the count replaces on hand through adjustment movements whose reason gives the old and new amounts, and is kept as the ink's last count."
     },
     "PCKt012": {
       "area": "stock",
@@ -3881,13 +3894,16 @@
       "rpcs": [
         "unlockPurchaseOrder",
         "markPurchaseOrdersPrinted",
-        "recordPurchaseOrderSent"
+        "recordPurchaseOrderSent",
+        "listPurchaseOrdersNotSent"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/to-order/not-sent.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/to-order.spec.ts"
       ],
       "gaps": [],
       "notes": "A PO is locked once printed (Print board orders) or recorded as sent; the PO page says so and offers Unlock to purchasing staff (docs/departures.md, \"Printed POs lock\")."

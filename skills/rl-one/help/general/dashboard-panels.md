@@ -1,6 +1,6 @@
 ---
 title: Dashboard panels and morning numbers
-summary: What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
+summary: What each panel and figure on the dashboards shows (board decisions sent back, late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -18,6 +18,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Morning numbers | The plant's daily figures (below) | Overview, Production, Shop floor |
 | Orders I'm following | The orders you starred, each line from the customer's PO to delivery; or your customers' if you are linked to a rep ([Follow orders](../sales/follow-orders.md)) | Sales |
 | Orders by stage | How many open sales orders are waiting for materials, waiting for production, in production, ready to ship or part shipped (below) | Overview, Production |
+| Board decisions sent back | Jobs the board decider sent back to the office with a question: the job, customer, **Customer due**, the question, who sent it back and when, and **Board needed by**. **Answer** types the answer and sends the job for a decision again; it then leaves the panel. Hidden when there are none. For the office (`orders.edit` or `purchasing.edit`) ([Board decisions](../purchasing-stock/decide-where-board-comes-from.md#send-back-with-a-question)) | Overview, Sales, Purchasing |
 | Print board orders | How many board POs wait to be printed or sent on each tab of [Print board orders](../purchasing-stock/print-board-orders.md), Stock board and Job orders; click one to open that tab. Needs `purchasing.edit` | Overview, Purchasing |
 | Supplier on-time | Which suppliers deliver by the due date, worst first, and how long each takes (below) | Overview, Purchasing |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |

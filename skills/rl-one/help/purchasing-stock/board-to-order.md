@@ -12,7 +12,7 @@ proposes for it. Nothing is ordered until you raise the POs.
 
 ## Where
 
-Purchasing → Board orders → **Board to order**. Needs `costs.view` to open (proposals carry prices);
+Purchasing → **To order** → **Board** (the [To order](to-order.md) page's first tab). Needs `costs.view` to open (proposals carry prices);
 raising POs needs `purchasing.edit` (Purchasing / Stores, Manager, Admin); **Use stock
 board** needs `purchasing.decide`.
 
@@ -21,8 +21,12 @@ board** needs `purchasing.decide`.
 - **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
   item's sleeve, **Top-up** when part of the
   board is already covered, the sales order, customer and item.
-- The quantity ("… off"), **Wanted** (the job's board required date), the grade and
-  **Sheet** size (width × length, number up, ft²).
+- The quantity ("… off"), **Board needed by** and **Customer due**, the grade and **Sheet**
+  size (width × length, number up, ft²). **Board needed by** is the board required date typed on
+  the order, else the day of the job's first planned step not done yet, else an **estimate**: the
+  board lead days (Setup → [Production calendar](../production/production-calendar.md), 3 to
+  start with) of the plant's working days before the customer's due date. It is the PO's due
+  date unless you change it, and Board decisions shows the same date for the same job.
 - **Needs N sheets** (and what is already on order, held or issued). The sheet is the item's
   **order sheet**: for an item that puts several press sheets on one order sheet, the order
   sheet's size, and quantity ÷ number up ÷ press sheets per order sheet. Its mill scores are

@@ -25,7 +25,7 @@ import {
 } from "./Common.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
-import { ItemNo } from "./ItemNumber.ts";
+import { ItemNo, ItemPrefixTaken } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { specSampleMakings, specSampleStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
@@ -411,6 +411,8 @@ const SpecVersionFields = {
   potentialValue: Schema.NullOr(NonNegative),
   /** What the old system called it (200247); null for an item made in RL One. */
   legacySpecNo: Schema.NullOr(PositiveInt),
+  /** The numbers the item had before it was renumbered (`renumberSpec`), newest first. */
+  formerItemNos: Schema.Array(ItemNo),
   /**
    * The item was read from an old file by AI (the item's, not the version's); null when a
    * person made it. Until it is marked checked, no version can be approved.
@@ -543,6 +545,11 @@ export const PageSpecsInput = Schema.Struct({
   stockedOnly: Schema.optionalKey(Schema.Boolean),
   /** Only items converted by AI that nobody has checked yet. */
   aiUnreviewed: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Only items converted by AI that have none of their original quote files (Trello card 115):
+   * the ones still to be attached by hand.
+   */
+  noOriginalQuote: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(specSorts)),
   ...PageRequest,
 });
@@ -564,12 +571,13 @@ export const SpecEventKind = Schema.Literals([
   "archived",
   "restored",
   "ai_reviewed",
+  "renumbered",
 ]);
 export type SpecEventKind = typeof SpecEventKind.Type;
 
 /**
  * One entry of a spec's history: copied from or to another spec, moved to another customer,
- * archived or restored, or its AI conversion checked. Design and price changes are kept by its versions instead.
+ * renumbered, archived or restored, or its AI conversion checked. Design and price changes are kept by its versions instead.
  */
 export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   id: RowId,
@@ -580,6 +588,9 @@ export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   /** A move: the customer before and after. */
   fromCustomerCode: Schema.NullOr(AccountCode),
   toCustomerCode: Schema.NullOr(AccountCode),
+  /** A renumbering: the item number before and after. */
+  fromItemNo: Schema.NullOr(ItemNo),
+  toItemNo: Schema.NullOr(ItemNo),
   /** The reason given, or what a bulk archive ran on. */
   note: Schema.String,
   /** Who did it (staff name), when known. */
@@ -890,6 +901,25 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Gives an item a new number (CPP1000 to ABC1000), every version with it: its finished
+   * parts, quotes, recosts, comments and watches take the new number, and orders, jobs, stock,
+   * purchase orders, despatches and invoices follow, as they name the item's part by id. The
+   * new number must be free: no other item, part or quote has it, no other item had it, and
+   * its letters are no other customer's. The old number stays findable in search and opens
+   * the item; the item's history records the change. Sent again after it went through
+   * (the old number, the same new one), it changes nothing and answers the item.
+   */
+  Rpc.make("renumberSpec", {
+    payload: {
+      specNo: ItemNo,
+      newSpecNo: ItemNo,
+      /** Why; kept in the item's history. */
+      reason: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(200)))),
+    },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, ValidationFailed, ItemPrefixTaken]),
   }),
   Rpc.make("setSpecQtyBreaks", {
     payload: {

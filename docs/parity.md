@@ -53,14 +53,14 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 5 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 53 |  |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 54 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 2 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 16 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 14 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 5 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
-| `PCKp004` | Quotations | `phase-1` | `e2e` | 26 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).; A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
+| `PCKp004` | Quotations | `phase-1` | `e2e` | 28 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).; A quotation can be printed only from a quote: an item with approved prices but no quote of its own (brought over from the old system, entered on the Items screen, or a house stock item) cannot be printed as a quotation, as PCKp004 does for any of a customer's specs; staff key it again as a new quote. |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 4 | Batch-printed quotations cannot be emailed from RL One.; Approved quotations cannot be printed for several customers in one run, as the old batch prints them for all approved specs: a print holds one customer's quotes, at most 20, so each customer's are ticked and printed separately. |
 | `PCKs005` | Material Prices - Global Change | `phase-1` | `done` | 6 |  |
 | `PCKs021` | Costing Material Prices - Global Change | `wont-build` | `none` | 0 | RL One has no costing price apart from the suppliers': quotes and specs cost from the chosen supplier's price book or the cheapest (Auto), so there is no dearest-supplier costing price to recalculate; whole books are raised by a supplier increase (PCKs005). docs/departures.md, "Bulk price changes and recosts". |
@@ -106,7 +106,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
 | `POPm004` | Supplier Details | `phase-1` | `done` | 17 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
-| `PCKe009` | Board Shortages | `phase-1` | `done` | 17 |  |
+| `PCKe009` | Board Shortages | `phase-1` | `done` | 18 |  |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 2 |  |
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 20 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 20 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
@@ -117,12 +117,12 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 9 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 5 |  |
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 3 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
-| `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 4 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
+| `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 5 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list. |
 | `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
 | `PCKe019` | Collection Schedule | `phase-1` | `done` | 9 |  |
 | `PCKs003` | Delete Board Orders | `phase-1` | `done` | 2 |  |
-| `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 3 |  |
+| `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 4 |  |
 
 ## stock
 
@@ -140,7 +140,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
-| `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 15 |  |
+| `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 16 |  |
 | `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 2 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |

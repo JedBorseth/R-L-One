@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { Page, Section } from "@/components/page";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ const tonsOfLbs = (lbs: number) => formatTons(lbs / LB_PER_TON);
 function RollsToOrderPage() {
   return (
     <Page
+      tabs={<ToOrderTabs current="rolls" />}
       title="Roll stock to order"
       description="A full truck for each roll supplier: what each width is short first, then the most-used widths. Edit the rolls, then raise one roll PO."
       actions={

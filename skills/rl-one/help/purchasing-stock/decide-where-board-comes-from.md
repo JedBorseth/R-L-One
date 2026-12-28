@@ -32,7 +32,9 @@ order.) The job shows **Waiting for a decision**.
 ## 2. Decide
 
 1. On **Awaiting decision**, click **Decide** on the job.
-2. The dialog shows what the job needs and anything **Already covered**.
+2. The dialog shows what the job needs, **Board needed by** and **Customer due** (see
+   [When the board is needed](#when-the-board-is-needed)), anything **Already covered**, and
+   any questions and answers so far.
 3. Choose where the board comes from:
    - **Use stock sheets**: pick a sheet in the [stock board picker](#the-stock-board-picker),
      and check **Sheets to use**.
@@ -42,7 +44,22 @@ order.) The job shows **Waiting for a decision**.
 4. Optionally a **Note for the office**, then **Use stock sheets** or **Order board**.
 
 The job moves to **Decided, to process**. **Change decision** changes it until it is processed.
-To ask a question instead, click **Send back**, enter a **Question or reason**, and confirm.
+
+## Send back with a question
+
+To ask the office something instead, click **Send back**, enter a **Question or reason**, and
+confirm. The question is required: **Send back** with it empty is refused. Send back orders
+nothing, so until the office answers, the job has no board on the way. What happens next:
+
+- The job moves to **Sent back** and shows on the office's dashboard in **Board decisions sent
+  back**, with the question, who sent it back and when, and the customer's due date.
+- Whoever sent the job for a decision is told on the bell (and their phone or computer, if they
+  turned notifications on).
+- The office clicks **Answer** (on the dashboard) or **Send again** (here), types the
+  **Answer**, and clicks **Send again**. The job goes back to **Awaiting decision**, and whoever
+  sent it back is told the answer on the bell.
+- The questions and answers stay together on the decision: the card shows them under
+  **Questions**, and the **Decide** dialog shows them at the top.
 
 ## The stock board picker
 
@@ -77,8 +94,21 @@ On **Ready to process**:
 - Stock sheets: click **Process and print job sheet**. The job sheet prints with the stock
   sheet, its size, number up and sheets. **Print job sheet** reprints it later.
 
-On **Sent back**, read the question and click **Send again** with an **Answer or note**, or
+On **Sent back**, read the question and click **Send again** with an **Answer**, or
 **Cancel decision** if it is no longer needed.
+
+## When the board is needed
+
+Each job shows **Board needed by** and **Customer due** side by side, the same as on
+[Board to order](board-to-order.md):
+
+- **Customer due** is the due date on the customer's order line (the job's own for a stock job).
+- **Board needed by** is the board required date typed on the order, else the day of the job's
+  first planned step that is not done yet, else an **estimate**: a few of the plant's working
+  days before the customer's due date. Catch-up days and days the plant is closed don't count.
+  The number of days is **Board needed by** on Setup → [Production
+  calendar](../production/production-calendar.md) (3 to start with).
+- **Order board** proposes **Board needed by** as the board's **Due** date.
 
 ## Good to know
 
@@ -88,6 +118,9 @@ On **Sent back**, read the question and click **Send again** with an **Answer or
   [Trim](trim.md).
 
 - Each step is kept with who and when; **History** on a card, and the job's page, show it.
+- The dashboard panel **Board decisions sent back** shows on the Overview, Sales and Purchasing
+  dashboards for the office. If you arranged your own dashboard before it existed, add it with
+  **Customize**.
 - A job on a stock decision leaves Board to order at once and shows as from stock.
 - Board to order's **Use stock board** decides stock sheets the same way, in one step (see
   [Order board for jobs](board-to-order.md)).

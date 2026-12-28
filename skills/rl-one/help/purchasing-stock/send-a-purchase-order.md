@@ -12,7 +12,9 @@ record that it went.
 
 ## Where
 
-The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing.edit`.
+The PO's page → **Print** and **Mark as sent**, or a row of Purchasing → **To order** →
+[**POs not sent**](to-order.md#pos-not-sent), which lists every PO not yet printed or sent.
+Marking sent needs `purchasing.edit`.
 
 ## Steps
 

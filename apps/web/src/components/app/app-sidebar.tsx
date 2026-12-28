@@ -82,7 +82,9 @@ import {
   pinnable,
   readNavPins,
   rememberNavPins,
+  sidebarActiveTo,
   togglePin,
+  withoutTabs,
   withPins,
 } from "./nav-pins";
 import { showNotificationSettings } from "./notification-settings-store";
@@ -118,7 +120,7 @@ export const AppSidebar = memo(function AppSidebar({
     setPins(next);
     rememberNavPins(next);
   };
-  const sections = withPins(visibleNavSections(user), pins);
+  const sections = withoutTabs(withPins(visibleNavSections(user), pins));
   // Held here rather than in each group, so one button can fold or open them all.
   const [folds, setFolds] = useState(readNavFolds);
   const changeFolds = (next: NavFolds) => {
@@ -190,7 +192,7 @@ export const AppSidebar = memo(function AppSidebar({
             <NavSectionGroup
               key={section.label}
               section={section}
-              activeTo={active?.to}
+              activeTo={sidebarActiveTo(active, pins)}
               pins={pins}
               onTogglePin={onTogglePin}
               folds={folds}

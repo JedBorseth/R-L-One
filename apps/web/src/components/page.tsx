@@ -11,15 +11,19 @@ export function Page({
   title,
   description,
   actions,
+  tabs,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  /** A row of tabs above the title, for a screen that is one tab of a page ("To order"). */
+  tabs?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <AppPage>
+      {tabs}
       <PageHeader title={title} description={description} actions={actions} />
       {children}
     </AppPage>

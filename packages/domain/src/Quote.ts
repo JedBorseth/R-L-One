@@ -30,7 +30,14 @@ import {
 import { EctValue } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { SpecComponentInput } from "./Kit.ts";
-import { PalletPrice, PalletPriceOption, PalletSize } from "./PalletCharge.ts";
+import {
+  AppliedItemPalletCharge,
+  ItemPalletChargeCounts,
+  ItemPalletChargeScope,
+  PalletPrice,
+  PalletPriceOption,
+  PalletSize,
+} from "./PalletCharge.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
@@ -1561,6 +1568,25 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("refreshFxRate", {
     success: QuotingSetup,
     error: ValidationFailed,
+  }),
+  /**
+   * Existing items by their pallet charge against the default pallet price, for "Apply to
+   * items" to say how many each choice changes (Trello card 123).
+   */
+  Rpc.make("countItemPalletCharges", {
+    success: ItemPalletChargeCounts,
+  }),
+  /**
+   * Gives existing items the default pallet price, in place on every version that is not dead
+   * of each item that is not archived: those with no pallet charge, or all of each. `price` is
+   * the default the caller was shown; it is refused (`InvalidState`) when the default has no
+   * price or has changed since. Order lines and invoices keep what they took. Each item's
+   * History records the change. Needs `prices.edit` as well as `setup.edit` (`Forbidden`).
+   */
+  Rpc.make("applyItemPalletCharge", {
+    payload: { scope: ItemPalletChargeScope, price: NonNegative },
+    success: AppliedItemPalletCharge,
+    error: Schema.Union([InvalidState, Forbidden]),
   }),
   /**
    * Replaces a rate table. With `seen` (the table saved when the edit started, null for none)

@@ -132,6 +132,21 @@ without undoing the save. The importer, the seed and SQL run by hand tell nobody
 To add a change: note it in the trigger, and put it in words in `RECORD_CHANGES`
 (`apps/server/src/watching/ChangeNotices.ts`) and the table above.
 
+### Board decisions sent back
+
+A board decision is handed between two people, so each is told when it comes back to them,
+without watching anything (Trello card 113). They come as an "updated" (`change`) notification
+on the job, so the **Changes** setting turns them off:
+
+- **Sent back.** When the decider sends a decision back with a question, whoever sent the job
+  for the decision is told ("Board decision sent back to the office: …"), opening Board
+  decisions on **Sent back**.
+- **Sent again.** When the office answers and sends it again, whoever sent it back is told the
+  answer, opening Board decisions on **Awaiting decision**.
+
+Never whoever did it, never a disabled account, and never anyone who can't open Board decisions
+(`purchasing.view`). `BoardDecisions.tell`, `apps/server/src/purchasing/BoardDecisions.ts`.
+
 ## Settings
 
 Each person sets what they are told about, for themselves: **Notification settings**, from the

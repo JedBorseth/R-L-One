@@ -208,6 +208,9 @@ export const RPC_PERMISSIONS = {
   // it, `prices.view`, which the handlers enforce by blanking it).
   setSpecPotentialValue: "prices.edit",
   moveSpec: "estimating.edit",
+  // A new item number reaches every record that names the item, and paperwork already out
+  // carries the old one: managers and admins only, like changing an account code.
+  renumberSpec: "setup.edit",
   // Whoever keeps the item moves its stock to a new version, as does whoever keeps stock.
   moveSpecVersionStock: ["estimating.edit", "stock.edit"],
   archiveSpec: "estimating.edit",
@@ -611,7 +614,8 @@ export const RPC_PERMISSIONS = {
   setJobRollWaste: "production.edit",
   // Ink (docs/ink.md): the inks and what jobs need are stock; adding or changing an ink is
   // editing a part; linking a plate's colours is editing the plate; raising the ink PO is
-  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`).
+  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`). Counting ink
+  // on the shelf changes on hand, like any stock adjustment.
   listInks: "stock.view",
   upsertInk: "stock.edit",
   listPlateInks: "production.view",
@@ -619,6 +623,7 @@ export const RPC_PERMISSIONS = {
   jobInks: "production.view",
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
+  countInk: "stock.adjust",
   locationStock: "stock.view",
   pageLocationStock: "stock.view",
   customerLocationStock: "stock.view",
@@ -786,6 +791,11 @@ export const RPC_PERMISSIONS = {
   // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
   latestFxRate: "signedIn",
   refreshFxRate: "setup.edit",
+  // Applying the default pallet price to existing items is a setup change across every item
+  // (managers and admins); the handler also asks for `prices.edit`, as `setSpecPalletPrice`
+  // does for one item. The counts before it are prices.
+  countItemPalletCharges: "prices.view",
+  applyItemPalletCharge: "setup.edit",
   setQuotingRates: "setup.edit",
   listPriceBooks: "costs.view",
   upsertPriceBook: "setup.edit",
@@ -827,6 +837,11 @@ export const RPC_PERMISSIONS = {
   // Queues: whose turn it is. Each count is null for staff without the permission of the
   // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
   workQueues: "signedIn",
+  // The "To order" page's tab counts: each is null for a tab the user cannot open
+  // (`TO_ORDER_TAB_PERMISSIONS`), so anyone signed in may ask.
+  toOrderCounts: "signedIn",
+  // PO numbers, suppliers and dates: no prices.
+  listPurchaseOrdersNotSent: "purchasing.view",
   // The operations brief: each section is null for staff without its `view` permission
   // (`BRIEF_PERMISSIONS`). No money or contact details.
   operationsBrief: "signedIn",

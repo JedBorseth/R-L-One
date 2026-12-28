@@ -25,6 +25,8 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
+import { boardDecisionsKey } from "@/rpc/board-decisions";
+import { purchasingKey } from "@/rpc/purchasing";
 import {
   calendarKey,
   clearWorkingWeekDayMutation,
@@ -400,6 +402,81 @@ function BufferForm({ current, canSave }: { readonly current: number; readonly c
       {canSave && (
         <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
           Save buffer
+        </Button>
+      )}
+    </form>
+  );
+}
+
+/**
+ * The board lead days: for a job with nothing planned and no board date on its order, Board to
+ * order and Board decisions estimate "Board needed by" as this many of the plant's working days
+ * before the customer's due date.
+ */
+export function BoardLeadSection() {
+  const result = useAtomValue(planningSettingsAtom);
+  const current = AsyncResult.isSuccess(result) ? result.value.boardLeadDays : null;
+  const canSave = useAccess().canCall("updatePlanningSettings");
+  return (
+    <Section
+      title="Board needed by"
+      description="When a job has nothing planned yet and its order gave no board date, Board to order and Board decisions estimate when its board is needed: this many working days before the customer's due date. Catch-up days and days the plant is closed don't count."
+    >
+      {current === null ? (
+        <p className="text-muted-foreground text-sm">Loading…</p>
+      ) : (
+        <BoardLeadForm key={current} current={current} canSave={canSave} />
+      )}
+    </Section>
+  );
+}
+
+function BoardLeadForm({
+  current,
+  canSave,
+}: {
+  readonly current: number;
+  readonly canSave: boolean;
+}) {
+  const update = useAtomSet(updatePlanningSettingsMutation, { mode: "promiseExit" });
+  const [value, setValue] = useState(String(current));
+  const [pending, setPending] = useState(false);
+  const parsed = Number(value);
+  const valid = value.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 30;
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!valid) return;
+        setPending(true);
+        const exit = await update({
+          payload: { boardLeadDays: parsed },
+          reactivityKeys: [planningSettingsKey, purchasingKey, boardDecisionsKey],
+        });
+        setPending(false);
+        if (Exit.isSuccess(exit)) toast.success("Board lead days saved");
+        else toast.error(describeExit(exit) ?? "Couldn't save the board lead days.");
+      }}
+    >
+      <div className="grid gap-1.5">
+        <Label htmlFor="board-lead-days">Board lead (working days before customer due)</Label>
+        <Input
+          id="board-lead-days"
+          type="number"
+          min={0}
+          max={30}
+          step={1}
+          className="w-32"
+          value={value}
+          readOnly={!canSave}
+          aria-invalid={!valid}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      {canSave && (
+        <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
+          Save board lead
         </Button>
       )}
     </form>
