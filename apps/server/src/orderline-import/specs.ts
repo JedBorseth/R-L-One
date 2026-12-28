@@ -413,6 +413,11 @@ const itemNoFor = (run: Run, specNo: number, customer: string) =>
       const taken = yield* run.sql`
         SELECT id FROM specs WHERE item_no = ${old}
         UNION ALL SELECT id FROM quotes WHERE item_no = ${old} OR reference = ${old}
+        UNION ALL
+        -- A number another item had; one this spec had itself is still its own.
+        SELECT f.spec_id FROM spec_former_item_nos f
+        WHERE f.former_item_no = ${old}
+          AND NOT EXISTS (SELECT 1 FROM specs s WHERE s.id = f.spec_id AND s.spec_no = ${specNo})
       `.pipe(Effect.flatMap(decodeIds));
       if (taken.length === 0) {
         if (run.oldItems.shared.has(specNo))

@@ -796,6 +796,7 @@
         "raiseSpecVersion",
         "cloneSpec",
         "moveSpec",
+        "renumberSpec",
         "moveSpecVersionStock",
         "setSpecQtyBreaks",
         "setSpecRoute",
@@ -874,7 +875,8 @@
         "apps/e2e/tests/edit-item-production-sheet.spec.ts",
         "apps/e2e/tests/sheet-sizes.spec.ts",
         "apps/e2e/tests/item-stock.spec.ts",
-        "apps/e2e/tests/stocktake.spec.ts"
+        "apps/e2e/tests/stocktake.spec.ts",
+        "apps/e2e/tests/item-renumber.spec.ts"
       ]
     },
     "PCKe006": {

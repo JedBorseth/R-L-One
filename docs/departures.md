@@ -298,6 +298,16 @@ part carries its version's number.
   lists it ([old-system-import.md](old-system-import.md)). The old-system number stays
   searchable and shows on the item's page.
 - Quotes numbered before this (CPP0001, 10001) keep the number the customer was sent.
+- **Renumbering** (`renumberSpec`, **Renumber** on the item page, `setup.edit` like changing an
+  account code): an item takes a new number, every version with it, for when a customer's letters
+  change and its items should match. A trigger on `specs.item_no` carries it to everything that
+  keeps the number as text (finished parts, quotes, recost lines, comments, watches,
+  notifications); orders, jobs, stock, purchase orders, despatches and invoices name the part by
+  id. The old number is kept in `spec_former_item_nos`: search finds the item by it ("was
+  CPP1000"), an old link opens it, no other item is given it, and the item's history records the
+  change. Changing a customer's letters alone leaves its items as they are and its count goes on
+  (CPP1000 and CPP1001, then the letters change to ABC: the next is ABC1002). An imported item
+  keeps a new number through later imports. Migration `20270209171135_renumber_items.sql`.
 
 Why: the owner's word (2026-12-15). These are the numbers staff, customers and the floor already
 say, and one number follows a job of work from quote to repeat order. `specs.item_no`,
