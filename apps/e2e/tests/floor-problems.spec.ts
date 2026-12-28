@@ -98,7 +98,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText(String(woNo));
     await dialog.getByRole("button", { name: /^Board/ }).click();
-    await dialog.getByRole("button", { name: "Stopped" }).click();
+    await dialog.getByRole("button", { name: "Stopped", exact: true }).click();
     await dialog
       .getByLabel("Photo of the problem")
       .setInputFiles({ name: "problem.png", mimeType: "image/png", buffer: PHOTO });
