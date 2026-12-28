@@ -68,8 +68,11 @@ function ErrorNote({ message }: { readonly message: string | null }) {
   );
 }
 
-/** What marking a PO sent needs of it: its page's order, or a row of "POs not sent". */
-type SentOrder = Pick<PurchaseOrder, "poNo" | "supplierName">;
+/**
+ * What marking a PO sent needs of it: its page's order (the whole PO, so a tooling PO shows its
+ * send check), or a row of "POs not sent".
+ */
+type SentOrder = PurchaseOrder | Pick<PurchaseOrder, "poNo" | "supplierName">;
 
 /** Records that the PO went to the supplier: how, to whom, with a note. */
 export function MarkSentDialog({
@@ -164,7 +167,7 @@ function MarkSentForm({
         <FieldLabel htmlFor={ids.note}>Note</FieldLabel>
         <Textarea id={ids.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      {order.type === "tooling" && <ToolingSendCheck order={order} />}
+      {"type" in order && order.type === "tooling" && <ToolingSendCheck order={order} />}
       <ErrorNote message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
