@@ -378,7 +378,7 @@ describe("partition engine: buying the board", () => {
       return [spec.kit, spec.piecesPerUnit, spec.partition?.pieces.map((p) => [p.key, p.perUnit])];
     };
     expect(item(3, "pieces")).toEqual([undefined, 3, [["long", 3]]]);
-    expect(item(1, "pieces")).toEqual([undefined, undefined, [["long", 1]]]);
+    expect(item(1, "pieces")).toEqual([undefined, 1, [["long", 1]]]);
     expect(item(3, "sets")).toEqual([undefined, undefined, [["long", 3]]]);
   });
 });

@@ -264,9 +264,9 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
       name: "Pieces separately",
     }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("textbox", { name: "Long pieces: number out on the die" })).toHaveValue(
-    "6",
-  );
+  await expect(
+    page.getByRole("textbox", { name: "Long pieces: number out on the die" }),
+  ).toHaveValue("6");
   await expect(page.getByRole("textbox", { name: "New die, short pieces" })).toBeVisible();
 
   // One item, not a kit: the dialog asks for no pieces.
