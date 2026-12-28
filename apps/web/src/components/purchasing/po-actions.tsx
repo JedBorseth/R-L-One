@@ -1,9 +1,16 @@
-import { useAtomSet } from "@effect/atom-react";
-import type { PurchaseOrder, PurchaseOrderSendMethod } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  type Attachment,
+  attachmentUrl,
+  type PurchaseOrder,
+  type PurchaseOrderSendMethod,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { CircleAlertIcon, Loader2Icon } from "lucide-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CircleAlertIcon, DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { drawingLabel } from "@/components/app/drawing-badge";
 import { useDirtyDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
+import { attachmentsQuery } from "@/rpc/attachments";
 import {
   cancelGoodsReceiptAtom,
   cancelPurchaseOrderAtom,
@@ -33,6 +41,7 @@ import {
   unlockPurchaseOrderAtom,
 } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
+import { filesToSend, linesWithoutDrawing } from "./tooling-po";
 
 /**
  * Actions on a whole purchase order or receipt: mark it sent, cancel it, cancel a goods
@@ -59,8 +68,11 @@ function ErrorNote({ message }: { readonly message: string | null }) {
   );
 }
 
-/** What marking a PO sent needs of it: its page's order, or a row of "POs not sent". */
-type SentOrder = Pick<PurchaseOrder, "poNo" | "supplierName">;
+/**
+ * What marking a PO sent needs of it: its page's order (the whole PO, so a tooling PO shows its
+ * send check), or a row of "POs not sent".
+ */
+type SentOrder = PurchaseOrder | Pick<PurchaseOrder, "poNo" | "supplierName">;
 
 /** Records that the PO went to the supplier: how, to whom, with a note. */
 export function MarkSentDialog({
@@ -155,6 +167,7 @@ function MarkSentForm({
         <FieldLabel htmlFor={ids.note}>Note</FieldLabel>
         <Textarea id={ids.note} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
+      {"type" in order && order.type === "tooling" && <ToolingSendCheck order={order} />}
       <ErrorNote message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -165,6 +178,68 @@ function MarkSentForm({
           Mark as sent
         </Button>
       </DialogFooter>
+    </div>
+  );
+}
+
+/**
+ * Before a tooling PO goes to the maker (Trello card 114): a warning for each die or plate line
+ * with no current, approved CAD or artwork, and the files that go with it (old revisions left
+ * out), each to download and attach to the email. Sending records which went.
+ */
+function ToolingSendCheck({ order }: { readonly order: PurchaseOrder }) {
+  const files = filesToSend(
+    AsyncResult.getOrElse(
+      useAtomValue(attachmentsQuery("purchaseOrder", String(order.poNo))),
+      () => [] as ReadonlyArray<Attachment>,
+    ),
+  );
+  const missing = linesWithoutDrawing(order);
+  return (
+    <div className="grid gap-3">
+      {missing.length > 0 && (
+        <div
+          role="alert"
+          className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <div className="grid gap-0.5">
+            {missing.map((l) => (
+              <span key={l.id}>
+                Line {l.lineNo} has no approved {l.tooling?.kind === "die" ? "CAD" : "artwork"}: a{" "}
+                {l.tooling?.kind === "die" ? "die" : "plate set"} made from an old one is an
+                expensive mistake. Approve the current one in Files for the maker first.
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <section className="grid gap-1" aria-label="Files that go with it">
+        <span className="text-muted-foreground text-xs font-medium">
+          Files that go with it (attach them to the email)
+        </span>
+        {files.length === 0 ? (
+          <span className="text-muted-foreground text-sm">No files on this PO.</span>
+        ) : (
+          <ul className="grid gap-1 text-sm">
+            {files.map((f) => (
+              <li key={f.id} className="flex items-center gap-2">
+                <a
+                  href={attachmentUrl(f.id, { download: true })}
+                  download={f.fileName}
+                  className="inline-flex min-w-0 items-center gap-1.5 underline-offset-4 hover:underline"
+                >
+                  <DownloadIcon className="size-3.5 shrink-0" />
+                  <span className="truncate">{f.fileName}</span>
+                </a>
+                {drawingLabel(f) && (
+                  <span className="text-muted-foreground shrink-0 text-xs">{drawingLabel(f)}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

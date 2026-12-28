@@ -44,9 +44,12 @@ number, **Customer PO**, **Customer** and **Due** date (MM/DD/YY). Beside the it
 - The job's buttons: **Print job sheet**, **Print production tag** and **Skip for now** (below).
 - **CAD and drawings**: the files on the item, the job, and its die and plates. When there is a
   CAD, a blue band says **This job has a CAD. Follow the CAD above all else.** and **Open the
-  CAD** opens it. The CAD comes first in the list. If the item's CAD looks older than the item
-  version the job runs (it names an older revision, or was added before the version was made),
-  the band turns red: **Stop and ask the office before you run**. Press a PDF or picture to open
+  CAD** opens it: the current, approved CAD (the die's first, then the item's), with its
+  revision and who approved it, or **Download the CAD** when it is a DXF or ArtiosCAD file. The
+  CAD comes first in the list; an old revision is crossed out at the bottom, marked **Old
+  revision, don't use**. If an item CAD that nobody approved looks older than the item version
+  the job runs (it names an older revision, or was added before the version was made), the band
+  turns red: **Stop and ask the office before you run**. Press a PDF or picture to open
   it on the whole screen; DXF and ArtiosCAD files can't be shown on a tablet: download them or
   open them on a PC. The office attaches them on the item's, job's, die's or plate's **Files**.
 - **Die and plates**: the die number and the plate number, each with where it is kept. "Where it

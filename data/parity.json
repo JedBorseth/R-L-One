@@ -941,7 +941,8 @@
         "restoreToolingNeed",
         "flagToolingRepair",
         "markToolingRepaired",
-        "listToolingRepairs"
+        "listToolingRepairs",
+        "copyAttachments"
       ],
       "screens": [
         "apps/web/src/routes/_staff/tooling/dies.tsx",
@@ -951,10 +952,11 @@
       "e2e": [
         "apps/e2e/tests/tooling.spec.ts",
         "apps/e2e/tests/tooling-po.spec.ts",
+        "apps/e2e/tests/tooling-cad.spec.ts",
         "apps/e2e/tests/tooling-files.spec.ts",
         "apps/e2e/tests/tooling-repair.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed. Trello card 85: each die and plate keeps its own files (CAD, PDF, pictures; attachments kind tooling), can be linked to or unlinked from an item from its Files window (linkToolingSpec), and an item shows its die's and plate's files on its Documents tab. Trello card 88: die types are a setup table (Setup > Die types: Flatbed, 66\" Rotary, Pioneer; Jumbo retired). Trello card 105: a die or plate set can be flagged Needs repair (who, when, what is wrong); every open order line and job whose item names it warns on the order, the job and its badges, Tooling to order > Repairs (with Create repair PO, a tooling PO line that repairs it) and the dashboard (Tooling to repair), until it is marked Repaired, a repair or replacement line for it is received, or it is retired (docs/departures.md, \"Dies and plates can be flagged for repair\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed. Trello card 85: each die and plate keeps its own files (CAD, PDF, pictures; attachments kind tooling), can be linked to or unlinked from an item from its Files window (linkToolingSpec), and an item shows its die's and plate's files on its Documents tab. Trello card 88: die types are a setup table (Setup > Die types: Flatbed, 66\" Rotary, Pioneer; Jumbo retired). Trello card 105: a die or plate set can be flagged Needs repair (who, when, what is wrong); every open order line and job whose item names it warns on the order, the job and its badges, Tooling to order > Repairs (with Create repair PO, a tooling PO line that repairs it) and the dashboard (Tooling to repair), until it is marked Repaired, a repair or replacement line for it is received, or it is retired (docs/departures.md, \"Dies and plates can be flagged for repair\"). Trello card 114: a file on an item, quote, job, tooling PO or die or plate can be marked as the CAD or artwork with its revision and approved; the latest approved is current, older ones are marked old. Tooling to order opens the item's and quote's files, the raise PO window ticks the current CAD and takes new files, the PO page adds the items' drawings (copyAttachments), and receiving copies the PO's files onto the tool. The PO line carries number up, die size, press sheet, board or print size (filled in from the item) and warns without an approved CAD; Mark as sent lists the files and records the revisions that went. Receiving asks for the number, shelf, CAD check, note or photo and condition; a mismatch flags the tool Needs repair; the shop floor's CAD banner opens the approved CAD (docs/departures.md, \"CAD revisions follow the tool\")."
     },
     "PCKe022": {
       "area": "estimating",
@@ -973,7 +975,8 @@
         "setPlateInks",
         "flagToolingRepair",
         "markToolingRepaired",
-        "listToolingRepairs"
+        "listToolingRepairs",
+        "copyAttachments"
       ],
       "screens": [
         "apps/web/src/routes/_staff/tooling/plates.tsx",
@@ -982,11 +985,12 @@
       "e2e": [
         "apps/e2e/tests/tooling.spec.ts",
         "apps/e2e/tests/tooling-po.spec.ts",
+        "apps/e2e/tests/tooling-cad.spec.ts",
         "apps/e2e/tests/ink.spec.ts",
         "apps/e2e/tests/tooling-files.spec.ts",
         "apps/e2e/tests/tooling-repair.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed. Trello card 85: each die and plate keeps its own files (CAD, PDF, pictures; attachments kind tooling), can be linked to or unlinked from an item from its Files window (linkToolingSpec), and an item shows its die's and plate's files on its Documents tab. Trello card 88: die types are a setup table (Setup > Die types: Flatbed, 66\" Rotary, Pioneer; Jumbo retired). Each colour of a plate set links to an ink (Inks on Printing plates), so a job knows the inks its item prints with and planning, the job page and the tablet show \"Ink to order\" or \"Ink on order\" until it is in (docs/ink.md). Trello card 105: a die or plate set can be flagged Needs repair (who, when, what is wrong); every open order line and job whose item names it warns on the order, the job and its badges, Tooling to order > Repairs (with Create repair PO, a tooling PO line that repairs it) and the dashboard (Tooling to repair), until it is marked Repaired, a repair or replacement line for it is received, or it is retired (docs/departures.md, \"Dies and plates can be flagged for repair\")."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Tooling POs followed on the owner's word (Trello card 69): dies and plates are bought on a tooling PO that fills the register on receipt and names the tool on its items, quotes propose them on Tooling to order, and cost is shown against the customer's charge (docs/departures.md, \"Dies and plates have their own PO\"). Trello card 6vnFXAhR added Create PO on each Tooling to order row (supplier on file prefilled, optional prices) and New tooling PO for one no quote proposed. Trello card 85: each die and plate keeps its own files (CAD, PDF, pictures; attachments kind tooling), can be linked to or unlinked from an item from its Files window (linkToolingSpec), and an item shows its die's and plate's files on its Documents tab. Trello card 88: die types are a setup table (Setup > Die types: Flatbed, 66\" Rotary, Pioneer; Jumbo retired). Each colour of a plate set links to an ink (Inks on Printing plates), so a job knows the inks its item prints with and planning, the job page and the tablet show \"Ink to order\" or \"Ink on order\" until it is in (docs/ink.md). Trello card 105: a die or plate set can be flagged Needs repair (who, when, what is wrong); every open order line and job whose item names it warns on the order, the job and its badges, Tooling to order > Repairs (with Create repair PO, a tooling PO line that repairs it) and the dashboard (Tooling to repair), until it is marked Repaired, a repair or replacement line for it is received, or it is retired (docs/departures.md, \"Dies and plates can be flagged for repair\"). Trello card 114: a file on an item, quote, job, tooling PO or die or plate can be marked as the CAD or artwork with its revision and approved; the latest approved is current, older ones are marked old. Tooling to order opens the item's and quote's files, the raise PO window ticks the current CAD and takes new files, the PO page adds the items' drawings (copyAttachments), and receiving copies the PO's files onto the tool. The PO line carries number up, die size, press sheet, board or print size (filled in from the item) and warns without an approved CAD; Mark as sent lists the files and records the revisions that went. Receiving asks for the number, shelf, CAD check, note or photo and condition; a mismatch flags the tool Needs repair; the shop floor's CAD banner opens the approved CAD (docs/departures.md, \"CAD revisions follow the tool\")."
     },
     "PCKe023": {
       "area": "estimating",

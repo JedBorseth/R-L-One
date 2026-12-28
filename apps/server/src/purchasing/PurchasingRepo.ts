@@ -48,6 +48,7 @@ import {
   refusesBeyondOverReceiptTolerance,
   roundPrice,
   type ToolingLineInput,
+  type ToolingReceiptInput,
   type UnknownReference,
   ValidationFailed,
   withoutItemCode,
@@ -59,6 +60,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { drawingStatusSql, lineDrawingSql } from "../attachments/drawingSql.ts";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import {
@@ -225,6 +227,8 @@ export interface ReceiveGoodsInput {
       readonly palletTypeCode?: string;
       readonly locationCode?: string;
     }>;
+    /** Tooling lines: what the receiver checked (Trello card 114). */
+    readonly tooling?: ToolingReceiptInput;
   }>;
 }
 
@@ -657,7 +661,13 @@ export class PurchasingRepo extends Context.Service<
         'needIds', coalesce((SELECT json_agg(tn.id ORDER BY tn.id) FROM tooling_needs tn
                              WHERE tn.po_line_id = l.id), '[]'::json),
         'charge', (SELECT sum(tn.charge)::float8 FROM tooling_needs tn
-                   WHERE tn.po_line_id = l.id)) END)`;
+                   WHERE tn.po_line_id = l.id),
+        'numberUp', l.tooling_number_up, 'width16ths', l.tooling_width_16ths,
+        'length16ths', l.tooling_length_16ths, 'sheetWidth16ths', l.tooling_sheet_width_16ths,
+        'sheetLength16ths', l.tooling_sheet_length_16ths, 'board', l.tooling_board,
+        'drawing', ${sql.literal(lineDrawingSql("l"))},
+        'toolLocation', (SELECT tt.location FROM tooling tt WHERE tt.id = l.tooling_id),
+        'matches', l.tooling_matches, 'checkNote', l.tooling_check_note) END)`;
 
       const lineColumns = sql`
         l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.part_id AS "partId",
@@ -855,7 +865,8 @@ export class PurchasingRepo extends Context.Service<
                  coalesce((SELECT json_agg(x ORDER BY x.id) FROM (
                    SELECT ps.id, ps.method, ps.sent_to AS "sentTo", ps.note,
                           ps.sent_at AS "sentAt",
-                          (SELECT u.name FROM auth_user u WHERE u.id = ps.sent_by) AS "sentByName"
+                          (SELECT u.name FROM auth_user u WHERE u.id = ps.sent_by) AS "sentByName",
+                          ps.files
                    FROM purchase_order_sends ps WHERE ps.po_no = h."poNo"
                  ) x), '[]'::json) AS sends,
                  (SELECT ${sql.literal(SHIP_TO_ADDRESS)}
@@ -2531,7 +2542,7 @@ export class PurchasingRepo extends Context.Service<
           yield* passOnReturn(line, { good: request.quantity - damaged, damaged, complete });
           // A die or plates that arrived go in the tooling register and onto their items.
           if (line.poType === "tooling" && request.quantity > damaged) {
-            yield* receiveToolingLine(sql, line.id, (yield* CurrentUser).id);
+            yield* receiveToolingLine(sql, line.id, (yield* CurrentUser).id, request.tooling);
           }
         }
         yield* writeArrived;
@@ -2743,10 +2754,21 @@ export class PurchasingRepo extends Context.Service<
               message: `PO ${input.poNo} is cancelled: there is nothing to send`,
             });
           }
+          // The files that go with it, as they are now: every file but old revisions.
           yield* sql`
-            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by)
+            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, files)
             VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
-                    ${input.note?.trim() ?? ""}, ${yield* actorId})
+                    ${input.note?.trim() ?? ""}, ${yield* actorId},
+                    coalesce((SELECT jsonb_agg(jsonb_build_object(
+                                'fileName', a.file_name, 'drawing', a.drawing,
+                                'revision', a.revision,
+                                'lineNo', (SELECT sl.line_no FROM purchase_order_lines sl
+                                           WHERE sl.id = a.po_line_id))
+                                ORDER BY a.uploaded_at, a.id)
+                              FROM attachments a
+                              WHERE a.po_no = ${input.poNo}
+                                AND ${sql.literal(drawingStatusSql("a"))} IS DISTINCT FROM 'old'),
+                             '[]'::jsonb))
           `.pipe(Effect.orDie);
           // What the supplier has is what was printed: the order locks (OrderlineBOX).
           yield* sql`

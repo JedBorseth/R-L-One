@@ -96,7 +96,13 @@ layer(TestLive)("tooling purchase orders", (it) => {
 
         yield* purchasing.receiveGoods({
           poNo: po.poNo,
-          lines: [{ poLineId: line.id, quantity: 1 }],
+          lines: [
+            {
+              poLineId: line.id,
+              quantity: 1,
+              tooling: { location: "ZZ Shelf 1", matches: true },
+            },
+          ],
         });
         const [die] = yield* tooling.listTooling({ kind: "die", search: number });
         expect(die).toMatchObject({
@@ -150,11 +156,19 @@ layer(TestLive)("tooling purchase orders", (it) => {
       expect(po.lines[1]!.description).toBe(`New print plates ${plateNumber} (Black, ZZ Red)`);
       yield* purchasing.receiveGoods({
         poNo: po.poNo,
-        lines: po.lines.map((l) => ({ poLineId: l.id, quantity: 1 })),
+        lines: po.lines.map((l) => ({
+          poLineId: l.id,
+          quantity: 1,
+          tooling: { location: "ZZ Rack 2", matches: true },
+        })),
       });
 
       const renewed = yield* tooling.getTooling({ id: old.id });
-      expect(renewed).toMatchObject({ condition: "good", dieType: "rotary" });
+      expect(renewed).toMatchObject({
+        condition: "good",
+        dieType: "rotary",
+        location: "ZZ Rack 2",
+      });
       expect(renewed.conditionNote).toContain(`PO ${po.poNo}`);
       const [plate] = yield* tooling.listTooling({ kind: "plate", search: plateNumber });
       expect(plate).toMatchObject({ colours: ["Black", "ZZ Red"], specNos: [spec.specNo] });
@@ -216,9 +230,19 @@ layer(TestLive)("tooling purchase orders", (it) => {
         .pipe(Effect.flip);
       expect(twice._tag).toBe("InvalidState");
       const noNumber = yield* purchasing
-        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId: line.id, quantity: 1 }] })
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [
+            { poLineId: line.id, quantity: 1, tooling: { location: "ZZ Shelf", matches: true } },
+          ],
+        })
         .pipe(Effect.flip);
       expect(noNumber._tag).toBe("ValidationFailed");
+      // Nor without the receiver's check.
+      const unchecked = yield* purchasing
+        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId: line.id, quantity: 1 }] })
+        .pipe(Effect.flip);
+      expect(unchecked._tag).toBe("ValidationFailed");
 
       // Cancelling the line puts the plates back to order; dismissing takes them off.
       yield* purchasing.cancelPurchaseOrderLine({ id: line.id });

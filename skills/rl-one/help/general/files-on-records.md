@@ -30,6 +30,17 @@ them on their Documents tab.
 4. **Delete**: click the bin button beside the file, then **Delete file**. It's gone for good;
    upload it again to get it back.
 
+## CAD and artwork
+
+On items, quotes, jobs, purchase orders and dies and plates, a file can be marked as a die's
+**CAD** or a plate's **Artwork** with its **Revision**: the pencil opens **Change file**, with
+**What it is**, **Revision** and **Approved**. A DXF, DWG, ArtiosCAD or CFF2 file uploaded there is
+marked as a CAD by itself, not yet approved. **Approve** on a file approves it (your name and the
+date are kept). The latest approved is **Current**; ones approved before it, or added before it
+was approved, are **Old revision: don't use**. A file copied from another record says where from
+("From item ZZ0001"). See
+[CAD and artwork revisions](../purchasing-stock/tooling-to-order.md#cad-and-artwork-revisions).
+
 ## Good to know
 
 - Each file shows its name, size, who uploaded it and when, and its note.

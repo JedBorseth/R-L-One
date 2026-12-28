@@ -989,7 +989,8 @@ over RPC: it is streamed over plain HTTP under `/files/attachments`, with the sa
 | RPC | Purpose |
 | --- | --- |
 | `listAttachments` | A record's files, newest first, without their content. An item's original quote files only for staff who may see them (docs/attachments.md, "Original quote files"). |
-| `updateAttachment` | Rename a file (keeping its type) or change its note. |
+| `updateAttachment` | Rename a file (keeping its type) or change its note; mark it as a CAD or artwork with its revision, approve it (who and when are kept), and on a tooling PO name the line it goes with ([attachments.md](attachments.md#drawings)). |
+| `copyAttachments` | Put files from other records on this one without uploading them again: an item's or quote's CAD on the tooling PO for it. Copies keep their drawing, revision and approval and share the stored content; a file already copied there is skipped. |
 | `deleteAttachment` | Delete a file for good. |
 
 ### Users and roles: `AccessRpcs`

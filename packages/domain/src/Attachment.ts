@@ -201,6 +201,36 @@ export const AttachmentRecord = {
   key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
 };
 
+/**
+ * What a drawing file is (Trello card 114): a die's CAD or a plate set's artwork. Other files
+ * (photos, letters, quotes from the maker) are neither.
+ */
+export const AttachmentDrawing = Schema.Literals(["cad", "artwork"]);
+export type AttachmentDrawing = typeof AttachmentDrawing.Type;
+
+/**
+ * Where a drawing stands among its record's drawings of the same kind (and, on a PO, for the
+ * same line): `current` is the latest approved; `old` was approved before it, or added before
+ * it was approved; `not_approved` waits for someone to approve it.
+ */
+export const DrawingStatus = Schema.Literals(["current", "old", "not_approved"]);
+export type DrawingStatus = typeof DrawingStatus.Type;
+
+/**
+ * The records whose files can be marked as CAD or artwork: where a die's or plate's drawings
+ * are made, approved, sent and kept.
+ */
+export const DRAWING_KINDS: ReadonlyArray<AttachmentKind> = [
+  "quote",
+  "spec",
+  "job",
+  "purchaseOrder",
+  "tooling",
+];
+
+/** A drawing's revision as staff write it ("B", "3", "rev 2"): at most 20 characters. */
+export const DrawingRevision = Schema.Trimmed.check(Schema.isMaxLength(20));
+
 /** A file on a record, without its content. */
 export const Attachment = Schema.Struct({
   id: RowId,
@@ -216,6 +246,19 @@ export const Attachment = Schema.Struct({
   /** The last rename or note, and who made it; null when never changed. */
   updatedBy: Schema.NullOr(Schema.String),
   updatedAt: Schema.NullOr(Schema.Date),
+  /** A die's CAD or a plate set's artwork; null for any other file. */
+  drawing: Schema.NullOr(AttachmentDrawing),
+  /** The drawing's revision; "" when none is given. */
+  revision: Schema.String,
+  /** When the drawing was approved, and who by; null until it is. */
+  approvedAt: Schema.NullOr(Schema.Date),
+  approvedBy: Schema.NullOr(Schema.String),
+  /** Null for a file that is not a drawing. */
+  drawingStatus: Schema.NullOr(DrawingStatus),
+  /** Files on a tooling PO: the line it goes with; null for the whole PO. */
+  poLineId: Schema.NullOr(RowId),
+  /** The record it was copied from ("item ZZ0001", "PO 123"); null for a file uploaded here. */
+  copiedFrom: Schema.NullOr(Schema.String),
   /**
    * One of an item's original quote files (`ORIGINAL_QUOTE_VIEW`): listed only to staff who
    * may see them, and kept apart from the item's artwork and drawings.
@@ -245,6 +288,13 @@ export const UploadAttachmentParams = Schema.Struct({
   /** Its extension must be one of `ATTACHMENT_FILE_TYPES`; it decides the content type. */
   fileName: FileName,
   note: Schema.optionalKey(Note),
+  /** Upload it as a die's CAD or a plate set's artwork. */
+  drawing: Schema.optionalKey(AttachmentDrawing),
+  revision: Schema.optionalKey(DrawingRevision),
+  /** "1": approve the drawing as it is uploaded. */
+  approved: Schema.optionalKey(Schema.Literal("1")),
+  /** A tooling PO's file only: the id of the line it goes with, as digits. */
+  poLineId: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,9}$/))),
   /** "true" to keep it as one of an item's original quote files (`ORIGINAL_QUOTE_VIEW`). */
   originalQuote: Schema.optionalKey(Schema.Literal("true")),
 });
@@ -285,6 +335,13 @@ export const UpdateAttachmentPayload = Schema.Struct({
   /** A new name; it must keep the file's extension. */
   fileName: Schema.optionalKey(FileName),
   note: Schema.optionalKey(Note),
+  /** Mark it as a CAD or artwork, or (null) as neither; a drawing no more loses its approval. */
+  drawing: Schema.optionalKey(Schema.NullOr(AttachmentDrawing)),
+  revision: Schema.optionalKey(DrawingRevision),
+  /** Approve the drawing (who and when are recorded), or take the approval back. */
+  approved: Schema.optionalKey(Schema.Boolean),
+  /** A tooling PO's file only: the line it goes with, or null for the whole PO. */
+  poLineId: Schema.optionalKey(Schema.NullOr(RowId)),
 });
 export type UpdateAttachmentPayload = typeof UpdateAttachmentPayload.Type;
 
@@ -304,6 +361,22 @@ export class AttachmentRpcs extends RpcGroup.make(
   Rpc.make("updateAttachment", {
     payload: UpdateAttachmentPayload,
     success: Attachment,
+    error: Schema.Union([NotFound, ValidationFailed, Forbidden]),
+  }),
+  /**
+   * Puts files from other records on this one without uploading them again (Trello card 114):
+   * an item's or quote's CAD on the tooling PO for it. The copies keep their drawing,
+   * revision and approval, and share the stored content. A file already copied here is not
+   * copied twice. Needs to see the files copied and to change this record's.
+   */
+  Rpc.make("copyAttachments", {
+    payload: {
+      ...AttachmentRecord,
+      ids: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+      /** A tooling PO only: the line the files go with. */
+      poLineId: Schema.optionalKey(RowId),
+    },
+    success: Schema.Array(Attachment),
     error: Schema.Union([NotFound, ValidationFailed, Forbidden]),
   }),
   /** Delete the file for good. */

@@ -28,6 +28,13 @@ import {
   palletSplitOf,
 } from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
+import {
+  type ToolCheck,
+  ToolingReceiptFields,
+  toolCheckInput,
+  toolCheckOf,
+  toolCheckProblem,
+} from "@/components/purchasing/tooling-receipt";
 import { PartNo } from "@/components/stock/part-no";
 import {
   formatTons,
@@ -301,6 +308,14 @@ function ReceiveGoodsBody({
   const [palletRows, setPalletRows] = useState<Readonly<Record<number, ReadonlyArray<PalletRow>>>>(
     {},
   );
+  // What the receiver checked on each die or plate line (Trello card 114), by PO line id.
+  const [toolChecks, setToolChecks] = useState<Readonly<Record<number, ToolCheck>>>(() =>
+    Object.fromEntries(opened.filter((l) => l.tooling !== null).map((l) => [l.id, toolCheckOf(l)])),
+  );
+  const setToolCheck = (lineId: number, check: ToolCheck) => {
+    setServerError(null);
+    setToolChecks((all) => ({ ...all, [lineId]: check }));
+  };
   // The line whose breakdown was just put away: its "Split into pallets" takes the focus back.
   const unsplitLine = useRef<number | null>(null);
   const setLinePallets = (lineId: number, rows: ReadonlyArray<PalletRow> | null) => {
@@ -411,6 +426,15 @@ function ReceiveGoodsBody({
               pallets = split.quantities.map((quantity) => ({ quantity }));
             }
           }
+          const toolCheck = toolChecks[poLine.id];
+          const damaged = damagedQty >= receipt.quantity;
+          if (poLine.tooling !== null && toolCheck && !damaged) {
+            const problem = toolCheckProblem(poLine, toolCheck);
+            if (problem) {
+              setServerError(problem);
+              return;
+            }
+          }
           const check = checkLine(poLine, receipt.quantity, l.markComplete, tolerancePct);
           if (check.kind === "refused") refused = true;
           // OrderlineBOX: "ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"
@@ -431,6 +455,9 @@ function ReceiveGoodsBody({
             ...(wasComplete ? { acceptCompleteLine: true } : {}),
             ...(damagedQty > 0 ? { damagedQty } : {}),
             ...(damagedQty > 0 && l.damageNote.trim() ? { damageNote: l.damageNote.trim() } : {}),
+            ...(poLine.tooling !== null && toolCheck && !damaged
+              ? { tooling: toolCheckInput(poLine, toolCheck) }
+              : {}),
           });
         }
       }
@@ -471,7 +498,11 @@ function ReceiveGoodsBody({
     },
   });
 
-  useDirtyDialog(useFormDirty(form) || Object.keys(palletRows).length > 0);
+  useDirtyDialog(
+    useFormDirty(form) ||
+      Object.keys(palletRows).length > 0 ||
+      Object.values(toolChecks).some((c) => c.matches !== ""),
+  );
   return (
     <form
       noValidate
@@ -670,6 +701,14 @@ function ReceiveGoodsBody({
                       )}
                     </form.Field>
                   </div>
+                  {line.tooling !== null && toolChecks[line.id] && (
+                    <ToolingReceiptFields
+                      poNo={order.poNo}
+                      line={line}
+                      check={toolChecks[line.id]!}
+                      onChange={(check) => setToolCheck(line.id, check)}
+                    />
+                  )}
                   {takesPallets(order, line) && (
                     <form.Subscribe selector={(s) => s.values.lines[index]?.quantity ?? 0}>
                       {(quantity) => {

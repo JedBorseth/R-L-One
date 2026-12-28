@@ -26,6 +26,12 @@ Marking sent needs `purchasing.edit`.
    number it went to, and an optional **Note**.
 5. Click **Mark as sent**. The header now shows **Sent** with the date.
 
+On a tooling PO, **Mark as sent** also lists the files that go with it (old revisions of a CAD or
+artwork left out), each a link to download and attach to your email, and warns for each die or
+plate line that has no approved CAD or artwork. The send records which files and revisions went;
+they show under **Sent to the supplier**. See
+[Order dies and plates](tooling-to-order.md#send-it).
+
 ## Good to know
 
 - Marking a PO sent (or marking it printed on [Print board orders](print-board-orders.md))

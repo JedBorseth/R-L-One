@@ -290,6 +290,9 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       step_qty_each acknowledged_at acknowledged_by collection_status collection_status_at
       collection_status_by tooling_kind tooling_id tooling_number tooling_die_type
       tooling_colours tooling_spec_ids mill_scores_16ths with_mill_scores tooling_repair
+      tooling_number_up tooling_width_16ths tooling_length_16ths tooling_sheet_width_16ths
+      tooling_sheet_length_16ths tooling_board tooling_matches tooling_check_note
+      tooling_checked_by tooling_checked_at
       sent_item_code
     `),
     cost: fields("price expected_value"),
