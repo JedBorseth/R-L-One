@@ -90,7 +90,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
   overview: {
     label: "Overview",
     description: "Here's how the plant and the order book look today.",
-    queues: HAND_OFFS,
+    queues: ["floorProblemsOpen", ...HAND_OFFS],
     panels: [
       "queues",
       "printBoardOrders",
@@ -151,6 +151,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     label: "Production",
     description: "What's behind, what's coming up and how the machines did this week.",
     queues: [
+      "floorProblemsOpen",
       "planArrears",
       "jobsWithoutRoute",
       "boardDecisionsAwaiting",
@@ -172,6 +173,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     label: "Purchasing",
     description: "Board and parts to order, goods due in and what's ready to go out.",
     queues: [
+      "floorProblemsOpen",
       "boardDecisionsAwaiting",
       "boardDecisionsToProcess",
       "boardDecisionsReturned",

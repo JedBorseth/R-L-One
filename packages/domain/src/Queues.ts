@@ -126,6 +126,11 @@ export const WorkQueues = Schema.Struct({
    * brought over from the old system (`purchasing.edit`).
    */
   sundryPosNotSent: Schema.NullOr(Schema.Int),
+  /**
+   * Problems reported from the shop floor tablets not fixed yet (docs/floor-problems.md,
+   * `production.view`, which answering needs).
+   */
+  floorProblemsOpen: Schema.NullOr(Schema.Int),
 });
 export type WorkQueues = typeof WorkQueues.Type;
 
@@ -173,6 +178,7 @@ export const QUEUE_PERMISSIONS = {
   toolingPosNotSent: "purchasing.edit",
   toolingToRepair: "purchasing.edit",
   sundryPosNotSent: "purchasing.edit",
+  floorProblemsOpen: "production.view",
 } as const satisfies { readonly [K in keyof WorkQueues]: Permission };
 
 // ---------------------------------------------------------------------------

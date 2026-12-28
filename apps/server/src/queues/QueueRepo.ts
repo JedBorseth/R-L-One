@@ -72,6 +72,7 @@ const decodeCounts = Schema.decodeUnknownEffect(
       toolingPosNotSent: Schema.Int,
       toolingToRepair: Schema.Int,
       sundryPosNotSent: Schema.Int,
+      floorProblemsOpen: Schema.Int,
     }),
   ),
 );
@@ -264,7 +265,9 @@ export class QueueRepo extends Context.Service<
             ${sql.literal(TOOLS_TO_REPAIR_COUNT)} AS "toolingToRepair",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(SUNDRY_POS_NOT_SENT_WHERE)})
-              AS "sundryPosNotSent"
+              AS "sundryPosNotSent",
+            (SELECT count(*)::int FROM floor_problems f WHERE f.status <> 'fixed')
+              AS "floorProblemsOpen"
         `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
         return row!;
       });

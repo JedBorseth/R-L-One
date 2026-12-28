@@ -437,6 +437,19 @@ Beyond the old system (Trello card 1mJYpwWj; [sheet-requests.md](sheet-requests.
 | `takeSheetRequest`, `deliverSheetRequest` | A driver's Got it (on the way, with who took it) and Delivered. |
 | `sheetRequestMachines`, `setSheetRequestsOn` | Which planning lines take requests, and turning one on or off (Setup › Machines). |
 
+### Problems from the shop floor: `FloorProblemRpcs`
+
+Beyond the old system (Trello card 118; [floor-problems.md](floor-problems.md)).
+
+| RPC | What |
+| --- | --- |
+| `machineFloorProblems` | A machine's tablet: whether its planning line takes problem reports, and its problems not fixed yet and those fixed today. |
+| `reportFloorProblem` | Report a problem with the job open on the tablet: its kind, whether the machine is stopped, an optional note and a photo already in the job's Documents. Fills in the machine, operator, item, and the board's supplier and PO or the die's or plate's number, and alerts the people set for the kind on the bell. Refused while the line is off. |
+| `listFloorProblems` | The office list: problems not fixed yet (stopped machines first, then the longest waiting), those fixed in the last 30 days, or one job's. |
+| `answerFloorProblem` | Seen or Fixed, with a short reply the tablet shows. Anyone who sees jobs may answer. |
+| `floorProblemSettings`, `setFloorProblemsOn` | Which planning lines take problem reports, and turning one on or off (Setup › Machines). |
+| `setFloorProblemRecipients` | Who each kind of problem alerts: people and roles. With nobody set, the managers. |
+
 ### Stock: `StockRpcs`
 
 Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`, `PCKp048`,

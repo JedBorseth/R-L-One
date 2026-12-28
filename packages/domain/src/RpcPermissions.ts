@@ -440,6 +440,16 @@ export const RPC_PERMISSIONS = {
   deliverSheetRequest: ["production.book", "stock.edit"],
   sheetRequestMachines: "production.view",
   setSheetRequestsOn: "setup.edit",
+  // Problems reported from the shop floor tablets (docs/floor-problems.md): operators report
+  // from the tablet; anyone who sees jobs may answer (a supervisor may hold only Shop floor);
+  // managers turn a line on and choose who each kind alerts on Setup › Machines.
+  machineFloorProblems: "production.view",
+  reportFloorProblem: "production.book",
+  listFloorProblems: "production.view",
+  answerFloorProblem: "production.view",
+  floorProblemSettings: "setup.view",
+  setFloorProblemsOn: "setup.edit",
+  setFloorProblemRecipients: "setup.edit",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
@@ -896,6 +906,7 @@ const WRITES_ON_READ_PERMISSION = [
   "sendForBoardDecision",
   "cancelBoardDecision",
   "closeFloorNotice",
+  "answerFloorProblem",
   "declineCustomerRequest",
   "recordDelivery",
   "markStopCalled",

@@ -44,6 +44,7 @@ import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
+import { JobFloorProblems } from "@/components/floor-problems/job-problems";
 import { ItemFlags } from "@/components/item-flags";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
@@ -565,6 +566,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         <OutdatedVersionNotices filter={{ woNo: job.woNo }} />
       )}
       <ToolingRepairNotices filter={{ woNo: job.woNo }} />
+      <JobFloorProblems woNo={job.woNo} />
 
       {job.sample && (
         <div

@@ -94,6 +94,7 @@ export const SAVES_ONCE = [
   "recordSupplierRequestSent",
   "recordWarehouseUse",
   "replaceStatusLink",
+  "reportFloorProblem",
   "requestSheets",
   "requoteQuote",
   "returnToSupplier",
