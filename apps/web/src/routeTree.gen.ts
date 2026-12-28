@@ -155,6 +155,7 @@ import { Route as StaffSupplierInvoicesNewRouteImport } from './routes/_staff/su
 import { Route as StaffSuppliersIndexRouteImport } from './routes/_staff/suppliers/index'
 import { Route as StaffSuppliersCodeRouteImport } from './routes/_staff/suppliers/$code'
 import { Route as StaffToOrderIndexRouteImport } from './routes/_staff/to-order/index'
+import { Route as StaffToOrderEmptyPalletsRouteImport } from './routes/_staff/to-order/empty-pallets'
 import { Route as StaffToOrderNotSentRouteImport } from './routes/_staff/to-order/not-sent'
 import { Route as StaffToolingDiesRouteImport } from './routes/_staff/tooling/dies'
 import { Route as StaffToolingPlatesRouteImport } from './routes/_staff/tooling/plates'
@@ -951,6 +952,12 @@ const StaffToOrderIndexRoute = StaffToOrderIndexRouteImport.update({
   path: '/to-order/',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffToOrderEmptyPalletsRoute =
+  StaffToOrderEmptyPalletsRouteImport.update({
+    id: '/to-order/empty-pallets',
+    path: '/to-order/empty-pallets',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffToOrderNotSentRoute = StaffToOrderNotSentRouteImport.update({
   id: '/to-order/not-sent',
   path: '/to-order/not-sent',
@@ -1279,6 +1286,7 @@ export interface FileRoutesByFullPath {
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/to-order/empty-pallets': typeof StaffToOrderEmptyPalletsRoute
   '/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
@@ -1462,6 +1470,7 @@ export interface FileRoutesByTo {
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/to-order/empty-pallets': typeof StaffToOrderEmptyPalletsRoute
   '/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
@@ -1647,6 +1656,7 @@ export interface FileRoutesById {
   '/_staff/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/_staff/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/_staff/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/_staff/to-order/empty-pallets': typeof StaffToOrderEmptyPalletsRoute
   '/_staff/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/_staff/tooling/dies': typeof StaffToolingDiesRoute
   '/_staff/tooling/plates': typeof StaffToolingPlatesRoute
@@ -1832,6 +1842,7 @@ export interface FileRouteTypes {
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
     | '/suppliers/$code'
+    | '/to-order/empty-pallets'
     | '/to-order/not-sent'
     | '/tooling/dies'
     | '/tooling/plates'
@@ -2015,6 +2026,7 @@ export interface FileRouteTypes {
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
     | '/suppliers/$code'
+    | '/to-order/empty-pallets'
     | '/to-order/not-sent'
     | '/tooling/dies'
     | '/tooling/plates'
@@ -2199,6 +2211,7 @@ export interface FileRouteTypes {
     | '/_staff/supplier-invoices/$id'
     | '/_staff/supplier-invoices/new'
     | '/_staff/suppliers/$code'
+    | '/_staff/to-order/empty-pallets'
     | '/_staff/to-order/not-sent'
     | '/_staff/tooling/dies'
     | '/_staff/tooling/plates'
@@ -3298,6 +3311,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffToOrderIndexRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/to-order/empty-pallets': {
+      id: '/_staff/to-order/empty-pallets'
+      path: '/to-order/empty-pallets'
+      fullPath: '/to-order/empty-pallets'
+      preLoaderRoute: typeof StaffToOrderEmptyPalletsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/to-order/not-sent': {
       id: '/_staff/to-order/not-sent'
       path: '/to-order/not-sent'
@@ -3668,6 +3688,7 @@ interface StaffRouteChildren {
   StaffSupplierInvoicesIdRoute: typeof StaffSupplierInvoicesIdRoute
   StaffSupplierInvoicesNewRoute: typeof StaffSupplierInvoicesNewRoute
   StaffSuppliersCodeRoute: typeof StaffSuppliersCodeRoute
+  StaffToOrderEmptyPalletsRoute: typeof StaffToOrderEmptyPalletsRoute
   StaffToOrderNotSentRoute: typeof StaffToOrderNotSentRoute
   StaffToolingDiesRoute: typeof StaffToolingDiesRoute
   StaffToolingPlatesRoute: typeof StaffToolingPlatesRoute
@@ -3846,6 +3867,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSupplierInvoicesIdRoute: StaffSupplierInvoicesIdRoute,
   StaffSupplierInvoicesNewRoute: StaffSupplierInvoicesNewRoute,
   StaffSuppliersCodeRoute: StaffSuppliersCodeRoute,
+  StaffToOrderEmptyPalletsRoute: StaffToOrderEmptyPalletsRoute,
   StaffToOrderNotSentRoute: StaffToOrderNotSentRoute,
   StaffToolingDiesRoute: StaffToolingDiesRoute,
   StaffToolingPlatesRoute: StaffToolingPlatesRoute,

@@ -441,6 +441,8 @@ export const ToOrderCounts = Schema.Struct({
   ink: Schema.NullOr(Schema.Int),
   /** New dies and plates to order, and tools needing repair that orders need. */
   tooling: Schema.NullOr(Schema.Int),
+  /** Stocked pallet sizes Pallets to order suggests ordering (a suggested order above 0). */
+  emptyPallets: Schema.NullOr(Schema.Int),
   /** Open POs of every type not yet printed or marked as sent (`listPurchaseOrdersNotSent`). */
   notSent: Schema.NullOr(Schema.Int),
 });

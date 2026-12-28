@@ -3,6 +3,7 @@ import { boardDecisionsKey } from "@/rpc/board-decisions";
 import { collectionTripsKey } from "@/rpc/collection-trips";
 import { crmTasksKey } from "@/rpc/customers";
 import { despatchKey } from "@/rpc/despatch";
+import { emptyPalletKey } from "@/rpc/empty-pallets";
 import { inkKey } from "@/rpc/ink";
 import { invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
@@ -100,6 +101,7 @@ export const toOrderCountsAtom = RlOneClient.query(
       toolingKey,
       inkKey,
       rollStockKey,
+      emptyPalletKey,
     ],
   },
 );

@@ -246,6 +246,8 @@ export class EmptyPalletRepo extends Context.Service<
       limit: number,
     ) => Effect.Effect<ReadonlyArray<EmptyPalletChange>, NotFound>;
     readonly toOrder: (input: Costs) => Effect.Effect<ReadonlyArray<PalletOrderProposal>>;
+    /** How many sizes Pallets to order suggests ordering: the To order page's Empty pallets tab. */
+    readonly countToOrder: () => Effect.Effect<number>;
     readonly raise: (
       input: RaisePalletOrderInput,
     ) => Effect.Effect<
@@ -589,14 +591,27 @@ export class EmptyPalletRepo extends Context.Service<
         );
       });
 
-      const toOrder = Effect.fn("EmptyPalletRepo.toOrder")(function* (input: Costs) {
-        const rows = yield* sql`
+      /** Stocked sizes in use with a suggested order above 0, and the quantity suggested. */
+      const sizesToOrder = () =>
+        sql`
           ${sql.literal(SIZE_SELECT)} AND c.active AND p.active
           ${sql.literal(SIZE_ORDER)}
-        `.pipe(Effect.flatMap(decodeSizes), Effect.orDie);
-        const short = rows
-          .map((row) => ({ row, quantity: palletsToOrderQty(row) }))
-          .filter((r) => r.quantity > 0);
+        `.pipe(
+          Effect.flatMap(decodeSizes),
+          Effect.orDie,
+          Effect.map((rows) =>
+            rows
+              .map((row) => ({ row, quantity: palletsToOrderQty(row) }))
+              .filter((r) => r.quantity > 0),
+          ),
+        );
+
+      const countToOrder = Effect.fn("EmptyPalletRepo.countToOrder")(function* () {
+        return (yield* sizesToOrder()).length;
+      });
+
+      const toOrder = Effect.fn("EmptyPalletRepo.toOrder")(function* (input: Costs) {
+        const short = yield* sizesToOrder();
         if (short.length === 0) return [];
         const codes = short.map((r) => r.row.code);
         const jobs = yield* sql`
@@ -716,6 +731,7 @@ export class EmptyPalletRepo extends Context.Service<
         takeOff,
         history,
         toOrder,
+        countToOrder,
         raise,
       });
     }),

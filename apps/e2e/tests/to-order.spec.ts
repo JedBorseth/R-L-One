@@ -53,13 +53,22 @@ test("one To order page: a tab with a count for each screen, and old addresses o
     /^Rolls[\d,]*$/,
     /^Ink[\d,]*$/,
     /^Tooling[\d,]*$/,
+    /^Empty pallets[\d,]*$/,
     /^POs not sent[\d,]*$/,
   ]);
   await expect(tabs(page).getByRole("link", { name: /^Board/ })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  for (const tab of ["board", "stockSheets", "rolls", "ink", "tooling", "notSent"]) {
+  for (const tab of [
+    "board",
+    "stockSheets",
+    "rolls",
+    "ink",
+    "tooling",
+    "emptyPallets",
+    "notSent",
+  ]) {
     await expect(page.getByTestId(`to-order-count-${tab}`)).toHaveText(/^\d[\d,]*$/);
   }
 
@@ -92,6 +101,16 @@ test("one To order page: a tab with a count for each screen, and old addresses o
     "aria-current",
     "page",
   );
+  // Empty pallets: Pallets to order, the section under the Empty pallets list, as a tab of its
+  // own. The list itself stays under Inventory, without the tabs.
+  await tabs(page)
+    .getByRole("link", { name: /^Empty pallets/ })
+    .click();
+  await expect(page).toHaveURL(/\/to-order\/empty-pallets$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pallets to order");
+  await page.goto("/stock/empty-pallets");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Empty pallets");
+  await expect(tabs(page)).toHaveCount(0);
   // Board inventory on its own is not a tab.
   await page.goto("/stock/board");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Board inventory");
@@ -151,6 +170,7 @@ test("the shop floor sees only the To order tabs it could open before", async ({
     /^Stock sheets[\d,]*$/,
     /^Rolls[\d,]*$/,
     /^Ink[\d,]*$/,
+    /^Empty pallets[\d,]*$/,
   ]);
   await page.context().close();
 });

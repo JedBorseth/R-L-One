@@ -746,11 +746,13 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx",
-        "apps/web/src/routes/_staff/stock/empty-pallets.tsx"
+        "apps/web/src/routes/_staff/stock/empty-pallets.tsx",
+        "apps/web/src/routes/_staff/to-order/empty-pallets.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
-        "apps/e2e/tests/empty-pallets.spec.ts"
+        "apps/e2e/tests/empty-pallets.spec.ts",
+        "apps/e2e/tests/to-order.spec.ts"
       ],
       "gaps": [],
       "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed. Empty pallets (Trello card 110, docs/empty-pallets.md): each size is listed once on Stock, Empty pallets (the old system's import made each twice, \"4048\" and \"40 x 48\"; one is kept and items moved to it), and a stocked size is a stock part with a supplier, cost, minimum and usual order. Staff type a new count over on hand (saved with who, when, old and new), add reused pallets at no cost and take off broken ones with a reason; booking finished goods onto pallets takes one off per pallet and a reversed booking puts them back; Pallets to order proposes a PO per supplier from open jobs and the minimum. The old system kept no stock of empty pallets (docs/departures.md, \"Empty pallets are stocked\")."

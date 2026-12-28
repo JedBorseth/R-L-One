@@ -1,7 +1,7 @@
 ---
 title: To order (everything to buy, and POs not sent)
-summary: One page for everything to order, a tab each for board, stock sheets, rolls, ink and tooling with how many wait on it, and one list of every PO raised but not yet printed or sent.
-screens: ["/to-order", "/to-order/not-sent"]
+summary: One page for everything to order, a tab each for board, stock sheets, rolls, ink, tooling and empty pallets with how many wait on it, and one list of every PO raised but not yet printed or sent.
+screens: ["/to-order", "/to-order/not-sent", "/to-order/empty-pallets"]
 roles: [purchasing, manager, admin, estimating, accounts, production, sales, readonly, shopfloor]
 ---
 
@@ -25,6 +25,7 @@ Needs `stock.view`.
 | **Rolls** | [Roll stock to order](roll-stock-to-order.md) | Widths below min or short for jobs | `stock.view` |
 | **Ink** | [Ink to order](ink-to-order.md) | Inks short for jobs or below min (each once) | `stock.view` |
 | **Tooling** | [Tooling to order](tooling-to-order.md) | New dies and plates to order, plus tools to repair | `purchasing.view` |
+| **Empty pallets** | [Pallets to order](empty-pallets.md#pallets-to-order), the section under the Empty pallets list | Stocked pallet sizes with a suggested order | `stock.view` |
 | **POs not sent** | The list below | POs not sent | `purchasing.view` |
 
 - Each count is worked out as the dashboard's **Waiting on you** tile for the same screen, so
@@ -35,6 +36,9 @@ Needs `stock.view`.
   bookmarks, pinned screens and dashboard tiles open the right tab. The sidebar lists only
   **To order**; search (⌘K) still finds **Board to order**, **Ink to order** and the rest by
   name. A screen you had pinned stays pinned.
+- **Empty pallets** opens Pallets to order on its own (`/to-order/empty-pallets`); raising a
+  pallet PO works as under the list. The [Empty pallets](empty-pallets.md) list itself (sizes,
+  counts, reused, take off) stays under Inventory, without the tabs.
 - **Stock sheets** is Board inventory with **Due a re-order only** ticked. Untick it and you
   are on the full Board inventory, without the tabs.
 
@@ -62,5 +66,5 @@ Every open PO raised and not yet printed or marked as sent, whatever it buys, ol
 
 - [Board to order](board-to-order.md), [Board inventory and re-ordering stock sheets](reorder-stock-sheets.md),
   [Roll stock to order](roll-stock-to-order.md), [Ink to order](ink-to-order.md),
-  [Tooling to order](tooling-to-order.md)
+  [Tooling to order](tooling-to-order.md), [Empty pallets](empty-pallets.md)
 - [Send a purchase order](send-a-purchase-order.md), [Print board orders](print-board-orders.md)

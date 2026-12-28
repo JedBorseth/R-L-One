@@ -102,9 +102,18 @@ export const purchaseOrderKinds = [
 /**
  * The tabs of the "To order" page (Trello card 117), each the screen that already did the job:
  * Board (Board to order), Stock sheets (Board inventory's re-order view), Rolls (Roll stock to
- * order), Ink (Ink to order), Tooling (Tooling to order), and POs not sent.
+ * order), Ink (Ink to order), Tooling (Tooling to order), Empty pallets (Pallets to order),
+ * and POs not sent.
  */
-export const toOrderTabs = ["board", "stockSheets", "rolls", "ink", "tooling", "notSent"] as const;
+export const toOrderTabs = [
+  "board",
+  "stockSheets",
+  "rolls",
+  "ink",
+  "tooling",
+  "emptyPallets",
+  "notSent",
+] as const;
 
 /**
  * Who may open each "To order" tab, as the screen it shows needed before the page brought them
@@ -118,6 +127,7 @@ export const TO_ORDER_TAB_PERMISSIONS = {
   rolls: "stock.view",
   ink: "stock.view",
   tooling: "purchasing.view",
+  emptyPallets: "stock.view",
   notSent: "purchasing.view",
 } as const;
 

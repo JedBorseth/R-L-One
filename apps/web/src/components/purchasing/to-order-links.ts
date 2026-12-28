@@ -18,6 +18,7 @@ export const toOrderTabLinks: Record<
   rolls: { label: "Rolls", link: { to: "/stock/rolls-to-order" } },
   ink: { label: "Ink", link: { to: "/stock/ink-to-order" } },
   tooling: { label: "Tooling", link: { to: "/tooling/to-order" } },
+  emptyPallets: { label: "Empty pallets", link: { to: "/to-order/empty-pallets" } },
   notSent: { label: "POs not sent", link: { to: "/to-order/not-sent" } },
 };
 

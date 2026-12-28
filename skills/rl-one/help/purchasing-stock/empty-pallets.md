@@ -83,7 +83,8 @@ A stocked size can only stop being stocked, or be retired, once nothing is on ha
 
 ## Pallets to order
 
-Under the list, **Pallets to order** lists the stocked sizes short for open jobs or below their
+Under the list, and as the **Empty pallets** tab of Purchasing → [To order](to-order.md),
+**Pallets to order** lists the stocked sizes short for open jobs or below their
 minimum, by supplier. The amount proposed brings the size up to what open jobs need plus its
 minimum, less what is on hand and on order, and is at least the usual order. Untick a size or
 change an amount (and the cost, blank for the cost on file), pick a **Due** date if you like, then
