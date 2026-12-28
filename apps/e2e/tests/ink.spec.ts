@@ -9,7 +9,10 @@ test.use({ storageState: STAFF_STATE });
  * linked to a plate's colour, a job for an item on the plate flagged until its ink is in, the
  * ink PO raised on Ink to order, and ink used booked against the job. A new ink is customer ink
  * in litres, bought in 20 litre pails, and RL One works out the pails (Trello card "make the ink
- * default customer ink and measured in liters"). ZZ data only.
+ * default customer ink and measured in liters"). On hand is counted on Ink to order, and the
+ * ink PO is made from the suggestions, changed and topped up (Trello card "Ink to order: create
+ * an adjustable PO from the suggestions, and correct on-hand ink on the same screen"). ZZ data
+ * only.
  */
 
 /** Picks an option in a shadcn select found by its label. */
@@ -102,7 +105,7 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await expect(amount).toHaveValue("40");
   await pails.fill("3");
   await expect(amount).toHaveValue("60");
-  await supplier.getByRole("button", { name: "Raise ink PO" }).click();
+  await supplier.getByRole("button", { name: "Create ink PO" }).click();
 
   await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
   const poNo = Number(page.url().split("/").pop());
@@ -146,4 +149,109 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await book.getByRole("button", { name: "Book ink" }).click();
   await expect(book).toBeHidden();
   await expect(row).toContainText("6 LTR used", { timeout: 30_000 });
+});
+
+test("counts ink on hand on Ink to order, and creates one PO from changed suggestions", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const code = testCode();
+  const supplierCode = testCode("S");
+  const supplierName = `ZZ Ink supplier ${supplierCode}`;
+  await rpc(request, "createSupplier", { code: supplierCode, name: supplierName });
+  // Two stock inks kept at 30 L or more, none on hand; a customer ink nothing needs yet. All in
+  // litres, in 20 L pails, from the one supplier.
+  const black = `ZZ Black ${code}`;
+  const white = `ZZ White ${code}`;
+  const gold = `ZZ Gold ${code}`;
+  const blackInk = await rpc<{ partId: number }>(request, "upsertInk", {
+    colour: black,
+    inkType: "stock",
+    supplierCode,
+    minStock: 30,
+  });
+  await rpc(request, "upsertInk", { colour: white, inkType: "stock", supplierCode, minStock: 30 });
+  await rpc(request, "upsertInk", { colour: gold, inkType: "customer", supplierCode });
+
+  await page.goto("/stock/ink-to-order");
+  const supplier = section(page, supplierName);
+  const blackRow = supplier.getByRole("row").filter({ hasText: black });
+  const whiteRow = supplier.getByRole("row").filter({ hasText: white });
+  await expect(blackRow).toContainText("Below minimum", { timeout: 30_000 });
+  await expect(whiteRow.getByLabel(`Pails of ${white}`)).toHaveValue("2");
+  await expect(supplier.getByRole("row").filter({ hasText: gold })).toHaveCount(0);
+
+  /** Counts `colour` from its on hand button in `where`: full pails and a part pail. */
+  const countInk = async (
+    where: ReturnType<typeof section>,
+    colour: string,
+    full: string,
+    part?: string,
+  ) => {
+    const form = page.getByRole("form", { name: `Count ${colour}` });
+    // The button is server-rendered: a click before React hydrates does nothing, so retry.
+    await expect(async () => {
+      await where
+        .getByRole("row")
+        .filter({ hasText: colour })
+        .getByRole("button", { name: `Count ${colour}` })
+        .click();
+      await expect(form).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await form.getByLabel("Full pails").fill(full);
+    if (part) await choose(page, "Part pail", part);
+    await form.getByRole("button", { name: "Save count" }).click();
+    await expect(form).toBeHidden();
+  };
+
+  // Black counted at 2 full pails: 40 L is above its minimum, so it drops off the order.
+  await countInk(supplier, black, "2");
+  await expect(blackRow).toHaveCount(0, { timeout: 30_000 });
+  const counts = section(page, "Count on hand");
+  await counts.getByLabel("Find an ink").fill(code);
+  const blackCount = counts.getByRole("row").filter({ hasText: black });
+  await expect(blackCount).toContainText("40 LTR");
+  await expect(blackCount).toContainText("Counted");
+
+  // Counted again at half a pail: 10 L, and the order suggests one pail of it, on this screen.
+  await countInk(counts, black, "0", "1/2 pail");
+  await expect(blackCount).toContainText("10 LTR", { timeout: 30_000 });
+  await expect(blackRow.getByLabel(`Pails of ${black}`)).toHaveValue("1", { timeout: 30_000 });
+  await expect(blackRow.getByLabel(`Amount of ${black}`)).toHaveValue("20");
+
+  // Gold isn't on the order, and can be counted too.
+  const goldCount = counts.getByRole("row").filter({ hasText: gold });
+  await expect(goldCount).toContainText("Never counted");
+  await countInk(counts, gold, "1");
+  await expect(goldCount).toContainText("20 LTR", { timeout: 30_000 });
+
+  // Black up to 3 pails, white as suggested, gold added to top up: one PO for all three.
+  await blackRow.getByLabel(`Pails of ${black}`).fill("3");
+  await expect(blackRow.getByLabel(`Amount of ${black}`)).toHaveValue("60");
+  await choose(page, "Add an ink", gold);
+  await expect(supplier.getByRole("row").filter({ hasText: gold })).toContainText("Added");
+  await supplier.getByRole("button", { name: "Create ink PO" }).click();
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  const poNo = Number(page.url().split("/").pop());
+  const po = await rpc<{
+    supplierCode: string;
+    lines: ReadonlyArray<{ description: string; quantity: number; unitCode: string }>;
+  }>(request, "getPurchaseOrder", { poNo });
+  expect(po.supplierCode).toBe(supplierCode);
+  expect(po.lines.map((l) => [l.quantity, l.unitCode])).toEqual([
+    [60, "LTR"],
+    [40, "LTR"],
+    [20, "LTR"],
+  ]);
+
+  // The counts are in black's stock history, with who and the old and new amounts.
+  const moves = await rpc<
+    ReadonlyArray<{ quantityDelta: number; reasonText: string; createdByName: string | null }>
+  >(request, "listStockMovements", { partId: blackInk.partId });
+  expect(moves.map((m) => [m.quantityDelta, m.reasonText])).toEqual([
+    [-30, "Ink count: was 40 LTR, counted 10 LTR"],
+    [40, "Ink count: was 0 LTR, counted 40 LTR"],
+  ]);
+  expect(moves[0]!.createdByName).not.toBeNull();
 });

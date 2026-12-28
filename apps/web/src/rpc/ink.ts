@@ -28,3 +28,4 @@ export const inkToOrderAtom = RlOneClient.query("inkToOrder", undefined, keys);
 export const upsertInkAtom = RlOneClient.mutation("upsertInk");
 export const setPlateInksAtom = RlOneClient.mutation("setPlateInks");
 export const raiseInkOrderAtom = RlOneClient.mutation("raiseInkOrder");
+export const countInkAtom = RlOneClient.mutation("countInk");

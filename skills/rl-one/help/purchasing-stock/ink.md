@@ -68,6 +68,8 @@ A new ink's part number is INK and the colour unless you type one.
 - Ink comes into stock when its PO is received in [Receive goods](receive-goods.md), like any part.
 - Ink used is booked against the job (**Book ink used** on the job page or the tablet), so stock
   comes down and the job's cost includes it.
+- The amount booked is often a guess, so on hand drifts. Count what is on the shelf on
+  [Ink to order](ink-to-order.md#count-on-hand): the count replaces on hand.
 - Stock ink below its minimum is also on [Valuation and minimums](valuation-and-minimums.md).
 
 ## Coming from the old system
