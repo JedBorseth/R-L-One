@@ -1,0 +1,77 @@
+---
+title: Finished stock
+summary: Finished boxes on hand, pallet by pallet, with pallet quantities and the job they're for; board and other material one filter away.
+screens: ["/stock/pallets"]
+roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
+---
+
+# Finished stock
+
+Finished boxes on hand, pallet by pallet: how many are on each pallet, where it is, and the job
+it's for (or Free). Each row is one pallet: one part, one quantity, at one location.
+
+This screen used to be called **Pallets**. Its address didn't change, so pins and bookmarks to
+it still open it. A single pallet is still a pallet; the empty pallets RL counts and orders are
+a different thing from this list.
+
+## Where
+
+Inventory → **Finished stock**. Needs `stock.view`.
+
+## Board, rolls and bought-in parts
+
+The list starts on finished boxes. Choose **Board and material** under **Stock** for board,
+rolls and bought-in parts, or **All stock** for everything. Board is kept by the sheet: each row
+of board is the sheets of one size from one PO (a lot), with no location, and its **PO** column
+says which PO they came in on, or PO unknown.
+
+Board also shows on its sheet size's page (sheets by PO) and, as totals per size, on
+[Board inventory](reorder-stock-sheets.md).
+
+The list shows every kind of stock without choosing when it is opened for one part (from a
+part's page or [Inventory by location](stock-by-location.md)) or from the dashboard's **Board
+in, not issued** queue.
+
+## Filters
+
+- **Location** (a location code) and **Job** (a job number).
+- **Part**.
+- **Stock**: Finished boxes (the start), Board and material, or All stock.
+- **Free only**: pallets not allocated to a job.
+- **Board to issue**: board held for an outstanding job that has had none issued yet (the
+  dashboard's queue for production). Ticking it shows the board whatever **Stock** says.
+- **Include closed**: emptied pallets too.
+
+## Columns
+
+**Pallet**, **Part**, **Description**, **Kind**, **Location**, **Type**, **Reference**, **PO**
+(board only), **Quantity**, **Job** (or Free), **Created**, **Closed**. With costs: **Unit
+cost** and **Value**.
+
+## Split a pallet
+
+A finished-goods pallet can be split in two, for example to ship part of it or to fit a truck.
+Needs `stock.edit` (Purchasing / Stores, Manager, Admin).
+
+1. Press **Split** on the pallet (here, on the part's page or on the job page).
+2. **Boxes coming off**: how many go on the new pallet; the rest stays on this one.
+3. Press **Split pallet**. Then **Print both load tags**, so the counts on the tags are right.
+
+The new pallet keeps the job, location, type and cost. The part's movements show the split
+("Split pallet 123", out of one and into the other). Board can't be split: it is one total of
+sheets. Shipping part of a pallet on a BOL already leaves the rest on it; the BOL page then
+offers **Print its new load tag**.
+
+## Good to know
+
+- **Inventory by location** jumps to [Inventory by location](stock-by-location.md), which sums pallets per
+  part and location, or per warehouse bin.
+- **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)).
+- Each pallet keeps the cost it came in at; valuations use it.
+- Pallet labels (load tags) are printed from the job (see the [production area](../production/README.md)).
+
+## Related
+
+- [Inventory](stock.md)
+- [Adjust stock](adjust-stock.md)
+- [Transfer and allocate stock](transfer-and-allocate-stock.md)

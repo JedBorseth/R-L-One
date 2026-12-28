@@ -212,6 +212,7 @@ README: what the area is for, its screens and its words.
 - [Delete board orders](purchasing-stock/delete-board-orders.md): Clear out old board order lines nothing needs any more, for a range of customers, ordered before a date.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
 - [Expected deliveries](purchasing-stock/expected-deliveries.md): What is still to arrive on POs, by day, with an ETA (and AM/PM) kept apart from the due date; change ETAs one line or many at once, see the calendar, and the forklift tablet view.
+- [Finished stock](purchasing-stock/finished-stock.md): Finished boxes on hand, pallet by pallet, with pallet quantities and the job they're for; board and other material one filter away.
 - [Goods received](purchasing-stock/goods-received.md): Find receipts (GRNs) and open follow-ups, and read a goods received note.
 - [Ink](purchasing-stock/ink.md): Every ink colour as stock: on hand (also in pails), on order, used, what open jobs need, minimum, supplier and price.
 - [Ink to order](purchasing-stock/ink-to-order.md): Inks short for open jobs and stock ink below its minimum, by supplier, in whole pails; change the amounts and create one ink PO per supplier, and count ink on hand on the same screen.
@@ -224,7 +225,6 @@ README: what the area is for, its screens and its words.
 - [Order bought-in order lines and kit parts](purchasing-stock/order-bought-in-and-kit-parts.md): Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
 - [Order chipboard rolls](purchasing-stock/order-chipboard-rolls.md): Raise a PO for chipboard rolls for stock, bought by weight and priced per ton.
 - [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file, send the CADs and artwork with it, receive it into the register, and compare its cost with the customer's charge.
-- [Pallets](purchasing-stock/pallets.md): Every pallet by part, job and location, including board held for jobs and waiting to be issued.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
 - [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or save it as PDF for the supplier, and record that it was sent and how.

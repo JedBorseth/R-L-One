@@ -111,7 +111,7 @@ production, book to stock, ship, then complete. Everything else you can do is un
 | Done tick on a step | Ticks the step complete, or back; the last step completes the job | [Change a job's route](change-a-job-route.md) |
 | Add step, a step's … menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
-| Split, on a row of Pallets | Puts some of a pallet's boxes on a new pallet; print both load tags | [Pallets](../purchasing-stock/pallets.md) |
+| Split, on a row of Pallets | Puts some of a pallet's boxes on a new pallet; print both load tags | [Finished stock](../purchasing-stock/finished-stock.md) |
 | Used rack trim / Move leftovers to trim, on Board POs and trim | Records uncounted rack trim with its PO, or moves leftover sheets to trim at $0 | [Trim](../purchasing-stock/trim.md) |
 
 ## Plan a step's day

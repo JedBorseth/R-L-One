@@ -66,7 +66,7 @@ Buttons: **Board inventory**, **New part** (`stock.edit`), **Adjust stock** (`st
   and basis weight for rolls, **Type** (the tab it is under), **Used in our warehouse**,
   **Overrun** when some of its stock is, **Sheet cost** (costs only).
 - **Open pallets**: **Location**, **Type**, **Reference**, quantity, **Unit cost** (costs only),
-  **Job** (or Free), **Created**. **All pallets of this part** opens [Pallets](pallets.md).
+  **Job** (or Free), **Created**. **All pallets of this part** opens [Finished stock](finished-stock.md).
 - **Recent movements**: **When**, **Type**, **Quantity**, **Reference**, **Reason**, **By**
   (who made it), **Stock after**. **Full stock audit** opens the [Inventory audit](stock-audit.md).
 - **Stocktakes**: every [stocktake](run-a-stocktake.md) that listed the part, newest first, one
@@ -110,6 +110,6 @@ on the part's page.
 
 ## Related
 
-- [Pallets](pallets.md)
+- [Finished stock](finished-stock.md)
 - [Inventory by location](stock-by-location.md)
 - [Valuation and minimums](valuation-and-minimums.md)
