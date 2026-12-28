@@ -32,7 +32,7 @@ work in both views. **Warehouse** is in the warehouse bin view.
 **Allocated**, **Free**, **Unit**. The warehouse bin view adds **Warehouse** first and **Oldest
 pallet** last.
 
-Click a location to see its [pallets](pallets.md) of that part.
+Click a location to see its pallets of that part on [Finished stock](finished-stock.md).
 
 Every row that matches is listed, however many there are. A long list arrives a page at a
 time: the line over the table says how many rows have come so far, then the total.
@@ -52,7 +52,7 @@ Both wait until the whole list has loaded.
 
 ## Buttons
 
-- **Every pallet** opens [Pallets](pallets.md).
+- **Finished stock** opens [Finished stock](finished-stock.md).
 - **Customer location inventory** opens [Customer location inventory](customer-location-stock.md).
 - **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)). Without `stock.adjust`
   the page says who can instead.
@@ -70,6 +70,6 @@ Both wait until the whole list has loaded.
 
 ## Related
 
-- [Pallets](pallets.md)
+- [Finished stock](finished-stock.md)
 - [Inventory](stock.md)
 - [Adjust stock](adjust-stock.md)

@@ -10,6 +10,7 @@ import { BankOfCanada } from "./BankOfCanada.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
 import { FxRateRepo } from "./FxRateRepo.ts";
 import type { QuoteHandlerFns } from "./handler-types.ts";
+import { ItemPalletCharges } from "./ItemPalletCharges.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
@@ -33,6 +34,7 @@ export const QuotesServices = ConvertQuote.layer.pipe(
   Layer.provideMerge(QuoteRepo.layer),
   Layer.provideMerge(QuotingSetupRepo.layer),
   Layer.provideMerge(FxRateRepo.layer),
+  Layer.provideMerge(ItemPalletCharges.layer),
   Layer.provide(KitRepo.layer.pipe(Layer.provide(SpecServices))),
   Layer.provide(SpecServices),
   Layer.provide(SalesOrderLive),
@@ -47,6 +49,7 @@ export const QuotesLive = QuotesServices.pipe(
 export const quotesHandlers = Effect.gen(function* () {
   const setup = yield* QuotingSetupRepo;
   const fx = yield* FxRateRepo;
+  const itemPallets = yield* ItemPalletCharges;
   const quotes = yield* QuoteRepo;
   const converter = yield* ConvertQuote;
   /** Blanks the prices, costs and workings the caller may not see. */
@@ -61,6 +64,8 @@ export const quotesHandlers = Effect.gen(function* () {
     | "updateQuotingSettings"
     | "latestFxRate"
     | "refreshFxRate"
+    | "countItemPalletCharges"
+    | "applyItemPalletCharge"
     | "setQuotingRates"
     | "listQuotes"
     | "pageQuotes"
@@ -105,6 +110,14 @@ export const quotesHandlers = Effect.gen(function* () {
         yield* fx.refresh(yield* actorId);
         const s = yield* setup.get();
         return redactQuotingSetup(yield* CurrentUser, s);
+      }),
+    countItemPalletCharges: () => itemPallets.counts(),
+    applyItemPalletCharge: ({ scope, price }) =>
+      Effect.gen(function* () {
+        if (!(yield* CurrentUser).can("prices.edit")) {
+          return yield* new Forbidden({ permission: "prices.edit" });
+        }
+        return yield* itemPallets.apply(scope, price);
       }),
     setQuotingRates: ({ ratesKey, value, seen }) =>
       Effect.gen(function* () {

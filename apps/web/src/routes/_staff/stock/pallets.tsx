@@ -1,5 +1,4 @@
 import { type Code, poRefText, type StockPallet } from "@rl-one/domain";
-import { stockClasses } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ScissorsIcon } from "lucide-react";
 import { useState } from "react";
@@ -19,11 +18,15 @@ import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
+/** Which stock the list shows: finished boxes, material (board, rolls, bought-in parts), or all. */
+const stockViews = ["finished", "material", "all"] as const;
+type StockView = (typeof stockViews)[number];
+
 const palletsSearch = searchParams({
   part: number,
   location: string,
-  /** Finished stock or material. */
-  stock: literal(stockClasses),
+  /** Left out: finished boxes, unless a part or Board to issue says which stock is meant. */
+  stock: literal(stockViews),
   job: number,
   free: boolean,
   /** Board held for an outstanding job that has had none issued (the dashboard's queue). */
@@ -31,9 +34,13 @@ const palletsSearch = searchParams({
   closed: boolean,
 });
 
+/**
+ * Finished stock (Trello card 116). The route keeps its old path, so pins and bookmarks to the
+ * Pallets screen still open it; it lists finished boxes unless the filter asks for material.
+ */
 export const Route = createFileRoute("/_staff/stock/pallets")({
   validateSearch: palletsSearch,
-  component: PalletsPage,
+  component: FinishedStockPage,
 });
 
 const columns: ReadonlyArray<Column<StockPallet>> = [
@@ -100,7 +107,19 @@ const splitColumn = (onSplit: (pallet: SplitPalletTarget) => void): Column<Stock
     ) : null,
 });
 
-function PalletsPage() {
+/**
+ * The stock the list shows. Left out of the address it is finished boxes, but a part filter
+ * (a part is one kind of stock) or Board to issue (the dashboard's queue) shows whatever they
+ * name, so links from a roll's page or the dashboard still find their pallets.
+ */
+const stockView = (search: {
+  readonly stock?: StockView | undefined;
+  readonly part?: number | undefined;
+  readonly boardToIssue?: boolean | undefined;
+}): StockView =>
+  search.stock ?? (search.part !== undefined || search.boardToIssue ? "all" : "finished");
+
+function FinishedStockPage() {
   const { can, canCall } = useAccess();
   const showCosts = can("costs.view");
   const [splitting, setSplitting] = useState<SplitPalletTarget | null>(null);
@@ -109,11 +128,12 @@ function PalletsPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
+  const stock = stockView(search);
   const atom = RlOneClient.query("listPallets", {
     ...(search.part ? { partId: search.part } : {}),
     ...(search.job ? { worksOrderNo: search.job } : {}),
     ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
-    ...(search.stock ? { stockClass: search.stock } : {}),
+    ...(stock === "all" ? {} : { stockClass: stock }),
     ...(search.free ? { freeOnly: true } : {}),
     ...(search.boardToIssue ? { boardToIssue: true } : {}),
     ...(search.closed ? { includeClosed: true } : {}),
@@ -122,8 +142,8 @@ function PalletsPage() {
 
   return (
     <Page
-      title="Pallets"
-      description="Every pallet by part, job and location. Board is kept by the sheet: its rows are lots of one PO."
+      title="Finished stock"
+      description="Finished boxes on hand, with pallet quantities and the job they're for. For board (lots by PO), rolls and bought-in parts, choose Board and material under Stock."
       actions={
         <>
           <Link
@@ -156,9 +176,13 @@ function PalletsPage() {
             <PartFilter value={search.part} onChange={(part) => setSearch({ part })} />
             <SelectFilter
               label="Stock"
-              value={search.stock}
-              options={stockClasses}
-              onChange={(stock) => setSearch({ stock })}
+              value={stock === "all" ? undefined : stock}
+              options={[
+                ["finished", "Finished boxes"],
+                ["material", "Board and material"],
+              ]}
+              allLabel="All stock"
+              onChange={(next) => setSearch({ stock: next ?? "all" })}
             />
             <CheckboxFilter
               label="Free only"
@@ -168,7 +192,10 @@ function PalletsPage() {
             <CheckboxFilter
               label="Board to issue"
               checked={search.boardToIssue ?? false}
-              onChange={(boardToIssue) => setSearch({ boardToIssue: boardToIssue || undefined })}
+              onChange={(boardToIssue) =>
+                // Board to issue is board: the Stock filter goes back to showing what it names.
+                setSearch({ boardToIssue: boardToIssue || undefined, stock: undefined })
+              }
             />
             <CheckboxFilter
               label="Include closed"
