@@ -1,4 +1,4 @@
-import { businessDate, type ExpectedDelivery } from "@rl-one/domain";
+import { businessDate, type ExpectedDelivery, poLineItemCode, supplierPoRef } from "@rl-one/domain";
 import {
   CalendarClockIcon,
   HistoryIcon,
@@ -122,9 +122,17 @@ export function DeliveriesList({
     {
       header: "PO",
       cell: (d) => (
-        <PurchaseOrderLink poNo={d.poNo}>
-          {d.poNo}/{d.lineNo}
-        </PurchaseOrderLink>
+        <span>
+          <PurchaseOrderLink poNo={d.poNo}>
+            {d.poNo}/{d.lineNo}
+          </PurchaseOrderLink>
+          {/* As the load tag shows it (Trello card 120). */}
+          {poLineItemCode(d) !== null && (
+            <span className="text-muted-foreground block text-xs" title="As on the load tag">
+              {supplierPoRef(d.poNo, poLineItemCode(d))}
+            </span>
+          )}
+        </span>
       ),
     },
     {

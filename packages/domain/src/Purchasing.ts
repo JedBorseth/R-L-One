@@ -331,6 +331,18 @@ const purchaseOrderLineFields = {
   withMillScores: Schema.Boolean,
   /** Tooling lines: the die or plates bought; null on every other line. */
   tooling: Schema.NullOr(PurchaseOrderLineTooling),
+  /**
+   * Board sheet lines: the customer's item the sheets are for (its order line's, its job's,
+   * or the item of the PO's sales order when that order is all one item); null for stock
+   * sheets and on every other line. Its disguised code goes after the PO number on the
+   * supplier's copy (`poLineItemCode`, Trello card 120).
+   */
+  itemNo: Schema.NullOr(Schema.String),
+  /**
+   * The item code the line went to the supplier with, kept when the PO is printed or marked
+   * sent: "" when it went without one, null while not sent from RL One.
+   */
+  sentItemCode: Schema.NullOr(Schema.String),
 };
 
 export class PurchaseOrderLine extends Schema.Class<PurchaseOrderLine>("PurchaseOrderLine")(

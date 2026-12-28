@@ -4,6 +4,8 @@ import {
   isBeyondOverReceiptTolerance,
   isOverReceived,
   type PurchaseOrderBookLine,
+  poLineItemCode,
+  supplierPoRef,
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -325,6 +327,11 @@ function DeliveryForm({
                   <PurchaseOrderLink poNo={row.poNo}>
                     {row.poNo}/{row.lineNo}
                   </PurchaseOrderLink>
+                  {poLineItemCode(row) !== null && (
+                    <div className="text-muted-foreground text-xs" title="As on the load tag">
+                      {supplierPoRef(row.poNo, poLineItemCode(row))}
+                    </div>
+                  )}
                   {!live.has(row.id) && (
                     <div className="text-critical-ink font-sans text-xs">
                       Closed by somebody else

@@ -2675,7 +2675,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
-        "apps/e2e/tests/print-board-orders.spec.ts"
+        "apps/e2e/tests/print-board-orders.spec.ts",
+        "apps/e2e/tests/board-po-item-code.spec.ts"
       ],
       "gaps": [
         "RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF."
@@ -2698,7 +2699,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
-        "apps/e2e/tests/print-board-orders.spec.ts"
+        "apps/e2e/tests/print-board-orders.spec.ts",
+        "apps/e2e/tests/board-po-item-code.spec.ts"
       ],
       "gaps": [
         "RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF."

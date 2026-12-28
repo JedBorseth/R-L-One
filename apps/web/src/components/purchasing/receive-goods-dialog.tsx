@@ -10,7 +10,9 @@ import {
   type PurchaseOrder,
   type PurchaseOrderBookLine,
   type PurchaseOrderLine,
+  poLineItemCode,
   refusesBeyondOverReceiptTolerance,
+  supplierPoRef,
 } from "@rl-one/domain";
 import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -179,6 +181,10 @@ const lineFacts = (
   line: PurchaseOrderLine,
   bought: PurchaseOrderBookLine | undefined,
 ): ReadonlyArray<string> => [
+  // As the load tag shows it: the PO number with the item's code (Trello card 120).
+  ...(poLineItemCode(line) === null
+    ? []
+    : [`Load tag ${supplierPoRef(line.poNo, poLineItemCode(line))}`]),
   ...(line.worksOrderNo === null ? [] : [`Job ${line.worksOrderNo}`]),
   ...(bought?.linkedOrderNo == null
     ? []

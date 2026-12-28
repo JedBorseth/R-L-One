@@ -20,6 +20,11 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
   the supplier (linked), the type and the order date.
 - **Locked** banner: once printed or sent, "Printed … so it is locked: unlock it to change the
   order or its lines. Goods can still be received."
+- **Line … has no item**: a board PO for a customer order with a sheet line RL One can't find
+  the item for, so the supplier would get the plain PO number for it. Edit the line and give it
+  its **Job** ([Item codes on board POs](board-po-item-codes.md)).
+- Board lines for a customer's item show **Supplier's PO 70158-Z1014A**: the PO number with the
+  item code the supplier puts on the load tag.
 - **Goods received on this PO aren't matched to the supplier's invoice yet**: **Match supplier
   invoice** opens [the supplier's receipts to match](match-a-supplier-invoice.md). Only for staff
   who match invoices, and a receipt's own page says the same.

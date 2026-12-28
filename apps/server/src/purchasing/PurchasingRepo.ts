@@ -7,6 +7,7 @@ import {
   type CollectionStatus,
   CurrentUser,
   convertPrice,
+  disguisedItemCode,
   GoodsReceipt,
   GoodsReceiptLine,
   GoodsReceiptSummary,
@@ -49,6 +50,7 @@ import {
   type ToolingLineInput,
   type UnknownReference,
   ValidationFailed,
+  withoutItemCode,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
@@ -81,6 +83,7 @@ import {
 } from "../tooling/toolingLines.ts";
 import { toCollectSql } from "../transport/collectionSql.ts";
 import { SHIP_TO_ADDRESS } from "../transport/planningSql.ts";
+import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
@@ -466,6 +469,9 @@ const decodePoRates = rowsOf(
 const decodeRates = rowsOf(Schema.Struct({ rate: Schema.Number }));
 const decodeGrades = rowsOf(Schema.Struct({ value: Schema.String, supplied: Schema.Boolean }));
 const decodeLines = rowsOf(PurchaseOrderLine);
+const decodeLineItems = rowsOf(
+  Schema.Struct({ id: Schema.Int, itemNo: Schema.NullOr(Schema.String) }),
+);
 const decodeBookLines = rowsOf(PurchaseOrderBookLine);
 const decodeSummaries = rowsOf(PurchaseOrderSummary);
 const decodeReceiptSummaries = rowsOf(GoodsReceiptSummary);
@@ -675,7 +681,8 @@ export class PurchasingRepo extends Context.Service<
         l.expense_nominal AS "expenseNominal", l.pack_size::float8 AS "packSize",
         l.supplier_ref AS "supplierRef", ${boardCombinationOfLine} AS "boardCombination",
         l.mill_scores_16ths AS "millScores16ths", l.with_mill_scores AS "withMillScores",
-        ${toolingOfLine} AS tooling
+        ${toolingOfLine} AS tooling,
+        ${sql.literal(boardLineItemNo("xr"))} AS "itemNo", l.sent_item_code AS "sentItemCode"
       `;
       // `xr` is the line's PO, for its exchange rate.
       const lineFrom = sql`
@@ -804,6 +811,31 @@ export class PurchasingRepo extends Context.Service<
           ),
         );
 
+      /**
+       * Keeps the item code each line of POs `poNos` goes to the supplier with (Trello card
+       * 120), as they are printed or marked sent: lines that have none kept yet take their
+       * item's, or "" for none. It stays so after the item is renumbered, to match the load tag.
+       */
+      const keepSentItemCodes = Effect.fn("PurchasingRepo.keepSentItemCodes")(function* (
+        poNos: ReadonlyArray<number>,
+      ) {
+        if (poNos.length === 0) return;
+        const rows = yield* sql`
+          SELECT l.id, ${sql.literal(boardLineItemNo("xr"))} AS "itemNo" ${lineFrom}
+          WHERE l.po_no IN ${sql.in(poNos)} AND l.sent_item_code IS NULL
+        `.pipe(Effect.flatMap(decodeLineItems), Effect.orDie);
+        const byCode = new Map<string, Array<number>>();
+        for (const row of rows) {
+          const code = (row.itemNo === null ? null : disguisedItemCode(row.itemNo)) ?? "";
+          byCode.set(code, [...(byCode.get(code) ?? []), row.id]);
+        }
+        for (const [code, ids] of byCode) {
+          yield* sql`
+            UPDATE purchase_order_lines SET sent_item_code = ${code} WHERE id IN ${sql.in(ids)}
+          `.pipe(Effect.orDie);
+        }
+      });
+
       /** The order with its lines and goods receipts, in one statement. */
       /** The purchase orders `where` picks (on `po`), whole, in order of PO number. */
       const purchaseOrdersWhere = Effect.fn("PurchasingRepo.purchaseOrdersWhere")(function* (
@@ -912,7 +944,9 @@ export class PurchasingRepo extends Context.Service<
           ...(statuses.includes("complete") ? [sql`po.status = 'complete'`] : []),
           ...(statuses.includes("cancelled") ? [sql`po.status = 'cancelled'`] : []),
         ];
-        const search = input.search?.trim();
+        // A PO number with a load tag's item code after it is the PO number (Trello card 120).
+        const search =
+          input.search === undefined ? undefined : withoutItemCode(input.search.trim());
         const sort = input.sort ?? { by: "poNo", desc: true };
         const paging = keysetPage(sql, poSortKeys[sort.by], {
           after: input.after,
@@ -2037,6 +2071,10 @@ export class PurchasingRepo extends Context.Service<
           if (input.price !== undefined) patch.price = input.price;
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (input.worksOrderNo !== undefined) patch.works_order_no = input.worksOrderNo;
+          // A line given another job goes with that job's item code when next printed.
+          if (input.worksOrderNo !== undefined && input.worksOrderNo !== line.worksOrderNo) {
+            patch.sent_item_code = null;
+          }
           // A board line moved to another job takes that job's item's mill scores.
           let millScores: ReadonlyArray<number> = line.millScores16ths;
           if (
@@ -2715,6 +2753,7 @@ export class PurchasingRepo extends Context.Service<
             UPDATE purchase_orders SET printed_at = now(), printed_by = ${yield* actorId}
             WHERE po_no = ${input.poNo} AND printed_at IS NULL
           `.pipe(Effect.orDie);
+          yield* keepSentItemCodes([input.poNo]);
           return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
@@ -2974,6 +3013,7 @@ export class PurchasingRepo extends Context.Service<
             WHERE po_no IN ${sql.in(poNos)} AND printed_at IS NULL AND status <> 'cancelled'
             RETURNING po_no AS value
           `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+          yield* keepSentItemCodes(marked.map((row) => row.value));
           return marked.length;
         },
         sql.withTransaction,
