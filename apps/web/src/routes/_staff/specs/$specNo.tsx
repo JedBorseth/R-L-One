@@ -11,7 +11,7 @@ import {
   SearchXIcon,
   ShoppingCartIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AiConversionNotice } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
@@ -131,8 +131,27 @@ function SpecView({ specNo }: { readonly specNo: string }) {
         </Panel>
       </Page>
     ))
-    .onSuccess((spec) => <SpecDetailPage spec={spec} />)
+    .onSuccess((spec) =>
+      spec.formerItemNos.includes(specNo) ? (
+        <RenumberedRedirect spec={spec} />
+      ) : (
+        <SpecDetailPage spec={spec} />
+      ),
+    )
     .render();
+}
+
+/** An old link to a renumbered item: open it under its number now. */
+function RenumberedRedirect({ spec }: { readonly spec: SpecDetail }) {
+  const navigate = useNavigate({ from: Route.fullPath });
+  useEffect(() => {
+    void navigate({
+      params: { specNo: spec.specNo },
+      search: (search) => search,
+      replace: true,
+    });
+  }, [navigate, spec.specNo]);
+  return <SpecSkeleton />;
 }
 
 function SpecNotFound({ specNo }: { readonly specNo: string }) {
@@ -246,6 +265,11 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             {spec.legacySpecNo !== null && (
               <span className="text-muted-foreground">
                 Old no. <Code>{spec.legacySpecNo}</Code>
+              </span>
+            )}
+            {spec.formerItemNos.length > 0 && (
+              <span className="text-muted-foreground">
+                Was <Code>{spec.formerItemNos.join(", ")}</Code>
               </span>
             )}
             <SpecSourceQuote specNo={spec.specNo} />

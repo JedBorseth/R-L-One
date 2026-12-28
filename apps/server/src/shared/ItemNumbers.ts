@@ -76,6 +76,17 @@ export class ItemNumbers extends Context.Service<
      * lost quotes keep theirs, as do requotes, which carry the number they were first sent on.
      */
     readonly followCustomer: (customerCode: string, prefix: string) => Effect.Effect<void>;
+    /**
+     * Checks a number staff typed to renumber item `specId` of `customerCode` to, at each of
+     * the item's versions: no other item, part or quote has it and no other item had it (told
+     * first, as the more particular), then that its letters are no other customer's. Holds the letters until the transaction ends.
+     */
+    readonly checkRenumber: (input: {
+      readonly itemNo: string;
+      readonly specId: number;
+      readonly customerCode: string;
+      readonly versionNos: ReadonlyArray<number>;
+    }) => Effect.Effect<void, ValidationFailed | ItemPrefixTaken>;
   }
 >()("rl-one/shared/ItemNumbers") {
   static readonly make = Effect.gen(function* () {
@@ -196,10 +207,12 @@ export class ItemNumbers extends Context.Service<
       return prefix;
     });
 
+    // A number an item had before it was renumbered is not given to another.
     const inUse = (itemNo: string) =>
       sql`
         SELECT 1 FROM specs WHERE item_no = ${itemNo}
         UNION ALL SELECT 1 FROM quotes WHERE item_no = ${itemNo} OR reference = ${itemNo}
+        UNION ALL SELECT 1 FROM spec_former_item_nos WHERE former_item_no = ${itemNo}
         LIMIT 1
       `.pipe(
         Effect.map((rows) => rows.length > 0),
@@ -251,7 +264,59 @@ export class ItemNumbers extends Context.Service<
       }
     });
 
-    return ItemNumbers.of({ checkPrefix, previewPrefix, next, nextVersion, followCustomer });
+    const checkRenumber = Effect.fn("ItemNumbers.checkRenumber")(function* (input: {
+      readonly itemNo: string;
+      readonly specId: number;
+      readonly customerCode: string;
+      readonly versionNos: ReadonlyArray<number>;
+    }) {
+      const { itemNo, specId, customerCode } = input;
+      if (itemNo.startsWith(NO_CUSTOMER_PREFIX)) {
+        return yield* new ValidationFailed({
+          message: "XXX is kept for quotes with no customer: pick other letters",
+        });
+      }
+      yield* lock;
+      const numbers = input.versionNos.map((v) => itemNumber(itemNo, v));
+      const [taken] = yield* sql<{ what: string; number: string }>`
+        SELECT 'item' AS what, item_no AS number FROM specs
+        WHERE item_no IN ${sql.in(numbers)} AND id <> ${specId}
+        UNION ALL
+        SELECT 'item', former_item_no FROM spec_former_item_nos
+        WHERE former_item_no IN ${sql.in(numbers)} AND spec_id <> ${specId}
+        UNION ALL
+        SELECT 'part', p.part_no FROM parts p
+        WHERE p.part_no IN ${sql.in(numbers)}
+          AND NOT EXISTS (SELECT 1 FROM spec_versions v
+                          WHERE v.id = p.spec_version_id AND v.spec_id = ${specId})
+        UNION ALL
+        SELECT 'quote', reference FROM quotes
+        WHERE item_no = ${itemNo} OR reference IN ${sql.in(numbers)}
+        LIMIT 1
+      `.pipe(Effect.orDie);
+      if (taken) {
+        const had = taken.what === "item" ? "Another item has or had" : `A ${taken.what} has`;
+        return yield* new ValidationFailed({
+          message: `${had} the number ${taken.number}: pick another`,
+        });
+      }
+      const letters = /^[A-Z]+/.exec(itemNo)?.[0];
+      if (letters !== undefined && (yield* customerOf(customerCode))?.prefix !== letters) {
+        const owner = yield* ownerOf(letters, customerCode);
+        if (owner !== undefined) {
+          return yield* new ItemPrefixTaken({ itemPrefix: letters, customerCode: owner });
+        }
+      }
+    });
+
+    return ItemNumbers.of({
+      checkPrefix,
+      previewPrefix,
+      next,
+      nextVersion,
+      followCustomer,
+      checkRenumber,
+    });
   });
 
   static readonly layer = Layer.effect(ItemNumbers, ItemNumbers.make);

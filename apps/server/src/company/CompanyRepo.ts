@@ -20,6 +20,7 @@ const SELECT = `
          revenue_per_labour_hour_target::float8 AS "revenuePerLabourHourTarget",
          stock_board_overage_pct::float8 AS "stockBoardOveragePct",
          yield_tolerance_pct::float8 AS "yieldTolerancePct",
+         ink_count_days AS "inkCountDays",
          updated_at AS "updatedAt"
   FROM company_settings WHERE id`;
 
@@ -76,6 +77,7 @@ export class CompanyRepo extends Context.Service<
               revenue_per_labour_hour_target = ${input.revenuePerLabourHourTarget},
               stock_board_overage_pct = ${input.stockBoardOveragePct},
               yield_tolerance_pct = ${input.yieldTolerancePct},
+              ink_count_days = ${input.inkCountDays},
               updated_at = now(), updated_by = ${updatedBy}
           `;
           return yield* get;

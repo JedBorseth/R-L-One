@@ -128,6 +128,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
         visible(specs.setPotentialValue(specNo, potentialValue)),
       moveSpec: (input) => visible(specs.move(input)),
+      renumberSpec: (input) => visible(specs.renumber(input)),
       moveSpecVersionStock: (input) => visible(specs.moveStock(input)),
       archiveSpec: ({ specNo, archived }) => visible(specs.archive(specNo, archived)),
       previewSpecArchive: (cutOff) => specs.previewArchive(cutOff),
