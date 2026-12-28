@@ -29,6 +29,7 @@ export * from "./Estimating.ts";
 export * from "./ExpectedDelivery.ts";
 export * from "./Finance.ts";
 export * from "./Floor.ts";
+export * from "./FloorProblem.ts";
 export * from "./Freight.ts";
 export * from "./Geo.ts";
 export * from "./Inches.ts";

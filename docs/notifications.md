@@ -152,7 +152,7 @@ Never whoever did it, never a disabled account, and never anyone who can't open 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due), each with two switches: the **bell**, and **push** to their
+follow-ups given, follow-ups due, problems on the shop floor), each with two switches: the **bell**, and **push** to their
 devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
 their push turns off, so nobody misses being asked something directly.
 
@@ -188,6 +188,15 @@ Each notification says what the task is, when it is due and its notes, and opens
 follows up, or the person's follow-ups on the CRM tasks screen. Completing a task takes back its
 unread notifications, and handing it to someone else takes back the previous person's. As with
 comments, someone disabled, or whose roles can't open the quote (or CRM tasks), isn't told.
+
+## Problems from the shop floor
+
+When a shop floor tablet reports a problem ([floor-problems.md](floor-problems.md)), the people
+set for that kind of problem on Setup › Machines are told ("Problem reported on Job 1234 · AOL"),
+with the kind, whether the machine is stopped, the operator, the board's supplier and PO or the
+die's or plate's number, whether there is a photo, and the note. It opens the problem on Shop
+floor problems, ready to answer. With nobody set for a kind, the managers are told. Someone who
+can't open jobs isn't. **Problems on the shop floor** is its own row in the settings.
 
 ## The bell
 

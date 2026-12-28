@@ -28,6 +28,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/production", "Production"],
   ["/planning", "Planning"],
   ["/floor", "Shop floor"],
+  ["/floor-problems", "Shop floor problems"],
   ["/bookings", "Production bookings"],
   ["/tooling/dies", "Dies"],
   ["/tooling/plates", "Printing plates"],

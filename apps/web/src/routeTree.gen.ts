@@ -24,6 +24,7 @@ import { Route as StaffConnectClaudeRouteImport } from './routes/_staff/connect-
 import { Route as StaffCrmRouteImport } from './routes/_staff/crm'
 import { Route as StaffDriverRouteImport } from './routes/_staff/driver'
 import { Route as StaffFloorRouteImport } from './routes/_staff/floor'
+import { Route as StaffFloorProblemsRouteImport } from './routes/_staff/floor-problems'
 import { Route as StaffForkliftRouteImport } from './routes/_staff/forklift'
 import { Route as StaffOrderLinesRouteImport } from './routes/_staff/order-lines'
 import { Route as StaffPlanningRouteImport } from './routes/_staff/planning'
@@ -262,6 +263,11 @@ const StaffDriverRoute = StaffDriverRouteImport.update({
 const StaffFloorRoute = StaffFloorRouteImport.update({
   id: '/floor',
   path: '/floor',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffFloorProblemsRoute = StaffFloorProblemsRouteImport.update({
+  id: '/floor-problems',
+  path: '/floor-problems',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffForkliftRoute = StaffForkliftRouteImport.update({
@@ -1156,6 +1162,7 @@ export interface FileRoutesByFullPath {
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
+  '/floor-problems': typeof StaffFloorProblemsRoute
   '/forklift': typeof StaffForkliftRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
@@ -1336,6 +1343,7 @@ export interface FileRoutesByTo {
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
+  '/floor-problems': typeof StaffFloorProblemsRoute
   '/forklift': typeof StaffForkliftRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
@@ -1519,6 +1527,7 @@ export interface FileRoutesById {
   '/_staff/crm': typeof StaffCrmRoute
   '/_staff/driver': typeof StaffDriverRoute
   '/_staff/floor': typeof StaffFloorRoute
+  '/_staff/floor-problems': typeof StaffFloorProblemsRoute
   '/_staff/forklift': typeof StaffForkliftRoute
   '/_staff/order-lines': typeof StaffOrderLinesRoute
   '/_staff/planning': typeof StaffPlanningRoute
@@ -1703,6 +1712,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/driver'
     | '/floor'
+    | '/floor-problems'
     | '/forklift'
     | '/order-lines'
     | '/planning'
@@ -1883,6 +1893,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/driver'
     | '/floor'
+    | '/floor-problems'
     | '/forklift'
     | '/order-lines'
     | '/planning'
@@ -2065,6 +2076,7 @@ export interface FileRouteTypes {
     | '/_staff/crm'
     | '/_staff/driver'
     | '/_staff/floor'
+    | '/_staff/floor-problems'
     | '/_staff/forklift'
     | '/_staff/order-lines'
     | '/_staff/planning'
@@ -2355,6 +2367,13 @@ declare module '@tanstack/react-router' {
       path: '/floor'
       fullPath: '/floor'
       preLoaderRoute: typeof StaffFloorRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/floor-problems': {
+      id: '/_staff/floor-problems'
+      path: '/floor-problems'
+      fullPath: '/floor-problems'
+      preLoaderRoute: typeof StaffFloorProblemsRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/forklift': {
@@ -3525,6 +3544,7 @@ interface StaffRouteChildren {
   StaffCrmRoute: typeof StaffCrmRoute
   StaffDriverRoute: typeof StaffDriverRoute
   StaffFloorRoute: typeof StaffFloorRoute
+  StaffFloorProblemsRoute: typeof StaffFloorProblemsRoute
   StaffForkliftRoute: typeof StaffForkliftRoute
   StaffOrderLinesRoute: typeof StaffOrderLinesRoute
   StaffPlanningRoute: typeof StaffPlanningRoute
@@ -3694,6 +3714,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffCrmRoute: StaffCrmRoute,
   StaffDriverRoute: StaffDriverRoute,
   StaffFloorRoute: StaffFloorRoute,
+  StaffFloorProblemsRoute: StaffFloorProblemsRoute,
   StaffForkliftRoute: StaffForkliftRoute,
   StaffOrderLinesRoute: StaffOrderLinesRoute,
   StaffPlanningRoute: StaffPlanningRoute,

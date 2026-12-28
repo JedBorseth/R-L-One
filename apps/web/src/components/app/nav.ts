@@ -616,6 +616,22 @@ export const navSections: ReadonlyArray<NavSection> = [
         ],
       },
       {
+        title: "Shop floor problems",
+        to: "/floor-problems",
+        requires: "production.view",
+        icon: TriangleAlertIcon,
+        keywords: [
+          "problem",
+          "report a problem",
+          "alert",
+          "bad board",
+          "breakdown",
+          "maintenance",
+          "quality",
+          "photo",
+        ],
+      },
+      {
         title: "Bookings",
         to: "/bookings",
         requires: "production.view",
