@@ -196,26 +196,34 @@ function HistoryEntry({
   );
 }
 
+/**
+ * A long value with no spaces (a quote's inputs, a partition's pieces) breaks anywhere rather
+ * than widen the page: `break-words` alone leaves a flex item as wide as its longest word.
+ */
 function FieldList({ fields }: { readonly fields: ReadonlyArray<FieldChange> }) {
   return (
-    <dl className="mt-1.5 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1 text-xs">
+    <dl className="mt-1.5 grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs [overflow-wrap:anywhere]">
       {fields.map((f) => (
         <div key={f.field} className="contents">
-          <dt className="text-muted-foreground">{historyFieldLabel(f.field)}</dt>
-          <dd className="flex min-w-0 flex-wrap items-center gap-1.5 break-words">
+          <dt className="text-muted-foreground min-w-0">{historyFieldLabel(f.field)}</dt>
+          <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
             {f.hidden ? (
               <span className="text-muted-foreground italic">changed (hidden)</span>
             ) : (
               <>
                 {f.before !== null && (
                   <>
-                    <span className="text-muted-foreground line-through">{f.before}</span>
+                    <span className="text-muted-foreground min-w-0 line-through">{f.before}</span>
                     {f.after !== null && (
                       <ArrowRightIcon className="text-muted-foreground size-3" />
                     )}
                   </>
                 )}
-                {f.after !== null ? <span>{f.after}</span> : f.before === null && <span>—</span>}
+                {f.after !== null ? (
+                  <span className="min-w-0">{f.after}</span>
+                ) : (
+                  f.before === null && <span>—</span>
+                )}
               </>
             )}
           </dd>
