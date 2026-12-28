@@ -162,7 +162,14 @@ test("an imported item opens its original quote, which the shop floor never sees
     await expect(floor.getByRole("heading", { name: "Original quote", exact: true })).toHaveCount(
       0,
     );
-    await expect(floor.getByText("ZZ1 NEW Docket.pdf")).toHaveCount(0);
+    // The AI notice still names the source path, as it always has; no file row lists it.
+    await expect(floor.getByRole("listitem").filter({ hasText: "ZZ1 NEW Docket.pdf" })).toHaveCount(
+      0,
+    );
+    const floorFiles = floor.locator("section").filter({
+      has: floor.getByRole("heading", { name: "Files", exact: true }),
+    });
+    await expect(floorFiles).toContainText("No files.");
     const refused = await floor.request.get(href);
     expect(refused.status()).toBe(404);
   } finally {
