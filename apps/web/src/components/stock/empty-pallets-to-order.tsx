@@ -1,0 +1,290 @@
+import { useAtomSet } from "@effect/atom-react";
+import { IsoDate, type PalletOrderLine, type PalletOrderProposal } from "@rl-one/domain";
+import { useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
+import { AlertCircleIcon } from "lucide-react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { StatusBadge } from "@/components/app/page";
+import { JobLink } from "@/components/links";
+import { Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
+import {
+  emptyPalletKeys,
+  emptyPalletsToOrderAtom,
+  raiseEmptyPalletOrderAtom,
+} from "@/rpc/empty-pallets";
+
+/**
+ * Pallets to order (docs/empty-pallets.md): stocked pallet sizes whose on hand plus on order
+ * does not cover the open jobs packed on them plus their minimum, by supplier. Each proposes a
+ * quantity (at least the usual order); the buyer unticks or changes it and raises one PO per
+ * supplier at the price on file. Goods in puts the pallets in stock. Self-contained, so a
+ * page of things to order can show it as one of its tabs.
+ */
+export function EmptyPalletsToOrder() {
+  return (
+    <QueryView atom={emptyPalletsToOrderAtom}>
+      {(proposals) =>
+        proposals.length === 0 ? (
+          <Section title="No pallets to order">
+            <p className="text-muted-foreground text-sm">
+              Every stocked size has enough on hand and on order for its open jobs and minimum.
+            </p>
+          </Section>
+        ) : (
+          <div className="grid gap-6">
+            {proposals.map((p) => (
+              <SupplierPallets key={p.supplierCode ?? "none"} proposal={p} />
+            ))}
+          </div>
+        )
+      }
+    </QueryView>
+  );
+}
+
+const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+/** Why a size is listed: the jobs it is short for, below its minimum, or both. */
+function Why({ line }: { readonly line: PalletOrderLine }) {
+  return (
+    <div className="grid gap-1">
+      <div className="flex flex-wrap gap-1">
+        {line.shortForJobs && <StatusBadge tone="critical">Short for jobs</StatusBadge>}
+        {line.belowMin && <StatusBadge tone="warning">Below minimum</StatusBadge>}
+      </div>
+      {line.jobs.length > 0 && (
+        <div className="text-muted-foreground text-xs">
+          {line.jobs.slice(0, 4).map((j, i) => (
+            <span key={j.woNo}>
+              {i > 0 && ", "}
+              <JobLink woNo={j.woNo}>{j.woNo}</JobLink> ({formatInteger(j.pallets)}) due{" "}
+              {formatDate(j.dueOn)}
+            </span>
+          ))}
+          {line.jobs.length > 4 && ` and ${line.jobs.length - 4} more`}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal }) {
+  const id = useId();
+  const { canCall, can } = useAccess();
+  const canRaise = canCall("raiseEmptyPalletOrder") && proposal.supplierCode !== null;
+  const seesCosts = can("costs.view");
+  const raise = useAtomSet(raiseEmptyPalletOrderAtom, { mode: "promiseExit" });
+  const navigate = useNavigate();
+  const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
+  const [quantities, setQuantities] = useState<Record<number, string>>({});
+  const [prices, setPrices] = useState<Record<number, string>>({});
+  const [dueOn, setDueOn] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dirty =
+    skipped.size > 0 ||
+    Object.keys(quantities).length > 0 ||
+    Object.keys(prices).length > 0 ||
+    dueOn !== "";
+  useHoldLiveUpdates(dirty);
+
+  const quantityOf = (l: PalletOrderLine) => {
+    const typed = quantities[l.partId];
+    if (typed === undefined) return l.quantity;
+    const n = Number(typed.replace(/,/g, "").trim());
+    return Number.isInteger(n) && n > 0 ? n : Number.NaN;
+  };
+  const priceOf = (l: PalletOrderLine) => {
+    const typed = prices[l.partId]?.trim();
+    if (!typed) return undefined;
+    const n = Number(typed.replace(/[$,]/g, ""));
+    return Number.isFinite(n) && n >= 0 ? n : Number.NaN;
+  };
+  const chosen = proposal.lines.filter((l) => !skipped.has(l.partId));
+  const reset = () => {
+    setSkipped(new Set());
+    setQuantities({});
+    setPrices({});
+    setDueOn("");
+  };
+
+  const submit = async () => {
+    setError(null);
+    if (proposal.supplierCode === null) return;
+    if (chosen.length === 0) return setError("Tick at least one size");
+    const lines = [];
+    for (const l of chosen) {
+      const quantity = quantityOf(l);
+      const price = priceOf(l);
+      if (Number.isNaN(quantity)) {
+        return setError(`Enter a whole number of pallets above 0 for ${l.description}`);
+      }
+      if (price !== undefined && Number.isNaN(price)) {
+        return setError(
+          `Enter the cost of ${l.description}, or leave it blank for the price on file`,
+        );
+      }
+      lines.push({ partId: l.partId, quantity, ...(price === undefined ? {} : { price }) });
+    }
+    setBusy(true);
+    const exit = await raise({
+      payload: {
+        supplierCode: proposal.supplierCode,
+        lines,
+        ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
+      },
+      reactivityKeys: emptyPalletKeys,
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Pallet PO ${exit.value.poNo} raised for ${proposal.supplierName}`);
+      reset();
+      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
+    } else {
+      setError(describeExit(exit));
+    }
+  };
+
+  const supplierName = proposal.supplierName ?? "No supplier on file";
+  return (
+    <Section
+      title={supplierName}
+      description={
+        proposal.supplierCode === null
+          ? "Set the supplier (and its cost) on each size on Empty pallets, to order it here."
+          : `${proposal.lines.length} ${proposal.lines.length === 1 ? "size" : "sizes"} to order.`
+      }
+    >
+      <div className="grid gap-4">
+        <table className="w-full text-sm" aria-label={`Pallets to order from ${supplierName}`}>
+          <thead className="text-muted-foreground border-b text-xs">
+            <tr>
+              {canRaise && <th className="w-8 py-2" aria-label="Order" />}
+              <th className="py-2 pr-3 text-left font-medium">Size</th>
+              <th className="py-2 pr-3 text-left font-medium">Why</th>
+              <th className="py-2 pr-3 text-right font-medium">On hand</th>
+              <th className="hidden py-2 pr-3 text-right font-medium md:table-cell">On order</th>
+              <th className="hidden py-2 pr-3 text-right font-medium lg:table-cell">Jobs need</th>
+              <th className="hidden py-2 pr-3 text-right font-medium lg:table-cell">Minimum</th>
+              <th className="py-2 pr-3 text-right font-medium">To order</th>
+              {seesCosts && canRaise && <th className="py-2 text-right font-medium">Cost</th>}
+            </tr>
+          </thead>
+          <tbody className="tabular">
+            {proposal.lines.map((l) => (
+              <tr key={l.partId} className="border-b align-top last:border-0">
+                {canRaise && (
+                  <td className="py-2">
+                    <Checkbox
+                      aria-label={`Order ${l.description}`}
+                      checked={!skipped.has(l.partId)}
+                      onCheckedChange={(v) =>
+                        setSkipped((prev) => {
+                          const next = new Set(prev);
+                          if (v === true) next.delete(l.partId);
+                          else next.add(l.partId);
+                          return next;
+                        })
+                      }
+                    />
+                  </td>
+                )}
+                <td className="py-2 pr-3 font-medium">{l.description}</td>
+                <td className="py-2 pr-3">
+                  <Why line={l} />
+                </td>
+                <td className="py-2 pr-3 text-right">{formatInteger(l.onHand)}</td>
+                <td className="hidden py-2 pr-3 text-right md:table-cell">
+                  {l.onOrder > 0 ? formatInteger(l.onOrder) : "—"}
+                </td>
+                <td className="hidden py-2 pr-3 text-right lg:table-cell">
+                  {l.demand > 0 ? formatInteger(l.demand) : "—"}
+                </td>
+                <td className="hidden py-2 pr-3 text-right lg:table-cell">
+                  {l.minStock > 0 ? formatInteger(l.minStock) : "—"}
+                </td>
+                <td className="py-2 pr-3 text-right">
+                  {canRaise ? (
+                    <Input
+                      aria-label={`Pallets of ${l.description} to order`}
+                      className="ml-auto h-8 w-24 text-right"
+                      inputMode="numeric"
+                      value={quantities[l.partId] ?? String(l.quantity)}
+                      onChange={(e) =>
+                        setQuantities((prev) => ({ ...prev, [l.partId]: e.target.value }))
+                      }
+                    />
+                  ) : (
+                    formatInteger(l.quantity)
+                  )}
+                </td>
+                {seesCosts && canRaise && (
+                  <td className="py-2 text-right">
+                    <Input
+                      aria-label={`Cost of ${l.description}`}
+                      className="ml-auto h-8 w-24 text-right"
+                      inputMode="decimal"
+                      placeholder={l.price === null ? "No price" : formatMoney(l.price)}
+                      value={prices[l.partId] ?? ""}
+                      onChange={(e) =>
+                        setPrices((prev) => ({ ...prev, [l.partId]: e.target.value }))
+                      }
+                    />
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {canRaise && (
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-due`}>Due</Label>
+              <Input
+                id={`${id}-due`}
+                type="date"
+                className="h-8 w-40"
+                value={dueOn}
+                onChange={(e) => setDueOn(e.target.value)}
+              />
+            </div>
+            {dirty && (
+              <Button type="button" variant="ghost" size="sm" onClick={reset}>
+                Back to the proposal
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              className="ml-auto"
+              disabled={busy || chosen.length === 0}
+              onClick={() => void submit()}
+            >
+              Raise pallet PO
+            </Button>
+          </div>
+        )}
+        {error && (
+          <div
+            role="alert"
+            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+          >
+            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+            {error}
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}

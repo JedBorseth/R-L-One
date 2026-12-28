@@ -25,6 +25,7 @@ export * from "./DeliveryBoard.ts";
 export * from "./DeliverySchedule.ts";
 export * from "./Despatch.ts";
 export * from "./DriverMode.ts";
+export * from "./EmptyPallet.ts";
 export * from "./Estimating.ts";
 export * from "./ExpectedDelivery.ts";
 export * from "./Finance.ts";

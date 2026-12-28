@@ -554,6 +554,22 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: DropletIcon,
         keywords: ["ink po", "ink below minimum", "order ink"],
       },
+      {
+        title: "Empty pallets",
+        to: "/stock/empty-pallets",
+        requires: "stock.view",
+        icon: PackageOpenIcon,
+        keywords: [
+          "pallet sizes",
+          "pallet types",
+          "40 x 48",
+          "pallet count",
+          "reused pallets",
+          "broken pallets",
+          "pallets to order",
+          "order pallets",
+        ],
+      },
       { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
       {
         title: "Inventory by location",

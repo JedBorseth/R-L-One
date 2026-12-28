@@ -163,6 +163,13 @@ export const stockMovementTypes = [
    * its cost written off. Never a material return.
    */
   "trim",
+  /**
+   * Empty pallets (docs/empty-pallets.md) used under finished goods booked to stock, or put back
+   * when the booking is reversed.
+   */
+  "pallet_use",
+  /** Empty pallets kept from deliveries and added to stock at no cost. */
+  "pallet_reuse",
 ] as const;
 
 /**

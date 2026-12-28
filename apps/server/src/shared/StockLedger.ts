@@ -18,7 +18,11 @@ export type InboundType =
   /** Goods a customer sent back against a despatch, restocked (`recordCustomerReturn`). */
   | "customer_return"
   /** Sheets moved into trim stock at $0 (`moveToTrim`). */
-  | "trim";
+  | "trim"
+  /** Empty pallets put back when the booking that used them is reversed. */
+  | "pallet_use"
+  /** Empty pallets kept from deliveries, at no cost. */
+  | "pallet_reuse";
 
 /**
  * Movement types that remove stock (`take`). `goods_receipt` here takes back a receipt that
@@ -37,7 +41,9 @@ export type OutboundType =
   /** Stock RL's own warehouse team used (`recordWarehouseUse`). */
   | "warehouse_use"
   /** Stock board taken out to be trimmed, its cost written off (`moveToTrim`). */
-  | "trim";
+  | "trim"
+  /** Empty pallets used under finished goods booked to stock. */
+  | "pallet_use";
 
 export interface MovementNote {
   /** Free text shown in the stock audit, e.g. "GRN 12 / PO 70001" or "Despatch 500004". */
