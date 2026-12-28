@@ -1,6 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import { AttachmentDrawing } from "./Attachment.ts";
 import { Authentication } from "./Auth.ts";
 import { BoardCombination } from "./BoardCombination.ts";
 import { CollectionStatus } from "./CollectionTrip.ts";
@@ -12,6 +13,7 @@ import {
   ListPage,
   ListSort,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   PageRequest,
   Paging,
@@ -19,13 +21,14 @@ import {
   PositiveInt,
   PrintedAddress,
   RowId,
+  Sixteenths,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
 import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
-import { DieType, ToolingColours, ToolingKind } from "./Tooling.ts";
+import { DieType, InUseCondition, ToolingColours, ToolingKind, ToolingNumber } from "./Tooling.ts";
 
 /**
  * Purchasing: purchase orders of five types (sundry, board, stocked product, back-to-back,
@@ -208,6 +211,18 @@ export class OverReceiptRefused extends Schema.TaggedError<OverReceiptRefused>()
   },
 ) {}
 
+/** A tooling PO line's current, approved CAD or artwork (Trello card 114). */
+export class PurchaseOrderLineDrawing extends Schema.Class<PurchaseOrderLineDrawing>(
+  "PurchaseOrderLineDrawing",
+)({
+  attachmentId: RowId,
+  drawing: AttachmentDrawing,
+  fileName: Schema.String,
+  revision: Schema.String,
+  approvedAt: Schema.Date,
+  approvedBy: Schema.NullOr(Schema.String),
+}) {}
+
 /**
  * What a tooling PO line buys (Trello card 69): a steel die or a set of print plates, new or a
  * replacement or spare for one in the register. Receiving it creates or updates the register
@@ -243,6 +258,31 @@ export class PurchaseOrderLineTooling extends Schema.Class<PurchaseOrderLineTool
    * and for staff without `costs.view`.
    */
   charge: Schema.NullOr(Schema.Number),
+  /** Dies: blanks cut per sheet; 0 when not given (Trello card 114). */
+  numberUp: NonNegativeInt,
+  /** Dies: the die size; plates: the print size. Sixteenths, 0 when not given. */
+  width16ths: Sixteenths,
+  length16ths: Sixteenths,
+  /** Dies: the press sheet the die runs on; 0 when not given. */
+  sheetWidth16ths: Sixteenths,
+  sheetLength16ths: Sixteenths,
+  /** Dies: the board grade and flute, e.g. "32ECT C"; "" when not given. */
+  board: Schema.String,
+  /**
+   * The CAD (die) or artwork (plates) that goes to the maker with the line: the PO's current,
+   * approved drawing for this line (or for the whole PO). Null when it has none: a die or plate
+   * PO should not go out without one.
+   */
+  drawing: Schema.NullOr(PurchaseOrderLineDrawing),
+  /** Where the tool `toolingId` names is kept now; null for a new tool. */
+  toolLocation: Schema.NullOr(Schema.String),
+  /**
+   * What the receiver found: whether the die or plates match the CAD or artwork; null until it
+   * was received.
+   */
+  matches: Schema.NullOr(Schema.Boolean),
+  /** What did not match, as the receiver wrote it. */
+  checkNote: Schema.String,
 }) {}
 
 /** A tooling PO line's die or plate. Item numbers are given without a version. */
@@ -262,8 +302,39 @@ export const ToolingLineInput = Schema.Struct({
   specNos: Schema.optionalKey(Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(50)))),
   /** Tooling-to-order proposals the line fills (`listToolingNeeds`). */
   needIds: Schema.optionalKey(Schema.Array(RowId).pipe(Schema.check(Schema.isMaxLength(50)))),
+  /**
+   * What the maker needs to know (Trello card 114). Left out when a line is added, each is
+   * filled in from its first item where the item has it (dies only); left out when a line is
+   * changed, it keeps what it was.
+   */
+  numberUp: Schema.optionalKey(NonNegativeInt),
+  width16ths: Schema.optionalKey(Sixteenths),
+  length16ths: Schema.optionalKey(Sixteenths),
+  sheetWidth16ths: Schema.optionalKey(Sixteenths),
+  sheetLength16ths: Schema.optionalKey(Sixteenths),
+  board: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
 });
 export type ToolingLineInput = typeof ToolingLineInput.Type;
+
+/**
+ * What the receiver checks when a die or plate set arrives (Trello card 114). A new tool or a
+ * replacement needs its number (when the line has none) and where it is kept; a repair only the
+ * check and its condition. A tool that does not match its CAD or artwork is still received, and
+ * flagged as needing repair with the note, so jobs that need it show a warning.
+ */
+export const ToolingReceiptInput = Schema.Struct({
+  /** The die or plate number as marked on it; replaces the line's when given. */
+  number: Schema.optionalKey(ToolingNumber),
+  /** The shelf it goes on, e.g. "Shelf 12 B". Required unless the line is a repair. */
+  location: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
+  /** Matches the CAD (die) or artwork (plates). */
+  matches: Schema.Boolean,
+  /** What does not match, or anything else to keep with it. */
+  note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+  /** Defaults to good. */
+  condition: Schema.optionalKey(InUseCondition),
+});
+export type ToolingReceiptInput = typeof ToolingReceiptInput.Type;
 
 const purchaseOrderLineFields = {
   id: RowId,
@@ -556,6 +627,17 @@ export class GoodsReceipt extends Schema.Class<GoodsReceipt>("GoodsReceipt")({
 export const PurchaseOrderSendMethod = Schema.Literals(["email", "phone", "post", "other"]);
 export type PurchaseOrderSendMethod = typeof PurchaseOrderSendMethod.Type;
 
+/** A file that went with a send of a PO, with its revision as it was then. */
+export class PurchaseOrderSentFile extends Schema.Class<PurchaseOrderSentFile>(
+  "PurchaseOrderSentFile",
+)({
+  fileName: Schema.String,
+  drawing: Schema.NullOr(AttachmentDrawing),
+  revision: Schema.String,
+  /** The PO line the file goes with; null for the whole PO. */
+  lineNo: Schema.NullOr(Schema.Int),
+}) {}
+
 /** A send recorded on a purchase order: how, to whom, by whom and when. */
 export class PurchaseOrderSend extends Schema.Class<PurchaseOrderSend>("PurchaseOrderSend")({
   id: PositiveInt,
@@ -565,6 +647,11 @@ export class PurchaseOrderSend extends Schema.Class<PurchaseOrderSend>("Purchase
   note: Schema.String,
   sentAt: Schema.Date,
   sentByName: Schema.NullOr(Schema.String),
+  /**
+   * The PO's files that went with it (Trello card 114): every file but old revisions of a
+   * drawing, as they were when it was sent.
+   */
+  files: Schema.Array(PurchaseOrderSentFile),
 }) {}
 
 export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")({
@@ -698,6 +785,8 @@ export const GoodsReceiptLineInput = Schema.Struct({
   damageNote: Schema.optionalKey(Schema.String),
   /** How the quantity is split over pallets (must add up to it); default one pallet. */
   pallets: Schema.optionalKey(Schema.Array(GoodsReceiptPalletInput)),
+  /** Tooling lines only, and required on them: what the receiver checked. */
+  tooling: Schema.optionalKey(ToolingReceiptInput),
 });
 
 /**
@@ -1400,7 +1489,8 @@ export class PurchasingRpcs extends RpcGroup.make(
   }),
   /**
    * Records that the purchase order went to the supplier: how, to whom and with a note. A PO
-   * can be sent more than once (a reprint after a change); each send is kept.
+   * can be sent more than once (a reprint after a change); each send is kept, with the files
+   * that went with it and their revisions (every file but old revisions of a drawing).
    */
   Rpc.make("recordPurchaseOrderSent", {
     payload: {

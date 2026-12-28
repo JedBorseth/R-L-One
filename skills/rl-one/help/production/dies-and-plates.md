@@ -77,6 +77,11 @@ Press the paperclip in the **Files** column to open the die's or plate's files.
 2. The eye opens a PDF or picture in place; the arrow downloads any file. The pencil renames a
    file or adds a note, the bin deletes it (RL One asks first).
 
+Each file can be marked as the **CAD** or **Artwork** with its **Revision** and approved; the
+latest approved is **Current**, older ones are marked **Old revision: don't use**
+([CAD and artwork revisions](../purchasing-stock/tooling-to-order.md#cad-and-artwork-revisions)).
+A die or plate set received on a tooling PO gets the PO's files by itself, its CAD included.
+
 Anyone with `production.view` sees and downloads the files; `production.edit` (Production /
 Planning, Manager, Admin) uploads, renames and deletes them. The files belong to that one die
 or plate set: a retired die keeps its own, and a new die given the old number starts with none.
@@ -96,11 +101,13 @@ Both need `production.edit`. A retired die or plate can't be linked; put it back
 ## Bought on a tooling PO
 
 A die or plate set bought on a [tooling PO](../purchasing-stock/tooling-to-order.md) goes in the
-register by itself when the PO line is received: a new one under the number on the line, a
-replacement or spare renews the one it names (back to Good, its maker the supplier). Its items
-are set to name it. Open it with **Edit** to see **Purchases**: each PO with its supplier,
-date, status, **cost** and the **charge** billed to the customer, the difference, and the files
-(CADs, artwork) that went to the maker with it. Cost and charge need `costs.view`.
+register by itself when the PO line is received: a new one under the number given, on the shelf
+the receiver gives, with the PO line's number up and size; a replacement or spare renews the one
+it names (its maker the supplier). The files that went to the maker with the PO are put in its
+Files. Its items are set to name it. Open it with **Edit** to see **Bought on**: each PO with its
+supplier, date, status, **When it arrived** (whether it matched the CAD or artwork, and what
+didn't), **cost** and the **charge** billed to the customer, and the difference. Cost and charge
+need `costs.view`. One that didn't match its CAD is flagged **Needs repair** until it is sorted.
 
 ## Good to know
 

@@ -1205,16 +1205,17 @@ Receiving the line adds the tool to the register (or renews the one it names) an
 die or print reference to it. A quote's **New die needed** and **New print plate needed** ticks
 propose the tooling on **Tooling to order** when the quote is converted, the way Board to order
 proposes board; nothing is ordered until someone raises the PO, and a proposal can be dismissed.
-The files sent to the maker (CADs, artwork) are the PO's files; the register shows them on the
-tool. The PO and the register show the line's cost next to the charge billed to the customer for
+The files sent to the maker (CADs, artwork) are the PO's files; receiving a line puts them on the
+tool (see "CAD revisions follow the tool"). The PO and the register show the line's cost next to the charge billed to the customer for
 it (the quote's die or plate one-time charge), with the difference. A job whose item waits on
 tooling shows it on the job page, the jobs list and planning cards, and Waiting on you counts
 tooling to order and tooling POs not sent.
 
 Why: the owner asked for it (Trello card 69, "Tooling POs: steel dies and print plates"),
 extending the register in "Dies and plates are a register of their own". Choices made where the
-card left it open: the files stay on the PO and are shown on the tool, rather than copied, so a
-re-ordered die shows every set of drawings it was made from; cancelling a receipt does not undo
+card left it open: the files were kept on the PO and shown on the tool (since Trello card 114
+they are copied onto the tool when it arrives, and a re-ordered die still keeps every set of
+drawings it was made from, older ones marked old); cancelling a receipt does not undo
 the register update (the tool is there, or the receipt would not have been booked); and the
 charge is what the converted quote billed, so a tool bought without a quote shows no charge.
 Migration `20270204160000_tooling_purchase_orders.sql`; `apps/server/src/tooling/toolingLines.ts`.
@@ -4054,6 +4055,40 @@ ordered" (Trello card 105, https://trello.com/c/6qSwH12C). Plates got the same f
 share the register. Migration `20270207110000_tooling_repairs.sql`; `ToolingRepo.flagRepair`,
 `markRepaired`, `listRepairs`, `toolingSql.ts` (`TOOL_USES`, `jobTooling`),
 `apps/web/src/components/tooling/tooling-repair.tsx`.
+
+## CAD revisions follow the tool
+
+**The old system** keeps no files with a forme or stereo, no CAD revisions and no approval, and
+receiving a die on a sundry PO asks for nothing but the quantity.
+
+**RL One** lets a file on an item, quote, job, tooling PO or die or plate be marked as a die's
+**CAD** or a plate's **artwork**, with its revision, and approved (who and when are kept). The
+latest approved drawing of a record (and, on a PO, of a line) is **current**; one approved before
+it, or added before it was approved, is **old** and kept, marked "don't use"; the rest wait
+for approval. Files follow the tool without being uploaded again: Tooling to order opens the
+item's and quote's files, the raise PO window ticks their current CAD or artwork (and takes new
+files, uploaded to the PO for their line), the PO page offers the items' drawings to add, and
+receiving a line copies its files onto the die or plate. A copy keeps its drawing, revision and
+approval, names the file it came from, and shares the stored content. A tooling line also tells
+the maker the die's number up, die size, press sheet and board grade and flute, or the plates'
+print size, filled in from the item where it has them and printed on the PO with the CAD
+revision. A line going out without a current, approved CAD or artwork warns on the PO and in
+**Mark as sent**, which lists the files that go (old revisions left out) to download and
+attach; each send records the files and revisions that went. Receiving a die or plate line asks
+for its number, shelf, whether it matches the CAD or artwork, a note or photo and its condition;
+a repair asks only for the check and condition. The shelf, condition, number up, die size and
+maker go on the record. One that does not match is still received, and flagged **Needs repair**
+with what is wrong, so the jobs that need it warn until it is sorted. The shop floor's CAD banner
+opens the current, approved CAD (the die's, then the item's) and marks old revisions.
+
+Why: Mike asked for a place to add CADs and other files when ordering tooling, for the file to
+follow the die into the register, and for the right details when ordering and receiving (Trello
+card 114, https://trello.com/c/SwY1EFFo): a die cut from an old CAD is an expensive mistake,
+better caught before the die is on the press. RL One sends no email itself yet, so the PO and
+its files are sent the usual way and the send is recorded (approving and emailing POs waits for
+the owner, U5, U6, U13). Migration `20270209171453_tooling_cad_revisions.sql`;
+`apps/server/src/attachments/drawingSql.ts`, `toolingLines.receiveToolingLine`,
+`apps/web/src/components/purchasing/tooling-receipt.tsx`.
 
 ## Die-cut sheet sizes: die size, press sheet and order sheet
 

@@ -19,6 +19,7 @@ export const attachmentsQuery = (kind: AttachmentKind, key: string) =>
 
 export const updateAttachmentMutation = RlOneClient.mutation("updateAttachment");
 export const deleteAttachmentMutation = RlOneClient.mutation("deleteAttachment");
+export const copyAttachmentsMutation = RlOneClient.mutation("copyAttachments");
 
 const decodeAttachment = Schema.decodeUnknownOption(AttachmentJson);
 const decodeError = Schema.decodeUnknownOption(AttachmentUploadErrorJson);

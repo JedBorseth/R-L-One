@@ -4,6 +4,7 @@ import { isSave, RlOneRpcs, RPC_PERMISSIONS, type RpcName, SAVES_ONCE } from "..
 /** Saves named like ones that add something, but that leave the same thing however often run. */
 const SAFE_TO_REPEAT: ReadonlyArray<string> = [
   "acceptPlanSuggestions",
+  "copyAttachments",
   "copyMachineCalendar",
   "copyWeekCrew",
   "moveBoardStop",

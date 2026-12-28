@@ -8,6 +8,7 @@ import {
   canEditAttachments,
   canUploadAttachments,
   canViewAttachments,
+  DRAWING_KINDS,
   Forbidden,
   NotFound,
   type UpdateAttachmentPayload,
@@ -28,6 +29,7 @@ import {
   type StoredFile,
 } from "../files/FileStorage.ts";
 import { actorId } from "../shared/Actor.ts";
+import { copiedFromSql, copyFilesSql, drawingStatusSql } from "./drawingSql.ts";
 
 const decodeAttachments = Schema.decodeUnknownEffect(Schema.Array(Attachment));
 const decodeFiles = Schema.decodeUnknownEffect(
@@ -45,6 +47,19 @@ const decodeKeys = Schema.decodeUnknownEffect(
 const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 const decodeKinds = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ kind: AttachmentKind })),
+);
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeDrawingRows = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      kind: AttachmentKind,
+      drawing: Schema.NullOr(Schema.String),
+      poNo: Schema.NullOr(Schema.Int),
+    }),
+  ),
+);
+const decodeLineOwners = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ poNo: Schema.Int })),
 );
 
 /**
@@ -131,14 +146,18 @@ const COLUMNS = `
            a.po_no::text, a.supplier_code, a.despatch_no::text, a.tooling_id::text) AS key,
   a.file_name AS "fileName", a.content_type AS "contentType", a.size_bytes AS "sizeBytes",
   a.note, up.name AS "uploadedBy", a.uploaded_at AS "uploadedAt",
-  ed.name AS "updatedBy", a.updated_at AS "updatedAt"`;
+  ed.name AS "updatedBy", a.updated_at AS "updatedAt",
+  a.drawing, a.revision, a.approved_at AS "approvedAt", ap.name AS "approvedBy",
+  ${drawingStatusSql("a")} AS "drawingStatus", a.po_line_id AS "poLineId",
+  ${copiedFromSql("a")} AS "copiedFrom"`;
 
 const FROM = `
   attachments a
   LEFT JOIN quotes q ON q.id = a.quote_id
   LEFT JOIN specs s ON s.id = a.spec_id
   LEFT JOIN auth_user up ON up.id = a.uploaded_by
-  LEFT JOIN auth_user ed ON ed.id = a.updated_by`;
+  LEFT JOIN auth_user ed ON ed.id = a.updated_by
+  LEFT JOIN auth_user ap ON ap.id = a.approved_by`;
 
 /** The first bytes of the files a browser shows in place, so a renamed file is refused. */
 const looksLike = (contentType: string, data: Uint8Array): boolean => {
@@ -231,6 +250,16 @@ export class AttachmentStore extends Context.Service<
       input: UpdateAttachmentPayload,
     ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
     readonly remove: (id: number) => Effect.Effect<void, NotFound | Forbidden, CurrentUser>;
+    readonly copy: (input: {
+      readonly kind: AttachmentKind;
+      readonly key: string;
+      readonly ids: ReadonlyArray<number>;
+      readonly poLineId?: number | undefined;
+    }) => Effect.Effect<
+      ReadonlyArray<Attachment>,
+      NotFound | ValidationFailed | Forbidden,
+      CurrentUser
+    >;
   }
 >()("rl-one/attachments/AttachmentStore") {
   static readonly layer = Layer.effect(
@@ -271,6 +300,30 @@ export class AttachmentStore extends Context.Service<
           .pipe(Effect.flatMap(decodeKeys), Effect.orDie);
         if (!row) return yield* notFound;
         return { column: spec.column, value: row.value };
+      });
+
+      /** Refuses a drawing on a kind of record that keeps none. */
+      const drawingAllowed = (kind: AttachmentKind) =>
+        DRAWING_KINDS.includes(kind)
+          ? Effect.void
+          : Effect.fail(
+              new ValidationFailed({
+                message: `Files on a ${ATTACHMENT_KIND_ACCESS[kind].label} can't be marked as a CAD or artwork`,
+              }),
+            );
+
+      /** Refuses a PO line that is not on the purchase order `poNo` the file is on. */
+      const lineOnPo = Effect.fn("AttachmentStore.lineOnPo")(function* (
+        kind: AttachmentKind,
+        poNo: string | number | null,
+        poLineId: number,
+      ) {
+        const refuse = new ValidationFailed({ message: "That line is not on this purchase order" });
+        if (kind !== "purchaseOrder" || poNo === null) return yield* refuse;
+        const [line] = yield* sql`
+          SELECT po_no AS "poNo" FROM purchase_order_lines WHERE id = ${poLineId}
+        `.pipe(Effect.flatMap(decodeLineOwners), Effect.orDie);
+        if (!line || line.poNo !== Number(poNo)) return yield* refuse;
       });
 
       const read = (id: number) =>
@@ -343,6 +396,11 @@ export class AttachmentStore extends Context.Service<
           });
         }
         const { column, value } = yield* record(input.kind, input.key);
+        const drawing = input.drawing ?? null;
+        if (drawing !== null) yield* drawingAllowed(input.kind);
+        const poLineId = input.poLineId === undefined ? null : Number(input.poLineId);
+        if (poLineId !== null) yield* lineOnPo(input.kind, value, poLineId);
+        const approvedBy = drawing !== null && input.approved === "1" ? yield* actorId : null;
         const notWhatItSays = new ValidationFailed({
           message: `${fileName} is not the kind of file its name says it is`,
         });
@@ -380,6 +438,11 @@ export class AttachmentStore extends Context.Service<
             ...stored,
             note: input.note?.trim() ?? "",
             uploaded_by: uploadedBy,
+            drawing,
+            revision: drawing === null ? "" : (input.revision?.trim() ?? ""),
+            approved_by: approvedBy,
+            approved_at: approvedBy === null ? null : new Date(),
+            po_line_id: poLineId,
           })}
           RETURNING id
         `.pipe(
@@ -433,6 +496,41 @@ export class AttachmentStore extends Context.Service<
           patch.file_name = fileName;
         }
         if (input.note !== undefined) patch.note = input.note.trim();
+        const [row] = yield* sql`
+          SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
+          FROM attachments a WHERE a.id = ${input.id}
+        `.pipe(Effect.flatMap(decodeDrawingRows), Effect.orDie);
+        const drawing = input.drawing === undefined ? (row?.drawing ?? null) : input.drawing;
+        if (input.drawing !== undefined) {
+          if (input.drawing !== null) yield* drawingAllowed(current.kind);
+          patch.drawing = input.drawing;
+          if (input.drawing === null) {
+            patch.revision = "";
+            patch.approved_at = null;
+            patch.approved_by = null;
+          }
+        }
+        if (input.revision !== undefined && drawing !== null)
+          patch.revision = input.revision.trim();
+        if (input.approved !== undefined) {
+          if (drawing === null && input.approved) {
+            return yield* new ValidationFailed({
+              message: "Mark the file as a CAD or artwork before approving it",
+            });
+          }
+          if (input.approved) {
+            patch.approved_at = new Date();
+            patch.approved_by = yield* actorId;
+          } else {
+            patch.approved_at = null;
+            patch.approved_by = null;
+          }
+        }
+        if (input.poLineId !== undefined) {
+          if (input.poLineId !== null)
+            yield* lineOnPo(current.kind, row?.poNo ?? null, input.poLineId);
+          patch.po_line_id = input.poLineId;
+        }
         if (Object.keys(patch).length > 0) {
           const updatedBy = yield* actorId;
           yield* sql`
@@ -452,7 +550,47 @@ export class AttachmentStore extends Context.Service<
         yield* purgeDueFiles(sql);
       });
 
-      return AttachmentStore.of({ list, countDocuments, upload, open, update, remove });
+      const copy = Effect.fn("AttachmentStore.copy")(function* (input: {
+        readonly kind: AttachmentKind;
+        readonly key: string;
+        readonly ids: ReadonlyArray<number>;
+        readonly poLineId?: number | undefined;
+      }) {
+        yield* allowed(input.kind, "edit");
+        const { column, value } = yield* record(input.kind, input.key);
+        if (input.poLineId !== undefined) yield* lineOnPo(input.kind, value, input.poLineId);
+        const ids = [...new Set(input.ids)];
+        // Every file copied must be one the user may see.
+        const sources = yield* sql`
+          SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
+          FROM attachments a WHERE a.id IN ${sql.in(ids)}
+        `.pipe(Effect.flatMap(decodeDrawingRows), Effect.orDie);
+        if (sources.length !== ids.length) {
+          return yield* new NotFound({ entity: "File", key: ids.join(", ") });
+        }
+        for (const kind of new Set(sources.map((s) => s.kind))) yield* allowed(kind, "view");
+        if (!DRAWING_KINDS.includes(input.kind) && sources.some((s) => s.drawing !== null)) {
+          yield* drawingAllowed(input.kind);
+        }
+        const copied = yield* sql
+          .unsafe(
+            copyFilesSql(
+              column,
+              column.endsWith("_code") ? "text" : "int",
+              "a.id IN (SELECT value::int FROM jsonb_array_elements_text($3::jsonb))",
+            ),
+            [value, input.poLineId ?? null, JSON.stringify(ids)],
+          )
+          .pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const saved: Array<Attachment> = [];
+        for (const { id } of copied) {
+          const [file] = yield* read(id);
+          if (file) saved.push(file);
+        }
+        return saved;
+      });
+
+      return AttachmentStore.of({ list, countDocuments, upload, open, update, remove, copy });
     }),
   );
 }

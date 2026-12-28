@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_MAX_BYTES,
+  type Attachment,
+  attachmentFileType,
+  canViewAttachments,
   HOME_CURRENCY,
   IsoDate,
   type Supplier,
@@ -10,10 +15,21 @@ import {
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon, Loader2Icon, PlusIcon, ScissorsIcon, WrenchIcon } from "lucide-react";
-import { useId, useState } from "react";
+import {
+  CircleAlertIcon,
+  Loader2Icon,
+  PaperclipIcon,
+  PlusIcon,
+  ScissorsIcon,
+  TriangleAlertIcon,
+  WrenchIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DrawingBadge, hasCadExtension } from "@/components/app/drawing-badge";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { type Column, DataTable } from "@/components/data-table";
 import { PurchaseOrderLink, SpecLink } from "@/components/links";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
@@ -42,6 +58,14 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatDate, formatMoney } from "@/lib/format";
 import { literal, searchParams } from "@/lib/search-params";
+import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
+import {
+  attachmentsKey,
+  attachmentsQuery,
+  copyAttachmentsMutation,
+  uploadAttachmentFile,
+} from "@/rpc/attachments";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
 import {
@@ -101,6 +125,7 @@ function ToolingToOrderPage() {
   const [raising, setRaising] = useState<ReadonlyArray<ToolingNeed> | null>(null);
   const [newPoOpen, setNewPoOpen] = useState(false);
   const [dismissing, setDismissing] = useState<ToolingNeed | null>(null);
+  const [filesOf, setFilesOf] = useState<ToolingNeed | null>(null);
   const restore = useAtomSet(restoreToolingNeedAtom, { mode: "promiseExit" });
 
   const toggle = (id: number, on: boolean) =>
@@ -222,6 +247,21 @@ function ToolingToOrderPage() {
           } satisfies Column<ToolingNeed>,
         ]
       : []),
+    {
+      header: "Files",
+      cell: (n) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Files for ${whatOf(n)} for ${n.specNo}`}
+          onClick={() => setFilesOf(n)}
+        >
+          <PaperclipIcon />
+          Files
+        </Button>
+      ),
+      keep: true,
+    },
     {
       header: "Won",
       cell: (n) => formatDate(n.createdAt),
@@ -357,6 +397,7 @@ function ToolingToOrderPage() {
         }}
       />
       <DismissDialog need={dismissing} onClose={() => setDismissing(null)} />
+      <NeedFilesDialog need={filesOf} onClose={() => setFilesOf(null)} />
       {canRaise && (
         <ClientOnly>
           <NewPurchaseOrderDialog
@@ -380,7 +421,7 @@ function RaiseToolingPoDialog({
 }) {
   return (
     <Dialog open={needs !== null} onOpenChange={(open) => !open && onClose(false)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         {needs && <RaiseBody needs={needs} onClose={onClose} />}
       </DialogContent>
     </Dialog>
@@ -414,6 +455,14 @@ function RaiseBody({
   );
   const [dueOn, setDueOn] = useState("");
   const [prices, setPrices] = useState<Readonly<Record<number, string>>>({});
+  const copy = useAtomSet(copyAttachmentsMutation, { mode: "promiseExit" });
+  // The files that go to the maker with each line (Trello card 114): picked from its item and
+  // quote, and new ones attached here, uploaded to the PO once it is raised.
+  const [known, setKnown] = useState<Readonly<Record<number, ReadonlyArray<SourceFile>>>>({});
+  const [ticks, setTicks] = useState<Readonly<Record<string, boolean>>>({});
+  const [queued, setQueued] = useState<Readonly<Record<number, ReadonlyArray<QueuedFile>>>>({});
+  const ticked = (need: ToolingNeed, f: Attachment) =>
+    ticks[`${need.id}:${f.id}`] ?? goesByDefault(need, f);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const currency = suppliers.find((s) => s.code === supplierCode)?.currencyCode ?? HOME_CURRENCY;
@@ -449,9 +498,48 @@ function RaiseBody({
     });
     setBusy(false);
     if (exit._tag === "Success") {
-      toast.success(`Tooling PO ${exit.value.poNo} raised`, {
-        description: "Add the number and files, then print or send it.",
-      });
+      const po = exit.value;
+      const problems: Array<string> = [];
+      for (const n of needs) {
+        const line = po.lines.find((l) => l.tooling?.needIds.includes(n.id));
+        if (!line) continue;
+        const ids = (known[n.id] ?? []).filter((s) => ticked(n, s.file)).map((s) => s.file.id);
+        if (ids.length > 0) {
+          const copied = await copy({
+            payload: { kind: "purchaseOrder", key: String(po.poNo), ids, poLineId: line.id },
+            reactivityKeys: [attachmentsKey],
+          });
+          if (copied._tag !== "Success") problems.push(describeExit(copied) ?? "Files not copied.");
+        }
+        for (const q of queued[n.id] ?? []) {
+          const result = await uploadAttachmentFile(
+            {
+              kind: "purchaseOrder",
+              key: String(po.poNo),
+              fileName: q.file.name.slice(-200),
+              poLineId: String(line.id),
+              ...(q.drawing === "none"
+                ? {}
+                : {
+                    drawing: q.drawing,
+                    revision: q.revision.trim().slice(0, 20),
+                    ...(q.approved ? { approved: "1" as const } : {}),
+                  }),
+            },
+            q.file,
+          );
+          if (!result.ok) problems.push(`${q.file.name}: ${result.message}`);
+        }
+      }
+      if (problems.length > 0) {
+        toast.warning(`Tooling PO ${po.poNo} raised, but not every file went on it`, {
+          description: `${problems.join(" ")} Add them in Files for the maker on the PO.`,
+        });
+      } else {
+        toast.success(`Tooling PO ${po.poNo} raised`, {
+          description: "Add the number, then print or send it.",
+        });
+      }
       onClose(true);
       void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
       return;
@@ -514,6 +602,27 @@ function RaiseBody({
         <FieldLabel htmlFor={ids.due}>Due</FieldLabel>
         <Input id={ids.due} type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
       </Field>
+      <section className="grid gap-3" aria-label="Files for the maker">
+        <div>
+          <h3 className="text-sm font-medium">Files for the maker</h3>
+          <p className="text-muted-foreground text-xs">
+            The current, approved CAD or artwork on the item or quote is ticked. Attach new files
+            here; they go on the PO, and on the die or plates when they arrive.
+          </p>
+        </div>
+        {needs.map((n) => (
+          <NeedFilePicker
+            key={n.id}
+            need={n}
+            files={known[n.id]}
+            onLoaded={(files) => setKnown((all) => ({ ...all, [n.id]: files }))}
+            ticked={(f) => ticked(n, f)}
+            onTick={(f, on) => setTicks((all) => ({ ...all, [`${n.id}:${f.id}`]: on }))}
+            queued={queued[n.id] ?? []}
+            onQueued={(files) => setQueued((all) => ({ ...all, [n.id]: files }))}
+          />
+        ))}
+      </section>
       {error && (
         <div
           role="alert"
@@ -875,5 +984,282 @@ function RepairPoBody({
         </Button>
       </DialogFooter>
     </div>
+  );
+}
+
+/** What a die is made to: its CAD; plates: their artwork. */
+const drawingFor = (kind: ToolingNeed["kind"]) => (kind === "die" ? "cad" : "artwork");
+
+/** A file on a proposal's item or quote, and which. */
+interface SourceFile {
+  readonly file: Attachment;
+  readonly from: "item" | "quote";
+}
+
+/** A file attached in the raise window, uploaded to the PO once it is raised. */
+interface QueuedFile {
+  readonly key: string;
+  readonly file: File;
+  readonly drawing: "cad" | "artwork" | "none";
+  readonly revision: string;
+  readonly approved: boolean;
+}
+
+/** The item's or quote's current, approved CAD (die) or artwork (plates) goes unless unticked. */
+const goesByDefault = (need: ToolingNeed, file: Attachment) =>
+  file.drawing === drawingFor(need.kind) && file.drawingStatus === "current";
+
+/** Why a file can't be attached; null when it can. */
+const refusal = (file: File): string | null => {
+  if (!attachmentFileType(file.name)) {
+    return `${file.name} isn't a kind of file RL One keeps. Use a PDF, a picture, an office document, artwork (DXF, AI, EPS, SVG, ArtiosCAD) or a ZIP.`;
+  }
+  if (file.size === 0) return `${file.name} is empty.`;
+  if (file.size > ATTACHMENT_MAX_BYTES) return `${file.name} is too big.`;
+  return null;
+};
+
+/**
+ * One proposal's files in the raise window: those on its item and quote, to tick, and new ones
+ * attached here, each marked as the CAD or artwork with its revision. Warns when none is a
+ * current, approved CAD or artwork: the PO warns until it has one.
+ */
+function NeedFilePicker({
+  need,
+  files,
+  onLoaded,
+  ticked,
+  onTick,
+  queued,
+  onQueued,
+}: {
+  readonly need: ToolingNeed;
+  readonly files: ReadonlyArray<SourceFile> | undefined;
+  readonly onLoaded: (files: ReadonlyArray<SourceFile>) => void;
+  readonly ticked: (file: Attachment) => boolean;
+  readonly onTick: (file: Attachment, on: boolean) => void;
+  readonly queued: ReadonlyArray<QueuedFile>;
+  readonly onQueued: (files: ReadonlyArray<QueuedFile>) => void;
+}) {
+  const { can } = useAccess();
+  const seesItem = canViewAttachments("spec", can);
+  const seesQuote = need.quoteNo !== null && canViewAttachments("quote", can);
+  const itemFiles = useAtomValue(queryIf(seesItem, () => attachmentsQuery("spec", need.specNo)));
+  const quoteFiles = useAtomValue(
+    queryIf(seesQuote, () => attachmentsQuery("quote", String(need.quoteNo))),
+  );
+  const input = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // `null` while loading; a list that can't load counts as empty.
+  const listOf = (result: typeof itemFiles) =>
+    AsyncResult.isFailure(result) ? [] : AsyncResult.getOrElse(result, () => null);
+  const itemList = seesItem ? listOf(itemFiles) : [];
+  const quoteList = seesQuote ? listOf(quoteFiles) : [];
+  const ready = itemList !== null && quoteList !== null;
+  const loadedKey = ready
+    ? [...itemList, ...quoteList].map((f) => `${f.id}:${f.drawingStatus}`).join(",")
+    : null;
+  // Reported once per change of the lists.
+  useEffect(() => {
+    if (itemList === null || quoteList === null) return;
+    onLoaded([
+      ...itemList.map((file) => ({ file, from: "item" as const })),
+      ...quoteList.map((file) => ({ file, from: "quote" as const })),
+    ]);
+  }, [loadedKey]);
+  const drawing = drawingFor(need.kind);
+  const drawingName = need.kind === "die" ? "CAD" : "artwork";
+  const shown = [...(files ?? [])].sort(
+    (a, b) => Number(b.file.drawing !== null) - Number(a.file.drawing !== null),
+  );
+  const hasApproved =
+    shown.some((s) => goesByDefault(need, s.file) && ticked(s.file)) ||
+    queued.some((q) => q.drawing === drawing && q.approved);
+  const add = (chosen: ReadonlyArray<File>) => {
+    const problems = chosen.map(refusal).filter((p): p is string => p !== null);
+    setProblem(problems.length > 0 ? problems.join(" ") : null);
+    onQueued([
+      ...queued,
+      ...chosen
+        .filter((f) => refusal(f) === null)
+        .map((file) => ({
+          key: `${file.name}-${file.size}-${Math.random()}`,
+          file,
+          drawing: (hasCadExtension(file.name) || need.kind === "plate" || queued.length === 0
+            ? drawing
+            : "none") as QueuedFile["drawing"],
+          revision: "",
+          approved: true,
+        })),
+    ]);
+    if (input.current) input.current.value = "";
+  };
+  const change = (key: string, patch: Partial<QueuedFile>) =>
+    onQueued(queued.map((q) => (q.key === key ? { ...q, ...patch } : q)));
+  return (
+    <div className="grid gap-2 rounded-lg border p-3" data-testid="raise-need-files">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium">
+          {whatOf(need)} for {need.specNo}
+        </span>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept={ATTACHMENT_ACCEPT}
+          className="sr-only"
+          tabIndex={-1}
+          aria-label={`Attach files for ${whatOf(need)} for ${need.specNo}`}
+          onChange={(e) => add(Array.from(e.target.files ?? []))}
+        />
+        <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+          <PaperclipIcon />
+          Attach files
+        </Button>
+      </div>
+      {files === undefined ? (
+        <p className="text-muted-foreground text-xs">Loading the item's files…</p>
+      ) : shown.length === 0 && queued.length === 0 ? (
+        <p className="text-muted-foreground text-xs">No files on the item or quote yet.</p>
+      ) : null}
+      {shown.length > 0 && (
+        <ul className="grid gap-1.5" aria-label={`Files on ${need.specNo}`}>
+          {shown.map(({ file, from }) => (
+            <li key={`${from}-${file.id}`} className="flex flex-wrap items-center gap-2 text-sm">
+              <Checkbox
+                id={`raise-file-${need.id}-${file.id}`}
+                checked={ticked(file)}
+                aria-label={`Send ${file.fileName}`}
+                onCheckedChange={(c) => onTick(file, c === true)}
+              />
+              <label
+                htmlFor={`raise-file-${need.id}-${file.id}`}
+                className={cn(
+                  "min-w-0 flex-1 truncate",
+                  file.drawingStatus === "old" && "text-muted-foreground line-through",
+                )}
+              >
+                {file.fileName}
+                <span className="text-muted-foreground"> · on the {from}</span>
+              </label>
+              <DrawingBadge file={file} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {queued.length > 0 && (
+        <ul className="grid gap-2" aria-label={`Files to attach for ${need.specNo}`}>
+          {queued.map((q) => (
+            <li key={q.key} className="bg-muted/40 grid gap-2 rounded-md p-2 text-sm">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate font-medium">{q.file.name}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  aria-label={`Don't attach ${q.file.name}`}
+                  onClick={() => onQueued(queued.filter((x) => x.key !== q.key))}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={`What ${q.file.name} is`}
+                  value={q.drawing}
+                  onChange={(e) =>
+                    change(q.key, { drawing: e.target.value as QueuedFile["drawing"] })
+                  }
+                  className="h-8 rounded-md border bg-transparent px-2 text-sm"
+                >
+                  <option value={drawing}>{need.kind === "die" ? "The CAD" : "The artwork"}</option>
+                  <option value="none">Another file</option>
+                </select>
+                {q.drawing !== "none" && (
+                  <>
+                    <Input
+                      aria-label={`Revision of ${q.file.name}`}
+                      placeholder="Revision, e.g. B"
+                      maxLength={20}
+                      value={q.revision}
+                      onChange={(e) => change(q.key, { revision: e.target.value })}
+                      className="h-8 w-36"
+                    />
+                    <span className="flex items-center gap-1.5 text-xs">
+                      <Checkbox
+                        id={`raise-approved-${q.key}`}
+                        checked={q.approved}
+                        aria-label={`${q.file.name} is approved`}
+                        onCheckedChange={(c) => change(q.key, { approved: c === true })}
+                      />
+                      <label htmlFor={`raise-approved-${q.key}`}>
+                        Approved (you are recorded as approving it)
+                      </label>
+                    </span>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem && <p className="text-critical-ink text-xs">{problem}</p>}
+      {files !== undefined && !hasApproved && (
+        <p className="text-warning-ink flex items-start gap-1.5 text-xs" role="note">
+          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+          No approved {drawingName} goes with it yet. The PO warns until it has one: a{" "}
+          {need.kind === "die" ? "die" : "plate set"} made from an old {drawingName} is an expensive
+          mistake.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A proposal's files before it is ordered (Trello card 114): its item's and quote's Files
+ * panels, where the CAD or artwork is added, its revision given and approved. Raising the PO
+ * puts the approved one on the PO without uploading it again.
+ */
+function NeedFilesDialog({
+  need,
+  onClose,
+}: {
+  readonly need: ToolingNeed | null;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open={need !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        {need && (
+          <div className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>
+                Files for {whatOf(need).toLowerCase()} for {need.specNo}
+              </DialogTitle>
+              <DialogDescription>
+                Add the {need.kind === "die" ? "CAD" : "artwork"} to the item, give its revision and
+                approve it. Raising the PO sends the current, approved one to the maker.
+              </DialogDescription>
+            </DialogHeader>
+            <RecordFiles
+              kind="spec"
+              recordKey={need.specNo}
+              title={`Item ${need.specNo}`}
+              description="Kept with the item: CADs, artwork and drawings"
+            />
+            {need.quoteNo !== null && (
+              <RecordFiles
+                kind="quote"
+                recordKey={String(need.quoteNo)}
+                title={`Quote ${need.quoteReference ?? need.quoteNo}`}
+                description="Kept with the quote it was won on"
+              />
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

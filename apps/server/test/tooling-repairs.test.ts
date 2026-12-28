@@ -197,9 +197,10 @@ layer(TestLive)("tooling repairs", (it) => {
       const [need] = yield* tooling.listToolingRepairs({ salesOrderNo: order.orderNo });
       expect(need).toMatchObject({ poNo: po.poNo, poSentAt: null });
 
+      // A repair asks only for the check and the condition: the plates' shelf is known.
       yield* purchasing.receiveGoods({
         poNo: po.poNo,
-        lines: [{ poLineId: line.id, quantity: 1 }],
+        lines: [{ poLineId: line.id, quantity: 1, tooling: { matches: true } }],
       });
       const back = yield* tooling.getTooling({ id: plate.id });
       expect(back.repair).toBeNull();

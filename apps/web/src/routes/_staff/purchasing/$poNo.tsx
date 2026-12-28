@@ -574,6 +574,23 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
                   {send.sentByName && <> by {send.sentByName}</>}
                   {send.note && <> · {send.note}</>}
                 </div>
+                {send.files.length > 0 && (
+                  <div className="text-muted-foreground text-xs" data-testid="po-send-files">
+                    With{" "}
+                    {send.files
+                      .map((f) =>
+                        [
+                          f.fileName,
+                          f.drawing
+                            ? `(${f.drawing === "cad" ? "CAD" : "artwork"}${f.revision ? ` rev ${f.revision}` : ""}${f.lineNo !== null ? `, line ${f.lineNo}` : ""})`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" "),
+                      )
+                      .join(", ")}
+                  </div>
+                )}
               </li>
             ))}
           </ul>

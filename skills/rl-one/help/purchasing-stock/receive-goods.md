@@ -82,6 +82,15 @@ For a roll line, type each roll's weight in pounds, separated by spaces (for exa
 1470`). Each roll becomes its own pallet. Whole rolls can go over the tolerance once you
 confirm; the extra weight is flagged to ask for credit.
 
+## Dies and print plates
+
+A tooling PO's die or plate line asks for the **Die number** (or plate number) marked on it, the
+**Shelf location**, whether it **Matches the CAD** (or artwork), **Yes** or **No**, and its
+**Condition** (Good to start). A note and **Add photo** are optional, for what doesn't match. A
+repair asks only for the check and the condition. One that doesn't match is still received and
+flagged as needing repair. See
+[Order dies and plates](tooling-to-order.md#receive-it).
+
 ## Receiving against a complete line
 
 Tick **Show complete lines, to receive against one again**. You'll be asked to confirm

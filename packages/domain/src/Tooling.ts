@@ -115,6 +115,17 @@ export class ToolingPurchase extends Schema.Class<ToolingPurchase>("ToolingPurch
   cost: Schema.NullOr(Schema.Number),
   /** What customers were charged for it (`PurchaseOrderLineTooling.charge`). */
   charge: Schema.NullOr(Schema.Number),
+  /** A repair of the tool, not a new one or a replacement. */
+  repair: Schema.Boolean,
+  /**
+   * What the receiver found (Trello card 114): whether it matched the CAD or artwork; null until
+   * it was received, and for lines received before this was asked.
+   */
+  matches: Schema.NullOr(Schema.Boolean),
+  /** What did not match, as the receiver wrote it. */
+  checkNote: Schema.String,
+  checkedAt: Schema.NullOr(Schema.Date),
+  checkedBy: Schema.NullOr(Schema.String),
 }) {}
 
 export class Tooling extends Schema.Class<Tooling>("Tooling")({

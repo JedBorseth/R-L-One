@@ -189,7 +189,9 @@ export class ToolingRepo extends Context.Service<
           SELECT json_agg(json_build_object(
                    'poNo', x.po_no, 'lineNo', x.line_no, 'supplierCode', x.supplier_code,
                    'supplierName', x.supplier_name, 'orderDate', x.order_date,
-                   'status', x.status, 'cost', x.cost, 'charge', x.charge
+                   'status', x.status, 'cost', x.cost, 'charge', x.charge,
+                   'repair', x.repair, 'matches', x.matches, 'checkNote', x.check_note,
+                   'checkedAt', x.checked_at, 'checkedBy', x.checked_by
                  ) ORDER BY x.po_no DESC, x.line_no) AS purchases,
                  sum(x.cost) FILTER (WHERE x.status <> 'cancelled') AS cost,
                  sum(x.charge) FILTER (WHERE x.status <> 'cancelled') AS charge
@@ -197,7 +199,11 @@ export class ToolingRepo extends Context.Service<
             SELECT tl.po_no, tl.line_no, tpo.supplier_code, ts.name AS supplier_name,
                    tpo.order_date::text AS order_date, tl.status,
                    ${sql.literal(TOOLING_LINE_COST)}::float8 AS cost,
-                   ${sql.literal(TOOLING_LINE_CHARGE)}::float8 AS charge
+                   ${sql.literal(TOOLING_LINE_CHARGE)}::float8 AS charge,
+                   tl.tooling_repair AS repair, tl.tooling_matches AS matches,
+                   tl.tooling_check_note AS check_note, tl.tooling_checked_at AS checked_at,
+                   (SELECT cu.name FROM auth_user cu WHERE cu.id = tl.tooling_checked_by)
+                     AS checked_by
             FROM purchase_order_lines tl
             JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
             JOIN suppliers ts ON ts.code = tpo.supplier_code

@@ -98,6 +98,7 @@ export const RPC_PERMISSIONS = {
   // (ATTACHMENT_KIND_ACCESS), so one set of calls serves every kind of record.
   listAttachments: "signedIn",
   updateAttachment: "signedIn",
+  copyAttachments: "signedIn",
   deleteAttachment: "signedIn",
 
   // Special Routines exports, as the list each comes from. The customer contact exports

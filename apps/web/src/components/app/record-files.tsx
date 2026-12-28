@@ -10,10 +10,12 @@ import {
   attachmentUrl,
   canEditAttachments,
   canViewAttachments,
+  DRAWING_KINDS,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import {
   AlertCircleIcon,
+  CheckIcon,
   DownloadIcon,
   EyeIcon,
   FileIcon,
@@ -26,10 +28,12 @@ import {
 } from "lucide-react";
 import { type DragEvent, type FormEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DrawingBadge, drawingNames, hasCadExtension } from "@/components/app/drawing-badge";
 import { Panel } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -40,6 +44,13 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -67,10 +78,13 @@ export function RecordFiles({
   onUploaded,
   title,
   description,
+  poLines,
 }: {
   readonly kind: AttachmentKind;
   /** The key the record's page address has: a code, an item number or a document number. */
   readonly recordKey: string;
+  /** A tooling PO's lines, to say which one a file goes with (Trello card 114). */
+  readonly poLines?: ReadonlyArray<PoLineChoice> | undefined;
   readonly className?: string;
   /** The panel's heading; "Files" when left out. */
   readonly title?: ReactNode;
@@ -90,8 +104,15 @@ export function RecordFiles({
       onUploaded={onUploaded}
       title={title}
       description={description}
+      poLines={poLines}
     />
   );
+}
+
+/** A tooling PO line a file can go with: its id and how it is named ("1 · Die for ZZ0001"). */
+export interface PoLineChoice {
+  readonly id: number;
+  readonly label: string;
 }
 
 const formatSize = (bytes: number) =>
@@ -119,10 +140,12 @@ function FilesPanel({
   onUploaded,
   title,
   description,
+  poLines,
 }: {
   readonly kind: AttachmentKind;
   readonly recordKey: string;
   readonly canEdit: boolean;
+  readonly poLines?: ReadonlyArray<PoLineChoice> | undefined;
   readonly className?: string | undefined;
   readonly onUploaded?: (() => void) | undefined;
   readonly title?: ReactNode;
@@ -140,6 +163,8 @@ function FilesPanel({
   const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
   const [dragging, setDragging] = useState(false);
   const label = ATTACHMENT_KIND_ACCESS[kind].label;
+  // Where a die's CAD or a plate's artwork is kept, files can carry a revision and approval.
+  const drawings = DRAWING_KINDS.includes(kind);
 
   const send = async (files: ReadonlyArray<File>) => {
     if (files.length === 0 || progress) return;
@@ -155,7 +180,15 @@ function FilesPanel({
       for (const [i, file] of accepted.entries()) {
         setProgress({ done: i, total: accepted.length, sent: 0 });
         const result = await uploadAttachmentFile(
-          { kind, key: recordKey, fileName: file.name.slice(-200) },
+          {
+            kind,
+            key: recordKey,
+            fileName: file.name.slice(-200),
+            // A DXF, DWG or ArtiosCAD file is a CAD, waiting for its revision and approval.
+            ...(drawings && hasCadExtension(file.name) ? { drawing: "cad" as const } : {}),
+            // On a PO with one line, a file goes with that line.
+            ...(poLines?.length === 1 ? { poLineId: String(poLines[0]!.id) } : {}),
+          },
           file,
           (sent) => setProgress({ done: i, total: accepted.length, sent }),
         );
@@ -257,7 +290,13 @@ function FilesPanel({
               ) : (
                 <ul className="divide-y" aria-label="Files">
                   {files.map((f) => (
-                    <FileRow key={f.id} file={f} canEdit={canEdit} />
+                    <FileRow
+                      key={f.id}
+                      file={f}
+                      canEdit={canEdit}
+                      drawings={drawings}
+                      poLines={poLines}
+                    />
                   ))}
                 </ul>
               )
@@ -286,8 +325,31 @@ function FileTypeIcon({ contentType }: { readonly contentType: string }) {
   return <Icon className="text-muted-foreground mt-0.5 size-5 shrink-0" />;
 }
 
-function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdit: boolean }) {
+function FileRow({
+  file,
+  canEdit,
+  drawings,
+  poLines,
+}: {
+  readonly file: Attachment;
+  readonly canEdit: boolean;
+  readonly drawings: boolean;
+  readonly poLines: ReadonlyArray<PoLineChoice> | undefined;
+}) {
   const remove = useAtomSet(deleteAttachmentMutation, { mode: "promiseExit" });
+  const update = useAtomSet(updateAttachmentMutation, { mode: "promiseExit" });
+  const [approving, setApproving] = useState(false);
+  const line = poLines?.find((l) => l.id === file.poLineId);
+  const approve = async () => {
+    setApproving(true);
+    const exit = await update({
+      payload: { id: file.id, approved: true },
+      reactivityKeys: [attachmentsKey],
+    });
+    setApproving(false);
+    if (Exit.isSuccess(exit)) toast.success(`${file.fileName} approved: it is the current one`);
+    else toast.error(describeExit(exit));
+  };
   const [viewing, setViewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -297,7 +359,23 @@ function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdi
     <li className="flex flex-wrap items-start gap-3 py-2.5 first:pt-0 last:pb-0">
       <FileTypeIcon contentType={file.contentType} />
       <div className="min-w-0 flex-1 text-sm">
-        <p className="truncate font-medium">{file.fileName}</p>
+        <p
+          className={cn(
+            "truncate font-medium",
+            file.drawingStatus === "old" && "text-muted-foreground line-through",
+          )}
+        >
+          {file.fileName}
+        </p>
+        {(file.drawing !== null || line || file.copiedFrom) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+            <DrawingBadge file={file} />
+            {line && <span className="text-muted-foreground">For line {line.label}</span>}
+            {file.copiedFrom && (
+              <span className="text-muted-foreground">From {file.copiedFrom}</span>
+            )}
+          </div>
+        )}
         <p className="text-muted-foreground text-xs">
           {formatSize(file.sizeBytes)} · {file.uploadedBy ?? "someone"} ·{" "}
           {dateTime(file.uploadedAt)}
@@ -325,6 +403,19 @@ function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdi
             <DownloadIcon />
           </a>
         </Button>
+        {canEdit && file.drawingStatus === "not_approved" && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7"
+            disabled={approving}
+            aria-label={`Approve ${file.fileName}`}
+            onClick={() => void approve()}
+          >
+            {approving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
+            Approve
+          </Button>
+        )}
         {canEdit && (
           <>
             <Button
@@ -366,7 +457,14 @@ function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdi
         <>
           <Dialog open={editing} onOpenChange={setEditing}>
             <DialogContent className="sm:max-w-lg">
-              {editing && <EditFileForm file={file} onDone={() => setEditing(false)} />}
+              {editing && (
+                <EditFileForm
+                  file={file}
+                  drawings={drawings}
+                  poLines={poLines}
+                  onDone={() => setEditing(false)}
+                />
+              )}
             </DialogContent>
           </Dialog>
           <ConfirmDialog
@@ -433,16 +531,27 @@ function FileViewer({ file }: { readonly file: Attachment }) {
   );
 }
 
+const NOT_A_DRAWING = "none";
+const WHOLE_PO = "whole";
+
 function EditFileForm({
   file,
+  drawings,
+  poLines,
   onDone,
 }: {
   readonly file: Attachment;
+  readonly drawings: boolean;
+  readonly poLines: ReadonlyArray<PoLineChoice> | undefined;
   readonly onDone: () => void;
 }) {
   const update = useAtomSet(updateAttachmentMutation, { mode: "promiseExit" });
   const [fileName, setFileName] = useState(file.fileName);
   const [note, setNote] = useState(file.note);
+  const [drawing, setDrawing] = useState<string>(file.drawing ?? NOT_A_DRAWING);
+  const [revision, setRevision] = useState(file.revision);
+  const [approved, setApproved] = useState(file.approvedAt !== null);
+  const [poLine, setPoLine] = useState(file.poLineId === null ? WHOLE_PO : String(file.poLineId));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -453,8 +562,24 @@ function EditFileForm({
       return;
     }
     setSaving(true);
+    const isDrawing = drawing !== NOT_A_DRAWING;
     const exit = await update({
-      payload: { id: file.id, fileName: fileName.trim(), note },
+      payload: {
+        id: file.id,
+        fileName: fileName.trim(),
+        note,
+        ...(drawings
+          ? {
+              drawing: isDrawing ? (drawing as "cad" | "artwork") : null,
+              ...(isDrawing ? { revision: revision.trim() } : {}),
+              // Approving again would make it the latest approved: only a change is sent.
+              ...(isDrawing && approved !== (file.approvedAt !== null) ? { approved } : {}),
+            }
+          : {}),
+        ...(poLines && poLines.length > 0
+          ? { poLineId: poLine === WHOLE_PO ? null : Number(poLine) }
+          : {}),
+      },
       reactivityKeys: [attachmentsKey],
     });
     setSaving(false);
@@ -467,7 +592,7 @@ function EditFileForm({
   return (
     <form onSubmit={(e) => void submit(e)} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>Rename or add a note</DialogTitle>
+        <DialogTitle>{drawings ? "Change file" : "Rename or add a note"}</DialogTitle>
         <DialogDescription>
           {file.updatedAt
             ? `Last changed by ${file.updatedBy ?? "someone"} on ${dateTime(file.updatedAt)}.`
@@ -492,6 +617,66 @@ function EditFileForm({
           onChange={(e) => setNote(e.target.value)}
         />
       </Field>
+      {drawings && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor={`file-drawing-${file.id}`}>What it is</FieldLabel>
+            <Select value={drawing} onValueChange={setDrawing}>
+              <SelectTrigger id={`file-drawing-${file.id}`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NOT_A_DRAWING}>Another file</SelectItem>
+                <SelectItem value="cad">{drawingNames.cad} (die)</SelectItem>
+                <SelectItem value="artwork">{drawingNames.artwork} (plates)</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          {drawing !== NOT_A_DRAWING && (
+            <Field>
+              <FieldLabel htmlFor={`file-revision-${file.id}`}>Revision</FieldLabel>
+              <Input
+                id={`file-revision-${file.id}`}
+                value={revision}
+                maxLength={20}
+                placeholder="e.g. B"
+                onChange={(e) => setRevision(e.target.value)}
+              />
+            </Field>
+          )}
+          {drawing !== NOT_A_DRAWING && (
+            <div className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox
+                id={`file-approved-${file.id}`}
+                checked={approved}
+                onCheckedChange={(v) => setApproved(v === true)}
+              />
+              <label htmlFor={`file-approved-${file.id}`}>
+                Approved: the latest approved {drawingNames[drawing as "cad" | "artwork"]} is the
+                current one, and older ones are marked old
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+      {poLines && poLines.length > 0 && (
+        <Field>
+          <FieldLabel htmlFor={`file-line-${file.id}`}>Goes with</FieldLabel>
+          <Select value={poLine} onValueChange={setPoLine}>
+            <SelectTrigger id={`file-line-${file.id}`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={WHOLE_PO}>The whole PO</SelectItem>
+              {poLines.map((l) => (
+                <SelectItem key={l.id} value={String(l.id)}>
+                  Line {l.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       {error && (
         <div
           role="alert"
