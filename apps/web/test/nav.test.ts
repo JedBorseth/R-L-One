@@ -13,6 +13,23 @@ describe("visibleNavSections", () => {
   });
 });
 
+describe("navSections", () => {
+  it("goes in the order a job moves: board is ordered and received before it runs", () => {
+    // Trello card 111: Purchasing and Inventory ahead of Production.
+    expect(navSections.map((s) => s.label)).toEqual([
+      "Overview",
+      "Sales",
+      "Purchasing",
+      "Inventory",
+      "Production",
+      "Delivery and invoicing",
+      "Finance",
+      "Reports",
+      "Setup",
+    ]);
+  });
+});
+
 describe("navRows", () => {
   const section = (label: string) => navSections.find((s) => s.label === label)?.items ?? [];
   const shape = (items: Parameters<typeof navRows>[0]) =>

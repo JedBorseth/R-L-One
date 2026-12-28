@@ -44,7 +44,8 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/goods-in", "Goods received"],
   ["/supplier-invoices", "Supplier invoices"],
   ["/stock", "Inventory"],
-  ["/stock/pallets", "Pallets"],
+  ["/stock/pallets", "Finished stock"],
+  ["/stock/empty-pallets", "Empty pallets"],
   ["/stock/locations", "Inventory by location"],
   ["/stock/movements", "Inventory audit"],
   ["/stock/valuation", "Valuation and minimums"],
@@ -226,7 +227,7 @@ test("a sidebar group folds, keeps the open screen in view and stays folded", as
     await expect(stock).toHaveAttribute("aria-expanded", "false", { timeout: 1000 });
   }).toPass();
   await expect(stocktakes).toBeHidden();
-  await expect(nav.getByRole("link", { name: "Pallets" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Finished stock", exact: true })).toBeVisible();
 
   await page.reload();
   await expect(nav.getByRole("link", { name: "Suppliers" })).toBeVisible();

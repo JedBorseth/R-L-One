@@ -797,6 +797,11 @@ export const RPC_PERMISSIONS = {
   // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
   latestFxRate: "signedIn",
   refreshFxRate: "setup.edit",
+  // Applying the default pallet price to existing items is a setup change across every item
+  // (managers and admins); the handler also asks for `prices.edit`, as `setSpecPalletPrice`
+  // does for one item. The counts before it are prices.
+  countItemPalletCharges: "prices.view",
+  applyItemPalletCharge: "setup.edit",
   setQuotingRates: "setup.edit",
   listPriceBooks: "costs.view",
   upsertPriceBook: "setup.edit",

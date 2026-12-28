@@ -721,6 +721,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms) and one rate table. |
 | `latestFxRate` | The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch); any signed-in staff. |
 | `refreshFxRate` | Fetch the Bank of Canada's rate now, save it, and set the buying FX to it while "follow the bank" (`fxAuto`) is on. |
+| `countItemPalletCharges`, `applyItemPalletCharge` | Existing items by their pallet charge against the default pallet price, and giving them that price in one go: only items with no pallet charge, or all items (Setup > Quoting rates > Pallet prices > Apply to items). Every version that is not dead of each item that is not archived; order lines and invoices keep what they took (`prices.view` to count; `setup.edit` and `prices.edit` to apply). |
 | `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. |
 | `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`setup.edit`). |
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |

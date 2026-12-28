@@ -8,7 +8,7 @@ roles: [purchasing, production, manager, admin]
 # Empty pallets
 
 The physical pallets finished goods are built on (40 x 48, 40 x 72, and so on), not finished
-boxes on pallets (those are on [Pallets](pallets.md)). Each pallet size is listed once. A
+boxes on pallets (those are on [Finished stock](finished-stock.md)). Each pallet size is listed once. A
 **stocked** size has a count of empty pallets that goes down by itself when finished goods are
 booked onto pallets, and a minimum it is ordered back up to.
 
@@ -107,6 +107,6 @@ stock of empty pallets; pallets were bought on a sundry PO typed by hand.
 
 ## Related
 
-- [Pallets](pallets.md)
+- [Finished stock](finished-stock.md)
 - [Receive goods](receive-goods.md)
 - [Code tables](../general/code-tables.md)
