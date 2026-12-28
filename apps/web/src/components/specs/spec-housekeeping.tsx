@@ -406,7 +406,7 @@ function RenumberForm({
         <DialogTitle>Renumber item {spec.specNo}</DialogTitle>
         <DialogDescription>
           Every version takes the new number, and so do its stock, quotes, orders, jobs, purchase
-          orders, despatches and invoices. Search still finds it by {spec.specNo}, and its history
+          orders, shipments and invoices. Search still finds it by {spec.specNo}, and its history
           keeps the change. Labels and paperwork already printed keep the old number.
         </DialogDescription>
       </DialogHeader>

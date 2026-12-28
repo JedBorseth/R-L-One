@@ -40,7 +40,7 @@ change the letters, say `ZZA1000` to `ZZB1000`), give an optional **Reason**, an
 **Renumber item**. The page opens under the new number.
 
 - Every version takes it: `ZZA1000.1` becomes `ZZB1000.1`.
-- Stock, quotes, orders, jobs, purchase orders, despatches, invoices, comments and watchers all
+- Stock, quotes, orders, jobs, purchase orders, shipments, invoices, comments and watchers all
   show the new number. Open orders, jobs and stock don't stop it.
 - The old number isn't lost: the header says **Was ZZA1000**, search finds the item by it, an old
   link opens it, and History shows "Renumbered from ZZA1000 to ZZB1000". No other item can be
