@@ -147,6 +147,22 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds a board PO by the number on its load tag, item code and all", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const supplier = yield* fixtures.supplier();
+      const poNo = yield* number("purchase");
+      yield* sql`INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code)
+                 VALUES (${poNo}, 'board', 'raw_material', ${supplier}, 'CAD')`;
+      // Trello card 120: the supplier's PO reference is the PO number, a dash and the code.
+      for (const query of [`${poNo}-Z1014A`, ` ${poNo} - z1014a `, String(poNo)]) {
+        expect((yield* keys({ query, kinds: ["purchase_order"] }))[0]).toBe(
+          `purchase_order ${poNo}`,
+        );
+      }
+    }).pipe(rolledBack),
+  );
+
   it.effect("puts an exact number, and its group, first", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

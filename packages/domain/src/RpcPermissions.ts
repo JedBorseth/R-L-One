@@ -444,6 +444,16 @@ export const RPC_PERMISSIONS = {
   deliverSheetRequest: ["production.book", "stock.edit"],
   sheetRequestMachines: "production.view",
   setSheetRequestsOn: "setup.edit",
+  // Problems reported from the shop floor tablets (docs/floor-problems.md): operators report
+  // from the tablet; anyone who sees jobs may answer (a supervisor may hold only Shop floor);
+  // managers turn a line on and choose who each kind alerts on Setup › Machines.
+  machineFloorProblems: "production.view",
+  reportFloorProblem: "production.book",
+  listFloorProblems: "production.view",
+  answerFloorProblem: "production.view",
+  floorProblemSettings: "setup.view",
+  setFloorProblemsOn: "setup.edit",
+  setFloorProblemRecipients: "setup.edit",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
@@ -625,6 +635,17 @@ export const RPC_PERMISSIONS = {
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
   countInk: "stock.adjust",
+  // Empty pallets (docs/empty-pallets.md): the sizes and their stock are stock; adding or
+  // changing a size is editing a part; counts, reused pallets and take-offs are stock
+  // adjustments; raising the pallet PO is purchasing.
+  listPalletSizes: "stock.view",
+  upsertPalletSize: "stock.edit",
+  countEmptyPallets: "stock.adjust",
+  addReusedPallets: "stock.adjust",
+  takeOffEmptyPallets: "stock.adjust",
+  emptyPalletHistory: "stock.view",
+  emptyPalletsToOrder: "stock.view",
+  raiseEmptyPalletOrder: "purchasing.edit",
   locationStock: "stock.view",
   pageLocationStock: "stock.view",
   customerLocationStock: "stock.view",
@@ -838,6 +859,11 @@ export const RPC_PERMISSIONS = {
   // Queues: whose turn it is. Each count is null for staff without the permission of the
   // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
   workQueues: "signedIn",
+  // The "To order" page's tab counts: each is null for a tab the user cannot open
+  // (`TO_ORDER_TAB_PERMISSIONS`), so anyone signed in may ask.
+  toOrderCounts: "signedIn",
+  // PO numbers, suppliers and dates: no prices.
+  listPurchaseOrdersNotSent: "purchasing.view",
   // The operations brief: each section is null for staff without its `view` permission
   // (`BRIEF_PERMISSIONS`). No money or contact details.
   operationsBrief: "signedIn",
@@ -907,6 +933,7 @@ const WRITES_ON_READ_PERMISSION = [
   "sendForBoardDecision",
   "cancelBoardDecision",
   "closeFloorNotice",
+  "answerFloorProblem",
   "declineCustomerRequest",
   "recordDelivery",
   "markStopCalled",

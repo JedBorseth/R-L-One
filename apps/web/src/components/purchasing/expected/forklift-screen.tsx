@@ -1,5 +1,11 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { DELIVERY_KIND_LABELS, type ExpectedDelivery, type IsoDate } from "@rl-one/domain";
+import {
+  DELIVERY_KIND_LABELS,
+  type ExpectedDelivery,
+  type IsoDate,
+  poLineItemCode,
+  supplierPoRef,
+} from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -154,6 +160,9 @@ function DaySection({
                     <div className="text-muted-foreground text-base">
                       PO {d.poNo}/{d.lineNo}
                       {d.ourPickup ? " · our pickup" : ""}
+                      {poLineItemCode(d) !== null && (
+                        <div>Tag {supplierPoRef(d.poNo, poLineItemCode(d))}</div>
+                      )}
                     </div>
                     {/* On a phone the button goes under the supplier, so it is always on screen. */}
                     {canReceive && (

@@ -734,16 +734,26 @@
       "rpcs": [
         "listReferenceCodes",
         "upsertReferenceCode",
-        "setReferenceCodeActive"
+        "setReferenceCodeActive",
+        "listPalletSizes",
+        "upsertPalletSize",
+        "countEmptyPallets",
+        "addReusedPallets",
+        "takeOffEmptyPallets",
+        "emptyPalletHistory",
+        "emptyPalletsToOrder",
+        "raiseEmptyPalletOrder"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/setup/codes.tsx"
+        "apps/web/src/routes/_staff/setup/codes.tsx",
+        "apps/web/src/routes/_staff/stock/empty-pallets.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/empty-pallets.spec.ts"
       ],
       "gaps": [],
-      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed."
+      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed. Empty pallets (Trello card 110, docs/empty-pallets.md): each size is listed once on Stock, Empty pallets (the old system's import made each twice, \"4048\" and \"40 x 48\"; one is kept and items moved to it), and a stocked size is a stock part with a supplier, cost, minimum and usual order. Staff type a new count over on hand (saved with who, when, old and new), add reused pallets at no cost and take off broken ones with a reason; booking finished goods onto pallets takes one off per pallet and a reversed booking puts them back; Pallets to order proposes a PO per supplier from open jobs and the minimum. The old system kept no stock of empty pallets (docs/departures.md, \"Empty pallets are stocked\")."
     },
     "WIPm019": {
       "area": "production",
@@ -1301,12 +1311,14 @@
         "processBoardDecision",
         "cancelBoardDecision",
         "listStockBoardSheets",
-        "useStockBoardForJob"
+        "useStockBoardForJob",
+        "toOrderCounts"
       ],
       "screens": [
         "apps/web/src/routes/_staff/board-to-order.tsx",
         "apps/web/src/routes/_staff/board-decisions.tsx",
-        "apps/web/src/routes/_staff/stock/board.tsx"
+        "apps/web/src/routes/_staff/stock/board.tsx",
+        "apps/web/src/routes/_staff/to-order/index.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/board-to-order.spec.ts",
@@ -1316,7 +1328,8 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/board-decisions.spec.ts",
-        "apps/e2e/tests/board-stock.spec.ts"
+        "apps/e2e/tests/board-stock.spec.ts",
+        "apps/e2e/tests/to-order.spec.ts"
       ],
       "gaps": [],
       "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/departures.md, \"Job board is proposed, then confirmed\"). A job can also be sent for a board decision: whoever holds purchasing.decide chooses stock sheets or an order and from which supplier, and the office raises the PO or prints the job sheet with the stock sheet (docs/departures.md, \"Board sourcing is decided, then processed\") Stock sheets are chosen in a stock board picker of every stock board with free stock, filtered by grade, flute and liner, showing the number up and % of the sheet used; Board to order's \"Use stock board\" decides stock sheets for a job in one step, and the decided sheet is issued as the job's own board. A spec with a second component's blank (the old system `dimwidth2`, `nodecal2`) gets a second proposal for that component's sheet, on the spec's grade and supplier, covered only by board of that sheet size. A laminated job whose inner sleeve is bought for it (the item names the sleeve's mill grade) gets an Inner sleeve proposal on the sleeve's grade and supplier: one sheet a box, as tall as the outer's depth score and as long as its blank, as the job sheet and the job's board count it, covered only by board of that grade and size, and proposed even when the outer is on stock board. Like the old system's \"Scores?\" tick on the board order, a proposal or order decision whose sheet has the item's mill scores offers \"With mill scores\", ticked by default; the PO line keeps the scores and the choice, can change it while the PO is unprinted, and the PO prints the scores or \"No mill scores\" (Trello card 86). Jobs on stock board are not proposed on purpose: Board inventory nets stock, on order and what open jobs need per grade and size, and re-orders the stock sheets (owner's answers U3, U4, 2026-12-14)."
@@ -1595,7 +1608,14 @@
         "takeSheetRequest",
         "deliverSheetRequest",
         "sheetRequestMachines",
-        "setSheetRequestsOn"
+        "setSheetRequestsOn",
+        "machineFloorProblems",
+        "reportFloorProblem",
+        "listFloorProblems",
+        "answerFloorProblem",
+        "floorProblemSettings",
+        "setFloorProblemsOn",
+        "setFloorProblemRecipients"
       ],
       "gaps": [],
       "screens": [
@@ -1604,7 +1624,8 @@
         "apps/web/src/routes/_staff/production/$woNo.tsx",
         "apps/web/src/routes/_staff/production/$woNo_.tag.tsx",
         "apps/web/src/routes/_staff/forklift.tsx",
-        "apps/web/src/routes/_staff/setup/machines.tsx"
+        "apps/web/src/routes/_staff/setup/machines.tsx",
+        "apps/web/src/routes/_staff/floor-problems.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/floor.spec.ts",
@@ -1616,7 +1637,8 @@
         "apps/e2e/tests/job-steps.spec.ts",
         "apps/e2e/tests/job-close-out.spec.ts",
         "apps/e2e/tests/floor-job-screen.spec.ts",
-        "apps/e2e/tests/sheet-requests.spec.ts"
+        "apps/e2e/tests/sheet-requests.spec.ts",
+        "apps/e2e/tests/floor-problems.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where the old system requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. Setup and run timers pause (paused time is not booked) and can be stopped for now without a booking, their time kept for the operation's next timer (production feedback, 2026-12). The office sees, corrects, stops and discards running timers on the planning and job screens. Each job says which of its steps the machine has and whether it is the current one (\"Current and later steps\"). A planning line is one tablet (the Jumbo's JSP with JMP and JLP, the AOPACK's AOL with AOS and SLI): its jobs are listed together, tagged with their machine, and one is timed at a time across the line, on the step's own machine (owner, 2026-12-18). The list shows sheet, board, die, plate and colours and the notes' first line; with no job open the tablet shows what the line booked today and the next days' work. The open job shows its item's and job's files (the CAD) full screen. Search on the tablet (its button or Ctrl+K) finds jobs, dies and plates only, and replaces typing a job number. The header's date opens the line's calendar, closed days greyed. Planning sends notices to every tablet or chosen ones: each pops up until closed there, and planning sees which tablets have (owner, 2026-12-18). See docs/departures.md (\"Shop-floor timers\"). The job screen (Trello cards 102, 103, 106): job, item, customer PO, customer and due date always in the same place; came from, you are here, goes to; the CAD first with a banner, and a warning when the item's CAD looks older than the version the job runs; the die and plate numbers and where they are kept, including their own files; ink only on a printed job; a zoomable drawing; \"can't start\" always names the reason and who sorts it out; notes for next time on an item (one machine or all), kept by the writer and the office; operators reorder today's list and skip a job, saved for everyone (docs/departures.md, \"Shop floor job screen\"); the next jobs shown to get ready; the job sheet printed from the tablet (first print releases, by production.edit only; reprints by anyone) to the device's remembered printer; production tags (work in process, label only, no stock change) offered after a booking; item flags on the queue, job screen, job sheet, tags and shipping screens. Sheet requests (Trello card 1mJYpwWj, Mike, 2026-12-23, beyond the old system): a manager turns a line on (Setup > Machines, off by default); its tablet then has Request sheets on the open job (need now, in 15 or 30 minutes; a later step asks for the work of the machine before; pallet pickup, empty pallets and scrap removal too), with each request's status and Cancel. The Forklift screen (/forklift) shows the requests most urgent first with Got it and Delivered, what each machine runs and its next jobs, sheets to stage and board not in yet with its ETA, item flags, large text and a chime, no prices or board locations (docs/sheet-requests.md)."
     },
@@ -2684,7 +2706,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
-        "apps/e2e/tests/print-board-orders.spec.ts"
+        "apps/e2e/tests/print-board-orders.spec.ts",
+        "apps/e2e/tests/board-po-item-code.spec.ts"
       ],
       "gaps": [
         "RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF."
@@ -2698,16 +2721,20 @@
         "listPurchaseOrdersToPrint",
         "getPurchaseOrder",
         "listBoardOrdersToPrint",
-        "markPurchaseOrdersPrinted"
+        "markPurchaseOrdersPrinted",
+        "listPurchaseOrdersNotSent"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/print.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx",
-        "apps/web/src/routes/_staff/purchasing/board-orders.tsx"
+        "apps/web/src/routes/_staff/purchasing/board-orders.tsx",
+        "apps/web/src/routes/_staff/to-order/not-sent.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/po-documents.spec.ts",
-        "apps/e2e/tests/print-board-orders.spec.ts"
+        "apps/e2e/tests/print-board-orders.spec.ts",
+        "apps/e2e/tests/board-po-item-code.spec.ts",
+        "apps/e2e/tests/to-order.spec.ts"
       ],
       "gaps": [
         "RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF."
@@ -3890,13 +3917,16 @@
       "rpcs": [
         "unlockPurchaseOrder",
         "markPurchaseOrdersPrinted",
-        "recordPurchaseOrderSent"
+        "recordPurchaseOrderSent",
+        "listPurchaseOrdersNotSent"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/to-order/not-sent.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/po-documents.spec.ts"
+        "apps/e2e/tests/po-documents.spec.ts",
+        "apps/e2e/tests/to-order.spec.ts"
       ],
       "gaps": [],
       "notes": "A PO is locked once printed (Print board orders) or recorded as sent; the PO page says so and offers Unlock to purchasing staff (docs/departures.md, \"Printed POs lock\")."

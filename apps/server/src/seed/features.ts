@@ -654,6 +654,21 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     yield* Effect.logWarning("No open order line carries the price increase to roll back");
   }
 
+  // ---- empty pallets (docs/empty-pallets.md) ---------------------------------------------
+  // The standard pallet is stocked, bought from the pallet maker, counted and topped up with
+  // pallets reused from board deliveries. Bookings from here on take pallets off it.
+  yield* client.upsertPalletSize({
+    code: "STD",
+    description: "48 x 40 standard pallet",
+    stocked: true,
+    supplierCode: "ZZCEDARPL",
+    price: 14,
+    minStock: 150,
+    orderQty: 100,
+  });
+  yield* client.countEmptyPallets({ code: "STD", count: 120 });
+  yield* client.addReusedPallets({ code: "STD", quantity: 12, note: "Board delivery" });
+
   // ---- order status links for customers -------------------------------------------------------
 
   const open = yield* sql`

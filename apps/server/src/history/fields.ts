@@ -293,6 +293,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       tooling_number_up tooling_width_16ths tooling_length_16ths tooling_sheet_width_16ths
       tooling_sheet_length_16ths tooling_board tooling_matches tooling_check_note
       tooling_checked_by tooling_checked_at
+      sent_item_code
     `),
     cost: fields("price expected_value"),
   },

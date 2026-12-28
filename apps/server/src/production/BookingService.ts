@@ -30,6 +30,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { markRollUsed, rollsToUse } from "../stock/jobRolls.ts";
@@ -1068,7 +1069,8 @@ export class BookingService extends Context.Service<
             RETURNING id
           `.pipe(Effect.flatMap(decodeIds));
           const receiptId = inserted[0]!.id;
-          yield* ledger.receiveMany(
+          const reference = receiptReference(job.woNo, receiptId);
+          const palletIds = yield* ledger.receiveMany(
             pallets.map((pallet) => ({
               type: "production_receipt" as const,
               partId: job.partId,
@@ -1080,9 +1082,11 @@ export class BookingService extends Context.Service<
               locationCode: input.locationCode,
               warehouseCode: input.warehouseCode ?? null,
               sourceJobReceiptId: receiptId,
-              reference: receiptReference(job.woNo, receiptId),
+              reference,
             })),
           );
+          // The empty pallets the goods went on come off stock (docs/empty-pallets.md).
+          yield* useEmptyPallets(sql, ledger, palletIds, reference);
           yield* markStarted(job.woNo);
           return receiptId;
         }).pipe(

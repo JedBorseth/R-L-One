@@ -108,6 +108,13 @@ export const ExpectedDelivery = Schema.Struct({
   customerName: Schema.NullOr(Schema.String),
   worksOrderNo: Schema.NullOr(Schema.Int),
   specNo: Schema.NullOr(ItemNo),
+  /**
+   * Board sheets: the item and the code it went to the supplier with, as on the PO line
+   * (`PurchaseOrderLine.itemNo`, `sentItemCode`); `poLineItemCode` gives the code after the PO
+   * number on the load tag.
+   */
+  itemNo: Schema.NullOr(Schema.String),
+  sentItemCode: Schema.NullOr(Schema.String),
   /** The first day the job's work still to do is planned to run; null when not planned. */
   jobRunOn: Schema.NullOr(IsoDate),
   /** The machine of the job's first step still to do, a hint for where to unload. */

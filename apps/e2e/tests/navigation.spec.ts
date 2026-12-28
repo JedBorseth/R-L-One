@@ -28,9 +28,11 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/production", "Production"],
   ["/planning", "Planning"],
   ["/floor", "Shop floor"],
+  ["/floor-problems", "Shop floor problems"],
   ["/bookings", "Production bookings"],
   ["/tooling/dies", "Dies"],
   ["/tooling/plates", "Printing plates"],
+  ["/to-order/not-sent", "POs not sent"],
   ["/suppliers", "Suppliers"],
   ["/purchasing", "Purchase orders"],
   ["/board-to-order", "Board to order"],
@@ -45,6 +47,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/supplier-invoices", "Supplier invoices"],
   ["/stock", "Inventory"],
   ["/stock/pallets", "Finished stock"],
+  ["/stock/empty-pallets", "Empty pallets"],
   ["/stock/locations", "Inventory by location"],
   ["/stock/movements", "Inventory audit"],
   ["/stock/valuation", "Valuation and minimums"],
@@ -97,6 +100,8 @@ const moved: ReadonlyArray<readonly [from: string, to: RegExp]> = [
   ["/production?view=schedule", /\/planning$/],
   ["/purchase-orders", /\/purchasing$/],
   ["/stock/located", /\/stock\/locations\?view=bin$/],
+  // The To order page opens on its first tab the user may open.
+  ["/to-order", /\/board-to-order$/],
 ];
 
 /**

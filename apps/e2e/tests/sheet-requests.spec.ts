@@ -75,7 +75,9 @@ test("an operator asks for sheets and the forklift delivers them", async ({
   // A manager turns it on for this machine.
   const setup = await context.newPage();
   await setup.goto("/setup/machines");
-  const toggle = setup.getByRole("switch", { name: new RegExp(machineCode) });
+  const toggle = setup
+    .getByRole("list", { name: "Machines that take sheet requests" })
+    .getByRole("switch", { name: new RegExp(machineCode) });
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();

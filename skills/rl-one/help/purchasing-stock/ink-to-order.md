@@ -13,7 +13,7 @@ you correct what RL One thinks is on the shelf, for any ink.
 
 ## Where
 
-Inventory → **Ink to order**, **Ink to order** on the [Ink](ink.md) screen, or the dashboard's
+Purchasing → **To order** → **Ink** (a tab of [To order](to-order.md)), **Ink to order** on the [Ink](ink.md) screen, or the dashboard's
 Waiting on you (**Ink to order** and **Ink below minimum**). Seeing it needs `stock.view`;
 creating the PO needs `purchasing.edit`; counting ink needs `stock.adjust`.
 

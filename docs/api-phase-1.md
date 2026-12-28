@@ -438,6 +438,19 @@ Beyond the old system (Trello card 1mJYpwWj; [sheet-requests.md](sheet-requests.
 | `takeSheetRequest`, `deliverSheetRequest` | A driver's Got it (on the way, with who took it) and Delivered. |
 | `sheetRequestMachines`, `setSheetRequestsOn` | Which planning lines take requests, and turning one on or off (Setup › Machines). |
 
+### Problems from the shop floor: `FloorProblemRpcs`
+
+Beyond the old system (Trello card 118; [floor-problems.md](floor-problems.md)).
+
+| RPC | What |
+| --- | --- |
+| `machineFloorProblems` | A machine's tablet: whether its planning line takes problem reports, and its problems not fixed yet and those fixed today. |
+| `reportFloorProblem` | Report a problem with the job open on the tablet: its kind, whether the machine is stopped, an optional note and a photo already in the job's Documents. Fills in the machine, operator, item, and the board's supplier and PO or the die's or plate's number, and alerts the people set for the kind on the bell. Refused while the line is off. |
+| `listFloorProblems` | The office list: problems not fixed yet (stopped machines first, then the longest waiting), those fixed in the last 30 days, or one job's. |
+| `answerFloorProblem` | Seen or Fixed, with a short reply the tablet shows. Anyone who sees jobs may answer. |
+| `floorProblemSettings`, `setFloorProblemsOn` | Which planning lines take problem reports, and turning one on or off (Setup › Machines). |
+| `setFloorProblemRecipients` | Who each kind of problem alerts: people and roles. With nobody set, the managers. |
+
 ### Stock: `StockRpcs`
 
 Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`, `PCKp048`,
@@ -483,6 +496,14 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `inkToOrder` | Ink to order: inks whose free stock plus on order does not cover their open jobs, and stock ink below its minimum, by supplier, each with on hand, its last count, the jobs waiting (with the day each is planned to run) and the quantity proposed (at least the least to order, in whole pails for ink bought in pails) and the pail size. |
 | `raiseInkOrder` | One sundry PO to a supplier for the inks given, in each ink's unit at the price on file unless one is typed; receiving it puts the ink in stock. An ink with no supplier on file takes this supplier. |
 | `countInk` | A count of an ink on the shelf: on hand becomes the amount counted, as stock adjustments whose reason gives the old and new amounts (who and when are on the movement), refused if on hand moved since it was typed; kept as the ink's last count even when nothing changed. Past job costs are untouched. |
+| `listPalletSizes` | Empty pallets (docs/empty-pallets.md): every pallet size (a `pallet_type` code) with whether RL stocks it and, for a stocked size, its stock part, supplier, cost per pallet on file (blank without `costs.view`), minimum, usual order, on hand, on order, the open jobs packed on it and the pallets they will still use, the items packed on it, whether it is below its minimum, and its last count (who, when, old and new amounts); retired sizes only when asked. |
+| `upsertPalletSize` | Add a pallet size or change one: its description, whether it is stocked (adding its stock part), supplier, cost on file (`costs.view`), minimum, usual order, empty weight and in use. A second active code for the same size is refused; a size stops being stocked, or is retired, only with nothing on hand or on order. |
+| `countEmptyPallets` | Set a stocked size's count: the difference is an adjustment ("Empty pallet count") with who and when; refused when stock has moved since the screen showed it. |
+| `addReusedPallets` | Add pallets kept from deliveries to a stocked size, at no cost and with no PO (`pallet_reuse`). |
+| `takeOffEmptyPallets` | Take broken pallets, or pallets used otherwise, off a stocked size with the reason; never more than are on hand. |
+| `emptyPalletHistory` | A stocked size's changes, newest first: each count, booking, reuse, take-off or receipt as one row with who, when, and the count before and after. |
+| `emptyPalletsToOrder` | Pallets to order: stocked sizes whose on hand plus on order is short of what open jobs need plus the minimum, by supplier, each with the jobs and the quantity proposed (at least the usual order). |
+| `raiseEmptyPalletOrder` | One sundry PO to a supplier for the pallet sizes given, at the cost on file unless one is typed; receiving it puts the pallets in stock. |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 | `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
 | `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |
@@ -900,6 +921,8 @@ the bought-in order lines still to order.
 | RPC | What |
 | --- | --- |
 | `workQueues` | The dashboard's queues as counts: quotes to approve, specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue PO lines, board in but not issued, finished jobs not booked to stock, lines ready to ship, despatches without their proof of delivery. Each is null for staff without the permission of the action that clears it (`QUEUE_PERMISSIONS`). |
+| `toOrderCounts` | The "To order" page's tab counts, worked out as the dashboard's queues are: jobs needing board, stock sheet sizes to re-order, roll widths to order, inks short for jobs or below minimum (each once), dies and plates to order or repair, POs not sent. Each is null for a tab the user cannot open (`TO_ORDER_TAB_PERMISSIONS`). |
+| `listPurchaseOrdersNotSent` | Open POs of every type not yet printed or marked as sent, oldest first: number, what they buy (board, stock sheets, rolls, ink, tooling, sundry, bought-in), supplier, date raised, who raised it, lines and earliest due date. Leaves out POs brought over from the old system. No prices. |
 | `jobBoardStatus` | Where the board is for one job, or every outstanding job: not needed, to order, from stock, ordered (and when due), late, in but not issued, issued; from the job's POs, pallets and issues. |
 | `listJobsWithoutRoute` | Outstanding jobs with no operations, so on no machine's plan. |
 | `stockOnOrder` | Purchase order lines for stock that hasn't all come in, the job each is for, whether that job waits for it or is planned before it is due, and the jobs the planning board can hide. First 500 lines. |

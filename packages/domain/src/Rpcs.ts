@@ -15,10 +15,12 @@ import { DeliveryBoardRpcs } from "./DeliveryBoard.ts";
 import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { DriverRpcs } from "./DriverMode.ts";
+import { EmptyPalletRpcs } from "./EmptyPallet.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
 import { ExpectedDeliveryRpcs } from "./ExpectedDelivery.ts";
 import { FinanceRpcs } from "./Finance.ts";
 import { FloorRpcs } from "./Floor.ts";
+import { FloorProblemRpcs } from "./FloorProblem.ts";
 import { FreightRpcs } from "./Freight.ts";
 import { InkRpcs } from "./Ink.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
@@ -97,6 +99,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   BoardLotRpcs,
   RollStockRpcs,
   InkRpcs,
+  EmptyPalletRpcs,
   StocktakeRpcs,
   StockReportRpcs,
   DespatchRpcs,
@@ -116,6 +119,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   OrderReportRpcs,
   FloorRpcs,
   SheetRequestRpcs,
+  FloorProblemRpcs,
   QueueRpcs,
   BriefRpcs,
   SearchRpcs,

@@ -87,3 +87,4 @@ Replaces the run screen of Shopfloor Data Collection (`PCKt037a`), which ran on 
 
 - [Start a job on the tablet](floor-start-a-job.md)
 - [Request sheets from the forklift](forklift.md), once a manager turns it on for the machine
+- [Report a problem](floor-problems.md), once a manager turns it on for the machine

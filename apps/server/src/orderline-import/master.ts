@@ -149,6 +149,14 @@ export const ensureCode = (
     return code;
   });
 
+/**
+ * The old system keeps each pallet size under two codes ("4048" and "40 x 48"): after a load,
+ * every record moves to one code per size and the others are retired (migration
+ * `20270209171350_empty_pallets.sql`, docs/empty-pallets.md).
+ */
+export const mergePalletSizes = (run: Run): Effect.Effect<void, SqlError> =>
+  run.sql`SELECT merge_pallet_type_duplicates()`.pipe(Effect.asVoid);
+
 export const loadReferenceCodes = (run: Run) =>
   Effect.gen(function* () {
     const rows = yield* run.sql`SELECT kind, code FROM reference_codes`.pipe(

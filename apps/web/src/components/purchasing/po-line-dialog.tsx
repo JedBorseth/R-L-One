@@ -159,6 +159,8 @@ interface Draft {
   sheetWidth: string;
   sheetLength: string;
   board: string;
+  /** Board lines: the job the sheets are for; "" for stock sheets. */
+  job: string;
 }
 
 /** Sixteenths as inches to edit; "" for none. */
@@ -199,6 +201,7 @@ const draftOf = (line?: PurchaseOrderLine): Draft => ({
   sheetWidth: inchesOf(line?.tooling?.sheetWidth16ths),
   sheetLength: inchesOf(line?.tooling?.sheetLength16ths),
   board: line?.tooling?.board ?? "",
+  job: line === undefined || line.worksOrderNo === null ? "" : String(line.worksOrderNo),
 });
 
 /** A tagged error's fields from a failed exit. */
@@ -404,6 +407,7 @@ function LineForm({
     sheetWidth: useId(),
     sheetLength: useId(),
     board: useId(),
+    job: useId(),
   };
   const showCosts = useAccess().can("costs.view");
   const add = useAtomSet(addPurchaseOrderLineAtom, { mode: "promiseExit" });
@@ -518,6 +522,11 @@ function LineForm({
       if (value.trim() !== "" && !NUMBER.test(value))
         return setError(`Enter the ${label} as a number.`);
     }
+    const job = draft.job.trim();
+    if (kind === "board" && job !== "" && !/^\d+$/.test(job)) {
+      return setError("Enter the job number, or leave it blank for stock sheets.");
+    }
+    const worksOrderNo = job === "" ? null : Number(job);
     if (older && !acceptOlder) {
       return setError("Order the latest version, or tick to order this one anyway.");
     }
@@ -573,6 +582,7 @@ function LineForm({
             ...(millScores.length > 0 && withMillScores !== line.withMillScores
               ? { withMillScores }
               : {}),
+            ...(kind === "board" && worksOrderNo !== line.worksOrderNo ? { worksOrderNo } : {}),
           },
           reactivityKeys: [purchasingKey],
         })
@@ -585,6 +595,7 @@ function LineForm({
               ...coding,
               ...(part ? { partId: part.partId } : {}),
               ...(board ? { partId: board.id } : {}),
+              ...(kind === "board" && worksOrderNo !== null ? { worksOrderNo } : {}),
               ...(older && acceptOlder ? { acceptOlderVersion: true } : {}),
             },
           },
@@ -776,6 +787,22 @@ function LineForm({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
+        {kind === "board" && (
+          <Field className="sm:col-span-2">
+            <FieldLabel htmlFor={ids.job}>Job</FieldLabel>
+            <Input
+              id={ids.job}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Stock sheets"
+              value={draft.job}
+              onChange={(e) => set({ job: e.target.value })}
+            />
+            <FieldDescription>
+              The job the sheets are for. Its item's code prints after the PO number.
+            </FieldDescription>
+          </Field>
+        )}
         {product && (
           <>
             <Field className="sm:col-span-2">

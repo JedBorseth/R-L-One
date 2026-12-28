@@ -52,7 +52,10 @@ function Lines({
           {error}
         </p>
       )}
-      <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+      <ul
+        aria-label="Machines that take sheet requests"
+        className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3"
+      >
         {rows.map((m) => {
           const id = `sheet-requests-${m.machineCode}`;
           return (

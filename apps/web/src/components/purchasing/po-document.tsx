@@ -7,8 +7,10 @@ import {
   type PrintedAddress,
   type PurchaseOrder,
   type PurchaseOrderLine,
+  poLineItemCode,
   type Supplier,
   type SupplierAddress,
+  supplierPoRef,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
@@ -43,6 +45,13 @@ import { EnclosedFiles, toolingLineText } from "./tooling-po";
  *
  * A board line for a job whose item has mill scores prints them in inches when the sheets are
  * ordered with them, and "No mill scores" when ordered plain (Trello card 86).
+ *
+ * A board line for a customer's item prints the PO number with the item's disguised code after
+ * it (`70158-Z1014A`, Trello card 120), for the supplier to put on the load tag; the PO number
+ * at the top and in the footer carries it too when every line has the same one. Nothing on the
+ * supplier's copy names the customer, the customer's PO or the item number: the job and our
+ * order number are RL's own. The one exception is board shipped straight to a customer, whose
+ * delivery address names them.
  */
 
 /** Where the order goes: the PO's order address, else the supplier's own. */
@@ -159,6 +168,13 @@ export function PurchaseOrderDocument({
   const showMsf = msfs.some((m) => m !== null);
   const totalMsf = msfs.reduce<number>((sum, m) => sum + (m ?? 0), 0);
   const from = companyAddress(company);
+  const codes = lines.map(poLineItemCode);
+  // The PO number as the supplier quotes it: with the item code when the whole order has one.
+  const [firstCode] = codes;
+  const poRef = supplierPoRef(
+    order.poNo,
+    firstCode !== undefined && codes.every((c) => c === firstCode) ? firstCode : null,
+  );
   return (
     <PrintSheet
       label={`Purchase order ${order.poNo}`}
@@ -177,7 +193,12 @@ export function PurchaseOrderDocument({
         <FactList
           className="text-[12px]"
           facts={[
-            ["PO no.", <span className="font-mono">{order.poNo}</span>],
+            [
+              "PO no.",
+              <span className="font-mono" data-testid="po-number">
+                {poRef}
+              </span>,
+            ],
             ["Date", formatDate(order.orderDate)],
             ["Account", order.supplierCode],
             ["Currency", order.currencyCode],
@@ -227,6 +248,7 @@ export function PurchaseOrderDocument({
           {lines.map((l, i) => {
             const item = itemText(l);
             const msf = msfs[i] ?? null;
+            const code = codes[i] ?? null;
             return (
               <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
                 <td className="py-1.5 pr-2 font-mono">{l.lineNo}</td>
@@ -244,6 +266,14 @@ export function PurchaseOrderDocument({
                       .filter(Boolean)
                       .join(" · ")}
                   </div>
+                  {code !== null && (
+                    <div className="text-[11px]" data-testid="po-line-ref">
+                      <span className="font-semibold">PO no. for load tag:</span>{" "}
+                      <span className="font-mono font-semibold">
+                        {supplierPoRef(order.poNo, code)}
+                      </span>
+                    </div>
+                  )}
                   {l.boardCombination && (
                     <div className="text-[11px]" data-testid="po-line-combination">
                       <span className="font-semibold">Linerboard combination:</span>{" "}
@@ -319,7 +349,8 @@ export function PurchaseOrderDocument({
       {order.type === "tooling" && <EnclosedFiles poNo={order.poNo} />}
 
       <p className="text-muted-foreground border-foreground/30 border-t pt-2 text-[11px]">
-        Please quote PO {order.poNo} on your delivery note and invoice
+        Please quote PO {poRef} on your delivery note
+        {order.type === "board" ? ", load tags" : ""} and invoice
         {order.receiptTolerancePct > 0
           ? `. Deliveries more than ${formatNumber(order.receiptTolerancePct)}% over or under a line's quantity need our agreement first.`
           : "."}

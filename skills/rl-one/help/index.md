@@ -179,6 +179,7 @@ README: what the area is for, its screens and its words.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
 - [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
+- [Report a problem from the shop floor](production/floor-problems.md): Operators report a problem with the job from the machine's tablet, with a photo; the people set for that kind are alerted and answer Seen or Fixed with a short reply.
 - [Request sheets and the Forklift screen](production/forklift.md): Operators ask the forklift for sheets from the machine's tablet; the driver sees the requests, what each machine runs and what is next.
 - [Reschedule overdue steps](production/reschedule-overdue-steps.md): Move steps that were planned before today and are still not done onto one day.
 - [Retire a die or plate](production/retire-a-die-or-plate.md): Take a broken or scrapped die or plate out of use, keep it on record, and free its number.
@@ -210,6 +211,7 @@ README: what the area is for, its screens and its words.
 - [Customer location inventory](purchasing-stock/customer-location-stock.md): Customers' finished stock at RL's locations and at their own sites, to download as CSV or print, and moving it between them.
 - [Decide where a job's board comes from (Board decisions)](purchasing-stock/decide-where-board-comes-from.md): Send a job for a board decision, choose stock sheets or an order, and process the decision into a board PO or a job sheet.
 - [Delete board orders](purchasing-stock/delete-board-orders.md): Clear out old board order lines nothing needs any more, for a range of customers, ordered before a date.
+- [Empty pallets](purchasing-stock/empty-pallets.md): The pallet sizes items are packed on, and RL's stock of empty pallets: count them, add reused ones, take off broken ones, and order more.
 - [Enter a back-to-back order](purchasing-stock/back-to-back-order.md): Sell bought-in items to a customer and order them from the supplier in one go.
 - [Expected deliveries](purchasing-stock/expected-deliveries.md): What is still to arrive on POs, by day, with an ETA (and AM/PM) kept apart from the due date; change ETAs one line or many at once, see the calendar, and the forklift tablet view.
 - [Finished stock](purchasing-stock/finished-stock.md): Finished boxes on hand, pallet by pallet, with pallet quantities and the job they're for; board and other material one filter away.
@@ -219,6 +221,7 @@ README: what the area is for, its screens and its words.
 - [Inventory](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 - [Inventory audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
 - [Inventory by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet. Downloads as CSV and prints.
+- [Item codes on board POs](purchasing-stock/board-po-item-codes.md): Board ordered for a customer's item goes to the supplier as the PO number with a disguised item code after it (70158-Z1014A), so the load tag says which item it is for without naming the customer.
 - [Match a supplier invoice](purchasing-stock/match-a-supplier-invoice.md): Allocate a supplier's invoice to the goods received it bills, with split receipts, price differences and charges, then mark it posted.
 - [Order board for jobs (Board to order)](purchasing-stock/board-to-order.md): Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
 - [Order board with or without mill scores](purchasing-stock/order-board-with-or-without-mill-scores.md): Choose whether a job's board sheets come from the mill scored with the item's mill scores (the default) or plain, and change it on the PO line before it is printed.
@@ -246,6 +249,7 @@ README: what the area is for, its screens and its words.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
 - [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
+- [To order (everything to buy, and POs not sent)](purchasing-stock/to-order.md): One page for everything to order, a tab each for board, stock sheets, rolls, ink and tooling with how many wait on it, and one list of every PO raised but not yet printed or sent.
 - [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used sheets from a board PO (as sheets, trim or rack trim), and what is left in stock.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.

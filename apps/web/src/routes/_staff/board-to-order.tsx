@@ -54,6 +54,7 @@ import {
   StockBoardPicker,
   type StockSheetUse,
 } from "@/components/purchasing/stock-board-picker";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -162,6 +163,7 @@ const draftOf = (p: BoardProposal): Draft => ({
 function BoardToOrderPage() {
   return (
     <Page>
+      <ToOrderTabs current="board" />
       <PageHeader
         title="Board to order"
         description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). An item with a second component gets a second line for that component's sheet, and a laminated item whose inner sleeve is bought for the job gets a line for the sleeve's sheets. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
