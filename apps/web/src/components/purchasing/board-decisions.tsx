@@ -188,6 +188,88 @@ const coverText = (d: BoardDecision) =>
     .join(", ");
 
 /**
+ * "Board needed by" and "Customer due", side by side, the same on Board decisions and Board to
+ * order: when the job's board is needed (marked an estimate when nothing is planned and the
+ * order gave no board date), and the customer's due date from the order.
+ */
+export function BoardDates({
+  neededBy,
+  estimated,
+  customerDueOn,
+}: {
+  readonly neededBy: string;
+  readonly estimated: boolean;
+  readonly customerDueOn: string;
+}) {
+  return (
+    <>
+      <span data-testid="board-needed-by">
+        Board needed by {date(neededBy)}
+        {estimated && (
+          <span
+            className="text-muted-foreground"
+            title="Nothing is planned for the job yet: worked out from the customer's due date, less the board lead days on Setup › Production calendar."
+          >
+            {" "}
+            (estimate)
+          </span>
+        )}
+      </span>
+      <span data-testid="customer-due">Customer due {date(customerDueOn)}</span>
+    </>
+  );
+}
+
+/**
+ * The decider's questions and the office's answers on one decision, oldest first: each time
+ * it was sent back, and the note the office sent it again with. Empty when it never came back.
+ */
+export const questionsAndAnswers = (d: BoardDecision) => {
+  const first = d.events.findIndex((e) => e.action === "returned");
+  if (first < 0) return [];
+  return d.events
+    .slice(first)
+    .filter((e) => e.action === "returned" || e.action === "resent")
+    .map((e) => ({
+      ...e,
+      kind: e.action === "returned" ? ("question" as const) : ("answer" as const),
+    }));
+};
+
+/** The questions and answers on a decision (`questionsAndAnswers`), as a thread. */
+export function BoardDecisionQuestions({ decision: d }: { readonly decision: BoardDecision }) {
+  const thread = questionsAndAnswers(d);
+  if (thread.length === 0) return null;
+  return (
+    <ol
+      className="grid gap-1.5"
+      aria-label={`Questions and answers on the board decision for job ${d.woNo}`}
+    >
+      {thread.map((e, i) => {
+        const open = d.status === "returned" && i === thread.length - 1;
+        return (
+          <li key={i} className="grid gap-0.5">
+            <span className="text-muted-foreground">
+              {e.kind === "question" ? "Asked" : "Answered"} · {e.byName ?? "RL One"} ·{" "}
+              {dateTime(e.at)}
+            </span>
+            <span
+              className={cn(
+                "whitespace-pre-wrap",
+                open && "text-serious-ink font-medium",
+                !e.note && "text-muted-foreground",
+              )}
+            >
+              {e.note ? `“${e.note}”` : "Sent again with no answer"}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
  * One decision with what the signed-in user can do next: decide or send back (the decider),
  * raise the PO or print the job sheet (purchasing), send again or cancel (the office).
  */
@@ -214,7 +296,6 @@ export function BoardDecisionCard({
   const [showHistory, setShowHistory] = useState(!showJob);
   const [busy, setBusy] = useState(false);
   const process = useAtomSet(processBoardDecisionAtom, { mode: "promiseExit" });
-  const send = useAtomSet(sendForBoardDecisionAtom, { mode: "promiseExit" });
   const returnIt = useAtomSet(returnBoardDecisionAtom, { mode: "promiseExit" });
   const cancel = useAtomSet(cancelBoardDecisionAtom, { mode: "promiseExit" });
 
@@ -275,7 +356,11 @@ export function BoardDecisionCard({
       {showJob && (
         <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">
           <span>{qty(d.jobQuantity)} off</span>
-          <span>Board wanted {date(d.boardRequiredOn)}</span>
+          <BoardDates
+            neededBy={d.boardRequiredOn}
+            estimated={d.boardRequiredEstimated}
+            customerDueOn={d.customerDueOn}
+          />
           {d.grade && (
             <span>
               <Code>{d.grade}</Code>
@@ -321,6 +406,14 @@ export function BoardDecisionCard({
               <span className="text-muted-foreground block">
                 {d.returnedByName ?? "—"} · {dateTime(d.returnedAt)}
               </span>
+            </dd>
+          </>
+        )}
+        {questionsAndAnswers(d).length > (d.status === "returned" ? 1 : 0) && (
+          <>
+            <dt className="text-muted-foreground">Questions</dt>
+            <dd>
+              <BoardDecisionQuestions decision={d} />
             </dd>
           </>
         )}
@@ -419,7 +512,7 @@ export function BoardDecisionCard({
         open={returning}
         onOpenChange={setReturning}
         title={`Send job ${d.woNo} back to the office?`}
-        description="Say what you need to know, or why the board can't be decided yet. The office sees it and can send the job again."
+        description="Nothing is ordered while it is sent back. Say what you need to know, or why the board can't be decided yet: it shows on the office's dashboard, whoever sent the job is told, and the office answers and sends it again."
         noteLabel="Question or reason"
         required
         confirmLabel="Send back"
@@ -428,21 +521,7 @@ export function BoardDecisionCard({
         }
         success={`Job ${d.woNo} sent back to the office`}
       />
-      <NoteDialog
-        open={resending}
-        onOpenChange={setResending}
-        title={`Send job ${d.woNo} for a board decision again?`}
-        description={d.returnNote ? `They asked: “${d.returnNote}”` : undefined}
-        noteLabel="Answer or note"
-        confirmLabel="Send again"
-        onSubmit={(note) =>
-          send({
-            payload: { woNo: d.woNo, ...(note ? { note } : {}) },
-            reactivityKeys: boardDecisionKeys,
-          })
-        }
-        success={`Job ${d.woNo} sent for a board decision again`}
-      />
+      <AnswerBoardDecisionDialog decision={d} open={resending} onOpenChange={setResending} />
       <NoteDialog
         open={cancelling}
         onOpenChange={setCancelling}
@@ -460,6 +539,41 @@ export function BoardDecisionCard({
         success={`Board decision for job ${d.woNo} cancelled`}
       />
     </article>
+  );
+}
+
+/**
+ * The office's reply box on a decision sent back: the answer to the decider's question, and the
+ * job goes back to them to decide. The answer stays with the question on the decision.
+ */
+export function AnswerBoardDecisionDialog({
+  decision: d,
+  open,
+  onOpenChange,
+}: {
+  readonly decision: BoardDecision;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const send = useAtomSet(sendForBoardDecisionAtom, { mode: "promiseExit" });
+  return (
+    <NoteDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Answer and send job ${d.woNo} for a board decision again?`}
+      description={
+        d.returnNote ? `${d.returnedByName ?? "The decider"} asked: “${d.returnNote}”` : undefined
+      }
+      noteLabel="Answer"
+      confirmLabel="Send again"
+      onSubmit={(note) =>
+        send({
+          payload: { woNo: d.woNo, ...(note ? { note } : {}) },
+          reactivityKeys: boardDecisionKeys,
+        })
+      }
+      success={`Job ${d.woNo} sent for a board decision again`}
+    />
   );
 }
 
@@ -789,7 +903,11 @@ function DecideForm({
         </div>
         <div className="text-muted-foreground flex flex-wrap gap-x-4 tabular">
           <span>{qty(p.jobQuantity)} off</span>
-          <span>Wanted {date(p.requiredBy)}</span>
+          <BoardDates
+            neededBy={p.requiredBy}
+            estimated={p.requiredByEstimated}
+            customerDueOn={p.customerDueOn}
+          />
           <span>
             <Code>{p.grade}</Code>
           </span>
@@ -808,7 +926,13 @@ function DecideForm({
             {p.issuedSheets > 0 && ` ${qty(p.issuedSheets)} issued`}. Short {qty(p.sheets)}.
           </div>
         )}
-        {d.sendNote && <div className="whitespace-pre-wrap">Office: “{d.sendNote}”</div>}
+        {questionsAndAnswers(d).length > 0 ? (
+          <div className="text-foreground pt-1">
+            <BoardDecisionQuestions decision={d} />
+          </div>
+        ) : (
+          d.sendNote && <div className="whitespace-pre-wrap">Office: “{d.sendNote}”</div>
+        )}
       </div>
 
       <RadioGroup

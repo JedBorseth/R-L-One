@@ -50,6 +50,15 @@ hours and its days from the start date on.
 **Buffer (working days before due)**: how many working days before the due date suggested plans
 finish. Press **Save buffer**.
 
+## Board needed by (board lead days)
+
+**Board lead (working days before customer due)**: when a job has nothing planned yet and its
+order gave no board date, [Board to order](../purchasing-stock/board-to-order.md) and
+[Board decisions](../purchasing-stock/decide-where-board-comes-from.md) show its **Board needed
+by** as this many of the plant's working days before the customer's due date, marked
+"(estimate)". Catch-up days and days the plant is closed (the company's calendar, not a
+machine's) don't count. 3 to start with. Press **Save board lead**. Needs `production.edit`.
+
 ## Good to know
 
 - The normal week is Tuesday to Friday. Monday is a catch-up day.
