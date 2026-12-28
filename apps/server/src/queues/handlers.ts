@@ -3,6 +3,10 @@ import {
   CurrentUser,
   QUEUE_PERMISSIONS,
   QueueRpcs,
+  TO_ORDER_TAB_PERMISSIONS,
+  type ToOrderCounts,
+  type ToOrderTab,
+  toOrderTabs,
   type WorkQueues,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -19,6 +23,7 @@ import { RollStockLive } from "../stock/rollStockHandlers.ts";
 import { BoughtInPurchasing } from "./BoughtInPurchasing.ts";
 import { QueueRepo } from "./QueueRepo.ts";
 import { StockOnOrderRepo } from "./StockOnOrderRepo.ts";
+import { ToOrderRepo } from "./ToOrderRepo.ts";
 
 /** Supplier prices are costs: blank without `costs.view`. */
 const blankBoughtIn = (line: BoughtInLineToOrder): BoughtInLineToOrder => ({
@@ -34,6 +39,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
     const requests = yield* PortalRequestRepo;
     const onOrder = yield* StockOnOrderRepo;
     const rolls = yield* RollStockRepo;
+    const toOrder = yield* ToOrderRepo;
     return {
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
@@ -66,6 +72,21 @@ export const QueueHandlers = QueueRpcs.toLayer(
           }
           return visible;
         }),
+      toOrderCounts: () =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const mine = (tab: ToOrderTab) => user.can(TO_ORDER_TAB_PERMISSIONS[tab]);
+          // Two at a time, as `workQueues`: each takes its own connection.
+          const [counts, rollCount] = yield* Effect.all(
+            [toOrder.counts(), mine("rolls") ? rolls.countToOrder() : Effect.succeed(null)],
+            { concurrency: 2 },
+          );
+          const all: ToOrderCounts = { ...counts, rolls: rollCount };
+          const visible = { ...all };
+          for (const tab of toOrderTabs) if (!mine(tab)) visible[tab] = null;
+          return visible;
+        }),
+      listPurchaseOrdersNotSent: () => toOrder.notSent(),
       jobBoardStatus: (input) => repo.boardStatus(input),
       listJobsWithoutRoute: () => repo.jobsWithoutRoute(),
       stockOnOrder: ({ asOf }) => onOrder.list(asOf),
@@ -84,5 +105,6 @@ export const QueueHandlers = QueueRpcs.toLayer(
   Layer.provide(QuoteEngines.layer),
   Layer.provide(PortalRequestRepo.layer),
   Layer.provide(StockOnOrderRepo.layer),
+  Layer.provide(ToOrderRepo.layer),
   Layer.provide(RollStockLive),
 );

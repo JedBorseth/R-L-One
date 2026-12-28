@@ -246,6 +246,7 @@ README: what the area is for, its screens and its words.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
 - [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
+- [To order (everything to buy, and POs not sent)](purchasing-stock/to-order.md): One page for everything to order, a tab each for board, stock sheets, rolls, ink and tooling with how many wait on it, and one list of every PO raised but not yet printed or sent.
 - [Trace a board PO](purchasing-stock/trace-a-board-po.md): For a recall, find every job and customer order that used sheets from a board PO (as sheets, trim or rack trim), and what is left in stock.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Trim](purchasing-stock/trim.md): Keep usable offcuts as trim at $0, by size, grade and PO; move a job's leftovers or stock board to trim, set the trim cut-off, and mark rack trim a job used.

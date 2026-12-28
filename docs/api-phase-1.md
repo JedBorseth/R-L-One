@@ -900,6 +900,8 @@ the bought-in order lines still to order.
 | RPC | What |
 | --- | --- |
 | `workQueues` | The dashboard's queues as counts: quotes to approve, specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue PO lines, board in but not issued, finished jobs not booked to stock, lines ready to ship, despatches without their proof of delivery. Each is null for staff without the permission of the action that clears it (`QUEUE_PERMISSIONS`). |
+| `toOrderCounts` | The "To order" page's tab counts, worked out as the dashboard's queues are: jobs needing board, stock sheet sizes to re-order, roll widths to order, inks short for jobs or below minimum (each once), dies and plates to order or repair, POs not sent. Each is null for a tab the user cannot open (`TO_ORDER_TAB_PERMISSIONS`). |
+| `listPurchaseOrdersNotSent` | Open POs of every type not yet printed or marked as sent, oldest first: number, what they buy (board, stock sheets, rolls, ink, tooling, sundry, bought-in), supplier, date raised, who raised it, lines and earliest due date. Leaves out POs brought over from the old system. No prices. |
 | `jobBoardStatus` | Where the board is for one job, or every outstanding job: not needed, to order, from stock, ordered (and when due), late, in but not issued, issued; from the job's POs, pallets and issues. |
 | `listJobsWithoutRoute` | Outstanding jobs with no operations, so on no machine's plan. |
 | `stockOnOrder` | Purchase order lines for stock that hasn't all come in, the job each is for, whether that job waits for it or is planned before it is due, and the jobs the planning board can hide. First 500 lines. |

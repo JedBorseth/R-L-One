@@ -59,13 +59,16 @@ function ErrorNote({ message }: { readonly message: string | null }) {
   );
 }
 
+/** What marking a PO sent needs of it: its page's order, or a row of "POs not sent". */
+type SentOrder = Pick<PurchaseOrder, "poNo" | "supplierName">;
+
 /** Records that the PO went to the supplier: how, to whom, with a note. */
 export function MarkSentDialog({
   order,
   open,
   onOpenChange,
 }: {
-  readonly order: PurchaseOrder;
+  readonly order: SentOrder;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -88,7 +91,7 @@ function MarkSentForm({
   order,
   onDone,
 }: {
-  readonly order: PurchaseOrder;
+  readonly order: SentOrder;
   readonly onDone: () => void;
 }) {
   const ids = { method: useId(), to: useId(), note: useId() };

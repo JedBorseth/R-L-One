@@ -18,6 +18,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { PurchaseOrderLink, SpecLink } from "@/components/links";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import {
   RepairedDialog,
@@ -279,8 +280,8 @@ function ToolingToOrderPage() {
   const canSeeRepairs = canCall("listToolingRepairs");
   return (
     <Page>
+      <ToOrderTabs current="tooling" />
       <PageHeader
-        eyebrow="Purchasing"
         title="Tooling to order"
         description="New dies and print plates won quotes need, and dies and plates needing repair that orders need. Create a PO from a row, or tick several one supplier makes; nothing is ordered until you do."
         actions={

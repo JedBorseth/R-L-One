@@ -106,7 +106,7 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
 | `POPm004` | Supplier Details | `phase-1` | `done` | 17 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
-| `PCKe009` | Board Shortages | `phase-1` | `done` | 17 |  |
+| `PCKe009` | Board Shortages | `phase-1` | `done` | 18 |  |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 2 |  |
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 20 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 20 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
@@ -117,12 +117,12 @@ Plans: `phase-1` 154, `later` 6, `open` 0, `wont-build` 32.
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 9 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 5 |  |
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 3 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
-| `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 4 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
+| `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 5 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; An item's page does not list the supplier quote requests that ask for it; they are found with the Item no. filter on the request list. |
 | `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
 | `PCKe019` | Collection Schedule | `phase-1` | `done` | 9 |  |
 | `PCKs003` | Delete Board Orders | `phase-1` | `done` | 2 |  |
-| `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 3 |  |
+| `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 4 |  |
 
 ## stock
 

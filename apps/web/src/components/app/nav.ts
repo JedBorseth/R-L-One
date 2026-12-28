@@ -58,6 +58,7 @@ import {
   SendIcon,
   ShapesIcon,
   ShieldCheckIcon,
+  ShoppingBasketIcon,
   ShoppingCartIcon,
   SmartphoneIcon,
   SplitIcon,
@@ -102,6 +103,11 @@ export interface NavItem {
    * on its own, above the section's sub-groups: keep that for the screens used every day.
    */
   readonly group?: NavGroup;
+  /**
+   * The page this screen is a tab of (`/to-order`): the sidebar lists that page instead and
+   * shows it as the one open, unless the screen is pinned. Search still finds the screen.
+   */
+  readonly tabOf?: NavItem["to"];
 }
 
 /** A folding sub-group inside a sidebar section, such as Reports › Inventory reports. */
@@ -275,6 +281,21 @@ export const navSections: ReadonlyArray<NavSection> = [
     label: "Purchasing",
     items: [
       {
+        title: "To order",
+        to: "/to-order",
+        requires: "stock.view",
+        icon: ShoppingBasketIcon,
+        keywords: [
+          "board to order",
+          "stock sheets to order",
+          "rolls to order",
+          "ink to order",
+          "tooling to order",
+          "pos not sent",
+          "purchase orders not sent",
+        ],
+      },
+      {
         title: "Suppliers",
         to: "/suppliers",
         requires: "purchasing.view",
@@ -293,6 +314,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         title: "Board to order",
         group: boardOrders,
         to: "/board-to-order",
+        tabOf: "/to-order",
         requires: "costs.view",
         icon: LayersIcon,
         keywords: ["job board", "board orders", "proposals", "shortages", "msf"],
@@ -300,6 +322,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Tooling to order",
         to: "/tooling/to-order",
+        tabOf: "/to-order",
         requires: "purchasing.view",
         icon: ScissorsIcon,
         keywords: ["dies to order", "plates to order", "tooling po", "steel dies", "print plates"],
@@ -460,6 +483,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Roll stock to order",
         to: "/stock/rolls-to-order",
+        tabOf: "/to-order",
         requires: "stock.view",
         icon: CylinderIcon,
         keywords: ["roll po", "truckload", "full truck", "rolls to order"],
@@ -474,6 +498,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Ink to order",
         to: "/stock/ink-to-order",
+        tabOf: "/to-order",
         requires: "stock.view",
         icon: DropletIcon,
         keywords: ["ink po", "ink below minimum", "order ink"],
