@@ -19,7 +19,7 @@ stock** button; the Stock list, a part's page and the other stock screens say "A
 needs Purchasing / Stores, Manager or Admin" where it would be. Ask one of them.
 
 - Inventory → **Adjust stock** (or **Adjust stock** on a part's sheet): one pallet at a time.
-- **Adjust stock** on the [Inventory audit](stock-audit.md), [Pallets](pallets.md),
+- **Adjust stock** on the [Inventory audit](stock-audit.md), [Finished stock](finished-stock.md),
   [Inventory by location](stock-by-location.md) and Board inventory screens, and on the material and
   finished stock reports: the same one-pallet adjustment.
 - ⌘K → type "adjust": the same, from any screen.
@@ -66,7 +66,7 @@ and only when pallet types are set up ([Code tables](../general/code-tables.md),
 - Adding stock to a pallet that already exists keeps that pallet's type.
 
 The type shows in the **Type** column of the pallet list on the part's page, on
-[Pallets](pallets.md), and on the part's sheet once one of its pallets has a type. Board is
+[Finished stock](finished-stock.md), and on the part's sheet once one of its pallets has a type. Board is
 kept by the sheet, so a board part's page (**Sheets by PO**) has no Type column: a type given
 to board shows on Pallets, the part's sheet and the **Adjust pallet stock** list.
 
