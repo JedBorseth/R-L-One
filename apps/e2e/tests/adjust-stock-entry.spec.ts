@@ -13,7 +13,7 @@ test("every stock screen opens Adjust stock", async ({ page }) => {
   test.slow();
   for (const [path, heading] of [
     ["/stock/movements", "Inventory audit"],
-    ["/stock/pallets", "Pallets"],
+    ["/stock/pallets", "Finished stock"],
     ["/stock/locations", "Inventory by location"],
     ["/stock/board", "Board inventory"],
     ["/reports/material-stock", "Material stock list"],
