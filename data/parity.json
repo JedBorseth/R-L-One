@@ -1340,9 +1340,10 @@
         "apps/e2e/tests/stock-parity.spec.ts",
         "apps/e2e/tests/stock-categories.spec.ts",
         "apps/e2e/tests/board-trim.spec.ts",
-        "apps/e2e/tests/located-stock-reports.spec.ts"
+        "apps/e2e/tests/located-stock-reports.spec.ts",
+        "apps/e2e/tests/finished-stock.spec.ts"
       ],
-      "notes": "The By part view of Inventory by location lists every row (pageLocationStock), downloads as CSV and prints."
+      "notes": "The By part view of Inventory by location lists every row (pageLocationStock), downloads as CSV and prints. The pallet list is called Finished stock (Trello card 116): it opens on finished boxes, and board (lots by PO), rolls and bought-in parts are under its Stock filter; opened for one part or for board to issue it lists every kind."
     },
     "PCKe008d": {
       "area": "sales",
@@ -3727,7 +3728,7 @@
         "apps/e2e/tests/board-trim.spec.ts"
       ],
       "gaps": [],
-      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Pallets, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Pallets, the part's sheet and the Adjust pallet stock list."
+      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every inventory screen (Inventory audit, Finished stock, Inventory by location, Board inventory, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27). Stock RL's own warehouse team uses comes out with Used in warehouse (recordWarehouseUse, stock.adjust) as warehouse_use movements, apart from adjustments; parts used in our warehouse are flagged on Edit part and listed under Inventory's Warehouse use tab (docs/departures.md, \"Warehouse use is its own stock movement\"). A new pallet added on Adjust stock with no cost typed takes a finished part's item cost (the break at or below the pallet quantity, else the smallest break), else the part's unit cost, as the old system fills the cost in from the spec; the one-pallet dialog has Cost per unit for staff who see costs. A new pallet added on Adjust stock can be given a pallet type (old newpallettype): both dialogs have Pallet type, shown once pallet types are set up and choosing from those in use; an unknown or retired type is refused. A pallet's type shows on the part's page (not a board part's, which lists sheets by PO), Finished stock, the part's sheet and the Adjust pallet stock list."
     },
     "PCKt012": {
       "area": "stock",
