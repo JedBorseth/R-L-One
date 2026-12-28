@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   businessDate,
+  countAsPails,
   InkRpcs,
   inkCovers,
   inkPails,
@@ -10,6 +11,7 @@ import {
   pailsToQty,
   QueueRpcs,
   roundUpToPails,
+  StockRpcs,
   ToolingRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -122,6 +124,12 @@ layer(TestLive)("ink", (it) => {
     expect(roundUpToPails(40, 20)).toBe(40);
     expect(roundUpToPails(40.0000001, 20)).toBe(40);
     expect(roundUpToPails(7, 0)).toBe(7);
+    // A count as full pails and a part pail, never more than is there.
+    expect(countAsPails(50, 20)).toEqual({ full: 2, part: 0.5 });
+    expect(countAsPails(40, 20)).toEqual({ full: 2, part: 0 });
+    expect(countAsPails(19, 20)).toEqual({ full: 0, part: 0.75 });
+    expect(countAsPails(3, 20)).toEqual({ full: 0, part: 0 });
+    expect(countAsPails(7, 0)).toBeNull();
   });
 
   it.effect("adds and changes inks, keeping the price on file for the supplier", () =>
@@ -365,6 +373,112 @@ layer(TestLive)("ink", (it) => {
           .lines.find((l) => l.partId === black.partId)!;
         // 50 L back up to the minimum is three 20 L pails.
         expect([line.belowMin, line.quantity]).toEqual([true, 60]);
+      }),
+    ),
+  );
+
+  it.effect("counts ink on the shelf: on hand replaced, the order follows, history kept", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const ink = yield* RpcTest.makeClient(InkRpcs);
+        const stock = yield* RpcTest.makeClient(StockRpcs);
+        const supplierCode = yield* fixtures.supplier();
+        const black = yield* ink.upsertInk({
+          colour: `ZZ Black ${zz()}`,
+          inkType: "stock",
+          supplierCode,
+          price: 3,
+          minStock: 30,
+        });
+        expect([black.physical, black.lastCountedAt, black.belowMin]).toEqual([0, null, true]);
+
+        // Counted 40 L where RL One had none: on hand is 40, on a new pallet at the price on
+        // file, and nothing is to order any more.
+        const up = yield* ink.countInk({ partId: black.partId, quantity: 40, was: 0 });
+        expect([up.physical, up.belowMin]).toEqual([40, false]);
+        expect(up.lastCountedAt).not.toBeNull();
+        const toOrder = (partId: number) =>
+          ink
+            .inkToOrder()
+            .pipe(Effect.map((ps) => ps.flatMap((p) => p.lines).find((l) => l.partId === partId)));
+        expect(yield* toOrder(black.partId)).toBeUndefined();
+
+        // Counted again at 10 L: 30 L comes off, and the order proposes two pails back up to
+        // the 30 L minimum, with on hand beside it.
+        const down = yield* ink.countInk({
+          partId: black.partId,
+          quantity: 10,
+          was: 40,
+          note: "Pail found empty",
+        });
+        expect(down.physical).toBe(10);
+        const line = (yield* toOrder(black.partId))!;
+        expect([line.physical, line.free, line.quantity]).toEqual([10, 10, 20]);
+        expect(line.lastCountedAt).not.toBeNull();
+
+        // The stock history has both counts with the old and new amounts.
+        const moves = yield* stock.listStockMovements({ partId: black.partId });
+        expect(moves.map((m) => [m.type, m.quantityDelta, m.stockAfter, m.reference])).toEqual([
+          ["adjustment", -30, 10, "Ink count"],
+          ["adjustment", 40, 40, "Ink count"],
+        ]);
+        expect(moves[0]!.reasonText).toBe(
+          "Ink count: was 40 LTR, counted 10 LTR. Pail found empty",
+        );
+        expect(moves[1]!.unitCost).toBe(3);
+
+        // A count typed against an on hand that has since moved is refused.
+        const stale = yield* ink
+          .countInk({ partId: black.partId, quantity: 5, was: 40 })
+          .pipe(Effect.flip);
+        expect(stale._tag).toBe("InvalidState");
+        // A count that finds what was there moves no stock, but is still the last count.
+        const same = yield* ink.countInk({ partId: black.partId, quantity: 10, was: 10 });
+        expect(same.physical).toBe(10);
+        expect((yield* stock.listStockMovements({ partId: black.partId })).length).toBe(2);
+        const sql = yield* SqlClient.SqlClient;
+        const counts = yield* sql`
+          SELECT old_qty::float8 AS old, new_qty::float8 AS new FROM ink_counts
+          WHERE part_id = ${black.partId} ORDER BY id
+        `.pipe(Effect.orDie);
+        expect(counts).toEqual([
+          { old: 0, new: 40 },
+          { old: 40, new: 10 },
+          { old: 10, new: 10 },
+        ]);
+        // Not an ink: not found.
+        expect(
+          (yield* ink.countInk({ partId: 2_000_000_000, quantity: 1, was: 0 }).pipe(Effect.flip))
+            ._tag,
+        ).toBe("NotFound");
+      }),
+    ),
+  );
+
+  it.effect("an ink with no supplier takes the one it is first ordered from", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const ink = yield* RpcTest.makeClient(InkRpcs);
+        const supplierCode = yield* fixtures.supplier();
+        const red = yield* ink.upsertInk({
+          colour: `ZZ Red ${zz()}`,
+          inkType: "stock",
+          minStock: 20,
+        });
+        const none = (yield* ink.inkToOrder()).find((p) => p.supplierCode === null)!;
+        expect(none.lines.some((l) => l.partId === red.partId)).toBe(true);
+        // Three pails where two were suggested: the PO has 60 L.
+        const po = yield* ink.raiseInkOrder({
+          supplierCode,
+          lines: [{ partId: red.partId, quantity: 60 }],
+        });
+        expect(po.lines.map((l) => [l.quantity, l.unitCode])).toEqual([[60, "LTR"]]);
+        const after = (yield* ink.listInks({})).find((i) => i.partId === red.partId)!;
+        expect([after.supplierCode, after.onOrder, after.belowMin]).toEqual([
+          supplierCode,
+          60,
+          false,
+        ]);
       }),
     ),
   );

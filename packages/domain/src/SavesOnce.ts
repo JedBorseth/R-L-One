@@ -39,6 +39,7 @@ export const SAVES_ONCE = [
   "convertProspect",
   "convertQuote",
   "countEmptyPallets",
+  "countInk",
   "createAccountingYear",
   "createCollectionTrip",
   "createContact",

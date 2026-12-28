@@ -4,6 +4,7 @@ import { SpecRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ItemNumbers } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
@@ -69,6 +70,13 @@ const stockOf = (partId: number, quantity: number) =>
     const sql = yield* SqlClient.SqlClient;
     yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, ${quantity})`;
   }).pipe(Effect.orDie);
+
+/** Five capitals no other test has: item letters of its own (ZZ and three more). */
+const zzLetters = () =>
+  zz()
+    .replace(/[^A-Z]/g, "")
+    .padEnd(10, "Q")
+    .slice(0, 5);
 
 /** Backdates a spec's creation. */
 const createdOn = (specId: number, date: string) =>
@@ -1049,6 +1057,114 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       });
       expect(yield* rpc.listSpecs({ customerCode: otherCustomer })).toHaveLength(1);
       expect(yield* rpc.listSpecs({ customerCode })).toHaveLength(0);
+    }),
+  );
+
+  it.effect("renumbers an item and everything that names it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      // The customer's letters change from ZZ…A to new ones; its count is past 1001.
+      const letters = zzLetters();
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode);
+      yield* sql`UPDATE spec_versions SET customer_ref = 'ZZ tray pad' WHERE id = ${spec.specVersionId}`;
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      yield* stockOf(partId, 250);
+      yield* orderFor(customerCode, partId, "2026-01-10", "open");
+      yield* sql`
+        INSERT INTO comments (record_kind, record_key, author_id, body)
+        VALUES ('spec', ${spec.specNo}, ${testUser.id}, 'ZZ note')
+      `;
+      yield* sql`
+        INSERT INTO record_watches (user_id, record_kind, record_key, watching)
+        VALUES (${testUser.id}, 'spec', ${spec.specNo}, true)
+      `;
+      const newNo = `${letters}1000`;
+
+      const forbidden = yield* rpc
+        .renumberSpec({ specNo: spec.specNo, newSpecNo: newNo })
+        .pipe(asRoles(["estimating"]), Effect.flip);
+      expect(forbidden).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+      const same = yield* rpc
+        .renumberSpec({ specNo: spec.specNo, newSpecNo: spec.specNo })
+        .pipe(Effect.flip);
+      expect(same._tag).toBe("ValidationFailed");
+
+      // Open orders and stock don't stop it: they name the item's part by id.
+      const renumbered = yield* rpc.renumberSpec({
+        specNo: spec.specNo,
+        newSpecNo: newNo,
+        reason: "ZZ letters changed",
+      });
+      expect(renumbered).toMatchObject({ specNo: newNo, formerItemNos: [spec.specNo] });
+      const [part] = yield* sql<{ partNo: string; stock: number }>`
+        SELECT part_no AS "partNo",
+               (SELECT sum(quantity)::int FROM pallets WHERE part_id = p.id) AS stock
+        FROM parts p WHERE id = ${partId}
+      `;
+      expect(part).toEqual({ partNo: newNo, stock: 250 });
+      const [keys] = yield* sql<{ comments: number; watches: number }>`
+        SELECT (SELECT count(*)::int FROM comments
+                WHERE record_kind = 'spec' AND record_key = ${newNo}) AS comments,
+               (SELECT count(*)::int FROM record_watches
+                WHERE record_kind = 'spec' AND record_key = ${newNo}) AS watches
+      `;
+      expect(keys).toEqual({ comments: 1, watches: 1 });
+      const [event] = yield* rpc.listSpecEvents({ specNo: newNo });
+      expect(event).toMatchObject({
+        kind: "renumbered",
+        fromItemNo: spec.specNo,
+        toItemNo: newNo,
+        note: "ZZ letters changed",
+        byName: testUser.name,
+      });
+
+      // The old number still opens the item, and search finds it by either.
+      expect((yield* rpc.getSpec({ specNo: spec.specNo })).specNo).toBe(newNo);
+      const [doc] = yield* sql<{ subtitle: string; findsOld: boolean }>`
+        SELECT subtitle, haystack LIKE search_text(${`%${spec.specNo}%`}) AS "findsOld"
+        FROM search_documents WHERE kind = 'spec' AND key = ${newNo}
+      `;
+      expect(doc).toEqual({
+        subtitle: `Test Customer · ZZ tray pad · was ${spec.specNo}`,
+        findsOld: true,
+      });
+
+      // Sent again after a lost answer: nothing more happens.
+      const again = yield* rpc.renumberSpec({ specNo: spec.specNo, newSpecNo: newNo });
+      expect(again.specNo).toBe(newNo);
+      expect(yield* rpc.listSpecEvents({ specNo: newNo })).toHaveLength(1);
+
+      // A number another item has, or had, is not free; nor are another customer's letters.
+      const other = yield* fixtures.spec(customerCode);
+      const taken = yield* rpc
+        .renumberSpec({ specNo: other.specNo, newSpecNo: newNo })
+        .pipe(Effect.flip);
+      expect(taken).toMatchObject({ _tag: "ValidationFailed" });
+      const had = yield* rpc
+        .renumberSpec({ specNo: other.specNo, newSpecNo: spec.specNo })
+        .pipe(Effect.flip);
+      expect(had).toMatchObject({ _tag: "ValidationFailed" });
+      expect(had.message).toContain("had");
+      const otherLetters = zzLetters();
+      yield* sql`
+        INSERT INTO customers (code, name, item_prefix)
+        VALUES (${zz("C")}, 'ZZ Other', ${otherLetters})
+      `;
+      const theirs = yield* rpc
+        .renumberSpec({ specNo: other.specNo, newSpecNo: `${otherLetters}1000` })
+        .pipe(Effect.flip);
+      expect(theirs).toMatchObject({ _tag: "ItemPrefixTaken", itemPrefix: otherLetters });
+
+      // With the customer's letters changed, its next new item carries on from its count and
+      // steps past a number already taken.
+      yield* sql`
+        UPDATE customers SET item_prefix = ${letters}, next_item_no = 1000
+        WHERE code = ${customerCode}
+      `;
+      const numbers = yield* ItemNumbers;
+      expect(yield* numbers.next(customerCode)).toBe(`${letters}1001`);
     }),
   );
 

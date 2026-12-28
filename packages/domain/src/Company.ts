@@ -60,6 +60,11 @@ export const CompanySettings = Schema.Struct({
    * booking its last to stock or reconciling it asks why (`CloseOut.ts`). 5 unless changed.
    */
   yieldTolerancePct: Schema.Number,
+  /**
+   * Ink to order flags an ink whose on hand was not counted in this many days
+   * (`DEFAULT_INK_COUNT_DAYS`, 30, unless changed).
+   */
+  inkCountDays: Schema.Int,
   updatedAt: Schema.Date,
 });
 export type CompanySettings = typeof CompanySettings.Type;
@@ -75,6 +80,7 @@ export const UpdateCompanySettingsPayload = Schema.Struct({
   revenuePerLabourHourTarget: Schema.NullOr(RevenueTarget),
   stockBoardOveragePct: BoardOveragePct,
   yieldTolerancePct: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
+  inkCountDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 })),
 }).mapFields(Struct.map(Schema.optionalKey));
 export type UpdateCompanySettingsPayload = typeof UpdateCompanySettingsPayload.Type;
 
