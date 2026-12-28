@@ -55,6 +55,7 @@ interface CompanyValues {
   revenueTarget: string;
   overagePct: string;
   yieldTolerancePct: string;
+  inkCountDays: string;
 }
 
 const ADDRESS_LINES = 4;
@@ -74,6 +75,7 @@ const valuesOf = (settings: CompanySettings): CompanyValues => ({
     settings.revenuePerLabourHourTarget === null ? "" : String(settings.revenuePerLabourHourTarget),
   overagePct: String(settings.stockBoardOveragePct),
   yieldTolerancePct: String(settings.yieldTolerancePct),
+  inkCountDays: String(settings.inkCountDays),
 });
 
 /** What the form saves, or a sentence saying what is wrong with it. */
@@ -112,6 +114,10 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
       error: `The yield tolerance is a percentage from 0 to ${MAX_YIELD_TOLERANCE_PCT}, such as 5.`,
     };
   }
+  const inkCountDays = Number(value.inkCountDays.trim());
+  if (!(Number.isInteger(inkCountDays) && inkCountDays >= 1 && inkCountDays <= 365)) {
+    return { error: "Count ink every is a number of days from 1 to 365, such as 30." };
+  }
   return {
     fields: {
       name: value.name.trim(),
@@ -127,6 +133,7 @@ const companyFields = (value: CompanyValues, showTarget: boolean) => {
       ...(showTarget ? { revenuePerLabourHourTarget: target } : {}),
       stockBoardOveragePct: overagePct,
       yieldTolerancePct,
+      inkCountDays,
     },
   };
 };
@@ -294,6 +301,23 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
             <form.AppField name="yieldTolerancePct">
               {(f) => (
                 <f.TextField label="Yield tolerance (%)" inputMode="decimal" autoComplete="off" />
+              )}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section
+          title="Counting ink"
+          description="Ink to order flags an ink whose on hand has not been counted in this many days, so a wrong on hand doesn't give a wrong order."
+        >
+          <div className="max-w-xs">
+            <form.AppField name="inkCountDays">
+              {(f) => (
+                <f.TextField
+                  label="Count ink every (days)"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
               )}
             </form.AppField>
           </div>
