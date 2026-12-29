@@ -65,6 +65,7 @@ export function ScoreListEditor({
   blankLabel,
   error,
   disabled,
+  dense = false,
 }: {
   /** Unique on the page: the rows' ids and accessible names hang off it. */
   readonly id: string;
@@ -78,6 +79,8 @@ export function ScoreListEditor({
   readonly blankLabel: string;
   readonly error?: string | undefined;
   readonly disabled?: boolean;
+  /** Tighter rows, so two lists fit side by side in a narrow column. */
+  readonly dense?: boolean;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -102,8 +105,13 @@ export function ScoreListEditor({
   };
   let at = 0;
   return (
-    <fieldset className="grid gap-2" aria-labelledby={`${id}-label`}>
-      <div className="flex items-baseline justify-between gap-2">
+    <fieldset
+      className={cn("grid content-start", dense ? "min-w-0 gap-1.5" : "gap-2")}
+      aria-labelledby={`${id}-label`}
+    >
+      <div
+        className={cn("flex items-baseline justify-between gap-2", dense && "flex-wrap gap-y-0.5")}
+      >
         <span id={`${id}-label`} className="text-sm font-medium">
           {label}
         </span>
@@ -113,7 +121,7 @@ export function ScoreListEditor({
         <p className="text-muted-foreground text-sm">No scores.</p>
       ) : (
         <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-          <ol className="grid gap-1.5">
+          <ol className={cn("grid", dense ? "gap-1" : "gap-1.5")}>
             {rows.map((row, i) => {
               const part = parts[i] ?? 0;
               at += Number.isFinite(part) ? part : 0;
@@ -132,6 +140,7 @@ export function ScoreListEditor({
                   onRemove={() => remove(i)}
                   onMove={(to) => move(i, to)}
                   last={i === rows.length - 1}
+                  dense={dense}
                 />
               );
             })}
@@ -283,6 +292,7 @@ function ScoreRow({
   invalid,
   disabled,
   last,
+  dense,
   onChange,
   onRemove,
   onMove,
@@ -296,6 +306,7 @@ function ScoreRow({
   readonly invalid: boolean;
   readonly disabled?: boolean | undefined;
   readonly last: boolean;
+  readonly dense: boolean;
   readonly onChange: (value: string) => void;
   readonly onRemove: () => void;
   readonly onMove: (to: number) => void;
@@ -315,14 +326,18 @@ function ScoreRow({
       style={style}
       data-testid={`${id}-row`}
       className={cn(
-        "bg-background flex items-center gap-2 rounded-md",
+        "bg-background flex items-center rounded-md",
+        dense ? "gap-1" : "gap-2",
         drop.isOver && !drag.isDragging && "ring-brand ring-2",
         drag.isDragging && "shadow-md",
       )}
     >
       <button
         type="button"
-        className="text-muted-foreground hover:text-foreground cursor-grab touch-none rounded p-1 focus-visible:outline-2"
+        className={cn(
+          "text-muted-foreground hover:text-foreground cursor-grab touch-none rounded focus-visible:outline-2",
+          dense ? "py-1" : "p-1",
+        )}
         aria-label={`Drag score ${n} of ${label}`}
         onKeyDown={(e) => {
           // Alt + arrow moves the row without the drag keyboard mode.
@@ -339,25 +354,34 @@ function ScoreRow({
       >
         <GripVerticalIcon className="size-4" />
       </button>
-      <span className="text-muted-foreground w-5 text-right text-xs tabular-nums">{n}</span>
+      <span
+        className={cn(
+          "text-muted-foreground shrink-0 text-right text-xs tabular-nums",
+          dense ? "w-3.5" : "w-5",
+        )}
+      >
+        {n}
+      </span>
       <Input
         id={`${id}-${index}`}
         value={value}
         inputMode="decimal"
-        className="h-8 max-w-32"
+        className={dense ? "h-7 max-w-24 px-2" : "h-8 max-w-32"}
         aria-label={`${label}, score ${n} (in)`}
         aria-invalid={invalid || undefined}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span className="text-muted-foreground text-xs tabular-nums">
+      <span
+        className={cn("text-muted-foreground text-xs tabular-nums", dense && "whitespace-nowrap")}
+      >
         {at > 0 ? `to ${formatSixteenths(at)}` : ""}
       </span>
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className="ml-auto size-8"
+        className={cn("ml-auto", dense ? "size-6" : "size-8")}
         aria-label={`Delete score ${n} of ${label}`}
         disabled={disabled}
         onClick={onRemove}
@@ -452,7 +476,7 @@ export function SheetSizeLock({
       ) : (
         <LockOpenIcon className="size-4 text-amber-700 dark:text-amber-400" aria-hidden />
       )}
-      <span className="text-muted-foreground text-xs">
+      <span className="text-muted-foreground min-w-44 flex-1 text-xs">
         {locked
           ? "Sheet size locked: the blank width and length change only on purpose."
           : "Unlocked: type the blank width and length. The scores are checked against them."}
@@ -522,11 +546,14 @@ export function BlankDrawing({
   length16ths,
   mill,
   cross,
+  dense = false,
 }: {
   readonly width16ths: number;
   readonly length16ths: number;
   readonly mill: ReadonlyArray<number>;
   readonly cross: ReadonlyArray<number>;
+  /** No taller than a few fields, and without its caption. */
+  readonly dense?: boolean;
 }) {
   if (!(width16ths > 0 && length16ths > 0)) return null;
   const W = 600;
@@ -550,7 +577,7 @@ export function BlankDrawing({
     <figure className="grid gap-1">
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="text-foreground w-full"
+        className={cn("text-foreground w-full", dense && "max-h-52")}
         role="img"
         aria-label={`Blank ${formatSixteenths(width16ths)} by ${formatSixteenths(length16ths)}, ${cross.length} cross and ${mill.length} mill scores`}
         data-testid="blank-drawing"
@@ -621,9 +648,11 @@ export function BlankDrawing({
           {formatSixteenths(width16ths)}
         </text>
       </svg>
-      <figcaption className="text-muted-foreground text-xs">
-        The blank to scale: dashed lines are the scores (cross scores down, mill scores along).
-      </figcaption>
+      {!dense && (
+        <figcaption className="text-muted-foreground text-xs">
+          The blank to scale: dashed lines are the scores (cross scores down, mill scores along).
+        </figcaption>
+      )}
     </figure>
   );
 }

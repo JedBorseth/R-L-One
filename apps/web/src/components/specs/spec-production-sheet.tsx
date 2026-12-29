@@ -116,19 +116,17 @@ export function ProductionSheetPlanner({
   };
 
   return (
-    <div className="bg-muted/30 grid gap-3 rounded-lg border p-3" data-testid="production-sheet">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-sm font-medium">Production sheet</span>
-        <span className="text-muted-foreground text-xs">
-          The job sheet, Board to order and board decisions use this sheet and number up.
-        </span>
-      </div>
+    <div
+      className="bg-muted/30 grid min-w-0 gap-2 rounded-lg border px-3 py-2"
+      data-testid="production-sheet"
+    >
+      <span className="text-sm font-medium">Production sheet</span>
       {sheet.onStockBoard && !known ? (
         <p className="text-sm">
           Runs on the stock board's sheet, {sheet.numberOutDeckle} × {sheet.numberOutChop} out.
         </p>
       ) : known ? (
-        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2" data-testid="sheet-figures">
+        <dl className="grid gap-0.5 text-sm" data-testid="sheet-figures">
           <Figure label="Sheet">
             {formatSixteenths(sheet.sheetDeckle16ths)} × {formatSixteenths(sheet.sheetChop16ths)}
           </Figure>
@@ -144,7 +142,7 @@ export function ProductionSheetPlanner({
             </>
           )}
           {!fits && (
-            <p role="alert" className="text-destructive sm:col-span-2">
+            <p role="alert" className="text-destructive">
               The blanks do not fit: {sheet.numberOutDeckle} × {sheet.numberOutChop} blanks need{" "}
               {formatSixteenths(sheet.blankWidth16ths * sheet.numberOutDeckle)} ×{" "}
               {formatSixteenths(sheet.blankLength16ths * sheet.numberOutChop)}.
@@ -154,20 +152,20 @@ export function ProductionSheetPlanner({
       ) : (
         <p className="text-muted-foreground text-sm">Give the blank a size to plan the sheet.</p>
       )}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="grid gap-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex items-center gap-2">
           <Label htmlFor="production-sheet-qty" className="text-xs">
             Sheets for
           </Label>
           <Input
             id="production-sheet-qty"
             inputMode="numeric"
-            className="h-8 w-28"
+            className="h-7 w-20"
             value={qty}
             onChange={(e) => setQty(e.target.value)}
           />
         </div>
-        <p className="pb-1.5 text-sm" data-testid="sheets-needed">
+        <p className="text-sm" data-testid="sheets-needed">
           {count > 0 ? `${formatInteger(sheets)} sheets (${up} up, no overs)` : "—"}
         </p>
       </div>
@@ -246,7 +244,7 @@ function StockSheetPicker({
     // Least waste first.
     .sort((a, b) => usedOf(b.layout, blankW, blankL) - usedOf(a.layout, blankW, blankL));
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 flex-1 basis-48 gap-1">
       <Label htmlFor="production-stock-sheet" className="text-xs">
         Run on a stock sheet size
       </Label>
@@ -257,7 +255,7 @@ function StockSheetPicker({
           if (o?.layout) onPick(o.layout);
         }}
       >
-        <SelectTrigger id="production-stock-sheet" className="h-8 w-72">
+        <SelectTrigger id="production-stock-sheet" className="h-8 w-full">
           <SelectValue
             placeholder={options.length === 0 ? "No stock sheet fits" : "Choose a stock sheet"}
           />

@@ -51,7 +51,7 @@ import {
   contactName,
   SupplierContactActions,
 } from "@/components/suppliers/supplier-contacts";
-import { EditSupplierSheet } from "@/components/suppliers/supplier-form";
+import { EditSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { SupplierPartPrices } from "@/components/suppliers/supplier-part-prices";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -272,7 +272,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
       </div>
 
       {canCall("updateSupplier") && (
-        <EditSupplierSheet supplier={supplier} open={editing} onOpenChange={setEditing} />
+        <EditSupplierDialog supplier={supplier} open={editing} onOpenChange={setEditing} />
       )}
     </Page>
   );

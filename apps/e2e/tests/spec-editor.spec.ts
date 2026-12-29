@@ -108,7 +108,7 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   await expect(readiness(page)).toContainText("Route: missing");
   await expect(readiness(page)).toContainText("Pallet quantity: missing");
 
-  // Board and packing in the edit sheet.
+  // Board and packing in the Edit window.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   // By name: a combobox's popover is a dialog too, and lingers while it animates closed.
   const sheet = page.getByRole("dialog", { name: `Edit item ${specNo}` });
