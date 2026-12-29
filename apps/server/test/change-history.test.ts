@@ -3,6 +3,7 @@ import { expect, layer } from "@effect/vitest";
 import {
   type CustomerCode,
   HISTORY_ROOT_TABLES,
+  isSave,
   isWrite,
   RlOneRpcs,
   type Role,
@@ -402,7 +403,9 @@ layer(Layer.empty)("who sees a recorded field", (it) => {
 });
 
 layer(Layer.empty)("which calls run as their user", (it) => {
-  it("wraps writes, and leaves reads alone", () => {
-    expect(isWrite("recordDelivery")).toBe(true);
+  it("wraps saves, and leaves lookups alone", () => {
+    expect(isSave("recordDelivery")).toBe(true);
+    // Needs a write permission, which `isWrite` goes by, but saves nothing.
+    expect([isWrite("previewOrderLine"), isSave("previewOrderLine")]).toEqual([true, false]);
   });
 });
