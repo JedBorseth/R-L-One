@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
@@ -98,6 +99,7 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
     Object.keys(prices).length > 0 ||
     dueOn !== "";
   useHoldLiveUpdates(dirty);
+  useReportEditing(dirty);
 
   const quantityOf = (l: PalletOrderLine) => {
     const typed = quantities[l.partId];

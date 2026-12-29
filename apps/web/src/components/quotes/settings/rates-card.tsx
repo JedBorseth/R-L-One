@@ -9,6 +9,7 @@ import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { refusedBox } from "@/components/quotes/fields";
 import { RATES_EDITORS } from "@/components/quotes/types";
 import { Button } from "@/components/ui/button";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { quotingSetupKey, setQuotingRatesMutation } from "@/rpc/quoting-setup";
@@ -58,6 +59,7 @@ export function RatesCard({
   }
   const card = useRef<HTMLDivElement>(null);
   useHoldLiveUpdates(dirty);
+  useReportEditing(dirty);
   const atDefaults = draftJson === defaultsJson;
   // An empty table is what "Reset to defaults" saves: nothing of its own, all placeholders.
   const saved = stored !== undefined && !same(stored, {});

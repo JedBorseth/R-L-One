@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ComponentType, useMemo } from "react";
+import { NotEditingThisPage } from "@/lib/editing";
 import { preloadable } from "@/lib/preloadable";
 import { stockPartsAtom } from "@/rpc/stock";
 import type { CreateDialogId } from "./create-commands";
@@ -168,5 +169,10 @@ const dialogs: { readonly [Id in CreateDialogId]: ComponentType<DialogProps> } =
 
 export function CreateDialog({ id, ...props }: DialogProps & { readonly id: CreateDialogId }) {
   const Dialog = dialogs[id];
-  return <Dialog {...props} />;
+  // It makes something new over whatever page is showing, which nobody is editing.
+  return (
+    <NotEditingThisPage>
+      <Dialog {...props} />
+    </NotEditingThisPage>
+  );
 }

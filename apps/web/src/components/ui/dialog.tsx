@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
+import { EditingLabelOverDialog } from "@/components/app/editing-label";
 import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -69,6 +70,7 @@ function DialogContent({
           {children}
         </DirtyDialogProvider>
         <DialogPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
+        {guard.reportEditing}
         {guard.discardDialog}
         {showCloseButton && (
           <DialogPrimitive.Close
@@ -81,6 +83,7 @@ function DialogContent({
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
+      <EditingLabelOverDialog />
     </DialogPortal>
   );
 }

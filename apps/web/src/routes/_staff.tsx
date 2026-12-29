@@ -11,6 +11,7 @@ import { AppHeader, CommandMenu, type CommandMenuHandle } from "@/components/app
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
+import { PageEditing } from "@/components/app/page-editing";
 import { usePwa } from "@/components/app/use-pwa";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
@@ -126,6 +127,7 @@ function StaffShell() {
       <AppSidebar user={user} onSearch={openSearch} onSignOut={signOut} />
       <SidebarInset className="min-w-0">
         {user.previewRole && <PreviewBanner role={user.previewRole} />}
+        <PageEditing />
         <AppHeader onSearch={openSearch} />
         <div className="flex-1">{allowed ? <Outlet /> : <NoAccess />}</div>
       </SidebarInset>

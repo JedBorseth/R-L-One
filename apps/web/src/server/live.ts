@@ -10,22 +10,26 @@ const RENEW_EARLY_MS = 10_000;
  * The change feed: which transactions changed something lately. Everyone follows the same
  * query, and it holds transaction numbers only, so no business data reaches Neon's socket.
  */
-const feed = rawSql<FeedRow>("SELECT txid::text AS txid FROM live_changes");
+const feed = rawSql<FeedRow>("SELECT txid::text AS txid, editing FROM live_changes");
 
 /** Where the feed stands, and how to follow it where this stage has Neon Realtime. */
 export const liveAnswer = async (): Promise<LiveAnswer> => {
-  const [marker, realtime] = await Promise.all([readMarker(), sealFeed()]);
-  return { marker, ...(realtime && { realtime }) };
+  const [markers, realtime] = await Promise.all([readMarkers(), sealFeed()]);
+  return { ...markers, ...(realtime && { realtime }) };
 };
 
 /** Must give the same text as `markerOf` (`lib/live-updates.ts`). */
-const readMarker = async () => {
+const readMarkers = async (): Promise<{ marker: string; editingMarker: string }> => {
   const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 1 });
   try {
-    const { rows } = await pool.query<{ marker: string }>(
-      "SELECT count(*) || ':' || coalesce(sum(txid), 0) AS marker FROM live_changes",
+    const { rows } = await pool.query<{ marker: string; editingMarker: string }>(
+      `SELECT count(*) FILTER (WHERE NOT editing) || ':' ||
+           coalesce(sum(txid) FILTER (WHERE NOT editing), 0) AS marker,
+         count(*) FILTER (WHERE editing) || ':' ||
+           coalesce(sum(txid) FILTER (WHERE editing), 0) AS "editingMarker"
+       FROM live_changes`,
     );
-    return rows[0]?.marker ?? "0:0";
+    return rows[0] ?? { marker: "0:0", editingMarker: "0:0" };
   } finally {
     await pool.end().catch(() => undefined);
   }

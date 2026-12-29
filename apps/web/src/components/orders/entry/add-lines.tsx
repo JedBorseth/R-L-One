@@ -8,6 +8,7 @@ import { Page, PageHeader } from "@/components/app/page";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
 import { addSalesOrderLinesAtom, orderEntryKeys } from "@/rpc/order-entry";
 import { LinesEditor } from "./lines-editor";
@@ -45,6 +46,7 @@ export function AddLines({ order }: { readonly order: SalesOrder }) {
     }
   };
 
+  useReportEditing(entry.lines.length > 0);
   return (
     <Page>
       <PageHeader

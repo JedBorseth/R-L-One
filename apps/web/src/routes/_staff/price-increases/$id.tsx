@@ -39,6 +39,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
@@ -293,6 +294,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
     if (!dirty && !saving) follow(increase);
   }
   useHoldLiveUpdates(dirty);
+  useReportEditing(dirty);
   const missing = draft.customers.filter((c) => needsReason(c, draft.defaultPct)).length;
   const canSave = dirty && missing === 0 && draft.name.trim() !== "" && draft.effectiveDate !== "";
 

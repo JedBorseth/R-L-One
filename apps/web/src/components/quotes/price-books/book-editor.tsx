@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useReportEditing } from "@/lib/editing";
 import { formatDate } from "@/lib/format";
 import { priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -106,6 +107,7 @@ export function BookEditor({
     setDraft(toDraft(to));
   }, []);
   const dirty = useMemo(() => JSON.stringify(draft) !== baseJson, [draft, baseJson]);
+  useReportEditing(dirty && !readOnly);
   const newer = book.updatedAt.getTime() > base.updatedAt.getTime();
   useEffect(() => {
     if (newer && !dirty) follow(book);

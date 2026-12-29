@@ -46,7 +46,7 @@ README: what the area is for, its screens and its words.
 - [Recent records and most-used screens](general/recent-and-most-used.md): The command menu remembers the records you opened and the screens you use most, and lists them first.
 - [Reports](general/reports.md): Every report under Reports in the sidebar, what it's for, who can open it, and how reports print and download.
 - [Roles and permissions](general/roles-and-permissions.md): The ten roles in RL One, what each can see and do, and how roles add up when you hold more than one.
-- [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something; there is no need to reload.
+- [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something, and shows who else is editing the page you are on.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
 - [User preferences](general/user-preferences.md): Set a user's default stock location, sales rep, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.

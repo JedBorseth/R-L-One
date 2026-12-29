@@ -93,7 +93,7 @@ orders (lines, charges, notes, call-offs), jobs (operations, bookings, receipts,
 issues, kit components), purchase orders and lines, despatches (lines, pallets, proofs),
 invoices and lines, pallets, parts, tooling, and the setup and code tables.
 
-Left out on purpose: the live change feed, search text, sign-in sessions, number sequences
+Left out on purpose: the live change feed, who is editing which page (`page_editors`), search text, sign-in sessions, number sequences
 (every document number moves them), and tables that are already a log of their own
 (`stock_movements`, `spec_events`, `quote_events`, the price history tables,
 `staff_access_audit`, stocktake counts, production timers).

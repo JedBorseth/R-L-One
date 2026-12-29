@@ -4,6 +4,7 @@ import {
   type ComponentProps,
   createContext,
   type FocusEvent,
+  type FormEvent,
   type MouseEvent,
   type ReactNode,
   useContext,
@@ -22,6 +23,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 
 /** What a confirmation says and does. */
@@ -202,6 +204,21 @@ const isTextBox = (element: Element): element is TextBox =>
     !["checkbox", "radio", "file", "search", "button", "submit"].includes(element.type) &&
     element.getAttribute("role") !== "combobox");
 
+/** Mounted while a dialog is open: tells everyone else on the page that it is being filled in. */
+function ReportWhileOpen({
+  editing,
+  onClosed,
+}: {
+  readonly editing: boolean;
+  readonly onClosed: () => void;
+}) {
+  useReportEditing(editing);
+  const closed = useRef(onClosed);
+  closed.current = onClosed;
+  useEffect(() => () => closed.current(), []);
+  return null;
+}
+
 /**
  * The guard behind `DialogContent`/`SheetContent`'s `dirty` prop. While `dirty`, Escape, a
  * click outside and the corner × ask "Discard changes?" instead of closing; the form's own
@@ -221,6 +238,8 @@ export function useDirtyGuard<OutsideEvent extends Event>(
   const [asking, setAsking] = useState(false);
   const [reported, setReported] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Text has been typed since it opened. Only for telling others: closing asks `isDirty`. */
+  const [typed, setTyped] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   /** The boxes entered, and what each held then. */
   const entered = useRef(new Map<TextBox, string>());
@@ -248,6 +267,11 @@ export function useDirtyGuard<OutsideEvent extends Event>(
           entered.current.set(box, box.value);
         }
       },
+      onInputCapture: (event: FormEvent<HTMLElement>) => {
+        const box = event.target;
+        if (!(box instanceof Element) || !isTextBox(box)) return;
+        if (event.currentTarget.contains(box) && box.closest("form")) setTyped(true);
+      },
       onEscapeKeyDown: (event: KeyboardEvent) => {
         handlers.onEscapeKeyDown?.(event);
         guard(event);
@@ -264,6 +288,10 @@ export function useDirtyGuard<OutsideEvent extends Event>(
       event.preventDefault();
       setAsking(true);
     },
+    /** Render inside the Radix Content, which is there only while the dialog is open. */
+    reportEditing: (
+      <ReportWhileOpen editing={dirtyProp || reported || typed} onClosed={() => setTyped(false)} />
+    ),
     discardDialog: (
       <DiscardChangesDialog
         open={asking}

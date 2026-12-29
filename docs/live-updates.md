@@ -31,6 +31,27 @@ at once, through `reactivityKeys`. Don't do this to a figure shown beside a live
 thing (`invoiceSummary`'s invoices to issue): the two would disagree. Set `staleTime` in the shared
 query function only: two values for one query make two wrappers, and both refetch.
 
+## Who else is editing
+
+While somebody else has unsaved changes on the same page, "ZZ Ann is editing…" shows beside the
+breadcrumbs, and above an open dialog or sheet. It is a warning, not a lock: both can still save.
+
+- **Who counts.** A tab with something typed or changed in a dialog, a sheet or a form on the page
+  (`useReportEditing`, `lib/editing.ts`), not one that only has the page open. Dialogs and sheets
+  report themselves (`useDirtyGuard`); a form on the page itself calls `useReportEditing(dirty)`
+  beside its `useHoldLiveUpdates(dirty)`.
+- **The same page** is the same record, whichever of its pages is open (`/orders/12` and
+  `/orders/12/add-lines`), or a page people change together (`SHARED_PAGES`: setup, tooling,
+  planning and the like). Other lists don't count, as two dialogs there are at two records. Nor
+  does a "New …" form opened from ⌘K (`NotEditingThisPage`).
+- **How it travels.** `setPageEditing` keeps a row in `page_editors` for each such tab. Starting
+  and stopping go into the feed marked `editing`, so browsers ask `listPageEditors` again and
+  nothing else on the screen. A form that holds live updates still hears of it.
+- **Going without a word.** A tab says it is still editing every 45 seconds, which moves no feed,
+  and counts for 150 seconds after it was last heard. One left with nothing pressed for 15
+  minutes goes quiet, so a form forgotten overnight doesn't keep the database awake; it counts
+  again at the next key or click.
+
 ## When you change things
 
 - **A migration that creates a table** ends with `SELECT track_live_changes();`. A server test

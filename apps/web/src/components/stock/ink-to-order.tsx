@@ -37,6 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
@@ -250,6 +251,7 @@ function SupplierInks({
     dueOn !== "" ||
     pickedSupplier !== "";
   useHoldLiveUpdates(dirty);
+  useReportEditing(dirty);
 
   const suggested = new Set(proposal.lines.map((l) => l.partId));
   const lines = [
