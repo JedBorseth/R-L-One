@@ -26,7 +26,7 @@ Emailed when our driver delivers".
 - A **Short**, **Damaged** or **Refused** delivery is **not** emailed by itself. Speak to the
   customer first, then send it from the BOL (below).
 - Only our own trucks: a carrier's signed BOL uploaded as a scan is never emailed.
-- Despatch staff recording a delivery for a driver ([cover for a driver](cover-for-a-driver.md))
+- Shipping staff recording a delivery for a driver ([cover for a driver](cover-for-a-driver.md))
   count as the driver.
 
 ## Who it goes to
