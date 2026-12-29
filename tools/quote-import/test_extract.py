@@ -262,6 +262,8 @@ class PrepareTest(unittest.TestCase):
             "11-1/8 x 14-1/4 x 5 ECT48 DW Kraft 146med",
             "362mm x 283 x 127 48DW Kraft",
             "ZZW25B Custom Box",
+            'Ships on custom Pallet 25" x 104" x 40',
+            "Mill Scores at 5 x 11.75 x 5.125 x 11.75 x 5",
             "9 x 9 x 9 ECT32 C, 14.25 x 11.125 x 5 ECT48 BC",
         ):
             self.assertEqual(prepare.disagreements(docket, letter), [], letter)

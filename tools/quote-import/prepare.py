@@ -169,7 +169,14 @@ MEDIUM = re.compile(r"(\d{2,3})\s*#?\s*med", re.IGNORECASE)
 
 
 def sizes_in(text: str) -> list[list[float]]:
-    return [sorted(inches(g) for g in m.groups() if g) for m in SIZE.finditer(text)]
+    """Every size in the text, smallest side first. Not a pallet's ("Pallet 25 x 104"), nor
+    score positions ("5 x 11.75 x 5.125 x 11.75 x 5")."""
+    return [
+        sorted(inches(g) for g in m.groups() if g)
+        for m in SIZE.finditer(text)
+        if not re.search(r"(pallet|scores? at)\W*$", text[: m.start()], re.IGNORECASE)
+        and not re.match(r"\s*[xX×]\s*\d", text[m.end() :])
+    ]
 
 
 def same_size(a: list[float], b: list[float]) -> bool:
@@ -199,7 +206,7 @@ def disagreements(docket_text: str, letter_text: str) -> list[str]:
     def differ(what: str, docket: str, letter: list[str]) -> None:
         out.append(
             f"the docket and the quote letter disagree on the {what}: docket {docket}, "
-            f"letter {' or '.join(dict.fromkeys(letter))}. The docket's was loaded"
+            f"letter {' or '.join(dict.fromkeys(letter))}"
         )
 
     def written(size: list[float]) -> str:
