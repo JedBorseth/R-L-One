@@ -37,7 +37,8 @@ type Item = {
 };
 
 const item = (i: Item) => ({ specNo: null, customerRef: "", ...i });
-const up = (old: number, pct = base.pct) => Math.round(old * (1 + pct / 100) * 10_000) / 10_000;
+const up = (old: number, pct: number = base.pct) =>
+  Math.round(old * (1 + pct / 100) * 10_000) / 10_000;
 
 /** A short letter: three prices, CAD. */
 const shortLetter = decode({
