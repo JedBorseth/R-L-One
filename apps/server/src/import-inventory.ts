@@ -36,7 +36,6 @@ import {
   Refused,
 } from "./quote-import/cli.ts";
 import { SharedLive } from "./shared/index.ts";
-import { StockRepo } from "./stock/StockRepo.ts";
 
 const LABELS: ReadonlyArray<readonly [StockImportOutcome, string]> = [
   ["set", "Set to the list's quantity and cost"],
@@ -127,7 +126,6 @@ const importInventory = Command.make(
     const report = yield* StockImport.use((s) => s.run({ list, dryRun, overwriteMoved })).pipe(
       Effect.provide(
         StockImport.layer.pipe(
-          Layer.provide(StockRepo.layer),
           Layer.provide(SharedLive),
           Layer.provide(
             PgClient.layer({

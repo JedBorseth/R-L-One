@@ -6,7 +6,8 @@
  * changes what the earlier one loaded and never adds to it, and an entry gone from the list is
  * emptied. Stock that staff have moved since the last load is left alone and reported.
  */
-import { CurrentUser, inchesText, staffUserWithRoles } from "@rl-one/domain";
+import { CurrentUser, staffUserWithRoles } from "@rl-one/domain";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -14,7 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { StockLedger } from "../shared/StockLedger.ts";
-import { StockRepo } from "../stock/StockRepo.ts";
+import { newBoardPartNo, rollPartNo } from "../stock/StockRepo.ts";
 import type { StockList, StockListItem, StockTarget } from "./StockList.ts";
 
 /** The `auth_user` the import writes `created_by` as. It has no sign-in. */
@@ -74,26 +75,37 @@ export interface StockImportReport {
 /** Rolls the load back once it has been worked out in full. */
 class DryRun extends Data.TaggedError("DryRun")<{ readonly report: StockImportReport }> {}
 
-const PartRow = Schema.Struct({ id: Schema.Int, partNo: Schema.String });
-type PartRow = typeof PartRow.Type;
-type Lot = typeof LotRow.Type;
-type Link = typeof LinkRow.Type;
+const PartRow = Schema.Struct({
+  id: Schema.Int,
+  partNo: Schema.String,
+  kind: Schema.String,
+  grade: Schema.NullOr(Schema.String),
+  width16ths: Schema.NullOr(Schema.Int),
+  length16ths: Schema.NullOr(Schema.Int),
+  isTrim: Schema.Boolean,
+  rollGrade: Schema.NullOr(Schema.String),
+  rollWidthIn: Schema.NullOr(Schema.Number),
+});
+const ItemRow = Schema.Struct({ itemNo: Schema.String, partId: Schema.Int });
 const LinkRow = Schema.Struct({
   no: Schema.String,
   partId: Schema.Int,
-  partNo: Schema.String,
-  description: Schema.String,
   quantity: Schema.Number,
+  description: Schema.String,
 });
+type Link = typeof LinkRow.Type;
 const LotRow = Schema.Struct({
   id: Schema.Int,
+  partId: Schema.Int,
   quantity: Schema.Number,
   unitCost: Schema.Number,
   held: Schema.Boolean,
 });
+type Lot = typeof LotRow.Type;
 const GradeRow = Schema.Struct({ id: Schema.Int, grade: Schema.String });
 const RollGradeRow = Schema.Struct({ code: Schema.String, lbPerMsf: Schema.Number });
-const CodeRow = Schema.Struct({ code: Schema.String });
+const CodeRow = Schema.Struct({ kind: Schema.String, code: Schema.String });
+const MadeRow = Schema.Struct({ id: Schema.Int, partNo: Schema.String });
 const decode =
   <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
   (rows: unknown) =>
@@ -104,6 +116,9 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const sameQuantity = (a: number, b: number) => Math.abs(a - b) < 0.005;
 const sameCost = (a: number, b: number) => Math.abs(a - b) < 0.000_000_01;
 const sum = (values: ReadonlyArray<number>) => round2(values.reduce((a, b) => a + b, 0));
+
+/** A roll as the database keeps it: its width to a thousandth of an inch. */
+const rollKey = (grade: string, widthIn: number) => `${grade.toLowerCase()} ${widthIn.toFixed(3)}`;
 
 /** The cost of one unit over entries that share a part; null when none has a cost. */
 const costOver = (items: ReadonlyArray<StockListItem>) => {
@@ -119,24 +134,214 @@ const costOver = (items: ReadonlyArray<StockListItem>) => {
 
 const mmddyy = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(2, 4)}`;
 
+/** A part an entry is: one RL One has, or one to be made (no `id` until it is). */
+interface Part {
+  id: number | null;
+  readonly partNo: string;
+  /** The columns of a part to be made; `grade` names its board grade. */
+  readonly make?: { readonly grade?: string; readonly columns: Record<string, unknown> };
+}
 interface Resolved {
-  readonly part: PartRow;
-  readonly made: boolean;
+  readonly part: Part;
   readonly note: string;
 }
+interface Waiting {
+  readonly waiting: string;
+}
+
 /** What is to happen to one part: worked out for every part before any stock changes. */
 interface Plan {
-  readonly part: PartRow;
+  readonly part: Part;
   /** The list's entries that are this part. None: it was loaded before and is to be emptied. */
-  readonly entries: Array<Omit<Resolved, "part"> & { readonly item: StockListItem }>;
+  readonly entries: Array<{ readonly item: StockListItem; readonly note: string }>;
   readonly before: ReadonlyArray<Link>;
   readonly lots: ReadonlyArray<Lot>;
   readonly onHand: number;
   readonly quantity: number;
+  readonly unitCost: number | null;
   /** Why its stock is left as it is. */
   blocked: { readonly outcome: "moved since" | "held for jobs"; readonly detail: string } | null;
 }
-class Waiting extends Schema.TaggedError<Waiting>()("Waiting", { reason: Schema.String }) {}
+
+/** What each pallet of a part gives up or is revalued to, and what goes on a new one. */
+const palletChanges = (plan: Plan) => {
+  const { unitCost } = plan;
+  let left = plan.quantity;
+  const lots = plan.lots.map((lot) => {
+    const keep = Math.min(lot.quantity, left);
+    left = round2(left - keep);
+    const recost = keep > 0 && unitCost !== null && !sameCost(lot.unitCost, unitCost);
+    return { ...lot, keep, recost, take: recost ? lot.quantity : round2(lot.quantity - keep) };
+  });
+  return {
+    takes: lots.filter((l) => l.take > 0),
+    recosts: lots.filter((l) => l.recost).map((l) => ({ ...l, cost: unitCost ?? l.unitCost })),
+    added: left,
+  };
+};
+
+/** What RL One has that an entry could be, read once: a load sends few statements, however long. */
+class Catalogue {
+  readonly newGrades = new Map<string, { readonly grade: string; readonly flute: string }>();
+  readonly #grades: Map<string, string>;
+  readonly #rollGrades: Map<string, typeof RollGradeRow.Type>;
+  readonly #codes: Set<string>;
+  readonly #byId = new Map<number, Part>();
+  readonly #byNo = new Map<string, Part>();
+  readonly #boards = new Map<string, Part>();
+  readonly #rolls = new Map<string, Part>();
+  readonly #items = new Map<string, Part>();
+
+  constructor(rows: {
+    readonly grades: ReadonlyArray<typeof GradeRow.Type>;
+    readonly rollGrades: ReadonlyArray<typeof RollGradeRow.Type>;
+    readonly codes: ReadonlyArray<typeof CodeRow.Type>;
+    /** The one to use first, where several are the same sheet or roll. */
+    readonly parts: ReadonlyArray<typeof PartRow.Type>;
+    readonly items: ReadonlyArray<typeof ItemRow.Type>;
+  }) {
+    this.#grades = new Map(rows.grades.map((g) => [g.grade.toLowerCase(), g.grade]));
+    this.#rollGrades = new Map(rows.rollGrades.map((g) => [g.code.toLowerCase(), g]));
+    this.#codes = new Set(rows.codes.map((c) => `${c.kind} ${c.code}`));
+    const first = (map: Map<string, Part>, key: string, part: Part) => {
+      if (!map.has(key)) map.set(key, part);
+    };
+    for (const row of rows.parts) {
+      const part: Part = { id: row.id, partNo: row.partNo };
+      this.#byId.set(row.id, part);
+      this.#byNo.set(row.partNo.toUpperCase(), part);
+      if (row.kind === "board" && !row.isTrim && row.grade && row.width16ths && row.length16ths) {
+        first(this.#boards, Catalogue.#size(row.grade, row.width16ths, row.length16ths), part);
+      }
+      if (row.kind === "roll" && row.rollGrade && row.rollWidthIn) {
+        first(this.#rolls, rollKey(row.rollGrade, row.rollWidthIn), part);
+      }
+    }
+    for (const row of rows.items) {
+      const part = this.#byId.get(row.partId);
+      if (part) this.#items.set(row.itemNo, part);
+    }
+  }
+
+  static #size(grade: string, width: number, length: number) {
+    return `${grade.toLowerCase()} ${width}x${length}`;
+  }
+
+  byId(id: number): Part {
+    // A link's part is always one read: deleting a part deletes its links.
+    return this.#byId.get(id)!;
+  }
+
+  #make(partNo: string, item: StockListItem, make: NonNullable<Part["make"]>): Part {
+    const free = this.#byNo.has(partNo.toUpperCase()) ? `${partNo} ${item.no}` : partNo;
+    const part: Part = { id: null, partNo: free, make };
+    this.#byNo.set(free.toUpperCase(), part);
+    return part;
+  }
+
+  #board(item: StockListItem, target: Extract<StockTarget, { kind: "board" }>): Resolved | Waiting {
+    const key = target.grade.toLowerCase();
+    let grade = this.#grades.get(key);
+    if (grade === undefined) {
+      if (target.flute === undefined) {
+        return { waiting: `RL One has no board grade ${target.grade}` };
+      }
+      if (!this.#codes.has(`flute ${target.flute}`)) {
+        return { waiting: `RL One has no flute ${target.flute}` };
+      }
+      grade = target.grade;
+      this.#grades.set(key, grade);
+      this.newGrades.set(key, { grade, flute: target.flute });
+    }
+    const { width16ths: width, length16ths: length } = target;
+    const size = Catalogue.#size(grade, width, length);
+    const known = this.#boards.get(size);
+    if (known) return { part: known, note: "" };
+    // The same sheet the other way round has its flutes the other way: another part.
+    const turned = this.#boards.get(Catalogue.#size(grade, length, width));
+    const part = this.#make(newBoardPartNo(grade, width, length), item, {
+      grade,
+      columns: {
+        kind: "board",
+        description: item.description,
+        deckle_16ths: width,
+        chop_16ths: length,
+        is_stock_board: target.stockSheet,
+      },
+    });
+    this.#boards.set(size, part);
+    return {
+      part,
+      note: turned ? `RL One also has this size the other way round: ${turned.partNo}` : "",
+    };
+  }
+
+  #roll(item: StockListItem, target: Extract<StockTarget, { kind: "roll" }>): Resolved | Waiting {
+    const grade = this.#rollGrades.get(target.grade.toLowerCase());
+    if (!grade) {
+      return {
+        waiting: `Add ${target.grade} with its basis weight in Setup > Roll grades, then load again`,
+      };
+    }
+    const key = rollKey(grade.code, target.widthIn);
+    const known = this.#rolls.get(key);
+    if (known) return { part: known, note: "" };
+    const part = this.#make(rollPartNo(grade.code, target.widthIn), item, {
+      columns: {
+        kind: "roll",
+        description: item.description,
+        roll_grade: grade.code,
+        roll_width_in: target.widthIn,
+        lb_per_msf: grade.lbPerMsf,
+        unit_code: "LB",
+        is_stock_board: true,
+      },
+    });
+    this.#rolls.set(key, part);
+    return { part, note: "" };
+  }
+
+  /** The part named after the entry's own number: "SAGE 1234". */
+  #own(
+    source: string,
+    item: StockListItem,
+    link: Link | undefined,
+    unitCode: string,
+    note: string,
+  ): Resolved | Waiting {
+    // The part it was loaded on before, whatever staff have since renamed it to.
+    if (link) return { part: this.byId(link.partId), note };
+    const partNo = `${source} ${item.no}`.toUpperCase();
+    const known = this.#byNo.get(partNo);
+    if (known) return { part: known, note };
+    if (!this.#codes.has(`unit ${unitCode}`)) return { waiting: `RL One has no unit ${unitCode}` };
+    const columns = { kind: "other", description: item.description, unit_code: unitCode };
+    return { part: this.#make(partNo, item, { columns }), note };
+  }
+
+  /** The part an entry is; `link` is what it was loaded on before. */
+  resolve(source: string, item: StockListItem, link: Link | undefined): Resolved | Waiting {
+    const { target } = item;
+    switch (target.kind) {
+      case "part": {
+        const part = this.#byNo.get(target.partNo.toUpperCase());
+        return part ? { part, note: "" } : { waiting: `RL One has no part ${target.partNo}` };
+      }
+      case "board":
+        return this.#board(item, target);
+      case "roll":
+        return this.#roll(item, target);
+      case "item": {
+        const part = this.#items.get(target.itemNo.toUpperCase());
+        if (part) return { part, note: "" };
+        const note = `No item ${target.itemNo} in RL One yet: held on a part of its own until there is`;
+        return this.#own(source, item, link, "EAC", note);
+      }
+      case "other":
+        return this.#own(source, item, link, target.unitCode ?? "EAC", "");
+    }
+  }
+}
 
 export class StockImport extends Context.Service<
   StockImport,
@@ -151,273 +356,130 @@ export class StockImport extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* StockLedger;
-      const stock = yield* StockRepo;
 
-      const partByNo = (partNo: string) =>
-        sql`SELECT id, part_no AS "partNo" FROM parts WHERE upper(part_no) = upper(${partNo})`.pipe(
-          Effect.flatMap(decode(PartRow)),
-          Effect.orDie,
-          Effect.map((rows) => rows[0]),
+      const readCatalogue = Effect.fn("StockImport.readCatalogue")(function* () {
+        const grades = yield* sql`SELECT id, grade FROM materials`.pipe(
+          Effect.flatMap(decode(GradeRow)),
         );
-
-      /** The grade's id, adding the grade when the list says which flute it is. */
-      const material = Effect.fn("StockImport.material")(function* (
-        target: Extract<StockTarget, { kind: "board" }>,
-        newGrades: Array<string>,
-      ) {
-        const [known] = yield* sql`
-          SELECT id, grade FROM materials WHERE lower(grade) = lower(${target.grade})
-        `.pipe(Effect.flatMap(decode(GradeRow)), Effect.orDie);
-        if (known) return known;
-        if (target.flute === undefined) {
-          return yield* new Waiting({ reason: `RL One has no board grade ${target.grade}` });
-        }
-        const [flute] = yield* sql`SELECT code FROM flutes WHERE code = ${target.flute}`.pipe(
-          Effect.flatMap(decode(CodeRow)),
-          Effect.orDie,
-        );
-        if (!flute) {
-          return yield* new Waiting({ reason: `RL One has no flute ${target.flute}` });
-        }
-        const [made] = yield* sql`
-          INSERT INTO materials ${sql.insert({ grade: target.grade, flute_code: flute.code })}
-          RETURNING id, grade
-        `.pipe(Effect.flatMap(decode(GradeRow)), Effect.orDie);
-        newGrades.push(target.grade);
-        return made!;
-      });
-
-      const boardPart = Effect.fn("StockImport.boardPart")(function* (
-        item: StockListItem,
-        target: Extract<StockTarget, { kind: "board" }>,
-        newGrades: Array<string>,
-      ) {
-        const grade = yield* material(target, newGrades);
-        const ofSize = (width: number, length: number) =>
-          sql`
-            SELECT id, part_no AS "partNo" FROM parts
-            WHERE kind = 'board' AND NOT is_trim AND material_id = ${grade.id}
-              AND deckle_16ths = ${width} AND chop_16ths = ${length}
-            ORDER BY active DESC, is_stock_board DESC, id LIMIT 1
-          `.pipe(
-            Effect.flatMap(decode(PartRow)),
-            Effect.orDie,
-            Effect.map((rows) => rows[0]),
-          );
-        const known = yield* ofSize(target.width16ths, target.length16ths);
-        if (known) return { part: known, made: false, note: "" };
-        // The same sheet the other way round has its flutes the other way: another part.
-        const turned =
-          target.width16ths === target.length16ths
-            ? undefined
-            : yield* ofSize(target.length16ths, target.width16ths);
-        const size = [target.width16ths, target.length16ths].map((n) => inchesText(n / 16));
-        const partNo = `${grade.grade}-${size.join("x")}`;
-        const taken = yield* partByNo(partNo);
-        const part = yield* stock
-          .createPart({
-            kind: "board",
-            partNo: taken ? `${partNo} ${item.no}` : partNo,
-            description: item.description,
-            materialId: grade.id,
-            deckle16ths: target.width16ths,
-            chop16ths: target.length16ths,
-            isStockBoard: target.stockSheet,
-          })
-          .pipe(Effect.orDie);
-        return {
-          part,
-          made: true,
-          note: turned ? `RL One also has this size the other way round: ${turned.partNo}` : "",
-        };
-      });
-
-      const rollPart = Effect.fn("StockImport.rollPart")(function* (
-        item: StockListItem,
-        target: Extract<StockTarget, { kind: "roll" }>,
-      ) {
-        const [grade] = yield* sql`
+        const rollGrades = yield* sql`
           SELECT code, lb_per_msf::float8 AS "lbPerMsf" FROM roll_grades
-          WHERE lower(code) = lower(${target.grade})
-        `.pipe(Effect.flatMap(decode(RollGradeRow)), Effect.orDie);
-        if (!grade) {
-          return yield* new Waiting({
-            reason: `Add ${target.grade} with its basis weight in Setup > Roll grades, then load again`,
-          });
-        }
-        const [known] = yield* sql`
-          SELECT id, part_no AS "partNo" FROM parts
-          WHERE kind = 'roll' AND lower(roll_grade) = lower(${grade.code})
-            AND roll_width_in = ${target.widthIn}
-          ORDER BY active DESC, id LIMIT 1
-        `.pipe(Effect.flatMap(decode(PartRow)), Effect.orDie);
-        if (known) return { part: known, made: false, note: "" };
-        const part = yield* stock
-          .createPart({
-            kind: "roll",
-            description: item.description,
-            grade: grade.code,
-            rollWidthIn: target.widthIn,
-            lbPerMsf: grade.lbPerMsf,
-          })
-          .pipe(Effect.orDie);
-        return { part, made: true, note: "" };
-      });
-
-      /** The part named after the entry's own number: "SAGE 1234". */
-      const ownPart = Effect.fn("StockImport.ownPart")(function* (
-        source: string,
-        item: StockListItem,
-        link: Link | undefined,
-        unitCode: string | undefined,
-        note: string,
-      ) {
-        // The part it was loaded on before, whatever staff have since renamed it to.
-        if (link) return { part: { id: link.partId, partNo: link.partNo }, made: false, note };
-        const partNo = `${source} ${item.no}`.toUpperCase();
-        const known = yield* partByNo(partNo);
-        if (known) return { part: known, made: false, note };
-        const part = yield* stock
-          .createPart({
-            kind: "other",
-            partNo,
-            description: item.description,
-            ...(unitCode === undefined ? {} : { unitCode }),
-          })
-          .pipe(
-            Effect.catchTag("UnknownReference", () =>
-              Effect.fail(new Waiting({ reason: `RL One has no unit ${unitCode}` })),
-            ),
-            Effect.catchTags({
-              AlreadyExists: Effect.die,
-              NotFound: Effect.die,
-              ValidationFailed: Effect.die,
-            }),
-          );
-        return { part, made: true, note };
-      });
-
-      const itemPart = (itemNo: string) =>
+        `.pipe(Effect.flatMap(decode(RollGradeRow)));
+        const codes = yield* sql`
+          SELECT 'flute' AS kind, code FROM flutes
+          UNION ALL SELECT kind, code FROM reference_codes WHERE kind = 'unit'
+        `.pipe(Effect.flatMap(decode(CodeRow)));
+        const parts = yield* sql`
+          SELECT p.id, p.part_no AS "partNo", p.kind, m.grade, p.deckle_16ths AS "width16ths",
+                 p.chop_16ths AS "length16ths", p.is_trim AS "isTrim",
+                 p.roll_grade AS "rollGrade", p.roll_width_in::float8 AS "rollWidthIn"
+          FROM parts p LEFT JOIN materials m ON m.id = p.material_id
+          ORDER BY p.active DESC, p.is_stock_board DESC, p.id
+        `.pipe(Effect.flatMap(decode(PartRow)));
         // Several versions of an item may be parts: the one with stock, then the latest.
-        sql`
-          SELECT p.id, p.part_no AS "partNo"
+        const items = yield* sql`
+          SELECT DISTINCT ON (s.item_no) s.item_no AS "itemNo", p.id AS "partId"
           FROM specs s
           JOIN spec_versions v ON v.spec_id = s.id
           JOIN parts p ON p.spec_version_id = v.id AND p.kind = 'finished'
-          WHERE s.item_no = upper(${itemNo})
-          ORDER BY EXISTS (SELECT 1 FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0)
-                     DESC, v.version_no DESC
-          LIMIT 1
-        `.pipe(
-          Effect.flatMap(decode(PartRow)),
-          Effect.orDie,
-          Effect.map((rows) => rows[0]),
-        );
-
-      const resolve = Effect.fn("StockImport.resolve")(function* (
-        source: string,
-        item: StockListItem,
-        link: Link | undefined,
-        newGrades: Array<string>,
-      ) {
-        const { target } = item;
-        switch (target.kind) {
-          case "part": {
-            const part = yield* partByNo(target.partNo);
-            if (!part) {
-              return yield* new Waiting({ reason: `RL One has no part ${target.partNo}` });
-            }
-            return { part, made: false, note: "" };
-          }
-          case "board":
-            return yield* boardPart(item, target, newGrades);
-          case "roll":
-            return yield* rollPart(item, target);
-          case "item": {
-            const part = yield* itemPart(target.itemNo);
-            return part
-              ? { part, made: false, note: "" }
-              : yield* ownPart(
-                  source,
-                  item,
-                  link,
-                  undefined,
-                  `No item ${target.itemNo} in RL One yet: held on a part of its own until there is`,
-                );
-          }
-          case "other":
-            return yield* ownPart(source, item, link, target.unitCode, "");
-        }
+          ORDER BY s.item_no,
+                   EXISTS (SELECT 1 FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0)
+                     DESC,
+                   v.version_no DESC
+        `.pipe(Effect.flatMap(decode(ItemRow)));
+        return new Catalogue({ grades, rollGrades, codes, parts, items });
       });
 
-      const lotsOf = (partId: number) =>
-        // What jobs hold is kept first, then the newest: stock goes out oldest first.
-        sql`
-          SELECT id, quantity::float8 AS quantity, unit_cost::float8 AS "unitCost",
-                 works_order_no IS NOT NULL AS held
-          FROM pallets WHERE part_id = ${partId} AND quantity > 0
-          ORDER BY held DESC, created_at DESC, id DESC
-          FOR UPDATE
-        `.pipe(Effect.flatMap(decode(LotRow)), Effect.orDie);
+      /** Adds the grades and parts the list needs and gives each new part its id. */
+      const make = Effect.fn("StockImport.make")(function* (
+        catalogue: Catalogue,
+        parts: ReadonlyArray<Part>,
+      ) {
+        const grades = [...catalogue.newGrades.values()];
+        if (Arr.isReadonlyArrayNonEmpty(grades)) {
+          yield* sql`
+            INSERT INTO materials ${sql.insert(
+              Arr.map(grades, (g) => ({ grade: g.grade, flute_code: g.flute })),
+            )}
+          `;
+        }
+        const missing = parts.filter((p) => p.id === null);
+        if (!Arr.isReadonlyArrayNonEmpty(missing)) return;
+        const materials = new Map(
+          (yield* sql`SELECT id, grade FROM materials`.pipe(Effect.flatMap(decode(GradeRow)))).map(
+            (g) => [g.grade, g.id],
+          ),
+        );
+        const made = yield* sql`
+          INSERT INTO parts ${sql.insert(
+            Arr.map(missing, (p) => ({
+              part_no: p.partNo,
+              material_id: p.make?.grade === undefined ? null : materials.get(p.make.grade),
+              deckle_16ths: null,
+              chop_16ths: null,
+              roll_grade: null,
+              roll_width_in: null,
+              lb_per_msf: null,
+              unit_code: "EAC",
+              is_stock_board: false,
+              ...p.make?.columns,
+            })),
+          )}
+          RETURNING id, part_no AS "partNo"
+        `.pipe(Effect.flatMap(decode(MadeRow)));
+        const ids = new Map(made.map((p) => [p.partNo, p.id]));
+        for (const part of missing) part.id = ids.get(part.partNo)!;
+      });
 
       /**
-       * Makes a part hold `quantity` at `unitCost`. A pallet whose cost changes is taken out at
-       * the old cost and put back at the new one, because stock is valued from its movements.
+       * Makes each part hold its plan's quantity at its cost. A pallet whose cost changes is
+       * taken out at the old cost and put back at the new one, because stock is valued from
+       * its movements.
        */
-      const setStock = Effect.fn("StockImport.setStock")(function* (input: {
-        readonly partId: number;
-        readonly lots: ReadonlyArray<Lot>;
-        readonly quantity: number;
-        readonly unitCost: number | null;
-        readonly reference: string;
-        readonly palletReference: string;
-      }) {
-        const { lots, unitCost } = input;
-        const note = { reference: input.reference, reasonText: "Set to the accounting stock list" };
-        let left = input.quantity;
-        const plan = lots.map((lot) => {
-          const keep = Math.min(lot.quantity, left);
-          left = round2(left - keep);
-          const recost = keep > 0 && unitCost !== null && !sameCost(lot.unitCost, unitCost);
-          return {
-            ...lot,
-            keep,
-            recost,
-            take: recost ? lot.quantity : round2(lot.quantity - keep),
-          };
-        });
-        const takes = plan.filter((p) => p.take > 0);
-        const recosts = plan.filter((p) => p.recost);
+      const setStock = Effect.fn("StockImport.setStock")(function* (
+        source: string,
+        reference: string,
+        plans: ReadonlyArray<Plan>,
+      ) {
+        const note = { reference, reasonText: "Set to the accounting stock list" };
+        const changes = plans.map((plan) => ({ plan, ...palletChanges(plan) }));
+        const takes = changes.flatMap((c) => c.takes);
+        const recosts = changes.flatMap((c) => c.recosts);
         yield* ledger.changeMany(
-          takes.map((p) => p.id),
+          takes.map((l) => l.id),
           (_, i) => Effect.succeed({ ...note, type: "adjustment" as const, take: takes[i]!.take }),
         );
-        for (const p of recosts) {
-          yield* sql`UPDATE pallets SET unit_cost = ${unitCost} WHERE id = ${p.id}`;
+        if (recosts.length > 0) {
+          yield* sql`
+            UPDATE pallets p SET unit_cost = c.cost
+            FROM json_to_recordset(${JSON.stringify(
+              recosts.map((l) => ({ id: l.id, cost: l.cost })),
+            )}::json) AS c(id int, cost numeric)
+            WHERE p.id = c.id
+          `;
         }
         yield* ledger.changeMany(
-          recosts.map((p) => p.id),
+          recosts.map((l) => l.id),
           (_, i) => Effect.succeed({ ...note, type: "adjustment" as const, add: recosts[i]!.keep }),
         );
-        if (left > 0) {
-          yield* ledger.receive({
-            ...note,
-            type: "adjustment",
-            partId: input.partId,
-            quantity: left,
-            unitCost: unitCost ?? lots[0]?.unitCost ?? 0,
-            palletReference: input.palletReference,
-          });
-        }
-        return takes.length > 0 || left > 0;
-      }, Effect.orDie);
+        yield* ledger.receiveMany(
+          changes
+            .filter((c) => c.added > 0)
+            .map(({ plan, added }) => ({
+              ...note,
+              type: "adjustment" as const,
+              partId: plan.part.id!,
+              quantity: added,
+              unitCost: plan.unitCost ?? plan.lots[0]?.unitCost ?? 0,
+              palletReference: `${source} ${plan.entries.map((e) => e.item.no).join(", ")}`,
+            })),
+        );
+        return new Set(changes.filter((c) => c.takes.length > 0 || c.added > 0).map((c) => c.plan));
+      });
 
       const load = Effect.fn("StockImport.load")(function* (options: StockImportOptions) {
         const { list } = options;
         const source = list.source;
-        const reference = `${source} ${mmddyy(list.asOf)}`;
         const lines: Array<StockImportLine> = [];
-        const newGrades: Array<string> = [];
 
         yield* sql`
           INSERT INTO auth_user (id, name, email, email_verified)
@@ -428,30 +490,22 @@ export class StockImport extends Context.Service<
         // One load at a time: two would each read the links before the other wrote its own.
         yield* sql`SELECT pg_advisory_xact_lock(hashtext('stock_import_items'))`;
         const links = yield* sql`
-          SELECT l.source_no AS no, l.part_id AS "partId", p.part_no AS "partNo", p.description,
-                 l.quantity::float8 AS quantity
+          SELECT l.source_no AS no, l.part_id AS "partId", l.quantity::float8 AS quantity,
+                 p.description
           FROM stock_import_items l JOIN parts p ON p.id = l.part_id
-          WHERE l.source = ${source}
-          ORDER BY l.source_no
+          WHERE l.source = ${source} ORDER BY l.source_no
         `.pipe(Effect.flatMap(decode(LinkRow)));
-
         const linkOf = new Map(links.map((l) => [l.no, l]));
+        const catalogue = yield* readCatalogue();
 
         // Which part each entry is.
-        const groups = new Map<number, Pick<Plan, "part" | "entries">>();
+        const groups = new Map<Part, Plan["entries"]>();
         for (const item of list.items) {
           const link = linkOf.get(item.no);
-          const found: Resolved | Waiting = yield* resolve(source, item, link, newGrades).pipe(
-            // It was loaded before, so what it is has not changed: a grade was renamed, say.
-            Effect.catchTag("Waiting", (w) =>
-              Effect.succeed(
-                link
-                  ? { part: { id: link.partId, partNo: link.partNo }, made: false, note: "" }
-                  : w,
-              ),
-            ),
-          );
-          if (found instanceof Waiting) {
+          let found = catalogue.resolve(source, item, link);
+          // It was loaded before, so what it is has not changed: a grade was renamed, say.
+          if ("waiting" in found && link) found = { part: catalogue.byId(link.partId), note: "" };
+          if ("waiting" in found) {
             lines.push({
               no: item.no,
               description: item.description,
@@ -461,27 +515,39 @@ export class StockImport extends Context.Service<
               before: 0,
               after: 0,
               value: round2(item.quantity * (item.unitCost ?? 0)),
-              detail: found.reason,
+              detail: found.waiting,
             });
             continue;
           }
-          const group = groups.get(found.part.id) ?? { part: found.part, entries: [] };
-          group.entries.push({ item, made: found.made, note: found.note });
-          groups.set(found.part.id, group);
+          const entries = groups.get(found.part) ?? [];
+          entries.push({ item, note: found.note });
+          groups.set(found.part, entries);
         }
         // Parts loaded before that nothing on the list is now.
         for (const link of links) {
-          if (!groups.has(link.partId)) {
-            const part = { id: link.partId, partNo: link.partNo };
-            groups.set(link.partId, { part, entries: [] });
-          }
+          const part = catalogue.byId(link.partId);
+          if (!groups.has(part)) groups.set(part, []);
         }
 
-        const plans = new Map<number, Plan>();
-        for (const { part, entries } of groups.values()) {
+        // What jobs hold is kept first, then the newest: stock goes out oldest first.
+        const ids = [...groups.keys()].flatMap((p) => (p.id === null ? [] : [p.id]));
+        const allLots =
+          ids.length === 0
+            ? []
+            : yield* sql`
+                SELECT id, part_id AS "partId", quantity::float8 AS quantity,
+                       unit_cost::float8 AS "unitCost", works_order_no IS NOT NULL AS held
+                FROM pallets WHERE part_id IN ${sql.in(ids)} AND quantity > 0
+                ORDER BY held DESC, created_at DESC, id DESC
+                FOR UPDATE
+              `.pipe(Effect.flatMap(decode(LotRow)));
+
+        const plans = new Map<Part, Plan>();
+        for (const [part, entries] of groups) {
           const before = links.filter((l) => l.partId === part.id);
-          const quantity = sum(entries.map((e) => e.item.quantity));
-          const lots = yield* lotsOf(part.id);
+          const lots = allLots.filter((l) => l.partId === part.id);
+          const items = entries.map((e) => e.item);
+          const quantity = sum(items.map((i) => i.quantity));
           const onHand = sum(lots.map((l) => l.quantity));
           const held = sum(lots.filter((l) => l.held).map((l) => l.quantity));
           const loaded = sum(before.map((l) => l.quantity));
@@ -500,97 +566,102 @@ export class StockImport extends Context.Service<
                     detail: `${held} are allocated to jobs, the list says ${quantity}`,
                   }
                 : null;
-          plans.set(part.id, { part, entries, before, lots, onHand, quantity, blocked });
+          const unitCost = costOver(items);
+          plans.set(part, { part, entries, before, lots, onHand, quantity, unitCost, blocked });
         }
-        // An entry whose stock cannot leave its old part does not go on its new one as well.
+        // An entry changing parts moves whole or not at all: never on both, never on neither.
         for (let again = true; again; ) {
           again = false;
           for (const plan of plans.values()) {
-            if (plan.blocked) continue;
             for (const { item } of plan.entries) {
-              const old = plans.get(linkOf.get(item.no)?.partId ?? plan.part.id);
-              if (!old?.blocked || old === plan) continue;
-              plan.blocked = {
-                outcome: old.blocked.outcome,
-                detail: `Its stock is still on ${old.part.partNo}`,
-              };
+              const link = linkOf.get(item.no);
+              const old = link && plans.get(catalogue.byId(link.partId));
+              if (!old || old === plan || !old.blocked === !plan.blocked) continue;
+              if (old.blocked) {
+                const detail = `Its stock is still on ${old.part.partNo}`;
+                plan.blocked = { outcome: old.blocked.outcome, detail };
+              } else if (plan.blocked) {
+                const detail = `Its stock cannot go on ${plan.part.partNo} yet`;
+                old.blocked = { outcome: plan.blocked.outcome, detail };
+              }
               again = true;
-              break;
             }
           }
         }
 
-        for (const plan of plans.values()) {
-          const { part, entries, before, lots, onHand, quantity, blocked } = plan;
-          const items = entries.map((e) => e.item);
-          let outcome: StockImportOutcome;
-          if (blocked) {
-            outcome = blocked.outcome;
-          } else {
-            const changed = yield* setStock({
-              partId: part.id,
-              lots,
-              quantity,
-              unitCost: costOver(items),
-              reference,
-              palletReference: `${source} ${items.map((i) => i.no).join(", ")}`,
-            });
-            outcome = items.length === 0 ? "emptied" : changed ? "set" : "unchanged";
-            // An entry has one row, so writing it on its new part takes it off its old one.
-            for (const link of before) {
-              if (items.some((i) => i.no === link.no)) continue;
-              yield* sql`
-                DELETE FROM stock_import_items
-                WHERE source = ${source} AND source_no = ${link.no} AND part_id = ${part.id}
-              `;
-            }
-            for (const item of items) {
-              const loaded = {
+        const all = [...plans.values()];
+        yield* make(
+          catalogue,
+          all.map((p) => p.part),
+        );
+        const going = all.filter((p) => !p.blocked);
+        const changed = yield* setStock(source, `${source} ${mmddyy(list.asOf)}`, going);
+
+        // An entry has one row, so writing it on its new part takes it off its old one.
+        const entries = going.flatMap((p) => p.entries.map((e) => ({ ...e, part: p.part })));
+        const kept = new Set(entries.map((e) => e.item.no));
+        const gone = going.flatMap((p) => p.before.map((l) => l.no)).filter((no) => !kept.has(no));
+        if (gone.length > 0) {
+          yield* sql`
+            DELETE FROM stock_import_items WHERE source = ${source} AND source_no IN ${sql.in(gone)}
+          `;
+        }
+        if (Arr.isReadonlyArrayNonEmpty(entries)) {
+          yield* sql`
+            INSERT INTO stock_import_items ${sql.insert(
+              Arr.map(entries, ({ item, part }) => ({
+                source,
+                source_no: item.no,
                 part_id: part.id,
                 quantity: round2(item.quantity),
                 unit_cost: item.unitCost,
-              };
-              yield* sql`
-                INSERT INTO stock_import_items ${sql.insert({ source, source_no: item.no, ...loaded })}
-                ON CONFLICT (source, source_no)
-                DO UPDATE SET ${sql.update(loaded)}, loaded_at = now()
-              `;
-            }
-          }
+              })),
+            )}
+            ON CONFLICT (source, source_no) DO UPDATE
+            SET part_id = EXCLUDED.part_id, quantity = EXCLUDED.quantity,
+                unit_cost = EXCLUDED.unit_cost, loaded_at = now()
+          `;
+        }
+
+        for (const plan of all) {
+          const { part, blocked, onHand } = plan;
           const shared = {
-            outcome,
+            outcome:
+              blocked?.outcome ??
+              (plan.entries.length === 0 ? "emptied" : changed.has(plan) ? "set" : "unchanged"),
             partNo: part.partNo,
             before: onHand,
-            after: blocked ? onHand : quantity,
-          };
-          for (const { item, made, note } of entries) {
+            after: blocked ? onHand : plan.quantity,
+          } as const;
+          for (const { item, note } of plan.entries) {
             lines.push({
               ...shared,
               no: item.no,
               description: item.description,
-              madePart: made,
+              madePart: part.make !== undefined,
               value: round2(item.quantity * (item.unitCost ?? 0)),
               detail: [
                 blocked?.detail ?? "",
                 note,
-                items.length > 1 ? `${items.length} entries share this part` : "",
+                plan.entries.length > 1 ? `${plan.entries.length} entries share this part` : "",
                 item.unitCost === null ? "No cost on the list" : "",
               ]
                 .filter(Boolean)
                 .join(". "),
             });
           }
-          if (entries.length === 0) {
+          if (plan.entries.length === 0) {
             lines.push({
               ...shared,
-              no: before.map((l) => l.no).join(", "),
-              description: before[0]?.description ?? "",
+              no: plan.before.map((l) => l.no).join(", "),
+              description: plan.before[0]?.description ?? "",
               madePart: false,
               value: 0,
               detail: blocked?.detail ?? "Loaded before, and nothing on the list is this part now",
             });
           }
         }
+        const newGrades = [...catalogue.newGrades.values()].map((g) => g.grade);
         const report: StockImportReport = { dryRun: options.dryRun, lines, newGrades };
         return report;
       });

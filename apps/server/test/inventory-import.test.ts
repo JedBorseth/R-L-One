@@ -132,7 +132,7 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
         const sql = yield* SqlClient.SqlClient;
         const source = zz("SRC");
         const rollGrade = zz("R");
-        const roll: StockTarget = { kind: "roll", grade: rollGrade, widthIn: 48 };
+        const roll: StockTarget = { kind: "roll", grade: rollGrade, widthIn: 32.8125 };
         const list = [
           item("ZZ1", roll, 1000.4567, 0.5),
           item("ZZ2", board(zz("G"), 40, 48), 5),
@@ -147,6 +147,12 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
         const line = second.lines.find((l) => l.no === "ZZ1")!;
         expect(line).toMatchObject({ outcome: "set", madePart: true, after: 1000.46 });
         yield* expectStock(line.partNo, 1000.46, 500.23);
+        // A width in sixteenths is kept to a thousandth, and is still the same roll next time.
+        const third = yield* run(source, list);
+        expect(third.lines.find((l) => l.no === "ZZ1")).toMatchObject({
+          outcome: "unchanged",
+          partNo: line.partNo,
+        });
       }),
     );
   });
@@ -229,6 +235,40 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
       }),
     );
   });
+
+  it.effect(
+    "takes nothing jobs hold, and leaves an entry where it is until its new part is free",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const source = zz("SRC");
+        const { partId } = yield* fixtures.boardPart(zz("G"));
+        const { partNo } = yield* StockRepo.use((s) => s.getPart(partId));
+        const customer = yield* fixtures.customer();
+        const { specVersionId } = yield* fixtures.spec(customer);
+        const madeId = yield* fixtures.finishedPart(specVersionId, customer);
+        const [job] = yield* sql<{ woNo: number }>`
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+          VALUES (next_number('sales_order'), ${madeId}, 1, current_date + 14)
+          RETURNING wo_no AS "woNo"
+        `;
+        yield* StockLedger.use((l) =>
+          l.receive({
+            type: "adjustment",
+            partId,
+            quantity: 60,
+            unitCost: 1,
+            worksOrderNo: job!.woNo,
+            reference: "Test",
+          }),
+        ).pipe(Effect.provideService(CurrentUser, testUser));
+        yield* run(source, [item("ZZ1", { kind: "other" }, 40, 1)]);
+        const report = yield* run(source, [item("ZZ1", { kind: "part", partNo }, 40, 1)]);
+        expect(report.lines.map((l) => l.outcome)).toEqual(["held for jobs", "held for jobs"]);
+        yield* expectStock(partNo, 60, 60);
+        yield* expectStock(`${source} ZZ1`, 40, 40);
+      }),
+  );
 
   it.effect("a dry run says what it would do and leaves nothing behind", () =>
     Effect.gen(function* () {
