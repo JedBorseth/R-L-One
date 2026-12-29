@@ -29,6 +29,9 @@ To print a batch (several job sheets, the day's invoices, POs), use the area's p
 - Documents print on US Letter, portrait unless the document says otherwise. Labels print one to
   a page on an ordinary office printer.
 - The sidebar, top bar and dark mode never print: the page prints on white.
+- The browser's own date, page title, web address and page count don't print, in Chrome or Edge.
+  Landscape lists and reports have a page number in the bottom right corner. In another browser,
+  turn off **Headers and footers** in the print dialog.
 - RL One doesn't store the printed copy; printing again prints the record as it is now. Some
   documents record that they were printed, and a reprint can be marked "Copy" when asked.
 - **Print immediately**: an admin can set your preferences so the print dialog opens by itself

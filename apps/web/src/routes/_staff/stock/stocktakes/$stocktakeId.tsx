@@ -20,6 +20,7 @@ import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
+import { REPORT_PAGE } from "@/components/report/report";
 import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
@@ -380,7 +381,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         </div>
       }
     >
-      <PrintStyles page="size: letter landscape; margin: 0.4in;" />
+      <PrintStyles page={REPORT_PAGE} />
       <Section title="Progress">
         <div className="space-y-4">
           <div className="flex flex-wrap gap-8">

@@ -120,3 +120,17 @@ test("prints a credit note and several documents in one run", async ({ page, req
   await expect(note).toContainText("168.00 CAD");
   await expect(note).toContainText("Total credit");
 });
+
+test("prints without the browser's own date, title, address and page count", async ({
+  page,
+  request,
+}) => {
+  const { invoice } = await bcInvoice(request);
+  await page.goto(`/invoices/${invoice.invoiceNo}/print`);
+  await expect(page.getByRole("article", { name: `Invoice ${invoice.invoiceNo}` })).toBeVisible();
+  // Chrome adds them where the page's margins are empty, so asking for them must add nothing.
+  const pdf = (displayHeaderFooter: boolean) =>
+    page.pdf({ preferCSSPageSize: true, displayHeaderFooter });
+  const [asked, without] = [await pdf(true), await pdf(false)];
+  expect(asked.length).toBe(without.length);
+});
