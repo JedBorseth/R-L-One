@@ -1,0 +1,137 @@
+import type {
+  CompanySettings,
+  InvoiceDetail,
+  InvoiceLine,
+  InvoicePriceUnit,
+  InvoiceTax,
+} from "@rl-one/domain";
+import { companyAddressLines } from "@/lib/company-address";
+import { formatDate, formatInteger, formatNumber, formatRate } from "@/lib/format";
+
+/**
+ * What an invoice or credit note says, word for word, for the printed document
+ * (components/invoices/pdf/) and the staff screens. No React here: the PDF loads it in the
+ * browser and in Node alike.
+ */
+
+/** "Invoice" or "Credit note". */
+export const documentTitle = (type: InvoiceDetail["type"]) =>
+  type === "credit_note" ? "Credit note" : "Invoice";
+
+/** The PDF's title and file name: "Invoice 500123", or how many a batch holds. */
+export const invoicesTitle = (invoices: ReadonlyArray<InvoiceDetail>) => {
+  const [only] = invoices;
+  return invoices.length === 1 && only
+    ? `${documentTitle(only.type)} ${only.invoiceNo}`
+    : `${invoices.length} invoices and credit notes`;
+};
+
+/** "per 1,000", "each", "lot": how a line's price reads. */
+export const perText = (unit: InvoicePriceUnit | undefined) => {
+  if (!unit) return "";
+  if (unit.perValue === 0) return "lot";
+  if (unit.perValue === 1) return "each";
+  return `per ${formatInteger(unit.perValue)}`;
+};
+
+/** The banner over a void or draft document; null over one that is issued. */
+export const statusBanner = (inv: InvoiceDetail) => {
+  if (inv.status === "void") return "Void: this document was cancelled and is not payable.";
+  if (inv.status === "pending")
+    return `Draft: this ${documentTitle(inv.type).toLowerCase()} has not been issued yet.`;
+  return null;
+};
+
+/**
+ * What the invoice says about the shipment and its references (SOPe002): despatch date,
+ * haulier, note number, weights, volume, stillages and a credit note's own reference. Only
+ * the facts it has.
+ */
+export const shipmentFacts = (inv: InvoiceDetail): ReadonlyArray<readonly [string, string]> => {
+  const facts: Array<readonly [string, string]> = [];
+  if (inv.despatchedOn) facts.push(["Shipped on", formatDate(inv.despatchedOn)]);
+  if (inv.haulier) facts.push(["Haulier", inv.haulier]);
+  if (inv.noteNo) facts.push(["Note no.", inv.noteNo]);
+  if (inv.creditRef) facts.push(["Credit ref.", inv.creditRef]);
+  if (inv.grossWeight !== null) facts.push(["Gross weight", `${formatNumber(inv.grossWeight)} lb`]);
+  if (inv.netWeight !== null) facts.push(["Net weight", `${formatNumber(inv.netWeight)} lb`]);
+  if (inv.volume !== null) facts.push(["Volume", `${formatNumber(inv.volume)} ft³`]);
+  if (inv.stillages !== null) facts.push(["Stillages", formatInteger(inv.stillages)]);
+  return facts;
+};
+
+/** "+10% plussage · 5% discount", "Price credit", or null for a plain line. */
+export const lineAdjustments = (line: InvoiceLine): string | null => {
+  const parts = [
+    line.priceCredit ? "Price credit" : null,
+    line.plussagePct > 0 ? `+${formatNumber(line.plussagePct)}% plussage` : null,
+    line.discountPct > 0 ? `${formatNumber(line.discountPct)}% discount` : null,
+  ].filter((p): p is string => p !== null);
+  return parts.length === 0 ? null : parts.join(" · ");
+};
+
+/**
+ * How one line of an invoice's tax summary reads: "GST 5%", "PST 7%", "No tax". A code that is
+ * not split prints its description, which often names the rate already ("HST 13%").
+ */
+export const invoiceTaxLabel = (tax: Pick<InvoiceTax, "name" | "ratePct">): string =>
+  tax.name === "No tax" || tax.name.includes("%")
+    ? tax.name
+    : `${tax.name} ${formatRate(tax.ratePct)}%`;
+
+/**
+ * A line's Tax cell: the taxes its code charges, from the invoice's tax summary, joined with
+ * " + "; else its rate, else "—" when it bears no tax. A line's tax code can differ from the
+ * customer's, so each line spells its own out (OrderlineBOX printed only the code letter).
+ */
+export const lineTaxText = (inv: InvoiceDetail, l: InvoiceLine) => {
+  const names = [
+    ...new Set(
+      inv.taxes
+        .filter((t) => l.taxCode !== null && t.taxCode === l.taxCode)
+        .map((t) => (t.ratePct > 0 ? invoiceTaxLabel(t) : t.name)),
+    ),
+  ];
+  if (names.length > 0) return names.join(" + ");
+  return l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatRate(l.taxRatePct)}%`;
+};
+
+/**
+ * The references a line names of its own: theirs, its PO when it differs from the invoice's,
+ * and our order when the invoice covers several. "" when none.
+ */
+export const lineRefText = (inv: InvoiceDetail, l: InvoiceLine) =>
+  [
+    l.customerRef && `Your ref ${l.customerRef}`,
+    l.customerPo && l.customerPo !== inv.customerPo && `Your PO ${l.customerPo}`,
+    inv.salesOrderNo === null && l.orderNo !== null && `Our order ${l.orderNo}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** The tax registration numbers in the footer: the tax codes', then the company's for the rest. */
+export const taxRegistrations = (
+  inv: InvoiceDetail,
+  company: CompanySettings | null,
+): ReadonlyArray<readonly [string, string]> => {
+  const byName = new Map(
+    inv.taxes.filter((t) => t.registrationNo).map((t) => [t.name, t.registrationNo]),
+  );
+  for (const r of company?.taxRegistrations ?? []) {
+    if (!byName.has(r.name)) byName.set(r.name, r.number);
+  }
+  return [...byName.entries()];
+};
+
+/** RL Packaging as the letterhead names it, with its address and how to reach it. */
+export const companyLetterhead = (company: CompanySettings | null) => {
+  const name = company?.name || "RL Packaging";
+  const address = company ? companyAddressLines(company) : [];
+  const lines = company
+    ? [
+        ...address,
+        [company.phone && `Tel. ${company.phone}`, company.email].filter(Boolean).join(" · "),
+      ].filter(Boolean)
+    : [];
+  return { name, address, lines };
+};

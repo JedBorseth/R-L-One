@@ -4,21 +4,20 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
-import { Fragment, type ReactNode, useMemo } from "react";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { type ReactNode, useMemo } from "react";
+import { PdfView, usePdf } from "@/components/pdf/pdf-view";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
-import { documentTitle, InvoiceDocument } from "./invoice-document";
+import { documentTitle, invoicesTitle } from "./invoice-wording";
+import type { InvoicePdfInput } from "./pdf/invoice-pdf-file";
+import { makeInvoicePdf } from "./pdf/make-invoice-pdf";
 
 /**
  * The print page for one invoice or credit note (`/invoices/$invoiceNo/print`) or several
- * (`/invoices/print?nos=…`, or a number range, a date range or a customer's, one page each).
+ * (`/invoices/print?nos=…`, or a number range, a date range or a customer's): one PDF, made in
+ * the browser, each document from a new page, to print or download.
  * Printing records nothing and leaves every status as it is: accounting issues invoices as a
  * separate step.
  * `copy` marks every page "Copy", for reprints.
@@ -58,15 +57,19 @@ export function BackToInvoices({ invoiceNo }: { readonly invoiceNo: number | nul
 export function CopyToggle({
   copy,
   onCopyChange,
+  disabled = false,
 }: {
   readonly copy: boolean;
   readonly onCopyChange: (copy: boolean) => void;
+  /** Until the documents have loaded: the PDF is made only then. */
+  readonly disabled?: boolean;
 }) {
   return (
     <div className="flex items-center gap-2">
       <Checkbox
         id="print-copy"
         checked={copy}
+        disabled={disabled}
         onCheckedChange={(checked) => onCopyChange(checked === true)}
       />
       <Label htmlFor="print-copy" className="text-sm font-normal">
@@ -90,7 +93,7 @@ export function InvoicesPrint({
   /** Shown above the documents on screen (the range form). */
   readonly before?: ReactNode;
 }) {
-  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
+  const companyResult = useAtomValue(companySettingsAtom);
   const single = invoiceNos.length === 1 ? (invoiceNos[0] ?? null) : null;
   const key = invoiceNos.join(",");
   const atom = useMemo(() => {
@@ -99,9 +102,24 @@ export function InvoicesPrint({
   }, [key]);
   const results = useAtomValue(atom);
   const back = <BackToInvoices invoiceNo={single} />;
-  const loaded = results.flatMap((r) =>
-    AsyncResult.isSuccess(r.result) ? [r.result.value as InvoiceDetail] : [],
+  const loaded = useMemo(
+    () =>
+      results.flatMap((r) =>
+        AsyncResult.isSuccess(r.result) ? [r.result.value as InvoiceDetail] : [],
+      ),
+    [results],
   );
+  // Setup › Company prints as it loaded; one that failed to load prints the logo and name.
+  const companyLoaded = !AsyncResult.isInitial(companyResult);
+  const company = AsyncResult.getOrElse(companyResult, () => null);
+  const input = useMemo<InvoicePdfInput | null>(
+    () =>
+      loaded.length === results.length && loaded.length > 0 && companyLoaded
+        ? { invoices: loaded, company, copy }
+        : null,
+    [loaded, results.length, company, companyLoaded, copy],
+  );
+  const pdf = usePdf(input, makeInvoicePdf);
   const title =
     titleOverride ??
     (single !== null
@@ -138,30 +156,26 @@ export function InvoicesPrint({
   }
   const drafts = loaded.filter((i) => i.status === "pending").length;
   return (
-    <PrintShell
+    <PdfView
+      pdf={pdf}
+      fileName={invoicesTitle(loaded)}
+      frameTitle={single !== null ? `${title} PDF` : "Invoices PDF"}
       title={title}
       back={back}
       actions={
-        <>
-          {onCopyChange && <CopyToggle copy={copy} onCopyChange={onCopyChange} />}
-          <PrintButton />
-        </>
+        onCopyChange && (
+          <CopyToggle copy={copy} onCopyChange={onCopyChange} disabled={input === null} />
+        )
       }
     >
       {before}
       {drafts > 0 && (
-        <p className="text-muted-foreground text-sm print:hidden">
+        <p className="text-muted-foreground text-sm">
           {drafts === 1 && single !== null
             ? "Not issued yet: it prints marked as a draft. Issue it from the invoice to make it final."
             : `${drafts} of these are not issued yet and print marked as drafts.`}
         </p>
       )}
-      {loaded.map((inv, i) => (
-        <Fragment key={inv.invoiceNo}>
-          <InvoiceDocument invoice={inv} company={company} copy={copy} />
-          {i < loaded.length - 1 && <div className="print-page-break" />}
-        </Fragment>
-      ))}
-    </PrintShell>
+    </PdfView>
   );
 }

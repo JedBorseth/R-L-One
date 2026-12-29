@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
+import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -53,7 +54,6 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
 }) => {
   const { code, taxCode, invoice } = await bcInvoice(request);
   const no = invoice.invoiceNo;
-  await stubPrint(page);
   await page.goto(`/invoices/${no}`);
   // The invoice page splits the tax as the printed invoice does, then gives the total.
   await expect(page.getByText(`GST 5% (${taxCode})`)).toBeVisible();
@@ -64,30 +64,27 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   await page.getByRole("link", { name: "Print manual invoice" }).click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${no}/print$`));
 
-  const doc = page.getByRole("article", { name: `Invoice ${no}` });
-  // The letterhead carries R&L Packaging's logo.
-  await expect(doc.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
-  await expect(doc).toContainText(`ZZ Invoice ${code}`);
-  await expect(doc).toContainText("1 ZZ Mill Road");
-  await expect(doc).toContainText("Testville BC");
-  await expect(doc).toContainText(`PO-${code}`);
-  await expect(doc).toContainText("Net 30");
-  await expect(doc).toContainText("per 1,000");
-  // Goods 1,300.00; GST 5% 65.00 and PST 7% 91.00 on their own lines; 1,456.00 due.
-  await expect(doc).toContainText("1,300.00");
-  await expect(doc.locator("dt").filter({ hasText: "GST 5%" })).toBeVisible();
-  await expect(doc.locator("dt").filter({ hasText: "PST 7%" })).toBeVisible();
+  const pdf = await downloadPdf(page);
+  expect(pdf.fileName).toBe(`Invoice ${no}.pdf`);
+  const doc = pdf.text;
+  expect(doc).toContain(`ZZ Invoice ${code}`);
+  expect(doc).toContain("1 ZZ Mill Road");
+  expect(doc).toContain("Testville BC");
+  expect(doc).toContain(`PO-${code}`);
+  expect(doc).toContain("Net 30");
+  expect(doc).toContain("per 1,000");
   // Each line spells out the taxes its code charges.
-  const cartons = doc.getByRole("row").filter({ hasText: "ZZ cartons" });
-  await expect(cartons.getByRole("cell").nth(3)).toHaveText("GST 5% + PST 7%");
-  await expect(doc).toContainText("65.00");
-  await expect(doc).toContainText("91.00");
-  await expect(doc).toContainText("1,456.00 CAD");
-  await expect(doc).toContainText("GST registration no. ZZ0000 RT0001");
-  await expect(doc).toContainText("has not been issued yet");
-
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
+  expect(between(doc, "ZZ cartons", "ZZ print plates")).toContain("GST 5% + PST 7%");
+  // Goods 1,300.00; GST 5% 65.00 and PST 7% 91.00 on their own lines; 1,456.00 due.
+  const totals = between(doc, "Goods", "Total due");
+  expect(totals).toContain("1,300.00");
+  expect(totals).toMatch(/GST 5% on 1,300.00 65.00/);
+  expect(totals).toMatch(/PST 7% on 1,300.00 91.00/);
+  expect(doc).toContain("1,456.00 CAD");
+  expect(doc).toContain("GST registration no. ZZ0000 RT0001");
+  expect(doc).toContain("HAS NOT BEEN ISSUED YET");
+  // Print prints the PDF once the viewer has it.
+  await expect(page.getByTitle(`Invoice ${no} PDF`)).toBeVisible();
   // Printing is not issuing.
   const after = await rpc<Invoice>(request, "getInvoice", { invoiceNo: no });
   expect(after.status).toBe("pending");
@@ -95,8 +92,9 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   // Once issued, it prints without the draft notice.
   await rpc(request, "issueInvoices", { invoiceNos: [no] });
   await page.reload();
-  await expect(doc).toContainText("1,456.00 CAD");
-  await expect(doc).not.toContainText("has not been issued yet");
+  const issued = (await downloadPdf(page)).text;
+  expect(issued).toContain("1,456.00 CAD");
+  expect(issued).not.toContain("HAS NOT BEEN ISSUED YET");
 });
 
 test("prints a credit note and several documents in one run", async ({ page, request }) => {
@@ -110,27 +108,18 @@ test("prints a credit note and several documents in one run", async ({ page, req
 
   await page.goto(`/invoices/print?nos=${invoice.invoiceNo},${credit.invoiceNo}`);
   await expect(page.getByRole("heading", { name: "2 invoices and credit notes" })).toBeVisible();
-  await expect(page.getByRole("article", { name: `Invoice ${invoice.invoiceNo}` })).toBeVisible();
-  const note = page.getByRole("article", { name: `Credit note ${credit.invoiceNo}` });
-  await expect(note).toContainText(`Against invoice ${invoice.invoiceNo}`);
-  await expect(note).toContainText("ZZ damaged in transit");
+  const pdf = await downloadPdf(page);
+  expect(pdf.fileName).toBe("2 invoices and credit notes.pdf");
+  // Each starts a page of its own.
+  expect(pdf.pages).toHaveLength(2);
+  expect(pdf.pages[0]).toContain(`Invoice ${invoice.invoiceNo}`);
+  const note = pdf.pages[1] ?? "";
+  expect(note).toContain("CREDIT NOTE");
+  expect(note).toContain(`Against invoice ${invoice.invoiceNo}`);
+  expect(note).toContain("ZZ damaged in transit");
   // 150.00 credited, with 7.50 GST and 10.50 PST: 168.00.
-  await expect(note).toContainText("7.50");
-  await expect(note).toContainText("10.50");
-  await expect(note).toContainText("168.00 CAD");
-  await expect(note).toContainText("Total credit");
-});
-
-test("prints without the browser's own date, title, address and page count", async ({
-  page,
-  request,
-}) => {
-  const { invoice } = await bcInvoice(request);
-  await page.goto(`/invoices/${invoice.invoiceNo}/print`);
-  await expect(page.getByRole("article", { name: `Invoice ${invoice.invoiceNo}` })).toBeVisible();
-  // Chrome adds them where the page's margins are empty, so asking for them must add nothing.
-  const pdf = (displayHeaderFooter: boolean) =>
-    page.pdf({ preferCSSPageSize: true, displayHeaderFooter });
-  const [asked, without] = [await pdf(true), await pdf(false)];
-  expect(asked.length).toBe(without.length);
+  expect(note).toContain("7.50");
+  expect(note).toContain("10.50");
+  expect(note).toContain("168.00 CAD");
+  expect(note).toContain("Total credit");
 });

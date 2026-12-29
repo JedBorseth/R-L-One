@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 
@@ -52,10 +53,11 @@ test("reprints one customer's invoices, on their own or inside a number range", 
   await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible({
     timeout: 30_000,
   });
-  const doc = page.getByRole("article", { name: `Invoice ${first.invoiceNo}` });
-  await expect(doc).toContainText("ZZ first cartons");
-  await expect(doc.getByTestId("copy-mark")).toHaveText("Copy");
-  await expect(page.getByRole("article", { name: `Invoice ${second.invoiceNo}` })).toHaveCount(0);
+  const doc = (await downloadPdf(page)).text;
+  expect(doc).toContain("ZZ first cartons");
+  expect(doc).toContain(`INVOICE (COPY)`);
+  expect(doc).toContain(`Invoice ${first.invoiceNo} ·`);
+  expect(doc).not.toContain("ZZ second cartons");
 
   // The number range holds both customers' invoices (and anyone else's in between); the
   // customer narrows it to their own.
@@ -63,10 +65,9 @@ test("reprints one customer's invoices, on their own or inside a number range", 
   await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByRole("article", { name: `Invoice ${second.invoiceNo}` })).toContainText(
-    "ZZ second cartons",
-  );
-  await expect(page.getByRole("article", { name: `Invoice ${first.invoiceNo}` })).toHaveCount(0);
+  const narrowed = (await downloadPdf(page)).text;
+  expect(narrowed).toContain("ZZ second cartons");
+  expect(narrowed).not.toContain("ZZ first cartons");
   // The form shows what was asked, to change and ask again.
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(second.code);
   await expect(page.getByLabel("From invoice no.")).toHaveValue(String(low));
