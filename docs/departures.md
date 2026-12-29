@@ -4291,5 +4291,5 @@ Why: the owner wants customers told their goods arrived, with the signature as p
 sending photos of their dock or telling a customer about a problem before the office has
 spoken to them; carriers send their own paperwork. RL One sales orders have no contact of their
 own, so "the order's contact" is the contact on the item ordered (the spec's contact).
-Migration `20270209221557_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
+Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).

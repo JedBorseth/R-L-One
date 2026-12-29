@@ -389,7 +389,7 @@ the proof of delivery, from our trucks only"):
 
 Code: `apps/server/src/despatch/ProofEmails.ts`, `DriverService.record`,
 `apps/web/src/components/despatch/proof-of-delivery.tsx`, migration
-`20270209221557_proof_of_delivery_emails.sql`.
+`20270210000556_proof_of_delivery_emails.sql`.
 
 ## Freight
 
