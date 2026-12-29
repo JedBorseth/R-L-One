@@ -21,8 +21,10 @@ import {
   partitionHints,
   partitionMachPerPc,
   partitionMachSetup,
+  partitionMm,
   partitionStockPieces,
   partitionWithCutting,
+  partitionWithMetric,
   r4,
   stockSheetOnPartition,
 } from "@rl-one/domain/quoting";
@@ -346,7 +348,7 @@ export function PartitionForm({
               type="checkbox"
               className="accent-foreground size-4"
               checked={I.metric}
-              onChange={(e) => set({ metric: e.target.checked })}
+              onChange={(e) => onChange(partitionWithMetric(I, e.target.checked, R))}
             />
             Metric (mm)
           </label>
@@ -995,7 +997,7 @@ export function PartitionForm({
         metric={I.metric}
         onUse={(L, W) =>
           I.metric
-            ? set({ mmL: Math.round(L * 25.4), mmW: Math.round(W * 25.4) })
+            ? set({ mmL: partitionMm(L, R), mmW: partitionMm(W, R) })
             : set({ L: Math.round(L * 1000) / 1000, W: Math.round(W * 1000) / 1000 })
         }
       />

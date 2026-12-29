@@ -12,6 +12,8 @@ import {
   num,
   numOr,
   r4,
+  round,
+  round16,
   type SheetLine,
   sheetOrder,
 } from "../common.ts";
@@ -324,9 +326,46 @@ const dieInputOf = (I: PartitionInputs, key: PartitionPart["key"]): PartitionDie
 export const partitionUsesSets = (I: PartitionInputs, R: PartitionRates) =>
   setsLayoutOf(I, cellOf(I, R));
 
+/** Inches in a millimetre, from the rates. */
+const inchesPerMm = (R: PartitionRates) => numOr(R.metricFactor, 0.03937);
+
+/** Inches as the millimetres the form shows, to a tenth. */
+export const partitionMm = (inches: number, R: PartitionRates) => {
+  const f = inchesPerMm(R);
+  return round(num(inches) / (f > 0 ? f : 0.03937), 1);
+};
+
+/**
+ * Ticks or unticks "Metric (mm)", carrying the box's sizes over to the unit it goes to. A size
+ * that was a whole sixteenth comes back as that sixteenth, and one typed in millimetres comes
+ * back as typed, so ticking and unticking changes nothing.
+ */
+export const partitionWithMetric = (
+  I: PartitionInputs,
+  metric: boolean,
+  R: PartitionRates,
+): PartitionInputs => {
+  if (metric === I.metric) return I;
+  if (metric) {
+    return {
+      ...I,
+      metric,
+      mmL: partitionMm(I.L, R),
+      mmW: partitionMm(I.W, R),
+      mmH: partitionMm(I.H, R),
+    };
+  }
+  const inches = (mm: number) => {
+    const exact = num(mm) * inchesPerMm(R);
+    const sixteenth = round16(exact);
+    return partitionMm(sixteenth, R) === round(num(mm), 1) ? sixteenth : r4(exact);
+  };
+  return { ...I, metric, L: inches(I.mmL), W: inches(I.mmW), H: inches(I.mmH) };
+};
+
 export const partitionGeometry = (I: PartitionInputs, R: PartitionRates): PartitionGeometry => {
   const cell = cellOf(I, R);
-  const f = numOr(R.metricFactor, 0.03937);
+  const f = inchesPerMm(R);
   const L = I.metric ? num(I.mmL) * f : num(I.L);
   const W = I.metric ? num(I.mmW) * f : num(I.W);
   const H = I.metric ? num(I.mmH) * f : num(I.H);
