@@ -12,6 +12,6 @@ export const exportMarketingContactsLookup = RlOneClient.lookup("exportMarketing
 /** The sectors accounts are grouped by, for the marketing export's filter. */
 export const sectorChoicesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "sector", limit: 500 },
+  { kind: "sector" },
   { timeToLive: "5 minutes" },
 );

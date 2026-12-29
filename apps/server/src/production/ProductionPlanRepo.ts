@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type Followed, followFilters, forViewer } from "../shared/followFilters.ts";
+import { offsetPage } from "../shared/Paging.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { JOB_ORDER_NO, JOB_SAMPLE_JSON, WORKS_ORDER_FROM } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
@@ -108,6 +109,9 @@ export class ProductionPlanRepo extends Context.Service<
 export const ProductionPlanHandlers = ProductionPlanRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* ProductionPlanRepo;
-    return { productionPlan: (input) => forViewer(input, repo.plan) };
+    return {
+      productionPlan: (input) => forViewer(input, repo.plan),
+      pageProductionPlan: (input) => forViewer(input, (mine) => offsetPage(repo.plan, mine)),
+    };
   }),
 ).pipe(Layer.provide(ProductionPlanRepo.layer));

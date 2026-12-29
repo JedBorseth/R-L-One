@@ -4,6 +4,7 @@ import type {
   IsoDate,
   ListTripsPayload,
 } from "@rl-one/domain";
+import { wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 
 /** Trips and the day's board (docs/transport.md, "Trips"). */
@@ -24,13 +25,16 @@ export const saveTripPickupMutation = RlOneClient.mutation("saveTripPickup");
 export const removeTripPickupMutation = RlOneClient.mutation("removeTripPickup");
 
 export const tripListAtom = (input: ListTripsPayload) =>
-  RlOneClient.query("listTrips", input, { reactivityKeys: [tripsKey] });
+  wholeListAtom("pageTrips", input, { reactivityKeys: [tripsKey], rowKey: (trip) => trip.tripNo });
 
 export const tripSheetAtom = (tripNo: number) =>
   RlOneClient.query("getTripSheet", { tripNo }, { reactivityKeys: [tripsKey] });
 
 export const deliveryScheduleAtom = (input: DeliverySchedulePayload) =>
-  RlOneClient.query("deliverySchedule", input, { reactivityKeys: [tripsKey] });
+  wholeListAtom("pageDeliverySchedule", input, {
+    reactivityKeys: [tripsKey],
+    rowKey: (row) => `${row.salesOrderLineId}-${row.callOffSeq ?? 0}`,
+  });
 
 export const deliveryScheduleByDayAtom = (
   input: Parameters<typeof RlOneClient.query<"deliveryScheduleByDay">>[1],

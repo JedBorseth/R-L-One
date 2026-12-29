@@ -69,6 +69,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { DashboardBackLink } from "@/lib/from-dashboard";
+import { everyRow } from "@/lib/paged-list";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -130,8 +131,8 @@ function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   const result = useAtomValue(customerAtom(code));
   // The side panels need only the code: start their queries with the customer's.
   const { canCall } = useAccess();
-  useAtomMount(queryIf(canCall("listSalesOrders"), () => customerOrdersAtom(code)));
-  useAtomMount(queryIf(canCall("listInvoices"), () => customerInvoicesAtom(code)));
+  useAtomMount(queryIf(canCall("pageSalesOrders"), () => customerOrdersAtom(code)));
+  useAtomMount(queryIf(canCall("pageInvoices"), () => customerInvoicesAtom(code)));
   useAtomMount(contactsAtom(code));
   useAtomMount(allDeliveryAddressesAtom(code));
   useAtomMount(customerTasksAtom(code));
@@ -403,8 +404,9 @@ function Highlights({
   readonly openTasks: number | undefined;
 }) {
   const showMoney = useAccess().can("prices.view");
-  const orderRows = AsyncResult.isSuccess(orders) ? orders.value : undefined;
-  const invoiceRows = AsyncResult.isSuccess(invoices) ? invoices.value : undefined;
+  // The figures add up every order and invoice: they wait for the last page.
+  const orderRows = everyRow(orders);
+  const invoiceRows = everyRow(invoices);
 
   const since = `${monthKey(todayIso(), -11)}-01`;
   const ordered12 = orderRows

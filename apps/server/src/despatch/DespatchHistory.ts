@@ -1,4 +1,8 @@
-import { DespatchHistoryLine, type ListDespatchHistoryPayload } from "@rl-one/domain";
+import {
+  DespatchHistoryLine,
+  DespatchTimingCounts,
+  type ListDespatchHistoryPayload,
+} from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,6 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { shipmentDueOn } from "../sales/deliveries.ts";
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
+const decodeTiming = Schema.decodeUnknownEffect(Schema.Array(DespatchTimingCounts));
 
 /** When the line was due (docs/sales.md, "Call-offs"). */
 const DUE_ON = shipmentDueOn("sol", "co");
@@ -21,6 +26,8 @@ export class DespatchHistory extends Context.Service<
     readonly list: (
       input: ListDespatchHistoryPayload,
     ) => Effect.Effect<ReadonlyArray<DespatchHistoryLine>>;
+    /** How many of those lines went early, on time and late, every one counted. */
+    readonly timing: (input: ListDespatchHistoryPayload) => Effect.Effect<DespatchTimingCounts>;
   }
 >()("rl-one/despatch/DespatchHistory") {
   static readonly layer = Layer.effect(
@@ -28,8 +35,19 @@ export class DespatchHistory extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const list = (input: ListDespatchHistoryPayload) => {
-        const filters = [
+      const historyFrom = sql`
+          FROM despatch_lines dl
+          JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
+          JOIN customers c ON c.code = d.customer_code
+          JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+          JOIN sales_orders so ON so.order_no = sol.order_no
+          JOIN parts p ON p.id = dl.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN styles st ON st.id = v.style_id
+          LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id`;
+
+      const filtersOf = (input: ListDespatchHistoryPayload) =>
+        sql.and([
           ...(input.includeCancelled === true ? [] : [sql`d.status = 'confirmed'`]),
           ...(input.from === undefined ? [] : [sql`d.despatch_date >= ${input.from}::date`]),
           ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
@@ -43,7 +61,23 @@ export class DespatchHistory extends Context.Service<
             : [sql`st.style_no = ${input.styleNo.trim().toUpperCase()}`]),
           ...(input.boughtInOnly === true ? [sql`coalesce(v.bought_in, false)`] : []),
           ...(input.lateOnly === true ? [sql`d.despatch_date > ${sql.literal(DUE_ON)}`] : []),
-        ];
+        ]);
+
+      const timing = (input: ListDespatchHistoryPayload) =>
+        sql`
+          SELECT count(*) FILTER (WHERE d.despatch_date < ${sql.literal(DUE_ON)})::int AS early,
+                 count(*) FILTER (WHERE d.despatch_date = ${sql.literal(DUE_ON)})::int AS "onTime",
+                 count(*) FILTER (WHERE d.despatch_date > ${sql.literal(DUE_ON)})::int AS late
+          ${historyFrom}
+          WHERE ${filtersOf(input)}
+        `.pipe(
+          Effect.flatMap(decodeTiming),
+          Effect.map(([counts]) => counts!),
+          Effect.orDie,
+          Effect.withSpan("DespatchHistory.timing"),
+        );
+
+      const list = (input: ListDespatchHistoryPayload) => {
         const order =
           input.sort === "note"
             ? sql`d.despatch_no DESC, dl.id`
@@ -70,15 +104,7 @@ export class DespatchHistory extends Context.Service<
                  CASE WHEN coalesce(d.net_weight, d.gross_weight) IS NULL OR t.qty <= 0 THEN NULL
                       ELSE round(coalesce(d.net_weight, d.gross_weight) * dl.quantity / t.qty, 2)
                  END::float8 AS weight
-          FROM despatch_lines dl
-          JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
-          JOIN customers c ON c.code = d.customer_code
-          JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
-          JOIN sales_orders so ON so.order_no = sol.order_no
-          JOIN parts p ON p.id = dl.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-          LEFT JOIN styles st ON st.id = v.style_id
-          LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
+          ${historyFrom}
           LEFT JOIN LATERAL (
             SELECT sum(x.quantity) AS qty FROM despatch_lines x WHERE x.despatch_no = d.despatch_no
           ) t ON true
@@ -87,13 +113,13 @@ export class DespatchHistory extends Context.Service<
             JOIN invoices i ON i.id = l.invoice_id
             WHERE l.despatch_line_id = dl.id AND i.status <> 'void'
           ) il ON true
-          WHERE ${sql.and(filters)}
+          WHERE ${filtersOf(input)}
           ORDER BY ${order}
           LIMIT ${Math.min(input.limit ?? 200, 1000)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie, Effect.withSpan("DespatchHistory.list"));
       };
 
-      return DespatchHistory.of({ list });
+      return DespatchHistory.of({ list, timing });
     }),
   );
 }

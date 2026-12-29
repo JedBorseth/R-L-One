@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import type { PageBounds } from "../shared/Paging.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeOverrides = Schema.decodeUnknownEffect(Schema.Array(CreditOverride));
@@ -87,7 +88,7 @@ export class CreditOverrides extends Context.Service<
   CreditOverrides,
   {
     readonly list: (
-      input: ListCreditOverridesPayload,
+      input: ListCreditOverridesPayload & PageBounds,
     ) => Effect.Effect<ReadonlyArray<typeof CreditOverride.Type>>;
     readonly create: (
       input: CreateCreditOverridePayload,
@@ -109,7 +110,7 @@ export class CreditOverrides extends Context.Service<
           Effect.map((rows) => rows[0]),
         );
 
-      const list = (input: ListCreditOverridesPayload) =>
+      const list = (input: ListCreditOverridesPayload & PageBounds) =>
         sql`
           ${sql.literal(SELECT)}
           WHERE ${sql.and([
@@ -125,7 +126,7 @@ export class CreditOverrides extends Context.Service<
                   : []),
           ])}
           ORDER BY o.created_at DESC, o.id DESC
-          LIMIT 500
+          LIMIT ${input.limit ?? 500} OFFSET ${input.offset ?? 0}
         `.pipe(
           Effect.flatMap(decodeOverrides),
           Effect.orDie,

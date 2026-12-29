@@ -190,14 +190,16 @@ function StaleLines({
   }
   if (!AsyncResult.isSuccess(result)) return <Skeleton className="h-40 rounded-xl" />;
   const lines = result.value;
+  // Delete takes every line found, so it waits for the last page.
+  const loadingMore = result.waiting;
   const canCancel = lines.length > 0 && canCall("cancelPurchaseOrderLines");
   return (
     <Panel
       title="Board orders to delete"
-      description={`${lines.length} ${lines.length === 1 ? "line" : "lines"} ordered before ${date(before)}`}
+      description={`${lines.length} ${lines.length === 1 ? "line" : "lines"} ordered before ${date(before)}${loadingMore ? " so far, loading more…" : ""}`}
       action={
         canCancel && (
-          <Button variant="destructive" onClick={() => setConfirming(true)}>
+          <Button variant="destructive" disabled={loadingMore} onClick={() => setConfirming(true)}>
             <Trash2Icon />
             Delete {lines.length} {lines.length === 1 ? "line" : "lines"}
           </Button>
@@ -209,13 +211,15 @@ function StaleLines({
         rows={lines}
         columns={columns}
         rowKey={(l) => l.id}
-        limit={500}
         empty="No old board orders in this range: nothing to delete."
       />
       {canCancel && <ConfirmDialog lines={lines} open={confirming} onOpenChange={setConfirming} />}
     </Panel>
   );
 }
+
+/** The most lines the server cancels in one call. */
+const CANCEL_AT_ONCE = 500;
 
 function ConfirmDialog({
   lines,
@@ -229,23 +233,28 @@ function ConfirmDialog({
   const cancel = useAtomSet(cancelPurchaseOrderLinesAtom, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [first, ...rest] = lines.map((l) => l.id);
   const run = async () => {
-    if (first === undefined) return;
     setBusy(true);
     setError(null);
-    const exit = await cancel({
-      payload: { ids: [first, ...rest] },
-      reactivityKeys: [purchasingKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      const n = exit.value.cancelled;
-      toast.success(`${n} board order ${n === 1 ? "line" : "lines"} deleted`);
-      onOpenChange(false);
-      return;
+    const ids = lines.map((l) => l.id);
+    let deleted = 0;
+    for (let i = 0; i < ids.length; i += CANCEL_AT_ONCE) {
+      const [first, ...rest] = ids.slice(i, i + CANCEL_AT_ONCE);
+      if (first === undefined) break;
+      const exit = await cancel({
+        payload: { ids: [first, ...rest] },
+        reactivityKeys: [purchasingKey],
+      });
+      if (Exit.isFailure(exit)) {
+        setBusy(false);
+        setError(describeExit(exit));
+        return;
+      }
+      deleted += exit.value.cancelled;
     }
-    setError(describeExit(exit));
+    setBusy(false);
+    toast.success(`${deleted} board order ${deleted === 1 ? "line" : "lines"} deleted`);
+    onOpenChange(false);
   };
   const poCount = new Set(lines.map((l) => l.poNo)).size;
   return (

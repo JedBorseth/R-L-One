@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type IsoDate, TRIP_LIST_LIMIT, type Trip, tripLabel, truckPallets } from "@rl-one/domain";
+import { type IsoDate, type Trip, tripLabel, truckPallets } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type Column, DataTable } from "@/components/data-table";
@@ -161,7 +161,6 @@ function TripListPage() {
                 )}
                 columns={columns}
                 rowKey={(t) => t.tripNo}
-                limit={TRIP_LIST_LIMIT}
                 empty="No trips match."
               />
             )}

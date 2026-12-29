@@ -4,14 +4,12 @@ import { useId } from "react";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { customerReturnsAtom } from "@/rpc/customer-returns";
-
-const LIMIT = 500;
+import { customerReturnsList } from "@/rpc/customer-returns";
 
 const returnsSearch = searchParams({
   customer: string,
@@ -36,15 +34,12 @@ function CustomerReturnsPage() {
   const customerId = useId();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const atom = customerReturnsAtom(
-    {
-      customerCode: search.customer?.toUpperCase(),
-      credited: search.credited === undefined ? undefined : search.credited === "yes",
-      returnedFrom: search.from as IsoDate | undefined,
-      returnedTo: search.to as IsoDate | undefined,
-    },
-    LIMIT,
-  );
+  const list = customerReturnsList({
+    customerCode: search.customer?.toUpperCase(),
+    credited: search.credited === undefined ? undefined : search.credited === "yes",
+    returnedFrom: search.from as IsoDate | undefined,
+    returnedTo: search.to as IsoDate | undefined,
+  });
   return (
     <Page
       title="Customer returns"
@@ -75,18 +70,17 @@ function CustomerReturnsPage() {
             <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
           </FilterBar>
-          <QueryView atom={atom}>
+          <PagedView query={list} noun="returns">
             {(rows) => (
               <CustomerReturnList
                 returns={rows}
                 showCustomer
                 showDespatch
                 showCosts={costs}
-                limit={LIMIT}
                 empty="No returns match. Record one from its BOL."
               />
             )}
-          </QueryView>
+          </PagedView>
         </div>
       </Section>
     </Page>

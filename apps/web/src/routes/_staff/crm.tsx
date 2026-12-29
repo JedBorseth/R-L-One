@@ -6,16 +6,14 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter, StaffFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, money, text } from "@/lib/format";
+import { pagedQuery } from "@/lib/paged-list";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
 import { unapprovedSpecsCreatedByQuery } from "@/rpc/specs";
-import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 200;
 
 const crmSearch = searchParams({
   status: literal(crmTaskStatuses),
@@ -86,13 +84,12 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
  * are shown created, so they can chase them to approval.
  */
 function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boolean }) {
-  const atom = unapprovedSpecsCreatedByQuery(email);
   return (
     <Section
       title="Unapproved items"
       description={`Items ${email} created that are waiting for approval.`}
     >
-      <QueryView atom={atom}>
+      <PagedView query={unapprovedSpecsCreatedByQuery(email)} noun="items">
         {(rows) => (
           <DataTable
             rows={rows}
@@ -100,11 +97,10 @@ function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boole
               showMoney ? specColumns : specColumns.filter((c) => c.header !== "Potential / yr")
             }
             rowKey={(s) => s.specNo}
-            limit={200}
             empty="No unapproved items."
           />
         )}
-      </QueryView>
+      </PagedView>
     </Section>
   );
 }
@@ -123,18 +119,19 @@ function CrmPage() {
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const shown = can("prices.view") ? columns : columns.filter((c) => c.header !== "Potential / yr");
   const canChange = canCall("updateCrmTask") || canCall("completeCrmTask");
+  // The unapproved items sit under the tasks, for staff who may see items.
+  const seeItems = canCall("pageSpecs");
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const atom = RlOneClient.query(
-    "listCrmTasks",
+  const list = pagedQuery(
+    "pageCrmTasks",
     {
       status: search.status ?? "open",
       ...(search.assignedTo ? { assignedTo: search.assignedTo } : {}),
       ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
-      limit: LIMIT,
     },
-    { reactivityKeys: [crmTasksKey] },
+    { reactivityKeys: [crmTasksKey], rowKey: (t) => t.id },
   );
 
   return (
@@ -164,20 +161,19 @@ function CrmPage() {
               onChange={(dueTo) => setSearch({ dueTo })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
+          <PagedView query={list} noun="tasks" auto={!seeItems}>
             {(rows) => (
               <DataTable
                 rows={rows}
                 columns={canChange ? [...shown, actionsColumn] : shown}
                 rowKey={(t) => t.id}
-                limit={LIMIT}
                 empty="No CRM tasks match."
               />
             )}
-          </QueryView>
+          </PagedView>
         </div>
       </Section>
-      {canCall("listSpecs") && (
+      {seeItems && (
         <UnapprovedSpecs
           email={search.assignedTo ?? user.email.toLowerCase()}
           showMoney={can("prices.view")}

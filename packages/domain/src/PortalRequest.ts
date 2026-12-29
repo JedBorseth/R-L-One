@@ -6,7 +6,9 @@ import {
   AccountCode,
   InvalidState,
   IsoDate,
+  ListPage,
   NotFound,
+  PageRequest,
   PositiveInt,
   RowId,
   ValidationFailed,
@@ -227,6 +229,11 @@ export class CustomerRequestRpcs extends RpcGroup.make(
   Rpc.make("listCustomerRequests", {
     payload: CustomerRequestFilter,
     success: Schema.Array(CustomerRequest),
+  }),
+  /** `listCustomerRequests` a page at a time, with no cap. */
+  Rpc.make("pageCustomerRequests", {
+    payload: { ...CustomerRequestFilter.fields, ...PageRequest },
+    success: ListPage(CustomerRequest),
   }),
   Rpc.make("getCustomerRequest", {
     payload: { id: RowId },

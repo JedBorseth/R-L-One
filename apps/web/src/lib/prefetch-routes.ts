@@ -6,6 +6,7 @@ import { figuresHidden } from "@/components/app/hidden-figures";
 import { accessOf } from "@/lib/access";
 import { prefetch } from "@/lib/atom-registry";
 import { todayIso } from "@/lib/format";
+import { wholeListFirstPage } from "@/lib/paged-list";
 import { getCachedSessionUser } from "@/lib/session-cache";
 import {
   contactsAtom,
@@ -36,7 +37,7 @@ import {
 import { quoteListFirstPage, quoteQuery, quoteSummaryQuery } from "@/rpc/quotes";
 import {
   minimumStockAtom,
-  openPalletsAtom,
+  openPalletCountsAtom,
   partDetailAtom,
   partMovementsAtom,
   stockPartsAtom,
@@ -121,7 +122,7 @@ const figureQueries: Readonly<Record<string, () => ReadonlyArray<Query>>> = {
   "/customers": () => [customerListSummaryAtom],
   "/orders": () => [orderBookSummaryQuery(todayIso(), 12)],
   "/invoices": () => [invoiceSummaryAtom(todayIso())],
-  "/stock": () => [minimumStockAtom, openPalletsAtom],
+  "/stock": () => [minimumStockAtom, openPalletCountsAtom],
 };
 
 /**
@@ -135,7 +136,9 @@ export function prefetchRoute(to: string, params: Params = {}): void {
   if (queries === undefined || user === undefined || user.status !== "active") return;
   const { canCall } = accessOf(user);
   const figures = figuresHidden(user.id, to) ? [] : (figureQueries[to]?.() ?? []);
-  for (const query of [...queries(params), ...figures]) {
+  for (const read of [...queries(params), ...figures]) {
+    // A list loaded page by page starts with its first page.
+    const query = wholeListFirstPage(read) ?? read;
     const rpc = queryRpc(query);
     if (rpc !== undefined && canCall(rpc as RpcName)) prefetch(query);
   }

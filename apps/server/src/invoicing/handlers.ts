@@ -2,6 +2,7 @@ import { CurrentUser, type InvoiceDetail, InvoiceRpcs, type InvoiceSummary } fro
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { OrderPricing } from "../sales/OrderPricing.ts";
+import { offsetPage, onRows } from "../shared/Paging.ts";
 import { InvoiceService } from "./InvoiceService.ts";
 import { InvoiceStore } from "./InvoiceStore.ts";
 import {
@@ -31,6 +32,7 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
     const invoices = yield* InvoiceService;
     return {
       listInvoices: (input) => visibleAll(store.list(input)),
+      pageInvoices: (input) => onRows(offsetPage(store.list, input), visibleAll),
       getInvoice: ({ invoiceNo }) => visible(store.get(invoiceNo)),
       manualInvoiceLineDefaults: (input) =>
         Effect.gen(function* () {

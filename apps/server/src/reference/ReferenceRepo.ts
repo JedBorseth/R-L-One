@@ -42,11 +42,6 @@ const codeAttributes: Partial<
 };
 
 /** List paging: `limit` defaults to 100 and is capped at 500. */
-const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
-  limit: Math.min(input.limit ?? 100, 500),
-  offset: input.offset ?? 0,
-});
-
 export interface ListReferenceCodesInput {
   readonly kind: ReferenceCodeKind;
   readonly includeInactive?: boolean;
@@ -148,12 +143,12 @@ export class ReferenceRepo extends Context.Service<
           : Effect.void;
 
       const list = Effect.fn("ReferenceRepo.list")(function* (input: ListReferenceCodesInput) {
-        const { limit, offset } = pageOf(input);
         return yield* sql`
           SELECT ${columns} FROM reference_codes
           WHERE kind = ${input.kind} AND (${input.includeInactive ?? false} OR active)
           ORDER BY sort_order, code
-          LIMIT ${limit} OFFSET ${offset}
+          ${input.limit === undefined ? sql`` : sql`LIMIT ${Math.min(input.limit, 500)}`}
+          OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
       });
 

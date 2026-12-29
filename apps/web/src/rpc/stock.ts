@@ -24,8 +24,8 @@ export const stockValuationAtom = RlOneClient.query("stockValuation", {}, keys);
 /** Parts whose free stock plus stock on order is below their minimum. */
 export const minimumStockAtom = RlOneClient.query("minimumStockList", {}, keys);
 
-/** Every open pallet, for the pallets-on-hand count. */
-export const openPalletsAtom = RlOneClient.query("listPallets", { limit: 500 }, keys);
+/** How many pallets are on hand, and how many of them are allocated to jobs. */
+export const openPalletCountsAtom = RlOneClient.query("openPalletCounts", undefined, keys);
 
 /** Open pallets of one part (built in render; identical payloads share one atom). */
 export const partPalletsAtom = (partId: number) =>

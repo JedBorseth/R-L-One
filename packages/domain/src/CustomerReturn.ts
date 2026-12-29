@@ -7,7 +7,9 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   RowId,
@@ -149,6 +151,11 @@ export class CustomerReturnRpcs extends RpcGroup.make(
   Rpc.make("listCustomerReturns", {
     payload: ListCustomerReturnsPayload,
     success: Schema.Array(CustomerReturn),
+  }),
+  /** `listCustomerReturns` a page at a time, with no cap. */
+  Rpc.make("pageCustomerReturns", {
+    payload: { ...ListCustomerReturnsPayload.fields, ...PageRequest },
+    success: ListPage(CustomerReturn),
   }),
   Rpc.make("getCustomerReturn", {
     payload: { returnNo: RowId },

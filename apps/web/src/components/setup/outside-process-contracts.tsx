@@ -31,12 +31,12 @@ import { keys, RlOneClient } from "@/rpc-client";
 
 const processesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "outside_process", limit: 500 },
+  { kind: "outside_process" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 const unitsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "unit", limit: 500 },
+  { kind: "unit" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 
@@ -146,7 +146,6 @@ export function OutsideProcessContracts() {
             columns={columns}
             rowKey={(c) => `${c.processCode}/${c.supplierCode}`}
             onRowClick={canEdit ? edit : undefined}
-            limit={500}
             empty="No supplier contracts yet."
           />
         )}

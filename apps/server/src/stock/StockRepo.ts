@@ -11,6 +11,7 @@ import {
   type MinimumStockMode,
   type NewPalletsInput,
   NotFound,
+  OpenPalletCounts,
   type PalletQuantityChange,
   type StockClass,
   StockMovement,
@@ -181,6 +182,7 @@ const pageOf = (input: { readonly limit?: number; readonly offset?: number }) =>
 });
 
 const decodeParts = Schema.decodeUnknownEffect(Schema.Array(StockPart));
+const decodePalletCounts = Schema.decodeUnknownEffect(Schema.Array(OpenPalletCounts));
 const decodePallets = Schema.decodeUnknownEffect(Schema.Array(StockPallet));
 const decodeMovements = Schema.decodeUnknownEffect(Schema.Array(StockMovement));
 const decodeJsonValuationLines = decodeJsonRows(StockValuationLine);
@@ -232,6 +234,7 @@ export class StockRepo extends Context.Service<
       input: UpdatePartInput,
     ) => Effect.Effect<StockPart, NotFound | UnknownReference | ValidationFailed>;
     readonly listPallets: (input: ListPalletsInput) => Effect.Effect<ReadonlyArray<StockPallet>>;
+    readonly openPalletCounts: () => Effect.Effect<OpenPalletCounts>;
     readonly adjustStock: (
       input: AdjustStockInput,
     ) => Effect.Effect<
@@ -636,6 +639,15 @@ export class StockRepo extends Context.Service<
           ${palletSelect} WHERE ${sql.and(where)}
           ORDER BY pl.id DESC LIMIT ${limit} OFFSET ${offset}
         `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+      });
+
+      const openPalletCounts = Effect.fn("StockRepo.openPalletCounts")(function* () {
+        const [counts] = yield* sql`
+          SELECT count(*)::int AS open,
+                 count(*) FILTER (WHERE pl.works_order_no IS NOT NULL)::int AS allocated
+          FROM pallets pl WHERE pl.quantity > 0
+        `.pipe(Effect.flatMap(decodePalletCounts), Effect.orDie);
+        return counts!;
       });
 
       const adjustStock = Effect.fn("StockRepo.adjustStock")(
@@ -1151,6 +1163,7 @@ export class StockRepo extends Context.Service<
         createPart,
         updatePart,
         listPallets,
+        openPalletCounts,
         adjustStock,
         adjustPalletStock,
         recordWarehouseUse,

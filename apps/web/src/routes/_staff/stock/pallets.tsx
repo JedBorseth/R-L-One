@@ -6,17 +6,15 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, money, price, qty, text } from "@/lib/format";
+import { pagedQuery } from "@/lib/paged-list";
 import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
-import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 200;
 
 /** Which stock the list shows: finished boxes, material (board, rolls, bought-in parts), or all. */
 const stockViews = ["finished", "material", "all"] as const;
@@ -129,16 +127,19 @@ function FinishedStockPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const stock = stockView(search);
-  const atom = RlOneClient.query("listPallets", {
-    ...(search.part ? { partId: search.part } : {}),
-    ...(search.job ? { worksOrderNo: search.job } : {}),
-    ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
-    ...(stock === "all" ? {} : { stockClass: stock }),
-    ...(search.free ? { freeOnly: true } : {}),
-    ...(search.boardToIssue ? { boardToIssue: true } : {}),
-    ...(search.closed ? { includeClosed: true } : {}),
-    limit: LIMIT,
-  });
+  const list = pagedQuery(
+    "pagePallets",
+    {
+      ...(search.part ? { partId: search.part } : {}),
+      ...(search.job ? { worksOrderNo: search.job } : {}),
+      ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
+      ...(stock === "all" ? {} : { stockClass: stock }),
+      ...(search.free ? { freeOnly: true } : {}),
+      ...(search.boardToIssue ? { boardToIssue: true } : {}),
+      ...(search.closed ? { includeClosed: true } : {}),
+    },
+    { rowKey: (p) => p.id },
+  );
 
   return (
     <Page
@@ -203,7 +204,7 @@ function FinishedStockPage() {
               onChange={(closed) => setSearch({ closed: closed || undefined })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
+          <PagedView query={list} noun="pallets">
             {(pallets) => (
               <DataTable
                 rows={pallets}
@@ -212,11 +213,10 @@ function FinishedStockPage() {
                   ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
                 ]}
                 rowKey={(p) => p.id}
-                limit={LIMIT}
                 empty="No pallets match."
               />
             )}
-          </QueryView>
+          </PagedView>
           <SplitPalletDialog
             pallet={splitting}
             onOpenChange={(open) => !open && setSplitting(null)}

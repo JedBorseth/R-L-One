@@ -18,6 +18,12 @@ export interface ListPageOf<Row> {
   readonly next: PageCursor | null;
 }
 
+/** The rows of a list a repository is asked for: what `offsetPage` passes it. */
+export interface PageBounds {
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
 /** Rows on a page when the caller names no `limit`. */
 export const DEFAULT_PAGE_SIZE = 100;
 

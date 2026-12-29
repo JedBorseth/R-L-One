@@ -7,17 +7,16 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
 import { BoardCell } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { date, formatDate, inches, qty, size, text } from "@/lib/format";
+import { pagedQuery } from "@/lib/paged-list";
 import { boolean, searchParams, string } from "@/lib/search-params";
-import { RlOneClient } from "@/rpc-client";
 
-const LIMIT = 200;
 /** In inches, as the screen writes it. */
 const DEFAULT_TOLERANCE = String(SPEC_SIZE_TOLERANCE_16THS / 16);
 
@@ -255,51 +254,55 @@ function Matches({
   customer: string | undefined;
   archived: boolean;
 }) {
-  const atom = RlOneClient.query("searchSpecsBySize", {
-    length16ths: l,
-    width16ths: w,
-    depth16ths: d,
-    ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-    ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
-    ...(archived ? { includeArchived: true } : {}),
-    limit: LIMIT,
-  });
-  const quotesAtom = RlOneClient.query("searchQuotesBySize", {
-    length16ths: l,
-    width16ths: w,
-    depth16ths: d,
-    ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-    ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
-    limit: LIMIT,
-  });
+  const items = pagedQuery(
+    "pageSpecsBySize",
+    {
+      length16ths: l,
+      width16ths: w,
+      depth16ths: d,
+      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
+      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
+      ...(archived ? { includeArchived: true } : {}),
+    },
+    { rowKey: (m) => m.spec.specNo },
+  );
+  const quotes = pagedQuery(
+    "pageQuotesBySize",
+    {
+      length16ths: l,
+      width16ths: w,
+      depth16ths: d,
+      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
+      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
+    },
+    { rowKey: (m) => String(m.quoteNo) },
+  );
   return (
     <CustomerCodeQuery customer={customer}>
       <div className="space-y-6">
         <MatchList title="Items">
-          <QueryView atom={atom}>
+          <PagedView query={items} noun="items" auto={false}>
             {(rows) => (
               <DataTable
                 rows={rows}
                 columns={columns}
                 rowKey={(m) => m.spec.specNo}
-                limit={LIMIT}
                 empty="No items within the tolerance."
               />
             )}
-          </QueryView>
+          </PagedView>
         </MatchList>
         <MatchList title="Quotes not yet made into items">
-          <QueryView atom={quotesAtom}>
+          <PagedView query={quotes} noun="quotes">
             {(rows) => (
               <DataTable
                 rows={rows}
                 columns={quoteColumns}
                 rowKey={(m) => String(m.quoteNo)}
-                limit={LIMIT}
                 empty="No quotes within the tolerance."
               />
             )}
-          </QueryView>
+          </PagedView>
         </MatchList>
       </div>
     </CustomerCodeQuery>

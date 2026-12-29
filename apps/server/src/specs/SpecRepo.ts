@@ -819,6 +819,11 @@ export class SpecRepo extends Context.Service<
         LEFT JOIN materials bm ON bm.id = bp.material_id
       `;
 
+      /** Specs `s` the member of staff with this email created. */
+      const createdBy = (email: string) =>
+        sql`s.created_by IN (SELECT u.id FROM auth_user u
+                             WHERE lower(u.email) = ${email.toLowerCase()})`;
+
       const list = Effect.fn("SpecRepo.list")(function* (query: SpecListQuery) {
         const page = pageOf(query);
         const search = query.search?.trim();
@@ -829,10 +834,7 @@ export class SpecRepo extends Context.Service<
             : sql`s.customer_code = ${query.customerCode}`,
           query.status === undefined ? sql`true` : sql`v.status = ${query.status}`,
           query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
-          query.createdBy === undefined
-            ? sql`true`
-            : sql`s.created_by IN (SELECT u.id FROM auth_user u
-                                   WHERE lower(u.email) = ${query.createdBy.toLowerCase()})`,
+          query.createdBy === undefined ? sql`true` : createdBy(query.createdBy),
           !search
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${containsPattern(search)}
@@ -862,6 +864,7 @@ export class SpecRepo extends Context.Service<
             : sql`s.customer_code = ${query.customerCode}`,
           query.statuses?.length ? sql`v.status IN ${sql.in(query.statuses)}` : sql`true`,
           query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
+          query.createdBy === undefined ? sql`true` : createdBy(query.createdBy),
           query.aiUnreviewed ? sql.literal(aiUnreviewedSql("s")) : sql`true`,
           query.noOriginalQuote
             ? sql`(s.ai_source_file IS NOT NULL AND NOT EXISTS (

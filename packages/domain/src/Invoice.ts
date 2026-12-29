@@ -8,8 +8,10 @@ import {
   InsufficientStock,
   InvalidState,
   IsoDate,
+  ListPage,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   PrintedAddress,
@@ -570,6 +572,11 @@ export class InvoiceRpcs extends RpcGroup.make(
   Rpc.make("listInvoices", {
     payload: ListInvoicesPayload,
     success: Schema.Array(InvoiceSummary),
+  }),
+  /** `listInvoices` a page at a time, with no cap. */
+  Rpc.make("pageInvoices", {
+    payload: { ...ListInvoicesPayload.fields, ...PageRequest },
+    success: ListPage(InvoiceSummary),
   }),
   Rpc.make("getInvoice", {
     payload: { invoiceNo: InvoiceNo },

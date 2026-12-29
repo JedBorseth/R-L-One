@@ -1,4 +1,10 @@
-import { BackToBackOrder, CurrentUser, Forbidden, PurchasingRpcs } from "@rl-one/domain";
+import {
+  BackToBackOrder,
+  CurrentUser,
+  Forbidden,
+  type IsoDate,
+  PurchasingRpcs,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
@@ -40,6 +46,18 @@ export const PurchasingServices = Layer.mergeAll(
   Layer.provide(StockRepo.layer),
   Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
 );
+
+/** The order book's filters for old board orders nothing needs (`listStaleBoardOrderLines`). */
+const staleBoardOrders = (input: {
+  readonly orderedBefore: IsoDate;
+  readonly customerFrom?: string;
+  readonly customerTo?: string;
+}) => ({
+  staleBefore: input.orderedBefore,
+  ...(input.customerFrom ? { customerFrom: input.customerFrom } : {}),
+  ...(input.customerTo ? { customerTo: input.customerTo } : {}),
+  sortBy: "ordered" as const,
+});
 
 /** Back-to-back orders enter a sales order too, through order entry. */
 const BackToBackLive = BackToBackOrders.layer.pipe(
@@ -93,14 +111,14 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       unlockPurchaseOrder: ({ poNo }) => repo.unlock(poNo).pipe(visibleOrder),
       listStaleBoardOrderLines: (input) =>
         repo
-          .listPurchaseOrderLines({
-            staleBefore: input.orderedBefore,
-            ...(input.customerFrom ? { customerFrom: input.customerFrom } : {}),
-            ...(input.customerTo ? { customerTo: input.customerTo } : {}),
-            sortBy: "ordered",
-            limit: 500,
-          })
+          .listPurchaseOrderLines({ ...staleBoardOrders(input), limit: 500 })
           .pipe(withCosts(eachOf(blankBookLine))),
+      pageStaleBoardOrderLines: (input) =>
+        offsetPage(
+          (filter: typeof input) =>
+            repo.listPurchaseOrderLines({ ...filter, ...staleBoardOrders(filter) }),
+          input,
+        ).pipe(withCosts(eachRowOf(blankBookLine))),
       cancelPurchaseOrderLines: ({ ids }) =>
         repo.cancelLines(ids).pipe(Effect.map((cancelled) => ({ cancelled }))),
       listPurchasableParts: (input) =>
@@ -125,9 +143,11 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
           });
         }),
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),
+      pageGoodsReceipts: (input) => offsetPage(repo.listGoodsReceipts, input),
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
       cancelGoodsReceipt: (input) => repo.cancelGoodsReceipt(input),
       listPurchaseFollowUps: (input) => repo.listPurchaseFollowUps(input),
+      pagePurchaseFollowUps: (input) => offsetPage(repo.listPurchaseFollowUps, input),
       clearPurchaseFollowUp: (input) => repo.clearPurchaseFollowUp(input),
       rollNeeds: (input) => rolls.needs(input),
       raiseRollPurchaseOrder: (input) => rolls.raise(input),

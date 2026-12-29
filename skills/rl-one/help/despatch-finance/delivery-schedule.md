@@ -45,7 +45,7 @@ and trip ([Delivery board](delivery-board.md)); **Table** comes back here.
   last step is planned after the due date.
 - Zone is the delivery address's, else the zone its post code maps to, else the account's.
 - A post code with a colour in [Freight setup](freight-setup.md) tints its rows.
-- It shows the first lines only when the range is big: narrow the dates to see the rest.
+- Every line due in the range is listed. **Download CSV** and **Print** wait until all have loaded.
 
 ## Coming from the old system
 

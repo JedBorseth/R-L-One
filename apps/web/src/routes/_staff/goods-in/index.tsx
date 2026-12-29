@@ -5,15 +5,14 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { PagedView } from "@/components/paged-view";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { date, qty, text } from "@/lib/format";
+import { pagedQuery } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
 import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
-import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 200;
 
 const goodsInSearch = searchParams({
   supplier: string,
@@ -69,13 +68,16 @@ function GoodsInPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const po = Number(search.po);
-  const atom = RlOneClient.query("listGoodsReceipts", {
-    ...(search.supplier ? { supplierCode: search.supplier } : {}),
-    ...(Number.isInteger(po) && po > 0 ? { poNo: po } : {}),
-    ...(search.from ? { receivedFrom: search.from as IsoDate } : {}),
-    ...(search.to ? { receivedTo: search.to as IsoDate } : {}),
-    limit: LIMIT,
-  });
+  const list = pagedQuery(
+    "pageGoodsReceipts",
+    {
+      ...(search.supplier ? { supplierCode: search.supplier } : {}),
+      ...(Number.isInteger(po) && po > 0 ? { poNo: po } : {}),
+      ...(search.from ? { receivedFrom: search.from as IsoDate } : {}),
+      ...(search.to ? { receivedTo: search.to as IsoDate } : {}),
+    },
+    { rowKey: (r) => r.grnNo },
+  );
 
   return (
     <Page
@@ -132,18 +134,17 @@ function GoodsInPage() {
               onChange={(to) => setSearch({ to })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
+          <PagedView query={list} noun="receipts">
             {(rows) => (
               <DataTable
                 rows={rows}
                 columns={columns}
                 rowKey={(r) => r.grnNo}
                 linkRows
-                limit={LIMIT}
                 empty="No goods received match."
               />
             )}
-          </QueryView>
+          </PagedView>
         </div>
       </Section>
     </Page>

@@ -75,8 +75,9 @@ the machine column stays in view as they scroll.
 - On a phone the filters are one row: swipe it sideways for the rest. A wide table swipes
   sideways too, and its headings move with it.
 - Search, filters and sort cover the whole list, not just the rows loaded so far.
-- Some lists stop at a number of rows and say so under the table ("Showing the first 200.
-  Narrow the filters to see the rest.").
+- Lists don't stop at a number of rows: keep scrolling and the rest load. A screen with totals
+  loads them all by itself and says "so far, loading more…" until it has; its **Print** and
+  CSV buttons wait for that.
 - How many rows load at a time can be set for you by an admin
   ([Your preferences](your-preferences.md)).
 

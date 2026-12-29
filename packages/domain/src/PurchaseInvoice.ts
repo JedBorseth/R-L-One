@@ -6,8 +6,10 @@ import {
   AccountCode,
   InvalidState,
   IsoDate,
+  ListPage,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   PositiveInt,
@@ -151,6 +153,19 @@ export const PurchaseInvoiceChargeInput = Schema.Struct({
   nominal: Schema.optionalKey(Schema.String),
 });
 
+/** What `listPurchaseInvoices` and `pagePurchaseInvoices` filter by. */
+const listPurchaseInvoicesFilters = {
+  supplierCode: Schema.optionalKey(AccountCode),
+  status: Schema.optionalKey(PurchaseInvoiceStatus),
+  invoicedFrom: Schema.optionalKey(IsoDate),
+  invoicedTo: Schema.optionalKey(IsoDate),
+  /** Invoices billing a receipt of this PO line (OrderlineBOX `PCKt008a`). */
+  poLineId: Schema.optionalKey(RowId),
+  poNo: Schema.optionalKey(PositiveInt),
+  /** The supplier's invoice number contains this. */
+  search: Schema.optionalKey(Schema.String),
+};
+
 export class PurchaseInvoiceRpcs extends RpcGroup.make(
   Rpc.make("listUnallocatedReceipts", {
     payload: {
@@ -200,19 +215,13 @@ export class PurchaseInvoiceRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("listPurchaseInvoices", {
-    payload: {
-      supplierCode: Schema.optionalKey(AccountCode),
-      status: Schema.optionalKey(PurchaseInvoiceStatus),
-      invoicedFrom: Schema.optionalKey(IsoDate),
-      invoicedTo: Schema.optionalKey(IsoDate),
-      /** Invoices billing a receipt of this PO line (OrderlineBOX `PCKt008a`). */
-      poLineId: Schema.optionalKey(RowId),
-      poNo: Schema.optionalKey(PositiveInt),
-      /** The supplier's invoice number contains this. */
-      search: Schema.optionalKey(Schema.String),
-      ...Paging,
-    },
+    payload: { ...listPurchaseInvoicesFilters, ...Paging },
     success: Schema.Array(PurchaseInvoiceSummary),
+  }),
+  /** `listPurchaseInvoices` a page at a time, with no cap. */
+  Rpc.make("pagePurchaseInvoices", {
+    payload: { ...listPurchaseInvoicesFilters, ...PageRequest },
+    success: ListPage(PurchaseInvoiceSummary),
   }),
   Rpc.make("getPurchaseInvoice", {
     payload: { id: RowId },

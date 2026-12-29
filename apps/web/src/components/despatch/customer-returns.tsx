@@ -507,14 +507,12 @@ export function CustomerReturnList({
   showCustomer = false,
   showCosts,
   empty,
-  limit,
 }: {
   readonly returns: ReadonlyArray<CustomerReturn>;
   readonly showDespatch?: boolean;
   readonly showCustomer?: boolean;
   readonly showCosts: boolean;
   readonly empty: string;
-  readonly limit?: number;
 }) {
   const columns: ReadonlyArray<Column<CustomerReturn>> = [
     {
@@ -575,13 +573,5 @@ export function CustomerReturnList({
     { header: "Ships again", cell: (r) => (r.reopenLines ? "Yes" : "No") },
     { header: "Credit note", cell: (r) => <ReturnCredit ret={r} /> },
   ];
-  return (
-    <DataTable
-      rows={returns}
-      columns={columns}
-      rowKey={(r) => r.returnNo}
-      empty={empty}
-      {...(limit ? { limit } : {})}
-    />
-  );
+  return <DataTable rows={returns} columns={columns} rowKey={(r) => r.returnNo} empty={empty} />;
 }

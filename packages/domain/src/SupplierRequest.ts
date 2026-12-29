@@ -7,8 +7,10 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
   NonNegative,
   NotFound,
+  PageRequest,
   Positive,
   PositiveInt,
   UnknownReference,
@@ -114,16 +116,24 @@ const Items = Schema.Array(SupplierRequestItemInput).pipe(
   Schema.check(Schema.isMaxLength(MAX_SUPPLIER_REQUEST_ITEMS)),
 );
 
+/** What `listSupplierRequests` and `pageSupplierRequests` filter by. */
+const listSupplierRequestsFilters = {
+  supplierCode: Schema.optionalKey(AccountCode),
+  specNo: Schema.optionalKey(ItemNo),
+  status: Schema.optionalKey(SupplierRequestStatus),
+  includeClosed: Schema.optionalKey(Schema.Boolean),
+};
+
 export class SupplierRequestRpcs extends RpcGroup.make(
   /** Newest first; open (draft and sent) only unless `includeClosed`. */
   Rpc.make("listSupplierRequests", {
-    payload: {
-      supplierCode: Schema.optionalKey(AccountCode),
-      specNo: Schema.optionalKey(ItemNo),
-      status: Schema.optionalKey(SupplierRequestStatus),
-      includeClosed: Schema.optionalKey(Schema.Boolean),
-    },
+    payload: listSupplierRequestsFilters,
     success: Schema.Array(SupplierRequest),
+  }),
+  /** `listSupplierRequests` a page at a time, with no cap. */
+  Rpc.make("pageSupplierRequests", {
+    payload: { ...listSupplierRequestsFilters, ...PageRequest },
+    success: ListPage(SupplierRequest),
   }),
   Rpc.make("getSupplierRequest", {
     payload: { requestNo: PositiveInt },

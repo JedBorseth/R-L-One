@@ -12,13 +12,11 @@ import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, QuoteLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { dateTime, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { customerRequestsQuery } from "@/rpc/portal-requests";
-
-const LIMIT = 500;
+import { customerRequestsList } from "@/rpc/portal-requests";
 
 export const Route = createFileRoute("/_staff/customer-requests/")({
   validateSearch: searchParams({
@@ -75,7 +73,7 @@ function CustomerRequestsPage() {
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const atom = customerRequestsQuery({
+  const list = customerRequestsList({
     ...(search.status ? { status: search.status } : {}),
     ...(search.kind ? { kind: search.kind } : {}),
     ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
@@ -142,14 +140,13 @@ function CustomerRequestsPage() {
             />
           </FilterBar>
           <CustomerCodeQuery customer={search.customer}>
-            <QueryView atom={atom}>
+            <PagedView query={list} noun="requests">
               {(rows) => (
                 <DataTable
                   rows={rows}
                   columns={columns}
                   rowKey={(r) => r.id}
                   linkRows
-                  limit={LIMIT}
                   empty={
                     filtered ? (
                       "No requests match."
@@ -164,7 +161,7 @@ function CustomerRequestsPage() {
                   }
                 />
               )}
-            </QueryView>
+            </PagedView>
           </CustomerCodeQuery>
         </div>
       </Section>

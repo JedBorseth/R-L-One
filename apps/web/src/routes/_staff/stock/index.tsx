@@ -70,7 +70,7 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
   minimumStockAtom,
-  openPalletsAtom,
+  openPalletCountsAtom,
   stockCustomersAtom,
   stockPartsAtom,
   stockValuationAtom,
@@ -526,7 +526,7 @@ function StockFigures({
   readonly onSelectPart: (partId: number) => void;
 }) {
   const minimumResult = useAtomValue(minimumStockAtom);
-  const palletsResult = useAtomValue(openPalletsAtom);
+  const palletsResult = useAtomValue(openPalletCountsAtom);
   const minimum = AsyncResult.isSuccess(minimumResult)
     ? minimumResult.value.filter(isBelowMinimum)
     : undefined;
@@ -538,8 +538,8 @@ function StockFigures({
         showValue={showCosts}
         totalValue={totalValue}
         belowMinimum={minimum}
-        palletCount={pallets?.length}
-        allocatedPallets={pallets?.filter((p) => p.worksOrderNo !== null).length}
+        palletCount={pallets?.open}
+        allocatedPallets={pallets?.allocated}
       />
 
       <div className="grid gap-6 lg:grid-cols-5">
@@ -630,15 +630,7 @@ function StockStats({
       <StatCard
         label="Pallets on hand"
         icon={LayersIcon}
-        value={
-          palletCount === undefined ? (
-            <ValueSkeleton />
-          ) : palletCount >= 500 ? (
-            "500+"
-          ) : (
-            formatInteger(palletCount)
-          )
-        }
+        value={palletCount === undefined ? <ValueSkeleton /> : formatInteger(palletCount)}
         footer={
           allocatedPallets === undefined
             ? undefined

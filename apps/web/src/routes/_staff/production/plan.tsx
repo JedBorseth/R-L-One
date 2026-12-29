@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, ProductionPlanRow } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
@@ -28,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { useAccess } from "@/lib/access";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
+import { everyRow } from "@/lib/paged-list";
 import { code, followSearch, literal, number, searchParams, string } from "@/lib/search-params";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
@@ -348,6 +348,7 @@ function Actions({
   readonly to: string;
 }) {
   const result = useAtomValue(atom);
-  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  // Every job: the buttons wait for the last page.
+  const rows = everyRow(result);
   return <ReportActions filename={`production-plan-to-${to}`} columns={columns} rows={rows} />;
 }

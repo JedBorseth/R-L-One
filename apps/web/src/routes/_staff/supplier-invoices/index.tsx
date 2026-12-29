@@ -5,15 +5,13 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, money } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { purchaseInvoicesAtom } from "@/rpc/supplier-invoices";
-
-const LIMIT = 500;
+import { purchaseInvoicesList } from "@/rpc/supplier-invoices";
 
 const invoicesSearch = searchParams({
   supplier: string,
@@ -87,7 +85,7 @@ function SupplierInvoicesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const canAllocate = useAccess().canCall("allocatePurchaseInvoice");
 
-  const atom = purchaseInvoicesAtom({
+  const list = purchaseInvoicesList({
     supplierCode: search.supplier,
     status: search.status,
     search: search.q,
@@ -144,18 +142,17 @@ function SupplierInvoicesPage() {
             />
             <DateFilter label="Dated to" value={search.to} onChange={(to) => setSearch({ to })} />
           </FilterBar>
-          <QueryView atom={atom}>
+          <PagedView query={list} noun="invoices">
             {(rows) => (
               <DataTable
                 rows={rows}
                 columns={columns}
                 rowKey={(i) => i.id}
                 linkRows
-                limit={LIMIT}
                 empty="No supplier invoices match."
               />
             )}
-          </QueryView>
+          </PagedView>
         </div>
       </Section>
     </Page>

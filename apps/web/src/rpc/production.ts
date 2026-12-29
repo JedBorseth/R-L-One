@@ -107,21 +107,21 @@ export const copyWeekCrewAtom = RlOneClient.mutation("copyWeekCrew");
 /** Active operators, for the crew pickers. */
 export const operatorsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "operator", limit: 500 },
+  { kind: "operator" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 
 /** Why a machine stood: optional on a booking. */
 export const downtimeReasonsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "downtime_reason", limit: 500 },
+  { kind: "downtime_reason" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 
 /** Why sheets were scrapped: optional on a booking. */
 export const wasteReasonsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "waste_reason", limit: 500 },
+  { kind: "waste_reason" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 

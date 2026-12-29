@@ -35,6 +35,7 @@ import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { date, formatNumber, qty } from "@/lib/format";
+import { wholeListAtom } from "@/lib/paged-list";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { literal, searchParams, string } from "@/lib/search-params";
 import {
@@ -45,7 +46,6 @@ import {
 } from "@/rpc/collection-trips";
 import { purchasingKey } from "@/rpc/purchasing";
 import { tripListAtom, tripsKey } from "@/rpc/trips";
-import { RlOneClient } from "@/rpc-client";
 
 /**
  * The collection schedule (OrderlineBOX `PCKe019`, "Purchase Delivery Schedule"): purchase
@@ -55,8 +55,6 @@ import { RlOneClient } from "@/rpc-client";
  * (`UpdateStatus`), and the collection trip it is planned on (PCKm031), or the delivery trip
  * collecting it at a collection stop among its drops (docs/transport.md, "Collection stops").
  */
-
-const LIMIT = 500;
 
 const scheduleSearch = searchParams({
   from: string,
@@ -467,8 +465,8 @@ function CollectionSchedulePage() {
     } else toast.error(describeExit(exit) ?? "Could not update the statuses");
   };
 
-  const atom = RlOneClient.query(
-    "listPurchaseOrderLines",
+  const atom = wholeListAtom(
+    "pagePurchaseOrderLines",
     {
       outstandingOnly: true,
       ...(shown.length > 0 ? { collectionStatuses: shown } : {}),
@@ -476,9 +474,8 @@ function CollectionSchedulePage() {
       ...(search.to ? { dueTo: search.to as IsoDate } : {}),
       ...(search.supplier ? { supplierCode: search.supplier } : {}),
       ...(search.type ? { type: search.type } : {}),
-      limit: LIMIT,
     },
-    { reactivityKeys: [purchasingKey] },
+    { reactivityKeys: [purchasingKey], rowKey: (line) => line.id },
   );
 
   return (
@@ -536,7 +533,7 @@ function CollectionSchedulePage() {
             ))}
           </fieldset>
           <QueryView atom={atom}>
-            {(rows) => {
+            {(rows, loadingMore) => {
               const sorted =
                 search.sort === "customer"
                   ? byCustomer(rows)
@@ -554,6 +551,7 @@ function CollectionSchedulePage() {
                     <p className="text-muted-foreground text-sm" data-testid="collection-totals">
                       {rows.length} {rows.length === 1 ? "line" : "lines"} · {formatNumber(pallets)}{" "}
                       {pallets === 1 ? "pallet" : "pallets"} · {area(ft2)}
+                      {loadingMore && " so far, loading more…"}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {canSetStatus && (
@@ -568,7 +566,7 @@ function CollectionSchedulePage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={rows.length === 0}
+                        disabled={rows.length === 0 || loadingMore}
                         onClick={() => downloadCsv("collection-schedule.csv", csvOf(sorted))}
                       >
                         <DownloadIcon />
@@ -582,7 +580,6 @@ function CollectionSchedulePage() {
                     rowKey={(l) => l.id}
                     rowProps={(l) => postCodeRowProps(l.postcodeColour)}
                     {...(search.sort === "zone" ? { groupBy: byZoneGroup } : {})}
-                    limit={LIMIT}
                     empty="Nothing is due in from suppliers in this range."
                   />
                 </div>

@@ -691,7 +691,7 @@ function DespatchScreen() {
                       />
                     }
                   />
-                  <DataTableScrollRows table={draftTable} noun="draft notes" limit={500} />
+                  <DataTableScrollRows table={draftTable} noun="draft notes" />
                 </>
               ))
               .render()}

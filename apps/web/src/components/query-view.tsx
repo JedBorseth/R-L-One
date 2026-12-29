@@ -28,7 +28,8 @@ export function QueryView<A, E>({
   description,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
-  children: (data: A) => ReactNode;
+  /** `loadingMore`: for a `wholeListAtom`, later pages are still on their way. */
+  children: (data: A, loadingMore: boolean) => ReactNode;
   loading?: ReactNode;
   /** The page title to keep when the query fails; taken from a `DetailPageSkeleton` `loading`. */
   title?: ReactNode;
@@ -61,7 +62,7 @@ function QueryResult<A, E>({
   compact,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
-  children: (data: A) => ReactNode;
+  children: (data: A, loadingMore: boolean) => ReactNode;
   fallback: ReactNode;
   page: { title: ReactNode; description?: ReactNode } | undefined;
   compact: boolean;
@@ -86,12 +87,12 @@ function QueryResult<A, E>({
       return <LoadFailed message={message} onRetry={refresh} />;
     }
     case "Success":
-      return children(result.value);
+      return children(result.value, result.waiting);
   }
 }
 
 /** A failed load: what went wrong, Try again, and (for a whole page) Go back. */
-function LoadFailed({
+export function LoadFailed({
   message,
   onRetry,
   back = false,

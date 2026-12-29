@@ -8,7 +8,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import {
   EditSampleDialog,
   NewSampleDialog,
@@ -22,9 +22,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { specSamplesQuery } from "@/rpc/specs";
-
-const LIMIT = 200;
+import { specSamplesList } from "@/rpc/specs";
 
 const samplesSearch = searchParams({
   status: literal(specSampleStatuses),
@@ -93,11 +91,10 @@ function SamplesPage() {
     canCall("replySpecSample") ? setReplying : undefined,
   );
 
-  const atom = specSamplesQuery({
+  const list = specSamplesList({
     ...(search.status ? { status: search.status } : {}),
     ...(search.making ? { making: search.making } : {}),
     ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
-    limit: LIMIT,
   });
 
   return (
@@ -139,17 +136,16 @@ function SamplesPage() {
             />
           </FilterBar>
           <CustomerCodeQuery customer={search.customer}>
-            <QueryView atom={atom}>
+            <PagedView query={list} noun="samples">
               {(rows) => (
                 <DataTable
                   rows={rows}
                   columns={columns}
                   rowKey={(s) => s.id}
-                  limit={LIMIT}
                   empty="No samples match."
                 />
               )}
-            </QueryView>
+            </PagedView>
           </CustomerCodeQuery>
         </div>
       </Section>

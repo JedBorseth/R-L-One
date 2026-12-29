@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import type { PageBounds } from "../shared/Paging.ts";
 import { hashToken, isTokenShaped } from "../status-links/token.ts";
 
 /** The most items the customer's page offers to repeat. */
@@ -124,7 +125,9 @@ export class PortalRequestRepo extends Context.Service<
     readonly requestOrder: (
       input: RequestOrderInput,
     ) => Effect.Effect<PortalRequestView, StatusLinkInvalid | ValidationFailed>;
-    readonly list: (filter: CustomerRequestFilter) => Effect.Effect<ReadonlyArray<CustomerRequest>>;
+    readonly list: (
+      filter: CustomerRequestFilter & PageBounds,
+    ) => Effect.Effect<ReadonlyArray<CustomerRequest>>;
     readonly get: (id: number) => Effect.Effect<CustomerRequest, NotFound>;
     /**
      * Locks a new request for a decision (inside the caller's transaction), or fails: not
@@ -263,7 +266,9 @@ export class PortalRequestRepo extends Context.Service<
         return yield* created(link.customerCode, row!.id);
       });
 
-      const list = Effect.fn("PortalRequestRepo.list")(function* (filter: CustomerRequestFilter) {
+      const list = Effect.fn("PortalRequestRepo.list")(function* (
+        filter: CustomerRequestFilter & PageBounds,
+      ) {
         const where = [
           ...(filter.kind === undefined ? [] : [sql`r.kind = ${filter.kind}`]),
           ...(filter.status === undefined ? [] : [sql`r.status = ${filter.status}`]),
@@ -275,7 +280,7 @@ export class PortalRequestRepo extends Context.Service<
           ${sql.literal(requestSelect)}
           ${where.length > 0 ? sql`WHERE ${sql.and(where)}` : sql``}
           ORDER BY r.created_at DESC, r.id DESC
-          LIMIT ${MAX_STAFF_LIST}
+          LIMIT ${filter.limit ?? MAX_STAFF_LIST} OFFSET ${filter.offset ?? 0}
         `.pipe(Effect.flatMap(decodeRequests), Effect.orDie);
       });
 

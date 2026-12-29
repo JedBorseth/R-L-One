@@ -42,11 +42,10 @@ export const customerQuotesQuery = (customerCode: string) =>
 /** Reasons a quote is lost (Setup → Codes, kind `lost_reason`). */
 export const lostReasonsAtom = RlOneClient.query("listReferenceCodes", {
   kind: "lost_reason",
-  limit: 500,
 });
 
 /** The inks kept in bulk (Setup → Codes, kind `ink`), suggested while naming print colours. */
-export const stockInksAtom = RlOneClient.query("listReferenceCodes", { kind: "ink", limit: 500 });
+export const stockInksAtom = RlOneClient.query("listReferenceCodes", { kind: "ink" });
 
 export const submitQuoteAtom = RlOneClient.mutation("submitQuote");
 export const withdrawQuoteAtom = RlOneClient.mutation("withdrawQuote");

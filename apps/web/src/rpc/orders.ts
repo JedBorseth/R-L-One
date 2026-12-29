@@ -7,9 +7,6 @@ import { RlOneClient } from "@/rpc-client";
 /** Mutations that change sales orders pass this key so every order query refetches. */
 export const salesOrdersKey = "salesOrders";
 
-/** The server caps a list page at 500 rows. */
-export const ORDER_PAGE_LIMIT = 500;
-
 /** How the order book pages (`useInfiniteList("pageSalesOrders", …)`). */
 export const orderBookPaging = {
   reactivityKeys: [salesOrdersKey],
@@ -54,7 +51,7 @@ export const orderDespatchableLinesAtom = (orderNo: number) =>
 export const orderInvoicesQuery = (orderNo: number) =>
   RlOneClient.query(
     "listInvoices",
-    { salesOrderNo: orderNo, limit: ORDER_PAGE_LIMIT },
+    { salesOrderNo: orderNo, limit: 500 },
     { reactivityKeys: [salesOrdersKey] },
   );
 

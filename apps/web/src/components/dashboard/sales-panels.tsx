@@ -19,14 +19,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatDue, formatInteger, formatMoneyCompact, weekAhead } from "@/lib/format";
+import { wholeListAtom } from "@/lib/paged-list";
 import { queryIf } from "@/rpc/allowed";
 import { dashboardSummaryQuery } from "@/rpc/dashboard";
 import { despatchKey } from "@/rpc/despatch";
-import { ORDER_PAGE_LIMIT, salesOrdersKey } from "@/rpc/orders";
+import { salesOrdersKey } from "@/rpc/orders";
 import { myQuoteFollowUpsAtom, readyToSendQuery } from "@/rpc/quotes";
 import { quotingSetupAtom } from "@/rpc/quoting-setup";
 import { leadTimesAtom } from "@/rpc/setup";
-import { RlOneClient } from "@/rpc-client";
 
 /*
  * Panels a sales rep asked for (docs/auth.md, "Dashboards"): their orders due this week and
@@ -96,15 +96,17 @@ function WhoseToggle({
 
 /** Open orders with a line due by `dueBy`, of one rep's customers or everyone's. */
 const ordersDueQuery = (dueBy: string, repCode: string | null) =>
-  RlOneClient.query(
+  wholeListAtom(
     "pageSalesOrders",
     {
       status: "open",
       dueBy: dueBy as IsoDate,
       ...(repCode === null ? {} : { repCodes: [repCode] }),
-      limit: ORDER_PAGE_LIMIT,
     },
-    { reactivityKeys: [salesOrdersKey, despatchKey] },
+    {
+      reactivityKeys: [salesOrdersKey, despatchKey],
+      rowKey: (order) => order.orderNo,
+    },
   );
 
 /**
@@ -184,7 +186,7 @@ function OrdersDue({
   const orders = useMemo(
     () =>
       AsyncResult.isSuccess(result)
-        ? [...result.value.rows].sort(
+        ? [...result.value].sort(
             (a, b) => (a.nextDueOn ?? "").localeCompare(b.nextDueOn ?? "") || a.orderNo - b.orderNo,
           )
         : undefined,

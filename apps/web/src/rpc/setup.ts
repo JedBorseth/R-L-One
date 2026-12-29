@@ -26,11 +26,9 @@ export const allMachinesAtom = RlOneClient.query(
 
 export const operationCodesAtom = RlOneClient.query("listReferenceCodes", {
   kind: "operation_code",
-  limit: 500,
 });
 export const costCentreCodesAtom = RlOneClient.query("listReferenceCodes", {
   kind: "cost_centre",
-  limit: 500,
 });
 
 /** Every flute, retired ones too. */

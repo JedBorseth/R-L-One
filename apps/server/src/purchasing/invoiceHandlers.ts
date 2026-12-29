@@ -7,6 +7,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { offsetPage } from "../shared/Paging.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { PurchaseInvoices } from "./PurchaseInvoices.ts";
 import { SupplierReturns } from "./SupplierReturns.ts";
@@ -39,6 +40,7 @@ export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
       allocatePurchaseInvoice: (input) => withCostAccess(invoices.allocate(input)),
       removePurchaseInvoiceLine: ({ id }) => withCostAccess(invoices.removeLine(id)),
       listPurchaseInvoices: (input) => withCostAccess(invoices.list(input)),
+      pagePurchaseInvoices: (input) => withCostAccess(offsetPage(invoices.list, input)),
       getPurchaseInvoice: ({ id }) => withCostAccess(invoices.get(id)),
       markPurchaseInvoicesPosted: ({ ids, postingRef }) =>
         withCostAccess(invoices.markPosted(ids, postingRef)),

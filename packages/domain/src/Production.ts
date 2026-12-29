@@ -1999,6 +1999,11 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: ListBookingsInput,
     success: Schema.Array(ProductionBooking),
   }),
+  /** `listBookings` a page at a time, with no cap. */
+  Rpc.make("pageBookings", {
+    payload: { ...ListBookingsInput.fields, ...PageRequest },
+    success: ListPage(ProductionBooking),
+  }),
   /**
    * Put finished goods from a job into stock, on pallets allocated to the job. Allowed on a
    * complete job: booking its last operation completes it before the stock comes off. Refused

@@ -16,7 +16,7 @@ export const outworkQuery = (input: ListOutworkInput) =>
 /** What suppliers do for us: printing, gluing, ... */
 export const outsideProcessesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "outside_process", limit: 500 },
+  { kind: "outside_process" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 

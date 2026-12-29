@@ -2,6 +2,7 @@ import { CurrentUser, type StaffUser, type Trip, TripRpcs, type TripStop } from 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { offsetPage, onRows } from "../shared/Paging.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
@@ -85,6 +86,12 @@ export const TripHandlers = TripRpcs.toLayer(
           const user = yield* CurrentUser;
           return (yield* trips.list(input)).map((t) => tripFor(user, t));
         }),
+      pageTrips: (input) =>
+        onRows(offsetPage(trips.list, input), (rows) =>
+          CurrentUser.use((user) =>
+            Effect.map(rows, (found) => found.map((t) => tripFor(user, t))),
+          ),
+        ),
       planOrderLines: (input) => trips.planLines(input),
       saveTripPickup: (input) =>
         visible(collections.savePickup(input).pipe(Effect.andThen(trips.get(input.tripNo)))),

@@ -83,11 +83,9 @@ const columnSets = {
 /** Customer price lists, each with its Edit prices action for users who may change prices. */
 export function CustomerPriceTable({
   rows,
-  limit,
   showCustomer = true,
 }: {
   readonly rows: ReadonlyArray<CustomerPrice>;
-  readonly limit: number;
   readonly showCustomer?: boolean;
 }) {
   const canEdit = useAccess().canCall("setCustomerPriceBands");
@@ -101,7 +99,6 @@ export function CustomerPriceTable({
         columns={showCustomer ? sets.customer : sets.own}
         rowKey={(p) => p.id}
         onRowClick={canEdit ? setEditing : undefined}
-        limit={limit}
         empty="No customer prices."
       />
       {canEdit && <EditPricesDialog price={editing} onClose={() => setEditing(null)} />}
@@ -144,11 +141,9 @@ const historyColumnsWithoutCustomer = historyColumns.filter((c) => c.header !== 
 /** Band changes, newest first: what each price was, what it became, and why. */
 export function CustomerPriceHistoryTable({
   rows,
-  limit,
   showCustomer = true,
 }: {
   readonly rows: ReadonlyArray<CustomerPriceChange>;
-  readonly limit: number;
   readonly showCustomer?: boolean;
 }) {
   return (
@@ -156,7 +151,6 @@ export function CustomerPriceHistoryTable({
       rows={rows}
       columns={showCustomer ? historyColumns : historyColumnsWithoutCustomer}
       rowKey={(c) => c.id}
-      limit={limit}
       empty="No price changes."
     />
   );

@@ -24,8 +24,6 @@ import { customerPricesAtom } from "@/rpc/customer-prices";
 import { CustomerPriceTable } from "./customer-price-table";
 import { EditPricesFormBody } from "./edit-prices-dialog";
 
-const LIMIT = 200;
-
 /**
  * "Prices" on a delivery address: the deliver-to prices of the address, each editable, and a
  * new one for any part the customer has a default price list for.
@@ -64,11 +62,10 @@ function AddressPricesBody({
   const deliverTo = customerPricesAtom({
     deliveryAddressId: address.id,
     includeInactive: true,
-    limit: LIMIT,
   });
   const lists = useAtomValue(deliverTo);
   const defaults = AsyncResult.getOrElse(
-    useAtomValue(customerPricesAtom({ customerCode: address.customerCode, limit: LIMIT })),
+    useAtomValue(customerPricesAtom({ customerCode: address.customerCode })),
     () => [],
   ).filter((p) => p.deliveryAddressId === null);
   const priced = new Set(
@@ -97,7 +94,7 @@ function AddressPricesBody({
       </DialogHeader>
       <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
         <QueryView atom={deliverTo}>
-          {(rows) => <CustomerPriceTable rows={rows} limit={LIMIT} showCustomer={false} />}
+          {(rows) => <CustomerPriceTable rows={rows} showCustomer={false} />}
         </QueryView>
         <div className="grid gap-1.5 sm:max-w-sm">
           <span className="text-sm font-medium" id={`add-deliver-to-${address.id}`}>

@@ -2,16 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
+import { PagedView } from "@/components/paged-view";
 import {
   CustomerPriceHistoryTable,
   CustomerPriceTable,
 } from "@/components/prices/customer-price-table";
-import { QueryView } from "@/components/query-view";
 import { boolean, searchParams, string } from "@/lib/search-params";
-import { customerPriceHistoryAtom, customerPricesAtom } from "@/rpc/customer-prices";
-
-const LIMIT = 200;
-const HISTORY_LIMIT = 50;
+import { customerPriceHistoryList, customerPricesList } from "@/rpc/customer-prices";
 
 const pricesSearch = searchParams({
   customer: string,
@@ -30,14 +27,12 @@ function PricesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const customerCode = typedCustomerCode(search.customer);
-  const pricesAtom = customerPricesAtom({
+  const prices = customerPricesList({
     ...(customerCode ? { customerCode } : {}),
     ...(search.inactive ? { includeInactive: true } : {}),
-    limit: LIMIT,
   });
-  const historyAtom = customerPriceHistoryAtom({
+  const history = customerPriceHistoryList({
     ...(customerCode ? { customerCode } : {}),
-    limit: HISTORY_LIMIT,
   });
 
   return (
@@ -61,17 +56,17 @@ function PricesPage() {
             />
           </FilterBar>
           <CustomerCodeQuery customer={search.customer}>
-            <QueryView atom={pricesAtom}>
-              {(rows) => <CustomerPriceTable rows={rows} limit={LIMIT} />}
-            </QueryView>
+            <PagedView query={prices} noun="price lists" auto={false}>
+              {(rows) => <CustomerPriceTable rows={rows} />}
+            </PagedView>
           </CustomerCodeQuery>
         </div>
       </Section>
       <Section title="Recent price changes">
         <CustomerCodeQuery customer={search.customer}>
-          <QueryView atom={historyAtom}>
-            {(rows) => <CustomerPriceHistoryTable rows={rows} limit={HISTORY_LIMIT} />}
-          </QueryView>
+          <PagedView query={history} noun="changes">
+            {(rows) => <CustomerPriceHistoryTable rows={rows} />}
+          </PagedView>
         </CustomerCodeQuery>
       </Section>
     </Page>

@@ -5,7 +5,9 @@ import { Authentication } from "./Auth.ts";
 import {
   InvalidState,
   IsoDate,
+  ListPage,
   NotFound,
+  PageRequest,
   PrintedAddress,
   RowId,
   ValidationFailed,
@@ -209,6 +211,11 @@ export class CollectionTripRpcs extends RpcGroup.make(
   Rpc.make("listCollectionTrips", {
     payload: ListCollectionTripsPayload,
     success: Schema.Array(CollectionTrip),
+  }),
+  /** `listCollectionTrips` a page at a time, with no cap. */
+  Rpc.make("pageCollectionTrips", {
+    payload: { ...ListCollectionTripsPayload.fields, ...PageRequest },
+    success: ListPage(CollectionTrip),
   }),
   Rpc.make("getCollectionTrip", {
     payload: { tripNo: RowId },

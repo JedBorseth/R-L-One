@@ -13,16 +13,14 @@ import {
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
 import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { date, formatMoneyIn, qty, text } from "@/lib/format";
+import { pagedQuery } from "@/lib/paged-list";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
-import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 200;
 
 const orderLinesSearch = searchParams({
   customer: string,
@@ -104,18 +102,21 @@ function OrderLinesPage() {
   const prices = useAccess().can("prices.view");
   const starred = useStarred();
   const outstandingOnly = search.outstanding ?? true;
-  const atom = RlOneClient.query("listOrderLines", {
-    ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
-    ...(outstandingOnly ? { outstandingOnly: true } : {}),
-    ...(search.status ? { status: search.status } : {}),
-    ...(search.dueFrom ? { dueFrom: search.dueFrom as IsoDate } : {}),
-    ...(search.dueTo ? { dueTo: search.dueTo as IsoDate } : {}),
-    ...(search.orderedFrom ? { orderedFrom: search.orderedFrom as IsoDate } : {}),
-    ...(search.orderedTo ? { orderedTo: search.orderedTo as IsoDate } : {}),
-    ...(search.converted ? { convertedQuotesOnly: true } : {}),
-    ...followPayload(search),
-    limit: LIMIT,
-  });
+  const list = pagedQuery(
+    "pageOrderLines",
+    {
+      ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
+      ...(outstandingOnly ? { outstandingOnly: true } : {}),
+      ...(search.status ? { status: search.status } : {}),
+      ...(search.dueFrom ? { dueFrom: search.dueFrom as IsoDate } : {}),
+      ...(search.dueTo ? { dueTo: search.dueTo as IsoDate } : {}),
+      ...(search.orderedFrom ? { orderedFrom: search.orderedFrom as IsoDate } : {}),
+      ...(search.orderedTo ? { orderedTo: search.orderedTo as IsoDate } : {}),
+      ...(search.converted ? { convertedQuotesOnly: true } : {}),
+      ...followPayload(search),
+    },
+    { rowKey: (l) => l.id },
+  );
 
   return (
     <Page
@@ -170,18 +171,17 @@ function OrderLinesPage() {
             />
           </FilterBar>
           <CustomerCodeQuery customer={search.customer}>
-            <QueryView atom={atom}>
+            <PagedView query={list} noun="lines">
               {(rows) => (
                 <DataTable
                   rows={rows}
                   columns={prices ? columns : columnsWithoutPrices}
                   rowKey={(l) => l.id}
                   rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
-                  limit={LIMIT}
                   empty="No order lines match."
                 />
               )}
-            </QueryView>
+            </PagedView>
           </CustomerCodeQuery>
         </div>
       </Section>

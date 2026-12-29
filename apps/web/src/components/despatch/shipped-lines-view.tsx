@@ -1,6 +1,6 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { DespatchHistoryLine, DespatchTiming, IsoDate } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DownloadIcon, Loader2Icon, PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { flushSync } from "react-dom";
@@ -16,8 +16,8 @@ import {
 } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderRef } from "@/components/links";
+import { PagedView } from "@/components/paged-view";
 import { PrintStyles } from "@/components/print/print-page";
-import { QueryView } from "@/components/query-view";
 import {
   REPORT_PAGE,
   type ReportColumn,
@@ -27,18 +27,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
-import { date, formatDate, formatNumber, money, qty, todayIso } from "@/lib/format";
+import { date, formatDate, formatInteger, formatNumber, money, qty, todayIso } from "@/lib/format";
+import { type InfiniteList, pagedQuery } from "@/lib/paged-list";
+import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
 
-/** The lines the screen lists until it is printed: Print list and Export CSV take them all. */
-const LIMIT = 500;
-/** The lines asked for at a time when taking them all: the most the server sends at once. */
-const ALL_PAGE = 1000;
-
-/** The lines again, asked for on demand: every one that matches, to print or export. */
-const despatchHistoryLookup = RlOneClient.lookup("listDespatchHistory");
+const shippedLineKeys = { reactivityKeys: [despatchKey] };
 
 const timingMeta: Record<DespatchTiming, { label: string; tone: Tone }> = {
   early: { label: "Early", tone: "info" },
@@ -163,27 +159,6 @@ const historyPayload = (search: BolsSearch) => ({
   ...(search.sort ? { sort: search.sort } : {}),
 });
 
-/**
- * Every shipped line that matches the filters, not only the lines the screen lists: asks the
- * server again, a thousand at a time, until none are left.
- */
-function useAllLines(search: BolsSearch) {
-  const fetchPage = useAtomSet(despatchHistoryLookup, { mode: "promiseExit" });
-  return async (): Promise<ReadonlyArray<DespatchHistoryLine>> => {
-    const lines = new Map<number, DespatchHistoryLine>();
-    for (let offset = 0; ; offset += ALL_PAGE) {
-      const exit = await fetchPage({
-        payload: { ...historyPayload(search), limit: ALL_PAGE, offset },
-      });
-      if (Exit.isFailure(exit)) throw exit.cause;
-      // A line that moved to the next page while the pages came is listed once.
-      for (const line of exit.value) lines.set(line.despatchLineId, line);
-      if (exit.value.length < ALL_PAGE) break;
-    }
-    return [...lines.values()];
-  };
-}
-
 /** What the dates in force cover, in words. */
 const shippedBetween = (search: BolsSearch) =>
   search.from && search.to
@@ -212,47 +187,51 @@ function PrintedFilters({ search }: { readonly search: BolsSearch }) {
   );
 }
 
-/** How many lines went early, on time and late, and the share on time or early. */
-function TimingSummary({ rows }: { rows: ReadonlyArray<DespatchHistoryLine> }) {
-  if (rows.length === 0) return null;
-  const count = (timing: DespatchTiming) => rows.filter((r) => r.timing === timing).length;
-  const late = count("late");
-  const onTimePct = Math.round(((rows.length - late) / rows.length) * 100);
+/** How many lines went early, on time and late, and the share on time or early: every line. */
+function TimingSummary({ search }: { readonly search: BolsSearch }) {
+  const { sort: _sort, ...filters } = historyPayload(search);
+  const result = useAtomValue(RlOneClient.query("despatchTimingCounts", filters, shippedLineKeys));
+  if (!AsyncResult.isSuccess(result)) return null;
+  const { early, onTime, late } = result.value;
+  const total = early + onTime + late;
+  if (total === 0) return null;
+  const onTimePct = Math.round(((total - late) / total) * 100);
   return (
     <p className="text-muted-foreground text-sm" data-testid="timing-summary">
-      {rows.length} {rows.length === 1 ? "line" : "lines"}: {count("early")} early,{" "}
-      {count("on_time")} on time, {late} late · {onTimePct}% on or before the due date
+      {formatInteger(total)} {total === 1 ? "line" : "lines"}: {formatInteger(early)} early,{" "}
+      {formatInteger(onTime)} on time, {formatInteger(late)} late · {onTimePct}% on or before the
+      due date
     </p>
   );
 }
 
 /**
  * The shipped lines with what can be done with them: print the BOLs they are on, export them,
- * print the list. The screen lists the first `LIMIT`; when more match, Export CSV and Print
- * list fetch every one first, so a file or a printed list is never cut short.
+ * print the list. The screen loads them as it is scrolled; each of these fetches every line
+ * that matches first, so a file or a printed list is never cut short.
  */
 function ShippedLines({
-  listed,
+  loaded,
+  list,
   search,
   show,
   prices,
 }: {
-  readonly listed: ReadonlyArray<DespatchHistoryLine>;
+  readonly loaded: ReadonlyArray<DespatchHistoryLine>;
+  readonly list: InfiniteList<DespatchHistoryLine, unknown>;
   readonly search: BolsSearch;
   readonly show: "value" | "weight";
   readonly prices: boolean;
 }) {
-  const fetchAll = useAllLines(search);
   const [busy, setBusy] = useState<"export" | "print" | null>(null);
   // Every matching line, while the list prints.
   const [printing, setPrinting] = useState<ReadonlyArray<DespatchHistoryLine> | null>(null);
-  const cutOff = listed.length >= LIMIT;
-  const rows = printing ?? listed;
+  const rows = printing ?? loaded;
 
   const exportAll = async () => {
     setBusy("export");
     try {
-      const lines = cutOff ? await fetchAll() : listed;
+      const lines = list.hasMore ? await list.fetchAll() : loaded;
       downloadCsv(`shipped-lines-${todayIso()}.csv`, csvOf(csvColumns(prices), lines));
     } catch {
       toast.error("Couldn't export the shipped lines. Try again.");
@@ -262,10 +241,10 @@ function ShippedLines({
   };
 
   const printList = async () => {
-    if (cutOff) {
+    if (list.hasMore) {
       setBusy("print");
       try {
-        const lines = await fetchAll();
+        const lines = await list.fetchAll();
         // On the page before the print dialog opens.
         flushSync(() => setPrinting(lines));
       } catch {
@@ -282,18 +261,23 @@ function ShippedLines({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <TimingSummary rows={rows} />
+        <TimingSummary search={search} />
         <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">
-          <PrintBolsButton despatchNos={listed.map((l) => l.despatchNo)} incomplete={cutOff} />
+          <PrintBolsButton
+            despatchNos={loaded.map((l) => l.despatchNo)}
+            {...(list.hasMore
+              ? { fetchAll: async () => (await list.fetchAll()).map((l) => l.despatchNo) }
+              : {})}
+          />
           <Button
             variant="outline"
-            disabled={listed.length === 0 || busy !== null}
+            disabled={loaded.length === 0 || busy !== null}
             onClick={() => void exportAll()}
           >
             {busy === "export" ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
             Export CSV
           </Button>
-          <Button disabled={listed.length === 0 || busy !== null} onClick={() => void printList()}>
+          <Button disabled={loaded.length === 0 || busy !== null} onClick={() => void printList()}>
             {busy === "print" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
             Print list
           </Button>
@@ -306,12 +290,6 @@ function ShippedLines({
         rowKey={(l) => String(l.despatchLineId)}
         empty="No shipped lines match."
       />
-      {cutOff && printing === null && (
-        <p className="text-muted-foreground text-xs" data-testid="lines-cut-off">
-          Showing the first {LIMIT} lines. Narrow the filters to see the rest here; Print list and
-          Export CSV take every line that matches.
-        </p>
-      )}
     </div>
   );
 }
@@ -322,9 +300,9 @@ export function ShippedLinesView({ search, setSearch }: BolsViewProps) {
   // Staff who can't see prices get no values, so weight is all there is to show.
   const show = prices ? (search.show ?? "value") : "weight";
 
-  const atom = RlOneClient.query("listDespatchHistory", {
-    ...historyPayload(search),
-    limit: LIMIT,
+  const lines = pagedQuery("pageDespatchHistory", historyPayload(search), {
+    ...shippedLineKeys,
+    rowKey: (l) => l.despatchLineId,
   });
 
   return (
@@ -392,18 +370,19 @@ export function ShippedLinesView({ search, setSearch }: BolsViewProps) {
           />
         </FilterBar>
       </ListHead>
-      <QueryView atom={atom}>
-        {(rows) => (
+      <PagedView query={lines} noun="lines">
+        {(rows, list) => (
           <ShippedLines
             // Another search starts again: nothing fetched for the last one is kept.
             key={JSON.stringify(historyPayload(search))}
-            listed={rows}
+            loaded={rows}
+            list={list}
             search={search}
             show={show}
             prices={prices}
           />
         )}
-      </QueryView>
+      </PagedView>
     </div>
   );
 }

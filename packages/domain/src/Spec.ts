@@ -559,6 +559,8 @@ export const PageSpecsInput = Schema.Struct({
   archived: Schema.optionalKey(Schema.Boolean),
   /** Only specs with finished stock on hand. */
   stockedOnly: Schema.optionalKey(Schema.Boolean),
+  /** Only specs this member of staff created. */
+  createdBy: Schema.optionalKey(StaffEmail),
   /** Only items converted by AI that nobody has checked yet. */
   aiUnreviewed: Schema.optionalKey(Schema.Boolean),
   /**
@@ -827,6 +829,43 @@ const Seen = { seen: Schema.optionalKey(Schema.String) };
 
 const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]);
 
+/** What `searchSpecsBySize` and `pageSpecsBySize` filter by. */
+const searchSpecsBySizeFilters = {
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
+  /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
+  tolerance16ths: Schema.optionalKey(Sixteenths),
+  customerCode: Schema.optionalKey(AccountCode),
+  includeArchived: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What `listSpecSamples` and `pageSpecSamples` filter by. */
+const listSpecSamplesFilters = {
+  specNo: Schema.optionalKey(ItemNo),
+  customerCode: Schema.optionalKey(AccountCode),
+  status: Schema.optionalKey(SpecSampleStatus),
+  /** Only samples at this stage of being made, the earliest due first. */
+  making: Schema.optionalKey(SpecSampleMaking),
+};
+
+/** What `listCustomerPrices` and `pageCustomerPrices` filter by. */
+const listCustomerPricesFilters = {
+  customerCode: Schema.optionalKey(AccountCode),
+  partId: Schema.optionalKey(RowId),
+  /** Only the deliver-to prices of this delivery address. */
+  deliveryAddressId: Schema.optionalKey(RowId),
+  /** Include price lists that are no longer live. */
+  includeInactive: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What `listCustomerPriceHistory` and `pageCustomerPriceHistory` filter by. */
+const listCustomerPriceHistoryFilters = {
+  customerPriceId: Schema.optionalKey(RowId),
+  customerCode: Schema.optionalKey(AccountCode),
+  partId: Schema.optionalKey(RowId),
+};
+
 export class SpecRpcs extends RpcGroup.make(
   Rpc.make("listSpecs", {
     payload: {
@@ -849,17 +888,13 @@ export class SpecRpcs extends RpcGroup.make(
     success: ListPage(SpecSummary),
   }),
   Rpc.make("searchSpecsBySize", {
-    payload: {
-      length16ths: Sixteenths,
-      width16ths: Sixteenths,
-      depth16ths: Sixteenths,
-      /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
-      tolerance16ths: Schema.optionalKey(Sixteenths),
-      customerCode: Schema.optionalKey(AccountCode),
-      includeArchived: Schema.optionalKey(Schema.Boolean),
-      ...Paging,
-    },
+    payload: { ...searchSpecsBySizeFilters, ...Paging },
     success: Schema.Array(SpecSizeMatch),
+  }),
+  /** `searchSpecsBySize` a page at a time, with no cap. */
+  Rpc.make("pageSpecsBySize", {
+    payload: { ...searchSpecsBySizeFilters, ...PageRequest },
+    success: ListPage(SpecSizeMatch),
   }),
   Rpc.make("getSpec", {
     payload: SpecRef,
@@ -1095,15 +1130,13 @@ export class SpecRpcs extends RpcGroup.make(
   }),
 
   Rpc.make("listSpecSamples", {
-    payload: {
-      specNo: Schema.optionalKey(ItemNo),
-      customerCode: Schema.optionalKey(AccountCode),
-      status: Schema.optionalKey(SpecSampleStatus),
-      /** Only samples at this stage of being made, the earliest due first. */
-      making: Schema.optionalKey(SpecSampleMaking),
-      ...Paging,
-    },
+    payload: { ...listSpecSamplesFilters, ...Paging },
     success: Schema.Array(SpecSample),
+  }),
+  /** `listSpecSamples` a page at a time, with no cap. */
+  Rpc.make("pageSpecSamples", {
+    payload: { ...listSpecSamplesFilters, ...PageRequest },
+    success: ListPage(SpecSample),
   }),
   Rpc.make("createSpecSample", {
     payload: {
@@ -1160,16 +1193,13 @@ export class SpecRpcs extends RpcGroup.make(
   }),
 
   Rpc.make("listCustomerPrices", {
-    payload: {
-      customerCode: Schema.optionalKey(AccountCode),
-      partId: Schema.optionalKey(RowId),
-      /** Only the deliver-to prices of this delivery address. */
-      deliveryAddressId: Schema.optionalKey(RowId),
-      /** Include price lists that are no longer live. */
-      includeInactive: Schema.optionalKey(Schema.Boolean),
-      ...Paging,
-    },
+    payload: { ...listCustomerPricesFilters, ...Paging },
     success: Schema.Array(CustomerPrice),
+  }),
+  /** `listCustomerPrices` a page at a time, with no cap. */
+  Rpc.make("pageCustomerPrices", {
+    payload: { ...listCustomerPricesFilters, ...PageRequest },
+    success: ListPage(CustomerPrice),
   }),
   Rpc.make("setCustomerPriceBands", {
     payload: {
@@ -1215,12 +1245,12 @@ export class SpecRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listCustomerPriceHistory", {
-    payload: {
-      customerPriceId: Schema.optionalKey(RowId),
-      customerCode: Schema.optionalKey(AccountCode),
-      partId: Schema.optionalKey(RowId),
-      ...Paging,
-    },
+    payload: { ...listCustomerPriceHistoryFilters, ...Paging },
     success: Schema.Array(CustomerPriceChange),
+  }),
+  /** `listCustomerPriceHistory` a page at a time, with no cap. */
+  Rpc.make("pageCustomerPriceHistory", {
+    payload: { ...listCustomerPriceHistoryFilters, ...PageRequest },
+    success: ListPage(CustomerPriceChange),
   }),
 ).middleware(Authentication) {}

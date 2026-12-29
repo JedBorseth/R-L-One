@@ -4,6 +4,7 @@ import {
   type IsoDate,
   ProductionRpcs,
   PurchasingRpcs,
+  ReferenceRpcs,
   SalesOrderRpcs,
   SpecRpcs,
   StockRpcs,
@@ -16,6 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { decodeCursor, encodeCursor } from "../src/shared/Paging.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
@@ -64,6 +66,7 @@ const TestLive = testLayer(
     StockHandlers,
     SupplierHandlers,
     ProductionHandlers,
+    ReferenceHandlers,
   ),
 );
 
@@ -431,6 +434,67 @@ layer(TestLive)("paged lists", (it) => {
         }),
       );
       expect(lines.rows).toHaveLength(3);
+    }),
+  );
+
+  // Screens that used to stop at 200 or 500 rows without the rest being reachable.
+  it.effect("pages samples, customer prices, stock movements and pallets", () =>
+    Effect.gen(function* () {
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      for (let i = 0; i < 3; i++) {
+        yield* specs.createSpecSample({ specNo: spec.specNo, quantity: i + 1 });
+        yield* stock.adjustStock({ partId, quantityDelta: 10 + i, reasonText: "ZZ found" });
+      }
+
+      const samples = yield* allPages((after) =>
+        specs.pageSpecSamples({ customerCode, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(samples.sizes).toEqual([2, 1]);
+      expect(new Set(samples.rows.map((s) => s.quantity))).toEqual(new Set([1, 2, 3]));
+
+      const movements = yield* allPages((after) =>
+        stock.pageStockMovements({ partId, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(movements.sizes).toEqual([2, 1]);
+      expect(movements.rows.map((m) => m.quantityDelta)).toEqual([12, 11, 10]);
+
+      const pallets = yield* allPages((after) =>
+        stock.pagePallets({ partId, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(pallets.sizes).toEqual([2, 1]);
+      expect(new Set(pallets.rows.map((p) => p.id)).size).toBe(3);
+
+      // Other tests add pallets at the same time, so only what these three guarantee.
+      const counts = yield* stock.openPalletCounts();
+      expect(counts.open).toBeGreaterThanOrEqual(3);
+      expect(counts.allocated).toBeLessThanOrEqual(counts.open - 3);
+
+      // Costs are blanked on a page as on the list.
+      const blank = yield* stock
+        .pageStockMovements({ partId, limit: 1 })
+        .pipe(asRoles(["readonly"]));
+      expect(blank.rows[0]).toMatchObject({ unitCost: null });
+    }),
+  );
+
+  it.effect("lists every code of a table unless asked for a few", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const tag = zz("L").slice(0, 6);
+      yield* sql`
+        INSERT INTO reference_codes (kind, code, description)
+        SELECT 'location', ${tag} || lpad(n::text, 4, '0'), 'ZZ rack'
+        FROM generate_series(1, 510) n
+      `;
+      const all = yield* client.listReferenceCodes({ kind: "location" });
+      expect(all.filter((c) => c.code.startsWith(tag))).toHaveLength(510);
+      expect(yield* client.listReferenceCodes({ kind: "location", limit: 5 })).toHaveLength(5);
+      yield* sql`DELETE FROM reference_codes WHERE kind = 'location' AND code LIKE ${`${tag}%`}`;
     }),
   );
 });

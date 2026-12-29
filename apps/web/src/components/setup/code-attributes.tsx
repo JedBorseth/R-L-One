@@ -828,19 +828,18 @@ export function AttributeFields({
   }
 }
 
-const unitCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "unit", limit: 500 });
+const unitCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "unit" });
 const locationCodesAtom = RlOneClient.query("listReferenceCodes", {
   kind: "location",
-  limit: 500,
 });
 const taxCodesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "tax_code", limit: 500 },
+  { kind: "tax_code" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 const incomeAccountCodesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "income_account", limit: 500 },
+  { kind: "income_account" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 
