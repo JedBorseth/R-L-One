@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { QueryView } from "@/components/query-view";
@@ -133,58 +134,57 @@ const lineFromInk = (ink: Ink) =>
 /** "1 job", "3 jobs". */
 const jobsText = (n: number) => `${n} ${n === 1 ? "job" : "jobs"}`;
 
-/**
- * Why an ink is listed: short for jobs, below its minimum, or both; the day the first job needs
- * it; and every job waiting, a click away. Warns when the PO's due date is after that day.
- */
-function Why({ line, poDue }: { readonly line: InkOrderLine; readonly poDue: string }) {
-  const first = line.jobs[0];
-  const neededOn = first ? inkNeededOn(first) : null;
-  const late = neededOn !== null && poDue !== "" && poDue > neededOn;
+/** Why an ink is listed: short for jobs, below its minimum, or both, in one badge. */
+function Why({ line }: { readonly line: InkOrderLine }) {
+  if (line.shortForJobs) {
+    return (
+      <StatusBadge tone="critical">
+        {line.belowMin ? "Short for jobs, below min" : "Short for jobs"}
+      </StatusBadge>
+    );
+  }
+  return line.belowMin ? (
+    <StatusBadge tone="warning">
+      Below minimum{line.minStock > 0 ? ` (${formatNumber(line.minStock)})` : ""}
+    </StatusBadge>
+  ) : (
+    <StatusBadge tone="neutral">Added</StatusBadge>
+  );
+}
+
+/** The day the first job needs an ink, and that job; null when no job waits on it. */
+const firstNeed = (line: InkOrderLine) => {
+  const job = line.jobs[0];
+  return job ? { job, on: inkNeededOn(job) } : null;
+};
+
+/** The first job's day for an ink that the PO, due `poDue`, comes too late for. */
+const lateFor = (line: InkOrderLine, poDue: string) => {
+  const need = firstNeed(line);
+  return need !== null && poDue !== "" && poDue > need.on ? need : null;
+};
+
+/** What the open jobs need of an ink, else how many wait on it; each job is a click away. */
+function JobsButton({ line }: { readonly line: InkOrderLine }) {
+  const need =
+    line.demand > 0 ? `${formatNumber(line.demand)} ${line.unitCode}` : jobsText(line.jobs.length);
+  if (line.jobs.length === 0) return line.demand > 0 ? need : "—";
   return (
-    <div className="grid gap-1">
-      <div className="flex flex-wrap gap-1">
-        {line.shortForJobs && <StatusBadge tone="critical">Short for jobs</StatusBadge>}
-        {line.belowMin && (
-          <StatusBadge tone="warning">
-            Below minimum{line.minStock > 0 ? ` (${formatNumber(line.minStock)})` : ""}
-          </StatusBadge>
-        )}
-        {!line.shortForJobs && !line.belowMin && <StatusBadge tone="neutral">Added</StatusBadge>}
-      </div>
-      {first && neededOn && (
-        <div className="text-muted-foreground text-xs">
-          Needed by {formatDate(neededOn)} (job <JobLink woNo={first.woNo}>{first.woNo}</JobLink>
-          {first.runOn ? " runs" : " due"})
-          {line.jobs.length > 0 && (
-            <>
-              {" · "}
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="text-foreground underline underline-offset-2"
-                    aria-label={`Jobs needing ${line.colour}`}
-                  >
-                    {jobsText(line.jobs.length)}
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[28rem] max-w-[90vw]">
-                  <JobsNeeding line={line} />
-                </PopoverContent>
-              </Popover>
-            </>
-          )}
-        </div>
-      )}
-      {late && first && neededOn && (
-        <div className="text-critical-ink flex items-start gap-1 text-xs" role="status">
-          <AlertTriangleIcon className="mt-0.5 size-3 shrink-0" />
-          Won't arrive in time: the PO is due {formatDate(poDue)}, job {first.woNo} needs it{" "}
-          {formatDate(neededOn)}.
-        </div>
-      )}
-    </div>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="underline underline-offset-2"
+          aria-label={`Jobs needing ${line.colour}`}
+          title={jobsText(line.jobs.length)}
+        >
+          {need}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[28rem] max-w-[90vw]">
+        <JobsNeeding line={line} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -300,6 +300,17 @@ function SupplierInks({
     return Number.isFinite(n) && n >= 0 ? n : Number.NaN;
   };
   const chosen = lines.filter((l) => !skipped.has(l.partId));
+  /** Changed from what RL One suggested: the suggestion shows beside it. */
+  const isChanged = (l: InkOrderLine) =>
+    quantities[l.partId] !== undefined && suggested.has(l.partId);
+  // Columns only some orders need.
+  const someCustomer = lines.some((l) => l.customerName);
+  const someHeld = lines.some((l) => l.free !== l.physical);
+  const someChanged = mayRaise && lines.some(isChanged);
+  const late = lines.flatMap((line) => {
+    const need = lateFor(line, dueOn);
+    return need ? [{ line, need }] : [];
+  });
   const reset = () => {
     setSkipped(new Set());
     setAdded([]);
@@ -361,88 +372,118 @@ function SupplierInks({
           <thead className="text-muted-foreground border-b text-xs">
             <tr>
               {mayRaise && <th className="w-8 py-2" aria-label="Order" />}
-              <th className="py-2 pr-3 text-left font-medium">Ink</th>
+              <th className={cn("py-2 pr-3 text-left font-medium", fillColumn)}>Ink</th>
+              <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">Type</th>
+              {someCustomer && (
+                <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">Customer</th>
+              )}
               <th className="py-2 pr-3 text-left font-medium">Why</th>
+              <th className="py-2 pr-3 text-left font-medium">Needed by</th>
+              <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">First job</th>
               <th className="py-2 pr-3 text-right font-medium">On hand</th>
-              <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">
-                Needed for jobs
+              {someHeld && (
+                <th className="hidden py-2 pr-3 text-right font-medium 2xl:table-cell">Free</th>
+              )}
+              <th className="hidden py-2 pr-3 text-left font-medium 2xl:table-cell">
+                Last counted
               </th>
+              <th className="hidden py-2 pr-3 text-right font-medium 2xl:table-cell">Minimum</th>
+              <th className="py-2 pr-3 text-right font-medium">Jobs need</th>
               <th className="hidden py-2 pr-3 text-right font-medium md:table-cell">On order</th>
+              {someChanged && (
+                <th className="hidden py-2 pr-3 text-right font-medium lg:table-cell">Suggested</th>
+              )}
               <th className="py-2 pr-3 text-right font-medium">To order</th>
-              {seesCosts && mayRaise && <th className="py-2 text-right font-medium">Price</th>}
+              {seesCosts && mayRaise && <th className="py-2 pr-3 text-right font-medium">Price</th>}
+              {added.length > 0 && <th className="w-8 py-2" aria-label="Take off" />}
             </tr>
           </thead>
           <tbody className="tabular">
-            {lines.map((l) => (
-              <tr key={l.partId} className="border-b align-top last:border-0">
-                {mayRaise && (
-                  <td className="py-2">
-                    <Checkbox
-                      aria-label={`Order ${l.colour}`}
-                      checked={!skipped.has(l.partId)}
-                      onCheckedChange={(v) =>
-                        setSkipped((prev) => {
-                          const next = new Set(prev);
-                          if (v === true) next.delete(l.partId);
-                          else next.add(l.partId);
-                          return next;
-                        })
-                      }
-                    />
-                  </td>
-                )}
-                <td className="py-2 pr-3">
-                  <div className="flex items-start gap-1">
-                    <div>
-                      <div className="font-medium">{l.colour}</div>
-                      <div className="text-muted-foreground text-xs">
-                        {inkTypeLabels[l.inkType]}
-                        {l.customerName ? `, ${l.customerName}` : ""}
-                      </div>
-                    </div>
-                    {!suggested.has(l.partId) && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-6"
-                        aria-label={`Take ${l.colour} off`}
-                        onClick={() => setAdded((prev) => prev.filter((p) => p !== l.partId))}
-                      >
-                        <XIcon className="size-3" />
-                      </Button>
-                    )}
-                  </div>
-                </td>
-                <td className="py-2 pr-3">
-                  <Why line={l} poDue={dueOn} />
-                </td>
-                <td className="py-2 pr-3 text-right">
-                  <InkOnHand ink={l} canCount={canCount} />
-                  {l.free !== l.physical && (
-                    <div className="text-muted-foreground text-xs">{formatNumber(l.free)} free</div>
+            {lines.map((l) => {
+              const need = firstNeed(l);
+              return (
+                <tr key={l.partId} className="border-b last:border-0">
+                  {mayRaise && (
+                    <td className="py-2">
+                      <Checkbox
+                        aria-label={`Order ${l.colour}`}
+                        checked={!skipped.has(l.partId)}
+                        onCheckedChange={(v) =>
+                          setSkipped((prev) => {
+                            const next = new Set(prev);
+                            if (v === true) next.delete(l.partId);
+                            else next.add(l.partId);
+                            return next;
+                          })
+                        }
+                      />
+                    </td>
                   )}
-                  <LastCounted ink={l} countDays={countDays} />
-                </td>
-                <td className="hidden py-2 pr-3 text-right sm:table-cell">
-                  {l.demand > 0
-                    ? `${formatNumber(l.demand)} ${l.unitCode}`
-                    : l.jobs.length > 0
-                      ? jobsText(l.jobs.length)
-                      : "—"}
-                </td>
-                <td className="hidden py-2 pr-3 text-right md:table-cell">
-                  {l.onOrder > 0 ? `${formatNumber(l.onOrder)} ${l.unitCode}` : "—"}
-                </td>
-                <td className="py-2 pr-3 text-right">
-                  {mayRaise ? (
-                    <div className="grid justify-items-end gap-1">
-                      <div className="flex items-center justify-end gap-1">
+                  <td className="py-2 pr-3 font-medium">
+                    <OneLine fill text={l.colour} />
+                  </td>
+                  <td className="hidden py-2 pr-3 whitespace-nowrap 2xl:table-cell">
+                    {inkTypeLabels[l.inkType]}
+                  </td>
+                  {someCustomer && (
+                    <td className="hidden py-2 pr-3 2xl:table-cell">
+                      <OneLine text={l.customerName} className="max-w-36" />
+                    </td>
+                  )}
+                  <td className="py-2 pr-3 whitespace-nowrap">
+                    <Why line={l} />
+                  </td>
+                  <td
+                    className={cn(
+                      "py-2 pr-3 whitespace-nowrap",
+                      lateFor(l, dueOn) && "text-critical-ink font-medium",
+                    )}
+                  >
+                    {need ? formatDate(need.on) : "—"}
+                  </td>
+                  <td className="hidden py-2 pr-3 whitespace-nowrap 2xl:table-cell">
+                    {need ? (
+                      <>
+                        <JobLink woNo={need.job.woNo}>{need.job.woNo}</JobLink>
+                        {need.job.runOn ? " runs" : " due"}
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="py-2 pr-3 text-right">
+                    <InkOnHand ink={l} canCount={canCount} />
+                  </td>
+                  {someHeld && (
+                    <td className="hidden py-2 pr-3 text-right 2xl:table-cell">
+                      {formatNumber(l.free)}
+                    </td>
+                  )}
+                  <td className="hidden py-2 pr-3 2xl:table-cell">
+                    <LastCounted ink={l} countDays={countDays} />
+                  </td>
+                  <td className="hidden py-2 pr-3 text-right 2xl:table-cell">
+                    {l.minStock > 0 ? formatNumber(l.minStock) : "—"}
+                  </td>
+                  <td className="py-2 pr-3 text-right whitespace-nowrap">
+                    <JobsButton line={l} />
+                  </td>
+                  <td className="hidden py-2 pr-3 text-right md:table-cell">
+                    {l.onOrder > 0 ? `${formatNumber(l.onOrder)} ${l.unitCode}` : "—"}
+                  </td>
+                  {someChanged && (
+                    <td className="text-muted-foreground hidden py-2 pr-3 text-right whitespace-nowrap lg:table-cell">
+                      {isChanged(l) ? `${formatNumber(l.quantity)} ${l.unitCode}` : "—"}
+                    </td>
+                  )}
+                  <td className="py-2 pr-3 text-right">
+                    {mayRaise ? (
+                      <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                         {l.pailSize > 0 && (
                           <>
                             <Input
                               aria-label={`Pails of ${l.colour}`}
-                              className="h-8 w-16 text-right"
+                              className="h-8 w-14 text-right"
                               inputMode="decimal"
                               value={pailText(l)}
                               onChange={(e) => type(l, "pails", e.target.value)}
@@ -452,48 +493,70 @@ function SupplierInks({
                         )}
                         <Input
                           aria-label={`Amount of ${l.colour}`}
-                          className="h-8 w-24 text-right"
+                          className="h-8 w-20 text-right"
                           inputMode="decimal"
                           value={unitText(l)}
                           onChange={(e) => type(l, "unit", e.target.value)}
                         />
                         <span className="text-muted-foreground text-xs">{l.unitCode}</span>
                       </div>
-                      {quantities[l.partId] !== undefined && suggested.has(l.partId) && (
-                        <div className="text-muted-foreground text-xs">
-                          Suggested {formatNumber(l.quantity)} {l.unitCode}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <>
-                      {formatNumber(l.quantity)} {l.unitCode}
-                      {l.pailSize > 0 && (
-                        <div className="text-muted-foreground text-xs">
-                          {inkPails(l.quantity, l.pailSize)} pails
-                        </div>
-                      )}
-                    </>
-                  )}
-                </td>
-                {seesCosts && mayRaise && (
-                  <td className="py-2 text-right">
-                    <Input
-                      aria-label={`Price of ${l.colour}`}
-                      className="ml-auto h-8 w-24 text-right"
-                      inputMode="decimal"
-                      placeholder={l.price === null ? "No price" : formatMoney(l.price)}
-                      value={prices[l.partId] ?? ""}
-                      onChange={(e) =>
-                        setPrices((prev) => ({ ...prev, [l.partId]: e.target.value }))
-                      }
-                    />
+                    ) : (
+                      <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                        {formatNumber(l.quantity)} {l.unitCode}
+                        {l.pailSize > 0 && (
+                          <span className="text-muted-foreground text-xs">
+                            {inkPails(l.quantity, l.pailSize)} pails
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </td>
-                )}
-              </tr>
-            ))}
+                  {seesCosts && mayRaise && (
+                    <td className="py-2 pr-3 text-right">
+                      <Input
+                        aria-label={`Price of ${l.colour}`}
+                        className="ml-auto h-8 w-20 text-right"
+                        inputMode="decimal"
+                        placeholder={l.price === null ? "No price" : formatMoney(l.price)}
+                        value={prices[l.partId] ?? ""}
+                        onChange={(e) =>
+                          setPrices((prev) => ({ ...prev, [l.partId]: e.target.value }))
+                        }
+                      />
+                    </td>
+                  )}
+                  {added.length > 0 && (
+                    <td className="py-2">
+                      {!suggested.has(l.partId) && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-6"
+                          aria-label={`Take ${l.colour} off`}
+                          onClick={() => setAdded((prev) => prev.filter((p) => p !== l.partId))}
+                        >
+                          <XIcon className="size-3" />
+                        </Button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
+        {late.length > 0 && (
+          <div role="status" className="text-critical-ink grid gap-1 text-sm">
+            {late.map(({ line, need }) => (
+              <div key={line.partId} className="flex items-start gap-2">
+                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+                {line.colour} won't arrive in time: the PO is due {formatDate(dueOn)}, job{" "}
+                {need.job.woNo} needs it {formatDate(need.on)}.
+              </div>
+            ))}
+          </div>
+        )}
         {mayRaise && (
           <div className="flex flex-wrap items-end gap-3">
             {addable.length > 0 && (
@@ -608,32 +671,38 @@ function CountOnHand({
               <thead className="text-muted-foreground border-b text-xs">
                 <tr>
                   <th className="py-2 pr-3 text-left font-medium">Ink</th>
+                  <th className="hidden py-2 pr-3 text-left font-medium lg:table-cell">Type</th>
+                  <th className="hidden py-2 pr-3 text-left font-medium lg:table-cell">Customer</th>
                   <th className="hidden py-2 pr-3 text-left font-medium md:table-cell">Supplier</th>
                   <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">
                     On order
                   </th>
                   <th className="py-2 pr-3 text-right font-medium">On hand</th>
-                  <th className="py-2 text-right font-medium">Last counted</th>
+                  <th className="py-2 text-left font-medium">Last counted</th>
                 </tr>
               </thead>
               <tbody className="tabular">
                 {shown.map((i) => (
-                  <tr key={i.partId} className="border-b align-top last:border-0">
-                    <td className="py-2 pr-3">
-                      <div className="font-medium">{i.colour}</div>
-                      <div className="text-muted-foreground text-xs">
-                        {inkTypeLabels[i.inkType]}
-                        {i.customerName ? `, ${i.customerName}` : ""}
-                      </div>
+                  <tr key={i.partId} className="border-b last:border-0">
+                    <td className="py-2 pr-3 font-medium">
+                      <OneLine text={i.colour} className="max-w-64" />
                     </td>
-                    <td className="hidden py-2 pr-3 md:table-cell">{i.supplierName ?? "—"}</td>
+                    <td className="hidden py-2 pr-3 whitespace-nowrap lg:table-cell">
+                      {inkTypeLabels[i.inkType]}
+                    </td>
+                    <td className="hidden py-2 pr-3 lg:table-cell">
+                      <OneLine text={i.customerName} />
+                    </td>
+                    <td className="hidden py-2 pr-3 md:table-cell">
+                      <OneLine text={i.supplierName} />
+                    </td>
                     <td className="hidden py-2 pr-3 text-right sm:table-cell">
                       {i.onOrder > 0 ? `${formatNumber(i.onOrder)} ${i.unitCode}` : "—"}
                     </td>
                     <td className="py-2 pr-3 text-right">
                       <InkOnHand ink={i} canCount={canCount} />
                     </td>
-                    <td className="py-2 text-right">
+                    <td className="py-2">
                       <LastCounted ink={i} countDays={countDays} />
                     </td>
                   </tr>

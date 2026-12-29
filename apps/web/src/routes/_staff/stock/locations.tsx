@@ -14,7 +14,6 @@ import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
 import { accountCode, CustomerCodeFilter, LocationFilter } from "@/components/report/stock-filters";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
-
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatDate, label, qty } from "@/lib/format";

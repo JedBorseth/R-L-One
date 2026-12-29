@@ -13,6 +13,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { DueDate } from "@/components/purchasing/po-meta";
 import { boardSize } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
@@ -53,9 +54,12 @@ function ForCell({ line }: { readonly line: StockOnOrderLine }) {
   if (line.job !== null) return <JobLink woNo={line.job.woNo} />;
   if (line.orderNo === null) return <span className="text-muted-foreground">For stock</span>;
   return (
-    <span data-whole="">
+    <OneLine
+      text={[line.customerPo && `PO ${line.customerPo}`, line.orderNo].filter(Boolean).join(" ")}
+      className="max-w-32 2xl:max-w-56"
+    >
       <OrderRef customerPo={line.customerPo} orderNo={line.orderNo} link={canOpen} />
-    </span>
+    </OneLine>
   );
 }
 
@@ -80,11 +84,7 @@ const columns = helper.columns([
   }),
   helper.accessor("supplierName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
-    cell: (info) => (
-      <span data-whole="" className="block max-w-36 truncate 2xl:max-w-56" title={info.getValue()}>
-        {info.getValue()}
-      </span>
-    ),
+    cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
     meta: { label: "Supplier", facet: {} },
   }),
   helper.accessor((l) => `${l.partNo} ${l.description}`, {
@@ -105,12 +105,8 @@ const columns = helper.columns([
   helper.accessor((l) => describe(l), {
     id: "grade",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Grade" />,
-    cell: (info) => (
-      <span data-whole="" className="block max-w-40 truncate" title={info.getValue()}>
-        {info.getValue() || "—"}
-      </span>
-    ),
-    meta: { label: "Grade or description", priority: 1 },
+    cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
+    meta: { label: "Grade or description", priority: 2 },
   }),
   helper.accessor("partNo", {
     header: "Part no.",
@@ -163,19 +159,8 @@ const columns = helper.columns([
     {
       id: "customer",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
-      cell: (info) =>
-        info.getValue() ? (
-          <span
-            data-whole=""
-            className="block max-w-36 truncate 2xl:max-w-56"
-            title={info.getValue()}
-          >
-            {info.getValue()}
-          </span>
-        ) : (
-          dash
-        ),
-      meta: { label: "Customer", priority: 1 },
+      cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
+      meta: { label: "Customer", priority: 2 },
     },
   ),
   helper.accessor((l) => l.job?.dueOn ?? "9999", {
@@ -193,7 +178,7 @@ const columns = helper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Next step" />,
     enableGlobalFilter: false,
     cell: ({ row: { original: l } }) => <NextStep line={l} />,
-    meta: { label: "Next step" },
+    meta: { label: "Next step", priority: 1 },
   }),
   helper.accessor((l) => effectOf(l), {
     id: "plan",

@@ -61,7 +61,7 @@ To bill an order before it ships (a deposit, tooling, goods invoiced ahead of de
 
 What this invoice bills **counts as invoiced on the order**:
 
-- The order page shows "*n* invoiced ahead" under the line's shipped quantity.
+- The order page shows how many in the line's **Invoiced ahead** column.
 - When the goods ship, the BOL's invoice bills only what was not invoiced ahead. If everything
   on the BOL was invoiced ahead, the BOL has no invoice. Shipping more than was invoiced ahead
   bills the extra.

@@ -11,6 +11,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -24,22 +25,6 @@ export const formatDateTime = (d: Date) => dateTime(d);
 
 const hours = (v: number) => (v === 0 ? "—" : `${formatNumber(Math.round(v * 100) / 100)}h`);
 const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));
-
-/**
- * Notes on one line: they fill the room the other columns leave and are cut short to it, with
- * the whole of them in the tooltip.
- */
-function NotesText({ text }: { readonly text: string }) {
-  return (
-    <div
-      data-whole=""
-      className="text-muted-foreground min-w-28 truncate [contain:inline-size]"
-      title={text || undefined}
-    >
-      {text || "—"}
-    </div>
-  );
-}
 
 /** Who did it: the operator, or the crew lead with how many were on the crew. */
 function Operator({
@@ -191,8 +176,12 @@ const bookingColumns = bookingHelper.columns([
   }),
   bookingHelper.accessor("notes", {
     header: "Notes",
-    cell: (info) => <NotesText text={info.getValue()} />,
-    meta: { label: "Notes", cellClassName: "w-full" },
+    cell: (info) => (
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
+    ),
+    meta: { label: "Notes", cellClassName: fillColumn },
   }),
   bookingHelper.display({
     id: "actions",
@@ -313,8 +302,12 @@ const issueColumns = issueHelper.columns([
   }),
   issueHelper.accessor("notes", {
     header: "Notes",
-    cell: (info) => <NotesText text={info.getValue()} />,
-    meta: { label: "Notes", cellClassName: "w-full" },
+    cell: (info) => (
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
+    ),
+    meta: { label: "Notes", cellClassName: fillColumn },
   }),
   issueHelper.display({
     id: "actions",
@@ -459,12 +452,12 @@ export function PalletsTable({
 /* Stock received ----------------------------------------------------------------------------- */
 
 const receiptHelper = createDataTableColumns<JobReceipt>();
-/** What a receipt is other than stock in: "Reversal", "Amends #12", "Reversed", or nothing. */
+/** What a receipt is other than stock in: "Reversal", "Amends #12" ("…, reversed"), "Reversed", or nothing. */
 const receiptState = (r: JobReceipt): string =>
   r.reversalOf !== null
     ? "Reversal"
     : r.amendsId !== null
-      ? `Amends #${r.amendsId}`
+      ? `Amends #${r.amendsId}${r.reversed ? ", reversed" : ""}`
       : r.reversed
         ? "Reversed"
         : "";
@@ -530,7 +523,7 @@ const receiptColumnsFor = (
       id: "crew",
       header: "Crew",
       cell: ({ row }) => <Operator {...row.original} />,
-      meta: { priority: 3, label: "Crew" },
+      meta: { priority: 2, label: "Crew" },
     }),
     receiptHelper.accessor(receiptState, {
       id: "state",
@@ -552,20 +545,17 @@ const receiptColumnsFor = (
     }),
     receiptHelper.accessor("reason", {
       header: "Reason given",
-      cell: (info) =>
-        info.getValue().trim() ? (
-          <span data-whole="" className="block max-w-64 truncate" title={info.getValue()}>
-            {info.getValue()}
-          </span>
-        ) : (
-          "—"
-        ),
+      cell: (info) => <OneLine>{info.getValue()}</OneLine>,
       meta: { label: "Reason given" },
     }),
     receiptHelper.accessor("notes", {
       header: "Notes",
-      cell: (info) => <NotesText text={info.getValue().trim()} />,
-      meta: { label: "Notes", cellClassName: "w-full" },
+      cell: (info) => (
+        <OneLine fill className="text-muted-foreground">
+          {info.getValue()}
+        </OneLine>
+      ),
+      meta: { label: "Notes", cellClassName: fillColumn },
     }),
     ...(onReverse || onAmend
       ? [

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { StepLine } from "@/components/production/job-step";
 import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { date, formatInteger, text } from "@/lib/format";
+import { date, formatInteger } from "@/lib/format";
 import { planArrearsQuery, productionKey, rescheduleArrearsAtom } from "@/rpc/production";
 
 /**
@@ -166,13 +167,7 @@ function ArrearsForm({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <span
-                    data-whole=""
-                    className="block max-w-48 truncate"
-                    title={r.customerName ?? undefined}
-                  >
-                    {text(r.customerName)}
-                  </span>
+                  <OneLine>{r.customerName}</OneLine>
                 </TableCell>
                 <TableCell>{date(r.jobDueOn)}</TableCell>
                 <TableCell className="text-right tabular-nums">

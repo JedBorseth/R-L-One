@@ -12,8 +12,9 @@ width is short and proposes a full truck, which you can change before raising on
 
 ## Where
 
-Purchasing → **To order** → **Rolls** (a tab of [To order](to-order.md)), or **Roll stock to order** on the dashboard's Waiting on you.
-Seeing it needs `stock.view`; raising the PO needs `purchasing.edit`.
+Purchasing → **To order** → **Rolls** (a tab of [To order](to-order.md)), or **Roll stock to
+order** on the dashboard's Waiting on you. Seeing it needs `stock.view`; raising the PO needs
+`purchasing.edit`.
 
 ## How the truck is worked out
 
@@ -32,7 +33,8 @@ maximum to cover the shortages says so; shortages are never cut.
 
 ## Steps
 
-1. Check the **Rolls to order** for each width and change any you want.
+1. Check the **Rolls to order** for each width and change any you want. **To fill the truck** is
+   how many of them are there only to make a full truck.
 2. Type the **Price per ton**, in the supplier's currency, or leave it blank for the last price
    paid for each roll (converted, when it was paid in another currency).
 3. Pick the **Due** date if you know it.

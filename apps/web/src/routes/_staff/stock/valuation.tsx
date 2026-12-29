@@ -13,7 +13,6 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
-
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { date, label, money, qty, todayIso } from "@/lib/format";

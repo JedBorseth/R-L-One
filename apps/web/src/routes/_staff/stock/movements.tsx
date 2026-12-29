@@ -8,7 +8,6 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
-
 import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, price, qty, text } from "@/lib/format";

@@ -11,6 +11,7 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { countDoubt } from "@/components/floor/count-check";
 import { JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import {
   type BookingWarning,
   bookingWarning,
@@ -47,15 +48,15 @@ import {
   productionKey,
 } from "@/rpc/production";
 
+/** How many columns the batch's table has, for a row that spans them. */
+const BATCH_COLUMNS = 13;
+
 /**
  * Batch production bookings (OrderlineBOX PCKt033): many bookings on one screen, any job and
  * machine. Lines are added from a machine's outstanding jobs or by job number; each line that
  * has a quantity or hours is booked on its own with every rule a single booking has, so a
  * refused line stays on the screen with the reason and the rest are booked.
  */
-/** How many columns the batch's table has, for a row that spans them. */
-const BATCH_COLUMNS = 13;
-
 export const Route = createFileRoute("/_staff/bookings_/batch")({
   component: BatchBookingsPage,
 });
@@ -488,13 +489,7 @@ function BatchBookingsPage() {
                     <TableCell className="text-right tabular-nums">{l.seq}</TableCell>
                     <TableCell>{l.machineCode}</TableCell>
                     <TableCell>
-                      <span
-                        data-whole=""
-                        className="block max-w-36 truncate 2xl:max-w-64"
-                        title={l.item}
-                      >
-                        {l.item}
-                      </span>
+                      <OneLine className="max-w-28 2xl:max-w-64">{l.item}</OneLine>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{qty(l.remainingQty)}</TableCell>
                     {cell("good", "Good")}
@@ -515,7 +510,7 @@ function BatchBookingsPage() {
                       >
                         <SelectTrigger
                           aria-label={`Operator, ${name}`}
-                          className="h-8 w-32 compact:h-6"
+                          className="h-8 w-32 compact:h-6 compact:w-28"
                         >
                           <SelectValue />
                         </SelectTrigger>

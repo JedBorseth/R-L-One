@@ -7,7 +7,6 @@ import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { CancelReceiptDialog } from "@/components/purchasing/po-actions";

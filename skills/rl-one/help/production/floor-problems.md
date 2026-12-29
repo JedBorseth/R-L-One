@@ -65,7 +65,9 @@ The alert comes on the bell (and as a push on your phone or computer, if you tur
 note. Press it to open the problem.
 
 Production → **Shop floor problems** lists the open problems: stopped machines first, then the
-longest waiting, with how long each has waited. **Fixed** shows the last 30 days.
+longest waiting, with how long each has waited. Each is one line: the kind, whether the machine is
+running or stopped, the job, machine and operator, the item and customer, the board's supplier
+and PO or the die or plate, the note, the photo and the reply. **Fixed** shows the last 30 days.
 
 1. Press **Answer**. The photo shows; press it to open it full size.
 2. Pick a reply (**OK to run**, **Stop and wait**, **On my way**, **Run the next job**) or type a

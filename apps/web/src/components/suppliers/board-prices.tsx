@@ -5,7 +5,6 @@ import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
 import { OneLine } from "@/components/one-line";
-
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";

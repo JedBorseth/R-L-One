@@ -35,22 +35,23 @@ The tab is in the page's link (`/stock?type=overrun`), so a link opens on that t
 filters and sort stay as you switch tabs.
 
 A finished part with overrun shows on two tabs: **Overrun** has only its overrun pallets, and
-**Finish stock** or **Finish customer's product** has the rest of its stock. Overrun stays overrun while it is on the same pallet,
-even when it is allocated to a new job. The part's sheet shows the whole part, with an
-**overrun** badge and **Overrun** against those pallets.
+**Finish stock** or **Finish customer's product** has the rest of its stock. Overrun stays overrun
+while it is on the same pallet, even when it is allocated to a new job. The part's sheet shows the
+whole part, with an **overrun** badge and **Overrun** against those pallets.
 
 ## The list
 
 - Tiles: **Stock value** (costs only), **Below minimum** (or "All parts covered"), **Pallets on
   hand**, **Free stock** (free against allocated).
-- **Below minimum** panel: free stock plus what is on order for stock against each part's minimum. With
-  costs, **Top parts by value**.
+- **Below minimum** panel: free stock plus what is on order for stock against each part's minimum.
+  With costs, **Top parts by value**.
 - [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds the
   tiles and both panels away. The parts below minimum are still under **Status** › Below minimum
   in the list.
-- Table: **Part**, **Type** (the tab names above), **Customer**, **Status** (In stock, No
-  stock, Below min), **On hand**, **Allocated**, **Free**, **Min**, and with costs **Unit value**
-  and **Value**. Rolls show tons, pounds, MSF and linear feet.
+- Table: **Part**, **Size (W × L)** and **Grade** (board), **Description**, **Type** (the tab
+  names above), **Customer**, **Status** (In stock, No stock, Below min), **On hand**,
+  **Allocated**, **Free**, **Min**, and with costs **Unit value** and **Value**. Rolls show tons,
+  with **Pounds**, **MSF** and **Linear ft** beside them.
 - Search parts; filter by Type, Customer and Status.
 - Click a row to open the part's sheet: its figures (**On hand**, **Allocated**, **Free**, **On
   order**, **Minimum**, Value), **Pallets** and **Recent movements** (with who made each), with
@@ -66,7 +67,8 @@ Buttons: **Board inventory**, **New part** (`stock.edit`), **Adjust stock** (`st
   and basis weight for rolls, **Type** (the tab it is under), **Used in our warehouse**,
   **Overrun** when some of its stock is, **Sheet cost** (costs only).
 - **Open pallets**: **Location**, **Type**, **Reference**, quantity, **Unit cost** (costs only),
-  **Job** (or Free), **Created**. **All pallets of this part** opens [Finished stock](finished-stock.md).
+  **Job** (or Free), **Created**. **All pallets of this part** opens [Finished
+  stock](finished-stock.md).
 - **Recent movements**: **When**, **Pallet**, **Type**, **Reference**, **Reason**, **By** (who
   made it), **Adjustment** (how much it added or took away) and **Stock on hand** (the part's stock
   after it). **Full stock audit** opens the [Inventory audit](stock-audit.md).

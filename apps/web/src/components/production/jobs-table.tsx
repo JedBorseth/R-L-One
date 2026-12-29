@@ -6,6 +6,7 @@ import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/dat
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   StarButton,
@@ -17,9 +18,10 @@ import {
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { cn } from "@/lib/utils";
 import { JobWaitsFor, useAnyWaits } from "./board-status";
 import { SampleBadge } from "./job-sample";
-import { DueLabel, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
+import { DueLabel, dueText, dueTone, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
 
 const columnHelper = createDataTableColumns<WorksOrderSummary>();
 
@@ -78,33 +80,20 @@ const columns = columnHelper.columns([
     id: "customer",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => (
-      <span
-        data-whole=""
-        className="block max-w-36 truncate font-medium 2xl:max-w-56"
-        title={info.getValue()}
-      >
-        {info.getValue()}
-      </span>
+      <OneLine className="max-w-32 font-medium 2xl:max-w-56">{info.getValue()}</OneLine>
     ),
     meta: { label: "Customer" },
   }),
   columnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span data-whole="" className="block max-w-32 truncate" title={info.getValue()}>
-          {info.getValue()}
-        </span>
-      ) : (
-        dash
-      ),
+    cell: (info) => <OneLine className="max-w-32">{info.getValue()}</OneLine>,
     meta: { label: "Customer PO", priority: 2 },
   }),
   columnHelper.accessor((row) => row.orderNo ?? 0, {
     id: "order",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
     cell: ({ row }) => <OrderCell job={row.original} />,
-    meta: { label: "Order", priority: 3 },
+    meta: { label: "Order", priority: 2 },
   }),
   columnHelper.accessor("partNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
@@ -120,28 +109,17 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
-    // Its own width doesn't count (`contain`): it fills the room the other columns leave.
     cell: (info) => (
-      <div
-        data-whole=""
-        className="text-muted-foreground min-w-28 truncate [contain:inline-size]"
-        title={info.getValue() || undefined}
-      >
-        {info.getValue() || "—"}
-      </div>
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
     ),
-    meta: { label: "Description", priority: 2, cellClassName: "w-full" },
+    // Shares the room left with "Waiting for".
+    meta: { label: "Description", priority: 2, cellClassName: "w-1/2" },
   }),
   columnHelper.accessor("customerRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span data-whole="" className="block max-w-32 truncate" title={info.getValue()}>
-          {info.getValue()}
-        </span>
-      ) : (
-        dash
-      ),
+    cell: (info) => <OneLine className="max-w-32">{info.getValue()}</OneLine>,
     meta: { label: "Customer ref", priority: 3 },
   }),
   columnHelper.accessor("quantity", {
@@ -151,14 +129,22 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("dueOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
-    cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
+    // The colour of "Due in", which a narrow window leaves out.
+    cell: ({ row: { original: job } }) => {
+      const tone = dueTone(job.dueOn, job.status);
+      return (
+        <span className={cn("tabular", tone !== "neutral" && dueText[tone])}>
+          {formatDate(job.dueOn)}
+        </span>
+      );
+    },
     meta: { label: "Due" },
   }),
   columnHelper.display({
     id: "dueIn",
     header: "Due in",
     cell: ({ row }) => <DueLabel dueOn={row.original.dueOn} status={row.original.status} />,
-    meta: { label: "Due in" },
+    meta: { label: "Due in", priority: 1 },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -169,7 +155,7 @@ const columns = columnHelper.columns([
     id: "waitsFor",
     header: "Waiting for",
     cell: ({ row }) => <JobWaitsFor woNo={row.original.woNo} />,
-    meta: { label: "Waiting for" },
+    meta: { label: "Waiting for", cellClassName: "w-1/3" },
   }),
   // Where the job is now: the machine of its first step not done, even before it starts.
   columnHelper.accessor((row) => row.nextMachineCode ?? "", {

@@ -17,8 +17,8 @@ untick it.
 - **Board to order**: each job line whose sheet has mill scores shows **With mill scores
   (5.875 – 4.375 – 5.875″)**, ticked.
 - **Board decisions**: the **Decide** dialog shows the same tick under **Order board**.
-- **The PO page**: the board line shows **Mill scores …** or **No mill scores**; **Line actions
-  → Edit** has the tick.
+- **The PO page**: the board line's **Mill scores** column has them, or **No mill scores**; **Line
+  actions → Edit** has the tick.
 
 Needs `purchasing.edit` to raise or edit the PO, and `purchasing.decide` to decide.
 

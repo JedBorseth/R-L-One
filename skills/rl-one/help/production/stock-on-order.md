@@ -17,11 +17,12 @@ lines are still to come. Needs `production.view`. It shows no prices or costs.
 
 ## What it shows
 
-One row per purchase order line: PO and line, supplier, board size (or item), **Ordered**,
-**Received**, **To come**, **Stock due**, what it is **For** (the job and its customer, or
-**For stock**), **Job due**, and the job's **Next step** with its machine and planned day.
+One row per purchase order line: PO, its **Line**, supplier, board size (or item), its **Grade**
+or description, the **Part no.**, **Ordered**, **Received**, **To come**, **Stock due**, what it
+is **For** (the job or order, or **For stock**), the **Customer**, **Job due**, and the job's
+**Next step** with its machine and planned day.
 
-Under the next step it says how the line bears on the plan:
+The **Plan** column says how the line bears on the plan:
 
 | It says | Meaning |
 | --- | --- |

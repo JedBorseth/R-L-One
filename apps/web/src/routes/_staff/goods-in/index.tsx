@@ -7,7 +7,6 @@ import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";

@@ -16,7 +16,6 @@ import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
 import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

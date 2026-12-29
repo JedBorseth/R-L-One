@@ -137,7 +137,9 @@ test("adds and edits a grade price from the supplier record", async ({ page, req
   await expect(add).toBeHidden();
 
   const row = page.getByRole("row").filter({ hasText: grade });
-  await expect(row).toContainText("0–9,999,999: $700.00");
+  // Each area band is a column.
+  await expect(page.getByRole("columnheader", { name: "0–9,999,999 ft²" })).toBeVisible();
+  await expect(row).toContainText("$700.00");
 
   await row.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: `${grade} from ${supplier}` });

@@ -123,7 +123,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   // The finished job is on the list of jobs to book to stock.
   await page.goto(`/production?list=to-stock&q=${code}`);
   const row = page.getByRole("row").filter({ hasText: String(woNo) });
-  await expect(row).toContainText("1,000 to book");
+  await expect(row.locator('td[data-col="toBook"]')).toHaveText("1,000");
   await row.click();
   const waiting = page.getByRole("status").filter({ hasText: "made and not booked to stock" });
   await expect(waiting).toContainText("1,000 made");

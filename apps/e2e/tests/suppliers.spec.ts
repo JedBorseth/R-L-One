@@ -224,6 +224,8 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   await expect(details).toContainText("Sam Sample");
 
   // The PO order book filters by the supplier's buyer.
+  // Wide enough for the description, which a narrower screen may leave out to fit.
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/po-lines?buyer=${buyer}`);
   await expect(page.getByText(`ZZ tape for ${code}`)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(`ZZ tape for ${other}`)).toBeHidden();

@@ -16,7 +16,6 @@ import {
   PalletHistoryDialog,
 } from "@/components/stock/empty-pallet-actions";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
-
 import { PalletSizeDialog } from "@/components/stock/pallet-size-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

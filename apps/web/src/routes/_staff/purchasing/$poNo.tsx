@@ -40,7 +40,6 @@ import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { AddressBlock } from "@/components/print/print-page";
-
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
@@ -801,10 +800,10 @@ function LinesTable({
           "—"
         ) : (
           <span data-whole="">
-            <JobLink woNo={l.worksOrderNo} />
-            {l.jobOperationSeq !== null && (
-              <span className="text-muted-foreground">, step {l.jobOperationSeq}</span>
-            )}
+            <JobLink woNo={l.worksOrderNo}>
+              {l.worksOrderNo}
+              {l.jobOperationSeq !== null && `, step ${l.jobOperationSeq}`}
+            </JobLink>
           </span>
         ),
       sort: (l) => l.worksOrderNo,

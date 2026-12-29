@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { inchesTo16ths } from "@/components/stock/move-to-trim-dialog";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
@@ -764,9 +765,7 @@ function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
     <TableRow>
       <TableCell className="tabular">{formatDate(row.createdAt)}</TableCell>
       <TableCell>
-        <span data-whole="" className="block max-w-36 truncate" title={row.createdBy || undefined}>
-          {row.createdBy || "—"}
-        </span>
+        <OneLine className="max-w-36">{row.createdBy}</OneLine>
       </TableCell>
       <TableCell className="font-mono text-xs">
         <span data-whole="">{row.actualBoardPartNo ?? "—"}</span>
@@ -793,14 +792,8 @@ function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
           ? "—"
           : `${formatInteger(row.unaccounted)}${row.variancePct !== null ? ` (${formatNumber(row.variancePct)}%)` : ""}`}
       </TableCell>
-      <TableCell className="w-full">
-        <div
-          data-whole=""
-          className="min-w-28 truncate [contain:inline-size]"
-          title={row.reason || undefined}
-        >
-          {row.reason || "—"}
-        </div>
+      <TableCell className={fillColumn}>
+        <OneLine fill>{row.reason}</OneLine>
       </TableCell>
     </TableRow>
   );

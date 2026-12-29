@@ -17,7 +17,7 @@ import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
@@ -168,14 +168,16 @@ const lineColumns = (
   },
   {
     header: "Description",
-    cell: (l) => <OneLine className="max-w-xs">{l.description}</OneLine>,
+    className: fillColumn,
+    cell: (l) => <OneLine fill text={l.description} />,
     sort: (l) => l.description,
   },
   ...(showRefs
     ? [
         {
           header: "Customer ref",
-          cell: (l: StocktakeLine) => l.customerRef ?? "",
+          priority: 2 as const,
+          cell: (l: StocktakeLine) => <OneLine text={l.customerRef} className="max-w-36" />,
           sort: (l: StocktakeLine) => l.customerRef,
         },
       ]
@@ -505,6 +507,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               rows={lines}
               columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
               rowKey={(l) => l.id}
+              printAll
               empty={
                 filter === "all" && sheet === undefined
                   ? "Nothing on the count list."
@@ -540,6 +543,7 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   rows={sheetLines}
                   columns={lineColumns(stocktake.status === "posted", showCosts, showRefs)}
                   rowKey={(l) => l.id}
+                  printAll
                   empty="Nothing on this sheet."
                 />
                 {showCosts && (

@@ -6,10 +6,12 @@ import { useState } from "react";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { DueDate } from "@/components/purchasing/po-meta";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
+import { orderNumber } from "@/lib/order-ref";
 import { queryIf } from "@/rpc/allowed";
 import { outworkQuery } from "@/rpc/outwork";
 import { type OutworkTarget, RaiseOutworkDialog } from "./raise-outwork-dialog";
@@ -36,16 +38,6 @@ const STATUS_ORDER: ReadonlyArray<OutworkStatus> = [
   "part_back",
   "back",
 ];
-
-/** Text cut short to one line, with the whole of it in the tooltip. */
-const cutShort = (text: string) =>
-  text ? (
-    <span data-whole="" className="block max-w-44 truncate" title={text}>
-      {text}
-    </span>
-  ) : (
-    "—"
-  );
 
 /** What to raise a purchase order for, from a step that has none. */
 export const targetOf = (item: OutworkItem): OutworkTarget | null =>
@@ -97,14 +89,22 @@ export function OutworkPanel({
               item.woNo !== null ? (
                 <JobLink woNo={item.woNo} />
               ) : item.orderNo !== null ? (
-                <span data-whole="">
+                <OneLine
+                  text={[
+                    item.customerPo && `PO ${item.customerPo}`,
+                    orderNumber({ orderNo: item.orderNo, lineNo: item.lineNo }),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  className="max-w-36 2xl:max-w-56"
+                >
                   <OrderRef
                     customerPo={item.customerPo}
                     orderNo={item.orderNo}
                     lineNo={item.lineNo}
                     link={canOpenOrder}
                   />
-                </span>
+                </OneLine>
               ) : (
                 "—"
               ),
@@ -113,7 +113,9 @@ export function OutworkPanel({
             header: "Customer",
             priority: 1 as const,
             sort: (item: OutworkItem) => item.customerName ?? "Stock job",
-            cell: (item: OutworkItem) => cutShort(item.customerName ?? "Stock job"),
+            cell: (item: OutworkItem) => (
+              <OneLine className="max-w-44">{item.customerName ?? "Stock job"}</OneLine>
+            ),
           },
         ]
       : []),
@@ -138,12 +140,12 @@ export function OutworkPanel({
       header: "Description",
       priority: 3,
       sort: (item) => item.description,
-      cell: (item) => cutShort(item.description),
+      cell: (item) => <OneLine className="max-w-44">{item.description}</OneLine>,
     },
     {
       header: "Supplier",
       sort: (item) => item.supplierName,
-      cell: (item) => cutShort(item.supplierName ?? ""),
+      cell: (item) => <OneLine className="max-w-36 2xl:max-w-56">{item.supplierName}</OneLine>,
     },
     {
       header: "PO",

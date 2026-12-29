@@ -377,7 +377,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     // Not booked yet: the job waits on the list of jobs to book to stock.
     await page.goto(`/production?list=to-stock&q=${code}`);
     const row = page.getByRole("row").filter({ hasText: String(woNo) });
-    await expect(row).toContainText("1,000 to book");
+    await expect(row.locator('td[data-col="toBook"]')).toHaveText("1,000");
     await row.click();
     const waiting = page.getByRole("status").filter({ hasText: "made and not booked to stock" });
     await waiting.getByRole("button", { name: "Book to stock" }).click();

@@ -52,13 +52,17 @@ On **Details**:
 - **Job status**: one table, a row for each stage of the job:
   - **Material in**: the board needed and issued ("500 needed + 5% = 525 sheets · 200 issued ·
     325 to issue"), with **Issue**.
-  - **Each machine step**, in order: Seq, Machine, Step (the machine's name, the operation code,
-    its speed, setup and crew, and the hours to go), Planned (the day, or "No date yet"; a lock means the day is locked.
-    Press it to plan the step: see [Plan a step's day](#plan-a-steps-day) below), Planned qty, Issued / loaded (what has reached the step, and
-    whether it is bookable), Good booked, Scrap, Status (Complete, Running, Planned, Not planned,
-    Outwork; "Behind plan" or "After due date" when late) and **Done**, a tick box. On a job of
-    several steps, **▶ 2/3 Current step** marks the one to run now and "3/3 After step 2, ZZM1"
-    the ones that wait. **Book** books that step; the **…** menu changes it.
+  - **Each machine step**, in order, on one line: Seq, Machine, Step (the machine's name), Op
+    (the operation code), Speed, Setup, Crew, To go (hours), Planned (the day, or "No date yet"; a lock means the day is locked.
+    Press it to plan the step: see [Plan a step's day](#plan-a-steps-day) below), Planned qty,
+    Issued / loaded (what has reached the step; amber when it can't be booked yet), **Bookable**,
+    Good booked, Scrap, Status (Complete, Running, Planned, Not planned, Outwork) and **Done**, a
+    tick box. **Book** books that step; the **…** menu changes it.
+  - Some columns show only when a step has something in them: **Late** ("Behind plan" or "After
+    due date"), **Suggested** (a day for a step with none), **Start by**, **Completed**, and
+    **Turn** on a job of several steps (**▶ 2/3 Current step** marks the one to run now, "3/3
+    After step 2, ZZM1" the ones that wait). A job with a supplier's step has **Supplier**,
+    **PO**, **Due back** and **Sent**.
   - **Book to stock** (not on a sample's job): the job quantity against what is in stock, with
     **Book to stock** (**Assemble kits** on a kit).
   A step that doesn't fit its machine has a red note under its row, naming a machine it fits.

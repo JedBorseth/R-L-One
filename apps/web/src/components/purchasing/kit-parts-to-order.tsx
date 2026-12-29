@@ -18,7 +18,6 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, JobLink, OrderRef, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
-
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -343,12 +342,14 @@ export function KitPartsToOrder() {
       )}
       {proposals.length > 0 && (
         <>
-          <DataTable
-            rows={proposals}
-            columns={columns}
-            rowKey={keyOf}
-            rowProps={(p) => (draft(p).ticked ? { className: "bg-muted" } : {})}
-          />
+          <section aria-label="Bought-in parts for kits">
+            <DataTable
+              rows={proposals}
+              columns={columns}
+              rowKey={keyOf}
+              rowProps={(p) => (draft(p).ticked ? { className: "bg-muted" } : {})}
+            />
+          </section>
           {error && (
             <div
               role="alert"

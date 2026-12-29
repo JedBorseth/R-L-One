@@ -66,11 +66,11 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   [Change an order line's item or version](../sales/change-a-line-item.md).
 - **Order history**: every order line for the item, however many, newest order first (needs
   `orders.view`). It shows ten at a time; **Load more** shows the next ten. Each line has its
-  order, the date it was ordered, the version, the quantity with how much has shipped, and its
+  order, the date it was ordered, the version, the quantity, how much has shipped, and its
   status; click a line to open the order. With `prices.view`, **Value** is the line's value
-  with the price it sold at under it ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`,
-  **Cost** is the line's cost with the cost each under it. Use the small figures to compare what
-  was charged per box from one order to the next. On a stock item, which any customer can
+  and **Price** what it sold at ("$1.50 ea", "$1,500.00 / 1,000"); with `costs.view`, **Cost** is
+  the line's cost and **Cost each** the cost of one. Use **Price** and **Cost each** to compare
+  what was charged per box from one order to the next. On a stock item, which any customer can
   order, a **Customer** column says who ordered each line; click the code to open the customer.
   The heading counts the lines and totals what was ordered and what it cost, leaving out
   cancelled lines from the totals, and gives the date of the last order.

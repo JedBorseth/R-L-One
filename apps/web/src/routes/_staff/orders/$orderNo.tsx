@@ -67,6 +67,7 @@ import {
   SpecLink,
   TripLink,
 } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
@@ -662,32 +663,16 @@ const lineColumns = lineHelper.columns([
   lineHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
     cell: (info) => (
-      // Its own width doesn't count (`contain`): it fills the room the other columns leave and
-      // is cut short to fit it.
-      <div
-        data-whole=""
-        className={cn(
-          "min-w-28 truncate [contain:inline-size]",
-          !info.getValue() && "text-muted-foreground",
-        )}
-        title={info.getValue() || undefined}
-      >
+      <OneLine fill className={info.getValue() ? undefined : "text-muted-foreground"}>
         {info.getValue() || "No description"}
-      </div>
+      </OneLine>
     ),
-    meta: { label: "Description", cellClassName: "w-full" },
+    meta: { label: "Description", cellClassName: fillColumn },
   }),
   lineHelper.accessor("customerRef", {
     id: "customerRef",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span data-whole="" className="block max-w-40 truncate" title={info.getValue()}>
-          {info.getValue()}
-        </span>
-      ) : (
-        dash
-      ),
+    cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
     meta: { label: "Customer ref", priority: 2 },
   }),
   lineHelper.accessor((line) => orderTypeLabel[line.orderType], {
@@ -751,7 +736,7 @@ const lineColumns = lineHelper.columns([
     cell: (info) => {
       const line = info.row.original;
       return (
-        <div className="ml-auto flex w-24 flex-col items-end gap-1 compact:w-20 compact:flex-row-reverse compact:items-center compact:gap-2">
+        <div className="ml-auto flex w-24 flex-col items-end gap-1 compact:w-16 compact:flex-row-reverse compact:items-center compact:gap-2">
           <span className={cn(info.getValue() === 0 && "text-muted-foreground")}>
             {formatInteger(info.getValue())}
           </span>

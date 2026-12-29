@@ -177,6 +177,7 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                   <th className="py-2 pr-3 text-right font-medium">Job demand</th>
                   <th className="py-2 pr-3 text-right font-medium">Min (rolls)</th>
                   <th className="py-2 pr-3 text-right font-medium">Short (rolls)</th>
+                  <th className="py-2 pr-3 text-right font-medium">To fill the truck</th>
                   <th className="py-2 pr-3 text-right font-medium">Rolls to order</th>
                   <th className="py-2 text-right font-medium">Weight</th>
                 </tr>
@@ -201,6 +202,9 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                         "—"
                       )}
                     </td>
+                    <td className="text-muted-foreground py-1.5 pr-3 text-right">
+                      {l.topUpRolls > 0 && edits[lineKey(l)] === undefined ? l.topUpRolls : "—"}
+                    </td>
                     <td className="py-1.5 pr-3 text-right">
                       <Input
                         aria-label={`Rolls of ${l.grade} ${formatRollWidth(l.widthIn)}`}
@@ -212,11 +216,6 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                           setEdits((prev) => ({ ...prev, [lineKey(l)]: e.target.value }))
                         }
                       />
-                      {l.topUpRolls > 0 && edits[lineKey(l)] === undefined && (
-                        <span className="text-muted-foreground block text-[11px]">
-                          {l.topUpRolls} to fill the truck
-                        </span>
-                      )}
                     </td>
                     <td className="py-1.5 text-right">
                       {Number.isFinite(rolls[i]) ? tonsOfLbs(rolls[i]! * l.rollLbs) : "—"}
@@ -226,7 +225,7 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
               </tbody>
               <tfoot>
                 <tr className="font-medium">
-                  <td className="pt-2" colSpan={7}>
+                  <td className="pt-2" colSpan={8}>
                     Truck
                   </td>
                   <td

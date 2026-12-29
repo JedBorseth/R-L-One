@@ -11,8 +11,8 @@ Every purchase order line: the order book, what is still outstanding and what to
 
 ## Where
 
-Purchasing → Tracking → **PO order book**. Needs `purchasing.view`. Ticking Ack needs `purchasing.edit`;
-typing an expected value needs `costs.view` too.
+Purchasing → Tracking → **PO order book**. Needs `purchasing.view`. Ticking Ack needs
+`purchasing.edit`; typing an expected value needs `costs.view` too.
 
 ## Filters
 
@@ -22,12 +22,16 @@ typing an expected value needs `costs.view` too.
 
 ## Columns
 
-**PO / line**, **Supplier**, **Buyer**, **Type**, **Part**, **Customer / item**, **Sales
-order**, **Ordered**, **Due**, **Qty**, **Received**, **Outstanding**, **Job**, **Status**.
-With costs: **Price** (and what it is for: "/ MSF" for board, "/ ton" for rolls, else the
-line's unit, like "/ EAC"; it is the price before the line's discount, which follows it as
-"less 10%", and Value is after the discount), **Value**, **Expected**, **Received value**, **Invoiced value**.
-Then **Supplier invoice** (linked), **Inv comp** and **Ack**.
+**PO / line**, **Supplier**, **Buyer**, **Type**, **Part**, **Description**, **Customer**,
+**Item**, **Sales order**, **Customer PO**, **Ordered**, **Due**, **Qty**, **Received**,
+**Outstanding**, **Job**, **Status**. With costs: **Price** (and what it is for: "/ MSF" for
+board, "/ ton" for rolls, else the line's unit, like "/ EAC"; it is the price before the line's
+discount, which follows it as "less 10%", and Value is after the discount), **Value**,
+**Expected**, **Received value**, **Invoiced value**. Then **Supplier invoice** (linked), **Inv
+comp** and **Ack**.
+
+Some columns are left out on a narrow screen, never the quantity, price or status; the note under
+the list brings them back.
 
 The list shows the first lines and loads more as you scroll; the line under it says how many
 are loaded.

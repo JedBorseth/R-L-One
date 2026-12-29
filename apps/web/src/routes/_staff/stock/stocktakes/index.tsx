@@ -11,7 +11,6 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { NewStocktakeDialog } from "@/components/stock/new-stocktake-dialog";
-
 import { scopeLabels } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

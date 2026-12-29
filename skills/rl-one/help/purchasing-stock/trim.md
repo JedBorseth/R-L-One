@@ -27,8 +27,9 @@ Inventory → **Trim**. Needs `stock.view` to see it.
   with the sheets, the job they are held for if any, and when they were moved. **Move rest to
   rack** clears a lot run down to a few sheets (they go on the rack, uncounted). **Used in
   warehouse** takes trim used for pallet bases or shrouding out of stock.
-- **Moves to trim**: every move, newest first: from a job or from stock board, the trim, the
-  sheets, the PO, what was **Written off**, the reason and who did it.
+- **Moves to trim**: every move, newest first: from a job or from stock board, the **Board
+  sheets** that came out of stock, the trim, its sheets, the PO, what was **Written off**, the
+  reason and who did it.
 
 ## Move stock board to trim
 

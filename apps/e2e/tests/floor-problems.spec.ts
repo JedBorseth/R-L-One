@@ -138,7 +138,10 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     const onJob = page.locator("section[data-slot=panel]").filter({
       has: page.getByRole("heading", { name: "Problems from the shop floor" }),
     });
-    await expect(onJob).toContainText("Board · Machine stopped", { timeout: 30_000 });
+    await expect(onJob.getByRole("cell", { name: "Board", exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(onJob.getByRole("cell", { name: "Machine stopped", exact: true })).toBeVisible();
     const photo = onJob.getByRole("link", { name: "Photo" });
     const href = await photo.getAttribute("href");
     expect(href).toBeTruthy();

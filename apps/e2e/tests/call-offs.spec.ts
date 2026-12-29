@@ -109,7 +109,9 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
 
   // The line is late by its first call-off, though its own due date is still to come.
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByText(/^Next delivery .*3 days/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('td[data-col="nextDueOn"]')).toContainText("3 days", {
+    timeout: 30_000,
+  });
   await page.goto(`/order-lines?customer=${code}&dueTo=${businessDaysFromToday(-1)}`);
   await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible({
     timeout: 30_000,

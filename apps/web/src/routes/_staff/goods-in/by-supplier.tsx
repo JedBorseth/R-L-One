@@ -17,7 +17,6 @@ import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, JobLink, OrderLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";

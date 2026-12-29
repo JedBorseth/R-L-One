@@ -4,6 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { useAccess } from "@/lib/access";
 import { formatDate, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -174,21 +175,18 @@ export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
   const waits = status ? waitsFor(status) : [];
   if (waits.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
-    <span
-      data-whole=""
-      data-testid="job-tooling"
-      className="block max-w-56 truncate text-xs"
-      title={waits.map((w) => w.text).join("; ")}
-    >
-      {waits.map((w, i) => (
-        <span key={w.key}>
-          {i > 0 && "; "}
-          <span className={w.tone === "critical" ? "text-critical-ink" : "text-info-ink"}>
-            {w.text}
+    <div data-testid="job-tooling">
+      <OneLine fill text={waits.map((w) => w.text).join("; ")} className="text-xs">
+        {waits.map((w, i) => (
+          <span key={w.key}>
+            {i > 0 && "; "}
+            <span className={w.tone === "critical" ? "text-critical-ink" : "text-info-ink"}>
+              {w.text}
+            </span>
           </span>
-        </span>
-      ))}
-    </span>
+        ))}
+      </OneLine>
+    </div>
   );
 }
 

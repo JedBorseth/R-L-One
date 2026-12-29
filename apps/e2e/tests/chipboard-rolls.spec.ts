@@ -54,6 +54,8 @@ test("orders a won partition's rolls in one action and receives them by weight",
   await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText(`quote ${quote.reference}`)).toBeVisible();
   await page.getByRole("tab", { name: "Details" }).click();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   const firstLine = page.getByRole("row").filter({ hasText: "roll" }).first();
   await expect(firstLine).toContainText(/lin ft/);
   await expect(firstLine).toContainText("/ t");
@@ -142,6 +144,8 @@ test("raises a roll PO for stock from purchasing", async ({ page, request }) => 
   await dialog.getByRole("button", { name: "Raise roll PO" }).click();
 
   await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
   const line = page.getByRole("row").filter({ hasText: roll.partNo });
   await expect(line).toContainText("2.000 t");
   await expect(line).toContainText("11,429 lin ft");

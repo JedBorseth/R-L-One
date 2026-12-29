@@ -14,7 +14,6 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { SpecLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { SectionHeading } from "@/components/print/print-page";
-
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";

@@ -7,6 +7,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import type { SubRow } from "@/components/data-table/data-table";
 import { JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { boardStateTone, boardStatusText } from "@/components/production/board-status";
 import { JobSheetDocument } from "@/components/production/job-sheet-document";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,13 @@ const dash = <span className="text-muted-foreground/50">—</span>;
  */
 export const jobCells = {
   production: (job: OrderLineJob | undefined) =>
-    job ? <span data-testid={`line-job-${job.woNo}`}>{jobStateText(job)}</span> : dash,
+    job ? (
+      <div data-testid={`line-job-${job.woNo}`}>
+        <OneLine className="max-w-28 2xl:max-w-48">{jobStateText(job)}</OneLine>
+      </div>
+    ) : (
+      dash
+    ),
   made: (job: OrderLineJob | undefined) =>
     job && job.status !== "cancelled"
       ? `${formatInteger(job.madeQty)} of ${formatInteger(job.quantity)}`

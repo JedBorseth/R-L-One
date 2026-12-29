@@ -60,7 +60,11 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
-  const line = page.getByTestId("po-line-tooling").first();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  const line = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
   await expect(line).toContainText(specNo);
 
   // The die maker's number and price go on the line before it is received.
@@ -152,6 +156,11 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
   await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
-  await expect(page.getByTestId("po-line-tooling").first()).toContainText(specNo);
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  const line = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
+  await expect(line).toContainText(specNo);
   await expect(page.getByRole("table", { name: "Cost vs charge" })).toContainText("$275.00");
 });

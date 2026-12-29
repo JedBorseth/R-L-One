@@ -31,7 +31,6 @@ import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { categoryLabels } from "@/components/stock/model";
-
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
 import { PartStocktakes } from "@/components/stock/part-stocktakes";

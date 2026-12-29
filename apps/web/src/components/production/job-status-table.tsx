@@ -48,6 +48,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -120,11 +121,11 @@ interface StatusFacts {
 const statusColumns = (facts: StatusFacts): ReadonlyArray<StatusColumn> => [
   { id: "seq", label: "Seq" },
   { id: "machine", label: "Machine" },
-  { id: "step", label: "Step", priority: 1 },
+  { id: "step", label: "Step" },
   ...(facts.outside
     ? ([
-        { id: "supplier", label: "Supplier", priority: 1 },
-        { id: "po", label: "PO", priority: 1 },
+        { id: "supplier", label: "Supplier", priority: 2 },
+        { id: "po", label: "PO", priority: 2 },
         { id: "dueBack", label: "Due back", priority: 1 },
         { id: "sent", label: "Sent", priority: 3, align: "right" },
       ] as const)
@@ -143,8 +144,8 @@ const statusColumns = (facts: StatusFacts): ReadonlyArray<StatusColumn> => [
   { id: "good", label: "Good booked", align: "right" },
   { id: "scrap", label: "Scrap", align: "right" },
   { id: "status", label: "Status" },
-  ...(facts.late ? ([{ id: "late", label: "Late", priority: 1 }] as const) : []),
-  ...(facts.turns ? ([{ id: "turn", label: "Turn" }] as const) : []),
+  ...(facts.late ? ([{ id: "late", label: "Late", priority: 2 }] as const) : []),
+  ...(facts.turns ? ([{ id: "turn", label: "Turn", priority: 1 }] as const) : []),
   ...(facts.completed ? ([{ id: "completed", label: "Completed", priority: 3 }] as const) : []),
   { id: "done", label: "Done", align: "center" },
   { id: "actions", label: "Actions", align: "right" },
@@ -160,6 +161,9 @@ function Cell({ col, ...props }: { readonly col: string } & ComponentProps<"td">
   if (!useContext(ShownColumns).includes(col)) return null;
   return <TableCell data-col={col} {...props} />;
 }
+
+/** A button that keeps its row to one line's height. */
+const rowButton = "h-7 compact:h-6 compact:px-2 compact:text-xs";
 
 const dash = <span className="text-muted-foreground">—</span>;
 
@@ -443,16 +447,12 @@ export function JobStatusTable({
                           done ? (
                             dash
                           ) : (
-                            <span className="text-muted-foreground">No purchase order yet</span>
+                            <span data-whole="" className="text-muted-foreground">
+                              No purchase order yet
+                            </span>
                           )
                         ) : (
-                          <span
-                            data-whole=""
-                            className="block max-w-40 truncate"
-                            title={order.supplierName ?? undefined}
-                          >
-                            {order.supplierName}
-                          </span>
+                          <OneLine className="max-w-40">{order.supplierName}</OneLine>
                         )}
                       </Cell>
                       <Cell col="po">
@@ -537,7 +537,14 @@ export function JobStatusTable({
                       </Cell>
                       {/* OrderlineBOX's loading: printing the sheet loads the first step, each
                       booking the next. Shown, not enforced (docs/departures.md). */}
-                      <Cell col="loaded" className="text-right tabular">
+                      <Cell
+                        col="loaded"
+                        className={cn(
+                          "text-right tabular",
+                          !outside && !done && !op.bookable && "text-warning-ink",
+                        )}
+                        title={!outside && !done && !op.bookable ? "Not bookable" : undefined}
+                      >
                         {inHouse(formatInteger(op.loadedQty))}
                       </Cell>
                       <Cell col="bookable">
@@ -573,7 +580,7 @@ export function JobStatusTable({
                         {done || shownStep(op.step) === null ? (
                           dash
                         ) : (
-                          <div data-whole="" className="max-w-36">
+                          <div data-whole="" className="max-w-30">
                             <StepLine
                               step={op.step}
                               title={stepSentence(op.step)}
@@ -599,12 +606,22 @@ export function JobStatusTable({
                       <Cell col="actions" className="text-right">
                         <span className="inline-flex items-center justify-end gap-1">
                           {canBook && isBookable(op) && (
-                            <Button variant="outline" size="sm" onClick={() => onBook(op)}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={rowButton}
+                              onClick={() => onBook(op)}
+                            >
                               Book
                             </Button>
                           )}
                           {canRaisePo && open && outside && !done && !onOrder && (
-                            <Button variant="outline" size="sm" onClick={() => onSendOutside(op)}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={rowButton}
+                              onClick={() => onSendOutside(op)}
+                            >
                               Raise PO
                             </Button>
                           )}
@@ -926,7 +943,7 @@ function MaterialRow({
       </Cell>
       <Cell col="actions" className="text-right">
         {canIssue && (
-          <Button variant="outline" size="sm" onClick={onIssue}>
+          <Button variant="outline" size="sm" className={rowButton} onClick={onIssue}>
             Issue
           </Button>
         )}
@@ -988,7 +1005,7 @@ function StockRow({
       </Cell>
       <Cell col="actions" className="text-right">
         {canBook && (
-          <Button variant="outline" size="sm" onClick={onBookToStock}>
+          <Button variant="outline" size="sm" className={rowButton} onClick={onBookToStock}>
             {label}
           </Button>
         )}

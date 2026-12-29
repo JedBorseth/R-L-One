@@ -20,7 +20,8 @@ Purchasing → Tracking → **PO chase list**. Needs `purchasing.view`.
    **Due in 14 days**.
 2. Narrow to one **Supplier code**, or tick **Not acknowledged only**.
 3. Read each line: **Due**, **When** (how late or how soon), **PO / line**, **Supplier**,
-   **Product**, **To come**, **For** (the job or sales order it is for) and **Acknowledged**.
+   **Part**, **Product**, **To come**, **Customer** and **Job** (what it is for) and
+   **Acknowledged** (the date, or No).
 4. Call the supplier. Then:
    - If they confirm the order, tick **Ack** on the [PO order book](po-order-book.md).
    - If the date moves, edit the line's **Due** date on the [PO's page](change-or-cancel-a-po.md).

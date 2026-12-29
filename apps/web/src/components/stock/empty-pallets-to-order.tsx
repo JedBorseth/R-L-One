@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { JobLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -58,27 +59,40 @@ export function EmptyPalletsToOrder() {
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-/** Why a size is listed: the jobs it is short for, below its minimum, or both. */
+/** Why a size is listed: the jobs it is short for, below its minimum, or both, in one badge. */
 function Why({ line }: { readonly line: PalletOrderLine }) {
+  if (!line.shortForJobs) {
+    return line.belowMin ? <StatusBadge tone="warning">Below minimum</StatusBadge> : "—";
+  }
   return (
-    <div className="grid gap-1">
-      <div className="flex flex-wrap gap-1">
-        {line.shortForJobs && <StatusBadge tone="critical">Short for jobs</StatusBadge>}
-        {line.belowMin && <StatusBadge tone="warning">Below minimum</StatusBadge>}
-      </div>
-      {line.jobs.length > 0 && (
-        <div className="text-muted-foreground text-xs">
-          {line.jobs.slice(0, 4).map((j, i) => (
+    <StatusBadge tone="critical">
+      {line.belowMin ? "Short for jobs, below minimum" : "Short for jobs"}
+    </StatusBadge>
+  );
+}
+
+/** The jobs waiting on a size, with their pallets and due dates: every one is in the tooltip. */
+function Jobs({ jobs }: { readonly jobs: PalletOrderLine["jobs"] }) {
+  return (
+    <OneLine
+      fill
+      text={jobs
+        .map((j) => `${j.woNo} (${formatInteger(j.pallets)}) due ${formatDate(j.dueOn)}`)
+        .join(", ")}
+    >
+      {jobs.length > 0 && (
+        <>
+          {jobs.slice(0, 4).map((j, i) => (
             <span key={j.woNo}>
               {i > 0 && ", "}
               <JobLink woNo={j.woNo}>{j.woNo}</JobLink> ({formatInteger(j.pallets)}) due{" "}
               {formatDate(j.dueOn)}
             </span>
           ))}
-          {line.jobs.length > 4 && ` and ${line.jobs.length - 4} more`}
-        </div>
+          {jobs.length > 4 && ` and ${jobs.length - 4} more`}
+        </>
       )}
-    </div>
+    </OneLine>
   );
 }
 
@@ -180,6 +194,7 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
               {canRaise && <th className="w-8 py-2" aria-label="Order" />}
               <th className="py-2 pr-3 text-left font-medium">Size</th>
               <th className="py-2 pr-3 text-left font-medium">Why</th>
+              <th className={cn("py-2 pr-3 text-left font-medium", fillColumn)}>Jobs</th>
               <th className="py-2 pr-3 text-right font-medium">On hand</th>
               <th className="hidden py-2 pr-3 text-right font-medium md:table-cell">On order</th>
               <th className="hidden py-2 pr-3 text-right font-medium lg:table-cell">Jobs need</th>
@@ -190,7 +205,7 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
           </thead>
           <tbody className="tabular">
             {proposal.lines.map((l) => (
-              <tr key={l.partId} className="border-b align-top last:border-0">
+              <tr key={l.partId} className="border-b last:border-0">
                 {canRaise && (
                   <td className="py-2">
                     <Checkbox
@@ -207,9 +222,14 @@ function SupplierPallets({ proposal }: { readonly proposal: PalletOrderProposal 
                     />
                   </td>
                 )}
-                <td className="py-2 pr-3 font-medium">{l.description}</td>
-                <td className="py-2 pr-3">
+                <td className="py-2 pr-3 font-medium">
+                  <OneLine text={l.description} className="max-w-64" />
+                </td>
+                <td className="py-2 pr-3 whitespace-nowrap">
                   <Why line={l} />
+                </td>
+                <td className="py-2 pr-3">
+                  <Jobs jobs={l.jobs} />
                 </td>
                 <td className="py-2 pr-3 text-right">{formatInteger(l.onHand)}</td>
                 <td className="hidden py-2 pr-3 text-right md:table-cell">

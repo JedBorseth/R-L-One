@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, OrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { type ChangeableLine, ChangeItemDialog } from "@/components/orders/change-item-dialog";
 import { Button } from "@/components/ui/button";
 import { usePriceUnits } from "@/hooks/use-price-units";
@@ -154,13 +155,8 @@ const outdatedColumns = (
   },
   {
     header: "Customer",
-    cell: (l) => (
-      <span data-whole="" className="block max-w-44 truncate" title={l.customerName}>
-        {l.customerName}
-      </span>
-    ),
+    cell: (l) => <OneLine className="max-w-36 2xl:max-w-56">{l.customerName}</OneLine>,
     sort: (l) => l.customerName,
-    priority: 2,
   },
   { header: "Item", cell: (l) => <Code>{l.partNo}</Code>, sort: (l) => l.partNo },
   {
@@ -192,7 +188,8 @@ const outdatedColumns = (
                 <span className="truncate">{l.lockedReason}</span>
               </span>
             ),
-          className: "w-full",
+          className: fillColumn,
+          priority: 1 as const,
         },
       ]
     : []),

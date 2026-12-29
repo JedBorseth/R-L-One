@@ -9,7 +9,6 @@ import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { InkDialog } from "@/components/stock/ink-dialog";
 import { inkStatus, inkTypeLabels, pailsText } from "@/components/stock/ink-model";
-
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber } from "@/lib/format";

@@ -95,7 +95,11 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   const poNo = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
   // The line shows what the maker needs, filled in from the item, and its approved CAD.
-  const line = page.getByTestId("po-line-tooling").first();
+  // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
+  await page.setViewportSize({ width: 2200, height: 900 });
+  const line = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
   await expect(line).toContainText("4 up");
   await expect(line).toContainText("CAD rev B approved", { timeout: 30_000 });
   const forMaker = page.locator("section").filter({
@@ -125,7 +129,6 @@ test("the item's approved CAD goes on the die PO, is sent with it and follows th
   await expect(receive).toBeHidden();
 
   // The die record has its shelf, number up and the CAD, without retyping or uploading again.
-  await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto("/tooling/dies");
   await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
   await page.getByLabel("Search").fill(dieNumber);
@@ -154,9 +157,10 @@ test("sending a die PO with no approved CAD warns", async ({ page, request }) =>
     lines: [{ quantity: 1, tooling: { kind: "die", number: testCode(9) } }],
   });
   await page.goto(`/purchasing/${po.poNo}`);
-  await expect(page.getByTestId("po-line-tooling").first()).toContainText("No approved CAD", {
-    timeout: 30_000,
-  });
+  const line = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
+  await expect(line).toContainText("No approved CAD", { timeout: 30_000 });
   await page.getByRole("button", { name: "Mark as sent" }).first().click();
   const send = page.getByRole("dialog", { name: `Mark PO ${po.poNo} as sent` });
   await expect(send.getByRole("alert")).toContainText("Line 1 has no approved CAD");

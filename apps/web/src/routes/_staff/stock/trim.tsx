@@ -17,7 +17,6 @@ import {
   MoveToTrimDialog,
   type TrimFrom,
 } from "@/components/stock/move-to-trim-dialog";
-
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { WarehouseUseDialog, type WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";

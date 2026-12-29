@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { agoText, timeText, useNow } from "@/components/forklift/model";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,16 +41,6 @@ const whenText = (at: Date, now: number) =>
     : `${formatDate(at)} ${timeText(at)}`;
 
 const dash = "—";
-
-/** Text cut short to one line, with the whole of it in the tooltip. */
-const oneLine = (text: string) =>
-  text ? (
-    <span data-whole="" className="block max-w-56 truncate" title={text}>
-      {text}
-    </span>
-  ) : (
-    dash
-  );
 
 const columns = (
   now: number,
@@ -108,20 +99,25 @@ const columns = (
     header: "Operator",
     priority: 2,
     sort: (p) => p.operatorName ?? p.reportedByName,
-    cell: (p) => oneLine(p.operatorName ?? p.reportedByName),
+    cell: (p) => <OneLine>{p.operatorName ?? p.reportedByName}</OneLine>,
   },
-  { header: "Item", priority: 3, sort: (p) => p.partNo, cell: (p) => oneLine(p.partNo ?? "") },
+  {
+    header: "Item",
+    priority: 3,
+    sort: (p) => p.partNo,
+    cell: (p) => <OneLine>{p.partNo}</OneLine>,
+  },
   {
     header: "Customer",
     priority: 3,
     sort: (p) => p.customerName,
-    cell: (p) => oneLine(p.customerName ?? ""),
+    cell: (p) => <OneLine>{p.customerName}</OneLine>,
   },
   {
     header: "Supplier",
     priority: 3,
     sort: (p) => p.supplierName ?? p.supplierCode,
-    cell: (p) => oneLine(p.supplierName ?? p.supplierCode ?? ""),
+    cell: (p) => <OneLine>{p.supplierName ?? p.supplierCode}</OneLine>,
   },
   {
     header: "PO",
@@ -137,9 +133,10 @@ const columns = (
     cell: (p) =>
       p.toolingNumber !== null ? `${p.type === "die" ? "Die" : "Plate"} ${p.toolingNumber}` : dash,
   },
-  { header: "Note", cell: (p) => oneLine(p.note) },
+  { header: "Note", className: "w-1/2", cell: (p) => <OneLine fill>{p.note}</OneLine> },
   {
     header: "Photo",
+    priority: 1,
     cell: (p) =>
       p.attachmentId !== null ? (
         <a
@@ -155,10 +152,15 @@ const columns = (
         dash
       ),
   },
-  { header: "Reply", cell: (p) => oneLine(p.reply ? `“${p.reply}”` : "") },
-  { header: "Replied by", priority: 3, cell: (p) => oneLine(p.repliedByName ?? "") },
-  { header: "Seen by", priority: 3, cell: (p) => oneLine(p.seenByName ?? "") },
-  { header: "Alerted", priority: 3, cell: (p) => oneLine(p.alerted.join(", ")) },
+  {
+    header: "Reply",
+    priority: 1,
+    className: "w-1/2",
+    cell: (p) => <OneLine fill>{p.reply && `“${p.reply}”`}</OneLine>,
+  },
+  { header: "Replied by", priority: 3, cell: (p) => <OneLine>{p.repliedByName}</OneLine> },
+  { header: "Seen by", priority: 3, cell: (p) => <OneLine>{p.seenByName}</OneLine> },
+  { header: "Alerted", priority: 3, cell: (p) => <OneLine>{p.alerted.join(", ")}</OneLine> },
   ...(onAnswer
     ? [
         {

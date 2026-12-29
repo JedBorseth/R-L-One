@@ -44,6 +44,7 @@ import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
@@ -529,13 +530,37 @@ function BoardStockLoaded({
                   <th className="px-3 py-2 text-right font-medium">Use / week</th>
                   <th className="px-3 py-2 text-right font-medium">Weeks cover</th>
                   <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="py-2 pr-5 pl-3 font-medium">Standard order</th>
+                  <th className="px-3 py-2 font-medium">Standard order</th>
+                  {showMoney && (
+                    <th className="hidden px-3 py-2 text-right font-medium 2xl:table-cell">
+                      Standard value
+                    </th>
+                  )}
+                  <th className="hidden px-3 py-2 font-medium 2xl:table-cell">Standard supplier</th>
+                  {canSet && (
+                    <th className="w-10 py-2 pr-5 pl-3">
+                      <span className="sr-only">Settings</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {shown.slice(0, drawn).map((l) => {
                   const label = `${l.grade} ${sizeText(l)}`;
                   const standard = standardOrderOf(l);
+                  const standardValue =
+                    standard && standard.pricePerMsf !== null
+                      ? formatMoneyIn(
+                          boardLineValue(standard.sheets, l.sheetFt2, standard.pricePerMsf),
+                          standard.option?.currencyCode ?? "CAD",
+                        )
+                      : null;
+                  // A narrower screen leaves the value and supplier out: they are in the tooltip.
+                  const standardText =
+                    standard &&
+                    [showMoney && standardValue, standard.supplierName ?? "Usual supplier"]
+                      .filter(Boolean)
+                      .join(" · ");
                   return (
                     <tr
                       key={l.partId}
@@ -616,49 +641,52 @@ function BoardStockLoaded({
                           <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
                         )}
                       </td>
-                      <td className="py-1.5 pr-5 pl-3" data-testid={`standard-${l.partId}`}>
-                        <div className="flex items-center justify-between gap-1">
-                          {standard ? (
-                            <div className="grid min-w-0 text-xs leading-snug tabular">
-                              <span className="text-foreground text-sm whitespace-nowrap">
-                                {formatInteger(standard.sheets)} sh · {formatNumber(standard.msf)}{" "}
-                                MSF
-                              </span>
-                              <span className="text-muted-foreground">
-                                {showMoney &&
-                                  (standard.pricePerMsf === null ? (
-                                    <span className="text-critical-ink">No price on file</span>
-                                  ) : (
-                                    formatMoneyIn(
-                                      boardLineValue(
-                                        standard.sheets,
-                                        l.sheetFt2,
-                                        standard.pricePerMsf,
-                                      ),
-                                      standard.option?.currencyCode ?? "CAD",
-                                    )
-                                  ))}
-                                {showMoney && " · "}
-                                {standard.supplierName ?? "Usual supplier"}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                          {canSet && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-7 shrink-0"
-                              title="Re-order settings and standard order"
-                              aria-label={`Settings for ${label}`}
-                              onClick={() => setSettingsFor(l)}
-                            >
-                              <SettingsIcon />
-                            </Button>
-                          )}
-                        </div>
+                      <td
+                        className="px-3 py-2 whitespace-nowrap tabular"
+                        data-testid={`standard-${l.partId}`}
+                        title={standardText || undefined}
+                      >
+                        {standard ? (
+                          <>
+                            {formatInteger(standard.sheets)} sh · {formatNumber(standard.msf)} MSF
+                            {showMoney && standard.pricePerMsf === null && (
+                              <span className="text-critical-ink 2xl:hidden"> · no price</span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
+                      {showMoney && (
+                        <td
+                          className={cn(
+                            "hidden px-3 py-2 text-right whitespace-nowrap tabular 2xl:table-cell",
+                            standard && standardValue === null && "text-critical-ink",
+                          )}
+                        >
+                          {standard ? (standardValue ?? "No price on file") : "—"}
+                        </td>
+                      )}
+                      <td className="hidden px-3 py-2 2xl:table-cell">
+                        <OneLine
+                          text={standard && (standard.supplierName ?? "Usual supplier")}
+                          className="max-w-36"
+                        />
+                      </td>
+                      {canSet && (
+                        <td className="py-1 pr-5 pl-3 text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 compact:size-6"
+                            title="Re-order settings and standard order"
+                            aria-label={`Settings for ${label}`}
+                            onClick={() => setSettingsFor(l)}
+                          >
+                            <SettingsIcon />
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

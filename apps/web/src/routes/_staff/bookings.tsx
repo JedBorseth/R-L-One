@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StepLine } from "@/components/production/job-step";
@@ -23,7 +24,6 @@ import { downloadCsv } from "@/lib/csv";
 import { date, dateTime, qty, text, todayIso } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
-import { cn } from "@/lib/utils";
 import { machineJobsQuery } from "@/rpc/production";
 
 const bookingsSearch = searchParams({
@@ -39,13 +39,6 @@ export const Route = createFileRoute("/_staff/bookings")({
   validateSearch: bookingsSearch,
   component: BookingsPage,
 });
-
-/** Text cut short to one line, with the whole of it in the tooltip. */
-const cutShort = (value: string | null | undefined, className = "max-w-40") => (
-  <span data-whole="" className={cn("block truncate", className)} title={value || undefined}>
-    {text(value)}
-  </span>
-);
 
 /** Why the machine stood and why sheets were scrapped, as the job's page says them. */
 const reasonsOf = (b: ProductionBooking) =>
@@ -80,12 +73,20 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
     cell: (b) => b.crewSize ?? "—",
     numeric: true,
   },
-  { header: "Reason", priority: 1, sort: reasonsOf, cell: (b) => cutShort(reasonsOf(b)) },
+  {
+    header: "Reason",
+    priority: 1,
+    sort: reasonsOf,
+    cell: (b) => <OneLine className="max-w-40">{reasonsOf(b)}</OneLine>,
+  },
   {
     header: "Notes",
     priority: 2,
-    cell: (b) =>
-      cutShort(b.correctsId ? `Corrects #${b.correctsId}. ${b.notes}` : b.notes, "max-w-64"),
+    cell: (b) => (
+      <OneLine className="max-w-64">
+        {b.correctsId ? `Corrects #${b.correctsId}. ${b.notes}` : b.notes}
+      </OneLine>
+    ),
   },
 ];
 
@@ -117,19 +118,24 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
     header: "Customer",
     priority: 1,
     sort: (j) => j.customerName,
-    cell: (j) => cutShort(j.customerName),
+    cell: (j) => <OneLine className="max-w-40">{j.customerName}</OneLine>,
   },
   {
     header: "Customer PO",
     sort: (j) => j.customerPo,
-    cell: (j) => cutShort(j.customerPo, "max-w-32"),
+    cell: (j) => <OneLine className="max-w-32">{j.customerPo}</OneLine>,
   },
   {
     header: "Customer ref",
     sort: (j) => j.customerRef,
-    cell: (j) => cutShort(j.customerRef, "max-w-32"),
+    cell: (j) => <OneLine className="max-w-32">{j.customerRef}</OneLine>,
   },
-  { header: "Item", priority: 2, sort: (j) => j.partNo, cell: (j) => cutShort(j.partNo) },
+  {
+    header: "Item",
+    priority: 2,
+    sort: (j) => j.partNo,
+    cell: (j) => <OneLine className="max-w-40">{j.partNo}</OneLine>,
+  },
   {
     header: "Order qty",
     priority: 2,

@@ -12,8 +12,8 @@ warehouse use and transfers. Use it to find out why a part's stock is what it is
 
 ## Where
 
-Inventory → **Inventory audit**. Needs `stock.view`. A part's page shows its own recent movements with a
-link here.
+Inventory → **Inventory audit**. Needs `stock.view`. A part's page shows its own recent movements
+with a link here.
 
 ## Changing stock
 
@@ -26,9 +26,9 @@ The audit only shows movements. To correct a quantity, click **Adjust stock** at
 Filter by **Type**, **From** / **To** dates and part.
 
 Columns: **When**, **Part**, **Pallet**, **Type**, **Unit cost** (costs only), **Reference**,
-**Reason**, **By** (who made the movement; blank for imported history), **Adjustment** (how much
-the movement added or took away, whatever its type) and **Stock on hand** (the part's stock after
-the movement).
+**Reason code**, **Reason**, **By** (who made the movement; blank for imported history),
+**Adjustment** (how much the movement added or took away, whatever its type) and **Stock on hand**
+(the part's stock after the movement).
 
 Stock our own warehouse team used is a **Warehouse use** movement, not an **Adjustment**: see
 [Used in warehouse](used-in-warehouse.md).

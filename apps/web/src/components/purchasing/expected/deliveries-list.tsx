@@ -321,6 +321,7 @@ export function DeliveriesList({
         rows={arranged}
         columns={columns}
         rowKey={(d) => d.poLineId}
+        printAll
         empty="Nothing is expected. Try other kinds or another supplier."
         rowProps={(d) => (d.status === "late" ? { className: "bg-critical-soft/40" } : {})}
         groupBy={{

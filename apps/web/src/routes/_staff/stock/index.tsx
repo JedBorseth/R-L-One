@@ -52,7 +52,6 @@ import {
   type StockRow,
 } from "@/components/stock/model";
 import { PartFormDialog, type PartFormMode } from "@/components/stock/part-form-dialog";
-
 import { boardSize } from "@/components/stock/part-no";
 import { PartSheet } from "@/components/stock/part-sheet";
 import { isRoll, RollTons } from "@/components/stock/roll-figures";

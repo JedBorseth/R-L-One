@@ -4,6 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Code, Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { CustomerLink, JobLink, SpecLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import {
   Table,
   TableBody,
@@ -58,15 +59,11 @@ function JobsWithoutRouteList() {
               </TableCell>
               <TableCell>
                 {job.customerCode ? (
-                  <span
-                    data-whole=""
-                    className="block max-w-56 truncate"
-                    title={job.customerName ?? undefined}
-                  >
+                  <OneLine text={job.customerName ?? job.customerCode} className="max-w-56">
                     <CustomerLink code={job.customerCode}>
                       {job.customerName ?? job.customerCode}
                     </CustomerLink>
-                  </span>
+                  </OneLine>
                 ) : (
                   <span className="text-muted-foreground">Stock job</span>
                 )}
@@ -76,14 +73,10 @@ function JobsWithoutRouteList() {
                   <Code>{job.partNo}</Code>
                 </span>
               </TableCell>
-              <TableCell className="w-full">
-                <div
-                  data-whole=""
-                  className="text-muted-foreground min-w-28 truncate [contain:inline-size]"
-                  title={job.description || undefined}
-                >
-                  {job.description || "—"}
-                </div>
+              <TableCell className={fillColumn}>
+                <OneLine fill className="text-muted-foreground">
+                  {job.description}
+                </OneLine>
               </TableCell>
               <TableCell>
                 {job.specNo === null ? (
