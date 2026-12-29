@@ -17,6 +17,7 @@ import { BackToDashboard } from "@/lib/from-dashboard";
 import { preloadable } from "@/lib/preloadable";
 import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
+import { EditingLabel } from "./editing-label";
 import { NotificationBell } from "./notification-bell";
 import { NotificationSettingsDialog } from "./notification-settings";
 
@@ -56,6 +57,7 @@ export const AppHeader = memo(function AppHeader({ onSearch }: { readonly onSear
           ))}
         </BreadcrumbList>
       </Breadcrumb>
+      <EditingLabel />
       <div className="ml-auto flex items-center gap-2">
         <Button
           variant="outline"

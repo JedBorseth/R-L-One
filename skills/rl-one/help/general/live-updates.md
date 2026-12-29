@@ -1,6 +1,6 @@
 ---
 title: Screens update themselves
-summary: Every screen refreshes on its own within a second or two when anyone changes something; there is no need to reload.
+summary: Every screen refreshes on its own within a second or two when anyone changes something, and shows who else is editing the page you are on.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -28,6 +28,12 @@ second or two.
 - A tab you aren't looking at catches up as soon as you show it.
 - If the live connection is down, RL One checks every ten seconds instead, so a change can take
   that long to appear.
+- When someone else is part-way through a change on the page you're on, **"… is editing…"** shows
+  at the top, beside the page's name, and above any form you have open. It goes when they save,
+  cancel or leave. You can still make and save your own change, but talk to them first if it's
+  the same thing. It shows on a record's page (an order, a quote, an item) and on setup, tooling
+  and planning screens; someone only looking doesn't count, and nor does your own other tab.
+  Someone who stops for 15 minutes with a change unsaved drops off until they carry on.
 - Two people changing the same record: the second save is checked against the rules as usual.
   Look at the record's [History](record-history.md) to see who changed what.
 

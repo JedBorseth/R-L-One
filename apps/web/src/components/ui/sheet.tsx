@@ -1,6 +1,7 @@
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import type * as React from "react";
+import { EditingLabelOverDialog } from "@/components/app/editing-label";
 import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +77,7 @@ function SheetContent({
           {children}
         </DirtyDialogProvider>
         <SheetPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
+        {guard.reportEditing}
         {guard.discardDialog}
         {showCloseButton && (
           <SheetPrimitive.Close
@@ -87,6 +89,7 @@ function SheetContent({
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>
+      <EditingLabelOverDialog />
     </SheetPortal>
   );
 }

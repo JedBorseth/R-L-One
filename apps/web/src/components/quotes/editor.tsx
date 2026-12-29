@@ -67,6 +67,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -163,6 +164,7 @@ export function QuoteEditor({
 
   const changes = useMemo(() => changesOf(draft, baseline), [draft, baseline]);
   const dirty = Object.keys(changes).length > 0;
+  useReportEditing(dirty);
 
   const engine = quoteEngine(saved.quoteType);
   const { Form, Pricing, Shipping, StockSheets } = QUOTE_TYPE_UI[saved.quoteType];

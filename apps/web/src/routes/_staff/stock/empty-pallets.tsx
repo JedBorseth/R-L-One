@@ -19,6 +19,7 @@ import { PalletSizeDialog } from "@/components/stock/pallet-size-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
@@ -51,6 +52,7 @@ function CountCell({
   // Enter saves and disables the box, which can blur it too: one save per count.
   const saving = useRef(false);
   useHoldLiveUpdates(text !== null);
+  useReportEditing(text !== null);
   if (!size.stocked) return <span className="text-muted-foreground">Not stocked</span>;
   if (!canCount) return <>{formatInteger(size.onHand)}</>;
 

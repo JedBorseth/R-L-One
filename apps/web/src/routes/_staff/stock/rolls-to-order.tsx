@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, moneyUnit } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
@@ -83,6 +84,7 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
   const [busy, setBusy] = useState(false);
   const dirty = Object.keys(edits).length > 0 || price !== "" || dueOn !== "";
   useHoldLiveUpdates(dirty);
+  useReportEditing(dirty);
 
   const rollsOf = (l: RollOrderLine) => {
     const typed = edits[lineKey(l)];

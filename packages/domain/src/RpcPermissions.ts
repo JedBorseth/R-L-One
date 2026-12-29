@@ -67,6 +67,10 @@ export const RPC_PERMISSIONS = {
   // The counts on a record's tabs: the handler leaves out (null) what the user may not see.
   countRecordTabs: "signedIn",
 
+  // Who else is editing a page: names of staff only, and only of a page the caller names.
+  listPageEditors: "signedIn",
+  setPageEditing: "signedIn",
+
   // Comments on records: the handlers refuse kinds the user can't open
   // (COMMENT_KIND_PERMISSIONS). Commenting changes no record, so the area's view is enough.
   listComments: "signedIn",
@@ -973,6 +977,7 @@ const WRITES_ON_READ_PERMISSION = [
   "sendTestPush",
   "setNotificationSettings",
   "setRecordWatch",
+  "setPageEditing",
 ] as const;
 
 /**
@@ -1034,10 +1039,18 @@ export const READS_ON_WRITE_PERMISSION = [
 ] as const satisfies ReadonlyArray<RpcName>;
 
 /**
+ * Writes that change no record: a browser saying, over and over, that someone is still typing.
+ * They need no transaction or name in the record of changes, and would swamp usage analytics.
+ */
+const SAVES_NOTHING_KEPT = ["setPageEditing"] as const satisfies ReadonlyArray<RpcName>;
+
+/**
  * Whether a call saves something. The backend runs these in a transaction as the user, for the
  * record of changes (docs/change-history.md) and the notices to watchers, and counts them for
  * usage analytics (docs/analytics.md). `isWrite` is about what a call may do, so it counts the
- * lookups in `READS_ON_WRITE_PERMISSION` as well.
+ * lookups in `READS_ON_WRITE_PERMISSION` as well, and `SAVES_NOTHING_KEPT`.
  */
 export const isSave = (name: RpcName): boolean =>
-  isWrite(name) && !(READS_ON_WRITE_PERMISSION as ReadonlyArray<string>).includes(name);
+  isWrite(name) &&
+  !(READS_ON_WRITE_PERMISSION as ReadonlyArray<string>).includes(name) &&
+  !(SAVES_NOTHING_KEPT as ReadonlyArray<string>).includes(name);

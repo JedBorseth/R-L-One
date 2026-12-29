@@ -41,6 +41,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatDate, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
@@ -86,6 +87,7 @@ export function QuotingSettingsCard({
   const refreshFx = useAtomSet(refreshFxRateMutation, { mode: "promiseExit" });
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
   useHoldLiveUpdates(dirty);
+  useReportEditing(dirty);
 
   const set = <K extends keyof QuotingSettingsValue>(key: K, v: QuotingSettingsValue[K]) =>
     setDraft((d) => ({ ...d, [key]: v }));

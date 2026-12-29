@@ -910,6 +910,16 @@ commenting changes no record, so an area's `view` is enough.
 | --- | --- |
 | `countRecordTabs` | How many documents (files, and an item's linked documents) and comments one record has, for the tabs on its page. Each is null for staff who may not see it, and documents for a kind that keeps no files. |
 
+### Who else is editing: `PageEditingRpcs`
+
+The "… is editing…" label ([live-updates.md](live-updates.md#who-else-is-editing)). Any active
+staff; it holds names only and locks nobody out.
+
+| RPC | What |
+| --- | --- |
+| `listPageEditors` | Everyone but the user with unsaved changes on a page, the first to start first. |
+| `setPageEditing` | Says that a browser tab has unsaved changes on a page, still has, or no longer has. |
+
 ### Notifications: `NotificationRpcs`
 
 The bell, and push notifications to the browsers where each user turned them on

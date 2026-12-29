@@ -4,6 +4,7 @@ import type {
   SealedLiveQuery,
 } from "@neon/realtime/client";
 import { useEffect } from "react";
+import { noteEditingChange } from "@/lib/editing";
 import {
   holdLiveQueries,
   noteLiveChange,
@@ -14,12 +15,16 @@ import {
 /** A row of the feed: a transaction that changed something (`live_changes`). */
 export interface FeedRow {
   readonly txid: string;
+  /** Only that someone started or stopped editing a page (`lib/editing.ts`). */
+  readonly editing?: boolean;
 }
 
 /** What `/api/live` answers (`routes/api/live.ts`). */
 export interface LiveAnswer {
   /** Identifies the feed's contents (`markerOf`): it differs once anything has changed. */
   readonly marker: string;
+  /** The same for who is editing what, which `marker` leaves out. */
+  readonly editingMarker?: string;
   /** Where to follow the feed as it happens. Absent where Neon Realtime isn't set up. */
   readonly realtime?: {
     readonly url: string;
@@ -41,6 +46,8 @@ export const markerOf = (rows: ReadonlyArray<FeedRow>): string =>
 
 interface LiveUpdatesOptions {
   readonly onChange: () => void;
+  /** Someone started or stopped editing a page. */
+  readonly onEditing?: () => void;
   /** Asking has started to fail or be refused: once, until it works again. */
   readonly onTrouble?: () => void;
   /** Asks `/api/live`; null when signed out or refused. Rejects when it can't be reached. */
@@ -75,6 +82,7 @@ const connectTo = async (url: string) => {
  */
 export function startLiveUpdates({
   onChange,
+  onEditing,
   onTrouble,
   ask = askServer,
   connect = connectTo,
@@ -82,7 +90,7 @@ export function startLiveUpdates({
   let stopped = false;
   let asking = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let marker: string | undefined;
+  const markers: { data?: string; editing?: string } = {};
   let working = true;
   let client: RealtimeClient | undefined;
   let subscription: MaterializedLiveQuerySubscription<FeedRow> | undefined;
@@ -90,10 +98,10 @@ export function startLiveUpdates({
   const hidden = () => document.visibilityState === "hidden";
   const live = () => subscription?.getState().status === "live";
 
-  const sawMarker = (next: string) => {
-    const moved = marker !== undefined && marker !== next;
-    marker = next;
-    if (moved) onChange();
+  const sawMarker = (which: keyof typeof markers, next: string) => {
+    const moved = markers[which] !== undefined && markers[which] !== next;
+    markers[which] = next;
+    if (moved) (which === "data" ? onChange : onEditing)?.();
   };
 
   const heard = (works: boolean) => {
@@ -127,7 +135,9 @@ export function startLiveUpdates({
     following.onChange(({ status, data }) => {
       if (subscription !== following) return;
       if (status === "live") {
-        if (data) sawMarker(markerOf(data));
+        if (!data) return;
+        sawMarker("data", markerOf(data.filter((row) => !row.editing)));
+        sawMarker("editing", markerOf(data.filter((row) => row.editing)));
       } else if (status !== "connecting") {
         askIn(1_000 + Math.random() * 1_000);
       }
@@ -156,7 +166,10 @@ export function startLiveUpdates({
         nextMs = REFUSED_MS;
       } else {
         // The live connection says what moved sooner and in order.
-        if (!live()) sawMarker(answer.marker);
+        if (!live()) {
+          sawMarker("data", answer.marker);
+          if (answer.editingMarker !== undefined) sawMarker("editing", answer.editingMarker);
+        }
         if (answer.realtime) {
           await follow(answer.realtime);
           if (live()) nextMs = answer.realtime.renewInMs;
@@ -192,7 +205,11 @@ export function startLiveUpdates({
 export function useLiveUpdates(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
-    const stop = startLiveUpdates({ onChange: noteLiveChange, onTrouble: noteLiveTrouble });
+    const stop = startLiveUpdates({
+      onChange: noteLiveChange,
+      onEditing: noteEditingChange,
+      onTrouble: noteLiveTrouble,
+    });
     document.addEventListener("visibilitychange", pokeLiveQueries);
     return () => {
       document.removeEventListener("visibilitychange", pokeLiveQueries);

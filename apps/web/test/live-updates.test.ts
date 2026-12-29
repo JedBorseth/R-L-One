@@ -362,6 +362,22 @@ describe("following the change feed", () => {
     expect(connections[0]!.closed).toBe(true);
   });
 
+  it("tells someone starting to edit from a change to the data", async () => {
+    stubBrowser();
+    const answer = { marker: "1:7", editingMarker: "0:0" };
+    const onChange = vi.fn();
+    const onEditing = vi.fn();
+    const stop = startLiveUpdates({ onChange, onEditing, ask: async () => ({ ...answer }) });
+    await vi.advanceTimersByTimeAsync(500);
+    answer.editingMarker = "1:8";
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([onChange.mock.calls.length, onEditing.mock.calls.length]).toEqual([0, 1]);
+    answer.marker = "2:16";
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([onChange.mock.calls.length, onEditing.mock.calls.length]).toEqual([1, 1]);
+    stop();
+  });
+
   it("connects again after an error, and catches up on what it missed", async () => {
     stubBrowser();
     const { connect, connections } = fakeRealtime();

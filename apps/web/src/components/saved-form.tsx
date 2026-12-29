@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useFormDirty } from "@/components/form";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { useReportEditing } from "@/lib/editing";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 
 /**
@@ -42,6 +43,7 @@ export function SavedFormGuard<T>({
 }) {
   const dirty = useFormDirty(form);
   useHoldLiveUpdates(dirty);
+  useReportEditing(dirty);
   const { behind, saved, accept } = values;
   useEffect(() => {
     if (behind && !dirty) accept(form, saved);
