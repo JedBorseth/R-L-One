@@ -13,7 +13,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
  * list's View menu shows them, unticked, and ticking one brings it back (and keeps it, even if
  * the list then scrolls). A table with no View menu says under it which columns it left out.
  *
- * The state is per table instance, shared by the table and its toolbar.
+ * The state is per table, shared by the table and its toolbar.
  */
 interface FitState {
   /** Columns left out to fit. */
@@ -32,7 +32,16 @@ const NONE: ReadonlySet<string> = new Set();
 const SPARE = 24;
 const states = new WeakMap<object, FitState>();
 
-const stateOf = (table: object): FitState => {
+/**
+ * What a table's state is kept under. `useTable` hands out a new object each time the page
+ * renders; the store inside it stays. Kept under the object, opening a row's menu would fit the
+ * table again, moving the rows under the pointer, and forget the columns the user brought back.
+ */
+const keyOf = (table: object): object =>
+  "store" in table && typeof table.store === "object" && table.store !== null ? table.store : table;
+
+const stateOf = (given: object): FitState => {
+  const table = keyOf(given);
   let state = states.get(table);
   if (!state) {
     state = { hidden: NONE, wrapped: new Set(), kept: new Set(), menus: 0, listeners: new Set() };

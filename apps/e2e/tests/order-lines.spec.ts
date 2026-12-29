@@ -176,7 +176,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
     dialog.getByRole("checkbox", { name: "Change the job quantity to 500" }),
   ).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /Move the job's due date to/ })).toBeChecked();
-  const reprice = dialog.getByRole("radio", { name: /Re-price to \$2\.00 ea/ });
+  const reprice = dialog.getByRole("radio", { name: /Re-price to \$2\.000 ea/ });
   await expect(reprice).toBeEnabled();
   await reprice.check();
   await expect(dialog.getByText("The customer's price list is not changed.")).toBeVisible();
@@ -196,4 +196,36 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   const job = await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo });
   expect(job.quantity).toBe(500);
   expect(job.dueOn).toBe(newDue);
+});
+
+test("opening a line's menu leaves the columns as they were", async ({ page, request }) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Columns ${code}` });
+  const specNo = await approvedSpec(request, code, "ZZ columns carton");
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(10),
+  });
+
+  // Too narrow for every column: the least needed are left out until staff ask for them.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto(`/orders/${order.orderNo}`);
+  const lines = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Lines", exact: true }) });
+  const ordered = lines.getByRole("columnheader", { name: "Ordered" });
+  await expect(lines.getByText(/Left out to fit the screen:.*Ordered/)).toBeVisible();
+  await expect(ordered).toHaveCount(0);
+  await lines.getByRole("button", { name: "Show them" }).click();
+  await expect(ordered).toBeVisible();
+
+  // The menu draws the page again, which once fitted the table afresh: the column went, and the
+  // rows moved under the pointer.
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(ordered).toBeVisible();
+  await expect(lines.getByText(/Left out to fit the screen/)).toHaveCount(0);
 });
