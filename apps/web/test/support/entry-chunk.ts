@@ -32,10 +32,10 @@ const chains = (kept: ReadonlySet<string>, importsOf: (id: string) => readonly s
 };
 
 /**
- * What our own code puts in the entry chunk, which every page downloads before anything else,
- * the sign-in page included: the router, the route tree, and the part of each route file that
- * is not split off (`validateSearch` and `beforeLoad`, but not `component`), with everything
- * those import.
+ * What our own code puts in the entry chunk and the files split from it, which every page
+ * downloads before anything else, the sign-in page included: the router, the route tree, and the
+ * part of each route file that is not split off (`validateSearch` and `beforeLoad`, but not
+ * `component`), with everything those import.
  *
  * It is the client build from `vite.config.ts`, tree-shaken, but the packages our code imports
  * and the split-off chunks are left out instead of bundled, so it takes a few seconds rather
@@ -66,6 +66,8 @@ export const readEntryChunk = async () => {
         for (const id of kept) modules.add(nameOf(id));
         const chain = chains(kept, (id) => this.getModuleInfo(id)?.importedIds ?? []);
         for (const id of chunk.imports) {
+          // Another file of this build (`deploy-cache.ts` splits the chunk): it has its own turn.
+          if (id in bundle) continue;
           if (!/\.css(\?|$)/.test(id)) packages.set(id, chain.get(id) ?? id);
         }
       }
