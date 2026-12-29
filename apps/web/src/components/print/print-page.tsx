@@ -20,10 +20,18 @@ import { myPreferencesAtom } from "@/rpc/access";
  * Print CSS: hide the sidebar, top bar and toasts, drop the floating panel's margins and
  * shadow, and print on white with the light tokens even when the screen is in dark mode: every
  * token a document may use, tints included, or a dark-mode tint prints as a black block.
+ *
+ * Chrome prints the date, tab title, address and page count in the margins unless the page puts
+ * something there itself, and decides for the top and the bottom apart: hence an empty box in
+ * each (`none` doesn't count).
  */
 const printCss = (page: string) => `
 @media print {
-  @page { ${page} }
+  @page {
+    @top-left { content: ""; }
+    @bottom-left { content: ""; }
+    ${page}
+  }
   :root, .dark {
     color-scheme: light;
     --background: oklch(1 0 0);

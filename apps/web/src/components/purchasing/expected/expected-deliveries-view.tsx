@@ -6,6 +6,7 @@ import { FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
 import { QueryView } from "@/components/query-view";
+import { REPORT_PAGE } from "@/components/report/report";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
@@ -63,7 +64,7 @@ export function ExpectedDeliveriesView({
         downloadCsv(`expected-deliveries-${todayIso()}.csv`, deliveriesCsv(filter(all))),
       )}
     >
-      <PrintStyles page="size: letter landscape; margin: 0.4in;" />
+      <PrintStyles page={REPORT_PAGE} />
       <Section
         title={search.view ? "Calendar" : "Still to come"}
         actions={

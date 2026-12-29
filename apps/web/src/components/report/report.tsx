@@ -38,8 +38,12 @@ export const roundTo = (value: number, places = 2) => {
   return Math.round(value * factor) / factor;
 };
 
-/** Letter landscape with narrow margins: wide report tables. */
-export const REPORT_PAGE = "size: letter landscape; margin: 0.4in;";
+/**
+ * Letter landscape with narrow margins: wide report tables. They run to several pages, so each
+ * has its number in the bottom corner.
+ */
+export const REPORT_PAGE = `size: letter landscape; margin: 0.4in;
+    @bottom-right { content: counter(page) " / " counter(pages); font: 8pt "Inter", sans-serif; }`;
 
 export interface ReportColumn<T> {
   readonly header: string;
