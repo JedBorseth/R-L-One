@@ -36,7 +36,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       code name account_type rep_code sales_coordinator_code area_code classification_code
       market_code sector_code enquiry_source_code delivery_code zone_code tax_code currency_code
       delivery_instructions delivery_restrictions tax_number email_invoices alt_code notes
-      inactive no_further_contact lapsed_reason_code created_by item_prefix
+      inactive no_further_contact lapsed_reason_code pipeline_stage created_by item_prefix
       apply_delivery_charge home_or_export new_customer_form_on new_customer_form_by
       converted_at converted_by converted_without_checks po_required next_item_no
       delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account

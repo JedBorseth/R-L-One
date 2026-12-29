@@ -24,6 +24,7 @@ import {
   type UpdateCustomerInput,
   ValidationFailed,
 } from "@rl-one/domain";
+import { pipelineStages } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -59,6 +60,18 @@ const customerSortKeys: Record<
   code: [codeKey],
   name: [{ sql: "name", type: "text", value: (c) => c.name }, codeKey],
   accountType: [{ sql: "account_type", type: "text", value: (c) => c.accountType }, codeKey],
+  // In pipeline order, then accounts with no stage.
+  stage: [
+    {
+      sql: `coalesce(array_position(ARRAY[${pipelineStages.map((s) => `'${s}'`).join(",")}]::text[], pipeline_stage), ${pipelineStages.length + 1})`,
+      type: "int",
+      value: (c) =>
+        c.pipelineStage === null
+          ? pipelineStages.length + 1
+          : pipelineStages.indexOf(c.pipelineStage) + 1,
+    },
+    codeKey,
+  ],
   rep: [{ sql: "coalesce(rep_code, '')", type: "text", value: (c) => c.repCode ?? "" }, codeKey],
   // Accounts with no city on file come after the ones with one.
   city: [
@@ -160,7 +173,8 @@ export class CustomerRepo extends Context.Service<
       const itemNumbers = yield* ItemNumbers;
 
       const select = sql`
-        SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
+        SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
+               address_lines AS "addressLines",
                city, region, country, postcode, phone, fax, email, rep_code AS "repCode",
                area_code AS "areaCode",
                classification_code AS "classificationCode", market_code AS "marketCode",
@@ -279,7 +293,8 @@ export class CustomerRepo extends Context.Service<
           where.push(sql`house_account = ${input.houseAccount}`);
         }
         return yield* sql`
-          SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
+          SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
+                 address_lines AS "addressLines",
                  city, region, country, postcode, phone, rep_code AS "repCode",
                  credit_status AS "creditStatus",
                  cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
@@ -311,6 +326,9 @@ export class CustomerRepo extends Context.Service<
         if (input.creditStatuses?.length) {
           where.push(sql`credit_status IN ${sql.in(input.creditStatuses)}`);
         }
+        if (input.pipelineStages?.length) {
+          where.push(sql`coalesce(pipeline_stage, '') IN ${sql.in(input.pipelineStages)}`);
+        }
         if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
         const sort = input.sort ?? { by: "createdAt", desc: true };
         const paging = keysetPage(sql, customerSortKeys[sort.by], {
@@ -320,7 +338,8 @@ export class CustomerRepo extends Context.Service<
         });
         if (paging.where) where.push(paging.where);
         const rows = yield* sql`
-          SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
+          SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
+                 address_lines AS "addressLines",
                  city, region, country, postcode, phone, rep_code AS "repCode",
                  credit_status AS "creditStatus",
                  cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
@@ -487,7 +506,8 @@ export class CustomerRepo extends Context.Service<
           const terms = columnsOf({ taxCode: input.taxCode, currencyCode: input.currencyCode });
           yield* sql`
             UPDATE customers
-            SET code = ${newCode}, account_type = 'customer', converted_at = now(),
+            SET code = ${newCode}, account_type = 'customer', pipeline_stage = NULL,
+                converted_at = now(),
                 converted_by = ${convertedBy},
                 converted_without_checks = ${missing.length > 0}, updated_at = now()
             WHERE code = ${code}

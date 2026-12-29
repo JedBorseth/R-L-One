@@ -23,6 +23,8 @@ import {
   CreditStatusBadge,
   creditStatusMeta,
   HouseAccountBadge,
+  PipelineStageBadge,
+  pipelineStageMeta,
 } from "@/components/customers/customer-meta";
 import { CustomerPrices } from "@/components/customers/customer-prices";
 import { CustomerQuotes } from "@/components/customers/customer-quotes";
@@ -347,6 +349,7 @@ function RecordHeader({
             <Code className="bg-muted rounded px-1.5 py-0.5">{customer.code}</Code>
             {canCall("renameCustomer") && <ChangeCodeDialog customer={customer} />}
             <AccountTypeBadge type={customer.accountType} />
+            {customer.pipelineStage && <PipelineStageBadge stage={customer.pipelineStage} />}
             <Tooltip>
               <TooltipTrigger asChild>
                 <span>
@@ -636,6 +639,7 @@ function SalesPanel({ customer: c }: { readonly customer: Customer }) {
   return (
     <Panel title="Sales">
       <Facts>
+        {c.pipelineStage && <Fact label="Stage">{pipelineStageMeta[c.pipelineStage].label}</Fact>}
         <Fact label="Last contact">
           {sales.noFurtherContact ? (
             <span className="text-muted-foreground">

@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { CreditStatus, CustomerAccountType, CustomerSummary } from "@rl-one/domain";
+import type {
+  CreditStatus,
+  CustomerAccountType,
+  CustomerSummary,
+  PipelineStage,
+} from "@rl-one/domain";
 import { customerSorts } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -13,6 +18,8 @@ import {
   accountTypeOptions,
   CreditStatusBadge,
   creditStatusOptions,
+  PipelineStageBadge,
+  pipelineStageOptions,
 } from "@/components/customers/customer-meta";
 import { NewCustomerButton } from "@/components/customers/new-customer-dialog";
 import { RepLabel, useRepNames } from "@/components/customers/rep-label";
@@ -223,6 +230,23 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       filterFn: "oneOf",
       meta: { label: "Type", facet: { options: accountTypeOptions } },
     }),
+    columnHelper.accessor((row) => row.pipelineStage ?? "", {
+      id: "stage",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Stage" />,
+      cell: (info) => {
+        const stage = info.getValue();
+        return stage ? (
+          <PipelineStageBadge stage={stage} />
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        );
+      },
+      filterFn: "oneOf",
+      meta: {
+        label: "Stage",
+        facet: { options: [...pipelineStageOptions, { value: "", label: "No stage" }] },
+      },
+    }),
     columnHelper.accessor((row) => row.repCode ?? "", {
       id: "rep",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
@@ -295,10 +319,11 @@ function CustomerTable() {
   const initialState = { columnVisibility: { status: false, creditStatus: false } };
   const query = useServerListQuery();
   const payload = useMemo((): PagedPayload<"pageCustomers"> => {
-    const { accountType, rep, creditStatus, status } = query.filters;
+    const { accountType, stage, rep, creditStatus, status } = query.filters;
     return {
       ...(query.search ? { search: query.search } : {}),
       ...(accountType ? { accountTypes: accountType as ReadonlyArray<CustomerAccountType> } : {}),
+      ...(stage ? { pipelineStages: stage as ReadonlyArray<PipelineStage | ""> } : {}),
       ...(rep ? { repCodes: rep } : {}),
       ...(creditStatus ? { creditStatuses: creditStatus as ReadonlyArray<CreditStatus> } : {}),
       ...(status?.length === 1 ? { inactive: status[0] === "inactive" } : {}),

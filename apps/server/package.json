@@ -14,6 +14,7 @@
     "import-quotes": "node --env-file-if-exists=../../.env src/import-quotes.ts",
     "import-quote-files": "node --env-file-if-exists=../../.env src/import-quote-files.ts",
     "import-items-to-quotes": "node --env-file-if-exists=../../.env src/import-items-to-quotes.ts",
+    "import-notion": "node --env-file-if-exists=../../.env src/import-notion.ts",
     "typecheck": "effect-tsgo tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },

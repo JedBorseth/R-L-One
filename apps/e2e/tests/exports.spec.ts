@@ -164,7 +164,7 @@ test("a staff list downloads the rows it shows as CSV", async ({ page, request }
   // Only the row the search left, with every column, the comma in its name quoted.
   expect(lines).toHaveLength(2);
   expect(lines[0]).toBe(
-    "Code,Name,Type,Rep,Credit,Cash account,Phone,Address,City,Province,Postcode,Country,Status,Added",
+    "Code,Name,Type,Stage,Rep,Credit,Cash account,Phone,Address,City,Province,Postcode,Country,Status,Added",
   );
   expect(lines[1]).toContain(`${code},"ZZ Listed, Ltd ${code}",Customer`);
 });
