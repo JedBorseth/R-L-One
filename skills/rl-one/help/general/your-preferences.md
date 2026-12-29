@@ -10,8 +10,7 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 ## What you set yourself
 
 - **Theme**: click your name at the bottom of the sidebar → **Theme** → Light, Dark or System
-  (follows your computer). The sun/moon button in the top bar switches quickly. Your browser
-  remembers it.
+  (follows your computer). Your browser remembers it.
 - **Sidebar**: which sections are folded, and whether the sidebar is shown (⌘B). Remembered in
   your browser.
 - **Your dashboard's panels**: **Customize** on the dashboard picks which panels show and in

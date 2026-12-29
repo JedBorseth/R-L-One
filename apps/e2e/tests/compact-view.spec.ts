@@ -17,7 +17,23 @@ const signInFresh = async (page: Page, who: string) => {
   await rpc(page.request, "setCompactView", { compact: false });
 };
 
-const toggle = (page: Page) => page.getByRole("switch", { name: "Compact view" });
+/** Whether the page is drawn compact, once it has settled. */
+const expectCompact = async (page: Page, compact: boolean) => {
+  const html = page.locator("html");
+  if (compact) await expect(html).toHaveAttribute("data-density", "compact", { timeout: 20_000 });
+  else await expect(html).not.toHaveAttribute("data-density", "compact", { timeout: 20_000 });
+};
+
+/** Clicks Compact view in the user menu, which shows it ticked (or not) first. */
+const clickCompactView = async (page: Page, ticked: boolean) => {
+  const item = page.getByRole("menuitemcheckbox", { name: "Compact view" });
+  await expect(async () => {
+    await page.getByTestId("user-menu").click();
+    await expect(item).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(item).toBeChecked({ checked: ticked });
+  await item.click();
+};
 
 const rowHeight = async (page: Page) => {
   const row = page.getByRole("row").filter({ has: page.locator("td a[data-row-link]") });
@@ -35,20 +51,19 @@ test("compact view makes rows shorter and stays on, here and on another computer
 
   await page.goto(list);
   // This browser has no cookie yet, so it renders compact until the kept "off" arrives.
-  await expect(toggle(page)).not.toBeChecked({ timeout: 20_000 });
+  await expectCompact(page, false);
   await expect.poll(() => rowHeight(page)).toBeGreaterThanOrEqual(40);
 
   const saved = page.waitForResponse(
     (r) => r.url().includes("/rpc") && (r.request().postData() ?? "").includes("setCompactView"),
   );
-  await toggle(page).click();
-  await expect(toggle(page)).toBeChecked();
+  await clickCompactView(page, false);
+  await expectCompact(page, true);
   await saved;
   await expect.poll(() => rowHeight(page)).toBeLessThanOrEqual(30);
 
   await page.reload();
-  await expect(toggle(page)).toBeChecked();
-  await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+  await expectCompact(page, true);
   expect(await rowHeight(page)).toBeLessThanOrEqual(30);
 
   // Another computer knows only what the server kept.
@@ -57,7 +72,7 @@ test("compact view makes rows shorter and stays on, here and on another computer
     const there = await other.newPage();
     await signIn(there.request, "zz-e2e-compact-rows@rlpackaging.ca", ["admin"]);
     await there.goto(list);
-    await expect(toggle(there)).toBeChecked({ timeout: 20_000 });
+    await expectCompact(there, true);
     await expect.poll(() => rowHeight(there)).toBeLessThanOrEqual(30);
   } finally {
     await other.close();
@@ -69,7 +84,7 @@ test("the Ctrl-K menu and the user menu turn it on and off; the shop floor ignor
 }) => {
   await signInFresh(page, "menu");
   await page.goto("/customers");
-  await expect(toggle(page)).not.toBeChecked();
+  await expectCompact(page, false);
   const { menu, input } = await openCommandMenu(page);
   await input.fill("compact view");
   await expect(menu.getByRole("option", { name: "Compact view on or off" })).toHaveAttribute(
@@ -78,21 +93,14 @@ test("the Ctrl-K menu and the user menu turn it on and off; the shop floor ignor
   );
   await page.keyboard.press("Enter");
   await expect(input).toBeHidden();
-  await expect(toggle(page)).toBeChecked();
-  await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+  await expectCompact(page, true);
 
   await page.goto("/floor");
   await expect(page.locator("[data-floor]")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("html")).not.toHaveAttribute("data-density", "compact");
 
   await page.goto("/customers");
-  await expect(toggle(page)).toBeChecked();
-  const item = page.getByRole("menuitemcheckbox", { name: "Compact view" });
-  await expect(async () => {
-    await page.getByTestId("user-menu").click();
-    await expect(item).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await item.click();
-  await expect(toggle(page)).not.toBeChecked();
-  await expect(page.locator("html")).not.toHaveAttribute("data-density", "compact");
+  await expectCompact(page, true);
+  await clickCompactView(page, true);
+  await expectCompact(page, false);
 });

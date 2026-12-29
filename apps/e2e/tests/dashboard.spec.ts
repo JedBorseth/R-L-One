@@ -38,7 +38,12 @@ test("switches between light and dark", async ({ page }) => {
   const html = page.locator("html");
   await expect(html).not.toHaveClass(/\bdark\b/);
 
-  await page.getByRole("button", { name: "Toggle dark mode" }).click();
+  const dark = page.getByRole("menuitemradio", { name: "Dark" });
+  await expect(async () => {
+    await page.getByTestId("user-menu").click();
+    await expect(dark).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dark.click();
   await expect(html).toHaveClass(/\bdark\b/);
 
   await page.reload();

@@ -60,8 +60,10 @@ and the screen itself in the middle.
   Sales › Sales orders › Order 300123 › Add lines. Click any part to go back up to it. The
   browser tab shows the same trail, most specific first, so tabs are easy to tell apart.
 - **Jump to…** (⌘K) opens the command menu.
-- The **rows** button turns [compact view](#compact-view) on and off.
-- The **sun/moon** button switches between light and dark.
+- The **bell** shows your notifications ([Comments and notifications](comments-and-notifications.md)).
+
+Light and dark, and [compact view](#compact-view), are in the user menu: click your name at the
+bottom of the sidebar.
 
 ## Compact view
 
@@ -72,9 +74,8 @@ line.
 
 To switch to the roomy look, with bigger rows and more space:
 
-1. Click the **Compact view** button (the rows) at the right of the top bar. Or open the user
-   menu at the bottom of the sidebar and untick **Compact view**, or press ⌘K and run **Compact
-   view on or off**.
+1. Click your name at the bottom of the sidebar and untick **Compact view**, or press ⌘K and run
+   **Compact view on or off**.
 2. Do the same again to go back to compact view.
 
 It is on until you turn it off, the choice is only for you, and it stays as you left it, on every
