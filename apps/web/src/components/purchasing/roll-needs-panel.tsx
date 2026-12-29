@@ -192,6 +192,7 @@ function RollNeedsView({
         rows={needs.rolls}
         columns={rollColumns}
         rowKey={(r) => `${r.grade}|${r.rollWidthIn}`}
+        rowProps={(r) => ({ "aria-label": `${r.grade} ${formatRollWidth(r.rollWidthIn)} roll` })}
       />
       {canRaise && <RaiseRollPo source={source} needs={needs} totalLbs={totalLbs} />}
     </Panel>

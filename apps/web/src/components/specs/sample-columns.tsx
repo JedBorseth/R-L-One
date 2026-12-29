@@ -2,7 +2,6 @@ import type { SpecSample } from "@rl-one/domain";
 import type { Column } from "@/components/data-table";
 import { JobLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { StatusBadge } from "@/components/status-badge";
 import { date } from "@/lib/format";
 import { PendingSampleActions } from "./sample-dialogs";

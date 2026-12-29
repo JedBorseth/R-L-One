@@ -8,7 +8,6 @@ import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";

@@ -17,7 +17,6 @@ import {
 } from "@/components/data-table/data-table";
 import { dataTableFeatures } from "@/components/data-table/features";
 import { OneLine } from "@/components/one-line";
-
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import {

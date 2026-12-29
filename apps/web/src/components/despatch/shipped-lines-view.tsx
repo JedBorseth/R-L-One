@@ -35,7 +35,6 @@ import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
-
 import { PrintBolsButton } from "./despatch-notes-print";
 
 const shippedLineKeys = { reactivityKeys: [despatchKey] };

@@ -3,7 +3,6 @@ import { XIcon } from "lucide-react";
 import { Fragment, memo } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { OneLine } from "@/components/one-line";
-
 import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
 import { type DraftBody, type DraftGrade, parseList } from "./draft";

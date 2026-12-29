@@ -7,7 +7,6 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";

@@ -13,7 +13,6 @@ import {
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";

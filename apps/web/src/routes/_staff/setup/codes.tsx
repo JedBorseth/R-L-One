@@ -18,7 +18,6 @@ import {
   describeAttributes,
   emptyAttributes,
 } from "@/components/setup/code-attributes";
-
 import { OperatorAccounts } from "@/components/setup/operator-accounts";
 import { OutsideProcessContracts } from "@/components/setup/outside-process-contracts";
 import { StaffInput } from "@/components/staff-input";

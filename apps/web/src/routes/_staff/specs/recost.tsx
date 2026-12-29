@@ -16,7 +16,6 @@ import { type Column, DataTable } from "@/components/data-table";
 import { SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";

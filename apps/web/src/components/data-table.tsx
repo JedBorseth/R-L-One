@@ -120,6 +120,7 @@ export function DataTable<T>({
   rows: given,
   columns: all,
   rowKey,
+  label,
   empty = "Nothing to show.",
   limit,
   rowProps,
@@ -131,10 +132,16 @@ export function DataTable<T>({
   rows: ReadonlyArray<T>;
   columns: ReadonlyArray<Column<T>>;
   rowKey: (row: T) => string | number;
+  /** The table's name for screen readers, where no heading names it. */
+  label?: string;
   empty?: ReactNode;
   limit?: number;
-  /** Extra props for a row: a highlight, a data attribute. */
-  rowProps?: (row: T) => { readonly className?: string };
+  /** Extra props for a row: a highlight, a name for screen readers, a data attribute. */
+  rowProps?: (row: T) => {
+    readonly className?: string;
+    readonly "aria-label"?: string;
+    readonly "data-testid"?: string;
+  };
   /**
    * What clicking a row opens (usually what its Edit button opens). Clicks on buttons, links
    * and fields inside the row still do their own thing; Enter and Space open a focused row.
@@ -248,6 +255,7 @@ export function DataTable<T>({
         }
       >
         <table
+          aria-label={label}
           className={cn(
             "w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]",
             printAll && "print:text-[10px]",
