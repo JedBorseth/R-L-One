@@ -43,7 +43,10 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   // What the customer calls the item sits beside the title; it prints as "Your ref".
   await page.getByRole("textbox", { name: "Customer's name for it" }).fill("ZZ-PART-9");
   await page.getByRole("combobox", { name: "Ship to" }).click();
-  await page.getByRole("option", { name: /ZZ Warehouse/ }).click();
+  // Each address shows where it is, so staff can tell which one they want.
+  const warehouse = page.getByRole("option", { name: /ZZ Warehouse/ });
+  await expect(warehouse).toContainText("9 ZZ Dock Lane, Zedport");
+  await warehouse.click();
   const panel = await openMore(page, "Customer's copy");
   await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
   await panel.getByRole("combobox", { name: "Join" }).click();

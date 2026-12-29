@@ -47,7 +47,7 @@ view on the Quote tab; the rest is under **More** → **Customer's copy**:
 | Our ref (item #) | Our reference above; blank prints the quote number. |
 | Join, Printed | Join is Glued, Stitched or Unglued (an older quote keeps what it had). Printed shows what blank prints, from the quote's print. |
 | Price per | each, or per M (prints the unit price × 1,000). |
-| Ship to | One of the customer's delivery addresses; blank uses their default delivery address. |
+| Ship to | One of the customer's delivery addresses, each listed with its street and town; **Their default delivery address** shows which address that is, and ships wherever the default is when the quote is printed or converted. |
 | Attention | Blank prints the quote's contact. |
 | Approved by | Only when the quoting settings print an approval line: the name on it; blank leaves a line to sign. |
 | Send (beside each quantity) | Untick a quantity to leave it off the copy. |
