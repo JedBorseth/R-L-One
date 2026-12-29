@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatMoney, formatNumber, price, todayIso } from "@/lib/format";
+import { formatMoney, formatNumber, linePrice, todayIso } from "@/lib/format";
 import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@/rpc/invoices";
 import { stockKey } from "@/rpc/stock";
 import { typeMeta } from "./invoice-meta";
@@ -263,7 +263,8 @@ function CreditNoteBody({
                           <span>Line {line.lineNo}</span>
                           {line.partNo && <span className="font-mono">{line.partNo}</span>}
                           <span>
-                            {price(line.price)}/{line.priceUnitCode}
+                            {linePrice(line.price, line.isCharge ? 0 : perOf(line))}/
+                            {line.priceUnitCode}
                           </span>
                         </div>
                       </td>

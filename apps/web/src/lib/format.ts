@@ -225,13 +225,27 @@ export const amount = (value: number | null | undefined) =>
 export const price = (value: number | null | undefined) =>
   value == null ? dash : priceFormat.format(value);
 
-const priceEachFormat = new Intl.NumberFormat("en-CA", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 5,
-});
-/** A price list's price per piece, as `shownPriceEach` rounds it ("0.08765"). */
-export const priceEach = (value: number | null | undefined) =>
-  value == null ? dash : priceEachFormat.format(value);
+const decimals = (min: number, max: number) =>
+  new Intl.NumberFormat("en-CA", { minimumFractionDigits: min, maximumFractionDigits: max });
+const eachFormat = decimals(3, 3);
+const eachBilledFormat = decimals(3, 4);
+const piecePriceFormat = decimals(2, 5);
+
+/** A price or cost each, always to 3 decimals ("0.413", "13.120"). */
+export const each = (value: number | null | undefined) =>
+  value == null ? dash : eachFormat.format(value);
+
+/**
+ * The price on an order or invoice line. `per` is its price unit's `perValue`: a price each (1)
+ * shows 3 decimals, a price per 100 or 1,000, a lot price or a charge (0) dollars and cents. A
+ * line ordered from a quote whose price needed a fourth decimal shows it: it is billed at it.
+ */
+export const linePrice = (value: number | null | undefined, per: number) =>
+  value == null ? dash : (per === 1 ? eachBilledFormat : priceFormat).format(value);
+
+/** A price list's price per piece, as `shownPriceEach` rounds it ("1.500", or "0.08765" per 1,000). */
+export const priceEach = (value: number | null | undefined, per: number) =>
+  value == null ? dash : (per === 1 ? eachFormat : piecePriceFormat).format(value);
 
 /** A quantity with thousands separators. */
 export const qty = (value: number | null | undefined) =>

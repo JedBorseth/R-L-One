@@ -7,7 +7,14 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { amount, formatDate, formatInteger, formatNumber, formatRate, price } from "@/lib/format";
+import {
+  amount,
+  formatDate,
+  formatInteger,
+  formatNumber,
+  formatRate,
+  linePrice,
+} from "@/lib/format";
 import { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-meta";
 
 /**
@@ -206,7 +213,7 @@ export function InvoiceDocument({
                 </td>
                 <td className="py-1.5 pr-2 text-right tabular">{formatNumber(l.quantity)}</td>
                 <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                  {price(l.price)}
+                  {linePrice(l.price, l.isCharge ? 0 : (units.get(l.priceUnitCode)?.perValue ?? 1))}
                   <span className="text-muted-foreground ml-1 text-[10px]">
                     {perText(units.get(l.priceUnitCode))}
                   </span>

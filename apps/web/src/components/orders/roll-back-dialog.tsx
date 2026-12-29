@@ -14,8 +14,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { usePriceUnits } from "@/hooks/use-price-units";
 import { describeExit } from "@/lib/errors";
-import { formatInteger, formatMoney } from "@/lib/format";
+import { formatInteger } from "@/lib/format";
 import { rollBackOrderLinePricesAtom, salesOrdersKey } from "@/rpc/orders";
 import { priceIncreasesKey } from "@/rpc/price-increases";
 
@@ -40,6 +41,7 @@ export function RollBackDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
+  const { unitPrice } = usePriceUnits();
   const increases = [...new Set(lines.map((l) => l.priceIncreaseName).filter(Boolean))];
 
   const close = (next: boolean) => {
@@ -95,8 +97,12 @@ export function RollBackDialog({
                 Order {l.orderNo} line {l.lineNo} · {l.partNo}
               </span>
               <span className="tabular">
-                {formatMoney(l.price)} →{" "}
-                <strong>{formatMoney(l.preIncreasePrice ?? l.price)}</strong>
+                {l.price === null ? "—" : unitPrice(l.price, l.priceUnitCode)} →{" "}
+                <strong>
+                  {l.price === null
+                    ? "—"
+                    : unitPrice(l.preIncreasePrice ?? l.price, l.priceUnitCode)}
+                </strong>
               </span>
             </li>
           ))}

@@ -8,7 +8,7 @@ import type {
   SalesOrderChargeInput,
   SalesOrderEntryType,
 } from "@rl-one/domain";
-import { specChargeAt } from "@rl-one/domain";
+import { roundLinePrice, specChargeAt } from "@rl-one/domain";
 import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
 import { formatInteger } from "@/lib/format";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
@@ -110,10 +110,10 @@ export const parseNumber = (text: string): number | null => {
   return text.trim() === "" || !Number.isFinite(value) ? null : value;
 };
 export const parseQuantity = parseWholeQuantity;
-/** A price as it is kept, to four decimals, so the total shown is the total saved. */
+/** A price as it is kept, to 3 decimals, so the total shown is the total saved. */
 export const parsePrice = (text: string) => {
   const value = parseNumber(text);
-  return value !== null && value >= 0 ? Math.round(value * 10_000) / 10_000 : null;
+  return value !== null && value >= 0 ? roundLinePrice(value) : null;
 };
 
 /** The price on file that a line's price is, if it is one (the proposed one first). */

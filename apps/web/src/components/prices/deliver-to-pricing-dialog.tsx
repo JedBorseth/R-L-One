@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { dateTime, price as priceText, qty } from "@/lib/format";
+import { dateTime, each as eachText, qty } from "@/lib/format";
 import {
   approveDeliverToPricesAtom,
   customerPricesKey,
@@ -99,7 +99,7 @@ function PricingBody({
   readonly onDone: () => void;
 }) {
   const [prices, setPrices] = useState<ReadonlyArray<string>>(() =>
-    pricing.bands.map((b) => String(shownPriceEach(b.priceEach))),
+    pricing.bands.map((b) => String(shownPriceEach(b.priceEach, pricing.priceUnitPer))),
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -107,9 +107,11 @@ function PricingBody({
   const parsed = useMemo(
     () =>
       prices.map((p, i) =>
-        p.trim() === "" ? Number.NaN : keptPriceEach(Number(p), [pricing.bands[i]!.priceEach]),
+        p.trim() === ""
+          ? Number.NaN
+          : keptPriceEach(Number(p), [pricing.bands[i]!.priceEach], pricing.priceUnitPer),
       ),
-    [prices, pricing.bands],
+    [prices, pricing.bands, pricing.priceUnitPer],
   );
   const setAt = (i: number, value: string) =>
     setPrices((all) => all.map((p, j) => (j === i ? value : p)));
@@ -162,10 +164,10 @@ function PricingBody({
                 <TableRow key={band.fromQty}>
                   <TableCell className="tabular-nums">{qty(band.fromQty)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {cost === null ? "—" : priceText(cost)}
+                    {cost === null ? "—" : eachText(cost)}
                   </TableCell>
                   <TableCell className="text-muted-foreground text-right tabular-nums">
-                    {band.approvedCostEach === null ? "—" : priceText(band.approvedCostEach)}
+                    {band.approvedCostEach === null ? "—" : eachText(band.approvedCostEach)}
                   </TableCell>
                   <TableCell>
                     <PercentInput
@@ -226,7 +228,10 @@ function PricingBody({
               pricing.bands.map((b, i) =>
                 b.approvedCostEach !== null && b.costEach !== null
                   ? String(
-                      shownPriceEach(recostedPrice({ ...b, priceEach: parsed[i] ?? b.priceEach })),
+                      shownPriceEach(
+                        recostedPrice({ ...b, priceEach: parsed[i] ?? b.priceEach }),
+                        pricing.priceUnitPer,
+                      ),
                     )
                   : (prices[i] ?? ""),
               ),

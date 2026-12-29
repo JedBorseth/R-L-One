@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { dateTime, price, qty, text } from "@/lib/format";
+import { dateTime, linePrice, qty, text } from "@/lib/format";
 import { number, searchParams } from "@/lib/search-params";
 import {
   applySpecRecostMutation,
@@ -66,8 +66,8 @@ function RecostPage() {
   );
 }
 
-const arrow = (from: number | null, to: number | null) =>
-  from === to ? price(to) : `${price(from)} → ${price(to)}`;
+const arrow = (from: number | null, to: number | null, per: number) =>
+  from === to ? linePrice(to, per) : `${linePrice(from, per)} → ${linePrice(to, per)}`;
 
 function BreakLines({ breaks }: { readonly breaks: ReadonlyArray<SpecRecostBreak> }) {
   return (
@@ -76,10 +76,10 @@ function BreakLines({ breaks }: { readonly breaks: ReadonlyArray<SpecRecostBreak
         <div key={b.quantity} className="tabular flex gap-3">
           <span className="w-16 text-right">{qty(b.quantity)}</span>
           <span className="text-muted-foreground w-44">
-            cost/M {arrow(b.oldCostPer1000, b.newCostPer1000)}
+            cost/M {arrow(b.oldCostPer1000, b.newCostPer1000, 1000)}
           </span>
           <span className="w-40">
-            each {b.newPriceEach === null ? "dropped" : arrow(b.oldPriceEach, b.newPriceEach)}
+            each {b.newPriceEach === null ? "dropped" : arrow(b.oldPriceEach, b.newPriceEach, 1)}
             {b.priceFixed && " (pinned)"}
           </span>
         </div>

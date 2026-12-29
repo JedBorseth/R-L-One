@@ -100,9 +100,15 @@ lot price is one sum for the whole line. A break of 1,000 at 1.50 each orders as
 1,000, or a 1,500.00 lot. A first order's price list starts at the break's own per-piece
 figure; a typed price is divided back (by the quantity for a lot) and kept to 8 decimals, so a
 repeat is charged what was typed: $87.65 per 1,000 is 0.08765 a piece, $1,000.00 for a lot of
-7,500 is 0.13333333. Price-list screens show 5 decimals and save a band nobody typed over as it
-was. The migration comment on
+7,500 is 0.13333333. Price-list screens show 3 decimals for an item priced each, and 5 for one
+priced per 1,000 or a lot, and save a band nobody typed over as it was. The migration comment on
 `spec_qty_breaks.price_each` ("per price unit") predates this and is wrong.
+
+Prices are entered and worked out **to 3 decimals** (`roundLinePrice`; a lot price to the cent), on
+orders, amendments and manual invoices. A price each shows all 3 ($1.500), a price per 1,000 or a lot
+dollars and cents. An order made from a quote whose price has a fourth decimal (a minimum order, an
+old letter's price) is the exception: it is billed at the price quoted, and shows it in full, on the
+order and its invoice, so the line multiplies out. A later order of the item is at 3 decimals.
 
 A line must be worth at least the minimum order value of the break its quantity falls in: the
 highest at or below it, else the smallest (Q6). It is checked when the line is entered and again

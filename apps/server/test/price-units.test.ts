@@ -204,8 +204,8 @@ layer(
       Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 900_000 })),
     ],
     ([per, digits, quantity]) => {
-      // A line's price has 4 decimals; a lot's is a sum of money.
-      const price = digits / 10_000;
+      // A line's price has 3 decimals; a lot's is a sum of money.
+      const price = digits / 1000;
       expect(toUnitPrice(toPiecePrice(price, per, quantity), per, quantity)).toBe(price);
       const lot = digits / 100;
       expect(toUnitPrice(toPiecePrice(lot, 0, quantity), 0, quantity)).toBe(lot);

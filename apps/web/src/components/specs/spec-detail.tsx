@@ -18,7 +18,13 @@ import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import {
+  formatDate,
+  each as formatEach,
+  formatInteger,
+  formatMoney,
+  formatNumber,
+} from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
 import { scoresInches, scoresMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -434,7 +440,9 @@ export function QtyBreaks({
                       </Tooltip>
                     )}
                     {b.priceEach !== null
-                      ? formatMoney(priceUnitCode === "THO" ? b.priceEach * 1000 : b.priceEach)
+                      ? priceUnitCode === "THO"
+                        ? formatMoney(b.priceEach * 1000)
+                        : `$${formatEach(b.priceEach)}`
                       : "—"}
                   </span>
                 </td>

@@ -7,8 +7,8 @@ it("takes whole quantities only", () => {
   expect(parseQuantity("700.5")).toBeNull();
 });
 
-it("rounds a price to the four decimals it is kept at", () => {
-  expect(parsePrice("0.123456")).toBe(0.1235);
+it("rounds a price to the 3 decimals it is kept at", () => {
+  expect(parsePrice("0.123456")).toBe(0.123);
   expect(parsePrice("0")).toBe(0);
   expect(parsePrice("")).toBeNull();
 });

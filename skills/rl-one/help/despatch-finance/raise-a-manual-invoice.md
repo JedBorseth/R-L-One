@@ -43,7 +43,7 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    the line is charged to: the charge item's, else the default.
 6. **Notes**: printed on the invoice.
 7. Check Goods, Tax and Total (in the order's currency when you picked **Our order no.**;
-   prices are kept to four decimals) and click **Create invoice**. It waits as **To issue**.
+   prices are kept to 3 decimals) and click **Create invoice**. It waits as **To issue**.
 
 ## Invoice from an open order
 
@@ -100,7 +100,7 @@ with no lines filled.
 - Unticking **Invoice only** ships goods, so an account **on stop** needs a **One shipment**
   [credit override](credit-overrides.md), used up by the invoice, as a BOL does. Invoice only
   needs none.
-- Prices are kept to 4 decimals; goods are worked out from the price as printed.
+- Prices are kept to 3 decimals; goods are worked out from the price as printed.
 - Until issued it can be [edited](correct-a-pending-invoice.md) or [voided](void-an-invoice.md).
 
 ## Coming from the old system

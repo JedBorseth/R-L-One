@@ -14,6 +14,7 @@ import {
   OrderLinePreview,
   OrderLineRefused,
   type PreviewOrderLineInput,
+  roundLinePrice,
   type SalesOrder,
   type SalesOrderChargeInput,
   ValidationFailed,
@@ -71,8 +72,8 @@ const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
 const refuse = (line: number, reason: "InvalidState" | "ValidationFailed", message: string) =>
   new OrderLineRefused({ line, reason, message });
 
-/** Prices are kept to 4 decimals. */
-const samePrice = (a: number, b: number) => Math.round(a * 10_000) === Math.round(b * 10_000);
+/** Prices are entered to 3 decimals. */
+const samePrice = (a: number, b: number) => roundLinePrice(a) === roundLinePrice(b);
 
 const asOption = (pricing: LinePricing): LinePriceOption =>
   new LinePriceOption({
@@ -395,7 +396,7 @@ export class OrderEntry extends Context.Service<
           }
           return { pricing: proposed } satisfies ChosenPrice;
         }
-        const { price } = line;
+        const price = roundLinePrice(line.price);
         const onFile =
           proposed && samePrice(proposed.price, price)
             ? proposed

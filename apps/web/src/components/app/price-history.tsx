@@ -12,11 +12,11 @@ import {
 } from "@/components/ui/table";
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
+import { formatDate, formatInteger, linePrice } from "@/lib/format";
 
-/** "$14.689 ea", or "$9.50 USD ea" for a USD price: a USD price is never converted. */
+/** "$14.689 ea", or "$9.500 USD ea" for a USD price: a USD price is never converted. */
 const quotedPrice = (units: PriceUnits, value: number, unitCode: string, currency: string) =>
-  `$${formatPrice(value)}${currency === "CAD" ? "" : ` ${currency}`} ${units.label(unitCode)}`;
+  `$${linePrice(value, units.perValue(unitCode))}${currency === "CAD" ? "" : ` ${currency}`} ${units.label(unitCode)}`;
 
 /**
  * The prices an item or an old quote was quoted at, by date and quantity (old quote letters' dated prices,

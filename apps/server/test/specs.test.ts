@@ -482,7 +482,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       expect(
         priced.qtyBreaks.map((b) => [b.seq, b.quantity, b.markupPct, b.priceEach, b.priceFixed]),
       ).toEqual([
-        [1, 500, 55, 2.51, false],
+        [1, 500, 55, 2.506, false],
         [2, 1000, 54.77, 2.13, true],
         [3, 5000, 40, null, false],
       ]);

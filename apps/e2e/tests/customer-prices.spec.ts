@@ -7,7 +7,7 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /** A made-up customer with one part priced in two bands. */
-async function newPriceList(request: Parameters<typeof rpc>[0]) {
+async function newPriceList(request: Parameters<typeof rpc>[0], unitCode = "EAC") {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Prices ${code}` });
   const partNo = `ZZE2E-${testCode(8)}`;
@@ -15,6 +15,7 @@ async function newPriceList(request: Parameters<typeof rpc>[0]) {
     kind: "other",
     partNo,
     description: "ZZ e2e shipper",
+    unitCode,
   });
   await rpc(request, "setCustomerPriceBands", {
     customerCode: code,
@@ -112,7 +113,7 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
   page,
   request,
 }) => {
-  const { code, partNo, partId } = await newPriceList(request);
+  const { code, partNo, partId } = await newPriceList(request, "LOT");
   // $1,000.00 for a lot of 7,500, as a first order at that price leaves it.
   await rpc(request, "setCustomerPriceBands", {
     customerCode: code,

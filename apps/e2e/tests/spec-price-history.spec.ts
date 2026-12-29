@@ -60,7 +60,7 @@ test("the item shows its quoted price history and the increases since", async ({
   // Newest first; a USD price stays USD.
   const rows = history.getByRole("row");
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(1)).toContainText("$9.50 USD ea");
+  await expect(rows.nth(1)).toContainText("$9.500 USD ea");
   await expect(rows.nth(1)).toContainText("+12%");
   await expect(rows.nth(3)).toContainText("$13.115 ea");
   await expect(rows.nth(3)).toContainText("ZZ quote letter.xlsx");

@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { CustomerCode, InvoiceableOrder, IsoDate, ReferenceCode } from "@rl-one/domain";
+import { roundLinePrice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -208,8 +209,8 @@ const perValue = (units: ReadonlyArray<ReferenceCode>, code: string) => {
 const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   if (line.price === undefined || Number.isNaN(line.price)) return 0;
   const per = perValue(units, line.priceUnitCode);
-  // Prices are kept to four decimals.
-  const price = Math.round(line.price * 10_000) / 10_000;
+  // Prices are entered to 3 decimals.
+  const price = roundLinePrice(line.price);
   if (per === 0) return round2(price);
   return round2(((line.quantity ?? 0) / per) * price);
 };

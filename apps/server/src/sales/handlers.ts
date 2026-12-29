@@ -6,6 +6,7 @@ import {
   OrderEntryRpcs,
   OrderLineItemChanged,
   OrderLineRefused,
+  roundLinePrice,
   SalesOrderRpcs,
   type StaffUser,
 } from "@rl-one/domain";
@@ -109,7 +110,11 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
           visible(eachRow(redactOrderLine)),
         ),
       getSalesOrder: ({ orderNo }) => orders.get(orderNo).pipe(visible(redactOrder)),
-      createOrderFromSpec: (input) => orders.createFromSpec(input).pipe(visible(redactLineCreated)),
+      // A typed price is to 3 decimals; converting a quote calls the repo at the exact price quoted.
+      createOrderFromSpec: ({ price, ...input }) =>
+        orders
+          .createFromSpec(price === undefined ? input : { ...input, price: roundLinePrice(price) })
+          .pipe(visible(redactLineCreated)),
       addOrderLine: (input) => orders.addLine(input).pipe(visible(redactLineCreated)),
       updateSalesOrder: (input) => orders.updateOrder(input).pipe(visible(redactOrder)),
       /** Typing a price, or a price per pallet, changes a selling price: `prices.edit` too. */

@@ -309,7 +309,7 @@ export class SpecQtyBreak extends Schema.Class<SpecQtyBreak>("SpecQtyBreak")({
 
 /**
  * A break to set. Give `markupPct` or `priceEach`, not both: with `totalCostPer1000` the
- * server derives the other (price rounded to the cent, markup to 2 dp).
+ * server derives the other (price to 3 dp, markup to 2 dp).
  */
 export const SpecQtyBreakInput = Schema.Struct({
   quantity: PositiveInt,
@@ -756,19 +756,26 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
 // ---------------------------------------------------------------------------------------
 // Customer prices
 
+/** A price on an order or invoice line, per its price unit: 3 decimals, as `roundUnitPrice`. */
+export const roundLinePrice = (price: number) =>
+  Math.round(Number((price * 1000).toPrecision(15))) / 1000;
+
 /**
- * A price list's price per piece as staff read and type it: to 5 decimals, exact for a price
- * per 1,000 in cents. The list keeps 8, so that a lot's price shared over its pieces comes
- * back to the cent.
+ * A price list's price per piece as staff read and type it. `per` is the item's price unit's
+ * `perValue`: 3 decimals for an item priced each (1), and 5 for one priced per 1,000 or a lot,
+ * exact for a price per 1,000 in cents. The list keeps 8, so that a lot's price shared over its
+ * pieces comes back to the cent.
  */
-export const shownPriceEach = (price: number) => Math.round(price * 100_000) / 100_000;
+export const shownPriceEach = (price: number, per: number) =>
+  per === 1 ? roundLinePrice(price) : Math.round(price * 100_000) / 100_000;
 
 /**
  * The price to save for one in a form that shows `kept` prices by `shownPriceEach`: the kept
- * one when it still reads the same, so saving a form nobody changed changes no price.
+ * one when it still reads the same, so saving a form nobody changed changes no price. Any other
+ * is rounded as it is shown.
  */
-export const keptPriceEach = (typed: number, kept: ReadonlyArray<number>) =>
-  kept.find((price) => shownPriceEach(price) === typed) ?? typed;
+export const keptPriceEach = (typed: number, kept: ReadonlyArray<number>, per: number) =>
+  kept.find((price) => shownPriceEach(price, per) === typed) ?? shownPriceEach(typed, per);
 
 export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("CustomerPriceBand")({
   fromQty: NonNegativeInt,
@@ -793,6 +800,8 @@ export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")(
   description: Schema.String,
   currencyCode: Code,
   live: Schema.Boolean,
+  /** The item's price unit's `perValue`: 1 each, 1,000 per thousand, 0 a lot. */
+  priceUnitPer: NonNegative,
   bands: Schema.Array(CustomerPriceBand),
 }) {}
 
@@ -809,6 +818,8 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
   fromQty: NonNegativeInt,
   oldPrice: Schema.NullOr(Schema.Number),
   newPrice: Schema.NullOr(Schema.Number),
+  /** As `CustomerPrice.priceUnitPer`. */
+  priceUnitPer: NonNegative,
   reason: Schema.String,
 }) {}
 

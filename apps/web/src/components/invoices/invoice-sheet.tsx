@@ -13,13 +13,14 @@ import {
   SendIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { LinePrice } from "@/components/app/line-price";
 import { Code, EmptyMessage } from "@/components/app/page";
 import { DespatchLink, ItemLink, OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatMoney, formatNumber, formatRate, price } from "@/lib/format";
+import { dateTime, formatDate, formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
 import { IncomeAccount } from "./income-account";
@@ -359,7 +360,11 @@ function Lines({
                 </td>
                 <td className="px-3 py-2.5 text-right tabular">{formatNumber(line.quantity)}</td>
                 <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
-                  {price(line.price)}
+                  <LinePrice
+                    price={line.price}
+                    unitCode={line.priceUnitCode}
+                    charge={line.isCharge}
+                  />
                   <span className="text-muted-foreground ml-1 text-xs">/{line.priceUnitCode}</span>
                 </td>
                 <td className="text-muted-foreground px-3 py-2.5 text-right text-xs whitespace-nowrap tabular">

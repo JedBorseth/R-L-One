@@ -50,7 +50,9 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
     header: "Bands",
     cell: (p) =>
       p.bands.length
-        ? p.bands.map((b) => `from ${qty(b.fromQty)}: ${priceEach(b.priceEach)}`).join(" · ")
+        ? p.bands
+            .map((b) => `from ${qty(b.fromQty)}: ${priceEach(b.priceEach, p.priceUnitPer)}`)
+            .join(" · ")
         : "—",
     className: "whitespace-normal",
   },
@@ -131,8 +133,8 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
       ),
   },
   { header: "From qty", priority: 1, cell: (c) => qty(c.fromQty), numeric: true },
-  { header: "Old price", cell: (c) => priceEach(c.oldPrice), numeric: true },
-  { header: "New price", cell: (c) => priceEach(c.newPrice), numeric: true },
+  { header: "Old price", cell: (c) => priceEach(c.oldPrice, c.priceUnitPer), numeric: true },
+  { header: "New price", cell: (c) => priceEach(c.newPrice, c.priceUnitPer), numeric: true },
   { header: "Reason", cell: (c) => text(c.reason), className: "max-w-xs whitespace-normal" },
 ];
 

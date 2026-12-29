@@ -40,7 +40,10 @@ does clearing the price box.
   ([Roll an order back to the old price](roll-back-a-price-increase.md)).
 - **Units**: an item may be priced each, per 100, per 1,000 or for the lot. The **Price** box says
   which ("Price per 1,000"). Breaks and price lists hold a price per piece and are converted.
-- **Typed prices** are kept to four decimals; more are rounded as you type. They are the line's alone. "Typed price: the price list is not changed."
+- **Decimals**: a price each is to 3 decimals ($1.500); a price per 1,000 or for the lot shows
+  dollars and cents. An order made from a quote with a minimum order can show a fourth decimal: it is
+  billed at exactly the price quoted.
+- **Typed prices** are kept to 3 decimals; more are rounded as you type. They are the line's alone. "Typed price: the price list is not changed."
 - **First order**: the item's first order starts the customer's price list at its price,
   unless that price is $0.
 - **Changing a saved line's price** needs `prices.edit`, as an amendment does.

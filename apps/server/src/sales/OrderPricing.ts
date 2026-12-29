@@ -73,10 +73,10 @@ const roundTo = (n: number, decimals: number) => Math.round(n * 10 ** decimals) 
  * works it out as cost per 1,000 / 1,000 x markup); an order or invoice line holds its price
  * per its price unit. `per` is the unit's `perValue`: 1 each, 100 per hundred, 1,000 per
  * thousand, and 0 for a lot, whose price is the whole quantity's: a sum of money, so to the
- * cent. A line's other prices are kept to 4 decimals.
+ * cent. Any other is to 3 decimals.
  */
 export const toUnitPrice = (perPiece: number, per: number, quantity: number) =>
-  per === 0 ? roundTo(perPiece * quantity, 2) : roundTo(perPiece * per, 4);
+  per === 0 ? roundTo(perPiece * quantity, 2) : roundTo(perPiece * per, 3);
 
 /**
  * A line's price per its unit back to a price per piece, for a price list: to 8 decimals, as
