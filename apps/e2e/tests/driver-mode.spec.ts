@@ -195,7 +195,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
 
     // The office sees what the driver recorded on the BOL.
     await office.goto(`/despatches/${first.despatchNo}`);
-    const record = office.getByRole("region", { name: "Delivery" });
+    const record = office.getByRole("region", { name: "Delivery", exact: true });
     await expect(record).toContainText("Short");
     await expect(record).toContainText("Received by ZZ Receiver");
     await expect(record).toContainText("ZZ one pallet short");

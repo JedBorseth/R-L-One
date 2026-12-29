@@ -53,6 +53,7 @@ import {
 } from "../transport/stopDeliveries.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
 import { notOpenMessage } from "./notOpenMessage.ts";
+import { PROOF_EMAILING_COLUMNS, proofEmailingOf } from "./ProofEmails.ts";
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
 const SUMMARY_COLUMNS = `
@@ -575,6 +576,7 @@ export class DespatchService extends Context.Service<
                  d.freight_description AS "freightDescription",
                  d.freight_amount::float8 AS "freightAmount",
                  ${sql.literal(DELIVERY_COLUMNS)},
+                 ${sql.literal(PROOF_EMAILING_COLUMNS)},
                  ${sql.literal(jsonRows(`${LINE_SELECT} WHERE dl.despatch_no = d.despatch_no`, "x.id"))}
                    AS lines
           FROM ${sql.literal(SUMMARY_FROM)}
@@ -587,6 +589,7 @@ export class DespatchService extends Context.Service<
         const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
         const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
         const lines = yield* decodeJsonLines(row.lines);
+        const proofEmailing = yield* proofEmailingOf(row);
         const proof = printed!;
         const detail: DespatchDetail = {
           ...summary!,
@@ -616,6 +619,7 @@ export class DespatchService extends Context.Service<
                   description: proof.freightDescription ?? "",
                   amount: proof.freightAmount,
                 },
+          proofEmailing,
         };
         return detail;
       });

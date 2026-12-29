@@ -27,6 +27,7 @@ import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { despatchStatuses } from "./literals.ts";
+import { EmailOutcome } from "./Quote.ts";
 
 /**
  * Despatch: ship finished stock against open order lines of one customer. A despatch note
@@ -426,6 +427,54 @@ export const DespatchAddress = Schema.Struct({
 });
 
 /**
+ * An email of a despatch's proof of delivery from orders@rlpackaging.ca, or an attempt that did
+ * not go out (docs/email.md, "Proof of delivery"). `automatic` when RL One sent it by itself
+ * once our driver confirmed an all-good delivery; otherwise someone pressed the BOL's "Email
+ * proof of delivery".
+ */
+export const ProofEmail = Schema.Struct({
+  id: PositiveInt,
+  automatic: Schema.Boolean,
+  /** Who it was addressed to (empty without `contacts.view`, and when there was nobody). */
+  recipients: Schema.Array(Schema.String),
+  /** Addressed but not sent to: staging emails only @rlpackaging.ca addresses. */
+  withheld: Schema.Array(Schema.String),
+  subject: Schema.String,
+  outcome: EmailOutcome,
+  /** Why it was logged only or failed ("…: no email address"); empty when it went to everyone. */
+  detail: Schema.String,
+  sentAt: Schema.Date,
+  sentByName: Schema.NullOr(Schema.String),
+});
+export type ProofEmail = typeof ProofEmail.Type;
+
+/** Why nothing was emailed when the delivery address and the order have no email address. */
+export const PROOF_EMAIL_NO_ADDRESS = "Proof of delivery not emailed: no email address";
+
+/**
+ * Emailing a despatch's proof of delivery to the customer (docs/transport.md, "Emailing the
+ * proof of delivery"): only a delivery our driver confirmed in driver mode, with the customer's
+ * copy the phone drew (the signature, never the photo), to a customer switched on.
+ */
+export const ProofEmailing = Schema.Struct({
+  /** The customer's "Email proof of delivery" switch. */
+  customerOn: Schema.Boolean,
+  /**
+   * Our driver confirmed the delivery in driver mode and the phone sent the customer's copy.
+   * False for a carrier's signed BOL uploaded as a scan, and before the delivery.
+   */
+  hasCustomerCopy: Schema.Boolean,
+  /**
+   * Where it goes: the delivery address's contact email, else the order's contact (the
+   * contact on its item). Null when neither has one; "" without `contacts.view`.
+   */
+  recipient: Schema.NullOr(Schema.String),
+  /** Each email of it, and each attempt, oldest first. */
+  emails: Schema.Array(ProofEmail),
+});
+export type ProofEmailing = typeof ProofEmailing.Type;
+
+/**
  * Staff without `contacts.view` get both addresses with only their names, and the delivery
  * instructions without phone numbers or emails.
  */
@@ -442,8 +491,17 @@ export const DespatchDetail = Schema.Struct({
   delivery: Schema.NullOr(StopDelivery),
   /** The freight line its invoice bills; null when there is none (docs/transport.md). */
   freight: Schema.NullOr(FreightLine),
+  /** Emailing the proof of delivery to the customer, and the emails sent. */
+  proofEmailing: ProofEmailing,
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
+
+/** What emailing a proof of delivery did: the despatch as it now stands, and the email's record. */
+export const ProofEmailed = Schema.Struct({
+  despatch: DespatchDetail,
+  email: ProofEmail,
+});
+export type ProofEmailed = typeof ProofEmailed.Type;
 
 export const ListDespatchesPayload = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
@@ -832,6 +890,19 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: UploadProofOfDeliveryPayload,
     success: ProofOfDelivery,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Email the customer's copy of the proof of delivery (signature, never the photo) from
+   * orders@rlpackaging.ca, now: for a delivery that was short, damaged or refused, once the
+   * office has spoken to the customer, or to send an all-good one again. Only a delivery our
+   * driver confirmed in driver mode, to a customer switched on (`InvalidState` otherwise).
+   * Every attempt is kept: with no email address, staging holding it back or Microsoft
+   * refusing, `email` says why nothing went out.
+   */
+  Rpc.make("emailProofOfDelivery", {
+    payload: { despatchNo: DespatchNo },
+    success: ProofEmailed,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("getProofOfDelivery", {
     payload: { despatchNo: DespatchNo },

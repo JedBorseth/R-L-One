@@ -24,7 +24,10 @@ with something in it is tinted and shows how many; see
   terms, Call ahead, Deliver to, **Trip** (the delivery trip it is a stop on, which opens that
   day's trip board on the trip, or "Not on a trip"), Invoice (with its status), Invoice total,
   Freight, Lines, Total quantity, Narrative, BOL (Standard or Blind) and Created.
-- **Proof of delivery**: the signed receipt or scan, or "Missing".
+- **Proof of delivery**: the signed receipt or scan, or "Missing". For a delivery our driver
+  confirmed, **Emailed to the customer** lists each proof of delivery email (Automatic or Sent
+  by hand) and each that didn't go out, with why ("Proof of delivery not emailed: no email
+  address").
 - **Lines**: Customer PO, Order / line, Job, Item, Description, Quantity, Closed line (Yes when it
   shipped the line in full) and Pallets. The job opens the job, and the item opens the item at
   the version shipped (a stock part opens its stock page).
@@ -40,6 +43,7 @@ On a confirmed BOL, depending on your permissions:
 | **Record return** | [Takes goods back](record-a-customer-return.md) | `despatch.edit` |
 | **Change freight** | [Changes the freight line](change-delivery-or-freight.md), while the invoice is pending | `despatch.edit`, `prices.view` |
 | **Change delivery** | [Changes method, window, terms, carrier](change-delivery-or-freight.md) | `despatch.edit` |
+| **Email proof of delivery** | [Emails the customer the signed copy](email-proof-of-delivery.md) (a driver-mode delivery, to a customer switched on) | `despatch.edit` |
 | **Cancel BOL** | [Undoes the shipment](cancel-a-bol.md), while the invoice is pending | `despatch.edit` |
 
 ## Good to know
@@ -51,3 +55,4 @@ On a confirmed BOL, depending on your permissions:
 
 - [BOLs](bols.md)
 - [Proof of delivery](proof-of-delivery.md)
+- [Email proof of delivery to the customer](email-proof-of-delivery.md)

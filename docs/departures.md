@@ -4282,3 +4282,28 @@ Why: the owner's rule, "Everything sends as orders@rlpackaging.ca, never anythin
 replies reach the shared inbox and nobody's own mailbox speaks for the company; and functional
 question 15 asked for email from the app with a log. Migration
 `20270209213433_email_sends.sql`; `apps/server/src/mail/Mailer.ts`, [email.md](email.md).
+
+## The customer is emailed the proof of delivery, from our trucks only
+
+**The old system** keeps no proof of delivery: the signed bill of lading stays on paper, and
+nothing tells the customer their goods arrived. rl-erp planned to email the signed BOL to the
+customer but never sent it.
+
+**RL One** emails it, under the owner's rules of 2026-12-29. A customer is emailed only when
+its **Email proof of delivery** switch is on (off by default). Only a delivery our driver
+confirmed in driver mode is emailed (despatch staff covering for a driver count), never a
+carrier's signed BOL uploaded as a scan. The email attaches the customer's copy the phone draws
+beside the receipt: the BOL number, PO, when, who received it and the signature, never the
+driver's photo, the location or the note. An all-good delivery is emailed by itself once it is
+saved; a short, damaged or refused one is not, and the BOL's **Email proof of delivery** sends
+it once the office has spoken to the customer (and sends an all-good one again). It goes to
+the delivery address's contact email, else the order's contact; with neither, nothing is sent
+and the BOL says so. The message carries no prices, costs, notes or staff names, and goes from
+orders@rlpackaging.ca like every email RL One sends.
+
+Why: the owner wants customers told their goods arrived, with the signature as proof, without
+sending photos of their dock or telling a customer about a problem before the office has
+spoken to them; carriers send their own paperwork. RL One sales orders have no contact of their
+own, so "the order's contact" is the contact on the item ordered (the spec's contact).
+Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
+[transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).

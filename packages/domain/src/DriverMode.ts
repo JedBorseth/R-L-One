@@ -47,6 +47,9 @@ export type GetDriverDayPayload = typeof GetDriverDayPayload.Type;
 export const RECEIVER_NAME_MAX = 100;
 export const RECEIPT_NOTE_MAX = 500;
 
+/** The largest customer's copy of a delivery receipt, in bytes (1 MB): it is emailed. */
+export const CUSTOMER_COPY_MAX_BYTES = 1024 * 1024;
+
 /**
  * A delivery recorded at the door. `receipt` is the proof of delivery the phone draws (a
  * JPEG with the despatch, who signed, the outcome, the signature, the photo and the
@@ -64,6 +67,19 @@ export const RecordDeliveryPayload = Schema.Struct({
   receipt: Schema.Uint8ArrayFromBase64.check(
     Schema.makeFilter((bytes: Uint8Array) =>
       bytes.length > 0 && bytes.length <= PROOF_MAX_BYTES ? undefined : "At most 5 MB",
+    ),
+  ),
+  /**
+   * The customer's copy (a JPEG): the BOL number, when it was delivered, who received it and
+   * the signature, without the photo, the location or the driver's note. It is what the
+   * customer is emailed (docs/transport.md, "Emailing the proof of delivery"). Optional, as a
+   * phone may still hold deliveries queued before it drew one: those are never emailed.
+   */
+  customerCopy: Schema.optionalKey(
+    Schema.Uint8ArrayFromBase64.check(
+      Schema.makeFilter((bytes: Uint8Array) =>
+        bytes.length > 0 && bytes.length <= CUSTOMER_COPY_MAX_BYTES ? undefined : "At most 1 MB",
+      ),
     ),
   ),
   /**

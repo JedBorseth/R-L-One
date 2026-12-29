@@ -1100,6 +1100,18 @@ function DeliveryForm({
         signature,
         photo,
       });
+      // What the customer may be emailed: the signature, never the photo, the location, the
+      // note or who drove (docs/transport.md, "Emailing the proof of delivery").
+      const customerCopy = await drawReceipt({
+        title: `Proof of delivery · BOL ${stop.despatchNo}`,
+        lines: [
+          stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
+          `Delivered: ${dateTime(capturedAt)}`,
+          `Received by: ${name}`,
+        ].filter((line) => line.trim() !== ""),
+        signature,
+        photo: null,
+      });
       await onSigned({
         key: newKey(),
         tripNo: trip.tripNo,
@@ -1111,6 +1123,7 @@ function DeliveryForm({
         location,
         capturedAt: capturedAt.toISOString(),
         receipt: toBase64(receipt),
+        customerCopy: toBase64(customerCopy),
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save the delivery");
@@ -1301,6 +1314,8 @@ function useDeliveryQueue(account: string): DeliveryQueue {
           location: item.location,
           capturedAt: new Date(item.capturedAt),
           receipt: fromBase64(item.receipt),
+          // One queued by an older version has none, and is never emailed to the customer.
+          ...(item.customerCopy ? { customerCopy: fromBase64(item.customerCopy) } : {}),
           idempotencyKey: item.key,
         },
         reactivityKeys: [driverKey, tripsKey],

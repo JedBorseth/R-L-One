@@ -336,7 +336,9 @@ phone (375 px wide) first.
 - **At the door.** The driver records who received it, whether it was all good, short,
   damaged or refused (anything but all good needs a note), a finger signature, a photo if
   they want one, and the phone's location if it gives one. The phone draws these onto one
-  JPEG receipt.
+  JPEG receipt, and a second, smaller one for the customer: the BOL number, the customer's
+  PO, when it was delivered, who received it and the signature, without the photo, the
+  location, the note or who drove.
 - **Proof of delivery.** The receipt becomes the BOL's proof of delivery
   (`delivery-<despatch>.jpg`), unless someone has already uploaded a signed scan by hand,
   which is kept. The BOL shows who received it, the outcome and the note. The trip
@@ -351,6 +353,43 @@ phone (375 px wide) first.
 
 Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport/DriverService.ts`,
 `apps/web/src/components/driver/`, migration `20261229010330_driver_mode.sql`.
+
+### Emailing the proof of delivery
+
+The owner's decisions of 2026-12-29 ([departures.md](departures.md), "The customer is emailed
+the proof of delivery, from our trucks only"):
+
+- **Customers switched on.** A customer's **Email proof of delivery** (the customer's edit
+  sheet, Delivery section; off by default, `customers.email_proof_of_delivery`) decides
+  whether it is ever emailed. Nobody else is.
+- **Our trucks only.** Only a delivery confirmed in driver mode is emailed, including one
+  despatch staff record when they cover for a driver. A carrier's signed BOL uploaded as a
+  scan is never emailed.
+- **The signature, never the photo.** The email attaches the customer's copy the phone drew
+  (`proof-of-delivery-BOL-<despatch>.jpg`), never the receipt, which can hold the driver's
+  photo. A delivery queued on a phone before it drew a customer's copy has none, and is never
+  emailed.
+- **By itself only when all good.** Once an all-good delivery is saved, and after the phone
+  has its answer, RL One emails the customer (`afterCommit`, so a mail that fails never
+  holds up or undoes the driver's confirm). The same delivery sent again from the phone's
+  queue emails nothing more, and neither does one recorded again once an automatic email went
+  out. A short, damaged or refused delivery is not emailed by itself: the BOL's **Email proof
+  of delivery** (`despatch.edit`) sends it once the office has spoken to the customer, and
+  sends an all-good one again. The button is not offered for a carrier's scan.
+- **Who it goes to.** The delivery address's contact email, else the order's contact: a sales
+  order has no contact of its own, so this is the contact on the item ordered (the spec's
+  contact). With neither, nothing is sent and the BOL says "Proof of delivery not emailed: no
+  email address".
+- **What it says.** Subject "Delivered: your PO <PO> (BOL <no>)", or "Delivered: BOL <no>"
+  with no PO. Plain text: delivered on MM/DD/YY at the time, received by whom, the lines and
+  quantities, and RL Packaging's closing. No prices, costs, notes, staff names or photo.
+- **The record.** Each email and each attempt is an `email_sends` row (`document_type`
+  `despatch`, `automatic` when RL One sent it by itself), listed on the BOL under Proof of
+  delivery ([email.md](email.md)).
+
+Code: `apps/server/src/despatch/ProofEmails.ts`, `DriverService.record`,
+`apps/web/src/components/despatch/proof-of-delivery.tsx`, migration
+`20270210000556_proof_of_delivery_emails.sql`.
 
 ## Freight
 
@@ -615,7 +654,8 @@ These go to the owner. RL One uses the default shown until they answer.
   48×96 sheet pallet takes two). A planned line's pallets come from the spec's pallet
   quantity.
 - **Emailing the signed bill of lading.** rl-erp planned to email it to the customer but never
-  sent it. Default: RL One keeps it on the despatch only.
+  sent it. Answered by the owner on 2026-12-29: our trucks' deliveries are emailed to customers
+  switched on, with the signature only (Driver mode, "Emailing the proof of delivery").
 - **Freight.** How freight is charged (above, "The owner's choice"). Default: no automatic
   freight.
 - **A shared phone per truck.** Driver mode assumes each driver has their own account and

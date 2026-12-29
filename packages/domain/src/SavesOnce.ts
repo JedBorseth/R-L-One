@@ -71,6 +71,7 @@ export const SAVES_ONCE = [
   "createTrip",
   "creditCustomerReturn",
   "duplicateQuote",
+  "emailProofOfDelivery",
   "emailQuote",
   "enterBackToBackOrder",
   "enterSalesOrder",

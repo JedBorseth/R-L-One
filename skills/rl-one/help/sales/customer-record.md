@@ -91,7 +91,7 @@ the list and the button waits until you untick it. Up to 20 quotes go on one doc
 - **Account opening** (prospects, and customers converted in RL One): the new customer form and
   credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
 - **Details**: phone, email, rep, home or export, cash account, delivery
-  terms, call ahead, delivery charge, delivery code (with its description), zone and delivery
+  terms, call ahead, proof of delivery (emailed or not), delivery charge, delivery code (with its description), zone and delivery
   restrictions (each when set), payment terms, credit limit, tax code ("Not set: invoices can't
   be issued" when missing), currency, whether a PO number is required on every order, tax
   number, invoices by email, item letters, alternate code, and its area, classification, sector,

@@ -787,6 +787,7 @@ export const RPC_PERMISSIONS = {
   markQuickStopDone: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
+  emailProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",
   listDespatchHistory: "despatch.view",
   pageDespatchHistory: "despatch.view",

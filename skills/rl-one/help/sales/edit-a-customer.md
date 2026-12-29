@@ -1,6 +1,6 @@
 ---
 title: Edit a customer's details
-summary: Change an account's billing address, classification, no further contact and lapsed reason, credit and terms, email invoices, tax code, trading flags, item letters, delivery terms, delivery code, zone and restrictions, standing instructions and notes, make it inactive, change its account code, or make it the house account for stock items.
+summary: Change an account's billing address, classification, no further contact and lapsed reason, credit and terms, email invoices, tax code, trading flags, item letters, delivery terms, email proof of delivery, delivery code, zone and restrictions, standing instructions and notes, make it inactive, change its account code, or make it the house account for stock items.
 screens: ["/customers/$code"]
 roles: [sales, manager, admin]
 ---
@@ -42,7 +42,8 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
      numbers (`ZZA` gives `ZZA1000`).
    - **Delivery**: Delivery method (Our truck, Carrier, Customer pickup), Freight terms
      (Prepaid, Collect, Third party), Delivery window (Any time, Morning, Afternoon, or Between
-     set times), **Call ahead** with a note for the driver, **Delivery code** (the area or
+     set times), **Call ahead** with a note for the driver, **Email proof of delivery** (email
+     the customer the signed proof when our driver delivers; see below), **Delivery code** (the area or
      carrier the goods go by, from Setup → Codes; freight can be priced by it; a code retired
      since stays on the account until you choose another), **Zone** (shown once Setup → Codes
      has zones), **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift, Pallet
@@ -77,6 +78,10 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 - **Email invoices** puts a mail icon beside the account's invoices on the Invoices list, so
   whoever sends them knows. The icon shows only when the account also has an **Email**. RL One
   does not send the email itself yet.
+- **Email proof of delivery** (off until ticked): when our driver confirms an all-good delivery,
+  the customer is emailed the signed proof (the signature, never the photo) at the delivery
+  address's contact email, else the order's contact. Short, damaged or refused deliveries are
+  sent by hand from the BOL. See [Email proof of delivery](../despatch-finance/email-proof-of-delivery.md).
 - **Delivery restrictions** here are for deliveries to the billing address; each delivery
   address has its own ([Delivery addresses](delivery-addresses.md)). A trip warns when its truck
   doesn't meet a tail lift or short vehicle restriction.

@@ -185,6 +185,7 @@ export class CustomerRepo extends Context.Service<
                delivery_method AS "deliveryMethod", delivery_window AS "deliveryWindow",
                freight_terms AS "freightTerms", call_ahead AS "callAhead",
                call_ahead_note AS "callAheadNote",
+               email_proof_of_delivery AS "emailProofOfDelivery",
                CASE WHEN latitude IS NULL THEN NULL
                     ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
                END AS location,

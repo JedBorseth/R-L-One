@@ -24,6 +24,7 @@ import { DeliveryRequirements } from "./DeliveryRequirements.ts";
 import { DespatchHistory } from "./DespatchHistory.ts";
 import { DespatchService } from "./DespatchService.ts";
 import { DraftDespatches } from "./DraftDespatches.ts";
+import { ProofEmails } from "./ProofEmails.ts";
 import { ProofOfDeliveryStore } from "./ProofOfDeliveryStore.ts";
 
 /**
@@ -72,6 +73,16 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
           receiverName: "",
           location: null,
           note: withoutContacts(d.delivery.note),
+        },
+        proofEmailing: {
+          ...d.proofEmailing,
+          recipient: d.proofEmailing.recipient === null ? null : "",
+          emails: d.proofEmailing.emails.map((e) => ({
+            ...e,
+            recipients: [],
+            withheld: [],
+            detail: withoutContacts(e.detail),
+          })),
         },
       };
 
@@ -159,6 +170,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
     const history = yield* DespatchHistory;
     const requirements = yield* DeliveryRequirements;
     const drafts = yield* DraftDespatches;
+    const proofEmails = yield* ProofEmails;
     return {
       listDespatchableLines: (input) => visibleLines(forViewer(input, despatches.listDespatchable)),
       pageDespatchableLines: (input) =>
@@ -176,6 +188,15 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       setDespatchFreight: ({ despatchNo, freight }) =>
         visible(despatches.setFreight(despatchNo, freight)),
       uploadProofOfDelivery: (input) => proofs.upload(input),
+      /** The despatch with the record of the email just sent or tried (docs/email.md). */
+      emailProofOfDelivery: ({ despatchNo }) =>
+        Effect.gen(function* () {
+          const emailId = yield* proofEmails.sendNow(despatchNo);
+          const despatch = yield* visible(despatches.get(despatchNo));
+          const email = despatch.proofEmailing.emails.find((e) => e.id === emailId);
+          if (email === undefined) return yield* Effect.die(`Email ${emailId} was not kept`);
+          return { despatch, email };
+        }),
       /**
        * The signed scan shows the consignee's address and signature, which a file can't be
        * blanked of, so it also needs `contacts.view`.
@@ -215,6 +236,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
         ),
       ),
       ProofOfDeliveryStore.layer,
+      ProofEmails.layer,
       DespatchHistory.layer,
       DeliveryRequirements.layer.pipe(
         Layer.provide(OrderLineAmendments.layer),

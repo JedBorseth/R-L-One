@@ -37,7 +37,9 @@ column also shows Missing.
 - A scan uploaded by hand is kept even if a driver later records the delivery.
 - The BOL's page shows who received it, the outcome and the note the driver recorded.
 - Viewing it needs `contacts.view`, since a signed scan shows the customer's address.
-- RL One doesn't email the signed BOL to the customer.
+- A customer switched on to **Email proof of delivery** is emailed a copy with the signature
+  (never the photo) when our driver confirms an all-good delivery; a carrier's scan is never
+  emailed ([Email proof of delivery](email-proof-of-delivery.md)).
 
 ## Coming from the old system
 
@@ -46,3 +48,4 @@ The old system keeps no proof of delivery; the signed BOL stays on paper.
 ## Related
 
 - [Driver mode](driver-mode.md)
+- [Email proof of delivery to the customer](email-proof-of-delivery.md)

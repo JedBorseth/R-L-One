@@ -83,7 +83,7 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
 | `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, pipeline stages, reps, credit statuses and active or inactive on the server, sorted by any of its columns ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
-| `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
+| `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, whether it is emailed proof of delivery (`emailProofOfDelivery`, off by default), notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
 | `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including its pipeline stage (`pipelineStage`, cleared by `convertProspect`), the two to five letters its item and quote numbers start with (unique, not XXX). Creating can also open the default ship-to (`shipTo`) and the buyer as its first contact (`buyer`), all in one transaction. |
 | `suggestItemPrefix` | The letters the customer's next item or quote takes: its own, else those its account code starts with, else free ones suggested from its name. |
 | `renameCustomer` | Change an account code; every record that names it follows. |
@@ -601,6 +601,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead and carrier; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
 | `setDespatchFreight` | Change or remove the freight line on a despatch whose invoice is still pending, or work it out again from the freight settings. `createDespatch` adds the freight the settings give unless it is given one (`freight`) or told none (null) ([transport.md](transport.md), "Freight"). |
 | `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
+| `emailProofOfDelivery` | Email the customer's copy of a driver-mode delivery (the signature, never the photo) from orders@rlpackaging.ca now, to the delivery address's contact email, else the order's contact: for a delivery that was short, damaged or refused once the office has spoken to the customer, or to send one again. Only a delivery our driver confirmed, to a customer switched on to Email proof of delivery; never a carrier's scan. Every attempt is kept with its outcome ([email](email.md)). |
 | `listDespatchHistory` | Despatched lines across despatches (SOPe018): order, customer PO, item, customer reference, due date, quantity, value or weight, and early, on time or late; filters by dates, customer, order, BOL, box style, bought-in only and late only. |
 | `despatchTimingCounts` | How many of the shipped lines `listDespatchHistory` finds went early, on time and late, every one counted. |
 | `pageDespatchHistory` | `listDespatchHistory` a page at a time with no cap ([paging](#paged-lists)). |
@@ -746,7 +747,7 @@ reaches any driver's.
 | RPC | What it does |
 | --- | --- |
 | `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. |
-| `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand. Retries with the same key record it once. |
+| `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand, plus the customer's copy (the signature without the photo, the location or the note). Once saved, an all-good delivery to a customer switched on to Email proof of delivery emails them that copy. Retries with the same key record it once, and email nothing more. |
 | `markStopCalled` | The call-ahead tick, from the driver's phone. |
 | `markQuickStopDone` | A quick stop on the driver's trip done (or not), from the driver's phone; the first puts a planned trip on the road and the last of its stops makes it done. |
 | `confirmCollection` | A collection picked up at the supplier (all of it, or the quantity given), or not after all, from the driver's phone: the trip records what it collected, and the PO line is collected once nothing is left; the first puts a planned collection trip on the road and the last makes it done. |
