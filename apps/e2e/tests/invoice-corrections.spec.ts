@@ -86,8 +86,8 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   page,
   request,
 }) => {
-  // 100 at 0.4125 = 41.25, less a price credit of 100 at 0.10 = 10.00.
-  const { code, invoiceNo, lineId } = await pendingInvoice(request, { price: 0.4125 });
+  // 100 at 0.413 = 41.30, less a price credit of 100 at 0.10 = 10.00.
+  const { code, invoiceNo, lineId } = await pendingInvoice(request, { price: 0.413 });
   await rpc(request, "issueInvoices", { invoiceNos: [invoiceNo] });
   const credit = await rpc<Invoice>(request, "createCreditNote", {
     invoiceNo,
@@ -99,9 +99,9 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Raise credit note" }).click();
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
-  await expect(dialog).toContainText("0.4125");
+  await expect(dialog).toContainText("0.413");
   await dialog.getByRole("button", { name: "Credit everything left" }).click();
-  await expect(dialog.getByTestId("credit-total")).toContainText("31.25");
+  await expect(dialog.getByTestId("credit-total")).toContainText("31.30");
   await page.keyboard.press("Escape");
   await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
   await expect(dialog).toBeHidden();

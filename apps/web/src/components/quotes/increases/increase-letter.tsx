@@ -6,7 +6,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { price, qty, todayIso } from "@/lib/format";
+import { linePrice, qty, todayIso } from "@/lib/format";
 import { longDate, pctText } from "./increase-meta";
 
 /**
@@ -34,7 +34,11 @@ const quantityText = (item: PriceIncreaseLetterItem) =>
 
 /** Prices are per each in the database; a per-1,000 or a lot price reads as such. */
 const shown = (item: PriceIncreaseLetterItem, value: number) =>
-  price(item.priceUnitCode === "THO" ? value * 1000 : isLot(item) ? value * item.quantity : value);
+  item.priceUnitCode === "THO"
+    ? linePrice(value * 1000, 1000)
+    : isLot(item)
+      ? linePrice(value * item.quantity, 0)
+      : linePrice(value, 1);
 
 const paragraphs = (letter: PriceIncreaseLetter) => {
   const starts = longDate(letter.effectiveDate);

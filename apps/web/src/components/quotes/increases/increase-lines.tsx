@@ -3,6 +3,7 @@ import type { PriceIncrease, SalesOrderLine } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Undo2Icon } from "lucide-react";
 import { useState } from "react";
+import { LinePrice } from "@/components/app/line-price";
 import { Code, Panel } from "@/components/app/page";
 import { OrderRef } from "@/components/links";
 import { LinePriceNotes } from "@/components/orders/price-notes";
@@ -19,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { priceIncreaseLinesQuery } from "@/rpc/price-increases";
 
 const canRollBack = (l: SalesOrderLine) =>
@@ -108,7 +109,7 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
                 <TableCell className="text-right tabular">{formatInteger(l.quantity)}</TableCell>
                 <TableCell className="text-right tabular">
                   <span className="inline-flex flex-col items-end leading-tight">
-                    {formatMoney(l.price)}
+                    <LinePrice price={l.price} unitCode={l.priceUnitCode} />
                     <LinePriceNotes line={l} />
                   </span>
                 </TableCell>

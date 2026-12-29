@@ -13,7 +13,7 @@ import {
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { formatInteger, formatMoney } from "@/lib/format";
+import { formatInteger } from "@/lib/format";
 import {
   CheckChip,
   ChipRow,

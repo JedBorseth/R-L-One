@@ -35,7 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { price as formatPrice } from "@/lib/format";
+import { each as formatEach } from "@/lib/format";
 import { palletPriceText } from "@/lib/pallet-charge";
 import { orderLineItemChangePreviewQuery } from "@/rpc/item-versions";
 import { changeOrderLineItemAtom, salesOrdersKey } from "@/rpc/orders";
@@ -393,8 +393,8 @@ function ChangePreview({
                 {preview.costPrice !== null && (
                   <tr>
                     <td>Cost each</td>
-                    <td className="text-right">{formatPrice(preview.costPrice)}</td>
-                    <td className="text-right">{formatPrice(preview.newCostPrice)}</td>
+                    <td className="text-right">{formatEach(preview.costPrice)}</td>
+                    <td className="text-right">{formatEach(preview.newCostPrice)}</td>
                   </tr>
                 )}
               </tbody>

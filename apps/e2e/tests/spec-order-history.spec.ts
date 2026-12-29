@@ -52,8 +52,8 @@ test("the item's order history shows cost beside value, only to staff who may se
   const line = history.getByRole("row").filter({ hasText: "1,500.00" });
   await expect(line).toContainText("1,200.00");
   // What one sold for and cost, under the totals.
-  await expect(line).toContainText("$1.50 ea");
-  await expect(line).toContainText("$1.20 ea");
+  await expect(line).toContainText("$1.500 ea");
+  await expect(line).toContainText("$1.200 ea");
   await expect(history.getByText(/1,200 cost ·/)).toBeVisible();
   // Only the item's own customer has ordered it: no need to say who.
   await expect(history.getByRole("columnheader", { name: "Customer", exact: true })).toHaveCount(0);
@@ -71,8 +71,10 @@ test("the item's order history shows cost beside value, only to staff who may se
       timeout: 20_000,
     });
     await expect(theirs.getByRole("columnheader", { name: "Cost", exact: true })).toHaveCount(0);
-    await expect(theirs.getByRole("row").filter({ hasText: "1,500.00" })).toContainText("$1.50 ea");
-    await expect(theirs.getByText("$1.20 ea")).toHaveCount(0);
+    await expect(theirs.getByRole("row").filter({ hasText: "1,500.00" })).toContainText(
+      "$1.500 ea",
+    );
+    await expect(theirs.getByText("$1.200 ea")).toHaveCount(0);
   } finally {
     await sales.context().close();
   }

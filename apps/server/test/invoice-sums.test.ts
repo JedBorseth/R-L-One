@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { DespatchRpcs, type InvoiceDetail, InvoiceRpcs } from "@rl-one/domain";
+import { DespatchRpcs, type InvoiceDetail, InvoiceRpcs, roundLinePrice } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -140,8 +140,9 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
               })),
             ),
           });
+          // Entered to 3 decimals, whatever was typed.
           expect(invoice.lines.map((l) => l.price)).toEqual(
-            lines.map((l) => l.tenThousandths / 1e4),
+            lines.map((l) => roundLinePrice(l.tenThousandths / 1e4)),
           );
           expectAddsUp(invoice);
           yield* expectNetsToNothing(invoice, credits);

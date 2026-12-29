@@ -17,6 +17,7 @@ import {
   InvalidState,
   NotFound,
   OverInvoiced,
+  roundLinePrice,
   UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -239,6 +240,9 @@ const decodeInvoicePeriods = Schema.decodeUnknownEffect(
 
 /** Money and quantities in integer hundredths, to compare and split without float drift. */
 const cents = (value: number) => Math.round(value * 100);
+/** A price typed on an invoice, to the 3 decimals prices are entered at; null when none was. */
+const newPrice = (price: number | undefined) =>
+  price === undefined ? null : roundLinePrice(price);
 
 const statusLabel: Record<InvoiceStatus, string> = {
   pending: "pending",
@@ -700,7 +704,7 @@ export class InvoiceService extends Context.Service<
             yield* references.check(`lines[${index}].priceUnitCode`, "unit", line.priceUnitCode);
             yield* references.check(`lines[${index}].taxCode`, "tax_code", line.taxCode);
             let description = line.description.trim();
-            let price = line.price;
+            let price = newPrice(line.price) ?? undefined;
             let priceUnitCode = line.priceUnitCode ?? "EAC";
             let costPrice = line.costPrice ?? 0;
             if (
@@ -785,7 +789,7 @@ export class InvoiceService extends Context.Service<
                 salesOrderNo: charge.orderNo,
                 customerPo: input.customerPo ?? "",
                 quantity: 1,
-                price: line.price ?? charge.value,
+                price: newPrice(line.price) ?? charge.value,
                 priceUnitCode: "EAC",
                 taxCode,
                 taxRatePct: yield* store.taxRate(taxCode),
@@ -834,7 +838,7 @@ export class InvoiceService extends Context.Service<
                 customerPo: orderLine.customerPo,
                 billsAhead: true,
                 quantity: line.quantity,
-                price: line.price ?? orderLine.price,
+                price: newPrice(line.price) ?? orderLine.price,
                 priceUnitCode: line.priceUnitCode ?? orderLine.priceUnitCode,
                 taxCode,
                 taxRatePct: yield* store.taxRate(taxCode),
@@ -873,7 +877,7 @@ export class InvoiceService extends Context.Service<
                 line.priceUnitCode ?? part.priceUnitCode,
               );
               if (description === "") description = defaults.description;
-              price = line.price ?? defaults.price ?? undefined;
+              price = newPrice(line.price) ?? defaults.price ?? undefined;
               priceUnitCode = line.priceUnitCode ?? defaults.priceUnitCode;
               const cost = line.costPrice ?? defaults.costPrice;
               if (cost === null) {
@@ -1606,8 +1610,8 @@ export class InvoiceService extends Context.Service<
                                AS quantity,
                              price_unit_code, is_charge, plussage_pct,
                              discount_pct, goods_value,
-                             round(coalesce(${change.price ?? null}::numeric, price), 4) AS price,
-                             round(coalesce(${change.price ?? null}::numeric, price), 4)
+                             coalesce(round(${newPrice(change.price)}::numeric, 4), price) AS price,
+                             coalesce(round(${newPrice(change.price)}::numeric, 4), price)
                                IS DISTINCT FROM price
                                OR coalesce(${change.quantity ?? null}::numeric(14, 2), quantity)
                                   <> quantity AS repriced,

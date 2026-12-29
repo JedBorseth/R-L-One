@@ -52,7 +52,7 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") {
     if (field.endsWith("_16ths")) return `${inchesText(value / 16)}"`;
-    return String(field === "price_each" ? shownPriceEach(value) : value);
+    return String(field === "price_each" ? shownPriceEach(value, 1000) : value);
   }
   if (typeof value === "string") return value === "" ? null : value;
   if (Array.isArray(value)) {

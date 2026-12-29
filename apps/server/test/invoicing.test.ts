@@ -335,7 +335,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     }),
   );
 
-  it.effect("bills goods at the quantity and price as stored, to 2 and 4 decimals", () =>
+  it.effect("bills goods at the quantity and price as stored, to 2 and 3 decimals", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(InvoiceRpcs);
       const { customerCode } = yield* customer();
@@ -346,8 +346,8 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
           { description: "Ink", quantity: 1.234, price: 100 },
         ],
       });
-      // 0.1235 (as printed) x 10,000 = 1,235.00, not 1,234.50.
-      expect(invoice.lines[0]).toMatchObject({ price: 0.1235, goodsValue: 1235 });
+      // 0.123 (as printed) x 10,000 = 1,230.00, not 1,234.50.
+      expect(invoice.lines[0]).toMatchObject({ price: 0.123, goodsValue: 1230 });
       // The quantity too: 1.23 (as printed) x 100 = 123.00, not 123.40.
       expect(invoice.lines[1]).toMatchObject({ quantity: 1.23, goodsValue: 123 });
     }),

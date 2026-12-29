@@ -186,7 +186,10 @@ export function EditPricesFormBody({
     live: deliverTo ? true : price.live,
     bands:
       price.bands.length > 0
-        ? price.bands.map((b) => ({ fromQty: b.fromQty, priceEach: shownPriceEach(b.priceEach) }))
+        ? price.bands.map((b) => ({
+            fromQty: b.fromQty,
+            priceEach: shownPriceEach(b.priceEach, price.priceUnitPer),
+          }))
         : [{ fromQty: 0, priceEach: undefined }],
     reason: "",
   };
@@ -215,6 +218,7 @@ export function EditPricesFormBody({
             priceEach: keptPriceEach(
               b.priceEach ?? 0,
               price.bands.map((p) => p.priceEach),
+              price.priceUnitPer,
             ),
           })),
           reason: value.reason,

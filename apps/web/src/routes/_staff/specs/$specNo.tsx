@@ -74,10 +74,10 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import {
   formatDate,
+  each as formatEach,
   formatInteger,
   formatMoney,
   formatMoneyCompact,
-  price as formatPrice,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import {
@@ -609,7 +609,7 @@ function LineCost({ line }: { readonly line: SalesOrderLine }) {
   return (
     <TotalAndEach
       total={lineCost(line)}
-      each={line.costPrice === null ? null : `$${formatPrice(line.costPrice)} ea`}
+      each={line.costPrice === null ? null : `$${formatEach(line.costPrice)} ea`}
     />
   );
 }

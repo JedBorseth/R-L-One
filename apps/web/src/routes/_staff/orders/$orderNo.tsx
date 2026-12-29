@@ -33,6 +33,7 @@ import {
   XCircleIcon,
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
+import { LinePrice } from "@/components/app/line-price";
 import {
   Code,
   EmptyMessage,
@@ -109,13 +110,12 @@ import {
   daysBetween,
   formatDate,
   formatDue,
+  each as formatEach,
   formatExchangeRate,
   formatInteger,
   formatMoney,
   formatMoneyIn,
   formatNumber,
-  price as formatPriceText,
-  price,
   todayIso,
 } from "@/lib/format";
 import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
@@ -715,9 +715,8 @@ const lineColumns = lineHelper.columns([
     cell: (info) => (
       <span className="inline-flex flex-col items-end leading-tight">
         <span>
-          {/* Up to four decimals, as it was priced: $0.4125 is not $0.41. */}
           {info.getValue() === null ? "" : "$"}
-          {price(info.getValue())}
+          <LinePrice price={info.getValue()} unitCode={info.row.original.priceUnitCode} />
           {info.row.original.currencyCode === "CAD" ? "" : ` ${info.row.original.currencyCode}`}{" "}
           <span className="text-muted-foreground text-xs">
             <UnitLabel code={info.row.original.priceUnitCode} />
@@ -1110,7 +1109,7 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
     );
   }
   if (a.oldCostPrice !== null && a.newCostPrice !== null && a.oldCostPrice !== a.newCostPrice) {
-    details.push(`Cost $${formatPriceText(a.oldCostPrice)} → $${formatPriceText(a.newCostPrice)}`);
+    details.push(`Cost $${formatEach(a.oldCostPrice)} → $${formatEach(a.newCostPrice)}`);
   }
   details.push(`${dateTime(a.amendedAt)}${a.amendedBy ? ` by ${a.amendedBy}` : ""}`);
   return (

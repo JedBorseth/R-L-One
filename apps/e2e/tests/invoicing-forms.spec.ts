@@ -65,17 +65,17 @@ test("a print range reads a number with a comma, and says when it can't read one
 test("a manual invoice shows the total it will be saved with", async ({ page, request }) => {
   const { code } = await newCustomer(request, { ratePct: 12 });
   const dialog = await newManualInvoice(page, code);
-  // Prices are kept to four decimals: 100,000 at 0.1235, plus 12%.
+  // Prices are entered to 3 decimals: 100,000 at 0.123, plus 12%.
   await dialog.getByLabel("Description, line 1").fill("ZZ labels");
   await dialog.getByLabel("Quantity, line 1").fill("100000");
   await dialog.getByLabel("Price, line 1").fill("0.12345");
-  await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$13,832.00");
+  await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$13,776.00");
   await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
   const [invoice] = await rpc<ReadonlyArray<{ total: number }>>(request, "listInvoices", {
     customerCode: code,
   });
-  expect(invoice?.total).toBe(13832);
+  expect(invoice?.total).toBe(13776);
 });
 
 test("a manual invoice for a US dollar order says US dollars, whatever the account is on now", async ({

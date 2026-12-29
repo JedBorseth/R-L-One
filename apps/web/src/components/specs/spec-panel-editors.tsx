@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecChargeInput, SpecDetail, SpecQtyBreakInput } from "@rl-one/domain";
+import { roundLinePrice } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -136,7 +137,12 @@ function QtyBreaksForm({
       const was = spec.qtyBreaks.find((b) => b.quantity === quantity);
       breaks.push({
         quantity,
-        priceEach: perThousand ? price / 1000 : price,
+        // A price nobody typed over is sent back as it was.
+        priceEach: perThousand
+          ? price / 1000
+          : was?.priceEach === price
+            ? price
+            : roundLinePrice(price),
         ...(showCosts && cost !== undefined ? { totalCostPer1000: cost } : {}),
         ...(was ? { priceFixed: was.priceFixed, minOrderValue: was.minOrderValue } : {}),
       });

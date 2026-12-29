@@ -39,6 +39,8 @@ export const DeliverToPricing = Schema.Struct({
   /** When the prices were last approved here, and by whom; null since any other change. */
   approvedAt: Schema.NullOr(Schema.Date),
   approvedBy: Schema.NullOr(Schema.String),
+  /** The item's price unit's `perValue`: 1 each, 1,000 per thousand, 0 a lot. */
+  priceUnitPer: NonNegative,
   bands: Schema.Array(DeliverToPricingBand),
 });
 export type DeliverToPricing = typeof DeliverToPricing.Type;
@@ -54,7 +56,7 @@ export const ApproveDeliverToPricesInput = Schema.Struct({
 });
 export type ApproveDeliverToPricesInput = typeof ApproveDeliverToPricesInput.Type;
 
-/** Prices worked out here are to 4 decimals. */
+/** Prices worked out here are to 4 decimals; the screen rounds them on (`shownPriceEach`). */
 const round4 = (v: number) => Math.round(v * 10_000) / 10_000;
 
 /** Markup ("allowance") of a price over its cost, %; null without a cost. */

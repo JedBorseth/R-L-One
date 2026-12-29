@@ -35,7 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
+import { formatDate, each as formatEach, formatInteger } from "@/lib/format";
 import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 import { despatchKey } from "@/rpc/despatch";
 import { kitsKey } from "@/rpc/kits";
@@ -400,7 +400,7 @@ function AmendForm({
             current.newCostPrice !== current.costPrice && (
               <>
                 {" "}
-                Cost price ${formatPrice(current.costPrice)} → ${formatPrice(current.newCostPrice)}{" "}
+                Cost price ${formatEach(current.costPrice)} → ${formatEach(current.newCostPrice)}{" "}
                 each.
               </>
             )}

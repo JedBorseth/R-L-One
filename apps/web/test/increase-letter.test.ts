@@ -34,12 +34,12 @@ const lineOf = (priceUnitCode: string, basis: "band" | "break", quantity: number
 };
 
 it("gives each price per the unit it is sold by", () => {
-  expect(lineOf("EAC", "break", 500)).toBe("ZZ1000 ZZ box, 500: 2.00 -> 2.20 each (CAD)");
+  expect(lineOf("EAC", "break", 500)).toBe("ZZ1000 ZZ box, 500: 2.000 -> 2.200 each (CAD)");
   expect(lineOf("THO", "break", 500)).toBe(
     "ZZ1000 ZZ box, 500: 2,000.00 -> 2,200.00 per 1,000 (CAD)",
   );
   // A quoted lot is a price for the whole quantity.
   expect(lineOf("LOT", "break", 500)).toBe("ZZ1000 ZZ box, 500: 1,000.00 -> 1,100.00 lot (CAD)");
   // A price list holds for any quantity, so there is no lot to price: each.
-  expect(lineOf("LOT", "band", 0)).toBe("ZZ1000 ZZ box, Any quantity: 2.00 -> 2.20 each (CAD)");
+  expect(lineOf("LOT", "band", 0)).toBe("ZZ1000 ZZ box, Any quantity: 2.000 -> 2.200 each (CAD)");
 });

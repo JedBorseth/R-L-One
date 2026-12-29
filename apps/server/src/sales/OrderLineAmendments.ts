@@ -11,6 +11,7 @@ import {
   type OrderLineTrip,
   type PreviewOrderLineAmendmentInput,
   type PurchaseLineChange,
+  roundLinePrice,
   tripLabel,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -373,7 +374,7 @@ export class OrderLineAmendments extends Context.Service<
           if (options.price === undefined) {
             return yield* new ValidationFailed({ message: "enter the new price" });
           }
-          price = options.price;
+          price = roundLinePrice(options.price);
           // A typed price is the line's alone (go-live questionnaire Q3).
           priceColumns = {
             price_source: "manual",

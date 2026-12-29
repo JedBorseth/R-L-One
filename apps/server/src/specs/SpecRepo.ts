@@ -1538,7 +1538,7 @@ export class SpecRepo extends Context.Service<
           let markupPct = b.markupPct ?? null;
           let priceEach = b.priceEach ?? null;
           if (cost !== undefined && markupPct !== null) {
-            priceEach = round((cost / 1000) * (1 + markupPct / 100), 2);
+            priceEach = round((cost / 1000) * (1 + markupPct / 100), 3);
           } else if (cost !== undefined && cost > 0 && priceEach !== null) {
             markupPct = round((priceEach / (cost / 1000) - 1) * 100, 2);
           }

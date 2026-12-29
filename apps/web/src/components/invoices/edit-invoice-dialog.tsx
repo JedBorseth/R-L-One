@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceLine } from "@rl-one/domain";
+import { roundLinePrice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
@@ -128,8 +129,9 @@ function EditInvoiceForm({
 
   /** The line's goods and tax as the server will work them out. */
   const lineValue = (line: InvoiceLine, draft: LineDraft) => {
-    // As the server prices it: to four decimals.
-    const price = Math.round(Number(draft.price) * 10_000) / 10_000;
+    // As the server prices it: a new price to 3 decimals, one left alone as it is.
+    const typed = Number(draft.price);
+    const price = typed === line.price ? typed : roundLinePrice(typed);
     const quantity = Number(draft.quantity);
     if (draft.price.trim() === "" || !Number.isFinite(price)) return null;
     if (draft.quantity.trim() === "" || !Number.isFinite(quantity)) return null;

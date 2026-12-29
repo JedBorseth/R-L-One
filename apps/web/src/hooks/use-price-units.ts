@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo } from "react";
-import { formatInteger, price as formatPrice } from "@/lib/format";
+import { formatInteger, linePrice } from "@/lib/format";
 import { priceUnitsAtom } from "@/rpc/invoices";
 
 /** The units every install has, for the moment before the list has loaded. */
@@ -18,7 +18,7 @@ export interface PriceUnits {
   readonly isLot: (code: string) => boolean;
   /** "ea", "/ 1,000", "lot". */
   readonly label: (code: string) => string;
-  /** "$1.50 ea", "$1,500.00 / 1,000", "$800.00 lot". */
+  /** "$1.500 ea", "$1,500.00 / 1,000", "$800.00 lot". */
   readonly unitPrice: (value: number, code: string) => string;
 }
 
@@ -36,7 +36,7 @@ export const priceUnitsFrom = (units: ReadonlyArray<ReferenceCode>): PriceUnits 
     perValue,
     isLot: (code) => perValue(code) === 0,
     label,
-    unitPrice: (value, code) => `$${formatPrice(value)} ${label(code)}`,
+    unitPrice: (value, code) => `$${linePrice(value, perValue(code))} ${label(code)}`,
   };
 };
 

@@ -65,6 +65,7 @@ const PricingRow = Schema.Struct({
   currencyCode: Schema.String,
   approvedAt: Schema.NullOr(Schema.Date),
   approvedBy: Schema.NullOr(Schema.String),
+  priceUnitPer: Schema.Number,
   bands: Schema.Unknown,
 });
 
@@ -79,6 +80,12 @@ const COST_AT = (v: string, q: string) => `
    ORDER BY (sb.quantity <= ${q}) DESC,
             CASE WHEN sb.quantity <= ${q} THEN -sb.quantity ELSE sb.quantity END
    LIMIT 1)`;
+
+/** The `perValue` of the unit a price list's part (`p`) is priced in: its item's, else its own. */
+const PRICE_UNIT_PER = `coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
+                         WHERE u.kind = 'unit'
+                           AND u.code = coalesce((SELECT uv.price_unit_code FROM spec_versions uv
+                                                  WHERE uv.id = p.spec_version_id), p.unit_code)), 1)`;
 
 /**
  * Per-customer price lists for a part (repeat orders take their price from here), with a
@@ -125,6 +132,7 @@ export class CustomerPriceRepo extends Context.Service<
                da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
                cp.description,
                cp.currency_code AS "currencyCode", cp.live,
+               ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer",
                coalesce((
                  SELECT json_agg(json_build_object('fromQty', b.from_qty,
                                                    'priceEach', b.price_each::float8)
@@ -325,6 +333,7 @@ export class CustomerPriceRepo extends Context.Service<
                  da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
                  cp.currency_code AS "currencyCode",
                  cp.prices_approved_at AS "approvedAt", u.name AS "approvedBy",
+                 ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer",
                  coalesce((
                    SELECT json_agg(json_build_object(
                             'fromQty', b.from_qty, 'priceEach', b.price_each::float8,
@@ -365,6 +374,7 @@ export class CustomerPriceRepo extends Context.Service<
           currencyCode: row.currencyCode,
           approvedAt: row.approvedAt,
           approvedBy: row.approvedBy,
+          priceUnitPer: row.priceUnitPer,
           bands: bands.map((b) => ({
             ...b,
             costEach: inCurrency(b.costEach),
@@ -420,7 +430,8 @@ export class CustomerPriceRepo extends Context.Service<
           SELECT h.id, h.customer_price_id AS "customerPriceId", cp.customer_code AS "customerCode",
                  p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
                  da.number AS "deliveryAddressNumber", h.changed_at AS "changedAt", h.from_qty AS "fromQty",
-                 h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice", h.reason
+                 h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice",
+                 ${sql.literal(PRICE_UNIT_PER)} AS "priceUnitPer", h.reason
           FROM customer_price_history h
           JOIN customer_prices cp ON cp.id = h.customer_price_id
           JOIN parts p ON p.id = cp.part_id

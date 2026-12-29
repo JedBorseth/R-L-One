@@ -29,6 +29,7 @@ import {
   type PageSalesOrdersInput,
   type PreviewOrderLineItemChangeInput,
   type RollBackOrderLinePricesInput,
+  roundLinePrice,
   SalesOrder,
   SalesOrderCharge,
   SalesOrderLine,
@@ -1335,7 +1336,7 @@ export class SalesOrderRepo extends Context.Service<
           const asOf = yield* orderDateOf(order.orderNo);
           const priced =
             input.price !== undefined
-              ? manualPrice(input.price)
+              ? manualPrice(roundLinePrice(input.price))
               : yield* pricing.price({
                   specVersionId: spec.specVersionId,
                   customerCode: order.customerCode,

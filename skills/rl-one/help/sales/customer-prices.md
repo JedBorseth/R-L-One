@@ -47,8 +47,8 @@ band's **From qty**, **Old price**, **New price** and the **Reason**.
 - A part's price list is made by the item's **first order**, at the price that order took.
   There is no "new price list" button: order the item first, then adjust its bands here.
 - The same lists show on each customer's record, **Prices** tab.
-- Prices are per piece, whatever unit the item is priced in on orders, and shown to 5 decimals:
-  $87.65 per 1,000 reads 0.08765. A lot's price shared over its pieces is kept to more decimals
+- Prices are per piece, whatever unit the item is priced in on orders. An item priced each shows 3
+  decimals (1.500). One priced per 1,000 or for the lot shows up to 5: $87.65 per 1,000 reads 0.08765. A lot's price shared over its pieces is kept to more decimals
   than are shown, so a repeat order is charged the same lot price.
 - A customer price increase raises every live list of the customers it covers; see
   [Run a customer price increase](run-a-customer-price-increase.md).

@@ -8,7 +8,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { amount, date, formatNumber, price, qty } from "@/lib/format";
+import { amount, date, linePrice as formatLinePrice, formatNumber, qty } from "@/lib/format";
 import { palletLines } from "@/lib/pallet-charge";
 
 /**
@@ -51,8 +51,12 @@ const notInTotal = (recurring: boolean, pallets: boolean): string | null =>
 /** A line's price and amount. One made without invoicing is not billed, nor in the total. */
 const linePrice = (l: OrderAcknowledgement["lines"][number]) =>
   l.orderType === "works_only"
-    ? { price: price(null), unit: "", amount: "Not billed" }
-    : { price: price(l.price), unit: l.priceUnitText, amount: amount(l.lineValue) };
+    ? { price: "—", unit: "", amount: "Not billed" }
+    : {
+        price: formatLinePrice(l.price, l.priceUnitText === "each" ? 1 : 0),
+        unit: l.priceUnitText,
+        amount: amount(l.lineValue),
+      };
 
 const overUnderText = (ack: OrderAcknowledgement) =>
   `Quantities may run ${formatNumber(ack.overUnderPct)}% over or under and are invoiced as shipped.`;
@@ -177,7 +181,9 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
                 <div className="text-muted-foreground text-[11px]">{chargeNote(c)}</div>
               </td>
               <td className="py-1.5 pr-2 text-right tabular">1</td>
-              <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">{price(c.value)}</td>
+              <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
+                {amount(c.value)}
+              </td>
               <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
                 {amount(c.value)}
                 {c.recurring && (
@@ -199,7 +205,7 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
                 {p.pallets === null ? "—" : qty(p.pallets)}
               </td>
               <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                {price(p.price)}
+                {amount(p.price)}
                 <span className="text-muted-foreground ml-1 text-[10px]">a pallet</span>
               </td>
               <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
@@ -289,14 +295,14 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
       (c) =>
         pad(`${c.description} (${c.recurring ? "each shipment" : "one-time"})`, 38) +
         pad("1", 10, true) +
-        pad(price(c.value), 14, true) +
+        pad(amount(c.value), 14, true) +
         pad(amount(c.value), 12, true),
     ),
     ...pallets.map(
       (p) =>
         pad(p.title, 38) +
         pad(p.pallets === null ? "" : qty(p.pallets), 10, true) +
-        pad(`${price(p.price)} a pallet`, 14, true) +
+        pad(`${amount(p.price)} a pallet`, 14, true) +
         pad(p.total === null ? "" : amount(p.total), 12, true),
     ),
   ];

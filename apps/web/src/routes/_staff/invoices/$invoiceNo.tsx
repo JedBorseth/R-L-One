@@ -1,6 +1,7 @@
 import type { InvoiceAmendment, InvoiceLine, InvoiceSummary } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
+import { LinePrice } from "@/components/app/line-price";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
@@ -20,7 +21,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, formatRate, label, money, price, qty, text } from "@/lib/format";
+import { date, dateTime, formatRate, label, money, qty, text } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -67,7 +68,16 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
     cell: (l) => (l.orderNo !== null ? <OrderLink orderNo={l.orderNo} /> : "—"),
   },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Price", cell: (l) => `${price(l.price)} ${l.priceUnitCode}`, numeric: true },
+  {
+    header: "Price",
+    cell: (l) => (
+      <>
+        <LinePrice price={l.price} unitCode={l.priceUnitCode} charge={l.isCharge} />{" "}
+        {l.priceUnitCode}
+      </>
+    ),
+    numeric: true,
+  },
   { header: "Goods", cell: (l) => money(l.goodsValue), numeric: true },
   {
     header: "Tax code",
