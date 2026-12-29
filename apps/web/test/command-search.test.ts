@@ -171,7 +171,10 @@ describe("reading the typed text", () => {
       kinds: null,
     });
     expect(parseSearch("#1042").query).toBe("1042");
-    expect(parseSearch("inv #1042")).toMatchObject({ query: "1042", kinds: ["invoice"] });
+    expect(parseSearch("inv #1042")).toMatchObject({
+      query: "1042",
+      kinds: ["invoice", "supplier_invoice"],
+    });
     expect(parseSearch("#tag").query).toBe("#tag");
   });
 
