@@ -139,7 +139,10 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   share listed on the second only for what the first leaves),
   and a **drop list**, the stops in driving order with estimated arrival, address, window,
   call-ahead and restrictions, PO and BOL, pallets, weight and a column for who received it.
-  Each fits one letter page (`/trips/<trip>/print?doc=pick|drop`, `getTripSheet`).
+  Each is a PDF of one letter page, made in the browser (`/trips/<trip>/print?doc=pick|drop`,
+  `getTripSheet`; `apps/web/src/components/trips/pdf/`): a long trip's closes up its spacing,
+  then shrinks as far as it takes, and never runs onto a second page (floor paperwork,
+  `components/pdf/kit/one-page.ts`).
 
 **All trips** (`/trips/list`, `listTrips`) lists trips across days, as the old system's trips
 summary does: outstanding (planned or out) by default, or any status, by truck and driver,
@@ -509,8 +512,9 @@ collection trip that day.
 - **Zones and colours.** The collection schedule shows the zone the collection address's post
   code maps to (Setup > Freight, PCKm020), sorts and groups by it, and highlights a row in
   its post code's colour, as the delivery schedules do.
-- **Collection sheet.** Each trip prints a collection sheet for the driver, on one letter page
-  (`/trips/collections/<trip>/print`, `?supplier=` for one supplier's): the suppliers in the
+- **Collection sheet.** Each trip prints a collection sheet for the driver, a PDF of one letter
+  page as the pick and drop lists are (`/trips/collections/<trip>/print`, `?supplier=` for one
+  supplier's): the suppliers in the
   order the truck calls, what to collect at each, its pallets, and a column for who handed
   it over.
 

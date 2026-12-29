@@ -19,6 +19,7 @@ built on it. Port the others the same way.
 | `measure.ts` | `PdfFont`, `measureText`, `widest`, `minContentWidth`, `wrappedLines`, `ColumnContent`, `autoTableWidths` | Text widths from Inter's own advance widths, before rendering. Use them to size table columns the way a browser's auto table layout would, and to count wrapped lines. Kerning is left out, so measures run about 2% wide. |
 | `inter-widths.ts` | `INTER_UPM`, `INTER_CHARS`, `INTER_TNUM_CHARS`, `INTER_WIDTHS` | Generated table of advance widths for 400–700, plain and tabular figures. |
 | `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
+| `one-page.ts` | `fitAlwaysOnePage`, `OnePageFit`, `LAST_RESORT_SCALE` | The page rule for floor paperwork: one page always. Full size, else tightened, else shrunk as far as it takes; says whether the smallest text is still readable. The trip sheets (`components/trips/pdf/`) use it. |
 
 ## The page rule for customer documents
 
@@ -37,8 +38,9 @@ built on it. Port the others the same way.
 `fitOnePage(pagesAt, { floor, short })` covers steps 1–4. The document itself chooses how to
 break over pages (step 5), because only it knows its blocks. For an example, see
 `components/quotes/pdf/quote-pdf-fit.tsx`: it moves the closing over, splits an item between
-its price rows, and falls back to letting rows flow. Floor paperwork such as dockets and job
-sheets is always one page (step 3 without step 5).
+its price rows, and falls back to letting rows flow. Floor paperwork such as dockets, job
+sheets and trip sheets is always one page: `fitAlwaysOnePage` (one-page.ts) tightens, then
+shrinks past the floor rather than run onto a second page.
 
 ## Writing a document
 

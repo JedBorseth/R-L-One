@@ -50,18 +50,14 @@ import {
 } from "@/rpc/customers";
 import { COUNTRY_OPTIONS, NO_CODE, useAccountCodeOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
+import { restrictionLabels } from "./delivery-restrictions";
 import { AddressTaxWarning } from "./tax-warning";
+
+export { restrictionLabels } from "./delivery-restrictions";
 
 /** The tax code select's value for "use the customer's". */
 const CUSTOMERS_CODE = "__customer";
 
-export const restrictionLabels: Record<DeliveryRestriction, string> = {
-  trailer_40ft: "40ft trailer",
-  short_vehicle: "Short vehicle",
-  tail_lift: "Tail lift",
-  pallet_truck: "Pallet truck",
-  booking_24h: "24h booking",
-};
 export const restrictions = Object.keys(restrictionLabels) as Array<DeliveryRestriction>;
 
 const AddressForm = Schema.Struct({
