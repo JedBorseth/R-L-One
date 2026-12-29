@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecChargeInput, SpecDetail, SpecQtyBreakInput } from "@rl-one/domain";
 import { roundLinePrice } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
+import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -66,7 +67,7 @@ interface BreakRow {
 }
 
 /**
- * The quantity breaks of an editable version: quantity, cost per 1,000 (with `costs.view`)
+ * The quantity breaks of a version, at any status: quantity, cost per 1,000 (with `costs.view`)
  * and the price (each, or per 1,000 for a THO-priced spec). The server works out the markup.
  * A break kept at the same quantity keeps its fixed-price pin and minimum order value.
  */
@@ -175,10 +176,11 @@ function QtyBreaksForm({
       <DialogHeader>
         <DialogTitle>Price breaks</DialogTitle>
         <DialogDescription>
-          The price at each quantity, up to 10 breaks. An order at a quantity takes the price of the
-          highest break at or below it.
+          The price at each quantity, up to 10 breaks. An order for exactly that quantity takes its
+          price.
         </DialogDescription>
       </DialogHeader>
+      {(spec.status === "approved" || spec.status === "live") && <OnSaleNote spec={spec} />}
       <div className="overflow-hidden rounded-md border">
         <Table>
           <TableHeader>
@@ -271,6 +273,27 @@ function QtyBreaksForm({
         </div>
       </DialogFooter>
     </form>
+  );
+}
+
+/** What changing the prices of an item on sale does, and what it leaves alone. */
+function OnSaleNote({ spec }: { readonly spec: SpecDetail }) {
+  return (
+    <p className="text-muted-foreground text-sm">
+      New orders take these prices; orders already entered keep theirs. Other quantities are priced
+      from the{" "}
+      <Link
+        to="/customers/$code"
+        params={{ code: spec.customerCode }}
+        search={{ tab: "prices" }}
+        className="text-brand font-medium hover:underline"
+      >
+        customer's price list
+      </Link>
+      , which this does not change.
+      {spec.versionNo < spec.latestVersion &&
+        ` Version ${itemNumber(spec.specNo, spec.latestVersion)} keeps its own prices.`}
+    </p>
   );
 }
 
@@ -387,7 +410,7 @@ const chargeUnits = [
   { value: "EAC", label: "Each" },
 ];
 
-/** Additional charges of an editable version: plates, dies, set-up and the like. */
+/** Additional charges of a version, at any status: plates, dies, set-up and the like. */
 export function SpecChargesDialog({
   spec,
   open,

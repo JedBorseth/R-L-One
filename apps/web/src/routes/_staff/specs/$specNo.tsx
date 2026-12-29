@@ -186,12 +186,14 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const { can, canCall } = useAccess();
   const seesPrices = can("prices.view");
   const checks = specReadiness(spec, { seesPrices });
-  // Only the latest pending or unapproved version changes; an approved one needs a new version.
+  // Only the latest pending or unapproved version's design changes; an approved one needs a
+  // new version. Prices change in place at any status, for staff who may change prices.
   const editable = isSpecEditable(spec);
+  const repriceable = editable || (!spec.archived && can("prices.edit"));
   const canEditDesign = editable && canCall("updateSpecVersion");
-  const canEditBreaks = editable && seesPrices && canCall("setSpecQtyBreaks");
+  const canEditBreaks = repriceable && seesPrices && canCall("setSpecQtyBreaks");
   const canEditRoute = editable && canCall("setSpecRoute");
-  const canEditCharges = editable && seesPrices && canCall("setSpecCharges");
+  const canEditCharges = repriceable && seesPrices && canCall("setSpecCharges");
   const closeEditor = (open: boolean) => {
     if (!open) setEditing(null);
   };
