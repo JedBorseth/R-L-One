@@ -287,9 +287,9 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
       page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
     ).toBeVisible();
     // The order line leads to the job it raised.
-    const jobLink = page.getByRole("link", { name: /^Job \d+$/ });
+    const jobLink = page.locator('td[data-col="worksOrderNo"]').getByRole("link");
     await expect(jobLink).toBeVisible();
-    woNo = Number(((await jobLink.textContent()) ?? "").replace("Job", "").trim());
+    woNo = Number(((await jobLink.textContent()) ?? "").trim());
     expect(woNo).toBeGreaterThan(0);
   });
 
