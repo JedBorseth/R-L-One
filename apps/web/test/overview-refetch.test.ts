@@ -80,6 +80,7 @@ const customer = (code: string) => ({
   code,
   name: `ZZ ${code}`,
   accountType: "customer",
+  pipelineStage: null,
   addressLines: [],
   city: "",
   region: "",
