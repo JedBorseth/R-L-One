@@ -10,6 +10,8 @@ import {
   type MapStop,
   mapsRouteUrls,
   mapsStopUrl,
+  RECEIPT_NOTE_MAX,
+  RECEIVER_NAME_MAX,
   TRIP_PICKUP_KIND_LABELS,
   type Trip,
   type TripCollection,
@@ -20,7 +22,6 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
@@ -32,9 +33,11 @@ import {
   PackageOpenIcon,
   PhoneIcon,
   RefreshCwIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { mapPickup, PickupBadge, tripRows } from "@/components/trips/collection-stop";
 import { mapStop } from "@/components/trips/trip-card";
 import { Badge } from "@/components/ui/badge";
@@ -101,8 +104,19 @@ type Screen =
       readonly kind: "done";
       readonly trip: Trip;
       readonly stop: TripStopOnTrip;
-      readonly sent: boolean;
+      readonly outcome: DeliveryOutcome;
+      readonly sent: SendResult;
     };
+
+/** What became of a signed delivery: at the office, still on the phone, or not taken. */
+type SendResult =
+  | { readonly kind: "sent" }
+  | { readonly kind: "waiting" }
+  | { readonly kind: "refused"; readonly reason: string };
+
+/** A refused load did not get delivered; one short or damaged did, with something to say. */
+const outcomeHeading = (outcome: DeliveryOutcome) =>
+  outcome === "refused" ? "Refused" : "Delivered";
 
 /**
  * The driver's phone (docs/transport.md, "Driver mode"): today's stops in order, with
@@ -115,6 +129,8 @@ export function DriverScreen({
   canCover,
   driverParam,
   dateParam,
+  stopParam,
+  onStopChange,
   onDriverChange,
   onSignOut,
 }: {
@@ -122,6 +138,9 @@ export function DriverScreen({
   readonly canCover: boolean;
   readonly driverParam: string | undefined;
   readonly dateParam: string | undefined;
+  /** The BOL whose delivery form is open, in the address so the phone's Back closes the form. */
+  readonly stopParam: number | undefined;
+  readonly onStopChange: (despatchNo: number | undefined) => void;
   readonly onDriverChange: (code: string | undefined) => void;
   readonly onSignOut: () => void;
 }) {
@@ -152,6 +171,26 @@ export function DriverScreen({
   );
   const isDone = (s: TripStopOnTrip) =>
     s.delivery !== null || queue.items.some((q) => q.despatchNo === s.despatchNo);
+  const openStop = (trip: Trip, stop: TripStopOnTrip) => {
+    setScreen({ kind: "deliver", trip, stop });
+    onStopChange(stop.despatchNo);
+    window.scrollTo(0, 0);
+  };
+  const hasInk = useRef(false);
+  // Back takes the stop out of the address: close its form.
+  const shownStop = useRef(stopParam);
+  useEffect(() => {
+    const before = shownStop.current;
+    shownStop.current = stopParam;
+    if (before !== undefined && stopParam === undefined) {
+      hasInk.current = false;
+      setScreen((s) => (s.kind === "deliver" ? { kind: "list" } : s));
+    }
+  }, [stopParam]);
+  // Loaded again with a form open: what was in it is gone, so start from the stops.
+  useEffect(() => {
+    if (stopParam !== undefined) onStopChange(undefined);
+  }, []);
   // After a delivery, the next stop is the next one on the same trip, then any other.
   const doneTrip = screen.kind === "done" ? screen.trip.tripNo : null;
   const next =
@@ -209,16 +248,33 @@ export function DriverScreen({
           </div>
         )}
         <QueueBanner queue={queue} />
+        <LeaveGuard
+          shouldBlock={() => hasInk.current}
+          title="Leave this delivery?"
+          description="It has been signed but not confirmed. Leaving now throws the signature away."
+          leaveLabel="Leave it"
+        />
 
         {screen.kind === "deliver" && (
           <DeliveryForm
             trip={screen.trip}
             stop={screen.stop}
             driverName={day?.driver?.name ?? ""}
-            onCancel={() => setScreen({ kind: "list" })}
+            onInk={(inked) => {
+              hasInk.current = inked;
+            }}
+            onCancel={() => onStopChange(undefined)}
             onSigned={async (item) => {
               const sent = await queue.add(item);
-              setScreen({ kind: "done", trip: screen.trip, stop: screen.stop, sent });
+              hasInk.current = false;
+              setScreen({
+                kind: "done",
+                trip: screen.trip,
+                stop: screen.stop,
+                outcome: item.outcome,
+                sent,
+              });
+              onStopChange(undefined);
               window.scrollTo(0, 0);
             }}
           />
@@ -229,13 +285,24 @@ export function DriverScreen({
             role="status"
             className="bg-card shadow-card grid justify-items-center gap-3 rounded-xl p-6 text-center"
           >
-            <CheckCircle2Icon className="text-success size-12" />
-            <h2 className="text-xl font-semibold">Delivered</h2>
+            {screen.sent.kind === "refused" || screen.outcome === "refused" ? (
+              <TriangleAlertIcon className="text-destructive size-12" />
+            ) : (
+              <CheckCircle2Icon className="text-success size-12" />
+            )}
+            <h2 className="text-xl font-semibold">
+              {screen.sent.kind === "refused" ? "Not taken" : outcomeHeading(screen.outcome)}
+            </h2>
             <p>{screen.stop.customerName}</p>
+            {(screen.outcome === "short" || screen.outcome === "damaged") && (
+              <Badge variant="destructive">{DELIVERY_OUTCOME_LABELS[screen.outcome]}</Badge>
+            )}
             <p className="text-muted-foreground text-sm">
-              {screen.sent
+              {screen.sent.kind === "sent"
                 ? "Signed and sent to the office."
-                : "Saved on this phone. It goes to the office by itself when there is signal."}
+                : screen.sent.kind === "waiting"
+                  ? "Saved on this phone. It goes to the office by itself when there is signal."
+                  : `${screen.sent.reason} Call the office before you leave the goods.`}
             </p>
             <div className="grid w-full gap-2">
               {nextPickup ? (
@@ -245,11 +312,7 @@ export function DriverScreen({
                     : `Next: ${TRIP_PICKUP_KIND_LABELS[nextPickup.kind].toLowerCase()} ${nextPickup.description}`}
                 </Button>
               ) : next ? (
-                <Button
-                  size="lg"
-                  className="h-12"
-                  onClick={() => setScreen({ kind: "deliver", trip: next.trip, stop: next.stop })}
-                >
+                <Button size="lg" className="h-12" onClick={() => openStop(next.trip, next.stop)}>
                   Next stop: {next.stop.customerName}
                 </Button>
               ) : (
@@ -289,10 +352,7 @@ export function DriverScreen({
                   plant={settings?.plantLocation ?? null}
                   isDone={isDone}
                   queued={(no) => queue.items.find((q) => q.despatchNo === no)}
-                  onDeliver={(stop) => {
-                    setScreen({ kind: "deliver", trip, stop });
-                    window.scrollTo(0, 0);
-                  }}
+                  onDeliver={(stop) => openStop(trip, stop)}
                 />
               )),
               ...day.collectionTrips.map((trip) => (
@@ -349,6 +409,11 @@ function TripStops({
   const markCalled = useAtomSet(markStopCalledMutation, { mode: "promiseExit" });
   // The tick shows at once; the server catches up.
   const [ticked, setTicked] = useState<Readonly<Record<number, boolean>>>({});
+  // A call the office didn't get: said under its tick, as a toast covers the delivery form.
+  const [uncalled, setUncalled] = useState<{
+    readonly despatchNo: number;
+    readonly reason: string;
+  } | null>(null);
   // Collection stops come in their place among the drops (docs/transport.md, "Collection stops").
   const rows = tripRows(trip);
   const collected = pickupDone;
@@ -465,9 +530,10 @@ function TripStops({
                     className="mt-0.5 size-5"
                     checked={ticked[stop.despatchNo] ?? stop.calledAt !== null}
                     aria-label={`Called ${stop.customerName}`}
-                    onCheckedChange={(checked) => {
+                    onCheckedChange={async (checked) => {
                       setTicked((prev) => ({ ...prev, [stop.despatchNo]: checked === true }));
-                      void markCalled({
+                      setUncalled(null);
+                      const exit = await markCalled({
                         payload: {
                           tripNo: trip.tripNo,
                           despatchNo: stop.despatchNo,
@@ -475,11 +541,22 @@ function TripStops({
                         },
                         reactivityKeys: [driverKey, tripsKey],
                       });
+                      if (Exit.isSuccess(exit)) return;
+                      setTicked(({ [stop.despatchNo]: _, ...prev }) => prev);
+                      setUncalled({
+                        despatchNo: stop.despatchNo,
+                        reason: describeExit(exit) ?? "Tick it again when there is signal.",
+                      });
                     }}
                   />
                   <span>
                     <span className="font-medium">Call ahead</span>
                     {stop.callAheadNote && <span className="block">{stop.callAheadNote}</span>}
+                    {uncalled?.despatchNo === stop.despatchNo && (
+                      <span role="alert" className="text-destructive block">
+                        The call was not recorded. {uncalled.reason}
+                      </span>
+                    )}
                   </span>
                 </label>
               )}
@@ -488,16 +565,20 @@ function TripStops({
                   <CheckCircle2Icon className="text-success size-4" />
                   {stop.delivery ? (
                     <>
-                      Delivered · signed by {stop.delivery.receiverName} at{" "}
-                      {time(stop.delivery.capturedAt)}
-                      {stop.delivery.outcome !== "delivered" && (
+                      {outcomeHeading(stop.delivery.outcome)} · signed by{" "}
+                      {stop.delivery.receiverName} at {time(stop.delivery.capturedAt)}
+                      {(stop.delivery.outcome === "short" ||
+                        stop.delivery.outcome === "damaged") && (
                         <Badge variant="destructive">
                           {DELIVERY_OUTCOME_LABELS[stop.delivery.outcome]}
                         </Badge>
                       )}
                     </>
                   ) : (
-                    <>Signed by {waiting?.receiverName} · waiting to send</>
+                    <>
+                      Signed by {waiting?.receiverName} ·{" "}
+                      {waiting?.refused ? "not taken by the office" : "waiting to send"}
+                    </>
                   )}
                 </p>
               ) : (
@@ -879,10 +960,10 @@ function CollectionLines({
                 </Button>
                 {part?.poLineId === c.poLineId ? (
                   <form
-                    className="col-span-2 flex gap-2"
+                    className="col-span-2 flex flex-wrap gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (partQty > 0) void toggle(c, true, partQty);
+                      if (partQty > 0 && partQty < c.tripQty) void toggle(c, true, partQty);
                     }}
                   >
                     <Input
@@ -891,7 +972,7 @@ function CollectionLines({
                       min={0}
                       step="any"
                       autoFocus
-                      className="h-12"
+                      className="h-12 min-w-24 flex-1"
                       aria-label={`Quantity collected, PO ${c.poNo}/${c.lineNo}`}
                       value={part.value}
                       onChange={(e) => setPart({ poLineId: c.poLineId, value: e.target.value })}
@@ -900,7 +981,7 @@ function CollectionLines({
                       type="submit"
                       size="lg"
                       className="h-12"
-                      disabled={!(partQty > 0) || busy !== null || offline}
+                      disabled={!(partQty > 0 && partQty < c.tripQty) || busy !== null || offline}
                     >
                       Save
                     </Button>
@@ -913,6 +994,12 @@ function CollectionLines({
                     >
                       Cancel
                     </Button>
+                    {partQty >= c.tripQty && (
+                      <p role="alert" className="text-destructive w-full text-sm">
+                        Part is less than the {formatNumber(c.tripQty)} to collect. Tap Collected
+                        for all of it.
+                      </p>
+                    )}
                   </form>
                 ) : (
                   <Button
@@ -962,12 +1049,15 @@ function DeliveryForm({
   trip,
   stop,
   driverName,
+  onInk,
   onCancel,
   onSigned,
 }: {
   readonly trip: Trip;
   readonly stop: TripStopOnTrip;
   readonly driverName: string;
+  /** Whether it holds a signature, which leaving would lose. */
+  readonly onInk: (inked: boolean) => void;
   readonly onCancel: () => void;
   readonly onSigned: (item: Omit<QueuedDelivery, "account">) => Promise<void>;
 }) {
@@ -1053,6 +1143,7 @@ function DeliveryForm({
             autoComplete="off"
             autoCapitalize="words"
             placeholder="Receiver's name"
+            maxLength={RECEIVER_NAME_MAX}
             value={receiver}
             onChange={(e) => setReceiver(e.currentTarget.value)}
           />
@@ -1085,6 +1176,7 @@ function DeliveryForm({
             id="note"
             rows={2}
             className="text-base"
+            maxLength={RECEIPT_NOTE_MAX}
             placeholder={exception ? "e.g. 1 pallet short" : "e.g. left at dock door 3"}
             value={note}
             onChange={(e) => setNote(e.currentTarget.value)}
@@ -1092,7 +1184,13 @@ function DeliveryForm({
         </div>
         <div className="grid gap-2">
           <span className="text-sm font-medium">Signature</span>
-          <SignaturePad ref={pad} onInk={setInked} />
+          <SignaturePad
+            ref={pad}
+            onInk={(next) => {
+              setInked(next);
+              onInk(next);
+            }}
+          />
           {outcome === "refused" && (
             <p className="text-muted-foreground text-xs">
               If they won't sign, sign yourself and say so in the note.
@@ -1160,8 +1258,8 @@ function DeliveryForm({
 interface DeliveryQueue {
   readonly items: ReadonlyArray<QueuedDelivery>;
   readonly sending: boolean;
-  /** Keeps the delivery on the phone, then tries to send it; true when it went. */
-  readonly add: (item: Omit<QueuedDelivery, "account">) => Promise<boolean>;
+  /** Keeps the delivery on the phone, then tries to send it. */
+  readonly add: (item: Omit<QueuedDelivery, "account">) => Promise<SendResult>;
   readonly flush: () => Promise<void>;
   readonly discard: (key: string) => void;
 }
@@ -1191,14 +1289,15 @@ function useDeliveryQueue(account: string): DeliveryQueue {
   );
 
   const send = useCallback(
-    async (item: QueuedDelivery): Promise<boolean> => {
+    async (item: QueuedDelivery): Promise<SendResult> => {
       const sending = record({
         payload: {
           tripNo: item.tripNo,
           despatchNo: item.despatchNo,
           outcome: item.outcome,
-          receiverName: item.receiverName,
-          note: item.note,
+          // One kept by an older version may be too long to send; the receipt has it in full.
+          receiverName: item.receiverName.slice(0, RECEIVER_NAME_MAX),
+          note: item.note.slice(0, RECEIPT_NOTE_MAX),
           location: item.location,
           capturedAt: new Date(item.capturedAt),
           receipt: fromBase64(item.receipt),
@@ -1212,21 +1311,24 @@ function useDeliveryQueue(account: string): DeliveryQueue {
         sending,
         new Promise<null>((resolve) => setTimeout(() => resolve(null), SEND_TIMEOUT_MS)),
       ]);
-      if (exit === null) return false;
+      if (exit === null) return { kind: "waiting" };
       if (Exit.isSuccess(exit)) {
         update((all) => all.filter((q) => q.key !== item.key));
-        return true;
+        return { kind: "sent" };
       }
-      const error = Cause.findErrorOption(exit.cause);
+      const error = Cause.squash(exit.cause);
       const tag =
-        Option.isSome(error) && typeof error.value === "object" && error.value !== null
-          ? (error.value as { _tag?: string })._tag
-          : undefined;
-      if (tag && REFUSALS.has(tag)) {
-        const reason = describeExit(exit) ?? "The office's system refused it";
+        typeof error === "object" && error !== null ? (error as { _tag?: string })._tag : undefined;
+      // A delivery this phone can't put into a message never will: trying again is no use.
+      const unsendable = tag === "SchemaError";
+      if ((tag && REFUSALS.has(tag)) || unsendable) {
+        const reason = unsendable
+          ? "This phone could not send it."
+          : (describeExit(exit) ?? "The office's system refused it.");
         update((all) => all.map((q) => (q.key === item.key ? { ...q, refused: reason } : q)));
+        return { kind: "refused", reason };
       }
-      return false;
+      return { kind: "waiting" };
     },
     [record, update],
   );
@@ -1258,10 +1360,10 @@ function useDeliveryQueue(account: string): DeliveryQueue {
     };
   }, [flush]);
 
-  const add = async (item: Omit<QueuedDelivery, "account">) => {
+  const add = async (item: Omit<QueuedDelivery, "account">): Promise<SendResult> => {
     const queued = { ...item, account };
     update((all) => [...all.filter((q) => q.despatchNo !== item.despatchNo), queued]);
-    if (navigator.onLine === false) return false;
+    if (navigator.onLine === false) return { kind: "waiting" };
     return send(queued);
   };
 

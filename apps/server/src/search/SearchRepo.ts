@@ -9,6 +9,7 @@ import {
   type SearchKind,
   type StaffUser,
   sizeSpellings,
+  withoutItemCode,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -46,7 +47,12 @@ const PHONE_KINDS: ReadonlySet<SearchKind> = new Set([
 
 /** The text typed, and how it is looked up. Case and accents are left to SQL's `search_text`. */
 const parseQuery = (query: string) => {
-  const text = query
+  // A board PO as its load tag shows it, the item's code after the number ("70158-Z1014A",
+  // Trello card 120): the PO number alone, typed on its own or among other words.
+  const text = withoutItemCode(query)
+    .split(/\s+/)
+    .map(withoutItemCode)
+    .join(" ")
     // As `search_text` does, but before the text is split into words: "21 x 38" is one.
     .replace(/["″“”]/g, "")
     // Only between plain numbers: "ZZP12X 4471" is a code and a number, not a size.
@@ -146,8 +152,8 @@ export class SearchRepo extends Context.Service<
        * looked for only among the newest, in the text and as the start of a number; a whole
        * number or code is still looked up everywhere.
        *
-       * Never prepared (`sql.batch` sends it unnamed): a prepared statement settles on one plan
-       * for every query, and a rare word and a common one need different indexes.
+       * Never prepared (`withSettings` sends it unnamed): a prepared statement settles on one
+       * plan for every query, and a rare word and a common one need different indexes.
        */
       const matches = (kinds: ReadonlyArray<SearchKind>, query: ReturnType<typeof parseQuery>) => {
         const has = (w: string) => sql`d.haystack LIKE search_text(${`%${escapeLike(w)}%`})`;
@@ -274,10 +280,10 @@ export class SearchRepo extends Context.Service<
           `;
 
       /**
-       * Settings for the statement sent with them, as `SET LOCAL`: `sql.batch` sends both in one
-       * round trip, as one transaction, so they end with it. A migration turns JIT off for the
-       * whole database (20270109000000_faster_search), but a pooled connection opened before it
-       * keeps JIT until it reconnects.
+       * Settings for the statement sent after them, as `SET LOCAL`: they last until the end of
+       * the transaction, so without one they are gone before the search runs. A migration turns
+       * JIT off for the whole database (20270109000000_faster_search), but a pooled connection
+       * opened before it keeps JIT until it reconnects.
        */
       const settings = sql`
         SELECT set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true),
@@ -298,12 +304,20 @@ export class SearchRepo extends Context.Service<
         if (query.words.length === 0 || kinds.length === 0) return { hits: [], approximate: false };
 
         /**
-         * `statement` with the settings, in one round trip rather than four (BEGIN, settings,
-         * search, COMMIT). A search that runs out of time is a defect: the contract has no
-         * error for it.
+         * `statement` with the settings, in three round trips: BEGIN, the two together, COMMIT.
+         * The transaction has to be opened here. The worker's client (`@alchemy.run/sql`) has no
+         * batch of its own outside one: it sends each statement as its own transaction, which
+         * drops the settings before the search. Inside one, `sql.batch` reaches the Postgres
+         * client, which sends both at once and unnamed.
+         *
+         * A search that runs out of time is a defect: the contract has no error for it.
          */
         const withSettings = (statement: Statement.Statement<object>) =>
-          decodeHits(sql.batch([settings, statement]).pipe(Effect.map(([, rows]) => rows)));
+          decodeHits(
+            sql
+              .withTransaction(sql.batch([settings, statement]))
+              .pipe(Effect.map(([, rows]) => rows)),
+          );
 
         const hits = yield* withSettings(matches(kinds, query));
         if (hits.length > 0) return { hits, approximate: false };

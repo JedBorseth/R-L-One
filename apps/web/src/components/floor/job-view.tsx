@@ -37,6 +37,7 @@ import { PrintJobSheetButton, PrintTagButton } from "./job-print";
 import { JobFacts } from "./job-queue";
 import { lastKnown } from "./live";
 import { minutesText } from "./pace";
+import { ProblemButton } from "./problem-button";
 import { RequestSheetsButton } from "./request-sheets";
 import { RunNotes } from "./run-notes";
 import { bigButton, card, FloorDialog, pressCard } from "./touch";
@@ -229,6 +230,7 @@ export function JobView({
       {sheet && <ToolingCard sheet={sheet} />}
 
       <RequestSheetsButton job={job} />
+      <ProblemButton job={job} operatorCode={operatorCode} />
       <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
       {/* Ink only for a job that prints (Trello card 102). */}
       {(job.printRef !== "" || job.colours.length > 0) && (

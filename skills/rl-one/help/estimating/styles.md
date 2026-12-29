@@ -50,6 +50,9 @@ A new item copies a standard route step only when its design meets every conditi
 
 ## Good to know
 
+- If someone else saved the style's route while you had it open, yours is refused so theirs isn't
+  lost: close the editor and open it again to see their steps.
+- Set-up minutes and speeds can't be minus, and operators are whole people.
 - Changing a style's route changes new items only; existing items keep their own route.
 - RL One works the blank out from the FEFCO layout and the flute allowances on Quoting rates,
   the same way a quote does, so an item's blank matches its quote.

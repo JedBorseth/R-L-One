@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { lockToolingNumber } from "./toolingLines.ts";
@@ -91,7 +92,7 @@ export class ToolingRepo extends Context.Service<
     ) => Effect.Effect<Tooling, AlreadyExists | ValidationFailed>;
     readonly update: (
       input: UpdateToolingInput,
-    ) => Effect.Effect<Tooling, NotFound | AlreadyExists | ValidationFailed>;
+    ) => Effect.Effect<Tooling, NotFound | AlreadyExists | InvalidState | ValidationFailed>;
     readonly retire: (input: {
       readonly id: number;
       readonly note?: string;
@@ -142,6 +143,7 @@ export class ToolingRepo extends Context.Service<
                t.length_16ths AS "length16ths", t.width_16ths AS "width16ths",
                t.number_up AS "numberUp", t.maker, t.location, t.condition,
                t.condition_note AS "conditionNote", to_char(t.retired_on, 'YYYY-MM-DD') AS "retiredOn",
+               to_json(t.updated_at) AS "updatedAt",
                COALESCE(u.spec_nos, '{}') AS "specNos",
                COALESCE(u.specs, '[]'::json) AS specs,
                to_char(j.last_used, 'YYYY-MM-DD') AS "lastUsedOn",
@@ -187,7 +189,9 @@ export class ToolingRepo extends Context.Service<
           SELECT json_agg(json_build_object(
                    'poNo', x.po_no, 'lineNo', x.line_no, 'supplierCode', x.supplier_code,
                    'supplierName', x.supplier_name, 'orderDate', x.order_date,
-                   'status', x.status, 'cost', x.cost, 'charge', x.charge
+                   'status', x.status, 'cost', x.cost, 'charge', x.charge,
+                   'repair', x.repair, 'matches', x.matches, 'checkNote', x.check_note,
+                   'checkedAt', x.checked_at, 'checkedBy', x.checked_by
                  ) ORDER BY x.po_no DESC, x.line_no) AS purchases,
                  sum(x.cost) FILTER (WHERE x.status <> 'cancelled') AS cost,
                  sum(x.charge) FILTER (WHERE x.status <> 'cancelled') AS charge
@@ -195,7 +199,11 @@ export class ToolingRepo extends Context.Service<
             SELECT tl.po_no, tl.line_no, tpo.supplier_code, ts.name AS supplier_name,
                    tpo.order_date::text AS order_date, tl.status,
                    ${sql.literal(TOOLING_LINE_COST)}::float8 AS cost,
-                   ${sql.literal(TOOLING_LINE_CHARGE)}::float8 AS charge
+                   ${sql.literal(TOOLING_LINE_CHARGE)}::float8 AS charge,
+                   tl.tooling_repair AS repair, tl.tooling_matches AS matches,
+                   tl.tooling_check_note AS check_note, tl.tooling_checked_at AS checked_at,
+                   (SELECT cu.name FROM auth_user cu WHERE cu.id = tl.tooling_checked_by)
+                     AS checked_by
             FROM purchase_order_lines tl
             JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
             JOIN suppliers ts ON ts.code = tpo.supplier_code
@@ -206,7 +214,7 @@ export class ToolingRepo extends Context.Service<
 
       const list = Effect.fn("ToolingRepo.list")(function* (query: ListToolingQuery) {
         const search = query.search?.trim();
-        const like = `%${search ?? ""}%`;
+        const like = containsPattern(search ?? "");
         const where = sql.and([
           query.kind === undefined ? sql`true` : sql`t.kind = ${query.kind}`,
           query.condition === undefined ? sql`true` : sql`t.condition = ${query.condition}`,
@@ -298,11 +306,27 @@ export class ToolingRepo extends Context.Service<
       });
 
       const update = Effect.fn("ToolingRepo.update")(function* (input: UpdateToolingInput) {
-        const current = yield* get(input.id);
-        yield* checkKindFields(current.kind, input);
-        yield* checkDieType(sql, input.dieType, current.dieType);
+        const before = yield* get(input.id);
+        yield* checkKindFields(before.kind, input);
+        yield* checkDieType(sql, input.dieType, before.dieType);
         yield* transaction(
           Effect.gen(function* () {
+            // Read again once locked: a colleague's change may have landed meanwhile.
+            yield* sql`SELECT id FROM tooling WHERE id = ${input.id} FOR UPDATE`.pipe(Effect.orDie);
+            const current = yield* get(input.id);
+            if (
+              input.seenUpdatedAt !== undefined &&
+              input.seenUpdatedAt.getTime() !== current.updatedAt.getTime()
+            ) {
+              return yield* new InvalidState({
+                entity: entityOf(current.kind),
+                key: current.number,
+                message:
+                  current.condition === "retired"
+                    ? "Someone retired it after you opened this, so your change was not saved"
+                    : "Someone changed it after you opened this, so yours was not saved; note what you typed, close this and make your change again",
+              });
+            }
             const reinstating = current.condition === "retired" && input.condition !== undefined;
             const renaming = input.number !== undefined && input.number !== current.number;
             const inUse = current.condition !== "retired" || reinstating;

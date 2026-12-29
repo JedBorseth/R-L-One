@@ -36,8 +36,9 @@ For stock board nobody will use at full size (an excess after a cancelled order,
 
 1. Click **Move stock board to trim**.
 2. **Stock board**: the board taken out. **From PO**: **Oldest PO first**, or one PO.
-3. **Sheets taken**: full sheets that come out of stock.
+3. **Sheets taken**: full sheets that come out of stock, a whole number.
 4. **Grade**, **Width (in)** and **Length (in)** of the trimmed sheets, and **Trimmed sheets**.
+   A size bigger than the full sheet, or more trimmed sheets than it can make, is refused.
 5. **Reason (written off)** is required: the full sheets' cost is written off.
 6. Click **Move to trim**.
 
@@ -46,6 +47,10 @@ For stock board nobody will use at full size (an excess after a cancelled order,
 On the job page, **Board POs and trim** → **Move leftovers to trim**, or while reconciling. Fill
 in the size, grade, sheets and the **Original PO** (or **PO unknown**). The job keeps the full
 board cost: leftovers moved to trim are not a return.
+
+**Cut from (full sheets)** is how many of the job's unused sheets the trim came from; leave it
+blank when it is one for one. Those sheets no longer count as with the job, so
+[Reconcile job](../production/reconcile-job.md) does not also return them to stock.
 
 ## The trim cut-off
 

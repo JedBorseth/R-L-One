@@ -204,6 +204,9 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   // Back to what the plan says.
   await page.goto(`/planning/morning?day=${job.day}`);
   await page.getByRole("button", { name: "Start again" }).click();
+  const ask = page.getByRole("alertdialog");
+  await ask.getByRole("button", { name: "Start again" }).click();
+  await expect(ask).toBeHidden();
   await expect(helperRows).toHaveCount(0);
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
 });

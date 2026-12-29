@@ -43,6 +43,10 @@ Tabs:
 **Price check** prices a board from the saved books the way a quote does, at an **Order size**
 in MSF (1 MSF = 1,000 sq ft, which decides the tier).
 
+Leaving the page, or opening another book, asks first while there are changes not saved. If
+somebody else saves the book while you are changing it, a bar says so and your save is refused:
+click **Discard** to see theirs, then make your change again.
+
 Changes show **Discard** and **Save prices**; saving asks for a reason, kept with the previous
 version in the history. **Deactivate** / **Activate** switches a book off or on.
 

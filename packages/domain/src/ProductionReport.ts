@@ -68,7 +68,7 @@ export const ProductionReportLine = Schema.Struct({
   setupHours: Schema.Number,
   runHours: Schema.Number,
   downHours: Schema.Number,
-  /** Board area of the good quantity: blank size x good quantity, square feet. */
+  /** Board area of the good quantity: every blank in a box x good quantity, square feet. */
   areaSqFt: Schema.Number,
 });
 export type ProductionReportLine = typeof ProductionReportLine.Type;
@@ -190,7 +190,7 @@ export const WasteLine = Schema.Struct({
   customerPo: Schema.String,
   partNo: Schema.String,
   scrapQty: Schema.Number,
-  /** Board area of the scrap: blank size x scrap quantity, square feet. */
+  /** Board area of the scrap: every blank in a box x scrap quantity, square feet. */
   scrapAreaSqFt: Schema.Number,
 });
 export type WasteLine = typeof WasteLine.Type;

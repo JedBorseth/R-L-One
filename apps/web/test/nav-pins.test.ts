@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { visibleNavSections } from "../src/components/app/nav.ts";
-import { pinnable, togglePin, withPins } from "../src/components/app/nav-pins.ts";
+import {
+  pinnable,
+  sidebarActiveTo,
+  togglePin,
+  withoutTabs,
+  withPins,
+} from "../src/components/app/nav-pins.ts";
 
 const sections = visibleNavSections({
   permissions: ["sales.view", "stock.view"],
@@ -50,5 +56,29 @@ describe("sidebar pins", () => {
   it("doesn't offer to pin what is already at the top", () => {
     expect(pinnable({ to: "/" })).toBe(false);
     expect(pinnable({ to: "/customers" })).toBe(true);
+  });
+});
+
+describe("screens that are tabs of a page", () => {
+  const buyer = visibleNavSections({
+    permissions: ["stock.view", "purchasing.view", "costs.view"],
+  });
+  const listed = (pins: ReadonlyArray<string>) =>
+    withoutTabs(withPins(buyer, pins)).flatMap((s) => s.items.map((item) => item.to));
+
+  it("lists the To order page, not its tabs, unless a tab is pinned", () => {
+    expect(listed([])).toContain("/to-order");
+    for (const tab of ["/board-to-order", "/tooling/to-order", "/stock/ink-to-order"]) {
+      expect(listed([])).not.toContain(tab);
+    }
+    expect(listed(["/stock/ink-to-order"])).toContain("/stock/ink-to-order");
+  });
+
+  it("shows the To order page as open on a tab, or the tab when it is pinned", () => {
+    const ink = { to: "/stock/ink-to-order", tabOf: "/to-order" } as const;
+    expect(sidebarActiveTo(ink, [])).toBe("/to-order");
+    expect(sidebarActiveTo(ink, ["/stock/ink-to-order"])).toBe("/stock/ink-to-order");
+    expect(sidebarActiveTo({ to: "/stock" }, [])).toBe("/stock");
+    expect(sidebarActiveTo(undefined, [])).toBeUndefined();
   });
 });

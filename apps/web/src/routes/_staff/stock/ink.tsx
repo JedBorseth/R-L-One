@@ -7,7 +7,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { QueryView } from "@/components/query-view";
 import { InkDialog } from "@/components/stock/ink-dialog";
-import { inkStatus, inkTypeLabels } from "@/components/stock/ink-model";
+import { inkStatus, inkTypeLabels, pailsLabel, pailsText } from "@/components/stock/ink-model";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -16,8 +16,9 @@ import { inksAtom } from "@/rpc/ink";
 
 /**
  * Stock, Ink (docs/ink.md): every ink colour with its stock on hand, on order and used, what
- * open jobs need of it, its minimum and the supplier and price on file. Stock ink is kept above
- * a minimum; customer ink is ordered as its jobs need it. Clicking a row edits the ink.
+ * open jobs need of it, its minimum and the supplier and price on file. Ink bought in pails also
+ * shows its stock as pails. Stock ink is kept above a minimum; customer ink is ordered as its
+ * jobs need it. Clicking a row edits the ink.
  */
 export const Route = createFileRoute("/_staff/stock/ink")({
   validateSearch: searchParams({ inactive: boolean }),
@@ -57,8 +58,24 @@ function InkPage() {
     },
     { header: "On hand", cell: (i) => qty(i.physical, i.unitCode), numeric: true },
     {
+      header: "Pails",
+      cell: (i) => pailsText(i.physical, i.pailSize) ?? "—",
+      numeric: true,
+    },
+    {
       header: "On order",
-      cell: (i) => (i.onOrder > 0 ? qty(i.onOrder, i.unitCode) : "—"),
+      cell: (i) => {
+        if (i.onOrder <= 0) return "—";
+        const pails = pailsText(i.onOrder, i.pailSize);
+        return (
+          <div>
+            {qty(i.onOrder, i.unitCode)}
+            {pails !== null && (
+              <div className="text-muted-foreground text-xs">{pailsLabel(pails)}</div>
+            )}
+          </div>
+        );
+      },
       numeric: true,
       priority: 1,
     },

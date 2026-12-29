@@ -115,7 +115,10 @@ test("a credit override lets one order through for an account on stop", async ({
   await expect(page.getByText("No credit overrides.")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Add override" }).click();
   const dialog = page.getByRole("dialog", { name: "Add credit override" });
-  await expect(dialog.getByLabel("Customer")).toHaveValue(code);
+  // Opened for one customer, the dialog starts on it, by name.
+  await expect(dialog.getByRole("combobox", { name: "Customer" })).toContainText(
+    `ZZ On stop ${code}`,
+  );
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
   await dialog.getByRole("button", { name: "Add override" }).click();
   await expect(dialog).toBeHidden();

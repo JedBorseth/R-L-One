@@ -3,10 +3,13 @@ import {
   type GoodsReceiptSummary,
   HOME_CURRENCY,
   LB_PER_TON,
+  linesNeedingItem,
   type PurchaseOrder,
   type PurchaseOrderBookLine,
   type PurchaseOrderLine,
   perTonToPerMsf,
+  poLineItemCode,
+  supplierPoRef,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -26,6 +29,7 @@ import {
   PrinterIcon,
   SearchCheckIcon,
   SendIcon,
+  TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -192,10 +196,14 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     (order.type === "back_to_back" || order.lines.some((l) => l.jobOperationId !== null));
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
+  // A complete line can still take a delivery, once confirmed (OrderlineBOX asks the same).
+  const receivable = outstanding.length > 0 || live.some((l) => l.status === "complete");
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
   const canCancel = notCancelled && !anyReceived && canCall("cancelPurchaseOrder");
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
   const lastSend = order.sends.at(-1);
+  // Board for a customer order with no item to put a code after the PO number (Trello card 120).
+  const needingItem = notCancelled ? linesNeedingItem(order) : [];
 
   const header = (
     <>
@@ -282,8 +290,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
                 Add line
               </Button>
             )}
-            {canReceive && outstanding.length > 0 && (
-              <Button onClick={() => setReceiving(true)}>
+            {canReceive && notCancelled && receivable && (
+              <Button
+                variant={outstanding.length > 0 ? "default" : "outline"}
+                onClick={() => setReceiving(true)}
+              >
                 <PackageCheckIcon />
                 Receive goods
               </Button>
@@ -293,6 +304,25 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       />
 
       {anyReceived && <MatchInvoiceStep supplierCode={order.supplierCode} poNo={order.poNo} />}
+
+      {needingItem.length > 0 && (
+        <div
+          role="status"
+          aria-label="Item to link"
+          className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            {needingItem.length === 1
+              ? `Line ${needingItem[0]!.lineNo} has no item`
+              : `Lines ${needingItem.map((l) => l.lineNo).join(", ")} have no item`}
+            , so the supplier gets the plain PO number for{" "}
+            {needingItem.length === 1 ? "it" : "them"}. {locked ? "Unlock the PO, edit" : "Edit"}{" "}
+            the line and give it the job its board is for: the PO then prints the item code after
+            the PO number, for the load tag.
+          </span>
+        </div>
+      )}
 
       {locked && notCancelled && (
         <div
@@ -569,6 +599,23 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
                   {send.sentByName && <> by {send.sentByName}</>}
                   {send.note && <> · {send.note}</>}
                 </div>
+                {send.files.length > 0 && (
+                  <div className="text-muted-foreground text-xs" data-testid="po-send-files">
+                    With{" "}
+                    {send.files
+                      .map((f) =>
+                        [
+                          f.fileName,
+                          f.drawing
+                            ? `(${f.drawing === "cad" ? "CAD" : "artwork"}${f.revision ? ` rev ${f.revision}` : ""}${f.lineNo !== null ? `, line ${f.lineNo}` : ""})`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" "),
+                      )
+                      .join(", ")}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -706,6 +753,18 @@ function LinesTable({
                       </Link>
                     )}
                     <LineFor line={forWhom.get(line.id)} />
+                    {poLineItemCode(line) !== null && (
+                      <span
+                        className="whitespace-nowrap"
+                        data-testid={`line-supplier-po-${line.lineNo}`}
+                        title="The PO number the supplier puts on the load tag: the item's disguised code after the PO number"
+                      >
+                        Supplier's PO{" "}
+                        <span className="font-mono">
+                          {supplierPoRef(order.poNo, poLineItemCode(line))}
+                        </span>
+                      </span>
+                    )}
                     {line.discountPct > 0 && <span>{formatNumber(line.discountPct)}% off</span>}
                     {line.supplierRef && <span>Ref {line.supplierRef}</span>}
                     {line.packSize !== null && <span>Packs of {formatNumber(line.packSize)}</span>}

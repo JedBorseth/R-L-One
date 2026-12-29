@@ -95,7 +95,17 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   names or another customer's orders: every order is selected by the link's customer as well
   as its order.
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
-  the token is not sent to sites it links to.
+  the token is not sent to sites it links to. Its HTML holds the orders, so it goes out as
+  `no-store`: no cache keeps it.
+- **Fast on a phone.** The website reads the order from the backend, as nobody, and puts it in
+  the page's HTML (`apps/web/src/server/order-status.ts`), so it shows before any JavaScript
+  arrives, and without it. If the backend is down or takes over 4 seconds the page says it
+  couldn't be loaded, and the browser asks once more by itself. Only the requests form needs an
+  RPC client, a small one with the customers' RPCs alone (`apps/web/src/rpc/customer-page.ts`),
+  loaded on links that take requests.
+- **Views.** Staff see how often a link was opened and when last. The browser counts a view once
+  it shows the page (`countOrderStatusView`); reading the HTML counts nothing, so email scanners
+  and link previews that don't run JavaScript are not mistaken for the customer.
 - **Requests** (the old system `PCKt022`, `PCKt023`). A customer's link (never an order's) can be
   created to take requests. Its page then lets the customer ask for a quote, or for a repeat of
   one of their items that has been ordered before, and lists their requests with status and
@@ -145,8 +155,8 @@ A user can hold several roles; their permissions add up. Admins give and take th
   with no actor). Under `alchemy dev` the dev sign-in user is always an admin.
 - **Nobody locks everyone out.** An admin can't take away their own admin role or disable
   themselves, and the last active admin can't be removed.
-- **Disabling** someone deletes their sessions and refuses new sign-ins (a Better Auth session
-  hook); their roles are kept for when they are enabled again.
+- **Disabling** someone deletes their sessions and Claude connections and refuses new sign-ins (a
+  Better Auth session hook); their roles are kept for when they are enabled again.
 - **Access hours.** An admin can restrict someone to set hours of the day (Setup > Users and
   roles > Preferences, the old system's restricted access), in Vancouver time; an end before the
   start runs past midnight. Outside them the user gets an "Outside your access hours" page and
@@ -236,6 +246,11 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
   delivery address's name but no city, and no credit status. `getProofOfDelivery` refuses
   with `Forbidden { permission: "contacts.view" }`, since a signed scan shows the
   consignee's address and can't be blanked; the screen hides its View button.
+- **Delivery board, trips and collection trips** (`deliveryBoard`, `getTrip` and the other calls
+  that return a trip or stop): who each stop is for and when, but no address, town, map
+  location, contact, phone or who signed for it. A trip's and courier trip's Google Maps route
+  is empty, so its map button doesn't show. Phone numbers and emails in notes and descriptions
+  are replaced as above. The delivery zone and post code colour stay.
 - **Orders**: `getOrderAcknowledgement` with addresses by name only and no payment terms;
   the order's and acknowledgement's special instructions without phone numbers or emails;
   `getSalesOrder` without the cash-account flag.
@@ -267,9 +282,20 @@ doesn't hold, and the ⌘K search indexes contact details only for kinds that ne
 - A Better Auth **user hook** refuses to create or rename a user outside `@rlpackaging.ca`.
 - The `auth_user.email` **check constraint** refuses it again in the database.
 
-There are no passwords, magic links or other providers. Disabling someone in Microsoft 365 stops
-new sign-ins. An open session lasts at most 7 days (renewed daily while in use). A revoked
-session can live up to 5 more minutes in the cookie cache.
+There are no passwords, magic links or other providers, and a session starts only by going
+through Microsoft's sign-in page (`disableIdTokenSignIn`, `disabledPaths`). Disabling someone in
+Microsoft 365 stops new sign-ins only: also disable them in RL One, which ends what is already
+open.
+
+| Limit | Days | Set in `apps/web/src/server/auth-options.ts` |
+| --- | --- | --- |
+| A session left unused | 7 | `SESSION_IDLE_DAYS`; it is renewed daily while in use |
+| A session, however much it is used | 30 | `SESSION_MAX_DAYS`, from signing in |
+| A Claude connection ([mcp.md](mcp.md)) | 90 | `CLAUDE_CONNECTION_MAX_DAYS`, from the sign-in it was approved with |
+
+A shorter limit doesn't cut off sessions already past it: they aren't renewed again, so they end
+within the 7 days they had left. A revoked session can live up to 5 more minutes in the cookie
+cache.
 
 ## Microsoft Entra app
 

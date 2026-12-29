@@ -185,7 +185,7 @@ export function useDataTable<TData extends RowData>({
     columns: columns as Array<ColumnDef<DataTableFeatures, TData, unknown>>,
     data: rows,
     initialState: initial,
-    globalFilterFn: "includesString",
+    globalFilterFn: "searchText",
     ...(server ? { manualFiltering: true, manualSorting: true, manualPagination: true } : {}),
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
   });

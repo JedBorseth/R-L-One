@@ -149,7 +149,7 @@ function GoodsReceiptPage() {
             title="Returns to supplier"
             description="Goods sent back to the supplier from this receipt."
           >
-            <div className="-mx-6">
+            <div>
               <QueryView atom={supplierReturnsAtom({ grnNo: grn.grnNo })}>
                 {(returns) => (
                   <SupplierReturnList
@@ -165,7 +165,7 @@ function GoodsReceiptPage() {
             title="Supplier follow-ups"
             description="Open and cleared follow-ups on the purchase order lines this receipt booked."
           >
-            <div className="-mx-6">
+            <div>
               <QueryView atom={purchaseFollowUpsAtom({ poNo: grn.poNo })}>
                 {(followUps) => {
                   const lineIds = new Set(grn.lines.map((l) => l.poLineId));

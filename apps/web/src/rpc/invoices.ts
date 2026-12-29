@@ -90,7 +90,10 @@ export const companySettingsAtom = RlOneClient.query("getCompanySettings", undef
 });
 export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
 
-/** Invoices and credit notes in a number range and/or date range, lowest number first. */
+/**
+ * Invoices and credit notes in a number range, a date range and/or one customer's, lowest
+ * number first: one more than a print run takes, so the print page can tell there are more.
+ */
 export const invoiceRangeAtom = (range: {
   readonly fromInvoiceNo?: number;
   readonly toInvoiceNo?: number;
@@ -101,6 +104,20 @@ export const invoiceRangeAtom = (range: {
   RlOneClient.query(
     "listInvoices",
     { ...range, order: "invoiceNo", limit: 101 },
+    { reactivityKeys: [invoicesKey] },
+  );
+
+/** The most documents the by-part register lists; the screen says so when it is reached. */
+export const PART_INVOICES_LIMIT = 500;
+
+/**
+ * Invoices and credit notes with a line for one part, newest first (OrderlineBOX's invoice
+ * lookup by part).
+ */
+export const partInvoicesQuery = (partId: number) =>
+  RlOneClient.query(
+    "listInvoices",
+    { partId, limit: PART_INVOICES_LIMIT },
     { reactivityKeys: [invoicesKey] },
   );
 

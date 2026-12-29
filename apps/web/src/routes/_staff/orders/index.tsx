@@ -59,6 +59,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StarredOnly } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import {
   addDays,
   daysBetween,
@@ -580,8 +581,8 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
     <Panel contentClassName="space-y-4">
       <ListHead className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs value={view} onValueChange={setView}>
-            <TabsList className="h-8">
+          <Tabs value={view} onValueChange={setView} className="max-w-full min-w-0">
+            <TabsList className="h-8 max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
               <TabsTrigger value="open" className="px-3 text-[13px]">
                 Open
               </TabsTrigger>
@@ -650,11 +651,11 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
       </ListHead>
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={7} />)
-        .onFailure(() => (
+        .onFailure((cause) => (
           <EmptyMessage
             icon={ShoppingCartIcon}
             title="Couldn't load the order book"
-            description="The server did not answer. Check your connection and reload the page."
+            description={describeCause(cause)}
           />
         ))
         .onSuccess(() => (

@@ -37,6 +37,7 @@ can't see the files, and its buttons from staff who can't change them.
 | Supplier | `purchasing.view` | `purchasing.edit` |
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
 | Die or plate | `production.view` | `production.edit` |
+| Item's original quote files | `estimating.view` + `prices.view` + `contacts.view` | `estimating.edit` |
 
 A file from a customer can carry addresses, contacts and prices, and a file can't be blanked
 the way a screen hides a field. So files on customers, quotes, orders and despatches also need
@@ -44,6 +45,26 @@ the way a screen hides a field. So files on customers, quotes, orders and despat
 need only the area's `view`, because operators read them at the machine. The shop floor
 (`production.book`) may add a file to a job, but not rename, note or delete one, so the photo of
 a job's last-off can be taken at the machine when its stock is booked ([departures.md](departures.md#close-out-checks)).
+
+## Original quote files
+
+An item imported from the old quotes ([quote-import.md](quote-import.md)) keeps copies of the
+files it was read from: the docket, the quote letter, a CAD, from its folder in `04 Quotes` on
+the shared drive (Trello card 115). They are rows in `attachments` on the item with
+`original_quote` set, and `source_path` naming where the bulk run copied them from
+(`pnpm import:quote-files`, [quote-import.md](quote-import.md#attaching-the-original-files)).
+The item's AI conversion names the same path, so **Open original quote** on the item's AI notice
+opens the file it was read from. Staff add a missing one by hand in the **Original quote** panel
+on the item's Documents tab (`originalQuote=true` on the upload), which keeps them apart from the
+item's artwork.
+
+The old spreadsheets can show costs, margins, selling prices and the customer's address, so
+they need more than an item's other files: `ORIGINAL_QUOTE_VIEW` (`estimating.view`,
+`prices.view` and `contacts.view`; Sales / CSR, Quoting, Accounts, Manager and Admin). Adding,
+renaming or deleting one also needs `estimating.edit`; the shop floor's upload right never
+reaches them. For anyone else, `listAttachments` and the Documents tab's count leave them out,
+and opening, renaming or deleting one answers "not found". The shop floor's job screen never
+shows them, whoever is signed in: a CAD in an old quote folder is not the item's current CAD.
 
 ## Storage
 
@@ -60,7 +81,8 @@ through its own foreign key (`customer_code`, `quote_id`, `spec_id`, `order_no`,
 keyed by its row id, not its number, because a retired tool frees its number for a new one. A renamed customer or supplier
 code carries its files along, and a deleted record takes its files with it. `storage_key` names
 the object in the bucket (`attachments/<uuid>`, `proofs/<uuid>`); a new upload always gets a
-new key, so an object never changes once written.
+new key, so an object never changes once written. A file copied to another record (below) is a
+new row naming the same object, with `copied_from_id` naming the row it came from.
 
 **Files kept in the row.** Files saved before the bucket existed keep their content in the
 row's `content` column, and still open. Where the server runs without a bucket, as the demo
@@ -84,8 +106,9 @@ quota.
 
 **Deleting.** A file's object is not deleted with its row but 30 days later, so a database
 restored to before the delete (Neon keeps 7 days of history) still finds every file it names.
-Triggers on both tables queue an object in `file_purges` whenever a row stops naming it,
-whatever removed the row: a delete, a cascade from its record, a replaced proof of delivery.
+Triggers on both tables queue an object in `file_purges` once no row names it any more,
+whatever removed the last row: a delete, a cascade from its record, a replaced proof of
+delivery. The purge skips an object a row names again.
 The backend works through up to 50 due objects after each upload and delete. An upload whose
 row then fails to save deletes its object at once. A file uploaded in a transaction that is
 later rolled back (a driver's receipt) can be left in the bucket unnamed; that is rare and
@@ -115,6 +138,26 @@ Only PDFs and JPEG, PNG, GIF and WebP pictures open in place. The server checks 
 really start like a PDF or that picture, so a renamed file can't be shown as something else.
 Every other type, SVG included (an SVG can carry script), is only ever downloaded: the browser
 gets it as `application/octet-stream` under its name. Files are not scanned for viruses.
+
+## Drawings
+
+A die's CAD or a plate set's artwork (Trello card 114). On an item, quote, job, purchase order
+or die or plate (`DRAWING_KINDS`), a file can be marked `drawing` = `cad` or `artwork`, with a
+`revision`, and approved (`approved_at`, `approved_by`). Among a record's drawings of one kind
+(and, on a PO, for one `po_line_id`), the latest approved is **current**; one approved before
+it, or uploaded before it was approved, is **old**; the rest are **not approved**
+(`drawingStatus`, worked out in SQL by `drawingSql.ts`). A DXF, DWG, ArtiosCAD or CFF2 file
+uploaded to one of those records is marked a CAD, not approved. Staff mark, revise and approve
+with `updateAttachment`, needing the record's edit permission.
+
+**Copies.** `copyAttachments` puts files from records the user may see on one they may change,
+keeping drawing, revision and approval; a file already copied there is skipped. Receiving a
+tooling PO line copies the PO's files for that line (and for the whole PO) onto the die or plate
+it received. A copy shows where it came from (`copiedFrom`).
+
+**Sending.** A tooling PO line's current drawing (`PurchaseOrderLineTooling.drawing`) is the
+latest approved for the line, else for the whole PO. Marking the PO sent keeps the files that
+went, all but old ones, with their revisions (`purchase_order_sends.files`).
 
 ## Live updates
 

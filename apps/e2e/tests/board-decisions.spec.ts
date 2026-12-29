@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { stubPrint } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
@@ -171,4 +171,60 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await expect(
     history.getByRole("list", { name: `History of the board decision for job ${orderJob}` }),
   ).toContainText("Sent for a decision");
+});
+
+test("sends a job back with a question, the office answers it from the dashboard, and the decider sees it", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { orderJob } = await twoJobsOnOneGrade(request);
+  const due = businessDaysFromToday(10);
+  await rpc(request, "sendForBoardDecision", { woNo: orderJob });
+  const question = `Can the customer take 44 ECT? ${testCode(4)}`;
+
+  // The decider sees the customer's due date beside when the board is needed: nothing is
+  // planned for the job, so that is an estimate.
+  await page.goto("/board-decisions?view=decide");
+  const card = decisionCard(page, orderJob);
+  await expect(card.getByTestId("customer-due")).toHaveText(`Customer due ${shownDate(due)}`, {
+    timeout: 30_000,
+  });
+  await expect(card.getByTestId("board-needed-by")).toContainText("Board needed by");
+  await expect(card.getByTestId("board-needed-by")).toContainText("(estimate)");
+
+  // Send back needs the question.
+  await card.getByRole("button", { name: "Send back" }).click();
+  const back = page.getByRole("dialog", { name: `Send job ${orderJob} back to the office?` });
+  await back.getByRole("button", { name: "Send back" }).click();
+  await expect(back.getByRole("alert")).toHaveText("Enter the question or reason.");
+  await back.getByLabel("Question or reason").fill(question);
+  await back.getByRole("button", { name: "Send back" }).click();
+  await expect(back).toBeHidden();
+  await expect(card).toHaveCount(0);
+
+  // The office's dashboard lists it with the question and the customer's due date.
+  await page.goto("/?dashboard=sales");
+  const row = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: String(orderJob), exact: true }) });
+  await expect(row).toContainText(question, { timeout: 30_000 });
+  await expect(row).toContainText(shownDate(due));
+  await row.getByRole("button", { name: `Answer job ${orderJob}` }).click();
+  const answer = page.getByRole("dialog", {
+    name: `Answer and send job ${orderJob} for a board decision again?`,
+  });
+  await expect(answer).toContainText(question);
+  await answer.getByLabel("Answer (optional)").fill("Yes, 44 ECT is fine");
+  await answer.getByRole("button", { name: "Send again" }).click();
+  await expect(answer).toBeHidden();
+  await expect(row).toHaveCount(0);
+
+  // Back with the decider, the question and the answer together.
+  await page.goto("/board-decisions?view=decide");
+  const thread = decisionCard(page, orderJob).getByRole("list", {
+    name: `Questions and answers on the board decision for job ${orderJob}`,
+  });
+  await expect(thread).toContainText(question, { timeout: 30_000 });
+  await expect(thread).toContainText("Yes, 44 ECT is fine");
 });

@@ -134,8 +134,14 @@ export function RecordReturnDialog({
   const run = async () => {
     if (chosen.length === 0) return setError("Enter how many came back on at least one line.");
     const over = chosen.find(({ draft, left }) => Number(draft.quantity) > left);
+    const tiny = chosen.find(({ draft }) => Number(draft.quantity) < 0.01);
+    if (tiny) return setError(`Enter at least 0.01 of ${tiny.line.partNo}, or leave it blank.`);
     if (over) return setError(`Only ${qty(over.left)} of ${over.line.partNo} is left to return.`);
     if (reason === "") return setError("Pick why the goods came back.");
+    if (returnedOn !== "" && returnedOn < d.despatchDate) {
+      return setError(`Pick a return date on or after the ship date, ${date(d.despatchDate)}.`);
+    }
+    if (returnedOn > todayIso()) return setError("The return date can't be in the future.");
     setBusy(true);
     setError(null);
     const exit = await record({
@@ -177,7 +183,10 @@ export function RecordReturnDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent
+        className="sm:max-w-3xl"
+        dirty={chosen.length > 0 || reason !== "" || notes.trim() !== "" || reopen}
+      >
         <DialogHeader>
           <DialogTitle>Record a return on BOL {d.despatchNo}</DialogTitle>
           <DialogDescription>
@@ -277,6 +286,8 @@ export function RecordReturnDialog({
               <Input
                 id={`${id}-on`}
                 type="date"
+                min={d.despatchDate}
+                max={todayIso()}
                 value={returnedOn}
                 onChange={(e) => setReturnedOn(e.target.value)}
               />

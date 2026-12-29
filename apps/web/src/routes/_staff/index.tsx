@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Permission } from "@rl-one/domain";
-import { BUSINESS_TIME_ZONE } from "@rl-one/domain";
+import { businessFormat } from "@rl-one/domain";
 import {
   ClientOnly,
   createFileRoute,
@@ -274,11 +274,10 @@ function DashboardSkeleton() {
 }
 
 const longToday = () =>
-  new Intl.DateTimeFormat("en-CA", {
+  businessFormat("en-CA", {
     weekday: "long",
     month: "long",
     day: "numeric",
-    timeZone: BUSINESS_TIME_ZONE,
   }).format(new Date());
 
 const greeting = () => {

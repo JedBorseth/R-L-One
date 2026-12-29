@@ -1,5 +1,5 @@
 import {
-  BUSINESS_TIME_ZONE,
+  businessFormat,
   SHEET_REQUEST_KIND_LABELS,
   type SheetRequest,
   type SheetRequestStatus,
@@ -21,10 +21,9 @@ export const STATUS_TONES: Record<SheetRequestStatus, Tone> = {
   cancelled: "neutral",
 };
 
-const clock = new Intl.DateTimeFormat("en-CA", {
+const clock = businessFormat("en-CA", {
   hour: "numeric",
   minute: "2-digit",
-  timeZone: BUSINESS_TIME_ZONE,
 });
 
 /** "10:42 a.m." in the plant's time. */

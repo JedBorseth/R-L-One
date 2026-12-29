@@ -204,6 +204,11 @@ const wholeRows = (list: Entry["list"]) => {
   if (existing) return existing;
   const atom = Atom.make((get) => {
     const result = get(list);
+    // A later page failed: the list is not whole, so it fails instead of answering part of it.
+    if (AsyncResult.isSuccess(result) && result.value.failedPage !== undefined) {
+      const failed = get(result.value.failedPage) as AsyncResult.AsyncResult<never, unknown>;
+      if (AsyncResult.isFailure(failed)) return failed;
+    }
     return AsyncResult.map(result, (value) => value.rows);
   });
   rowsOnly.set(list, atom);
@@ -271,18 +276,28 @@ export function useInfiniteList<Tag extends PagedTag>(
   }) => Promise<Exit.Exit<Page<PagedRow<Tag>>, unknown>>;
   const fetchAll = useCallback(async () => {
     const rows: Array<PagedRow<Tag>> = [];
+    // A row that moved to the next page while the pages were fetched is listed once, as on
+    // screen.
+    const seen = new Set<string | number>();
     let after: string | null = null;
     do {
       const exit = await fetchPage({
         payload: { ...payload, limit: 500, ...(after ? { after } : {}) },
       });
       if (Exit.isFailure(exit)) throw exit.cause;
-      rows.push(...exit.value.rows);
+      for (const row of exit.value.rows) {
+        if (options.rowKey) {
+          const key = options.rowKey(row);
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        rows.push(row);
+      }
       after = exit.value.next;
     } while (after !== null);
     return rows;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchPage, JSON.stringify(payload)]);
+  }, [fetchPage, JSON.stringify(payload), options.rowKey]);
   return {
     result,
     rows: value?.rows,

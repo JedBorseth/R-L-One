@@ -17,7 +17,8 @@ Inventory → **Trace a board PO**. Needs `stock.view`. Also **Trace this PO** o
 
 ## Steps
 
-1. Type the PO number from the load tag (for example `70012`; "PO 70012" works too).
+1. Type the PO number from the load tag (for example `70012`; "PO 70012" works too, and so
+   does the full number with its [item code](board-po-item-codes.md), `70012-Z1014A`).
 2. Press Enter.
 
 ## What it shows

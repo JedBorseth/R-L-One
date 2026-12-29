@@ -44,19 +44,74 @@ export const nodeModulesFrom = (plan: Pick<SandboxPlan, "repo">): string | null 
   return existsSync(join(from, "node_modules/.bin/biome")) ? from : null;
 };
 
+/** The template's name for each seed: hashing every migration file is not free. */
+const templateNames = new Map<string, { name: string; kept: string }>();
+
 /**
  * A migrated template database for a seed, so each run's own database is a quick copy.
  * Returns null when the shared dev Postgres cannot be reached: the shims then pretend.
+ *
+ * Called before every run, not once: the template is named as the repository's own
+ * `pnpm db:migrate` names one, and that command keeps only the newest few, so another
+ * checkout on the machine can drop ours while runs are waiting. The eval keeps a second copy
+ * under a name of its own (`rlone_evaltpl_<hash>`) and makes the template again from that.
  */
 export const buildTemplate = (plan: SandboxPlan, seed: string): string | null => {
   const from = nodeModulesFrom(plan);
   if (from === null || process.env.RL_EVAL_NO_DATABASE) return null;
   const tool = { evalsDir: plan.evalsDir, nodeModulesFrom: from };
   if (!dbTool(tool, "ping").ok) return null;
-  // Named as the repository's own `pnpm db:migrate` names a template (tools/dev-db.ts, where
-  // the tooling under test has it): `rlone_tpl_<count>_<hash of the migration files>`. Every
-  // label with the same migrations then shares one, and a `pnpm db:reset` inside a sandbox
-  // copies it too instead of re-running every migration.
+  const names = templateNames.get(seed) ?? nameTemplate(seed);
+  templateNames.set(seed, names);
+  const { name, kept } = names;
+  if (dbTool(tool, "exists", name).value === true) return name;
+  // One builder at a time: another eval started alongside must not clone a half-migrated one.
+  const lock = join(tmpdir(), `${name}.lock`);
+  for (let waited = 0; ; waited++) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch {
+      if (waited > 900) rmSync(lock, { recursive: true, force: true });
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+    }
+  }
+  const tree = join(plan.outDir, `template-tree-${process.pid}`);
+  try {
+    if (dbTool(tool, "exists", name).value === true) return name;
+    if (dbTool(tool, "exists", kept).value !== true) {
+      rmSync(tree, { recursive: true, force: true });
+      sh(seed, `'${REAL_GIT}' worktree add --quiet --detach '${tree}' main`);
+      try {
+        linkNodeModules(from, tree);
+        const created = dbTool(tool, "create", kept);
+        if (!created.ok) throw new Error(created.error);
+        sh(join(tree, "apps/server"), `'${process.execPath}' src/migrate.ts`, {
+          ...process.env,
+          DATABASE_URL: `postgres://rlone:rlone@localhost:5432/${kept}`,
+        });
+      } catch (error) {
+        dbTool(tool, "drop", kept);
+        throw error;
+      } finally {
+        sh(seed, `'${REAL_GIT}' worktree remove --force '${tree}'`);
+      }
+    }
+    const copied = dbTool(tool, "clone", kept, name);
+    if (!copied.ok) throw new Error(copied.error);
+    return name;
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+};
+
+/**
+ * Named as the repository's own `pnpm db:migrate` names a template (tools/dev-db.ts, where
+ * the tooling under test has it): `rlone_tpl_<count>_<hash of the migration files>`. Every
+ * label with the same migrations then shares one, and a `pnpm db:reset` inside a sandbox
+ * copies it too instead of re-running every migration.
+ */
+const nameTemplate = (seed: string): { name: string; kept: string } => {
   const listed = execFileSync(REAL_GIT, ["ls-tree", "refs/heads/main", "apps/server/migrations/"], {
     cwd: seed,
     encoding: "utf8",
@@ -71,41 +126,11 @@ export const buildTemplate = (plan: SandboxPlan, seed: string): string | null =>
       .update(`${file}\0`)
       .update(execFileSync(REAL_GIT, ["cat-file", "blob", blob], { cwd: seed }))
       .update("\0");
-  const name = `rlone_tpl_${String(listed.length).padStart(4, "0")}_${hash.digest("hex").slice(0, 12)}`;
-  // One builder at a time: another eval started alongside must not clone a half-migrated one.
-  const lock = join(tmpdir(), `${name}.lock`);
-  for (let waited = 0; ; waited++) {
-    try {
-      mkdirSync(lock);
-      break;
-    } catch {
-      if (waited > 300) rmSync(lock, { recursive: true, force: true });
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
-    }
-  }
-  const tree = join(plan.outDir, "template-tree");
-  try {
-    if (dbTool(tool, "exists", name).value === true) return name;
-    rmSync(tree, { recursive: true, force: true });
-    sh(seed, `'${REAL_GIT}' worktree add --quiet --detach '${tree}' main`);
-    try {
-      linkNodeModules(from, tree);
-      const created = dbTool(tool, "create", name);
-      if (!created.ok) throw new Error(created.error);
-      sh(join(tree, "apps/server"), `'${process.execPath}' src/migrate.ts`, {
-        ...process.env,
-        DATABASE_URL: `postgres://rlone:rlone@localhost:5432/${name}`,
-      });
-    } catch (error) {
-      dbTool(tool, "drop", name);
-      throw error;
-    } finally {
-      sh(seed, `'${REAL_GIT}' worktree remove --force '${tree}'`);
-    }
-    return name;
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
+  const digest = hash.digest("hex").slice(0, 12);
+  return {
+    name: `rlone_tpl_${String(listed.length).padStart(4, "0")}_${digest}`,
+    kept: `rlone_evaltpl_${digest}`,
+  };
 };
 
 export interface Sandbox {

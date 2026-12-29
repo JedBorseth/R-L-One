@@ -18,7 +18,7 @@ import { SalesOrderStatus } from "./SalesOrder.ts";
  * Order-status links (docs/auth.md, "Customer pages"): a read-only page under `/s/<token>`
  * that shows a customer how their order is getting on, without signing in. Staff create,
  * copy, replace and revoke links (`StatusLinkRpcs`, staff only); the page reads through
- * `OrderStatusRpcs`, the one group without the `Authentication` middleware.
+ * `OrderStatusRpcs`, which has no `Authentication` middleware.
  *
  * The token is 32 random bytes (256 bits) in base64url: guessing one is pointless. Only its
  * SHA-256 is stored, so the full link is shown once, when it is created (or replaced). Unknown, malformed,
@@ -189,9 +189,16 @@ export class StatusLinkInvalid extends Schema.TaggedError<StatusLinkInvalid>()(
 
 /** For customers: no `Authentication` middleware. The token is the only key. */
 export class OrderStatusRpcs extends RpcGroup.make(
+  /** The page. Reading it is not a view: the website reads it to write the page's HTML. */
   Rpc.make("getOrderStatus", {
     payload: { token: Schema.String },
     success: OrderStatusView,
     error: StatusLinkInvalid,
   }),
+  /**
+   * Counts one view of a link (`viewCount`, `lastViewedAt`), sent by the browser once it shows
+   * the page, so email scanners and link previews, which only fetch the HTML, are not counted.
+   * A token that opens nothing counts nothing, and the answer doesn't say so.
+   */
+  Rpc.make("countOrderStatusView", { payload: { token: Schema.String } }),
 ) {}

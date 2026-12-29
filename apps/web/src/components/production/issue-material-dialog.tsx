@@ -540,6 +540,10 @@ function IssueMaterialForm({
         setLineError("Enter the sheets issued for every board.");
         return;
       }
+      if (lines.some((l) => !issued.has(l.key) && !Number.isInteger(l.quantity))) {
+        setLineError("Sheets are whole numbers.");
+        return;
+      }
       const total = lines.reduce((sum, l) => sum + (l.quantity ?? 0), 0);
       if ((value.damagedQty ?? 0) > total) {
         setLineError("Damaged can't be more than the sheets issued.");
@@ -1053,9 +1057,9 @@ function LineRow({
         )}
         <Input
           type="number"
-          inputMode="decimal"
+          inputMode="numeric"
           min={0}
-          step="any"
+          step="1"
           placeholder="0"
           aria-label={`Sheets ${n}`}
           className="tabular"

@@ -70,7 +70,8 @@ it, or **Stop** to stop watching it.
 
 1. Click the bell, then the gear (**Notification settings**).
 2. Each row is one kind of news: **Mentions**, **Replies**, **Comments on records you watch**,
-   **Changes to records you watch**, **Follow-ups given to you** and **Follow-ups due**. Switch
+   **Changes to records you watch**, **Follow-ups given to you**, **Follow-ups due** and
+   **Problems on the shop floor**. Switch
    **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
    Bell on.
 3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
@@ -93,6 +94,9 @@ Edge show an install button in the address bar.
 
 ## Good to know
 
+- A comment you haven't sent stays in its box while you look at another tab or screen, until you
+  reload the page or sign out.
+- If the connection drops while a comment is sending, click **Comment** again: it's posted once.
 - **Who is told**: everyone you mention, and everyone already in the conversation (who
   commented there before, or was mentioned there). So if Angela asks you something and you
   reply, Angela hears about it without you mentioning her. Everyone watching the record is told
@@ -119,6 +123,10 @@ Edge show an install button in the address bar.
   over the weekend; on your phone several come as one ("3 follow-ups due today"). Each due date
   is reminded once; move a task to another day and you're reminded on that day. Completing a
   task, or handing it to someone else, clears its unread notifications.
+- **Problems on the shop floor** reach the bell when a machine's tablet reports a problem of a
+  kind you are set to hear about (Setup → Machines): "Problem reported on Job 1234 · AOL".
+  Opening it takes you to the problem to answer. See
+  [Report a problem from the shop floor](../production/floor-problems.md).
 - Notifications show up in an open RL One tab within a second or two, as a pop-up at the bottom
   right as well as on the bell.
 - Turned off notifications in the browser's settings? Switch them back on there, then use the

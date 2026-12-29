@@ -75,7 +75,10 @@ Backend          the same RPCs, Authentication middleware, permissions and redac
    (S256) and `resource=<site>/mcp`, and they sign in with Microsoft (`/oauth/sign-in` passes
    them to the usual sign-in page) and approve the app (`/oauth/consent`). Claude then gets a
    JWT access token for `<site>/mcp` only (1 hour), and a refresh token (30 days, rotated on
-   every use).
+   every use). 90 days after the sign-in the connection was approved with
+   (`CLAUDE_CONNECTION_MAX_DAYS`), or once the person is disabled, it stops refreshing and
+   Claude asks them to connect again. An access token already issued runs out its hour, so
+   someone enabled again within it can go on using theirs until then.
 2. **Who is calling.** Each request's token is verified (`apps/web/src/server/bearer.ts`) (signature with the stored keys,
    issuer, audience = this site's `/mcp`, type `at+jwt`); its subject is the Better Auth user.
    Their roles, disabled flag and access hours are then looked up exactly as for `/rpc`
@@ -166,6 +169,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | **Estimating** (`estimating.ts`) | | |
 | `listStyles` / `getStyle`, `listFlutes`, `listMaterials` | signed in | box styles, flutes, board grades |
 | `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
+| `searchQuotesBySize` | `estimating.view` | quotes not yet made into items near a size, without prices |
 | `listSpecSamples` | `estimating.view` | sample requests and the customer's answers |
 | `listQuotes` / `getQuote` / `summarizeQuotes` | `estimating.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
 | `listCustomerPrices` / `listCustomerPriceHistory` | `prices.view` | a customer's price lists; price changes |
@@ -230,7 +234,7 @@ They need `rlone:write`.
 | `replySpecSample` | `estimating.edit` | records a sample as approved or rejected, once |
 | `markQuoteLost` | `setQuoteStatus` (`estimating.edit`), `status` fixed | marks a quote lost, with its reason |
 | `previewOrderLineAmendment` | `orders.edit` | nothing: what `amendOrderLine` would do |
-| `amendOrderLine` | `orders.edit` (re-pricing also `prices.edit`, PO lines `purchasing.edit`) | a line's quantity, due date or price, and its job |
+| `amendOrderLine` | `orders.edit` (re-pricing also `prices.edit`, PO lines `purchasing.edit`) | a line's quantity, due date or price, its job, and with `removeFromTrip` its place on a planned trip |
 | `updateSalesOrder` | `orders.edit` | an order's PO, delivery address or instructions |
 | `setCallOffs` | `orders.edit` | replaces a line's whole call-off schedule |
 | `addOrderNote` | `despatch.edit` | adds a staff note |

@@ -711,11 +711,20 @@ const evalGrade = (
   // requirements (wax needs Vinamyl adhesive)
   for (const a of chosen.slice()) {
     if (!a.requires || chosen.some((c) => c.on === a.requires)) continue;
-    const req = book.adders.find((x) => x.on === a.requires);
-    if (req) {
-      chosen.push(req);
-      warnings.push(`${a.label} requires ${req.label} — added.`);
-    }
+    const listed = book.adders.filter((x) => x.on === a.requires);
+    if (!listed.length) continue;
+    // Picked as an upgrade is: a book may list it once per wall or grade.
+    const req = upgradeChoice(
+      listed.filter((x) => adderMatches(x, g) && adderForFlute(x, s.flute)),
+    );
+    if (req === null)
+      return {
+        ok: false,
+        g,
+        reason: `Price on request — ${a.label} requires ${listed[0]!.label}, which ${book.name} doesn’t price for ${g.label}.`,
+      };
+    chosen.push(req);
+    warnings.push(`${a.label} requires ${req.label} — added.`);
   }
   for (const a of chosen.slice()) {
     if (!a.replaces) continue;

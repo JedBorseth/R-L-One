@@ -9,6 +9,7 @@ import { RlOneClient } from "@/rpc-client";
 export const stocktakeKey = "stocktakes";
 
 const keys = { reactivityKeys: [stocktakeKey] };
+const stocktakeAndStock = { reactivityKeys: [stocktakeKey, stockKey] };
 
 /** Stocktakes, newest first. */
 export const stocktakesAtom = (status: StocktakeStatus | undefined) =>
@@ -25,6 +26,13 @@ export const myCountsAtom = (stocktakeId: number) =>
 /** Everyone's latest counts, for the supervisor. */
 export const stocktakeCountsAtom = (stocktakeId: number) =>
   RlOneClient.query("listStocktakeCounts", { stocktakeId, limit: 50 }, keys);
+
+/**
+ * The stocktakes one part was counted on, newest first, for the part's page. A stock movement
+ * changes an open stocktake's variance, so it follows the stock key too.
+ */
+export const partStocktakesAtom = (partId: number, limit = 50) =>
+  RlOneClient.query("listPartStocktakes", { partId, limit }, stocktakeAndStock);
 
 export const createStocktakeAtom = RlOneClient.mutation("createStocktake");
 export const recordCountAtom = RlOneClient.mutation("recordStocktakeCount");

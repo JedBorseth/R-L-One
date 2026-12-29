@@ -3,8 +3,9 @@ import type { BoardDecision } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, LayersIcon } from "lucide-react";
+import { useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
-import { BoardDecisionCard } from "@/components/purchasing/board-decisions";
+import { BoardDecisionCard, DecideDialog } from "@/components/purchasing/board-decisions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -76,7 +77,7 @@ function BoardDecisionsPage() {
           onValueChange={(v) => void navigate({ search: { view: v as View }, replace: true })}
           className="gap-4"
         >
-          <TabsList>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             {VIEWS.map((v) => (
               <TabsTrigger key={v} value={v}>
                 {views[v].label}
@@ -104,6 +105,29 @@ function OpenCount({ view }: { readonly view: Exclude<View, "recent"> }) {
 }
 
 function DecisionList({ view }: { readonly view: View }) {
+  const [deciding, setDeciding] = useState<BoardDecision | null>(null);
+  return (
+    <>
+      <Decisions view={view} setDeciding={setDeciding} />
+      {deciding !== null && (
+        <DecideDialog
+          key={deciding.id}
+          decisionId={deciding.id}
+          woNo={deciding.woNo}
+          onClose={() => setDeciding(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function Decisions({
+  view,
+  setDeciding,
+}: {
+  readonly view: View;
+  readonly setDeciding: (decision: BoardDecision) => void;
+}) {
   const result = useAtomValue(boardDecisionsAtom(views[view].status));
   return AsyncResult.builder(result)
     .onInitial(() => <Skeleton className="h-48 rounded-xl" />)
@@ -126,7 +150,7 @@ function DecisionList({ view }: { readonly view: View }) {
           {decisions.map((d) => (
             <li key={d.id}>
               <Panel>
-                <BoardDecisionCard decision={d} />
+                <BoardDecisionCard decision={d} onDecide={() => setDeciding(d)} />
               </Panel>
             </li>
           ))}

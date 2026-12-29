@@ -15,6 +15,8 @@ import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/p
 import { type RecordTab, RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
+import { ChangeCodeDialog } from "@/components/customers/change-code-dialog";
+import { useDeliveryCodeOptions } from "@/components/customers/code-choices";
 import {
   AccountTypeBadge,
   CashAccountBadge,
@@ -34,7 +36,10 @@ import {
   orderValueByMonth,
   TasksTab,
 } from "@/components/customers/customer-tabs";
-import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
+import {
+  DeliveryAddressDialog,
+  restrictionLabels,
+} from "@/components/customers/delivery-address-dialog";
 import { EditCustomerSheet } from "@/components/customers/edit-customer-sheet";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import {
@@ -57,6 +62,8 @@ import {
   formatMoneyCompact,
   formatMonthYear,
   formatPlace,
+  IN_CAD_NOTE,
+  inCad,
   initials,
   monthKey,
   todayIso,
@@ -337,6 +344,7 @@ function RecordHeader({
           </h1>
           <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-[13px]">
             <Code className="bg-muted rounded px-1.5 py-0.5">{customer.code}</Code>
+            {canCall("renameCustomer") && <ChangeCodeDialog customer={customer} />}
             <AccountTypeBadge type={customer.accountType} />
             <Tooltip>
               <TooltipTrigger asChild>
@@ -409,7 +417,7 @@ function Highlights({
   const openOrders = orderRows?.filter((o) => o.status === "open");
   const outstanding = openOrders
     ? showMoney
-      ? formatMoneyCompact(openOrders.reduce((s, o) => s + (o.outstandingValue ?? 0), 0))
+      ? formatMoneyCompact(openOrders.reduce((s, o) => s + inCad(o.outstandingValue, o), 0))
       : formatInteger(openOrders.length)
     : undefined;
   const invoices12 = invoiceRows?.filter((i) => i.status !== "void" && i.invoiceDate >= since);
@@ -417,13 +425,17 @@ function Highlights({
     ? showMoney
       ? formatMoneyCompact(
           invoices12.reduce(
-            (s, i) => s + (i.type === "credit_note" ? -(i.goodsTotal ?? 0) : (i.goodsTotal ?? 0)),
+            (s, i) => s + (i.type === "credit_note" ? -1 : 1) * inCad(i.goodsTotal, i),
             0,
           ),
         )
       : formatInteger(invoices12.length)
     : undefined;
   const lastOrder = orderRows?.[0];
+  // US dollar orders and invoices are added up in C$: say so where there are any.
+  const inCadNote =
+    showMoney &&
+    [...(orderRows ?? []), ...(invoiceRows ?? [])].some((r) => r.currencyCode !== "CAD");
 
   return (
     <section className="bg-card shadow-card grid grid-cols-2 overflow-hidden rounded-xl @2xl:grid-cols-4">
@@ -457,6 +469,11 @@ function Highlights({
         value={openTasks === undefined ? undefined : formatInteger(openTasks)}
         sub={openTasks ? "Follow-ups waiting" : "Nothing to follow up"}
       />
+      {inCadNote && (
+        <p className="text-muted-foreground col-span-full border-t px-4 py-2 text-xs">
+          {IN_CAD_NOTE}
+        </p>
+      )}
     </section>
   );
 }
@@ -486,6 +503,12 @@ function Highlight({
 /* -------------------------------------------------------------------------------------------- */
 /* Sidebar                                                                                      */
 /* -------------------------------------------------------------------------------------------- */
+
+/** A delivery code with its description from Setup > Codes: "ZZA · ZZ north run". */
+function DeliveryCodeLabel({ code }: { readonly code: string }) {
+  const options = useDeliveryCodeOptions(code);
+  return <>{options.find((o) => o.value === code)?.label ?? code}</>;
+}
 
 function Facts({ children }: { readonly children: ReactNode }) {
   return <dl className="divide-border/70 -my-1 divide-y">{children}</dl>;
@@ -544,6 +567,21 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
           <Fact label="Call ahead">{c.callAheadNote || "Phone before arriving"}</Fact>
         )}
         <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
+        {c.deliveryCode && (
+          <Fact label="Delivery code">
+            <DeliveryCodeLabel code={c.deliveryCode} />
+          </Fact>
+        )}
+        {c.zoneCode && (
+          <Fact label="Zone" mono>
+            {c.zoneCode}
+          </Fact>
+        )}
+        {c.deliveryRestrictions.length > 0 && (
+          <Fact label="Delivery restrictions">
+            {c.deliveryRestrictions.map((r) => restrictionLabels[r]).join(", ")}
+          </Fact>
+        )}
         <Fact label="Payment terms">{c.paymentTerms}</Fact>
         <Fact label="Credit limit">
           {c.creditLimit > 0 ? (
@@ -574,9 +612,13 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
             {c.altCode}
           </Fact>
         )}
-        {(c.areaCode || c.classificationCode || c.sectorCode || c.marketCode) && (
+        {(c.areaCode ||
+          c.classificationCode ||
+          c.sectorCode ||
+          c.marketCode ||
+          c.enquirySourceCode) && (
           <Fact label="Segment">
-            {[c.areaCode, c.classificationCode, c.sectorCode, c.marketCode]
+            {[c.areaCode, c.classificationCode, c.sectorCode, c.marketCode, c.enquirySourceCode]
               .filter(Boolean)
               .join(" · ")}
           </Fact>

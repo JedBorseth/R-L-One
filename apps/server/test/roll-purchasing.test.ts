@@ -291,7 +291,12 @@ layer(TestLive)("chipboard rolls", (it) => {
       const notWon = yield* client.rollNeeds({ quoteNo: draft.quoteNo }).pipe(Effect.flip);
       expect(notWon._tag).toBe("InvalidState");
 
+      // Its board priced by hand: no price book is this test's to count on.
       const box = yield* quotes.createQuote({ quoteType: "slotted", customerCode });
+      yield* quotes.saveQuote({
+        quoteNo: box.quoteNo,
+        inputs: { ...(box.inputs as Record<string, unknown>), msfOverride: 100 },
+      });
       yield* win(box.quoteNo);
       const noRolls = yield* client.rollNeeds({ quoteNo: box.quoteNo }).pipe(Effect.flip);
       expect(noRolls._tag).toBe("InvalidState");

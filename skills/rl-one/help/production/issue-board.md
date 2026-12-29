@@ -112,6 +112,7 @@ same PO they came from.
   costed with the board actually issued.
 - Several boards can go in one issue. If an issue fails partway, the lines that went through
   are marked Issued and aren't sent again when you retry.
+- Sheets are whole numbers.
 - Damaged and short are on record only: stock comes off by the sheets issued.
 - Until board is issued, the job page warns, and production and stock can't be booked. The
   tablet won't start a timer.

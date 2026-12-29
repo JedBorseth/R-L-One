@@ -33,6 +33,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderRef } from "@/components/links";
+import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -52,10 +53,10 @@ import {
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
-import { customerListAtom } from "@/rpc/customers";
 import {
   dashboardMinimumStockAtom,
   dashboardSummaryQuery,
+  onStopCustomersAtom,
   recentOrdersAtom,
 } from "@/rpc/dashboard";
 import { accountingCalendarAtom } from "@/rpc/finance";
@@ -106,12 +107,7 @@ function useLowStock() {
 /** Active customers on stop; null when the user may not list customers. */
 function useOnStop(enabled = true) {
   const { canCall } = useAccess();
-  const result = useAtomValue(queryIf(enabled && canCall("listCustomers"), () => customerListAtom));
-  return AsyncResult.map(result, (customers) =>
-    customers === null
-      ? null
-      : customers.filter((c) => c.creditStatus === "on_stop" && !c.inactive),
-  );
+  return useAtomValue(queryIf(enabled && canCall("listCustomers"), () => onStopCustomersAtom));
 }
 
 /** Net sales by month, this month to date against the same days last month. */
@@ -512,7 +508,8 @@ export function RecentOrdersPanel({ today }: { readonly today: string }) {
 /** Parts below their minimum stock, the shortest first. */
 export function LowStockPanel() {
   const result = useLowStock();
-  const lines = loaded(result);
+  const toReorder = loaded(result);
+  const lines = useMemo(() => toReorder?.filter(isBelowMinimum) ?? toReorder, [toReorder]);
   const shortest = useMemo(
     () => (lines ? [...lines].sort((a, b) => b.shortfall - a.shortfall).slice(0, 8) : undefined),
     [lines],

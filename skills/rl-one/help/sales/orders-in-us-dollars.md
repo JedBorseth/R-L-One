@@ -32,6 +32,9 @@ rate, which is only for buying US$ board.
   line. While entering, the line says "In USD: Canadian prices converted at C$… = US$1", and
   the price box reads "(USD)".
 - **Typed prices, charges and freight** on a USD order are US dollars.
+- **What the item keeps in Canadian dollars** is turned into US dollars at the order's rate: its
+  pallet price, the one-time charges of its quote that order entry fills in, and the minimum
+  order value a line is held to.
 - **Lines added later, amendments and freight** use the order's own rate, not today's.
 - **Changing the divisor** affects orders entered after the change only. **Changing the
   account's currency** affects new orders only; orders already entered keep theirs.

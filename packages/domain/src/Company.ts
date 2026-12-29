@@ -1,6 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { Authentication } from "./Auth.ts";
 import { ValidationFailed } from "./Common.ts";
 
@@ -59,30 +60,35 @@ export const CompanySettings = Schema.Struct({
    * booking its last to stock or reconciling it asks why (`CloseOut.ts`). 5 unless changed.
    */
   yieldTolerancePct: Schema.Number,
+  /**
+   * Ink to order flags an ink whose on hand was not counted in this many days
+   * (`DEFAULT_INK_COUNT_DAYS`, 30, unless changed).
+   */
+  inkCountDays: Schema.Int,
   updatedAt: Schema.Date,
 });
 export type CompanySettings = typeof CompanySettings.Type;
 
+/**
+ * What to change in the company's details: a field left out keeps what is saved, so two people
+ * changing different fields don't undo each other.
+ */
 export const UpdateCompanySettingsPayload = Schema.Struct({
   ...companyFields,
-  /** Omitted keeps the instructions already saved. */
-  paymentInstructions: Schema.optionalKey(PaymentInstructions),
-  /** Omitted keeps the target already saved; null clears it. */
-  revenuePerLabourHourTarget: Schema.optionalKey(Schema.NullOr(RevenueTarget)),
-  /** Omitted keeps the percentage already saved. */
-  stockBoardOveragePct: Schema.optionalKey(BoardOveragePct),
-  /** Omitted keeps the tolerance already saved. */
-  yieldTolerancePct: Schema.optionalKey(
-    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
-  ),
-});
+  paymentInstructions: PaymentInstructions,
+  /** Null clears it. */
+  revenuePerLabourHourTarget: Schema.NullOr(RevenueTarget),
+  stockBoardOveragePct: BoardOveragePct,
+  yieldTolerancePct: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
+  inkCountDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 })),
+}).mapFields(Struct.map(Schema.optionalKey));
 export type UpdateCompanySettingsPayload = typeof UpdateCompanySettingsPayload.Type;
 
 export class CompanyRpcs extends RpcGroup.make(
   Rpc.make("getCompanySettings", {
     success: CompanySettings,
   }),
-  /** Replaces the whole record. */
+  /** Changes the fields given. */
   Rpc.make("updateCompanySettings", {
     payload: UpdateCompanySettingsPayload,
     success: CompanySettings,

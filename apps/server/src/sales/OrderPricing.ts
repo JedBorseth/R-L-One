@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
-import { isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
+import { amountIn, isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 
 /** A price as it stood on a date (`price_on`), and the price row it came from. */
 const PricedRow = Schema.Struct({
@@ -66,21 +66,24 @@ export const manualPrice = (price: number): LinePricing => ({
   row: null,
 });
 
-/** Prices are kept to 4 decimals. */
-const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
+const roundTo = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
 /**
  * Breaks and bands hold a price per piece, whatever the spec's price unit (`setQtyBreaks`
  * works it out as cost per 1,000 / 1,000 x markup); an order or invoice line holds its price
  * per its price unit. `per` is the unit's `perValue`: 1 each, 100 per hundred, 1,000 per
- * thousand, and 0 for a lot, whose price is the whole quantity's.
+ * thousand, and 0 for a lot, whose price is the whole quantity's: a sum of money, so to the
+ * cent. A line's other prices are kept to 4 decimals.
  */
 export const toUnitPrice = (perPiece: number, per: number, quantity: number) =>
-  round4(per === 0 ? perPiece * quantity : perPiece * per);
+  per === 0 ? roundTo(perPiece * quantity, 2) : roundTo(perPiece * per, 4);
 
-/** A line's price per its unit back to a price per piece, for a price list. */
+/**
+ * A line's price per its unit back to a price per piece, for a price list: to 8 decimals, as
+ * the list keeps it, so that `toUnitPrice` gives a repeat order the same price again.
+ */
 export const toPiecePrice = (price: number, per: number, quantity: number) =>
-  round4(per === 0 ? (quantity > 0 ? price / quantity : 0) : price / per);
+  roundTo(per === 0 ? (quantity > 0 ? price / quantity : 0) : price / per, 8);
 
 /**
  * A row in the sale's currency: as it is when already in it (or for a Canadian dollar sale,
@@ -168,11 +171,13 @@ export class OrderPricing extends Context.Service<
     }>;
     /**
      * The minimum order value of the break a quantity falls in: the highest at or below it,
-     * else the smallest (go-live questionnaire Q6). Null when that break has none.
+     * else the smallest (go-live questionnaire Q6), in the sale's currency (a break's own is
+     * in Canadian dollars). Null when that break has none.
      */
     readonly minimum: (
       specVersionId: number,
       quantity: number,
+      currency: SaleCurrency,
     ) => Effect.Effect<{ readonly breakQuantity: number; readonly minOrderValue: number } | null>;
     /**
      * Refuses a line worth less than the minimum order value, unless `accept`; then returns
@@ -183,6 +188,8 @@ export class OrderPricing extends Context.Service<
       readonly quantity: number;
       readonly price: number;
       readonly priceUnitCode: string;
+      /** What `price` is in. */
+      readonly currency: SaleCurrency;
       readonly accept: boolean;
     }) => Effect.Effect<AcceptedMinimum | null, BelowMinimumOrderValue, CurrentUser>;
     /** The line's value, to the cent (`priced_value`). */
@@ -200,8 +207,11 @@ export class OrderPricing extends Context.Service<
       priceUnitCode: string,
       quantity: number,
     ) => Effect.Effect<number>;
-    /** Cost per each from the matching or nearest lower quantity break; 0 if unknown. */
-    readonly cost: (specVersionId: number, quantity: number) => Effect.Effect<number>;
+    /**
+     * Cost per each at a quantity, in Canadian dollars: the spec's costed break at or below
+     * it, else the smallest above it. Null when the spec has no costed break.
+     */
+    readonly cost: (specVersionId: number, quantity: number) => Effect.Effect<number | null>;
   }
 >()("rl-one/sales/OrderPricing") {
   static readonly layer = Layer.effect(
@@ -328,7 +338,7 @@ export class OrderPricing extends Context.Service<
         };
       });
 
-      const minimum = (specVersionId: number, quantity: number) =>
+      const minimum = (specVersionId: number, quantity: number, currency: SaleCurrency) =>
         sql`
           SELECT quantity::float8 AS quantity, min_order_value::float8 AS "minOrderValue"
           FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}
@@ -340,7 +350,10 @@ export class OrderPricing extends Context.Service<
           Effect.map(([row]) =>
             !row || row.minOrderValue === null
               ? null
-              : { breakQuantity: row.quantity, minOrderValue: row.minOrderValue },
+              : {
+                  breakQuantity: row.quantity,
+                  minOrderValue: amountIn(row.minOrderValue, currency),
+                },
           ),
           Effect.orDie,
         );
@@ -359,9 +372,10 @@ export class OrderPricing extends Context.Service<
         readonly quantity: number;
         readonly price: number;
         readonly priceUnitCode: string;
+        readonly currency: SaleCurrency;
         readonly accept: boolean;
       }) {
-        const found = yield* minimum(line.specVersionId, line.quantity);
+        const found = yield* minimum(line.specVersionId, line.quantity, line.currency);
         if (!found) return null;
         const lineValue = yield* value(line.quantity, line.price, line.priceUnitCode);
         if (lineValue >= found.minOrderValue) return null;
@@ -379,11 +393,13 @@ export class OrderPricing extends Context.Service<
       const cost = (specVersionId: number, quantity: number) =>
         sql`
           SELECT (total_cost_per_1000 / 1000)::float8 AS value FROM spec_qty_breaks
-          WHERE spec_version_id = ${specVersionId} AND quantity <= ${quantity}
-          ORDER BY quantity DESC LIMIT 1
+          WHERE spec_version_id = ${specVersionId} AND total_cost_per_1000 IS NOT NULL
+          ORDER BY (quantity <= ${quantity}) DESC,
+                   CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
+          LIMIT 1
         `.pipe(
           Effect.flatMap(decodeNumbers),
-          Effect.map((rows) => rows[0]?.value ?? 0),
+          Effect.map((rows) => rows[0]?.value ?? null),
           Effect.orDie,
         );
 

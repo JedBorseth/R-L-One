@@ -30,7 +30,9 @@ blank without `prices.view`.
 quantity, Pallet length (in) and width (in). **Save freight settings**.
 
 Freight is only added for accounts that tick **Apply delivery charge** (on the customer). The
-shipper sees it in the Create BOL dialog and can change or remove it.
+shipper sees it in the Create BOL dialog and can change or remove it. An account's **Delivery
+code** is set on the customer too: **Edit**, under Delivery
+([Edit a customer](../sales/edit-a-customer.md)).
 
 ## Delivery post codes
 
@@ -43,11 +45,17 @@ Columns: Post code, Covers, Zone, Own price, Colour. **New post code**:
 5. **Colour on the schedules** tints its rows on the delivery schedules and collection schedule.
 6. **Save post code**.
 
+**Delete** on a row takes a post code off the list, after asking. A new post code already on the
+list is refused: edit the one there.
+
 ## Good to know
 
 - An exact post code wins over a prefix, and a longer prefix over a shorter one.
+- A price per kilogram, ton, tonne or litre is charged on the BOL's weight or volume converted
+  from pounds and cubic feet.
 - When something the method needs is missing (no pallets, no delivery code, a zone with no
-  price), there is no freight and the shipment dialog says why.
+  price), there is no freight and the shipment dialog says why. Pallets typed on only some lines
+  show no freight there; after shipping, the lines left blank count their stock pallets.
 - Delivery code and zone prices are on Setup → Codes.
 - How RL Packaging charges freight is still the owner's decision; until then leave it at No
   automatic freight.

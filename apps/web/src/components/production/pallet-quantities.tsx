@@ -89,12 +89,16 @@ export interface PalletSplit {
 }
 
 /**
- * The pallet breakdown of a booking of `quantity`: lines of so many pallets at so many each,
- * starting from full pallets of `perPallet` and a part pallet for the rest (gap 5.6), and
- * following the quantity until someone types a line of their own.
+ * The pallet breakdown of a booking of `quantity`, given the lines someone typed (`own`, null
+ * while they have typed none) and how to keep them: for a form that holds several breakdowns,
+ * where {@link usePalletSplit} holds one.
  */
-export function usePalletSplit(quantity: number, perPallet: number): PalletSplit {
-  const [own, setOwn] = useState<ReadonlyArray<PalletRow> | null>(null);
+export const palletSplitOf = (
+  quantity: number,
+  perPallet: number,
+  own: ReadonlyArray<PalletRow> | null,
+  setOwn: (rows: ReadonlyArray<PalletRow> | null) => void,
+): PalletSplit => {
   const rows = own ?? palletRows(palletsFor(quantity, perPallet));
   const quantities = expandRows(rows);
   const total = quantities.reduce((sum, q) => sum + q, 0);
@@ -125,6 +129,16 @@ export function usePalletSplit(quantity: number, perPallet: number): PalletSplit
     setRows: setOwn,
     refill: () => setOwn(null),
   };
+};
+
+/**
+ * The pallet breakdown of a booking of `quantity`: lines of so many pallets at so many each,
+ * starting from full pallets of `perPallet` and a part pallet for the rest (gap 5.6), and
+ * following the quantity until someone types a line of their own.
+ */
+export function usePalletSplit(quantity: number, perPallet: number): PalletSplit {
+  const [own, setOwn] = useState<ReadonlyArray<PalletRow> | null>(null);
+  return palletSplitOf(quantity, perPallet, own, setOwn);
 }
 
 /**
@@ -132,7 +146,14 @@ export function usePalletSplit(quantity: number, perPallet: number): PalletSplit
  * many pallets at so many a pallet, with its line total, and a total that must match the
  * quantity booked.
  */
-export function PalletQuantities({ split }: { readonly split: PalletSplit }) {
+export function PalletQuantities({
+  split,
+  autoFocus = false,
+}: {
+  readonly split: PalletSplit;
+  /** Put the cursor in the first line when the breakdown appears (it was opened by a button). */
+  readonly autoFocus?: boolean;
+}) {
   const { rows, quantity, total, balanced } = split;
   const change = (index: number, field: keyof PalletRow, text: string) =>
     split.setRows(rows.map((r, i) => (i === index ? { ...r, [field]: text } : r)));
@@ -165,6 +186,7 @@ export function PalletQuantities({ split }: { readonly split: PalletSplit }) {
                       min={1}
                       step="1"
                       aria-label={`No. pallets, line ${index + 1}`}
+                      autoFocus={autoFocus && index === 0}
                       className="h-8 tabular"
                       value={row.count}
                       onChange={(e) => change(index, "count", e.target.value)}

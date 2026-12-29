@@ -5,6 +5,12 @@ import { formatInteger, formatNumber } from "@/lib/format";
 import { categoryLabels } from "./model";
 
 /**
+ * Whether a part of the re-order list is short of its minimum: the list also has parts at their
+ * re-order level that are still above it.
+ */
+export const isBelowMinimum = (line: { readonly shortfall: number }) => line.shortfall > 0;
+
+/**
  * Parts short of their minimum, worst first: a bar of how much of the minimum is covered
  * by free stock (solid) and stock on order (light), and the shortfall.
  */

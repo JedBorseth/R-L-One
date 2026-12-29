@@ -1,4 +1,6 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { Tooling, ToolingCondition, ToolingKind, ToolingSpecUse } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
@@ -94,6 +96,26 @@ function Bought({ tool }: { readonly tool: Tooling }) {
 }
 
 /**
+ * The Files dialog with the list's latest copy of its tool. It stands outside the list, so a
+ * search landing or the list reloading never closes it over what is being typed.
+ */
+function LatestToolingFiles({
+  listAtom,
+  tool,
+  onClose,
+}: {
+  readonly listAtom: ReturnType<typeof toolingListAtom>;
+  readonly tool: Tooling;
+  readonly onClose: () => void;
+}) {
+  const rows = AsyncResult.getOrElse(useAtomValue(listAtom), () => []);
+  const latest = rows.find((t) => t.id === tool.id);
+  const [seen, setSeen] = useState(tool);
+  if (latest !== undefined && latest !== seen) setSeen(latest);
+  return <ToolingFilesDialog tool={latest ?? seen} onOpenChange={(open) => !open && onClose()} />;
+}
+
+/**
  * The register of one kind of tool (OrderlineBOX Forme List / Stereo List): every die or plate
  * with where it is and its condition, searchable and filtered by condition, with add, edit and
  * retire.
@@ -114,8 +136,8 @@ export function ToolingPage({
   const [inking, setInking] = useState<Tooling | null>(null);
   const [flagging, setFlagging] = useState<Tooling | null>(null);
   const [repairing, setRepairing] = useState<Tooling | null>(null);
-  /** The tool whose Files dialog is open, by id so it shows the list's latest copy. */
-  const [filesOf, setFilesOf] = useState<number | null>(null);
+  /** The tool whose Files dialog is open. */
+  const [filesOf, setFilesOf] = useState<Tooling | null>(null);
   const { canCall } = useAccess();
   const canEdit = canCall("updateTooling");
   const canFlag = canCall("flagToolingRepair");
@@ -184,7 +206,7 @@ export function ToolingPage({
     { header: "Items", cell: (t) => <SpecList specs={t.specs} /> },
     {
       header: "Files",
-      cell: (t) => <ToolingFilesButton tool={t} onOpen={() => setFilesOf(t.id)} />,
+      cell: (t) => <ToolingFilesButton tool={t} onOpen={() => setFilesOf(t)} />,
       keep: true,
     },
     {
@@ -262,30 +284,25 @@ export function ToolingPage({
         </FilterBar>
         <QueryView atom={listAtom}>
           {(rows) => (
-            <>
-              <DataTable
-                rows={rows}
-                columns={shownColumns}
-                rowKey={(t) => t.id}
-                onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
-                empty={
-                  search.repair && !search.q && !search.condition
-                    ? `No ${name}s need repair.`
-                    : search.q || search.condition || search.repair
-                      ? `No ${name}s match.`
-                      : `No ${name}s yet. Add the first with “New ${name}”.`
-                }
-              />
-              <ToolingFilesDialog
-                tool={rows.find((t) => t.id === filesOf) ?? null}
-                onOpenChange={(open) => {
-                  if (!open) setFilesOf(null);
-                }}
-              />
-            </>
+            <DataTable
+              rows={rows}
+              columns={shownColumns}
+              rowKey={(t) => t.id}
+              onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
+              empty={
+                search.repair && !search.q && !search.condition
+                  ? `No ${name}s need repair.`
+                  : search.q || search.condition || search.repair
+                    ? `No ${name}s match.`
+                    : `No ${name}s yet. Add the first with “New ${name}”.`
+              }
+            />
           )}
         </QueryView>
       </Panel>
+      {filesOf !== null && (
+        <LatestToolingFiles listAtom={listAtom} tool={filesOf} onClose={() => setFilesOf(null)} />
+      )}
       <ToolingDialog
         open={editing !== null}
         kind={kind}

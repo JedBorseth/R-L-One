@@ -198,6 +198,42 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
     }),
   );
 
+  it.effect("says you watch a record even when you are left out of who watches it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* makeClient;
+      const code = yield* fixtures.customer(zz("WH"));
+      const get = (user: StaffUser, key = code) =>
+        client.getRecordWatch({ kind: "customer", key }).pipe(
+          as(user),
+          Effect.map((found) => ({
+            watching: found.watching,
+            others: found.others.map((w) => w.name),
+          })),
+        );
+      const moved = yield* staff("ZZ Moved");
+      const left = yield* staff("ZZ Left");
+      const stopped = yield* staff("ZZ Stopped");
+      expect(yield* get(moved)).toEqual({ watching: false, others: [] });
+
+      for (const person of [moved, left, stopped]) yield* watch(client, person, "customer", code);
+      yield* unwatch(client, stopped, "customer", code);
+      expect(yield* get(moved)).toEqual({ watching: true, others: ["ZZ Left"] });
+      expect(yield* get(stopped)).toEqual({ watching: false, others: ["ZZ Left", "ZZ Moved"] });
+
+      // `moved` can no longer open customers, and `left` is disabled: calls already on their way
+      // carry the roles they had.
+      yield* sql`UPDATE staff_roles SET role = 'driver' WHERE user_id = ${moved.id}`;
+      yield* sql`
+        INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${left.id}, ${testUser.id})
+      `;
+      expect(yield* get(moved)).toEqual({ watching: true, others: [] });
+      expect(yield* get(left, ` ${code.toLowerCase()} `)).toEqual({ watching: true, others: [] });
+      expect(yield* get(stopped)).toEqual({ watching: false, others: [] });
+      expect(yield* get(left, zz("NO"))).toEqual({ watching: false, others: [] });
+    }),
+  );
+
   it.effect("tells watchers of key changes, but not of other edits or their own", () =>
     Effect.gen(function* () {
       const client = yield* makeClient;

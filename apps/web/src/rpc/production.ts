@@ -156,6 +156,9 @@ export const completeOperationAtom = RlOneClient.mutation("completeOperation");
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
 /** Batch bookings (PCKt033): many lines at once, each booked on its own. */
 export const bookProductionBatchAtom = RlOneClient.mutation("bookProductionBatch");
+/** One machine's outstanding jobs planned on or before `through`, late ones included. */
+export const machineJobsQuery = (machineCode: string, through: IsoDate) =>
+  RlOneClient.query("machineJobs", { machineCode, through }, { reactivityKeys: [productionKey] });
 /** Read on demand by the batch screen as rows are added (not kept as live queries). */
 export const fetchMachineJobsAtom = RlOneClient.lookup("machineJobs");
 export const fetchWorksOrderAtom = RlOneClient.lookup("getWorksOrder");

@@ -15,7 +15,8 @@ import { RowId, ValidationFailed } from "./Common.ts";
  * they are in (they commented there, or were mentioned there, before); somebody commented on
  * a record they watch (`watched`), or changed it in a way that matters (`change`: a quote
  * won, an order cancelled); somebody else gave them a CRM follow-up (`assigned`); or one of
- * their follow-ups is due (`due`, the morning reminder RL One sends itself).
+ * their follow-ups is due (`due`, the morning reminder RL One sends itself); or a shop floor
+ * tablet reported a problem of a kind they are set to hear about (`problem`, docs/floor-problems.md).
  */
 export const NOTIFICATION_KINDS = [
   "mention",
@@ -24,6 +25,7 @@ export const NOTIFICATION_KINDS = [
   "change",
   "assigned",
   "due",
+  "problem",
 ] as const;
 export const NotificationKind = Schema.Literals(NOTIFICATION_KINDS);
 export type NotificationKind = typeof NotificationKind.Type;
@@ -44,6 +46,7 @@ export const NotificationSettings = Schema.Struct({
   change: NotificationChannels,
   assigned: NotificationChannels,
   due: NotificationChannels,
+  problem: NotificationChannels,
   /** Watch each quote, sales order and item they create. */
   autoWatchCreate: Schema.Boolean,
   /** Watch each record they comment on. */
@@ -61,6 +64,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   change: both,
   assigned: both,
   due: both,
+  problem: both,
   autoWatchCreate: false,
   autoWatchComment: false,
   autoWatchCustomers: false,
@@ -74,6 +78,7 @@ export const NotificationSettingsPatch = Schema.Struct({
   change: Schema.optionalKey(NotificationChannels),
   assigned: Schema.optionalKey(NotificationChannels),
   due: Schema.optionalKey(NotificationChannels),
+  problem: Schema.optionalKey(NotificationChannels),
   autoWatchCreate: Schema.optionalKey(Schema.Boolean),
   autoWatchComment: Schema.optionalKey(Schema.Boolean),
   autoWatchCustomers: Schema.optionalKey(Schema.Boolean),

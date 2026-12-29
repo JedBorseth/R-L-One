@@ -832,6 +832,26 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(yield* poLine(third.poLineId)).toEqual({ status: "part_received", woNo: null });
     }),
   );
+  it.effect("counts no money for a line made without invoicing", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { customerCode, specNo } = yield* setup();
+      const line = { specNo, quantity: 500, dueOn: day("2033-03-04") };
+      const { order } = yield* client.createOrderFromSpec(line);
+      yield* client.createOrderFromSpec({
+        ...line,
+        orderNo: order.orderNo,
+        orderType: "works_only",
+      });
+      // Two lines of 500 at 2.00: one is invoiced when it ships, the other never is.
+      const ack = yield* client.getOrderAcknowledgement({ orderNo: order.orderNo });
+      expect(ack.lines).toHaveLength(2);
+      expect(ack.total).toBe(1000);
+      const [listed] = yield* client.listSalesOrders({ customerCode });
+      expect(listed!.outstandingValue).toBe(1000);
+    }),
+  );
+
   it.effect("prints and marks acknowledgements for a range of orders", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);

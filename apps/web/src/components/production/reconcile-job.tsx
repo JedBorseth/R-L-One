@@ -19,6 +19,7 @@ import { AlertCircleIcon, ScaleIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { useDirtyDialog } from "@/components/confirm";
 import { inchesTo16ths } from "@/components/stock/move-to-trim-dialog";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
@@ -195,6 +196,26 @@ function ReconcileForm({
   const [trimAnyway, setTrimAnyway] = useState(false);
   const [usedRack, setUsedRack] = useState(false);
   const [rackPo, setRackPo] = useState("");
+  const filled = JSON.stringify([
+    boardId,
+    numberUpText,
+    sheetsText,
+    goodText,
+    scrapText,
+    palletsText,
+    initials,
+    operatorCode,
+    reason,
+    trimText,
+    trimWidth,
+    trimLength,
+    trimPo,
+    trimAnyway,
+    usedRack,
+    rackPo,
+  ]);
+  const [opened] = useState(filled);
+  useDirtyDialog(filled !== opened);
 
   const chosen = options.find((o) => o.id === boardId);
   const issuedBoard = facts.boards.find((b) => b.partId === boardId);

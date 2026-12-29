@@ -44,7 +44,8 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - **Tax codes**: the rate, optionally split into named parts (such as GST and PST), and a
   registration number that prints for that tax.
 - **Classifications**: a margin range (from % to %) and a nominal code.
-- **Pallet types**: what an empty pallet weighs (kg).
+- **Pallet types**: what an empty pallet weighs (kg). Sizes, their stock, supplier and minimum
+  are kept on [Empty pallets](../purchasing-stock/empty-pallets.md).
 - **Warehouses**: which one is the **Default warehouse** (exactly one).
 - **Stock locations**: **Customer site of** a customer's account code, for stock held at a
   customer.
@@ -54,6 +55,13 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - **Outside processes**: expense codes, and below the list, **Supplier contracts**: who does
   each process, at what cost, any blanket PO, and the preferred supplier that fills in a new
   outwork PO.
+- **Standard PO notes**: this table has **Note text** in place of **Description**, a box of
+  several lines: the text that goes on the purchase order. **Add standard note** on a
+  new PO, a PO's **Edit** and the back-to-back dialog copies it into the PO's notes (see
+  [Raise a purchase order](../purchasing-stock/raise-a-purchase-order.md)). A retired note is
+  no longer offered, and changing a note does not change POs already raised. A note whose text
+  is only its own code is not offered: that is how an empty block came across from the old
+  system.
 - **CRM task types**: the **Initial default task** raised to follow up a quote when it's sent.
 - **Income accounts**: which is the **Default income account** (exactly one), that goods lines
   are charged to.
@@ -72,6 +80,10 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 ## Good to know
 
 - Codes can't be renamed: add the new code and retire the old one.
+- Capitals don't make a new code: `abc` is refused when the table has `ABC`.
+- Saving a code that was retired keeps it retired: RL One says so, with a **Restore** button.
+- A tax rate is 0 to 100%.
+- Two people can change the same code: each save changes only the fields that person changed.
 - A retired code stays on every record that already uses it; it just isn't offered for new ones.
 - Changes are kept in History like any record.
 

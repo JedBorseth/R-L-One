@@ -6,6 +6,8 @@ import {
   type CalcResult,
   emptyResult,
   priceBreaks,
+  round,
+  sentPriceOverrides,
   unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
 
@@ -146,6 +148,55 @@ describe("priceBreaks", () => {
   });
 });
 
+describe("round", () => {
+  // Against Postgres itself, on random prices: apps/server/test/money-rounding.test.ts.
+  it("rounds a half away from zero, whatever the size of the number", () => {
+    expect(round(25 * 1.005, 2)).toBe(25.13);
+    expect(round(525 * 0.031, 2)).toBe(16.28);
+    expect(round(24 * 1.005, 2)).toBe(24.12);
+    expect(round(1234567.4949999, 2)).toBe(1234567.49);
+    expect(round(-1.005, 2)).toBe(-1.01);
+    expect(round(-25 * 1.005, 2)).toBe(-25.13);
+    expect(round(-0.001, 2)).toBe(0);
+  });
+});
+
+describe("sentPriceOverrides", () => {
+  const priced = (...columns: ReadonlyArray<CalcColumn>) =>
+    applyMinimumPerBreak(resultOf(...columns), 2000);
+  const small = col({ key: "q300", qty: 300, pricePerPc: 2, total: 600 });
+  const mid = col({ key: "q700", qty: 700, pricePerPc: 2, total: 1400 });
+  const big = col({ key: "q5000", qty: 5000, pricePerPc: 2.0014, total: 10007 });
+  const offer = (result: CalcResult, overrides: Record<string, number>) =>
+    priceBreaks(result, overrides).map((b) => [b.unitPrice, b.total]);
+
+  it("keeps the price and total of a break sent at a minimum, whatever it costs now", () => {
+    const sent = priceBreaks(priced(small, mid, big), {});
+    const kept = sentPriceOverrides(sent);
+    const asSent = [
+      [6.6667, 2000],
+      [2.8571, 2000],
+      [2.001, 10005],
+    ];
+    expect(sent.map((b) => [b.unitPrice, b.total])).toEqual(asSent);
+    expect(offer(priced(small, mid, big), kept)).toEqual(asSent);
+    // Dearer since: no break needs the minimum any more.
+    const dearer = resultOf(...[small, mid, big].map((c) => ({ ...c, pricePerPc: 9 })));
+    expect(offer(dearer, kept)).toEqual(asSent);
+    expect(priceBreaks(dearer, kept)[0]).toMatchObject({
+      priceOverride: true,
+      calcUnitPrice: 9,
+      // 2,000.00 against 300 at $1.50.
+      marginPct: 77.5,
+    });
+  });
+
+  it("gives way to a price typed on the requote", () => {
+    const kept = sentPriceOverrides(priceBreaks(priced(small), {}));
+    expect(offer(priced(small), { ...kept, "300": 7.1239 })).toEqual([[7.124, 2137.2]]);
+  });
+});
+
 describe("breakForQuantity", () => {
   const breaks = [{ quantity: 1000 }, { quantity: 5000 }, { quantity: 2500 }];
   it("takes the largest break at or below the quantity", () => {
@@ -198,6 +249,20 @@ describe("applyMinimumPerBreak", () => {
     expect(res.rows.at(-1)?.key).toBe("minBreakValue");
     // The quoted break keeps the exact minimum total, and its margin follows it.
     expect(priceBreaks(res, {})[0]).toMatchObject({ unitPrice: 3, total: 150, marginPct: 50 });
+  });
+
+  it("counts what the break is billed, at its rounded price", () => {
+    // 0.095486 × 10,500 is $1,002.60, but the break bills $0.095 each: $997.50.
+    const res = applyMinimumPerBreak(
+      resultOf(col({ qty: 10500, pricePerPc: 0.095486, total: 0.095486 * 10500 })),
+      1000,
+    );
+    expect(priceBreaks(res, {})[0]).toMatchObject({ unitPrice: 0.0952, total: 1000 });
+    // A higher minimum the engine charged stays.
+    const engine = resultOf(
+      col({ qty: 3000, pricePerPc: 0.3334, total: 1000.1, values: { minApplied: 1 } }),
+    );
+    expect(applyMinimumPerBreak(engine, 1000)).toBe(engine);
   });
 
   it("a typed price still wins over the minimum", () => {

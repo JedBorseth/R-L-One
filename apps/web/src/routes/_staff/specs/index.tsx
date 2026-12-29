@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type SpecStatus, type SpecSummary, specSorts } from "@rl-one/domain";
+import {
+  canViewOriginalQuotes,
+  type SpecStatus,
+  type SpecSummary,
+  specSorts,
+} from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -53,6 +58,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate, formatMoneyWhole, formatNumber } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { itemNo } from "@/lib/search-params";
@@ -68,6 +74,8 @@ interface SpecsSearch extends TableSearch {
   readonly stocked?: true;
   /** Only items converted by AI that nobody has checked yet. */
   readonly ai?: true;
+  /** Only items converted by AI without their original quote files: to attach by hand. */
+  readonly noquote?: true;
 }
 
 export const Route = createFileRoute("/_staff/specs/")({
@@ -80,6 +88,7 @@ export const Route = createFileRoute("/_staff/specs/")({
       ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
       ...(search.stocked === true || search.stocked === "true" ? { stocked: true } : {}),
       ...(search.ai === true || search.ai === "true" ? { ai: true } : {}),
+      ...(search.noquote === true || search.noquote === "true" ? { noquote: true } : {}),
     };
   },
   component: SpecsPage,
@@ -260,6 +269,9 @@ function SpecCatalogue() {
   const archived = search.archived === true;
   const stocked = search.stocked === true;
   const aiOnly = search.ai === true;
+  const access = useAccess();
+  const seesOriginals = canViewOriginalQuotes(access.can);
+  const noQuote = seesOriginals && search.noquote === true;
   // The blank size is for the approval queue (OrderlineBOX Approve Prices, PCKt015).
   const startFilters =
     search.status === "awaiting" ? [{ id: "status", value: ["pending", "unapproved"] }] : [];
@@ -270,17 +282,18 @@ function SpecCatalogue() {
       archived,
       ...(stocked ? { stockedOnly: true } : {}),
       ...(aiOnly ? { aiUnreviewed: true } : {}),
+      ...(noQuote ? { noOriginalQuote: true } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<SpecStatus> } : {}),
       ...(query.sort && serverSorts.includes(query.sort.by)
         ? { sort: query.sort as { by: (typeof specSorts)[number]; desc: boolean } }
         : {}),
     };
-  }, [archived, stocked, aiOnly, query]);
+  }, [archived, stocked, aiOnly, noQuote, query]);
   const list = useInfiniteList("pageSpecs", payload, specCataloguePaging);
   const { result, rows } = list;
   // The potential value a year is a selling value: blank from the server without `prices.view`.
-  const showPrices = useAccess().can("prices.view");
+  const showPrices = access.can("prices.view");
   const table = useDataTable({
     urlState: true,
     server: { sorts: serverSorts },
@@ -292,7 +305,8 @@ function SpecCatalogue() {
       columnFilters: startFilters,
     },
   });
-  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0 || aiOnly;
+  const filtered =
+    query.search !== undefined || Object.keys(query.filters).length > 0 || aiOnly || noQuote;
   const openSummary = rows?.find((r) => r.specNo === search.spec);
 
   return (
@@ -340,6 +354,19 @@ function SpecCatalogue() {
                 })
               }
             />
+            {seesOriginals && (
+              <CheckboxFilter
+                label="No original quote"
+                checked={noQuote}
+                onChange={(checked) =>
+                  navigate({
+                    search: ({ noquote: _, ...s }) =>
+                      checked ? { ...s, noquote: true as const } : s,
+                    replace: true,
+                  })
+                }
+              />
+            )}
           </div>
           <DataTableToolbar
             table={table}
@@ -348,11 +375,11 @@ function SpecCatalogue() {
         </ListHead>
         {AsyncResult.builder(result)
           .onInitial(() => <DataTableSkeleton columns={7} />)
-          .onFailure(() => (
+          .onFailure((cause) => (
             <EmptyMessage
               icon={RulerIcon}
               title="Couldn't load items"
-              description="The server did not answer. Check your connection and reload the page."
+              description={describeCause(cause)}
             />
           ))
           .onSuccess(() => (

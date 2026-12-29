@@ -636,6 +636,17 @@ const main = (): never => {
     out("12.24.0");
     return finish(0);
   }
+  // The root script is part of the tooling under test: `pnpm -r --no-bail test` there means
+  // a plain `pnpm test` goes on past a failing package.
+  if ((command === "test" || command === "typecheck") && filters.length === 0)
+    try {
+      const scripts = (
+        JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+          scripts?: Record<string, string>;
+        }
+      ).scripts;
+      if (scripts?.[command]?.includes("--no-bail")) bail = false;
+    } catch {}
   if (command === "install" || command === "i") {
     sleep(3);
     const linked = world.nodeModulesFrom ? linkNodeModules(world.nodeModulesFrom, root) : false;

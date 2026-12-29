@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { flutesAtom, flutesKey, upsertFluteMutation } from "@/rpc/setup";
 
@@ -106,6 +108,19 @@ const valuesOf = (f: Flute): FluteValues => ({
   active: f.active,
 });
 
+/** Everything but the code, as `upsertFlute` takes it. */
+const fieldsOf = (value: FluteValues) => ({
+  description: value.description.trim(),
+  glueFlap16ths: toSixteenths(value.glueFlap) ?? 0,
+  thickness16ths: toSixteenths(value.thickness) ?? 0,
+  stackHeight: value.stackHeight ?? 0,
+  boardFlutes: boardFlutesOf(value.boardFlutes) ?? [],
+  takeUp: value.takeUp ?? 0,
+  cellDiffFrom16ths: toSixteenths(value.cellDiffFrom) ?? 0,
+  cellDiffTo16ths: toSixteenths(value.cellDiffTo) ?? 0,
+  active: value.active,
+});
+
 /** Add a flute (`flute` null) or change one. */
 export function FluteDialog({
   open,
@@ -146,15 +161,7 @@ function FluteFormBody({
       const exit = await upsert({
         payload: {
           code: value.code,
-          description: value.description.trim(),
-          glueFlap16ths: toSixteenths(value.glueFlap) ?? 0,
-          thickness16ths: toSixteenths(value.thickness) ?? 0,
-          stackHeight: value.stackHeight ?? 0,
-          boardFlutes: boardFlutesOf(value.boardFlutes) ?? [],
-          takeUp: value.takeUp ?? 0,
-          cellDiffFrom16ths: toSixteenths(value.cellDiffFrom) ?? 0,
-          cellDiffTo16ths: toSixteenths(value.cellDiffTo) ?? 0,
-          active: value.active,
+          ...(flute ? changedFields(fieldsOf(value), fieldsOf(valuesOf(flute))) : fieldsOf(value)),
         },
         reactivityKeys: [flutesKey],
       });
@@ -166,6 +173,8 @@ function FluteFormBody({
       }
     },
   });
+
+  useDirtyDialog(useFormDirty(form));
 
   return (
     <form

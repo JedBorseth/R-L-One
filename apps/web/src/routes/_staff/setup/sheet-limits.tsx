@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PencilIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/_staff/setup/sheet-limits")({
 });
 
 const changedText = (by: string | null, at: string) =>
-  `${formatDate(at.slice(0, 10))}${by ? ` · ${by}` : ""}`;
+  `${formatDate(new Date(at))}${by ? ` · ${by}` : ""}`;
 
 /**
  * Setup > Supplier sheet limits (Trello card 101): the smallest and largest sheet each board
@@ -62,17 +63,14 @@ function SheetLimitsPage() {
   );
   const [editingTarget, setEditingTarget] = useState(false);
   const remove = useAtomSet(removeSupplierSheetLimitMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState<string | null>(null);
 
   const removeLimit = async (limit: SupplierSheetLimit) => {
-    setBusy(limit.supplierCode);
     const exit = await remove({
       payload: { supplierCode: limit.supplierCode },
       reactivityKeys: [sheetSizesKey],
     });
-    setBusy(null);
     if (Exit.isSuccess(exit)) toast.success(`${limit.supplierName} taken off`);
-    else toast.error(describeExit(exit) ?? "Could not remove it");
+    return exit;
   };
 
   const columns: Array<Column<SupplierSheetLimit>> = [
@@ -101,7 +99,8 @@ function SheetLimitsPage() {
       keep: true,
       className: "text-right",
       cell: (l) => (
-        <div className="flex justify-end gap-1">
+        // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: only keeps clicks off the row
+        <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Button
             variant="outline"
             size="sm"
@@ -113,19 +112,17 @@ function SheetLimitsPage() {
           >
             Edit
           </Button>
-          <Button
+          <ConfirmButton
             variant="ghost"
             size="sm"
             aria-label={`Remove ${l.supplierName}`}
-            disabled={busy !== null}
-            onClick={(e) => {
-              e.stopPropagation();
-              void removeLimit(l);
-            }}
+            title={`Remove ${l.supplierName}'s sheet limits?`}
+            description="Edit item stops checking order sheets against this supplier."
+            confirmLabel="Remove limits"
+            onConfirm={() => removeLimit(l)}
           >
-            {busy === l.supplierCode && <Loader2Icon className="animate-spin" />}
             Remove
-          </Button>
+          </ConfirmButton>
         </div>
       ),
     });
@@ -146,7 +143,7 @@ function SheetLimitsPage() {
     >
       <QueryView atom={sheetSizeSetupAtom}>
         {(setup) => (
-          <div className="grid gap-6">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             <TargetCard setup={setup} canEdit={canEdit} onEdit={() => setEditingTarget(true)} />
             <DataTable
               rows={setup.limits}
@@ -274,6 +271,7 @@ function LimitForm({
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  useDirtyDialog(supplierCode !== (limit?.supplierCode ?? ""));
   const choices = (suppliers ?? [])
     .filter((s) => !s.inactive && !taken.includes(s.code))
     .toSorted((a, b) => a.name.localeCompare(b.name));

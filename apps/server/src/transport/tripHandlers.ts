@@ -8,7 +8,7 @@ import { TripService } from "./TripService.ts";
 
 /**
  * Staff without `contacts.view` see where a stop goes by name only: no street, phone or map
- * location (nor where the driver signed), and no phone numbers or emails in the notes. The
+ * location (nor who signed for it, or where), and no phone numbers or emails in the notes. The
  * estimates stay.
  */
 const stopFor = <S extends TripStop>(user: StaffUser, stop: S): S =>
@@ -22,6 +22,7 @@ const stopFor = <S extends TripStop>(user: StaffUser, stop: S): S =>
         deliveryInstructions: withoutContacts(stop.deliveryInstructions),
         delivery: stop.delivery && {
           ...stop.delivery,
+          receiverName: "",
           location: null,
           note: withoutContacts(stop.delivery.note),
         },
@@ -32,12 +33,19 @@ export const tripFor = (user: StaffUser, trip: Trip): Trip =>
     ? trip
     : {
         ...trip,
+        notes: withoutContacts(trip.notes),
         stops: trip.stops.map((s) => stopFor(user, s)),
-        lines: trip.lines.map((l) => ({ ...l, deliverTo: nameOnly(l.deliverTo) })),
+        lines: trip.lines.map((l) => ({
+          ...l,
+          deliverTo: nameOnly(l.deliverTo),
+          location: null,
+        })),
         pickups: trip.pickups.map((p) => ({
           ...p,
           collectFrom: nameOnly(p.collectFrom),
           location: null,
+          description: withoutContacts(p.description),
+          notes: withoutContacts(p.notes),
           collections: p.collections.map((c) => ({ ...c, collectFrom: nameOnly(c.collectFrom) })),
         })),
       };

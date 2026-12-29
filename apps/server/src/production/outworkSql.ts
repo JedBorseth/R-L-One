@@ -54,11 +54,14 @@ export const isMaterialLine = (alias: string) => `(${alias}.job_operation_id IS 
 
 /**
  * Received value of job `w`'s outwork and whole-item lines, at the PO price, in local currency
- * when the PO has an exchange rate.
+ * when the PO has an exchange rate. One price for the lot is owed once: in full when the line is
+ * complete, however many came back, and until then the share that has.
  */
 export const OUTWORK_COST = `coalesce((
   SELECT sum(priced_value(cl.quantity, cl.price, cl.unit_code) * (1 - cl.discount_pct / 100)
-             * cl.received_qty / cl.quantity * coalesce(co.exchange_rate, 1))
+             * (CASE WHEN priced_value(0, 1, cl.unit_code) <> 1 THEN cl.received_qty / cl.quantity
+                     WHEN cl.status = 'complete' AND cl.received_qty > 0 THEN 1
+                     ELSE least(cl.received_qty / cl.quantity, 1) END) * coalesce(co.exchange_rate, 1))
   FROM purchase_order_lines cl JOIN purchase_orders co ON co.po_no = cl.po_no
   WHERE cl.works_order_no = w.wo_no
     AND (cl.job_operation_id IS NOT NULL OR co.type = 'back_to_back')), 0)`;

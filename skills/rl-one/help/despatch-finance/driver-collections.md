@@ -21,7 +21,8 @@ address, **Navigate** and **Call**, the PO line, what to fetch and its pallets.
 1. Drive to the supplier with **Navigate**.
 2. Load the goods and tap **Collected**.
 3. Got only some? Tap **Collected only part**, enter the quantity collected and tap **Save**.
-   The rest is left for another trip.
+   The rest is left for another trip. It must be less than there is to collect: tap
+   **Collected** for all of it.
 4. Tapped by mistake? **Not collected after all** takes it back.
 
 ## What happens

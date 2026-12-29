@@ -18,8 +18,9 @@ import { documentTitle, InvoiceDocument } from "./invoice-document";
 
 /**
  * The print page for one invoice or credit note (`/invoices/$invoiceNo/print`) or several
- * (`/invoices/print?nos=…`, or a number and date range, one page each). Printing records
- * nothing and leaves every status as it is: accounting issues invoices as a separate step.
+ * (`/invoices/print?nos=…`, or a number range, a date range or a customer's, one page each).
+ * Printing records nothing and leaves every status as it is: accounting issues invoices as a
+ * separate step.
  * `copy` marks every page "Copy", for reprints.
  */
 

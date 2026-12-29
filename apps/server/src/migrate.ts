@@ -21,6 +21,18 @@ import * as Redacted from "effect/Redacted";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DEV_SERVER_URL, devDatabaseName, devDatabaseUrl } from "../../../infra/dev-database.ts";
 
+// The runner refuses a database whose history differs from the files (after a rebase or a
+// renamed migration). Say what to do about it, since the refusal itself does not.
+process.on("exit", (code) => {
+  if (code !== 0 && !process.env.DATABASE_URL)
+    console.error(
+      "\nIf this checkout's database holds a history the migration files no longer match (after a\n" +
+        "rebase, or a renamed or restamped migration), rebuild it with `pnpm db:reset`. That drops and\n" +
+        "re-creates only this checkout's own database. Do not drop databases by hand, do not run\n" +
+        "`pnpm db:down`, and do not start another Postgres: the server is shared.",
+    );
+});
+
 const dir = NodePath.resolve(import.meta.dirname, "../migrations");
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 

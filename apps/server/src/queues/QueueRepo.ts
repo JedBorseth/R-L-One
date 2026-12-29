@@ -14,8 +14,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "../purchasing/boardOrderKind.ts";
+import { buyingRates } from "../purchasing/buyingRate.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../purchasing/sendState.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { INK_BELOW_MIN_COUNT, INK_TO_ORDER_COUNT, jobInk } from "../stock/inkSql.ts";
 import {
   jobTooling,
@@ -70,6 +72,7 @@ const decodeCounts = Schema.decodeUnknownEffect(
       toolingPosNotSent: Schema.Int,
       toolingToRepair: Schema.Int,
       sundryPosNotSent: Schema.Int,
+      floorProblemsOpen: Schema.Int,
     }),
   ),
 );
@@ -125,6 +128,17 @@ const STOCK_BOARD_TO_REORDER = `
     AND ((p.min_stock > 0 AND a.available < p.min_stock)
          OR (p.reorder_level > 0 AND a.available <= p.reorder_level))`;
 
+/** The "Stock board below min" queue, and the "To order" page's Stock sheets tab. */
+export const STOCK_BOARD_TO_REORDER_COUNT = `(SELECT count(*)::int FROM ${STOCK_BOARD_TO_REORDER})`;
+
+/** Outstanding jobs whose board is still to order: "Jobs needing board", and the Board tab. */
+export const JOBS_NEEDING_BOARD_COUNT = `(SELECT count(*)::int FROM ${BOARD_JOBS_FROM}
+  WHERE w.status IN ('open', 'in_progress') AND ${boardState("CURRENT_DATE")} = 'to_order')`;
+
+/** New dies and plates won quotes need, with no tooling PO yet ("Tooling to order"). */
+export const TOOLING_TO_ORDER_COUNT = `(SELECT count(*)::int FROM tooling_needs n
+  WHERE ${NEEDS_TO_ORDER_WHERE})`;
+
 const BOUGHT_IN_WHERE = `l.order_type = 'bought_in' AND l.status = 'open' AND so.status = 'open'
   AND t.to_order > 0`;
 
@@ -163,10 +177,7 @@ export class QueueRepo extends Context.Service<
              WHERE so.status = 'open'
                AND (so.ack_sent_at IS NULL OR ${sql.literal(ACK_CHANGED("so"))}))
               AS "ordersToAcknowledge",
-            (SELECT count(*)::int FROM ${sql.literal(BOARD_JOBS_FROM)}
-             WHERE w.status IN ('open', 'in_progress')
-               AND ${sql.literal(boardState("CURRENT_DATE"))} = 'to_order')
-              AS "jobsNeedingBoard",
+            ${sql.literal(JOBS_NEEDING_BOARD_COUNT)} AS "jobsNeedingBoard",
             (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'awaiting_decision')
               AS "boardDecisionsAwaiting",
             (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'decided')
@@ -176,8 +187,7 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM ${sql.literal(BOUGHT_IN_FROM)}
              WHERE ${sql.literal(BOUGHT_IN_WHERE)})
               AS "boughtInToOrder",
-            (SELECT count(*)::int FROM ${sql.literal(STOCK_BOARD_TO_REORDER)})
-              AS "stockBoardToReorder",
+            ${sql.literal(STOCK_BOARD_TO_REORDER_COUNT)} AS "stockBoardToReorder",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(BOARD_ORDER_TO_PRINT)} AND NOT ${sql.literal(BOARD_ORDER_IS_JOB)})
               AS "stockBoardOrdersToPrint",
@@ -212,7 +222,8 @@ export class QueueRepo extends Context.Service<
                  WHERE pa.part_id = l.part_id AND pa.quantity > 0
                    AND (pa.works_order_no IS NULL
                         OR pa.works_order_no IN (SELECT wo.wo_no FROM works_orders wo
-                                                 WHERE wo.sales_order_line_id = l.id))))
+                                                 WHERE wo.sales_order_line_id = l.id))
+                   AND NOT ${atCustomerLocation(sql, "pa")}))
               AS "linesReadyToShip",
             (SELECT count(*)::int FROM despatch_notes d
              WHERE d.status = 'confirmed'
@@ -252,16 +263,16 @@ export class QueueRepo extends Context.Service<
               AS "supplierInvoicesToPost",
             ${sql.literal(INK_TO_ORDER_COUNT)} AS "inkToOrder",
             ${sql.literal(INK_BELOW_MIN_COUNT)} AS "inkBelowMinimum",
-            (SELECT count(*)::int FROM tooling_needs n
-             WHERE ${sql.literal(NEEDS_TO_ORDER_WHERE)})
-              AS "toolingToOrder",
+            ${sql.literal(TOOLING_TO_ORDER_COUNT)} AS "toolingToOrder",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(TOOLING_POS_NOT_SENT_WHERE)})
               AS "toolingPosNotSent",
             ${sql.literal(TOOLS_TO_REPAIR_COUNT)} AS "toolingToRepair",
             (SELECT count(*)::int FROM purchase_orders po
              WHERE ${sql.literal(SUNDRY_POS_NOT_SENT_WHERE)})
-              AS "sundryPosNotSent"
+              AS "sundryPosNotSent",
+            (SELECT count(*)::int FROM floor_problems f WHERE f.status <> 'fixed')
+              AS "floorProblemsOpen"
         `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
         return row!;
       });
@@ -310,6 +321,9 @@ export class QueueRepo extends Context.Service<
       const boughtInToOrder = Effect.fn("QueueRepo.boughtInToOrder")(function* (
         salesOrderLineIds?: ReadonlyArray<number>,
       ) {
+        // Cheapest for the goods to order, in Canadian dollars, whatever unit or currency each
+        // supplier prices in.
+        const usd = (yield* buyingRates(sql))("USD").exchangeRate;
         return yield* sql`
           SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
                  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -329,7 +343,9 @@ export class QueueRepo extends Context.Service<
                             'supplierCode', su.code, 'supplierName', su.name,
                             'price', spp.price::float8, 'unitCode', spp.unit_code,
                             'packSize', spp.pack_size::float8, 'supplierRef', spp.supplier_ref)
-                          ORDER BY spp.price, su.code)
+                          ORDER BY priced_value(t.to_order::numeric, spp.price, spp.unit_code)
+                                   * (CASE su.currency_code WHEN 'CAD' THEN 1
+                                      WHEN 'USD' THEN ${usd}::numeric END), su.code)
                    FROM supplier_part_prices spp
                    JOIN suppliers su ON su.code = spp.supplier_code
                    WHERE spp.part_id = l.part_id AND NOT su.inactive), '[]'::json) AS suppliers

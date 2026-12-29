@@ -27,6 +27,8 @@ export const InkHandlers = InkRpcs.toLayer(
       inkToOrder: () => Effect.flatMap(showCosts, (costs) => repo.toOrder({ showCosts: costs })),
       // The PO's prices are costs: blanked without `costs.view`.
       raiseInkOrder: (input) => repo.raise(input).pipe(visibleOrder),
+      countInk: (input) =>
+        Effect.flatMap(showCosts, (costs) => repo.count({ ...input, showCosts: costs })),
     };
   }),
 ).pipe(Layer.provide(InkLive));

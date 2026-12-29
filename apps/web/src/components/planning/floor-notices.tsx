@@ -7,6 +7,7 @@ import { MegaphoneIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { useDirtyDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -79,6 +80,7 @@ function SendForm() {
   const [chosen, setChosen] = useState<ReadonlyArray<string>>([]);
   const [busy, setBusy] = useState(false);
   const text = message.trim();
+  useDirtyDialog(text !== "");
   const toWhom =
     chosen.length === 0
       ? "every machine"

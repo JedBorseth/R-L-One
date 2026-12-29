@@ -11,6 +11,7 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { date, label, money, qty, text, todayIso } from "@/lib/format";
@@ -126,7 +127,7 @@ function ValuationPage() {
         <QueryView atom={minimumAtom}>
           {(rows) => (
             <DataTable
-              rows={rows}
+              rows={rows.filter(isBelowMinimum)}
               columns={minimumColumns}
               rowKey={(l) => l.partId}
               empty="No parts are below their minimum."

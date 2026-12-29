@@ -1,6 +1,6 @@
 import {
   CurrentUser,
-  type CustomerRequest,
+  CustomerRequest,
   CustomerRequestRpcs,
   Forbidden,
   PortalRequestRpcs,
@@ -34,12 +34,13 @@ const visible = <E, R>(request: Effect.Effect<CustomerRequest, E, R>) =>
     const r = yield* request;
     const user = yield* CurrentUser;
     if (seesContacts(user)) return r;
-    return {
+    // A class instance, not a spread copy: the RPC answer only encodes a `CustomerRequest`.
+    return new CustomerRequest({
       ...r,
       contactEmail: "",
       contactPhone: "",
       notes: withoutContacts(r.notes),
-    } satisfies CustomerRequest as CustomerRequest;
+    });
   });
 
 /** What accepting a request of each kind needs; declining it needs the same. */

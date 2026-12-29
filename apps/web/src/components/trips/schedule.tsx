@@ -226,6 +226,7 @@ export const scheduleColumns = (
   { header: "Post code", priority: 3, value: (r) => r.postcode },
   { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },
   { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
+  { header: "Customer ref", priority: 3, value: (r) => r.customerRef },
   {
     header: "Item",
     value: (r) => r.partNo,

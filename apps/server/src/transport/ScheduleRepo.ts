@@ -18,6 +18,7 @@ import type * as Statement from "effect/sql/Statement";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
+import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { estimatedPallets } from "./planningSql.ts";
 
@@ -45,9 +46,9 @@ const daysBetween = (from: string, to: string) =>
  * Open order lines due between two dates, one row per delivery still owed (a call-off line
  * has a row per instalment), with the stock that could cover the line, where its job and
  * board are, and the trip it is planned on. The stock rule is Delivery requirements' (the
- * job's pallets and the part's free pallets), and the board's is the board status's. Its
- * zone is the delivery address's, else the zone its post code maps to (PCKm020), else the
- * account's; its colour is its post code's.
+ * job's pallets and the part's free pallets, none already at the customer), and the board's is
+ * the board status's. Its zone is the delivery address's, else the zone its post code maps to
+ * (PCKm020), else the account's; its colour is its post code's.
  */
 export const SCHEDULE_SELECT = (today: string) => `
   SELECT * FROM (
@@ -62,6 +63,7 @@ export const SCHEDULE_SELECT = (today: string) => `
                 ELSE coalesce(da.zone_code, pc.zone_code, c.zone_code) END AS "zoneCode",
            pc.colour AS "postcodeColour",
            coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+           coalesce(v.customer_ref, '') AS "customerRef",
            sol.part_id AS "partId", p.part_no AS "partNo",
            (SELECT si.item_no FROM specs si WHERE si.id = v.spec_id) AS "specNo",
            v.version_no AS "versionNo",
@@ -100,10 +102,12 @@ export const SCHEDULE_SELECT = (today: string) => `
     CROSS JOIN LATERAL (
       SELECT coalesce((SELECT sum(pa.quantity) FROM pallets pa
                        WHERE w.wo_no IS NOT NULL AND pa.works_order_no = w.wo_no
-                         AND pa.part_id = sol.part_id AND pa.quantity > 0), 0) AS allocated,
+                         AND pa.part_id = sol.part_id AND pa.quantity > 0
+                         AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0) AS allocated,
              coalesce((SELECT sum(pa.quantity) FROM pallets pa
                        WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
-                         AND pa.quantity > 0), 0) AS free
+                         AND pa.quantity > 0
+                         AND NOT ${AT_CUSTOMER_LOCATION("pa")}), 0) AS free
     ) st
     ${BOARD_FIGURES}
     WHERE sol.status = 'open'`;

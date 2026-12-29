@@ -44,6 +44,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoneyCompact, formatPercent } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
@@ -606,11 +607,11 @@ export function QuoteList({
       )}
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={8} />)
-        .onFailure(() => (
+        .onFailure((cause) => (
           <EmptyMessage
             icon={CalculatorIcon}
             title="Couldn't load the quotes"
-            description="The server did not answer. Check your connection and reload the page."
+            description={describeCause(cause)}
           />
         ))
         .onSuccess(() => (

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { BoardPricer } from "../../src/quoting/board.ts";
-import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
-import { QUOTE_ENGINES } from "../../src/quoting/index.ts";
+import { DEFAULT_SETTINGS, priceBreaks } from "../../src/quoting/common.ts";
+import { QUOTE_ENGINES, runQuote } from "../../src/quoting/index.ts";
 import {
   geometryOfDraft,
+  runSpecCosting,
   type SpecCostingFacts,
   seedSpecCosting,
   specBlankOf,
@@ -162,6 +163,22 @@ describe("seedSpecCosting margin", () => {
   });
 });
 
+describe("runSpecCosting", () => {
+  it("prices a break at the minimum order value as a quote does, to 4 decimals", () => {
+    const raw = {
+      L: 6,
+      W: 6,
+      msfOverride: 100,
+      columns: { mode: "qty", values: [3000, 50000] },
+    };
+    const withMinimum = { ...ctx, settings: { ...DEFAULT_SETTINGS, minBreakValue: 1000 } };
+    const { breaks } = runSpecCosting(QUOTE_ENGINES.pad, raw, withMinimum);
+    const quoted = priceBreaks(runQuote("pad", raw, withMinimum).result, {});
+    expect(breaks.map((b) => b.priceEach)).toEqual(quoted.map((b) => b.unitPrice));
+    expect(breaks[0]).toMatchObject({ quantity: 3000, priceEach: 0.3333 });
+  });
+});
+
 describe("specBlankOf", () => {
   const box = {
     blankLayout: "rsc" as const,
@@ -212,5 +229,13 @@ describe("specBlankOf", () => {
     });
     expect(specBlankOf({ ...box, blankLayout: "die_cut" }, QUOTE_ENGINES, ctx).blank).toBeNull();
     expect(specBlankOf({ ...box, depthIn: 0 }, QUOTE_ENGINES, ctx).blank).toBeNull();
+  });
+
+  it("works out a pad, which has no depth and no scores", () => {
+    const pad = { ...box, blankLayout: "pad" as const, glueFlapIn: 0 };
+    const flat = specBlankOf({ ...pad, depthIn: 0 }, QUOTE_ENGINES, ctx);
+    expect([flat.blank?.width16ths, flat.blank?.length16ths].sort()).toEqual([12 * 16, 18 * 16]);
+    expect(flat.scores).toBeNull();
+    expect(specBlankOf({ ...pad, widthIn: 0 }, QUOTE_ENGINES, ctx).blank).toBeNull();
   });
 });

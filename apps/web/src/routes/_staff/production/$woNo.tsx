@@ -44,6 +44,7 @@ import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
+import { JobFloorProblems } from "@/components/floor-problems/job-problems";
 import { ItemFlags } from "@/components/item-flags";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
@@ -90,6 +91,7 @@ import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/productio
 import {
   AddOperationDialog,
   ChangeMachineDialog,
+  EditStepDialog,
   isRouteEditable,
   RemoveOperationDialog,
 } from "@/components/production/route-editor";
@@ -213,6 +215,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const openStock = () => (isKitJob ? setAssembleOpen(true) : setStockOpen(true));
   const [addOpen, setAddOpen] = useState(false);
   const [moving, setMoving] = useState<JobOperation | null>(null);
+  const [editingStep, setEditingStep] = useState<JobOperation | null>(null);
   const [removing, setRemoving] = useState<JobOperation | null>(null);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const [printing, setPrinting] = useState(false);
@@ -563,6 +566,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         <OutdatedVersionNotices filter={{ woNo: job.woNo }} />
       )}
       <ToolingRepairNotices filter={{ woNo: job.woNo }} />
+      <JobFloorProblems woNo={job.woNo} />
 
       {job.sample && (
         <div
@@ -706,6 +710,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           canBookToStock={canBookToStock}
           stockLabel={stockLabel}
           onChangeMachine={setMoving}
+          onEditStep={setEditingStep}
           onRemove={setRemoving}
           onSendOutside={setSendingOutside}
           onBringInHouse={onBringInHouse}
@@ -880,6 +885,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         job={job}
         operation={moving}
         onOpenChange={(open) => !open && setMoving(null)}
+      />
+      <EditStepDialog
+        job={job}
+        operation={editingStep}
+        onOpenChange={(open) => !open && setEditingStep(null)}
       />
       <RaiseOutworkDialog
         target={

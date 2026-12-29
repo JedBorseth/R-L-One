@@ -1,6 +1,7 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { StyleDetail, StyleRouteOp, StyleRouteOpInput } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
+import { useState } from "react";
 import { toast } from "sonner";
 import { describeExit } from "@/lib/errors";
 import { estimatingKey, setStyleRouteAtom } from "@/rpc/estimating";
@@ -42,16 +43,18 @@ export function StyleRouteEditor({
   readonly onDone: () => void;
 }) {
   const save = useAtomSet(setStyleRouteAtom, { mode: "promiseExit" });
+  // Refused when somebody else has changed the route since: this one replaces every step.
+  const [opened] = useState(style.route);
   return (
     <RouteOpsEditor
-      route={style.route}
+      route={opened}
       carry={styleStepExtras}
       onDone={onDone}
       emptyText="No steps. New items of this style start with an empty route."
       hint="Steps run in sequence order. Leave setup, speed or operators blank to use the machine's standard. A step a supplier does keeps the machine it would run on in-house; jobs of the style ask for its purchase order."
       onSave={async (route) => {
         const exit = await save({
-          payload: { id: style.id, route },
+          payload: { id: style.id, route, seen: opened.map(styleStepInput) },
           reactivityKeys: [estimatingKey],
         });
         if (Exit.isFailure(exit)) return describeExit(exit);

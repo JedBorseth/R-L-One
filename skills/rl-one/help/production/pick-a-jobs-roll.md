@@ -36,7 +36,7 @@ feet and **Held**.
 ## How the feet are worked out
 
 - Sheets across = roll width ÷ the sheet's size across the roll, rounded down.
-- Cuts = sheets needed ÷ sheets across, rounded up.
+- Cuts = sheets needed (as ordered, before any cut-down to press sheets) ÷ sheets across, rounded up.
 - Linear feet = cuts × the cut length in inches ÷ 12, plus the set-up waste.
 
 The sheet is tried both ways across the roll, unless the grade is directional, and the way that
@@ -50,6 +50,8 @@ across, 500 cuts × 30" = **1,250 lin ft** with no trim; 30" across would be 1 a
   feet left as worked out follow the job, so a change of quantity recalculates them.
 - **Add a roll**: when a roll is too short, the panel warns "too short for the feet planned off
   it". Add a second roll: the first gives what it has free, the second takes the rest.
+- Once a roll has been used on the job, the rolls still planned cover only the sheets it left.
+  Feet returned to stock count as still to run.
 - **Remove** takes a roll off the job and releases its feet.
 
 ## When the run is booked

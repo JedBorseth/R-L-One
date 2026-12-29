@@ -48,8 +48,19 @@ export interface PartitionCell {
 
 export interface PartitionRates {
   readonly machines: Readonly<Record<PartitionMachineKey, PartitionMachine>>;
-  /** Waste on top of the sheet layout, %. */
+  /** Waste on top of the sheet layout, %: rl-erp's spoilage allowance, priced on the sheets. */
   readonly wastePct: number;
+  /**
+   * Extra stock sheets taken for spoilage, % (Trello card 121, Mike: "stock sheets: allow 5%
+   * extra"). Sheets ordered to a custom size, or cut off the roll, take none: the order quantity
+   * ÷ the number up. RL One only, so the importer keeps the stored value.
+   */
+  readonly stockSpoilagePct: number;
+  /**
+   * Die cut: trim around the whole die on each side, inches (card 121: 0.5", so the sheet is 1"
+   * bigger than the die each way). A quote can change it. RL One only.
+   */
+  readonly dieTrim: number;
   /** Default corrugated stock sheet, inches. */
   readonly stock: { readonly w: number; readonly l: number };
   /** Chipboard roll stock widths, inches. */
@@ -209,6 +220,8 @@ export const defaultPartitionRates = (): PartitionRates => ({
     },
   },
   wastePct: 10,
+  stockSpoilagePct: 5,
+  dieTrim: 0.5,
   stock: { w: 48, l: 80 },
   rollWidths: [36, 42, 48],
   maxSheetL: 80,

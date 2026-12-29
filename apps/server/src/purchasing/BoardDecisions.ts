@@ -4,13 +4,16 @@ import {
   BoardDecisionOptions,
   type BoardDecisionStatus,
   blanksOnSheet,
-  type CurrentUser,
+  CurrentUser,
   type DecideBoardSourcingInput,
   dateText,
   InvalidState,
   inchesText,
   NotFound,
   type PurchaseOrder,
+  permissionsFor,
+  ROLES,
+  type Role,
   StockBoardSheet,
   UnknownReference,
   type UseStockBoardInput,
@@ -23,9 +26,17 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
+import { staffWhere } from "../notifications/recipients.ts";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
 import { BOARD_ISSUED } from "../production/rows.ts";
-import { BOARD_HELD, BOARD_ON_ORDER } from "../queues/boardSql.ts";
+import {
+  BOARD_HELD,
+  BOARD_NEEDED_BY,
+  BOARD_NEEDED_ESTIMATED,
+  BOARD_ON_ORDER,
+  CUSTOMER_DUE_ON,
+} from "../queues/boardSql.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 
@@ -95,6 +106,17 @@ const sizeText = (width16ths: number | null, length16ths: number | null) =>
     : null;
 
 const count = (n: number) => n.toLocaleString("en-CA");
+
+const decodePeople = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      sentBy: Schema.NullOr(Schema.String),
+      returnedBy: Schema.NullOr(Schema.String),
+    }),
+  ),
+);
+
+const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
 /** The decision in words, for its history: no prices, which are costs. */
 export const decisionSummary = (d: BoardDecision): string => {
@@ -168,6 +190,7 @@ export class BoardDecisions extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const board = yield* BoardPurchasing;
+      const notifications = yield* NotificationRepo;
 
       const select = sql`
         SELECT d.id, d.status, d.wo_no AS "woNo", w.status AS "jobStatus",
@@ -178,7 +201,9 @@ export class BoardDecisions extends Context.Service<
                coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                  AS description,
                w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
-               coalesce(w.board_required_on, w.due_on)::text AS "boardRequiredOn",
+               ${sql.literal(CUSTOMER_DUE_ON)}::text AS "customerDueOn",
+               ${sql.literal(BOARD_NEEDED_BY)}::text AS "boardRequiredOn",
+               ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "boardRequiredEstimated",
                coalesce(m.grade, bm.grade, '') AS grade,
                coalesce(m.flute_code, bm.flute_code) AS "fluteCode",
                ${sql.literal(BOARD_ON_ORDER)} AS "boardOnOrder",
@@ -282,6 +307,45 @@ export class BoardDecisions extends Context.Service<
         `.pipe(Effect.orDie);
       });
 
+      /**
+       * Tells who sent decision `id` for a decision (`sender`), or who last sent it back
+       * (`returner`), what just happened to it, on the bell and their devices (a `change`
+       * notification on the job, docs/notifications.md). Nobody is told of their own step, and
+       * only staff who can open Board decisions are told.
+       */
+      const tell = Effect.fn("BoardDecisions.tell")(function* (
+        id: number,
+        who: "sender" | "returner",
+        what: string,
+      ) {
+        const user = yield* CurrentUser;
+        const [people] = yield* sql`
+          SELECT sent_by AS "sentBy", returned_by AS "returnedBy"
+          FROM board_decisions WHERE id = ${id}
+        `.pipe(Effect.flatMap(decodePeople), Effect.orDie);
+        const userId = who === "sender" ? people?.sentBy : people?.returnedBy;
+        if (!userId || userId === user.id) return;
+        const [staff] = yield* staffWhere(sql, sql`u.id = ${userId}`);
+        if (!staff || !permissionsFor(staff.roles.filter(isRole)).includes("purchasing.view")) {
+          return;
+        }
+        const decision = yield* get(id);
+        yield* notifications.notify([
+          {
+            userId,
+            kind: "change",
+            actorId: user.id,
+            actorName: user.name || user.email,
+            recordKind: "job",
+            recordKey: String(decision.woNo),
+            recordLabel: `Job ${decision.woNo}${decision.customerName ? ` · ${decision.customerName}` : ""}`,
+            path: `/board-decisions?view=${who === "sender" ? "returned" : "decide"}`,
+            commentId: null,
+            excerpt: excerptOf(what),
+          },
+        ]);
+      });
+
       /** Locks decision `id` for a change; refuses it unless it is in one of `allowed`. */
       const lock = Effect.fn("BoardDecisions.lock")(function* (
         id: number,
@@ -360,6 +424,13 @@ export class BoardDecisions extends Context.Service<
               WHERE id = ${open.id}
             `.pipe(Effect.orDie);
             yield* event(open.id, "resent", { note });
+            yield* tell(
+              open.id,
+              "returner",
+              note
+                ? `Sent for a board decision again, with the answer: ${note}`
+                : "Sent for a board decision again, with no answer",
+            );
             return yield* get(open.id);
           }
           const [created] = yield* sql`
@@ -413,6 +484,16 @@ export class BoardDecisions extends Context.Service<
         function* (input: DecideBoardSourcingInput) {
           const by = yield* actorId;
           const row = yield* lock(input.id, ["awaiting_decision", "decided"], "decide");
+          if (input.wasDecidedAt !== undefined) {
+            const now = yield* get(input.id);
+            if ((now.decidedAt?.getTime() ?? null) !== (input.wasDecidedAt?.getTime() ?? null)) {
+              return yield* new InvalidState({
+                entity: "BoardDecision",
+                key: String(input.id),
+                message: `${now.decidedByName ?? "Somebody else"} has just decided the board for job ${row.woNo}. Close this to see it, then change it if you need to`,
+              });
+            }
+          }
           const job = yield* jobFacts(row.woNo);
           const note = input.note?.trim() ?? "";
           if (input.choice === "stock") {
@@ -531,6 +612,7 @@ export class BoardDecisions extends Context.Service<
             WHERE id = ${row.id}
           `.pipe(Effect.orDie);
           yield* event(row.id, "returned", { note });
+          yield* tell(row.id, "sender", `Board decision sent back to the office: ${note}`);
           return yield* get(row.id);
         },
         sql.withTransaction,
@@ -678,5 +760,5 @@ export class BoardDecisions extends Context.Service<
         cancel,
       });
     }),
-  );
+  ).pipe(Layer.provide(NotificationRepo.layer));
 }

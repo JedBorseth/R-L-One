@@ -41,6 +41,8 @@ export const ScheduleRow = Schema.Struct({
   /** The colour its post code highlights the row in (PCKm020); null when none is set. */
   postcodeColour: Schema.NullOr(PostCodeColour),
   customerPo: Schema.String,
+  /** What the customer calls the item (the spec's customer reference); "" when it has none. */
+  customerRef: Schema.String,
   partId: RowId,
   partNo: Schema.String,
   /** The item (spec) and version the line's part is made to; null for a part with no spec. */

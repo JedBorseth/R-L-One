@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon, EyeIcon, HourglassIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -240,6 +241,9 @@ function UsersTable({
   );
 }
 
+const sameRoles = (a: ReadonlyArray<Role>, b: ReadonlyArray<Role>) =>
+  a.length === b.length && a.every((r) => b.includes(r));
+
 function RolesDialog({
   member,
   onClose,
@@ -264,7 +268,9 @@ function RolesForm({
   readonly onDone: () => void;
 }) {
   const setRoles = useAtomSet(setStaffRolesMutation, { mode: "promiseExit" });
-  const [roles, setRolesState] = useState<ReadonlyArray<Role>>(member.roles);
+  const [opened] = useState(member.roles);
+  const [roles, setRolesState] = useState<ReadonlyArray<Role>>(opened);
+  useDirtyDialog(!sameRoles(roles, opened));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -272,7 +278,7 @@ function RolesForm({
     setPending(true);
     setError(null);
     const exit = await setRoles({
-      payload: { userId: member.id, roles },
+      payload: { userId: member.id, roles, seen: opened },
       reactivityKeys: [staffKey],
     });
     setPending(false);
@@ -425,7 +431,9 @@ function ExpectedStaffForm({
 }) {
   const setExpectedRoles = useAtomSet(setExpectedStaffRolesMutation, { mode: "promiseExit" });
   const [email, setEmail] = useState(person?.email ?? "");
-  const [roles, setRoles] = useState<ReadonlyArray<Role>>(person?.roles ?? []);
+  const [opened] = useState<ReadonlyArray<Role>>(person?.roles ?? []);
+  const [roles, setRoles] = useState(opened);
+  useDirtyDialog(!sameRoles(roles, opened));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -442,7 +450,7 @@ function ExpectedStaffForm({
     setPending(true);
     setError(null);
     const exit = await setExpectedRoles({
-      payload: { email: address, roles: wanted },
+      payload: { email: address, roles: wanted, seen: opened },
       reactivityKeys: [staffKey],
     });
     setPending(false);

@@ -50,8 +50,7 @@ export const stockSheetBoardSpec = (input: {
 };
 
 /**
- * The book's price breaks for `spec`, in `currency` (the supplier's on the PO): the book's own
- * price when it is in that currency, else converted at `fxUSDCAD`. Tiers the book cannot price
+ * The book's price breaks for `spec`, in the book's own currency. Tiers the book cannot price
  * the board in are left out; an order under the lowest tier takes the lowest tier's price, as
  * quotes do. Empty when the book does not sell the board.
  */
@@ -59,25 +58,19 @@ export const bookPriceBands = (
   pricer: BoardPricer,
   spec: BoardSpec,
   bookCode: string,
-  currency: string,
-  fxUSDCAD: number,
-): ReadonlyArray<BookPriceBand> => {
+): { readonly currency: string; readonly bands: ReadonlyArray<BookPriceBand> } => {
   const tiers = (pricer.priceTiers?.(spec, bookCode) ?? [])
     .filter((t) => t.res.ok && t.res.perMSF > 0)
     .sort((a, b) => a.tier.minMsf - b.tier.minMsf);
-  const fx = fxUSDCAD > 0 ? fxUSDCAD : 1;
-  const priceIn = (res: (typeof tiers)[number]["res"]) =>
-    res.currency === currency
-      ? res.perMSF
-      : currency === "CAD"
-        ? res.perMSFCAD
-        : res.perMSFCAD / fx;
-  return tiers.map((t, i) => {
-    const next = tiers[i + 1];
-    return {
-      fromFt2: i === 0 ? 0 : t.tier.minMsf * 1000,
-      toFt2: next ? next.tier.minMsf * 1000 : ANY_AREA,
-      pricePerMsf: round2(priceIn(t.res)),
-    };
-  });
+  return {
+    currency: tiers[0]?.res.currency ?? "CAD",
+    bands: tiers.map((t, i) => {
+      const next = tiers[i + 1];
+      return {
+        fromFt2: i === 0 ? 0 : t.tier.minMsf * 1000,
+        toFt2: next ? next.tier.minMsf * 1000 : ANY_AREA,
+        pricePerMsf: round2(t.res.perMSF),
+      };
+    }),
+  };
 };

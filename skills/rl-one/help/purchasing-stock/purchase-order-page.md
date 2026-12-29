@@ -20,6 +20,11 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
   the supplier (linked), the type and the order date.
 - **Locked** banner: once printed or sent, "Printed … so it is locked: unlock it to change the
   order or its lines. Goods can still be received."
+- **Line … has no item**: a board PO for a customer order with a sheet line RL One can't find
+  the item for, so the supplier would get the plain PO number for it. Edit the line and give it
+  its **Job** ([Item codes on board POs](board-po-item-codes.md)).
+- Board lines for a customer's item show **Supplier's PO 70158-Z1014A**: the PO number with the
+  item code the supplier puts on the load tag.
 - **Goods received on this PO aren't matched to the supplier's invoice yet**: **Match supplier
   invoice** opens [the supplier's receipts to match](match-a-supplier-invoice.md). Only for staff
   who match invoices, and a receipt's own page says the same.
@@ -46,7 +51,7 @@ On **Details**:
   the customer for it, and the difference.
 - **Details**: Supplier, Type, Category, **Deliver to** (with the customer's address when the
   supplier delivers there; the printed PO gives it too), Exchange rate (foreign POs), Sales
-  order (back-to-back), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
+  order (back-to-back, and a sundry PO bought for an order), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
 
 ## Buttons
 
@@ -55,9 +60,9 @@ On **Details**:
 | **Print** | Opens the printable PO | Not cancelled |
 | **Mark as sent** | Records how it went to the supplier | `purchasing.edit` |
 | **Cancel PO** | Cancels every line | Nothing received yet |
-| **Edit** | Order address, deliver to, exchange rate, notes | Not locked |
+| **Edit** | Order address, deliver to, exchange rate, notes (with **Add standard note**, when there is a standard note), and a sundry PO's sales order | Not locked |
 | **Add line** | Adds a sundry, product or board line | Sundry, stocked-product or board PO, not locked |
-| **Receive goods** | Books a receipt | Lines still to come |
+| **Receive goods** | Books a receipt | A line still to come, or complete |
 | **Unlock** | Unlocks a printed or sent PO | Locked |
 
 Each line has a menu (**Line actions**) with **Edit**, **Complete** and **Cancel line**. An

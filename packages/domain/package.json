@@ -9,7 +9,7 @@
     "./quoting": "./src/quoting/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "effect-tsgo tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

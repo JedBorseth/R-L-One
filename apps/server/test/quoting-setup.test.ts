@@ -49,7 +49,7 @@ const saveBook = Effect.fnUntraced(function* (
 });
 
 // Every change is rolled back: the settings, rates and active books are the whole company's.
-layer(testLayer(QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer))))(
+layer(testLayer(QuotingSetupRepo.layer.pipe(Layer.provideMerge(QuoteEngines.layer))))(
   "the quoting setup, read in one statement",
   (it) => {
     it.effect("makes one trip for the engine's context, and one more for the exchange rate", () =>
@@ -120,6 +120,29 @@ layer(testLayer(QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer))))
           expect(got.rates.zzsetup).toEqual(rates);
           const [day] = yield* sql<{ today: string }>`SELECT current_date::text AS today`;
           expect((yield* setup.context()).ctx.today).toBe(day!.today);
+        }),
+      ),
+    );
+
+    it.effect("refuses rates edited from a table someone else has saved over", () =>
+      rolledBack(
+        Effect.gen(function* () {
+          const setup = yield* QuotingSetupRepo;
+          const sql = yield* SqlClient.SqlClient;
+          const engines = yield* QuoteEngines;
+          const key = [...engines.ratesKeys()][0]!;
+          yield* sql`DELETE FROM quoting_rates WHERE rates_key = ${key}`;
+          const first = { b: 0.5, a: [1, null] };
+          const refused = { _tag: "InvalidState", key };
+          yield* setup.setRates(key, first, null);
+          // Somebody who opened the page before there was a table, then the same save again.
+          expect(yield* Effect.flip(setup.setRates(key, { b: 9 }, null))).toMatchObject(refused);
+          // Compared by value: the order of the fields says nothing.
+          yield* setup.setRates(key, { b: 0.7 }, { a: [1, null], b: 0.5 });
+          expect(yield* Effect.flip(setup.setRates(key, { b: 9 }, first))).toMatchObject(refused);
+          yield* setup.setRates(key, { b: 0.7 }, first);
+          const rows = yield* sql`SELECT value FROM quoting_rates WHERE rates_key = ${key}`;
+          expect(rows).toEqual([{ value: { b: 0.7 } }]);
         }),
       ),
     );

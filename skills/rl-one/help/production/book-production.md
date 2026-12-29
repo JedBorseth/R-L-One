@@ -67,6 +67,9 @@ don't add up, a check needs a reason), neither is.
   printed**) when you can.
 - If the good booked so far is short of the plan, the form says so, for example "400 short of
   the 1,000 planned. Untick if you are running the rest later." You can still book it complete.
+- Good and scrap are whole numbers.
+- A count that looks wrong (the job's own number, or far more than planned) is warned about above
+  **Book**. You can still book it.
 - With 0 good (time or scrap only) the box unticks itself, as nothing was finished. Once you set
   the box yourself it stays as you set it.
 - Booking the last step with **Operation complete** ticked completes the job and books its

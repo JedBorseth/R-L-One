@@ -798,12 +798,11 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
-      "a partition becomes a kit of its long and short pieces, each with its board on Board to order",
+      "a partition cut separately is one item: long pieces its blank, short pieces component 2, each on Board to order",
       () =>
         Effect.gen(function* () {
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
           const specs = yield* RpcTest.makeClient(SpecRpcs);
-          const kits = yield* RpcTest.makeClient(KitRpcs);
           const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
           const production = yield* RpcTest.makeClient(ProductionRpcs);
           const grade = freshGrade();
@@ -811,70 +810,87 @@ export const quoteConversionSuite = () =>
           const book = yield* priceBook(grade, mill);
           const board = yield* material(`${grade} C`, [mill]);
           const millGrade = board.supplierMaterialIds[0]!;
-          // Each piece on its own sheet (a quote saved before whole partitions on one sheet).
-          const { quote } = yield* quoteFor("partition", (d) =>
-            withBoard(
+          // Trello card 121's example: a 12 × 10 × 10, 12 cell, die cut separately on custom
+          // sheets, the long pieces 6 out and the short pieces 8 out.
+          const { quote } = yield* quoteFor("partition", (d) => {
+            const defaults = d as { sheet: object; cutting: object };
+            return withBoard(
               {
                 ...(d as object),
                 material: "board",
                 cellType: "12 cell - 3 x 4",
-                sheet: { ...(d as { sheet: object }).sheet, layout: "pieces" },
+                L: 12,
+                W: 10,
+                H: 10,
+                columns: { mode: "qty", values: [1000] },
+                sheet: { ...defaults.sheet, mode: "custom" },
+                cutting: {
+                  ...defaults.cutting,
+                  method: "diecut",
+                  together: false,
+                  dies: { long: { out: 6, w: 0, l: 0 }, short: { out: 8, w: 0, l: 0 } },
+                },
               },
               quoteBoard(grade, book),
-            ),
-          );
+            );
+          });
 
+          // One item, no kit of pieces.
           const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
-          expect(preview.pieces.map((p) => p.key)).toEqual(["long", "short"]);
-          for (const p of preview.pieces) {
-            expect(p.suggestedBoard, p.key).toEqual({ kind: "supplier", id: millGrade });
-            expect(p.boardRequired).toBe(true);
-            expect(p.perUnit).toBeGreaterThan(0);
-            expect(p.blankW * p.blankL).toBeGreaterThan(0);
-          }
-
+          expect(preview.pieces).toEqual([]);
           const result = yield* quotes.convertQuote({
             quoteNo: quote.quoteNo,
             order: { breakSeq: 1, customerOrderRef: "ZZ-PART" },
           });
-          expect(result.pieceSpecNos).toHaveLength(2);
-          // The partition is the kit: no board or blank of its own.
-          const unit = yield* specs.getSpec({ specNo: result.specNo });
-          expect(unit.supplierMaterialId).toBeNull();
-          expect(unit.blankWidth16ths).toBe(0);
-          expect(unit.internalNotes).toContain("Made as a kit of its pieces");
-          const kit = yield* kits.getSpecKit({ specNo: result.specNo });
-          expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
-            preview.pieces.map((p, i) => [result.pieceSpecNos[i], p.perUnit]),
-          );
-          // Each piece is its own item, approved with the order: its blank, sheet and board.
-          for (const [i, specNo] of result.pieceSpecNos.entries()) {
-            const piece = yield* specs.getSpec({ specNo });
-            const quoted = preview.pieces[i]!;
-            expect(piece.status).toBe("live");
-            expect(piece.supplierMaterialId).toBe(millGrade);
-            expect(piece.depth16ths).toBe(0);
-            expect(piece.blankWidth16ths * piece.blankLength16ths).toBe(
-              Math.round(quoted.blankW * 16) * Math.round(quoted.blankL * 16),
-            );
-            expect(piece.sheetDeckle16ths).toBeGreaterThan(0);
-            expect(piece.numberOutDeckle * piece.numberOutChop).toBeGreaterThan(0);
-            expect(piece.qtyBreaks.length).toBe(unit.qtyBreaks.length);
-          }
+          expect(result.pieceSpecNos).toEqual([]);
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.supplierMaterialId).toBe(millGrade);
+          // The long pieces, 10 × 12, 6 out on a 25 × 31 sheet (the die and 0.5" round it); two
+          // a partition.
+          expect(spec.blankWidth16ths * spec.blankLength16ths).toBe(160 * 192);
+          expect(spec.numberOutDeckle * spec.numberOutChop).toBe(6);
+          expect([spec.sheetDeckle16ths, spec.sheetChop16ths]).toEqual([25 * 16, 31 * 16]);
+          expect(spec.piecesPerUnit).toBe(2);
+          // The short pieces, 10 × 10, 8 out on 21 × 41; three a partition.
+          expect([spec.blank2Width16ths, spec.blank2Length16ths]).toEqual([160, 160]);
+          expect(spec.numberOutDeckle2 * spec.numberOutChop2).toBe(8);
+          expect([spec.sheet2Deckle16ths, spec.sheet2Chop16ths]).toEqual([21 * 16, 41 * 16]);
+          expect(spec.pieces2PerUnit).toBe(3);
+          expect(spec.partitionPieces?.method).toBe("diecut");
+          expect(spec.partitionPieces?.together).toBe(false);
+          expect(spec.partitionPieces?.pieces.map((p) => [p.key, p.perUnit])).toEqual([
+            ["long", 2],
+            ["short", 3],
+          ]);
 
-          // Each piece is made on a job that Board to order proposes the board for.
-          const [progress] = yield* kits.listOrderKits({ orderNo: result.salesOrderNo! });
-          expect(progress?.components.map((c) => c.specNo)).toEqual(result.pieceSpecNos);
-          const proposals = yield* purchasing.listJobBoardProposals({});
-          for (const c of progress!.components) {
-            const woNo = c.jobs[0]!.woNo;
-            expect(c.requiredQty).toBe(progress!.quantity * c.qtyPerKit);
-            const proposal = proposals.find((p) => p.worksOrderNo === woNo);
-            expect(proposal?.materialId, c.partNo).toBe(board.materialId);
-            expect(proposal?.problem).toBeNull();
-            const sheet = yield* production.getJobSheet({ woNo });
-            expect(sheet.board?.grade).toBe(`${grade} C`);
-          }
+          // Board to order buys each piece's sheets: 2,000 ÷ 6 and 3,000 ÷ 8.
+          const proposals = (yield* purchasing.listJobBoardProposals({}))
+            .filter((p) => p.specNo === result.specNo)
+            .sort((a, b) => a.component - b.component);
+          expect(
+            proposals.map((p) => [
+              p.component,
+              p.sheetDeckle16ths,
+              p.sheetChop16ths,
+              p.neededSheets,
+            ]),
+          ).toEqual([
+            [1, 25 * 16, 31 * 16, 334],
+            [2, 21 * 16, 41 * 16, 375],
+          ]);
+          for (const p of proposals) expect(p.materialId).toBe(board.materialId);
+
+          // The job sheet lists each piece's sheets.
+          const woNo = proposals[0]!.worksOrderNo;
+          const sheet = yield* production.getJobSheet({ woNo });
+          expect(sheet.board?.sheetsRequired).toBe(334);
+          expect(sheet.secondComponent).toMatchObject({
+            sheetDeckle16ths: 21 * 16,
+            sheetChop16ths: 41 * 16,
+            piecesPerBox: 3,
+            sheetsRequired: 375,
+          });
+          expect(sheet.partition?.pieces).toHaveLength(2);
         }).pipe(withQuoting({})),
       60_000,
     );
@@ -901,6 +917,12 @@ export const quoteConversionSuite = () =>
                 W: 10,
                 H: 12,
                 sheet: { ...(d as { sheet: object }).sheet, mode: "custom", layout: "sets" },
+                // Slotted, pieces together: strips on one sheet (Trello card 121).
+                cutting: {
+                  ...(d as { cutting: object }).cutting,
+                  method: "slotted",
+                  together: true,
+                },
                 pallet: { perPallet: 0, bundleQty: 10 },
               },
               quoteBoard(grade, book),
@@ -921,6 +943,10 @@ export const quoteConversionSuite = () =>
           expect(spec.numberOutDeckle * spec.numberOutChop).toBe(4);
           expect([spec.sheetDeckle16ths, spec.sheetChop16ths]).toEqual([48 * 16, 54 * 16]);
           expect(spec.palletQty).toBe(perPallet);
+          // The pieces are tracked on the one item, and cut from the one sheet.
+          expect(spec.partitionPieces?.together).toBe(true);
+          expect(spec.partitionPieces?.sheets.map((x) => [x.key, x.up])).toEqual([["set", 4]]);
+          expect(spec.blank2Width16ths).toBe(0);
         }).pipe(withQuoting({})),
       60_000,
     );

@@ -50,6 +50,8 @@ export class CrmTaskRepo extends Context.Service<
     readonly complete: (
       input: CompleteCrmTaskInput,
     ) => Effect.Effect<CrmTaskCompletion, NotFound | InvalidState | UnknownReference, CurrentUser>;
+    /** Deletes an open task that is not a quote's follow-up; its notifications go with it. */
+    readonly remove: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
   }
 >()("rl-one/CrmTaskRepo") {
   static readonly layer = Layer.effect(
@@ -200,7 +202,24 @@ export class CrmTaskRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CrmTaskRepo.of({ list, create, update, complete });
+      const remove = Effect.fn("CrmTaskRepo.remove")(
+        function* (id: number) {
+          const task = yield* lockTask(id);
+          if (task.completedAt !== null) return yield* readOnly(task);
+          if (task.quoteNo !== null) {
+            return yield* new InvalidState({
+              entity: "CrmTask",
+              key: String(id),
+              message: `The task is the follow-up of quote ${task.quoteReference ?? task.quoteNo}: it closes with the quote`,
+            });
+          }
+          yield* sql`DELETE FROM crm_tasks WHERE id = ${id}`.pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return CrmTaskRepo.of({ list, create, update, complete, remove });
     }),
   ).pipe(Layer.provide(TaskNotices.layer));
 }

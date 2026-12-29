@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -91,6 +91,59 @@ test("staff send a customer a status link, and revoking it closes the page", asy
     await expect(view.getByText("ZZ status carton")).toHaveCount(0);
   } finally {
     await customer.close();
+  }
+});
+
+test("the order is in the page's HTML: it shows without JavaScript, which counts no view", async ({
+  request,
+  browser,
+}) => {
+  const { orderNo, dueOn } = await newOrder(request);
+  const { token } = await rpc<{ token: string }>(request, "createStatusLink", { orderNo });
+  const viewCount = async () =>
+    (await rpc<ReadonlyArray<{ viewCount: number }>>(request, "listStatusLinks", { orderNo }))[0]
+      ?.viewCount;
+  const baseURL = test.info().project.use.baseURL;
+  const customer = (javaScriptEnabled: boolean) =>
+    browser.newContext({ javaScriptEnabled, ...(baseURL ? { baseURL } : {}) });
+
+  const plain = await customer(false);
+  try {
+    const view = await plain.newPage();
+    const response = await view.goto(`/s/${token}`);
+    expect(response?.status()).toBe(200);
+    expect(response?.headers()["cache-control"]).toContain("no-store");
+    const order = view.getByRole("region", { name: `Order ${orderNo}` });
+    await expect(order).toContainText("ZZ status carton");
+    await expect(order).toContainText("0 of 1,000 shipped");
+    await expect(order).toContainText(shownDate(dueOn));
+    const wrong = await view.goto(`/s/${"A".repeat(43)}`);
+    expect(wrong?.status()).toBe(200);
+    await expect(view.getByRole("heading", { name: "This link is no longer valid" })).toBeVisible();
+  } finally {
+    await plain.close();
+  }
+  // An email scanner reads the page the same way: not the customer opening it.
+  expect(await viewCount()).toBe(0);
+
+  const real = await customer(true);
+  try {
+    const view = await real.newPage();
+    const problems: Array<string> = [];
+    view.on("console", (m) => {
+      if (m.type() === "error" && /hydrat/i.test(m.text())) problems.push(m.text());
+    });
+    const addresses: Array<string> = [];
+    view.on("request", (r) => {
+      if (r.resourceType() !== "document") addresses.push(r.url());
+    });
+    await view.goto(`/s/${token}`);
+    await expect.poll(viewCount).toBe(1);
+    await expect(view.getByRole("region", { name: `Order ${orderNo}` })).toBeVisible();
+    expect(problems).toEqual([]);
+    expect(addresses.filter((url) => url.includes(token))).toEqual([]);
+  } finally {
+    await real.close();
   }
 });
 

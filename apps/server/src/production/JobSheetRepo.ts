@@ -9,6 +9,7 @@ import {
   orderSheetOf,
   orderSheetsNeeded,
   pressSheetsPerOrderSheet,
+  SpecPartition,
   sheetFt2Of,
 } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
@@ -17,7 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PIECES_PER_BOX, PIECES2_PER_BOX } from "./pieces.ts";
+import { PIECES_PER_BOX, PIECES2_PER_BOX, secondSheetOf } from "./pieces.ts";
 import {
   BOARD_OVERAGE_PCT,
   ESTIMATED_HOURS,
@@ -97,6 +98,9 @@ const Facts = Schema.Struct({
   numberOutDeckle2: Schema.Int,
   numberOutChop2: Schema.Int,
   pieces2PerBox: Schema.Int,
+  sheet2Deckle16ths: Schema.Int,
+  sheet2Chop16ths: Schema.Int,
+  partition: Schema.NullOr(SpecPartition),
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
   orderAcross: Schema.Int,
@@ -276,6 +280,9 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.number_out_deckle2, 1) AS "numberOutDeckle2",
                  coalesce(v.number_out_chop2, 1) AS "numberOutChop2",
                  ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
+                 coalesce(v.sheet2_deckle_16ths, 0) AS "sheet2Deckle16ths",
+                 coalesce(v.sheet2_chop_16ths, 0) AS "sheet2Chop16ths",
+                 v.partition_pieces AS "partition",
                  coalesce(v.sheet_deckle_16ths, 0) AS "sheetDeckle16ths",
                  coalesce(v.sheet_chop_16ths, 0) AS "sheetChop16ths",
                  coalesce(v.order_across, 1) AS "orderAcross",
@@ -504,6 +511,8 @@ export class JobSheetRepo extends Context.Service<
         const numberUp2 = Math.max(1, facts.numberOutDeckle2 * facts.numberOutChop2);
         const pieces2PerBox = Math.max(1, facts.pieces2PerBox);
         const sheets2 = Math.ceil((facts.quantity * pieces2PerBox) / numberUp2);
+        // Its own sheet when the item has one (a partition's short pieces, Trello card 121).
+        const sheet2 = secondSheetOf(facts);
         const secondComponent = hasSecond
           ? {
               blankWidth16ths: facts.blank2Width16ths,
@@ -511,16 +520,10 @@ export class JobSheetRepo extends Context.Service<
               numberOutDeckle: facts.numberOutDeckle2,
               numberOutChop: facts.numberOutChop2,
               piecesPerBox: pieces2PerBox,
-              sheetDeckle16ths: facts.blank2Width16ths * facts.numberOutDeckle2,
-              sheetChop16ths: facts.blank2Length16ths * facts.numberOutChop2,
+              sheetDeckle16ths: sheet2.deckle16ths,
+              sheetChop16ths: sheet2.chop16ths,
               sheetsRequired: sheets2,
-              msf: msfOf(
-                sheets2,
-                sheetFt2Of(
-                  facts.blank2Width16ths * facts.numberOutDeckle2,
-                  facts.blank2Length16ths * facts.numberOutChop2,
-                ),
-              ),
+              msf: msfOf(sheets2, sheetFt2Of(sheet2.deckle16ths, sheet2.chop16ths)),
             }
           : null;
 
@@ -548,6 +551,7 @@ export class JobSheetRepo extends Context.Service<
           docketType,
           piecesPerBox,
           secondComponent,
+          partition: facts.partition,
           board: stockDecision
             ? {
                 source: "stock",

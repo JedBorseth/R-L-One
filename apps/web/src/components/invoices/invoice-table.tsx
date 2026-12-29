@@ -333,7 +333,7 @@ export function useInvoiceTable(
     columns: columns as Array<ColumnDef<InvoiceFeatures, InvoiceSummary, unknown>>,
     data: (data as Array<InvoiceSummary> | undefined) ?? emptyRows,
     initialState,
-    globalFilterFn: "includesString",
+    globalFilterFn: "searchText",
     getRowId: (row) => String(row.invoiceNo),
     enableRowSelection: (row) => selectable && isActionable(row.original),
   });

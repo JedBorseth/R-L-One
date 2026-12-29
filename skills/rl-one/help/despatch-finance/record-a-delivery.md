@@ -26,6 +26,7 @@ Driver mode → the stop → **Deliver**.
 7. The phone's location is added if it gives one.
 8. Tap **Confirm delivery**. "Delivered: Signed and sent to the office." Or, without signal,
    "Saved on this phone. It goes to the office by itself when there is signal."
+   A load refused at the door says "Refused" instead.
 9. Tap **Next stop: …** or **All stops**.
 
 ## What happens
@@ -33,13 +34,15 @@ Driver mode → the stop → **Deliver**.
 - The phone draws everything onto one receipt image, which becomes the BOL's proof of delivery.
   A signed scan already uploaded by the office is kept instead.
 - The BOL's page shows who received it, the outcome and the note.
-- The stop shows "Delivered · signed by …".
+- The stop shows "Delivered · signed by …" ("Refused · signed by …" for a refused load).
 - The first delivery puts the trip **Out**; the last makes it **Done**.
 
 ## Good to know
 
 - Errors before confirming: "Enter the name of the person receiving the load.", "Add a short
   note about what was …", "Get a signature first: the pad is empty."
+- "Not taken": the office has changed or cancelled this BOL since. Call the office before you
+  leave the goods.
 - Short, damaged or refused goods are only noted here. The office deals with them: a
   [customer return](record-a-customer-return.md) or a [credit note](raise-a-credit-note.md).
 

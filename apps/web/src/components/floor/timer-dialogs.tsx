@@ -200,6 +200,7 @@ export function StopRunDialog({
         </>
       }
       onClose={onClose}
+      busy={busy}
       dirty={q.typed}
       className="sm:max-w-4xl"
     >
@@ -250,7 +251,13 @@ export function StopRunDialog({
           {q.warning && <Alert>{q.warning}</Alert>}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button type="button" variant="outline" className={bigButton} onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              className={bigButton}
+              disabled={busy}
+              onClick={onClose}
+            >
               Keep running
             </Button>
             <Button type="submit" className={bigButton} disabled={q.good === "" || busy}>
@@ -315,6 +322,7 @@ export function AddCountDialog({
       title="Add a count"
       description={`${soFar(timer)}. The run keeps going.`}
       onClose={onClose}
+      busy={busy}
       dirty={q.typed}
       className="sm:max-w-4xl"
     >
@@ -329,7 +337,13 @@ export function AddCountDialog({
           {q.warning && <Alert>{q.warning}</Alert>}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">
-            <Button type="button" variant="outline" className={bigButton} onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              className={bigButton}
+              disabled={busy}
+              onClick={onClose}
+            >
               Cancel
             </Button>
             <Button type="submit" className={bigButton} disabled={empty || busy}>
@@ -376,6 +390,7 @@ export function DowntimeDialog({
       title="Why is the machine down?"
       description="Press the reason to start the downtime clock."
       onClose={onClose}
+      busy={busy}
     >
       {error && <Alert>{error}</Alert>}
       <Reasons busy={busy} onPick={(reason) => onStart(reason, null)} />
@@ -442,6 +457,7 @@ function DowntimeFromRun({
         title="What has the run made so far?"
         description={`${soFar(timer)}. The clock stopped when you pressed Downtime.`}
         onClose={onClose}
+        busy={busy}
         dirty={q.typed}
         className="sm:max-w-4xl"
       >
@@ -466,6 +482,7 @@ function DowntimeFromRun({
       title="Why is the machine down?"
       description="Press the reason to start the downtime clock."
       onClose={onClose}
+      busy={busy}
       dirty={q.typed}
     >
       {error && <Alert>{error}</Alert>}
@@ -509,6 +526,7 @@ export function PauseDialog({
       title="Pause the clock?"
       description="Paused time is not booked. Press Resume when you are back."
       onClose={onClose}
+      busy={busy}
     >
       {error && <Alert>{error}</Alert>}
       <div className="grid grid-cols-2 gap-3">

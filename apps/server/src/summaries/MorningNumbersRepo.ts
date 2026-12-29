@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
+import { shipmentDueOn } from "../sales/deliveries.ts";
 import { monthOf, weekStart } from "./SummaryRepo.ts";
 
 const round = (value: number, places: number) => {
@@ -120,7 +121,7 @@ export class MorningNumbersRepo extends Context.Service<
           deliveries AS (
             -- An order line, or an instalment of one, at its latest despatch up to asOf.
             SELECT max(d.despatch_date) AS last_on,
-                   coalesce(min(co.due_on), min(l.due_on)) AS due_on
+                   min(${sql.literal(shipmentDueOn("l", "co"))}) AS due_on
             FROM recent r
             JOIN despatch_lines dl ON dl.sales_order_line_id = r.id
             JOIN despatch_notes d ON d.despatch_no = dl.despatch_no

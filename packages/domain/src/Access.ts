@@ -3,7 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
-  BUSINESS_TIME_ZONE,
+  businessFormat,
   Code,
   NotFound,
   StaffEmail,
@@ -71,8 +71,7 @@ export type AccessHours = typeof AccessHours.Type;
 
 /** The time of day `now` is at the plant, "HH:MM". */
 export const plantTimeOfDay = (now: Date): string =>
-  new Intl.DateTimeFormat("en-GB", {
-    timeZone: BUSINESS_TIME_ZONE,
+  businessFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
@@ -177,7 +176,12 @@ export class AccessRpcs extends RpcGroup.make(
   }),
   /** Replace a user's roles; an empty list sends them back to pending. */
   Rpc.make("setStaffRoles", {
-    payload: { userId: Schema.NonEmptyString, roles: Schema.Array(Role) },
+    payload: {
+      userId: Schema.NonEmptyString,
+      roles: Schema.Array(Role),
+      /** The roles the form opened with: only what was ticked or unticked since is changed. */
+      seen: Schema.optionalKey(Schema.Array(Role)),
+    },
     success: StaffMember,
     error: Schema.Union([NotFound, ValidationFailed]),
   }),
@@ -190,7 +194,12 @@ export class AccessRpcs extends RpcGroup.make(
    * Refused once they have signed in: `setStaffRoles` changes their roles then.
    */
   Rpc.make("setExpectedStaffRoles", {
-    payload: { email: StaffEmail, roles: Schema.Array(Role) },
+    payload: {
+      email: StaffEmail,
+      roles: Schema.Array(Role),
+      /** The roles the form opened with, none when adding someone: refused if they aren't these. */
+      seen: Schema.optionalKey(Schema.Array(Role)),
+    },
     error: ValidationFailed,
   }),
   /** Disable (ending every session) or re-enable a user. */

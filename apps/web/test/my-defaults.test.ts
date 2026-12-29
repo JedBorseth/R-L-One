@@ -33,7 +33,9 @@ describe("pallet weight on a BOL", () => {
   it("counts the pallets as the server records them", () => {
     expect(despatchPalletCount(4, [{ pallets: 2 }], [1])).toBe(4);
     expect(despatchPalletCount(undefined, [{ pallets: 2 }, { pallets: 1 }], [1])).toBe(3);
-    expect(despatchPalletCount(undefined, [], [1, undefined, 2])).toBe(3);
+    expect(despatchPalletCount(undefined, [], [1, 2])).toBe(3);
+    // A line left blank goes on pallets only the server can count.
+    expect(despatchPalletCount(undefined, [], [1, undefined, 2])).toBe(undefined);
     expect(despatchPalletCount(undefined, [{ pallets: undefined }], [undefined])).toBe(undefined);
   });
 

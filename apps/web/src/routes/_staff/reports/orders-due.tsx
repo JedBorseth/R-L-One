@@ -41,6 +41,7 @@ import {
   formatMoney,
   formatMoneyCompact,
   formatNumber,
+  IN_CAD_NOTE,
   todayIso,
 } from "@/lib/format";
 import { literal, number, searchParams, string } from "@/lib/search-params";
@@ -102,7 +103,7 @@ function OrdersDuePage() {
       <ReportParameters
         facts={[
           ["By", BY_LABEL[by]],
-          ["Measure", measure === "value" ? "Value" : "Quantity"],
+          ["Measure", measure === "value" ? `Value · ${IN_CAD_NOTE}` : "Quantity"],
           ["Customer", customerCode ?? "All"],
           ["Printed", formatDate(todayIso())],
         ]}
@@ -277,7 +278,7 @@ function Analysis({
     ...(showPrices
       ? [
           {
-            header: "Value",
+            header: "Value (C$)",
             value: (r: OrderDueRow) => r.value,
             numeric: true,
             format: (v: number) => formatMoney(v),

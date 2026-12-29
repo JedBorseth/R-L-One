@@ -1,7 +1,14 @@
-import { InvalidState, NotFound, type ToolingLineInput, ValidationFailed } from "@rl-one/domain";
+import {
+  InvalidState,
+  NotFound,
+  type ToolingLineInput,
+  type ToolingReceiptInput,
+  ValidationFailed,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { copyFilesSql } from "../attachments/drawingSql.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { NEED_STATE } from "./toolingSql.ts";
 
@@ -33,6 +40,16 @@ const decodeNeeds = decode(
   }),
 );
 const decodeIds = decode(Schema.Struct({ id: Schema.Int }));
+const decodeItemFacts = decode(
+  Schema.Struct({
+    numberUp: Schema.Int,
+    width16ths: Schema.Int,
+    length16ths: Schema.Int,
+    sheetWidth16ths: Schema.Int,
+    sheetLength16ths: Schema.Int,
+    board: Schema.String,
+  }),
+);
 const decodeDieTypes = decode(Schema.Struct({ dieType: Schema.NullOr(Schema.String) }));
 const decodeRepairFlags = decode(Schema.Struct({ repair: Schema.Boolean }));
 const decodeLines = decode(
@@ -49,6 +66,10 @@ const decodeLines = decode(
     colours: Schema.Array(Schema.String),
     specIds: Schema.Array(Schema.Int),
     supplierName: Schema.String,
+    numberUp: Schema.Int,
+    width16ths: Schema.Int,
+    length16ths: Schema.Int,
+    toolLocation: Schema.NullOr(Schema.String),
   }),
 );
 
@@ -66,6 +87,12 @@ export interface ResolvedToolingLine {
     readonly tooling_die_type: string | null;
     readonly tooling_colours: ReadonlyArray<string>;
     readonly tooling_spec_ids: ReadonlyArray<number>;
+    readonly tooling_number_up?: number;
+    readonly tooling_width_16ths?: number;
+    readonly tooling_length_16ths?: number;
+    readonly tooling_sheet_width_16ths?: number;
+    readonly tooling_sheet_length_16ths?: number;
+    readonly tooling_board?: string;
   };
   readonly needIds: ReadonlyArray<number>;
   readonly description: string;
@@ -183,6 +210,45 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   }
   if (allColours.length > 6) return yield* refuse("A plate set has at most six colours");
 
+  // What the maker needs to know (Trello card 114): as given; when a line is added, a die's
+  // from its first item where the item has it; when a line is changed, as it was.
+  const facts: Record<string, number | string> = {};
+  const given = {
+    tooling_number_up: input.numberUp,
+    tooling_width_16ths: input.width16ths,
+    tooling_length_16ths: input.length16ths,
+    tooling_sheet_width_16ths: input.sheetWidth16ths,
+    tooling_sheet_length_16ths: input.sheetLength16ths,
+    tooling_board: input.board?.trim(),
+  };
+  if (lineId === null && kind === "die" && !repair && specIds.length > 0) {
+    const [item] = yield* sql`
+      SELECT v.number_out_deckle * v.number_out_chop AS "numberUp",
+             v.die_width_16ths AS "width16ths", v.die_length_16ths AS "length16ths",
+             v.sheet_deckle_16ths AS "sheetWidth16ths", v.sheet_chop_16ths AS "sheetLength16ths",
+             concat_ws(' ', coalesce(m.grade, bm.grade),
+                       coalesce(m.flute_code, bm.flute_code)) AS board
+      FROM specs s
+      JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+      LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+      LEFT JOIN materials m ON m.id = sm.material_id
+      LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
+      LEFT JOIN materials bm ON bm.id = bp.material_id
+      WHERE s.id = ${specIds[0]!}
+    `.pipe(Effect.flatMap(decodeItemFacts), Effect.orDie);
+    if (item) {
+      facts.tooling_number_up = item.numberUp;
+      facts.tooling_width_16ths = item.width16ths;
+      facts.tooling_length_16ths = item.length16ths;
+      facts.tooling_sheet_width_16ths = item.sheetWidth16ths;
+      facts.tooling_sheet_length_16ths = item.sheetLength16ths;
+      facts.tooling_board = item.board.slice(0, 60);
+    }
+  }
+  for (const [column, value] of Object.entries(given)) {
+    if (value !== undefined) facts[column] = value;
+  }
+
   const what = kind === "die" ? "cutting die" : "print plates";
   const description = repair
     ? `Repair ${what} ${toolNumber}`
@@ -206,6 +272,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
       tooling_die_type: kind === "die" && !repair ? (input.dieType ?? null) : null,
       tooling_colours: repair ? [] : allColours,
       tooling_spec_ids: specIds,
+      ...facts,
     },
     needIds,
     description,
@@ -250,47 +317,94 @@ export const lockToolingNumber = (sql: SqlClient.SqlClient, kind: string, number
   `.pipe(Effect.asVoid, Effect.orDie);
 
 /**
- * A tooling line has arrived: its die or plates go in the register and onto its items. A new
+ * A tooling line has arrived: its die or plates go in the register and onto their items. A new
  * tool is added under the line's number (or, when a tool in use already has that number, that
- * tool is renewed); a replacement or spare renews the tool it names: back in good condition,
- * the supplier as its maker, and the line's die type or colours. Each item on the line then
- * names the tool (its latest version's die or plate reference). A new tool needs its number:
- * without one the receipt is refused. A repair (Trello card 105) only puts the tool back in good
- * condition. Whatever renews a tool clears its repair flag, recorded against the line and
- * `userId`, who received it.
+ * tool is renewed); a replacement or spare renews the tool it names: back in the condition the
+ * receiver gives (good unless said), the supplier as its maker, and the line's die type or
+ * colours, number up and size. Each item on the line then names the tool (its latest version's
+ * die or plate reference). A new tool needs its number: the receiver's, else the line's; without
+ * one the receipt is refused. A repair (Trello card 105) only puts the tool back in condition.
+ * Whatever renews a tool clears its repair flag, recorded against the line and `userId`, who
+ * received it.
+ *
+ * The receiver's check (Trello card 114) is kept on the line, and the shelf goes on the tool. A
+ * tool that does not match its CAD or artwork is still received, but flagged as needing repair
+ * with what is wrong, so the jobs that need it warn until it is sorted. The line's files (those
+ * for the line, and those for the whole PO) are copied onto the tool, so its CAD stays with it.
  */
 export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
   sql: SqlClient.SqlClient,
   lineId: number,
-  userId: string | null = null,
+  userId: string | null,
+  check: ToolingReceiptInput | undefined,
 ) {
   const [line] = yield* sql`
     SELECT l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.description,
            l.tooling_kind AS kind, l.tooling_id AS "toolingId", l.tooling_repair AS repair,
            l.tooling_number AS number,
            l.tooling_die_type AS "dieType", l.tooling_colours AS colours,
-           l.tooling_spec_ids AS "specIds", s.name AS "supplierName"
+           l.tooling_spec_ids AS "specIds", s.name AS "supplierName",
+           l.tooling_number_up AS "numberUp", l.tooling_width_16ths AS "width16ths",
+           l.tooling_length_16ths AS "length16ths",
+           (SELECT t.location FROM tooling t WHERE t.id = l.tooling_id) AS "toolLocation"
     FROM purchase_order_lines l
     JOIN purchase_orders po ON po.po_no = l.po_no
     JOIN suppliers s ON s.code = po.supplier_code
     WHERE l.id = ${lineId} AND l.tooling_kind IS NOT NULL
   `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
   if (!line) return;
+  const what = label(line.kind);
+  if (check === undefined) {
+    return yield* refuse(
+      line.repair
+        ? `Line ${line.lineNo} is a ${what} back from repair: say whether it matches the ${line.kind === "die" ? "CAD" : "artwork"} and its condition`
+        : `Line ${line.lineNo} is a ${what}: give its number, the shelf it goes on, and whether it matches the ${line.kind === "die" ? "CAD" : "artwork"}`,
+    );
+  }
+  const location = check.location?.trim() ?? "";
+  if (!line.repair && location === "") {
+    return yield* refuse(`Line ${line.lineNo}: give the shelf the ${what} goes on`);
+  }
+  const checkNote = check.note?.trim() ?? "";
+  let number = line.number;
+  // The number marked on a new tool, as the receiver read it.
+  if (line.toolingId === null && check.number !== undefined && check.number !== number) {
+    const [inUse] = yield* sql`
+      SELECT id, kind, number, condition FROM tooling
+      WHERE kind = ${line.kind} AND upper(number) = upper(${check.number})
+        AND condition <> 'retired'
+    `.pipe(Effect.flatMap(decodeTools), Effect.orDie);
+    if (inUse && upper(number) !== upper(check.number)) {
+      return yield* refuse(
+        `${line.kind === "die" ? "Die" : "Plate"} ${inUse.number} is already in the register: check the number marked on it`,
+      );
+    }
+    yield* sql`
+      UPDATE purchase_order_lines SET tooling_number = ${check.number} WHERE id = ${line.id}
+    `.pipe(Effect.orDie);
+    number = check.number;
+  }
+  yield* sql`
+    UPDATE purchase_order_lines
+    SET tooling_matches = ${check.matches}, tooling_check_note = ${checkNote},
+        tooling_checked_by = ${userId}, tooling_checked_at = now()
+    WHERE id = ${line.id}
+  `.pipe(Effect.orDie);
   const note = line.repair
     ? `Repaired on PO ${line.poNo} line ${line.lineNo}`
     : `From PO ${line.poNo} line ${line.lineNo}`;
 
   let toolingId = line.toolingId;
   if (toolingId === null) {
-    if (line.number === "") {
+    if (number === "") {
       return yield* refuse(
-        `Line ${line.lineNo} is a new ${label(line.kind)} with no number: give it its number on the PO line before receiving it`,
+        `Line ${line.lineNo} is a new ${what} with no number: give the number marked on it`,
       );
     }
-    yield* lockToolingNumber(sql, line.kind, line.number);
+    yield* lockToolingNumber(sql, line.kind, number);
     const [inUse] = yield* sql`
       SELECT id, kind, number, condition FROM tooling
-      WHERE kind = ${line.kind} AND upper(number) = upper(${line.number})
+      WHERE kind = ${line.kind} AND upper(number) = upper(${number})
         AND condition <> 'retired'
       FOR UPDATE
     `.pipe(Effect.flatMap(decodeTools), Effect.orDie);
@@ -300,7 +414,7 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
       const [created] = yield* sql`
         INSERT INTO tooling ${sql.insert({
           kind: line.kind,
-          number: line.number,
+          number,
           description: line.description.trim(),
           die_type: line.kind === "die" ? line.dieType : null,
           colours: line.kind === "plate" ? [...line.colours] : [],
@@ -318,17 +432,24 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
   }
 
   // Renew the tool. A retired one comes back into use only if nothing else carries its number.
+  const condition = check.condition ?? "good";
   const patch: Record<string, unknown> = {
     // Whoever repairs a tool did not make it.
     ...(line.repair ? {} : { maker: line.supplierName }),
-    condition_note: note,
+    condition_note: checkNote === "" ? note : `${note}: ${checkNote}`,
     updated_at: new Date(),
   };
+  if (location !== "") patch.location = location;
+  if (!line.repair) {
+    if (line.numberUp > 0) patch.number_up = line.numberUp;
+    if (line.width16ths > 0) patch.width_16ths = line.width16ths;
+    if (line.length16ths > 0) patch.length_16ths = line.length16ths;
+  }
   if (line.kind === "die" && line.dieType !== null) patch.die_type = line.dieType;
   if (line.kind === "plate" && line.colours.length > 0) patch.colours = [...line.colours];
   yield* sql`UPDATE tooling SET ${sql.update(patch)} WHERE id = ${toolingId}`.pipe(Effect.orDie);
   yield* sql`
-    UPDATE tooling t SET condition = 'good', retired_on = NULL
+    UPDATE tooling t SET condition = ${condition}, retired_on = NULL
     WHERE t.id = ${toolingId}
       AND NOT EXISTS (SELECT 1 FROM tooling o
                       WHERE o.kind = t.kind AND upper(o.number) = upper(t.number)
@@ -342,6 +463,28 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
         repaired_note = ${line.repair ? `Back from PO ${line.poNo} line ${line.lineNo}` : `Replaced on PO ${line.poNo} line ${line.lineNo}`}
     WHERE tooling_id = ${toolingId} AND repaired_at IS NULL
   `.pipe(Effect.orDie);
+  // Unless it does not match what was ordered: then it needs sorting before it runs.
+  if (!check.matches) {
+    const drawing = line.kind === "die" ? "CAD" : "artwork";
+    yield* sql`
+      INSERT INTO tooling_repairs (tooling_id, note, flagged_by)
+      VALUES (${toolingId},
+              ${`Does not match the ${drawing} (PO ${line.poNo} line ${line.lineNo})${checkNote === "" ? "" : `: ${checkNote}`}`.slice(0, 500)},
+              ${userId})
+    `.pipe(Effect.orDie);
+  }
+
+  // Its CAD and the other files sent with it stay with it.
+  yield* sql
+    .unsafe(
+      copyFilesSql(
+        "tooling_id",
+        "int",
+        `a.po_no = ${line.poNo} AND (a.po_line_id = ${line.id} OR a.po_line_id IS NULL)`,
+      ),
+      [toolingId, null],
+    )
+    .pipe(Effect.orDie);
 
   // Name it on the line's items.
   if (line.specIds.length > 0) {
@@ -356,3 +499,5 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(function* (
     `.pipe(Effect.orDie);
   }
 });
+
+const upper = (text: string) => text.toUpperCase();

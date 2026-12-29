@@ -2,8 +2,9 @@
 export const LB_PER_KG = 2.204_622_6;
 
 /**
- * How many pallets a BOL went on, as the server records it: the count typed, else the pallet
- * breakdown's, else the lines' own counts; undefined when none is given.
+ * How many pallets a BOL goes on, as far as the dialog knows: the count typed, else the pallet
+ * breakdown's, else the lines' own counts. Undefined when none is given, or only some lines':
+ * the server counts the stock pallets of a line left blank.
  */
 export const despatchPalletCount = (
   palletCount: number | undefined,
@@ -14,7 +15,9 @@ export const despatchPalletCount = (
   const grouped = groups.filter((g) => (g.pallets ?? 0) > 0);
   if (grouped.length > 0) return grouped.reduce((n, g) => n + (g.pallets ?? 0), 0);
   const lines = linePallets.filter((n): n is number => n !== undefined && !Number.isNaN(n));
-  return lines.length > 0 ? lines.reduce((n, p) => n + p, 0) : undefined;
+  return lines.length > 0 && lines.length === linePallets.length
+    ? lines.reduce((n, p) => n + p, 0)
+    : undefined;
 };
 
 /**

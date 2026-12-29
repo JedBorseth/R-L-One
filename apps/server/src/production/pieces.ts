@@ -1,18 +1,19 @@
 /**
- * Pieces of spec version `v`'s blank one box takes: the quantity of its style's first
- * component (OrderlineBOX PCKm003a), so 2 for a two-piece box (style 2201, "RSC 2-piece, 2 x
+ * Pieces of spec version `v`'s blank one box takes: the item's own count when it has one (a
+ * partition's long pieces, Trello card 121), else the quantity of its style's first component
+ * (OrderlineBOX PCKm003a), so 2 for a two-piece box (style 2201, "RSC 2-piece, 2 x
  * component", one component of quantity 2), else 1. The job sheet, the job's board, Board to
  * order and the stock screen's board demand all count sheets with it.
  */
-export const PIECES_PER_BOX = `coalesce((
+export const PIECES_PER_BOX = `coalesce(nullif(v.pieces_per_unit, 0), (
     SELECT sc.quantity FROM style_components sc
     WHERE sc.style_id = v.style_id AND sc.component_no = 1), 1)`;
 
 /**
- * Pieces of spec version `v`'s second component one box takes: its style's second component's
- * quantity, else 1.
+ * Pieces of spec version `v`'s second component one box takes: the item's own count (a
+ * partition's short pieces), else its style's second component's quantity, else 1.
  */
-export const PIECES2_PER_BOX = `coalesce((
+export const PIECES2_PER_BOX = `coalesce(nullif(v.pieces2_per_unit, 0), (
     SELECT sc.quantity FROM style_components sc
     WHERE sc.style_id = v.style_id AND sc.component_no = 2), 1)`;
 
@@ -21,11 +22,36 @@ export const HAS_SECOND_COMPONENT = `(coalesce(v.blank2_width_16ths, 0) > 0
     AND coalesce(v.blank2_length_16ths, 0) > 0)`;
 
 /**
- * The second component's sheet, sixteenths: its blank times its number out (no trim), as the
- * job sheet's Component 2 band works it out (`JobSheetRepo`).
+ * The second component's sheet, sixteenths: its own sheet when the item records one (a
+ * partition's short pieces on a die's sheet or a stock sheet, Trello card 121), else its blank
+ * times its number out (no trim), as the job sheet's Component 2 band works it out
+ * (`JobSheetRepo`, `secondSheetOf`). Migration 20270209182215 indexes these very expressions.
  */
-export const SECOND_SHEET_DECKLE = `(v.blank2_width_16ths * v.number_out_deckle2)`;
-export const SECOND_SHEET_CHOP = `(v.blank2_length_16ths * v.number_out_chop2)`;
+export const SECOND_SHEET_DECKLE = `(CASE WHEN v.sheet2_deckle_16ths > 0 THEN v.sheet2_deckle_16ths
+          ELSE v.blank2_width_16ths * v.number_out_deckle2 END)`;
+export const SECOND_SHEET_CHOP = `(CASE WHEN v.sheet2_chop_16ths > 0 THEN v.sheet2_chop_16ths
+          ELSE v.blank2_length_16ths * v.number_out_chop2 END)`;
+
+/** The second component's sheet as `SECOND_SHEET_DECKLE` and `SECOND_SHEET_CHOP` read it. */
+export const secondSheetOf = (v: {
+  readonly blank2Width16ths: number;
+  readonly blank2Length16ths: number;
+  readonly numberOutDeckle2: number;
+  readonly numberOutChop2: number;
+  readonly sheet2Deckle16ths: number;
+  readonly sheet2Chop16ths: number;
+}) =>
+  v.sheet2Deckle16ths > 0 && v.sheet2Chop16ths > 0
+    ? { deckle16ths: v.sheet2Deckle16ths, chop16ths: v.sheet2Chop16ths }
+    : {
+        deckle16ths: v.blank2Width16ths * v.numberOutDeckle2,
+        chop16ths: v.blank2Length16ths * v.numberOutChop2,
+      };
+
+/** The blanks one box of spec version `v` is made of, square sixteenths; 0 when not known. */
+export const BOX_BLANK_AREA = `(coalesce(v.blank_width_16ths * v.blank_length_16ths, 0)
+      * ${PIECES_PER_BOX}
+    + coalesce(v.blank2_width_16ths * v.blank2_length_16ths, 0) * ${PIECES2_PER_BOX})`;
 
 /**
  * Sheets of the second component job `w` (spec version `v`) needs: its quantity times the

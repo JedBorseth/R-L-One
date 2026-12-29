@@ -21,11 +21,43 @@ export type IsoDate = typeof IsoDate.Type;
 /**
  * RL Packaging works on Vancouver time. "Today", document dates and due dates follow this
  * calendar wherever the code runs (the database sets the same zone; workers and CI run on UTC).
+ * In JavaScript, format a plant date or time with `businessFormat`, never with this name.
  */
 export const BUSINESS_TIME_ZONE = "America/Vancouver";
 
-const businessCalendar = new Intl.DateTimeFormat("en-CA", {
-  timeZone: BUSINESS_TIME_ZONE,
+/**
+ * When British Columbia stopped changing its clocks: 2 a.m. on 8 March 2026. Since then the
+ * plant is 7 hours behind UTC all year.
+ */
+const CLOCKS_FIXED_AT = Date.UTC(2026, 2, 8, 10);
+
+/** The same 7 hours behind UTC, under a name every browser and server has always known. */
+const FIXED_ZONE = "Etc/GMT+7";
+
+/**
+ * A formatter for dates and times at the plant: `Intl.DateTimeFormat` in the plant's zone.
+ *
+ * A browser or server keeps its own copy of the world's time zone rules, and one that
+ * predates the 2026 change still moves Vancouver back an hour every winter. So the rule for
+ * times since the change is written here, and only earlier times, which every copy agrees
+ * on, are left to the copy. `test/business-time.test.ts` in the server holds this to what
+ * the database says.
+ */
+export const businessFormat = (
+  locale: string,
+  options: Omit<Intl.DateTimeFormatOptions, "timeZone" | "timeZoneName"> = {},
+) => {
+  const before = new Intl.DateTimeFormat(locale, { ...options, timeZone: BUSINESS_TIME_ZONE });
+  const since = new Intl.DateTimeFormat(locale, { ...options, timeZone: FIXED_ZONE });
+  const pick = (at: Date | number) => (Number(at) < CLOCKS_FIXED_AT ? before : since);
+  return {
+    format: (at: Date | number): string => pick(at).format(at),
+    formatToParts: (at: Date | number): Array<Intl.DateTimeFormatPart> =>
+      pick(at).formatToParts(at),
+  };
+};
+
+const businessCalendar = businessFormat("en-CA", {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
@@ -46,12 +78,40 @@ export const businessDate = (at: Date = new Date()): IsoDate => {
 export const dateText = (isoDate: string): string =>
   `${isoDate.slice(5, 7)}/${isoDate.slice(8, 10)}/${isoDate.slice(2, 4)}`;
 
-/** Integer sixteenths of an inch. */
-export const Sixteenths = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+/**
+ * The most Postgres keeps in an `integer` column, and in a `numeric(14, 2)` one. A number typed
+ * past them is refused by name here, rather than by the database as an unexplained failure.
+ */
+const MAX_INT = 2_147_483_647;
+const MAX_AMOUNT = 999_999_999_999;
 
-export const NonNegative = Schema.Number.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-export const Positive = Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0)));
-export const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)));
+/** Integer sixteenths of an inch. */
+export const Sixteenths = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+);
+
+export const NonNegative = Schema.Number.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
+);
+export const Positive = Schema.Number.pipe(
+  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
+);
+export const PositiveInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+);
+
+export const NonNegativeInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+);
+/** A whole number that may be a minus, as an `integer` column keeps it (a sort order). */
+export const WholeNumber = Schema.Int.pipe(
+  Schema.check(Schema.isBetween({ minimum: -MAX_INT, maximum: MAX_INT })),
+);
+/** `NonNegative` for a column that holds less: `numeric(12, 2)` takes up to 9,999,999,999. */
+export const NonNegativeUpTo = (max: number) =>
+  Schema.Number.pipe(
+    Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max)),
+  );
 
 /** Surrogate key of a database row. */
 export const RowId = PositiveInt;

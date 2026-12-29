@@ -41,6 +41,7 @@ import {
   MapPinnedIcon,
   MessageSquareQuoteIcon,
   PackageCheckIcon,
+  PackageIcon,
   PackageOpenIcon,
   PackageSearchIcon,
   PercentIcon,
@@ -57,6 +58,7 @@ import {
   SendIcon,
   ShapesIcon,
   ShieldCheckIcon,
+  ShoppingBasketIcon,
   ShoppingCartIcon,
   SmartphoneIcon,
   SplitIcon,
@@ -101,6 +103,11 @@ export interface NavItem {
    * on its own, above the section's sub-groups: keep that for the screens used every day.
    */
   readonly group?: NavGroup;
+  /**
+   * The page this screen is a tab of (`/to-order`): the sidebar lists that page instead and
+   * shows it as the one open, unless the screen is pinned. Search still finds the screen.
+   */
+  readonly tabOf?: NavItem["to"];
 }
 
 /** A folding sub-group inside a sidebar section, such as Reports › Inventory reports. */
@@ -271,85 +278,23 @@ export const navSections: ReadonlyArray<NavSection> = [
     ],
   },
   {
-    label: "Production",
-    items: [
-      {
-        title: "Production",
-        to: "/production",
-        requires: "production.view",
-        icon: FactoryIcon,
-        keywords: ["works orders", "jobs", "machines"],
-      },
-      {
-        title: "Planning",
-        to: "/planning",
-        requires: "production.view",
-        icon: CalendarDaysIcon,
-        keywords: ["schedule", "works order plan", "machine plan", "crew", "operators", "board"],
-      },
-      {
-        title: "Production plan",
-        to: "/production/plan",
-        requires: "production.view",
-        icon: ListOrderedIcon,
-        keywords: ["production planning", "board availability", "material", "board due", "route"],
-      },
-      {
-        title: "Shop floor",
-        to: "/floor",
-        requires: "production.view",
-        icon: TabletIcon,
-        keywords: ["tablet", "timer", "setup", "run", "downtime", "start", "stop", "scanner"],
-      },
-      {
-        title: "Forklift",
-        to: "/forklift",
-        requires: "production.view",
-        icon: ForkliftIcon,
-        keywords: [
-          "sheet requests",
-          "request sheets",
-          "driver",
-          "stage",
-          "loads",
-          "board to machine",
-        ],
-      },
-      {
-        title: "Bookings",
-        to: "/bookings",
-        requires: "production.view",
-        icon: TimerIcon,
-        keywords: ["shopfloor"],
-      },
-      {
-        title: "Batch bookings",
-        to: "/bookings/batch",
-        requires: "production.book",
-        icon: ListChecksIcon,
-        keywords: ["book many", "multiple bookings"],
-      },
-      {
-        title: "Dies",
-        group: tooling,
-        to: "/tooling/dies",
-        requires: "production.view",
-        icon: ScissorsIcon,
-        keywords: ["formes", "cutting dies", "tooling", "forme list"],
-      },
-      {
-        title: "Printing plates",
-        group: tooling,
-        to: "/tooling/plates",
-        requires: "production.view",
-        icon: DiamondIcon,
-        keywords: ["stereos", "plates", "tooling", "stereo list"],
-      },
-    ],
-  },
-  {
     label: "Purchasing",
     items: [
+      {
+        title: "To order",
+        to: "/to-order",
+        requires: "stock.view",
+        icon: ShoppingBasketIcon,
+        keywords: [
+          "board to order",
+          "stock sheets to order",
+          "rolls to order",
+          "ink to order",
+          "tooling to order",
+          "pos not sent",
+          "purchase orders not sent",
+        ],
+      },
       {
         title: "Suppliers",
         to: "/suppliers",
@@ -369,6 +314,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         title: "Board to order",
         group: boardOrders,
         to: "/board-to-order",
+        tabOf: "/to-order",
         requires: "costs.view",
         icon: LayersIcon,
         keywords: ["job board", "board orders", "proposals", "shortages", "msf"],
@@ -376,6 +322,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Tooling to order",
         to: "/tooling/to-order",
+        tabOf: "/to-order",
         requires: "purchasing.view",
         icon: ScissorsIcon,
         keywords: ["dies to order", "plates to order", "tooling po", "steel dies", "print plates"],
@@ -536,6 +483,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Roll stock to order",
         to: "/stock/rolls-to-order",
+        tabOf: "/to-order",
         requires: "stock.view",
         icon: CylinderIcon,
         keywords: ["roll po", "truckload", "full truck", "rolls to order"],
@@ -550,11 +498,40 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Ink to order",
         to: "/stock/ink-to-order",
+        tabOf: "/to-order",
         requires: "stock.view",
         icon: DropletIcon,
         keywords: ["ink po", "ink below minimum", "order ink"],
       },
-      { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
+      {
+        title: "Empty pallets",
+        to: "/stock/empty-pallets",
+        requires: "stock.view",
+        icon: PackageOpenIcon,
+        keywords: [
+          "pallet sizes",
+          "pallet types",
+          "40 x 48",
+          "pallet count",
+          "reused pallets",
+          "broken pallets",
+          "pallets to order",
+          "order pallets",
+        ],
+      },
+      {
+        title: "Finished stock",
+        to: "/stock/pallets",
+        requires: "stock.view",
+        icon: PackageIcon,
+        keywords: [
+          "pallets",
+          "finished goods",
+          "boxes on hand",
+          "pallet quantities",
+          "split pallet",
+        ],
+      },
       {
         title: "Inventory by location",
         to: "/stock/locations",
@@ -606,6 +583,99 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "stock.view",
         icon: ClipboardCheckIcon,
         keywords: ["stock take", "count", "scanner", "cycle count"],
+      },
+    ],
+  },
+  {
+    label: "Production",
+    items: [
+      {
+        title: "Production",
+        to: "/production",
+        requires: "production.view",
+        icon: FactoryIcon,
+        keywords: ["works orders", "jobs", "machines"],
+      },
+      {
+        title: "Planning",
+        to: "/planning",
+        requires: "production.view",
+        icon: CalendarDaysIcon,
+        keywords: ["schedule", "works order plan", "machine plan", "crew", "operators", "board"],
+      },
+      {
+        title: "Production plan",
+        to: "/production/plan",
+        requires: "production.view",
+        icon: ListOrderedIcon,
+        keywords: ["production planning", "board availability", "material", "board due", "route"],
+      },
+      {
+        title: "Shop floor",
+        to: "/floor",
+        requires: "production.view",
+        icon: TabletIcon,
+        keywords: ["tablet", "timer", "setup", "run", "downtime", "start", "stop", "scanner"],
+      },
+      {
+        title: "Forklift",
+        to: "/forklift",
+        requires: "production.view",
+        icon: ForkliftIcon,
+        keywords: [
+          "sheet requests",
+          "request sheets",
+          "driver",
+          "stage",
+          "loads",
+          "board to machine",
+        ],
+      },
+      {
+        title: "Shop floor problems",
+        to: "/floor-problems",
+        requires: "production.view",
+        icon: TriangleAlertIcon,
+        keywords: [
+          "problem",
+          "report a problem",
+          "alert",
+          "bad board",
+          "breakdown",
+          "maintenance",
+          "quality",
+          "photo",
+        ],
+      },
+      {
+        title: "Bookings",
+        to: "/bookings",
+        requires: "production.view",
+        icon: TimerIcon,
+        keywords: ["shopfloor"],
+      },
+      {
+        title: "Batch bookings",
+        to: "/bookings/batch",
+        requires: "production.book",
+        icon: ListChecksIcon,
+        keywords: ["book many", "multiple bookings"],
+      },
+      {
+        title: "Dies",
+        group: tooling,
+        to: "/tooling/dies",
+        requires: "production.view",
+        icon: ScissorsIcon,
+        keywords: ["formes", "cutting dies", "tooling", "forme list"],
+      },
+      {
+        title: "Printing plates",
+        group: tooling,
+        to: "/tooling/plates",
+        requires: "production.view",
+        icon: DiamondIcon,
+        keywords: ["stereos", "plates", "tooling", "stereo list"],
       },
     ],
   },

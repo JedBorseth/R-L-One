@@ -33,6 +33,53 @@ export type InkType = typeof InkType.Type;
 /** An ink colour's name, e.g. "GCMI 90 Black", "PMS 185 Red". */
 export const InkColour = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(60));
 
+/** The unit a new ink is stocked in: litres. Staff can pick pounds or kilograms instead. */
+export const DEFAULT_INK_UNIT = "LTR";
+
+/** What one pail holds: RL buys ink in 20 litre pails. */
+export const DEFAULT_PAIL_SIZE = 20;
+
+/** A new ink's pail size in `unitCode`: a 20 litre pail for ink in litres, else none (0). */
+export const defaultPailSize = (unitCode: string): number =>
+  unitCode === "LTR" ? DEFAULT_PAIL_SIZE : 0;
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * `qty` of an ink (in its unit) as pails of `pailSize`, to two places (50 L of 20 L pails is
+ * 2.5); null for an ink not bought in pails (`pailSize` 0). The one place pails are worked out.
+ */
+export const inkPails = (qty: number, pailSize: number): number | null =>
+  pailSize > 0 ? Math.round((qty / pailSize) * 100) / 100 : null;
+
+/** `pails` pails of `pailSize` in the ink's unit (3 pails of 20 L is 60 L). */
+export const pailsToQty = (pails: number, pailSize: number): number => round3(pails * pailSize);
+
+/** The part pail a count can add to its full pails: none, a quarter, a half, three quarters. */
+export const PART_PAILS = [0, 0.25, 0.5, 0.75] as const;
+
+/**
+ * An ink count as full pails and a part pail (`PART_PAILS`), with what is left over: 50 L of
+ * 20 L pails is 2 full and a half. The part pail is the nearest quarter at or below what is
+ * left, so a count read back never shows more than is there. Null when not bought in pails.
+ */
+export const countAsPails = (
+  qty: number,
+  pailSize: number,
+): { readonly full: number; readonly part: number } | null => {
+  if (pailSize <= 0) return null;
+  const pails = qty / pailSize + 1e-6;
+  const full = Math.floor(pails);
+  return { full, part: Math.floor((pails - full) * 4) / 4 };
+};
+
+/** Days without a count before an ink is flagged as due one, unless the company sets another. */
+export const DEFAULT_INK_COUNT_DAYS = 30;
+
+/** `qty` rounded up to whole pails; unchanged for an ink not bought in pails. */
+export const roundUpToPails = (qty: number, pailSize: number): number =>
+  pailSize > 0 ? pailsToQty(Math.ceil(qty / pailSize - 1e-6), pailSize) : qty;
+
 /**
  * Whether `stock` covers `jobs` open jobs that each use `jobQty` (one ink's figures): with no
  * usual amount per job (`jobQty` 0), any ink at all covers them. Shared by the server's SQL
@@ -44,8 +91,9 @@ export const inkCovers = (stock: number, jobs: number, jobQty: number): boolean 
 /**
  * What to order of one ink: enough for its open jobs and, for stock ink, back up to its
  * minimum (or its re-order level, when that is higher), less what is free and on order; at
- * least its order quantity (a pail or drum), and at least one unit when it is short but no
- * amount per job is set. Whole units; 0 when nothing is short.
+ * least its order quantity, and at least one unit when it is short but no amount per job is
+ * set. Whole units, and whole pails for an ink bought in pails (`pailSize`); 0 when nothing is
+ * short.
  */
 export const inkToOrderQty = (ink: {
   readonly inkType: InkType;
@@ -56,6 +104,8 @@ export const inkToOrderQty = (ink: {
   readonly jobs: number;
   readonly jobQty: number;
   readonly orderQty: number;
+  /** What a pail holds; 0 or absent when it is not bought in pails. */
+  readonly pailSize?: number;
 }): number => {
   const available = ink.free + ink.onOrder;
   const isStock = ink.inkType === "stock";
@@ -67,7 +117,8 @@ export const inkToOrderQty = (ink: {
   if (!belowMin && !shortForJobs) return 0;
   const target = ink.jobs * ink.jobQty + (isStock ? Math.max(ink.minStock, ink.reorderLevel) : 0);
   const qty = Math.max(target - available, ink.orderQty, 1);
-  return Math.ceil(qty - 1e-9);
+  const pailSize = ink.pailSize ?? 0;
+  return pailSize > 0 ? roundUpToPails(qty, pailSize) : Math.ceil(qty - 1e-9);
 };
 
 /** An ink part with its stock figures and what open jobs need of it. */
@@ -90,15 +141,17 @@ export class Ink extends Schema.Class<Ink>("Ink")({
   priceUnitCode: Schema.NullOr(Schema.String),
   /** The supplier's own code for the ink. */
   supplierRef: Schema.String,
-  /** What it is stocked in: LB unless set (KG, LTR). */
+  /** What it is stocked in: litres (LTR) unless set (LB, KG). */
   unitCode: Schema.String,
+  /** What one pail holds, in `unitCode`; 0 = not bought in pails. */
+  pailSize: Schema.Number,
   /** Stock ink: the least to keep (free plus on order). Customer ink: 0. */
   minStock: Schema.Number,
   /** Re-order at or below this (free plus on order); 0 = at the minimum. */
   reorderLevel: Schema.Number,
   /** What one job usually takes; 0 = not known, so any ink on hand will do for a job. */
   jobQty: Schema.Number,
-  /** The least to buy at once (a pail or drum); 0 = no least. */
+  /** The least to buy at once; 0 = no least. */
   orderQty: Schema.Number,
   physical: Schema.Number,
   /** On hand less what is held for a job. */
@@ -120,6 +173,9 @@ export class Ink extends Schema.Class<Ink>("Ink")({
   /** Free stock does not cover its open jobs, but what is on order does. */
   waitingForOrder: Schema.Boolean,
   active: Schema.Boolean,
+  /** When on hand was last counted (`countInk`); null if never. */
+  lastCountedAt: Schema.NullOr(Schema.Date),
+  lastCountedByName: Schema.NullOr(Schema.String),
 }) {}
 
 export const ListInksQuery = Schema.Struct({
@@ -145,8 +201,13 @@ export const UpsertInkInput = Schema.Struct({
    */
   price: Schema.optionalKey(Schema.NullOr(NonNegative)),
   supplierRef: Schema.optionalKey(Schema.String),
-  /** Defaults to LB for a new ink. */
+  /** Defaults to litres (LTR) for a new ink. */
   unitCode: Schema.optionalKey(Code),
+  /**
+   * What one pail holds, in the ink's unit; 0 = not bought in pails. A new ink in litres
+   * defaults to a 20 litre pail.
+   */
+  pailSize: Schema.optionalKey(NonNegative),
   /** Stock ink only. */
   minStock: Schema.optionalKey(NonNegative),
   reorderLevel: Schema.optionalKey(NonNegative),
@@ -229,7 +290,13 @@ export class InkOrderJob extends Schema.Class<InkOrderJob>("InkOrderJob")({
   customerName: Schema.NullOr(Schema.String),
   partNo: Schema.String,
   dueOn: IsoDate,
+  /** The first day it is planned to run (its earliest unfinished operation); null = unplanned. */
+  runOn: Schema.NullOr(IsoDate),
 }) {}
+
+/** The day a job needs its ink by: the day it is planned to run, else its due date. */
+export const inkNeededOn = (job: { readonly dueOn: IsoDate; readonly runOn: IsoDate | null }) =>
+  job.runOn ?? job.dueOn;
 
 /** One ink to order, and why. */
 export class InkOrderLine extends Schema.Class<InkOrderLine>("InkOrderLine")({
@@ -239,15 +306,22 @@ export class InkOrderLine extends Schema.Class<InkOrderLine>("InkOrderLine")({
   inkType: InkType,
   customerName: Schema.NullOr(Schema.String),
   unitCode: Schema.String,
+  /** What one pail holds; 0 = not bought in pails, else `quantity` is whole pails. */
+  pailSize: Schema.Number,
+  /** On hand: every open pallet, held for a job or not. */
+  physical: Schema.Number,
+  /** On hand less what is held for a job: what the proposal counts. */
   free: Schema.Number,
   onOrder: Schema.Number,
   minStock: Schema.Number,
   demand: Schema.Number,
   belowMin: Schema.Boolean,
   shortForJobs: Schema.Boolean,
-  /** The open jobs still to print with it, due first. */
+  lastCountedAt: Schema.NullOr(Schema.Date),
+  lastCountedByName: Schema.NullOr(Schema.String),
+  /** The open jobs still to print with it, needed first (planned day, else due date). */
   jobs: Schema.Array(InkOrderJob),
-  /** Proposed (`inkToOrderQty`). */
+  /** Proposed (`inkToOrderQty`), in `unitCode`. */
   quantity: Schema.Number,
   /** The supplier's price on file; null when none, and without `costs.view`. */
   price: Schema.NullOr(Schema.Number),
@@ -260,6 +334,10 @@ export class InkOrderProposal extends Schema.Class<InkOrderProposal>("InkOrderPr
   lines: Schema.Array(InkOrderLine),
 }) {}
 
+/**
+ * One ink PO to `supplierCode`. An ink with no supplier on file takes this one,
+ * so it is ordered from them next time too.
+ */
 export const RaiseInkOrderInput = Schema.Struct({
   supplierCode: AccountCode,
   lines: Schema.Array(
@@ -274,6 +352,19 @@ export const RaiseInkOrderInput = Schema.Struct({
   notes: Schema.optionalKey(Schema.String),
 });
 export type RaiseInkOrderInput = typeof RaiseInkOrderInput.Type;
+
+/**
+ * A count of an ink on the shelf. `quantity` replaces on hand; `was` is the on hand the screen
+ * showed when it was typed, so a count is refused if stock moved in the meantime.
+ */
+export const CountInkInput = Schema.Struct({
+  partId: RowId,
+  /** What is there, in the ink's unit. */
+  quantity: NonNegative,
+  was: NonNegative,
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+});
+export type CountInkInput = typeof CountInkInput.Type;
 
 export class InkRpcs extends RpcGroup.make(
   /** Every ink with its stock, what open jobs need and the plates that print with it. */
@@ -315,5 +406,15 @@ export class InkRpcs extends RpcGroup.make(
     payload: RaiseInkOrderInput,
     success: PurchaseOrder,
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Records a count of an ink: on hand becomes `quantity`, as stock adjustments (old and new
+   * amounts in the reason, with who and when), and the count is kept as the ink's last count.
+   * Past job costs are not touched.
+   */
+  Rpc.make("countInk", {
+    payload: CountInkInput,
+    success: Ink,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
 ).middleware(Authentication) {}

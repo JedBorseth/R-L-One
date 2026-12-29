@@ -24,8 +24,13 @@ typing an expected value needs `costs.view` too.
 
 **PO / line**, **Supplier**, **Buyer**, **Type**, **Part**, **Customer / item**, **Sales
 order**, **Ordered**, **Due**, **Qty**, **Received**, **Outstanding**, **Job**, **Status**.
-With costs: **Value**, **Expected**, **Received value**, **Invoiced value**. Then **Supplier
-invoice** (linked), **Inv comp** and **Ack**.
+With costs: **Price** (and what it is for: "/ MSF" for board, "/ ton" for rolls, else the
+line's unit, like "/ EAC"; it is the price before the line's discount, which follows it as
+"less 10%", and Value is after the discount), **Value**, **Expected**, **Received value**, **Invoiced value**.
+Then **Supplier invoice** (linked), **Inv comp** and **Ack**.
+
+The list shows the first lines and loads more as you scroll; the line under it says how many
+are loaded.
 
 ## Steps: record an acknowledgement
 
@@ -40,14 +45,17 @@ means the line's own value.
 
 ## Good to know
 
-- **Download CSV** exports the lines as filtered (values only for staff who see costs).
+- **Download CSV** exports every line that matches the filters, not only the ones scrolled
+  to (prices and values only for staff who see costs).
 - The buyer comes from the supplier, not from each PO.
 - Supplier invoice numbers are recorded only when the invoice is matched on
   [Supplier invoices](match-a-supplier-invoice.md); **Inv comp** is worked out from that.
 
 ## Coming from the old system
 
-Replaces PO Order Book (`PCKt008`). Ack is a tick with no prompt; RL One records who and when.
+Replaces PO Order Book (`PCKt008`). Filtered to a supplier (Outstanding only on or off) it is
+also the P/Orders by Supplier enquiry (`PCKe007`): quantity, received and, with costs, the
+price and what it is per. Ack is a tick with no prompt; RL One records who and when.
 
 ## Related
 

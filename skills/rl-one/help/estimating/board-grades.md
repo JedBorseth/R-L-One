@@ -48,7 +48,9 @@ Status.
 To add or change one, **Add supplier price** or click a row:
 
 1. Pick the **Board grade**, type the **Supplier code** and the **Supplier's reference**.
-2. Set **Currency** and **Transport cost** (kept for reference).
+2. Set **Currency**: the money the prices are in. It starts as the supplier's own currency. A
+   price in another currency than the supplier's is converted when it goes on a PO. **Transport
+   cost** is kept for reference.
 3. Under **Price by order area**, add bands: **From ft²** and **Price / 1000 ft²**. The price
    for an order is the band its area falls in. **Add band** for more.
 4. Tick **Contract prices** if agreed on a contract rather than taken from the supplier's list.
@@ -57,6 +59,8 @@ To add or change one, **Add supplier price** or click a row:
 
 ## Good to know
 
+- **Add supplier price** is refused for a supplier who already has a price for the grade: open that
+  price to change it.
 - These supplier prices are for **buying board** (purchase orders). Quotes and item costing price
   board from the price books on [Board prices](board-price-books.md) instead.
 - To move many supplier prices by a % at once, use [Supplier price changes](supplier-price-changes.md);

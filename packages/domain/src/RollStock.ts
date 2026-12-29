@@ -8,6 +8,7 @@ import {
   InvalidState,
   IsoDate,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   Positive,
   PositiveInt,
@@ -25,17 +26,16 @@ import { PurchaseOrder } from "./Purchasing.ts";
  * hand. Purchasing works in tons, jobs in linear feet.
  */
 
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 const GradeCode = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40));
 
 /** A width of a grade RL keeps in stock. */
 export class RollGradeWidth extends Schema.Class<RollGradeWidth>("RollGradeWidth")({
   /** Inches across the roll. */
-  widthIn: Positive,
+  widthIn: Positive.check(Schema.isLessThanOrEqualTo(99_999)),
   /** The least to keep on hand, in rolls (on order counts). */
   minRolls: NonNegativeInt,
   /** What a full roll of this width usually weighs, lb: turns rolls into pounds to order. */
-  rollLbs: Positive,
+  rollLbs: Positive.check(Schema.isLessThanOrEqualTo(999_999_999)),
 }) {}
 
 /** A grade of roll RL buys, and the conversions it drives. */
@@ -61,10 +61,11 @@ export class RollGrade extends Schema.Class<RollGrade>("RollGrade")({
 export const UpsertRollGradeInput = Schema.Struct({
   /** Omit to add a grade. */
   id: Schema.optionalKey(RowId),
-  code: GradeCode,
+  /** Adding a grade needs these two; left out of a change, each stays as it is. */
+  code: Schema.optionalKey(GradeCode),
   description: Schema.optionalKey(Schema.String),
-  lbPerMsf: Positive,
-  caliperPt: Schema.optionalKey(Schema.NullOr(Positive)),
+  lbPerMsf: Schema.optionalKey(Positive.check(Schema.isLessThanOrEqualTo(999_999))),
+  caliperPt: Schema.optionalKey(Schema.NullOr(Positive.check(Schema.isLessThanOrEqualTo(999_999)))),
   directional: Schema.optionalKey(Schema.Boolean),
   supplierCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
   active: Schema.optionalKey(Schema.Boolean),
@@ -252,10 +253,10 @@ export class JobRollChoice extends Schema.Class<JobRollChoice>("JobRollChoice")(
   across: Schema.NullOr(Schema.Int),
   turned: Schema.Boolean,
   trimIn: Schema.NullOr(Schema.Number),
-  /** Linear feet the whole job takes off this roll, set-up waste included. */
+  /** Linear feet the job, less what rolls used cover, takes off this roll, set-up waste included. */
   linFt: Schema.NullOr(Schema.Number),
   wastePct: Schema.NullOr(Schema.Number),
-  /** It has the feet free for the whole job. */
+  /** It has those feet free. */
   enough: Schema.Boolean,
 }) {}
 
@@ -286,6 +287,8 @@ export class JobRolls extends Schema.Class<JobRolls>("JobRolls")({
   plans: Schema.Array(JobRollPlan),
   /** Rolls used when the run was booked. */
   used: Schema.Array(JobRollPlan),
+  /** Feet of the grade issued to the job so far, planned or not, less any returned. */
+  issued: Schema.Array(Schema.Struct({ widthIn: Schema.Number, linFt: Schema.Number })),
   /** Sheets the planned rolls' feet do not cover. */
   shortSheets: Schema.Int,
   /** Rolls of the grade in stock, the one to start with first. */
@@ -328,7 +331,10 @@ export class RollOrderLine extends Schema.Class<RollOrderLine>("RollOrderLine")(
   /** The roll part ordered; null = raising the PO adds one. */
   partId: Schema.NullOr(RowId),
   partNo: Schema.NullOr(Schema.String),
-  /** The last price paid per ton for this roll; null without `costs.view`. */
+  /**
+   * The last price paid per ton for this roll, in the proposal's currency; null without
+   * `costs.view`.
+   */
   lastPricePerTon: Schema.NullOr(Schema.Number),
 }) {}
 
@@ -336,6 +342,8 @@ export class RollOrderLine extends Schema.Class<RollOrderLine>("RollOrderLine")(
 export class RollOrderProposal extends Schema.Class<RollOrderProposal>("RollOrderProposal")({
   supplierCode: Schema.String,
   supplierName: Schema.String,
+  /** The supplier's currency, which its PO is in. */
+  currencyCode: Schema.String,
   minRolls: Schema.Int,
   maxRolls: Schema.NullOr(Schema.Int),
   maxLbs: Schema.NullOr(Schema.Number),
@@ -358,7 +366,7 @@ export const RaiseRollStockOrderInput = Schema.Struct({
       lbs: Schema.optionalKey(Positive),
     }),
   ).pipe(Schema.check(Schema.isMinLength(1))),
-  /** Defaults to the last price paid for each roll, else 0. */
+  /** In the supplier's currency; defaults to the last price paid for each roll, else 0. */
   pricePerTon: Schema.optionalKey(NonNegative),
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),

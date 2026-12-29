@@ -78,10 +78,14 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   });
   const line = `${po.poNo}/1`;
 
+  // Wide, so the price and value columns on the right are not folded away.
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/po-lines?supplier=${supplier}&unacked=true`);
   await expect(page.getByRole("heading", { name: "PO order book", level: 1 })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: line });
   await expect(row).toBeVisible({ timeout: 30_000 });
+  // The line's price, and what it is for.
+  await expect(row).toContainText("20.00 / EAC");
 
   const expected = page.getByRole("textbox", { name: `Expected value ${line}` });
   await expected.fill("180");
@@ -112,7 +116,10 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   await expect(
     page.getByRole("cell", { name: `${supplier} ZZ Order Book ${supplier}` }),
   ).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("row").filter({ hasText: line })).toContainText("200.00");
+  // Each line gives its price and what it is for, beside its value.
+  const bySupplier = page.getByRole("row").filter({ hasText: line });
+  await expect(bySupplier).toContainText("200.00");
+  await expect(bySupplier.getByRole("cell", { name: "20.00", exact: true })).toBeVisible();
 });
 
 test("orders due analysis sums what is due by machine and lists the deliveries behind it", async ({

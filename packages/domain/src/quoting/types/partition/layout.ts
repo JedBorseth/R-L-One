@@ -19,6 +19,8 @@ export interface PartitionPieceLayout {
   /** Stock / custom layouts: the no-trim sheet and the stock sheet. */
   readonly custom?: { readonly sheetW: number; readonly sheetL: number };
   readonly stock?: { readonly sheetW: number; readonly sheetL: number };
+  /** Die cut (Trello card 121): the die's size inside the sheet's trim, inches. */
+  readonly die?: { readonly w: number; readonly l: number };
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;

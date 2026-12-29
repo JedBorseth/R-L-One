@@ -115,10 +115,12 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
       </div>
       {(spec.blankLength16ths > 0 || spec.blankWidth16ths > 0) && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
-          Blank {formatSixteenths(spec.blankLength16ths)} × {formatSixteenths(spec.blankWidth16ths)}
+          {spec.partitionPieces && spec.blank2Width16ths > 0 ? "Long pieces blank" : "Blank"}{" "}
+          {formatSixteenths(spec.blankLength16ths)} × {formatSixteenths(spec.blankWidth16ths)}
           {spec.numberOutDeckle * spec.numberOutChop > 1 && (
             <> · {spec.numberOutDeckle * spec.numberOutChop} out</>
           )}
+          {spec.piecesPerUnit > 0 && <> · {spec.piecesPerUnit} a unit</>}
         </div>
       )}
       {(spec.trimDeckle16ths > 0 || spec.trimChop16ths > 0) && (
@@ -171,11 +173,19 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
       )}
       {(spec.blank2Length16ths > 0 || spec.blank2Width16ths > 0) && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
-          Component 2 blank {formatSixteenths(spec.blank2Length16ths)} ×{" "}
-          {formatSixteenths(spec.blank2Width16ths)}
+          {spec.partitionPieces ? "Short pieces" : "Component 2"} blank{" "}
+          {formatSixteenths(spec.blank2Length16ths)} × {formatSixteenths(spec.blank2Width16ths)}
           {spec.numberOutDeckle2 * spec.numberOutChop2 > 1 && (
             <> · {spec.numberOutDeckle2 * spec.numberOutChop2} out</>
           )}
+          {spec.sheet2Deckle16ths > 0 && spec.sheet2Chop16ths > 0 && (
+            <>
+              {" "}
+              on {formatSixteenths(spec.sheet2Deckle16ths)} ×{" "}
+              {formatSixteenths(spec.sheet2Chop16ths)} (W × L)
+            </>
+          )}
+          {spec.pieces2PerUnit > 0 && <> · {spec.pieces2PerUnit} a unit</>}
         </div>
       )}
       {(
@@ -515,6 +525,9 @@ export function VersionList({
               <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                 {v.versionReason || (v.versionNo === 1 ? "First version" : "No reason given")}
               </span>
+              {v.stock > 0 && (
+                <span className="shrink-0 text-xs tabular">{formatInteger(v.stock)} in stock</span>
+              )}
               <span className="text-muted-foreground text-xs tabular">
                 {formatDate(v.createdAt)}
               </span>

@@ -1,3 +1,6 @@
+import * as Arbitrary from "effect/Arbitrary";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import {
   minutesOfDay,
@@ -119,6 +122,88 @@ describe("planTrips", () => {
       ["ZZT", 450],
       ["ZZU", 600],
     ]);
+  });
+
+  describe("with trucks of different sizes", () => {
+    const big = { code: "ZZA", floorSpots: 12, maxWeightLb: 20_000 };
+    const small = { code: "ZZB", floorSpots: 6, maxWeightLb: 8000 };
+    const load = (id: number, lat: number, spots: number, extra: Partial<PlanStop> = {}) =>
+      stop(id, lat, -122, { spots, weightLb: spots * 900, ...extra });
+    /** Each planned trip as its truck and stops. */
+    const planned = (stops: ReadonlyArray<PlanStop>, trucks = [big, small]) =>
+      planTrips({ stops, trucks, timing, startMin: 450 }).trips.map((t) => [
+        t.truckCode,
+        t.stopIds,
+      ]);
+
+    it("keeps the big load on the big truck when the small one is for the morning", () => {
+      const stops = [load(1, 49.2, 10), load(2, 48.9, 5, { window: [0, 12 * 60] })];
+      expect(planned(stops)).toEqual([
+        ["ZZB", [2]],
+        ["ZZA", [1]],
+      ]);
+    });
+
+    it("sends the big truck out twice rather than overload the small one", () => {
+      expect(planned([load(1, 49.2, 10), load(2, 48.9, 10)]).map(([code]) => code)).toEqual([
+        "ZZA",
+        "ZZA",
+      ]);
+    });
+
+    it("uses the big truck when the small one is listed first", () => {
+      expect(planned([load(1, 49.2, 10)], [small, big])).toEqual([["ZZA", [1]]]);
+    });
+  });
+
+  it("never overloads a truck, and plans every stop once or says why not", async () => {
+    const between = (minimum: number, maximum: number) =>
+      Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum, maximum })));
+    const day = Arbitrary.schema(
+      Schema.Struct({
+        stops: Schema.Array(
+          Schema.Struct({
+            // Tenths of a degree from the plant; null is not on the map.
+            north: Schema.NullOr(between(-9, 9)),
+            east: between(-9, 9),
+            spots: between(1, 14),
+            weightLb: between(0, 14_000),
+            window: Schema.Literals(["am", "pm", "any"]),
+          }),
+        ).pipe(Schema.check(Schema.isMaxLength(12))),
+        trucks: Schema.Array(
+          Schema.Struct({ floorSpots: between(1, 12), maxWeightLb: between(1000, 12_000) }),
+        ).pipe(Schema.check(Schema.isMaxLength(4))),
+      }),
+    );
+    const windows = { am: [0, 720], pm: [720, 1440], any: null } as const;
+    const result = await Effect.runPromise(
+      Arbitrary.checkEffect(day, (made) => {
+        const stops = made.stops.map(
+          (s, id): PlanStop => ({
+            id,
+            location: s.north === null ? null : { lat: 49 + s.north / 10, lng: -122 + s.east / 10 },
+            spots: s.spots,
+            weightLb: s.weightLb,
+            window: windows[s.window],
+          }),
+        );
+        const trucks = made.trucks.map((t, i) => ({ ...t, code: `ZZ${i}` }));
+        const plan = planTrips({ stops, trucks, timing, startMin: 450 });
+        const within = plan.trips.every((trip) => {
+          const on = trucks.find((t) => t.code === trip.truckCode)!;
+          const sum = (of: "spots" | "weightLb") =>
+            trip.stopIds.reduce((n, id) => n + stops[id]![of], 0);
+          return sum("spots") <= on.floorSpots && sum("weightLb") <= on.maxWeightLb;
+        });
+        const accounted = [
+          ...plan.trips.flatMap((t) => t.stopIds),
+          ...plan.notPlanned.map((s) => s.id),
+        ].sort((a, b) => a - b);
+        return within && accounted.join() === stops.map((s) => s.id).join();
+      }),
+    );
+    expect(Arbitrary.formatCheckFailure(result)).toBeUndefined();
   });
 
   it("leaves out stops with no location or too big for any truck", () => {

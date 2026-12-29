@@ -28,6 +28,7 @@ import {
   MoreHorizontalIcon,
   PackageCheckIcon,
   PackageOpenIcon,
+  PencilIcon,
   Trash2Icon,
   TriangleAlertIcon,
   TruckIcon,
@@ -110,6 +111,7 @@ export function JobStatusTable({
   canBookToStock,
   stockLabel,
   onChangeMachine,
+  onEditStep,
   onRemove,
   onSendOutside,
   onBringInHouse,
@@ -127,6 +129,8 @@ export function JobStatusTable({
   /** How the job's stock is booked: "Book to stock", or "Assemble kits" on a kit job. */
   readonly stockLabel: string;
   readonly onChangeMachine: (op: JobOperation) => void;
+  /** Opens the step's operation, setup, speed and crew for editing. */
+  readonly onEditStep: (op: JobOperation) => void;
   readonly onRemove: (op: JobOperation) => void;
   readonly onSendOutside: (op: JobOperation) => void;
   readonly onBringInHouse: (op: JobOperation) => void;
@@ -268,6 +272,10 @@ export function JobStatusTable({
                       <OutsideStepFacts op={op} order={order} />
                     ) : (
                       <div className="text-muted-foreground text-xs tabular">
+                        {/* The heading is the operation's code when the machine has no name. */}
+                        {op.operationCode !== null &&
+                          machineNames.has(op.machineCode) &&
+                          `${op.operationCode} · `}
                         {formatInteger(op.runSpeed)}/h · {op.setupMinutes} min setup ·{" "}
                         {op.operators} crew
                         {!done &&
@@ -412,6 +420,12 @@ export function JobStatusTable({
                               <DropdownMenuItem onSelect={() => onBringInHouse(op)}>
                                 <FactoryIcon />
                                 Do it in-house on {op.machineCode}
+                              </DropdownMenuItem>
+                            )}
+                            {canChangeMachine && !outside && (
+                              <DropdownMenuItem onSelect={() => onEditStep(op)}>
+                                <PencilIcon />
+                                Edit step
                               </DropdownMenuItem>
                             )}
                             {canChangeMachine && !outside && (

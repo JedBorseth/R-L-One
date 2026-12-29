@@ -9,6 +9,7 @@ import { ClipboardPasteIcon, CopyIcon, PlusIcon, TriangleAlertIcon } from "lucid
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -40,6 +41,9 @@ export const saveFailure = (cause: Cause.Cause<unknown>) => {
   const e = Option.getOrUndefined(Cause.findErrorOption(cause)) as
     | { readonly _tag: string; readonly message?: string; readonly value?: string }
     | undefined;
+  if (e?._tag === "InvalidState") {
+    return `${e.message ?? "Someone else saved this price book"}. Your prices are still here: note them, press Discard to see the book as it is now, and type them again.`;
+  }
   if (e?._tag === "ValidationFailed") return e.message ?? "The book is not valid.";
   if (e?._tag === "UnknownReference") return `Supplier ${e.value ?? ""} isn't set up.`;
   return "The price book could not be saved. Try again.";
@@ -91,22 +95,26 @@ export function BookEditor({
    */
   readonly readOnly?: boolean;
 }) {
-  const saved = useMemo(() => toDraft(book), [book]);
-  const savedJson = useMemo(() => JSON.stringify(saved), [saved]);
-  const [draft, setDraft] = useState<DraftBook>(saved);
-  // When the saved book changes (a save here, a restore, another screen), an untouched draft follows it.
-  const [baseJson, setBaseJson] = useState(savedJson);
+  const [draft, setDraft] = useState<DraftBook>(() => toDraft(book));
+  // The saved book the draft was started from. An untouched draft follows a newer one (a restore,
+  // another screen); a touched one stays with the book it was typed over, which its save names,
+  // so the server can refuse to write it over a colleague's.
+  const [base, setBase] = useState(book);
+  const baseJson = useMemo(() => JSON.stringify(toDraft(base)), [base]);
+  const follow = useCallback((to: PriceBook) => {
+    setBase(to);
+    setDraft(toDraft(to));
+  }, []);
+  const dirty = useMemo(() => JSON.stringify(draft) !== baseJson, [draft, baseJson]);
+  const newer = book.updatedAt.getTime() > base.updatedAt.getTime();
   useEffect(() => {
-    if (savedJson === baseJson) return;
-    setDraft((d) => (JSON.stringify(d) === baseJson ? saved : d));
-    setBaseJson(savedJson);
-  }, [saved, savedJson, baseJson]);
+    if (newer && !dirty) follow(book);
+  }, [newer, dirty, book, follow]);
   const [dialog, setDialog] = useState<null | "save" | "paste" | "grade" | "active">(null);
   const [saving, setSaving] = useState(false);
   const upsert = useAtomSet(upsertPriceBookAtom, { mode: "promiseExit" });
   const suppliers = useAtomValue(suppliersAtom);
 
-  const dirty = useMemo(() => JSON.stringify(draft) !== savedJson, [draft, savedJson]);
   const edit = useCallback(
     (fn: (body: DraftBody) => void) =>
       setDraft((d) => {
@@ -145,14 +153,14 @@ export function BookEditor({
     }
     setSaving(true);
     const exit = await upsert({
-      payload: toUpsert(next, reason),
+      payload: toUpsert(next, reason, base.updatedAt),
       reactivityKeys: priceBookKeys(next.code),
     });
     setSaving(false);
     if (Exit.isSuccess(exit)) {
       toast.success(done);
       setDialog(null);
-      setDraft(toDraft(exit.value));
+      follow(exit.value);
     } else toast.error(saveFailure(exit.cause));
   };
 
@@ -168,19 +176,27 @@ export function BookEditor({
 
   return (
     <div className="flex flex-col gap-6">
+      <LeaveGuard
+        shouldBlock={() => dirty && !readOnly}
+        description={`The prices you changed in ${draft.name || book.name} are not saved. Leaving now throws them away.`}
+      />
       {dirty && !readOnly && (
         <div
           role="status"
           className="bg-foreground text-background sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 shadow-lg"
         >
-          <strong className="text-sm">Unsaved changes to {draft.name || book.name}</strong>
+          <strong className="text-sm">
+            {newer
+              ? `Someone else saved ${draft.name || book.name} while you were editing it. Note your prices, then Discard to see theirs.`
+              : `Unsaved changes to ${draft.name || book.name}`}
+          </strong>
           <span className="flex-1" />
           <Button
             type="button"
             size="sm"
             variant="ghost"
             className="text-background hover:bg-background/10 hover:text-background"
-            onClick={() => setDraft(saved)}
+            onClick={() => follow(book)}
           >
             Discard
           </Button>
@@ -396,7 +412,7 @@ export function BookEditor({
         <TabsContent value="history">
           <Panel title="History" description="Every save keeps the version it replaced.">
             <ReadOnlyArea readOnly={readOnly}>
-              <HistoryPanel book={book} onRestored={(b) => setDraft(toDraft(b))} />
+              <HistoryPanel book={book} onRestored={follow} />
             </ReadOnlyArea>
           </Panel>
         </TabsContent>

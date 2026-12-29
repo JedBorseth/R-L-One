@@ -91,12 +91,24 @@ const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 
 /** When a line `l` is next due: an open line's next unshipped call-off, else its due date. */
 const NEXT_DUE = `(CASE WHEN l.status = 'open' THEN ${nextDueOn("l")} ELSE l.due_on END)`;
 
+/**
+ * The trip an open line `l` with something left to ship is planned on (docs/transport.md,
+ * "Planned order lines"); a line despatched in full has dropped off it.
+ */
+const PLANNED_TRIP = `(
+  SELECT json_build_object('tripNo', tr.trip_no, 'tripDate', tr.trip_date::text,
+                           'status', tr.status)
+  FROM trip_order_lines tol JOIN trips tr ON tr.trip_no = tol.trip_no
+  WHERE tol.sales_order_line_id = l.id AND tr.status <> 'done'
+    AND l.status = 'open' AND l.quantity > l.despatched_qty)`;
+
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
   l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo", l.description, coalesce(v.customer_ref, '') AS "customerRef",
   l.order_type AS "orderType",
-  l.quantity::float8 AS quantity, so.currency_code AS "currencyCode", l.price::float8 AS price,
+  l.quantity::float8 AS quantity, so.currency_code AS "currencyCode",
+  so.exchange_rate::float8 AS "exchangeRate", l.price::float8 AS price,
   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
   ${LINE_VALUE}::float8 AS "lineValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",
   ${NEXT_DUE}::text AS "nextDueOn",
@@ -109,6 +121,7 @@ const LINE_COLUMNS = `
     AS "outstandingQty",
   l.status, (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)
     AS "worksOrderNo",
+  ${PLANNED_TRIP} AS "plannedTrip",
   l.price_source AS "priceSource", l.price_increase_id AS "priceIncreaseId",
   (SELECT pi.name FROM price_increases pi WHERE pi.id = l.price_increase_id) AS "priceIncreaseName",
   l.pre_increase_price::float8 AS "preIncreasePrice",
@@ -161,18 +174,26 @@ const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
 const decodeJsonAmendments = decodeJsonRows(SalesOrderLineAmendment);
 const decodeJsonPriceChanges = decodeJsonRows(OrderLinePriceChange);
 
+/** The price per pallet of item version `v`, in the currency of order `so` at its rate. */
+const PALLET_PRICE_IN = (v: string, so: string) => `
+  CASE WHEN ${so}.currency_code <> 'CAD' AND ${so}.exchange_rate > 0
+       THEN round(${v}.pallet_price / ${so}.exchange_rate, 2) ELSE ${v}.pallet_price END`;
+
 /** An order's new item prices awaiting approval, for `sales_orders h`, oldest first. */
 const PRICE_CHANGES = jsonRows(
   `SELECT pc.id, pc.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
           pc.from_part_no AS "fromPartNo", tp.part_no AS "toPartNo",
           l.price_unit_code AS "priceUnitCode",
           pc.old_price::float8 AS "oldPrice", pc.new_price::float8 AS "newPrice",
+          l.pallet_price::float8 AS "oldPalletPrice",
+          (${PALLET_PRICE_IN("tv", "h")})::float8 AS "newPalletPrice",
           pc.requested_at AS "requestedAt",
           (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u
            WHERE u.id = pc.requested_by) AS "requestedBy"
    FROM order_line_price_changes pc
    JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
    JOIN parts tp ON tp.id = pc.to_part_id
+   LEFT JOIN spec_versions tv ON tv.id = tp.spec_version_id
    WHERE l.order_no = h.order_no AND pc.status = 'pending'`,
   "x.id",
 );
@@ -276,6 +297,7 @@ const decodePriceChangeLocks = Schema.decodeUnknownEffect(
       toPartNo: Schema.String,
       fromPartNo: Schema.String,
       newPrice: Schema.Number,
+      newPalletPrice: Schema.NullOr(Schema.Number),
       priceSource: Schema.String,
       priceIncreaseId: Schema.NullOr(Schema.Int),
       preIncreasePrice: Schema.NullOr(Schema.Number),
@@ -284,12 +306,21 @@ const decodePriceChangeLocks = Schema.decodeUnknownEffect(
       lineStatus: Schema.String,
       linePartId: Schema.Int,
       price: Schema.Number,
+      palletPrice: Schema.NullOr(Schema.Number),
       costPrice: Schema.Number,
       quantity: Schema.Number,
       dueOn: Schema.String,
     }),
   ),
 );
+
+/** What a line took from its new item, for the order's line changes. */
+const newPriceTaken = (unitPrice: boolean, palletPrice: boolean) =>
+  unitPrice && palletPrice
+    ? "the new item's price and price per pallet"
+    : palletPrice
+      ? "the new item's price per pallet"
+      : "the new item's price";
 
 /** What putting a line on another item did (or, previewed, would do). */
 interface ItemChangeOutcome {
@@ -302,6 +333,8 @@ interface ItemChangeOutcome {
   readonly oldPrice: number;
   readonly newPrice: number | null;
   readonly newPriceNote: string;
+  readonly oldPalletPrice: number | null;
+  readonly newPalletPrice: number | null;
   readonly priceDiffers: boolean;
   readonly oldCost: number;
   readonly newCost: number;
@@ -462,8 +495,13 @@ export class SalesOrderRepo extends Context.Service<
       input: ListOrderLinesInput & Followed,
     ) => Effect.Effect<ReadonlyArray<SalesOrderLine>>;
     readonly get: (orderNo: number) => Effect.Effect<SalesOrder, NotFound>;
+    /**
+     * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
+     * own US$ selling divisor).
+     */
     readonly createFromSpec: (
       input: CreateOrderFromSpecInput,
+      sellingRate?: number,
     ) => Effect.Effect<SalesOrderLineCreated, LineError, CurrentUser>;
     /**
      * `createFromSpec` without its own transaction or the order read back: one line of an
@@ -632,6 +670,7 @@ export class SalesOrderRepo extends Context.Service<
           SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
                  so.customer_name AS "customerName", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.status, so.currency_code AS "currencyCode",
+                 so.exchange_rate::float8 AS "exchangeRate",
                  t.line_count AS "lineCount", t.order_value AS "orderValue",
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
                  so.created_at AS "createdAt", so.acknowledgement, so.rep_code AS "repCode",
@@ -957,14 +996,20 @@ export class SalesOrderRepo extends Context.Service<
       // ---- writes --------------------------------------------------------------------
 
       /**
-       * A new order, in the customer's currency (`currencyCode`) at today's selling rate:
-       * both fixed for the life of the order (docs/sales.md, "Orders in US dollars").
+       * A new order, in the customer's currency (`currencyCode`) at today's selling rate, or
+       * at `sellingRate` for a foreign one: both fixed for the life of the order
+       * (docs/sales.md, "Orders in US dollars").
        */
       const insertOrder = Effect.fn("SalesOrderRepo.insertOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
         currencyCode: string,
+        sellingRate?: number,
       ) {
-        const currency = yield* saleCurrencyFor(sql, currencyCode);
+        const todays = yield* saleCurrencyFor(sql, currencyCode);
+        const currency =
+          isForeign(todays) && sellingRate !== undefined
+            ? { ...todays, rate: sellingRate }
+            : todays;
         const orderNo = yield* sequences.next("sales_order");
         yield* sql`
           INSERT INTO sales_orders ${sql.insert({
@@ -1029,6 +1074,7 @@ export class SalesOrderRepo extends Context.Service<
       const placeLine = Effect.fn("SalesOrderRepo.placeLine")(function* (
         input: CreateOrderFromSpecInput,
         chosen?: ChosenPrice,
+        sellingRate?: number,
       ) {
         const versions = yield* sql`
             SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -1098,6 +1144,7 @@ export class SalesOrderRepo extends Context.Service<
               deliveryAddressId,
             },
             customer.currencyCode,
+            sellingRate,
           );
         }
         const currency: SaleCurrency =
@@ -1135,9 +1182,10 @@ export class SalesOrderRepo extends Context.Service<
           quantity: input.quantity,
           price: chosen?.finalPrice ?? price,
           priceUnitCode,
+          currency,
           accept: input.acceptBelowMinimum ?? false,
         });
-        const costPrice = yield* pricing.cost(spec.specVersionId, input.quantity);
+        const costPrice = (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0;
 
         // The customer's price list for the part starts at the first order's price: the
         // ordering customer's, a stock item's too, so each customer has their own.
@@ -1240,8 +1288,9 @@ export class SalesOrderRepo extends Context.Service<
 
       const createFromSpec = Effect.fn("SalesOrderRepo.createFromSpec")(function* (
         input: CreateOrderFromSpecInput,
+        sellingRate?: number,
       ) {
-        const result = yield* placeLine(input).pipe(
+        const result = yield* placeLine(input, undefined, sellingRate).pipe(
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),
         );
@@ -1307,6 +1356,7 @@ export class SalesOrderRepo extends Context.Service<
             quantity: input.quantity,
             price: priced.price,
             priceUnitCode: spec.priceUnitCode,
+            currency: { code: order.currencyCode, rate: order.exchangeRate },
             accept: input.acceptBelowMinimum ?? false,
           });
           if (spec.status === "approved") {
@@ -1331,7 +1381,7 @@ export class SalesOrderRepo extends Context.Service<
             pricing: priced,
             currency: { code: order.currencyCode, rate: order.exchangeRate },
             priceUnitCode: spec.priceUnitCode,
-            costPrice: yield* pricing.cost(spec.specVersionId, input.quantity),
+            costPrice: (yield* pricing.cost(spec.specVersionId, input.quantity)) ?? 0,
             belowMinimum,
             dueOn: input.dueOn,
             planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
@@ -1587,6 +1637,7 @@ export class SalesOrderRepo extends Context.Service<
           customerCode: string;
           lineNo: number;
           price: number;
+          palletPrice: number | null;
           costPrice: number;
           priceUnitCode: string;
           unitPer: number;
@@ -1601,6 +1652,7 @@ export class SalesOrderRepo extends Context.Service<
                  l.description AS "lineDescription", l.order_type AS "orderType",
                  l.quantity::float8 AS quantity, so.customer_code AS "customerCode",
                  l.line_no AS "lineNo", l.price::float8 AS price,
+                 l.pallet_price::float8 AS "palletPrice",
                  l.cost_price::float8 AS "costPrice", l.price_unit_code AS "priceUnitCode",
                  coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
                            WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1)
@@ -1701,7 +1753,7 @@ export class SalesOrderRepo extends Context.Service<
         }
         // The line keeps its price unless asked otherwise: it is what the customer agreed. Its
         // cost follows the item. The new item's price is what order entry would give it.
-        const costPrice = yield* pricing.cost(spec.specVersionId, old!.quantity);
+        const costPrice = (yield* pricing.cost(spec.specVersionId, old!.quantity)) ?? 0;
         const offered =
           old!.unitPer === 0
             ? null
@@ -1721,7 +1773,19 @@ export class SalesOrderRepo extends Context.Service<
             : offered
               ? repriceNote(offered)
               : `Neither a quoted break of ${to} nor the customer's price list prices this quantity.`;
-        const priceDiffers = offered !== null && Math.abs(offered.price - old!.price) >= 0.00005;
+        const unitPriceDiffers =
+          offered !== null && Math.abs(offered.price - old!.price) >= 0.00005;
+        // The price per pallet is the item's as well: a larger item goes on a dearer pallet.
+        const [packed] = yield* sql<{ palletPrice: number | null }>`
+          SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
+          WHERE id = ${spec.specVersionId}
+        `.pipe(Effect.orDie);
+        const newPalletPrice =
+          packed?.palletPrice == null
+            ? null
+            : amountIn(packed.palletPrice, { code: old!.currencyCode, rate: old!.exchangeRate });
+        const palletPriceDiffers = newPalletPrice !== old!.palletPrice;
+        const priceDiffers = unitPriceDiffers || palletPriceDiffers;
         // A price asked for the item the line was on no longer applies.
         yield* sql`
           UPDATE order_line_price_changes
@@ -1730,18 +1794,23 @@ export class SalesOrderRepo extends Context.Service<
         `.pipe(Effect.orDie);
         let price: ItemChangePrice = "kept";
         let priceColumns: Record<string, unknown> = {};
-        if (offered !== null && priceDiffers && priceMode === "apply") {
+        if (priceDiffers && priceMode === "apply") {
           price = "changed";
           priceColumns = {
-            price: offered.price,
-            price_source: offered.source,
-            price_increase_id: offered.increaseId,
-            pre_increase_price: offered.beforePrice,
-            rolled_back_increase_id: null,
-            rolled_back_from: null,
-            rolled_back_at: null,
-            rolled_back_by: null,
-            rollback_reason: "",
+            pallet_price: newPalletPrice,
+            ...(offered !== null && unitPriceDiffers
+              ? {
+                  price: offered.price,
+                  price_source: offered.source,
+                  price_increase_id: offered.increaseId,
+                  pre_increase_price: offered.beforePrice,
+                  rolled_back_increase_id: null,
+                  rolled_back_from: null,
+                  rolled_back_at: null,
+                  rolled_back_by: null,
+                  rollback_reason: "",
+                }
+              : {}),
           };
           yield* sql`
             INSERT INTO sales_order_line_amendments ${sql.insert({
@@ -1752,14 +1821,14 @@ export class SalesOrderRepo extends Context.Service<
               old_due_on: old!.dueOn,
               new_due_on: old!.dueOn,
               old_price: old!.price,
-              new_price: offered.price,
-              price_option: "reprice",
+              new_price: unitPriceDiffers ? offered!.price : old!.price,
+              price_option: unitPriceDiffers ? "reprice" : "keep",
               old_cost_price: old!.costPrice,
               new_cost_price: costPrice,
-              note: `Item changed from ${was} to ${to}: the new item's price`,
+              note: `Item changed from ${was} to ${to}: ${newPriceTaken(unitPriceDiffers, palletPriceDiffers)}`,
             })}
           `.pipe(Effect.orDie);
-        } else if (offered !== null && priceDiffers && priceMode === "request") {
+        } else if (priceDiffers && priceMode === "request") {
           price = "awaiting_approval";
           yield* sql`
             INSERT INTO order_line_price_changes ${sql.insert({
@@ -1768,10 +1837,12 @@ export class SalesOrderRepo extends Context.Service<
               from_part_no: was,
               to_part_id: partId,
               old_price: old!.price,
-              new_price: offered.price,
-              price_source: offered.source,
-              price_increase_id: offered.increaseId,
-              pre_increase_price: offered.beforePrice,
+              // Only the price per pallet differs: approving leaves the unit price, and where
+              // it came from, as they are.
+              new_price: unitPriceDiffers ? offered!.price : old!.price,
+              price_source: offered?.source ?? "break",
+              price_increase_id: offered?.increaseId ?? null,
+              pre_increase_price: offered?.beforePrice ?? null,
               requested_by: yield* actorId,
             })}
           `.pipe(Effect.orDie);
@@ -1812,6 +1883,13 @@ export class SalesOrderRepo extends Context.Service<
             FROM spec_versions ov, spec_versions nv
             WHERE ov.id = ${current.specVersionId ?? 0} AND nv.id = ${spec.specVersionId}
           `.pipe(Effect.orDie);
+          // Finished stock of the old item held for the job is not what the job now makes. Freed
+          // while the job is still the old item's: it is found by the job's item.
+          yield* settleMadeStock(sql, ledger, {
+            woNo: job.woNo,
+            disposition: "stock",
+            reference: `WO ${job.woNo} changed to ${to}`,
+          }).pipe(Effect.catchTag("ValidationFailed", Effect.die));
           const moved = yield* jobs.moveToPart({ woNo: job.woNo, partId, partNo: to });
           notes.push(
             moved.sheetPrintedAt !== null
@@ -1828,12 +1906,6 @@ export class SalesOrderRepo extends Context.Service<
               `Board for job ${job.woNo} is on order on PO ${board.poNos.join(", ")} for ${was}'s sheet: check it still suits ${to}.`,
             );
           }
-          // Finished stock of the old item held for the job is not what the job now makes.
-          yield* settleMadeStock(sql, ledger, {
-            woNo: job.woNo,
-            disposition: "stock",
-            reference: `WO ${job.woNo} changed to ${to}`,
-          }).pipe(Effect.catchTag("ValidationFailed", Effect.die));
         }
         if (old!.sampleApproved) {
           const [sample] = yield* sql<{ approved: boolean }>`
@@ -1860,6 +1932,8 @@ export class SalesOrderRepo extends Context.Service<
           oldPrice: old!.price,
           newPrice: offered?.price ?? null,
           newPriceNote,
+          oldPalletPrice: old!.palletPrice,
+          newPalletPrice,
           priceDiffers,
           oldCost: old!.costPrice,
           newCost: costPrice,
@@ -1911,6 +1985,8 @@ export class SalesOrderRepo extends Context.Service<
             price: null,
             newPrice: null,
             newPriceNote: "",
+            palletPrice: null,
+            newPalletPrice: null,
             priceDiffers: false,
             costPrice: null,
             newCostPrice: null,
@@ -1931,6 +2007,8 @@ export class SalesOrderRepo extends Context.Service<
                 price: r.oldPrice,
                 newPrice: r.newPrice,
                 newPriceNote: r.newPriceNote,
+                palletPrice: r.oldPalletPrice,
+                newPalletPrice: r.newPalletPrice,
                 priceDiffers: r.priceDiffers,
                 costPrice: r.oldCost,
                 newCostPrice: r.newCost,
@@ -2102,6 +2180,8 @@ export class SalesOrderRepo extends Context.Service<
                    pc.to_part_id AS "toPartId", tp.part_no AS "toPartNo",
                    pc.from_part_no AS "fromPartNo",
                    pc.new_price::float8 AS "newPrice", pc.price_source AS "priceSource",
+                   (${sql.literal(PALLET_PRICE_IN("tv", "so"))})::float8 AS "newPalletPrice",
+                   l.pallet_price::float8 AS "palletPrice",
                    pc.price_increase_id AS "priceIncreaseId",
                    pc.pre_increase_price::float8 AS "preIncreasePrice",
                    l.order_no AS "orderNo", l.line_no AS "lineNo", l.status AS "lineStatus",
@@ -2110,7 +2190,9 @@ export class SalesOrderRepo extends Context.Service<
                    l.due_on::text AS "dueOn"
             FROM order_line_price_changes pc
             JOIN sales_order_lines l ON l.id = pc.sales_order_line_id
+            JOIN sales_orders so ON so.order_no = l.order_no
             JOIN parts tp ON tp.id = pc.to_part_id
+            LEFT JOIN spec_versions tv ON tv.id = tp.spec_version_id
             WHERE pc.id = ${input.id}
             FOR UPDATE OF pc, l
           `.pipe(Effect.flatMap(decodePriceChangeLocks), Effect.orDie);
@@ -2132,18 +2214,24 @@ export class SalesOrderRepo extends Context.Service<
             if (change.linePartId !== change.toPartId) {
               return yield* refuse(`line ${change.lineNo} is no longer for ${change.toPartNo}`);
             }
+            const repriced = Math.abs(change.newPrice - change.price) >= 0.00005;
             yield* sql`
               UPDATE sales_order_lines
               SET ${sql.update({
-                price: change.newPrice,
-                price_source: change.priceSource,
-                price_increase_id: change.priceIncreaseId,
-                pre_increase_price: change.preIncreasePrice,
-                rolled_back_increase_id: null,
-                rolled_back_from: null,
-                rolled_back_at: null,
-                rolled_back_by: null,
-                rollback_reason: "",
+                pallet_price: change.newPalletPrice,
+                ...(repriced
+                  ? {
+                      price: change.newPrice,
+                      price_source: change.priceSource,
+                      price_increase_id: change.priceIncreaseId,
+                      pre_increase_price: change.preIncreasePrice,
+                      rolled_back_increase_id: null,
+                      rolled_back_from: null,
+                      rolled_back_at: null,
+                      rolled_back_by: null,
+                      rollback_reason: "",
+                    }
+                  : {}),
               })}
               WHERE id = ${change.lineId}
             `.pipe(Effect.orDie);
@@ -2157,10 +2245,10 @@ export class SalesOrderRepo extends Context.Service<
                 new_due_on: change.dueOn,
                 old_price: change.price,
                 new_price: change.newPrice,
-                price_option: "reprice",
+                price_option: repriced ? "reprice" : "keep",
                 old_cost_price: change.costPrice,
                 new_cost_price: change.costPrice,
-                note: `Item changed from ${change.fromPartNo} to ${change.toPartNo}: the new item's price, approved`,
+                note: `Item changed from ${change.fromPartNo} to ${change.toPartNo}: ${newPriceTaken(repriced, change.newPalletPrice !== change.palletPrice)}, approved`,
               })}
             `.pipe(Effect.orDie);
           }

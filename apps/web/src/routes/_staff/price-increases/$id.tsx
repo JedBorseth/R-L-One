@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import {
   type IncreaseAction,
   IncreaseActionDialog,
@@ -47,6 +48,7 @@ import {
   priceIncreasesAtom,
   priceIncreasesKey,
   savePriceIncreaseMutation,
+  seenDraft,
 } from "@/rpc/price-increases";
 
 export const Route = createFileRoute("/_staff/price-increases/$id")({
@@ -270,6 +272,13 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
 
 function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
   const [draft, setDraft] = useState<CustomerIncreaseDraft>(() => draftOf(increase));
+  // The saved increase the draft was started from. An untouched draft follows a newer one; a
+  // touched one keeps it, so the server can refuse to write it over a colleague's.
+  const [opened, setOpened] = useState(increase);
+  const follow = (to: PriceIncrease) => {
+    setOpened(to);
+    setDraft(draftOf(to));
+  };
   const [action, setAction] = useState<IncreaseAction | null>(null);
   const [saving, setSaving] = useState(false);
   const save = useAtomSet(savePriceIncreaseMutation, { mode: "promiseExit" });
@@ -277,7 +286,12 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
   const canChange = useAccess().canCall("savePriceIncrease");
 
   const applied = increase.status === "applied";
-  const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(increase));
+  const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(opened));
+  const [read, setRead] = useState(increase);
+  if (read !== increase) {
+    setRead(increase);
+    if (!dirty && !saving) follow(increase);
+  }
   useHoldLiveUpdates(dirty);
   const missing = draft.customers.filter((c) => needsReason(c, draft.defaultPct)).length;
   const canSave = dirty && missing === 0 && draft.name.trim() !== "" && draft.effectiveDate !== "";
@@ -287,6 +301,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
     const exit = await save({
       payload: {
         id: increase.id,
+        seen: seenDraft(opened),
         kind: "customer",
         name: draft.name.trim(),
         effectiveDate: draft.effectiveDate as IsoDate,
@@ -308,8 +323,10 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
       reactivityKeys: [priceIncreasesKey, `priceIncrease:${increase.id}`],
     });
     setSaving(false);
-    if (Exit.isSuccess(exit)) toast.success("Draft saved");
-    else toast.error(describeExit(exit) ?? "Couldn't save the draft");
+    if (Exit.isSuccess(exit)) {
+      follow(exit.value);
+      toast.success("Draft saved");
+    } else toast.error(describeExit(exit) ?? "Couldn't save the draft");
   };
 
   return (
@@ -347,11 +364,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
               </Button>
               <LettersButton increase={increase} disabled={dirty} />
               {dirty && (
-                <Button
-                  variant="outline"
-                  onClick={() => setDraft(draftOf(increase))}
-                  disabled={saving}
-                >
+                <Button variant="outline" onClick={() => follow(increase)} disabled={saving}>
                   Discard
                 </Button>
               )}
@@ -376,6 +389,11 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
             </>
           )
         }
+      />
+      <LeaveGuard
+        withinPage
+        shouldBlock={() => dirty && !saving && !applied}
+        description="This price increase has changes that are not saved. Leaving now throws them away."
       />
       <CustomerIncreaseEditor draft={draft} onChange={setDraft} readOnly={applied || !canChange} />
       <ImpactPanel increase={increase} stale={dirty} />

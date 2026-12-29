@@ -17,6 +17,8 @@ for."
 
 - **Waiting on you**: Customer requests, My follow-ups due, Quotes out, Items to approve, Orders
   to acknowledge, Board decisions sent back.
+- **Board decisions sent back**: jobs the board decider sent back with a question, with
+  **Answer** (hidden when there are none).
 - **My orders this week**: your customers' orders due in the next 7 days or late, and where
   production has got to with each; **Everyone** shows every rep's. It needs an admin to set your
   **Sales rep** in [User preferences](user-preferences.md).
@@ -46,7 +48,9 @@ for."
    [Log customer contact](../sales/log-customer-contact.md)).
 8. **Add or edit a customer** and its contacts and delivery addresses
    ([Add a customer](../sales/add-a-customer.md)).
-9. **Answer a board decision sent back** to you (Board decisions sent back queue).
+9. **Answer a board decision sent back** to you: the **Board decisions sent back** panel lists
+   each with its question; click **Answer**. You are told on the bell when a job you sent is
+   sent back.
 10. **Check where an order is**: the order's page shows its jobs, shipments and invoices
    ([Sales order record](../sales/sales-order-record.md)).
 11. **Attach the customer's PO** to the order ([Files on a record](files-on-records.md)).

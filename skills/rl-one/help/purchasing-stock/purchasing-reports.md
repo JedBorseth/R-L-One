@@ -10,12 +10,18 @@ roles: [purchasing, accounts, manager, admin, estimating, sales, production, rea
 Four reports under **Reports**. Each filters on screen, prints landscape and downloads CSV.
 Values show only with `costs.view`.
 
+In the first two reports each line's value is in its PO's currency (the **Currency** column) and
+the totals are in Canadian dollars at each PO's exchange rate. A foreign PO with no rate entered
+is left out of the totals.
+
 ## Outstanding purchase orders
 
 What suppliers still owe: open and part-received PO lines. Needs `purchasing.view`.
 
 - **Sequence**: Due date (default) or Order date; the date range applies to the same date.
 - Filter by **Supplier** and **Category**.
+- **Outstanding value** is what is still to come on the line: a part-received line counts only
+  the rest.
 - A due-date range leaves out lines with no due date; with no range they sort last.
 
 ## Purchase orders by supplier
@@ -24,6 +30,9 @@ PO lines placed over a date range, per supplier with a subtotal. Needs `purchasi
 
 - **Ordered from** / **Ordered to** (this month to date by default), **Supplier**, and
   **Outstanding only**.
+- With costs, each line shows its **Price** and what it is **Per** (MSF for board, ton for
+  rolls, else the line's unit), its **Disc %** and its **Value**. Price is before the
+  discount; Value is after it.
 
 ## Unallocated purchase receipts
 
@@ -47,7 +56,7 @@ Goods sent back to suppliers over the dates, per supplier. Needs `purchasing.vie
 
 ## Coming from the old system
 
-Replaces Outstanding P/Orders (`PCKp025`), P/Orders by Supplier (`PCKp040`), Unallocated
+Replaces Outstanding P/Orders (`PCKp025`), P/Orders by Supplier (`PCKp040`, and the enquiry `PCKe007`), Unallocated
 Purchase Receipts (`PCKp066`) and Supplier Returns (`PCKp062`). There is no report runner: they
 are screens.
 

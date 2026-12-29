@@ -23,13 +23,16 @@ import {
 } from "./mapping.ts";
 import {
   count,
+  currentCode,
   decodeIdRows,
   decodeIds,
   decodeInserted,
   dieOnMismatch,
   IMPORT_USER,
   keyOf,
+  noteKnown,
   ownership,
+  RENAMED_WARNING,
   type Run,
   record,
   remember,
@@ -145,6 +148,14 @@ export const ensureCode = (
     warn(run, "Codes created because records use them", `${kind} ${code}`);
     return code;
   });
+
+/**
+ * The old system keeps each pallet size under two codes ("4048" and "40 x 48"): after a load,
+ * every record moves to one code per size and the others are retired (migration
+ * `20270209171350_empty_pallets.sql`, docs/empty-pallets.md).
+ */
+export const mergePalletSizes = (run: Run): Effect.Effect<void, SqlError> =>
+  run.sql`SELECT merge_pallet_type_duplicates()`.pipe(Effect.asVoid);
 
 export const loadReferenceCodes = (run: Run) =>
   Effect.gen(function* () {
@@ -579,6 +590,8 @@ export const importContacts = (
   entity: "contact" | "supplier_contact",
   account: string,
   contacts: ReadonlyArray<SnapshotContact>,
+  /** The code OrderlineBOX knows the account by: a contact's key keeps it through a rename. */
+  source: string = account,
 ) =>
   Effect.gen(function* () {
     const table = entity === "contact" ? "contacts" : "supplier_contacts";
@@ -595,7 +608,7 @@ export const importContacts = (
         row.position = text(c.position);
         row.exclude_from_mailshots = c.exclude_from_mailshots === true;
       }
-      const name = `${account}/${row.surname}/${row.forename}`.toUpperCase();
+      const name = `${source}/${row.surname}/${row.forename}`.toUpperCase();
       const n = (seen.get(name) ?? 0) + 1;
       seen.set(name, n);
       const sourceKey = n === 1 ? name : `${name}/${n}`;
@@ -639,15 +652,18 @@ const supplierColumns = (run: Run, s: Supplier) =>
 
 export const importSuppliers = Effect.fn("OrderlineImport.suppliers")(function* (run: Run) {
   for (const { data: s } of run.snapshot.suppliers) {
-    const code = accountCode(s.code);
-    if (code === null) {
+    const source = accountCode(s.code);
+    if (source === null) {
       count(run, "suppliers", "skipped");
       warn(run, "Account codes RL One cannot hold (not imported)", `supplier ${s.code}`);
       continue;
     }
-    if (ownership(run, "supplier", code, run.ids.suppliers.has(code)) === "foreign") {
+    const code = currentCode(run, "supplier", source);
+    if (code !== source) warn(run, RENAMED_WARNING, `supplier ${source} -> ${code}`);
+    if (ownership(run, "supplier", source, run.ids.suppliers.has(code)) === "foreign") {
       count(run, "suppliers", "skipped");
       warn(run, "Already in RL One, not from an import (left as is)", `supplier ${code}`);
+      yield* noteKnown(run, "supplier", source);
       continue;
     }
     yield* record(
@@ -663,8 +679,8 @@ export const importSuppliers = Effect.fn("OrderlineImport.suppliers")(function* 
         `.pipe(Effect.flatMap(decodeInserted));
         count(run, "suppliers", r?.inserted ? "inserted" : "updated");
         run.ids.suppliers.add(code);
-        yield* remember(run, "supplier", code, 0);
-        yield* importContacts(run, "supplier_contact", code, s.contacts ?? []);
+        yield* remember(run, "supplier", source, 0);
+        yield* importContacts(run, "supplier_contact", code, s.contacts ?? [], source);
         if (!columnsPlaced(s.address))
           warn(run, "Addresses without a recognised province or state", `supplier ${code}`);
       }),
@@ -678,9 +694,13 @@ const columnsPlaced = (lines: ReadonlyArray<string> | null | undefined) =>
 /** A supplier a document names but the snapshot doesn't hold: an inactive placeholder. */
 export const ensureSupplier = (run: Run, value: string | null | undefined) =>
   Effect.gen(function* () {
-    const code = accountCode(value);
-    if (code === null) return null;
-    if (run.ids.suppliers.has(code)) return code;
+    const source = accountCode(value);
+    if (source === null) return null;
+    const code = currentCode(run, "supplier", source);
+    if (run.ids.suppliers.has(code)) {
+      yield* noteKnown(run, "supplier", source);
+      return code;
+    }
     yield* run.sql`
       INSERT INTO suppliers (code, name, inactive, notes, created_by)
       VALUES (${code}, ${code}, true,
@@ -688,7 +708,7 @@ export const ensureSupplier = (run: Run, value: string | null | undefined) =>
               ${IMPORT_USER.id})
       ON CONFLICT (code) DO NOTHING
     `;
-    yield* remember(run, "supplier", code, 0);
+    yield* remember(run, "supplier", source, 0);
     run.ids.suppliers.add(code);
     warn(run, "Placeholder accounts (named by records, not in the snapshot)", `supplier ${code}`);
     return code;
@@ -789,8 +809,9 @@ const importPriceBands = (run: Run) =>
     }
     for (const row of report.rows) {
       const grade = pick(row, ["material", "grade", "material_code"]);
-      const supplier = accountCode(pick(row, ["supplier", "supplier_code", "supplier_account"]));
-      if (grade === "" || supplier === null) continue;
+      const named = accountCode(pick(row, ["supplier", "supplier_code", "supplier_account"]));
+      if (grade === "" || named === null) continue;
+      const supplier = currentCode(run, "supplier", named);
       yield* record(
         run,
         "supplier_material_price_bands",

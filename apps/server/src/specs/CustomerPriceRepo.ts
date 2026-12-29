@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows, pageOf, toColumns } from "../estimating/sqlSupport.ts";
+import { accountCurrency, isForeign } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
 
@@ -61,6 +62,7 @@ const PricingRow = Schema.Struct({
   versionNo: Schema.NullOr(Schema.Int),
   deliveryAddressNumber: Schema.NullOr(Schema.Int),
   deliveryAddressName: Schema.NullOr(Schema.String),
+  currencyCode: Schema.String,
   approvedAt: Schema.NullOr(Schema.Date),
   approvedBy: Schema.NullOr(Schema.String),
   bands: Schema.Unknown,
@@ -321,6 +323,7 @@ export class CustomerPriceRepo extends Context.Service<
           SELECT cp.id AS "customerPriceId", cp.customer_code AS "customerCode",
                  p.part_no AS "partNo", s.item_no AS "specNo", v.version_no AS "versionNo",
                  da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
+                 cp.currency_code AS "currencyCode",
                  cp.prices_approved_at AS "approvedAt", u.name AS "approvedBy",
                  coalesce((
                    SELECT json_agg(json_build_object(
@@ -347,6 +350,10 @@ export class CustomerPriceRepo extends Context.Service<
           });
         }
         const bands = yield* decodePricingBands(row.bands).pipe(Effect.orDie);
+        // Costs are kept in Canadian dollars; a margin needs both sides in the list's currency.
+        const currency = yield* accountCurrency(sql, row.currencyCode);
+        const inCurrency = (cost: number | null) =>
+          cost !== null && isForeign(currency) ? cost / currency.rate : cost;
         return DeliverToPricing.make({
           customerPriceId: row.customerPriceId,
           customerCode: row.customerCode as DeliverToPricing["customerCode"],
@@ -355,9 +362,14 @@ export class CustomerPriceRepo extends Context.Service<
           versionNo: row.versionNo,
           deliveryAddressNumber: row.deliveryAddressNumber,
           deliveryAddressName: row.deliveryAddressName ?? "",
+          currencyCode: row.currencyCode,
           approvedAt: row.approvedAt,
           approvedBy: row.approvedBy,
-          bands: bands as DeliverToPricing["bands"],
+          bands: bands.map((b) => ({
+            ...b,
+            costEach: inCurrency(b.costEach),
+            approvedCostEach: inCurrency(b.approvedCostEach),
+          })) as DeliverToPricing["bands"],
         });
       });
 

@@ -8,6 +8,8 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "${configDir}/node_modules/.cache/tsc.tsbuildinfo",
     "strict": true,
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
@@ -15,6 +17,30 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "includeSuggestionsInTsc": false,
+        "diagnosticSeverity": {
+          "floatingEffect": "error",
+          "missingStarInYieldEffectGen": "error",
+          "unstableApiUsage": "off",
+          "schemaNumber": "off",
+          "schemaClassMissingBrand": "off",
+          "leakingRequirements": "off"
+        },
+        "overrides": [
+          {
+            "include": ["**/test/**/*", "**/tests/**/*"],
+            "options": {
+              "diagnosticSeverity": {
+                "schemaClassObjectLiteral": "off"
+              }
+            }
+          }
+        ]
+      }
+    ]
   }
 }

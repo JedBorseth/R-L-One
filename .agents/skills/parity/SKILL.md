@@ -49,7 +49,9 @@ the level shows those.
 2. For live behaviour the docs leave open, use the old system's claude.ai connector (its
    read tools only). Writes there change live company data:
    only on the test account `ZZTEST`, and only when the task needs it.
-3. Build it (AGENTS.md covers where code goes).
+3. Build it (AGENTS.md covers where code goes, and its "What a change has to touch" table
+   lists what a new RPC or screen needs besides the code: the row in `docs/api-phase-1.md`,
+   the permission, the route tree, the help page).
 4. Update the program's entry in `data/parity.json`: add the RPCs, route files and e2e
    files; delete each gap you closed; add each gap you found and left open. Several
    programs can share an RPC or a screen.

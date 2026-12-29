@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   FreightSettingsForm,
@@ -15,7 +16,6 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { money, text } from "@/lib/format";
 import {
   deleteDeliveryPostCodeMutation,
@@ -86,21 +86,24 @@ function FreightSetupPage() {
           >
             Edit
           </Button>
-          <Button
+          <ConfirmButton
             variant="ghost"
             size="sm"
             aria-label={`Delete ${p.postcode}`}
-            onClick={async () => {
+            title={`Delete post code ${p.postcode}?`}
+            description="Addresses in it no longer belong to a delivery zone."
+            confirmLabel="Delete post code"
+            onConfirm={async () => {
               const exit = await remove({
                 payload: { postcode: p.postcode },
                 reactivityKeys: [freightKey],
               });
               if (Exit.isSuccess(exit)) toast.success(`Post code ${p.postcode} deleted`);
-              else toast.error(describeExit(exit) ?? "Could not delete it");
+              return exit;
             }}
           >
             Delete
-          </Button>
+          </ConfirmButton>
         </div>
       ),
     });

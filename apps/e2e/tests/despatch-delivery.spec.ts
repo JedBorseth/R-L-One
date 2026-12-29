@@ -39,7 +39,9 @@ test("ships over the order quantity up to the over/under allowance, no further",
   await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   if (allowed > 1000) {
-    await expect(dialog.getByText(`up to ${allowed.toLocaleString("en-CA")}`)).toBeVisible();
+    await expect(
+      dialog.getByText(`up to ${allowed.toLocaleString("en-CA")}`, { exact: true }),
+    ).toBeVisible();
   }
   const quantity = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` });
   await quantity.fill(String(allowed + 1));

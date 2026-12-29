@@ -11,6 +11,7 @@ import type {
 import { specChargeAt } from "@rl-one/domain";
 import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
 import { formatInteger } from "@/lib/format";
+import { parseWholeQuantity, WHOLE_QUANTITY } from "@/lib/quantity";
 
 /** An order line as it is being typed. */
 export interface LineDraft {
@@ -108,13 +109,11 @@ export const parseNumber = (text: string): number | null => {
   const value = Number(text.replace(/,/g, ""));
   return text.trim() === "" || !Number.isFinite(value) ? null : value;
 };
-export const parseQuantity = (text: string) => {
-  const value = parseNumber(text);
-  return value !== null && value > 0 ? value : null;
-};
+export const parseQuantity = parseWholeQuantity;
+/** A price as it is kept, to four decimals, so the total shown is the total saved. */
 export const parsePrice = (text: string) => {
   const value = parseNumber(text);
-  return value !== null && value >= 0 ? value : null;
+  return value !== null && value >= 0 ? Math.round(value * 10_000) / 10_000 : null;
 };
 
 /** The price on file that a line's price is, if it is one (the proposed one first). */
@@ -143,7 +142,9 @@ export const awaitsPrice = (line: LineDraft, preview: OrderLinePreview | null) =
 /** The first thing to fix on a line before it can be saved, or null. */
 export function lineProblem(line: LineDraft, preview: OrderLinePreview | null): string | null {
   const quantity = parseQuantity(line.quantity);
-  if (quantity === null) return "Enter a quantity";
+  if (quantity === null) {
+    return line.quantity.trim() === "" ? "Enter a quantity" : WHOLE_QUANTITY;
+  }
   if (!isDate(line.dueOn)) return "Pick a due date";
   if (line.priceText !== null && parsePrice(line.priceText) === null) return "Enter a price";
   if (preview === null) return "The price could not be checked";

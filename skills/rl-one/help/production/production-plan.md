@@ -1,8 +1,8 @@
 ---
 title: Production plan
-summary: Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board.
+summary: Jobs due by a date with their order, route and board, filtered to what can run now (board in stock) or what is waiting for board, or narrowed to one customer or one sales order.
 screens: ["/production/plan"]
-roles: [production, purchasing, manager, admin, readonly]
+roles: [production, shopfloor, purchasing, manager, admin, readonly]
 ---
 
 # Production plan
@@ -19,17 +19,20 @@ Production → **Production plan** (also a button on Production). Needs `product
 
 1. **Due from**: leave blank for everything outstanding, late jobs included.
 2. **Due by**: starts two weeks from today.
-3. **Board**: All jobs, **Board in stock** (can run now) or **Board short** (waiting).
-4. **Current machine**: only the jobs now on one machine, or **Outwork** for jobs at a supplier.
-5. **Rep** and **Starred only**: one rep's customers, or the orders you starred
+3. **Customer**: only one customer's jobs. Search by name or code; **All customers** takes it
+   off. Without access to the customer list (the shop floor), type the account code.
+4. **Sales order**: type an order number to see only the jobs made for that order.
+5. **Board**: All jobs, **Board in stock** (can run now) or **Board short** (waiting).
+6. **Current machine**: only the jobs now on one machine, or **Outwork** for jobs at a supplier.
+7. **Rep** and **Starred only**: one rep's customers, or the orders you starred
    ([Follow orders](../sales/follow-orders.md)).
-6. Press a job number to open it. **Download CSV** or **Print** the list.
+8. Press a job number to open it. **Download CSV** or **Print** the list.
 
 ## The columns
 
-Planned, Job, Order (PO and order/line, or Stock), Customer, Item, Customer ref, Description,
-Printed (job sheet), Closure, Board, Board in (Yes / Short), Supplier, Board PO, Board due,
-Sheets, Board inventory, Where, Route, Current machine, Pallets.
+Planned, Due, Job, Order (PO and order/line, or Stock), Customer, Item, Customer ref,
+Description, Printed (a printed box), Closure, Qty, Board, Board in (Yes / Short), Supplier,
+Board PO, Board due, Sheets, Board inventory, Where, Route, Current machine, Pallets.
 
 **Current machine** is where the job is now: the machine of its first step not done. A job not
 started yet shows its first machine, a supplier's step shows **Outwork**, and it is blank once
@@ -37,12 +40,20 @@ every step is done.
 
 ## Good to know
 
+- The filters work together. **Sales order** still looks only at outstanding jobs due by
+  **Due by** that pass the other filters: if the order is not there, move **Due by** later or
+  take the other filters off.
+- A kit's component jobs show under the kit's sales order, though their own Order column reads
+  "Stock". **Customer** goes by the Customer column: a component that is another account's item
+  is listed under that account, so use **Sales order** to see a whole kit.
+- The printed plan says which customer or order it was narrowed to.
 - Sheets count every component of a two-piece box.
 - For buying the board, use Board to order (see the Purchasing help).
 
 ## Coming from the old system
 
-Replaces the Production Plan (`PCKe026`, Planning → Production Planning).
+Replaces the Production Plan (`PCKe026`, Planning → Production Planning). **Customer** is its
+customer code box and **Sales order** its Find Order.
 
 ## Related
 

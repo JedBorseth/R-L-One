@@ -58,6 +58,11 @@ const stocktakeFields = {
   varianceValue: Schema.Number,
   /** Value of the frozen book quantities. */
   bookValue: Schema.Number,
+  /**
+   * Value of the stock counted (the `PCKp029`/`PCKp030` valuation): each counted line's count
+   * at its book unit cost. Lines nobody counted add nothing.
+   */
+  countedValue: Schema.Number,
   /** People who have entered counts. */
   counters: Schema.Int,
   /**
@@ -81,6 +86,8 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   description: Schema.String,
   unitCode: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
+  /** The customer's own reference for the item, on a finished part; `null` with none. */
+  customerRef: Schema.NullOr(Schema.String),
   locationCode: Schema.String,
   /** The count sheet the line is on; `null` for stock found off the frozen list. */
   sheetNo: Schema.NullOr(Schema.Int),
@@ -100,6 +107,8 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   variance: Schema.NullOr(Schema.Number),
   /** Book unit cost: the average cost of the frozen pallets, or the part's cost. */
   unitCost: Schema.Number,
+  /** Value of the stock counted: `countedQty` at `unitCost`. `null` = not counted yet. */
+  countedValue: Schema.NullOr(Schema.Number),
   varianceValue: Schema.NullOr(Schema.Number),
   lastCountedAt: Schema.NullOr(Schema.Date),
   lastCountedBy: Schema.NullOr(Schema.String),
@@ -113,6 +122,35 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
 export class StocktakeDetail extends Schema.Class<StocktakeDetail>("StocktakeDetail")({
   ...stocktakeFields,
   lines: Schema.Array(StocktakeLine),
+}) {}
+
+/**
+ * One stocktake a part was counted on, at one location: the part's stocktake history
+ * (`PCKt001sa`). A count that agreed with stock moves nothing, so this is the only record of it.
+ */
+export class PartStocktake extends Schema.Class<PartStocktake>("PartStocktake")({
+  /** The count list line. */
+  lineId: RowId,
+  /** The stocktake number. */
+  stocktakeId: RowId,
+  description: Schema.String,
+  status: StocktakeStatus,
+  /** When the count list (book quantities) was frozen. */
+  frozenAt: Schema.Date,
+  postedAt: Schema.NullOr(Schema.Date),
+  postedBy: Schema.NullOr(Schema.String),
+  locationCode: Schema.String,
+  /** Frozen book quantity. */
+  bookQty: Schema.Number,
+  /** Sum of the counts entered; `null` = not counted. */
+  countedQty: Schema.NullOr(Schema.Number),
+  /**
+   * As `StocktakeLine.variance`: what posting moves, or moved, stock by. `null` = not counted,
+   * unless posting counted the uncounted line as zero.
+   */
+  variance: Schema.NullOr(Schema.Number),
+  lastCountedAt: Schema.NullOr(Schema.Date),
+  lastCountedBy: Schema.NullOr(Schema.String),
 }) {}
 
 /** One count entered against a line. */
@@ -167,6 +205,11 @@ export class StocktakeRpcs extends RpcGroup.make(
     payload: { id: RowId },
     success: StocktakeDetail,
     error: NotFound,
+  }),
+  /** The stocktakes a part was counted on, newest first: one row per stocktake and location. */
+  Rpc.make("listPartStocktakes", {
+    payload: { partId: RowId, ...Paging },
+    success: Schema.Array(PartStocktake),
   }),
   Rpc.make("createStocktake", {
     payload: {

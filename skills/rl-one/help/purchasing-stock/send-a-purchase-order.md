@@ -12,7 +12,9 @@ record that it went.
 
 ## Where
 
-The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing.edit`.
+The PO's page → **Print** and **Mark as sent**, or a row of Purchasing → **To order** →
+[**POs not sent**](to-order.md#pos-not-sent), which lists every PO not yet printed or sent.
+Marking sent needs `purchasing.edit`.
 
 ## Steps
 
@@ -23,6 +25,12 @@ The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing
 4. Choose **Sent by**: Email, Phone, Post or Other; enter the email address or the name or
    number it went to, and an optional **Note**.
 5. Click **Mark as sent**. The header now shows **Sent** with the date.
+
+On a tooling PO, **Mark as sent** also lists the files that go with it (old revisions of a CAD or
+artwork left out), each a link to download and attach to your email, and warns for each die or
+plate line that has no approved CAD or artwork. The send records which files and revisions went;
+they show under **Sent to the supplier**. See
+[Order dies and plates](tooling-to-order.md#send-it).
 
 ## Good to know
 

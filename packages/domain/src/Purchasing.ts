@@ -1,6 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import { AttachmentDrawing } from "./Attachment.ts";
 import { Authentication } from "./Auth.ts";
 import { BoardCombination } from "./BoardCombination.ts";
 import { CollectionStatus } from "./CollectionTrip.ts";
@@ -12,6 +13,7 @@ import {
   ListPage,
   ListSort,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   PageRequest,
   Paging,
@@ -19,13 +21,14 @@ import {
   PositiveInt,
   PrintedAddress,
   RowId,
+  Sixteenths,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
 import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
-import { DieType, ToolingColours, ToolingKind } from "./Tooling.ts";
+import { DieType, InUseCondition, ToolingColours, ToolingKind, ToolingNumber } from "./Tooling.ts";
 
 /**
  * Purchasing: purchase orders of five types (sundry, board, stocked product, back-to-back,
@@ -35,6 +38,27 @@ import { DieType, ToolingColours, ToolingKind } from "./Tooling.ts";
 
 /** The currency RL Packaging keeps its books in; other POs can carry an exchange rate. */
 export const HOME_CURRENCY = "CAD";
+
+/** A currency prices are in, and CAD per one unit of it; null when there is no rate. */
+export interface PriceCurrency {
+  readonly currencyCode: string;
+  readonly exchangeRate: number | null;
+}
+export const HOME_PRICE_CURRENCY: PriceCurrency = { currencyCode: HOME_CURRENCY, exchangeRate: 1 };
+
+/** A price in one currency as it is in another, unrounded; null without a rate for either. */
+export const convertPrice = (
+  price: number,
+  from: PriceCurrency,
+  to: PriceCurrency,
+): number | null => {
+  if (from.currencyCode === to.currencyCode) return price;
+  return from.exchangeRate && to.exchangeRate
+    ? (price * from.exchangeRate) / to.exchangeRate
+    : null;
+};
+/** Purchase order prices are kept to 4 decimals. */
+export const roundPrice = (price: number) => Math.round(price * 10_000) / 10_000;
 
 /** Sets the PO number series: board 70xxx, sundry 50xxx, the two bought-in types 40xxx. */
 export const PurchaseOrderType = Schema.Literals(purchaseOrderTypes);
@@ -187,6 +211,18 @@ export class OverReceiptRefused extends Schema.TaggedError<OverReceiptRefused>()
   },
 ) {}
 
+/** A tooling PO line's current, approved CAD or artwork (Trello card 114). */
+export class PurchaseOrderLineDrawing extends Schema.Class<PurchaseOrderLineDrawing>(
+  "PurchaseOrderLineDrawing",
+)({
+  attachmentId: RowId,
+  drawing: AttachmentDrawing,
+  fileName: Schema.String,
+  revision: Schema.String,
+  approvedAt: Schema.Date,
+  approvedBy: Schema.NullOr(Schema.String),
+}) {}
+
 /**
  * What a tooling PO line buys (Trello card 69): a steel die or a set of print plates, new or a
  * replacement or spare for one in the register. Receiving it creates or updates the register
@@ -222,6 +258,31 @@ export class PurchaseOrderLineTooling extends Schema.Class<PurchaseOrderLineTool
    * and for staff without `costs.view`.
    */
   charge: Schema.NullOr(Schema.Number),
+  /** Dies: blanks cut per sheet; 0 when not given (Trello card 114). */
+  numberUp: NonNegativeInt,
+  /** Dies: the die size; plates: the print size. Sixteenths, 0 when not given. */
+  width16ths: Sixteenths,
+  length16ths: Sixteenths,
+  /** Dies: the press sheet the die runs on; 0 when not given. */
+  sheetWidth16ths: Sixteenths,
+  sheetLength16ths: Sixteenths,
+  /** Dies: the board grade and flute, e.g. "32ECT C"; "" when not given. */
+  board: Schema.String,
+  /**
+   * The CAD (die) or artwork (plates) that goes to the maker with the line: the PO's current,
+   * approved drawing for this line (or for the whole PO). Null when it has none: a die or plate
+   * PO should not go out without one.
+   */
+  drawing: Schema.NullOr(PurchaseOrderLineDrawing),
+  /** Where the tool `toolingId` names is kept now; null for a new tool. */
+  toolLocation: Schema.NullOr(Schema.String),
+  /**
+   * What the receiver found: whether the die or plates match the CAD or artwork; null until it
+   * was received.
+   */
+  matches: Schema.NullOr(Schema.Boolean),
+  /** What did not match, as the receiver wrote it. */
+  checkNote: Schema.String,
 }) {}
 
 /** A tooling PO line's die or plate. Item numbers are given without a version. */
@@ -241,8 +302,39 @@ export const ToolingLineInput = Schema.Struct({
   specNos: Schema.optionalKey(Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(50)))),
   /** Tooling-to-order proposals the line fills (`listToolingNeeds`). */
   needIds: Schema.optionalKey(Schema.Array(RowId).pipe(Schema.check(Schema.isMaxLength(50)))),
+  /**
+   * What the maker needs to know (Trello card 114). Left out when a line is added, each is
+   * filled in from its first item where the item has it (dies only); left out when a line is
+   * changed, it keeps what it was.
+   */
+  numberUp: Schema.optionalKey(NonNegativeInt),
+  width16ths: Schema.optionalKey(Sixteenths),
+  length16ths: Schema.optionalKey(Sixteenths),
+  sheetWidth16ths: Schema.optionalKey(Sixteenths),
+  sheetLength16ths: Schema.optionalKey(Sixteenths),
+  board: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
 });
 export type ToolingLineInput = typeof ToolingLineInput.Type;
+
+/**
+ * What the receiver checks when a die or plate set arrives (Trello card 114). A new tool or a
+ * replacement needs its number (when the line has none) and where it is kept; a repair only the
+ * check and its condition. A tool that does not match its CAD or artwork is still received, and
+ * flagged as needing repair with the note, so jobs that need it show a warning.
+ */
+export const ToolingReceiptInput = Schema.Struct({
+  /** The die or plate number as marked on it; replaces the line's when given. */
+  number: Schema.optionalKey(ToolingNumber),
+  /** The shelf it goes on, e.g. "Shelf 12 B". Required unless the line is a repair. */
+  location: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(60)))),
+  /** Matches the CAD (die) or artwork (plates). */
+  matches: Schema.Boolean,
+  /** What does not match, or anything else to keep with it. */
+  note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+  /** Defaults to good. */
+  condition: Schema.optionalKey(InUseCondition),
+});
+export type ToolingReceiptInput = typeof ToolingReceiptInput.Type;
 
 const purchaseOrderLineFields = {
   id: RowId,
@@ -310,6 +402,18 @@ const purchaseOrderLineFields = {
   withMillScores: Schema.Boolean,
   /** Tooling lines: the die or plates bought; null on every other line. */
   tooling: Schema.NullOr(PurchaseOrderLineTooling),
+  /**
+   * Board sheet lines: the customer's item the sheets are for (its order line's, its job's,
+   * or the item of the PO's sales order when that order is all one item); null for stock
+   * sheets and on every other line. Its disguised code goes after the PO number on the
+   * supplier's copy (`poLineItemCode`, Trello card 120).
+   */
+  itemNo: Schema.NullOr(Schema.String),
+  /**
+   * The item code the line went to the supplier with, kept when the PO is printed or marked
+   * sent: "" when it went without one, null while not sent from RL One.
+   */
+  sentItemCode: Schema.NullOr(Schema.String),
 };
 
 export class PurchaseOrderLine extends Schema.Class<PurchaseOrderLine>("PurchaseOrderLine")(
@@ -323,6 +427,8 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   ...purchaseOrderLineFields,
   poType: PurchaseOrderType,
   category: PurchaseOrderCategory,
+  /** The PO's currency: the line's price and values are in it, bar the `local` ones. */
+  currencyCode: Code,
   supplierCode: Schema.String,
   supplierName: Schema.String,
   /** The supplier's buyer (a `buyer` reference code), if it has one. */
@@ -533,6 +639,17 @@ export class GoodsReceipt extends Schema.Class<GoodsReceipt>("GoodsReceipt")({
 export const PurchaseOrderSendMethod = Schema.Literals(["email", "phone", "post", "other"]);
 export type PurchaseOrderSendMethod = typeof PurchaseOrderSendMethod.Type;
 
+/** A file that went with a send of a PO, with its revision as it was then. */
+export class PurchaseOrderSentFile extends Schema.Class<PurchaseOrderSentFile>(
+  "PurchaseOrderSentFile",
+)({
+  fileName: Schema.String,
+  drawing: Schema.NullOr(AttachmentDrawing),
+  revision: Schema.String,
+  /** The PO line the file goes with; null for the whole PO. */
+  lineNo: Schema.NullOr(Schema.Int),
+}) {}
+
 /** A send recorded on a purchase order: how, to whom, by whom and when. */
 export class PurchaseOrderSend extends Schema.Class<PurchaseOrderSend>("PurchaseOrderSend")({
   id: PositiveInt,
@@ -542,6 +659,11 @@ export class PurchaseOrderSend extends Schema.Class<PurchaseOrderSend>("Purchase
   note: Schema.String,
   sentAt: Schema.Date,
   sentByName: Schema.NullOr(Schema.String),
+  /**
+   * The PO's files that went with it (Trello card 114): every file but old revisions of a
+   * drawing, as they were when it was sent.
+   */
+  files: Schema.Array(PurchaseOrderSentFile),
 }) {}
 
 export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")({
@@ -675,6 +797,8 @@ export const GoodsReceiptLineInput = Schema.Struct({
   damageNote: Schema.optionalKey(Schema.String),
   /** How the quantity is split over pallets (must add up to it); default one pallet. */
   pallets: Schema.optionalKey(Schema.Array(GoodsReceiptPalletInput)),
+  /** Tooling lines only, and required on them: what the receiver checked. */
+  tooling: Schema.optionalKey(ToolingReceiptInput),
 });
 
 /**
@@ -752,7 +876,7 @@ export class RollNeed extends Schema.Class<RollNeed>("RollNeed")({
   lbPerMsf: Schema.Number,
   lbs: Schema.Number,
   tons: Schema.Number,
-  /** $ per ton from the partition rates. */
+  /** CAD per ton from the partition rates. */
   quotedPerTon: Schema.Number,
   /** The active roll part of this grade and width; `null` = raising the PO adds one. */
   partId: Schema.NullOr(RowId),
@@ -808,7 +932,7 @@ export class BoardProposalHint extends Schema.Class<BoardProposalHint>("BoardPro
   quantity: Schema.NullOr(Schema.Number),
   /** The supplier to order from if the buyer takes the hint. */
   supplierCode: Schema.NullOr(Schema.String),
-  /** What taking it saves against the line as proposed (negative: it costs more). */
+  /** What taking it saves against the line as proposed, in CAD (negative: it costs more). */
   saving: Schema.NullOr(Schema.Number),
   /** Stock sheet hints: the stock board part to use instead. */
   partId: Schema.NullOr(RowId),
@@ -827,7 +951,10 @@ export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("Boar
   /** The spec's board supplier. */
   preferred: Schema.Boolean,
   supplierRef: Schema.String,
+  /** The supplier's own currency, which its POs are in: every price here is in it. */
   currencyCode: Schema.String,
+  /** CAD per one unit of `currencyCode` today, to compare suppliers in; null without a rate. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   bands: Schema.Array(BoardPriceBandRow),
   minMsf: Schema.Number,
   smallOrderPremium: Schema.NullOr(Schema.Number),
@@ -900,11 +1027,17 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: IsoDate,
+  /** The customer's due date: the order line's, else the job's for a job with no order. */
+  customerDueOn: IsoDate,
   /**
-   * When the board is wanted: the board required date the order was entered with, else the
-   * job's first planned operation, else its due date.
+   * When the board is needed ("Board needed by"), the same rule as Board decisions: the board
+   * required date the order was entered with, else the day of the job's first planned step not
+   * done yet, else an estimate (`requiredByEstimated`): the planning settings' board lead days
+   * (`PlanningSettings.boardLeadDays`) of the plant's working days before `customerDueOn`.
    */
   requiredBy: IsoDate,
+  /** `requiredBy` is the estimate: the job has no board required date and nothing planned. */
+  requiredByEstimated: Schema.Boolean,
   materialId: RowId,
   grade: Schema.String,
   fluteCode: Schema.NullOr(Schema.String),
@@ -942,6 +1075,8 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   issuedSheets: Schema.Number,
   /** What to order: the needed sheets less those covered, rounded up. */
   sheets: Schema.Int,
+  /** Blanks those sheets are for (two a box for a two-piece box), for laying out stock sheets. */
+  shortBlanks: Schema.Number,
   msf: Schema.Number,
   supplierCode: Schema.NullOr(Schema.String),
   pricePerMsf: Schema.NullOr(Schema.Number),
@@ -1084,12 +1219,15 @@ export class KitPartProposal extends Schema.Class<KitPartProposal>("KitPartPropo
   /** When it is wanted: the kit job's first planned operation, else its due date. */
   requiredBy: IsoDate,
   /**
-   * The usual supplier, and what one costs: the supplier's price on file, else the cost on the
-   * kit's spec. Null when there is none.
+   * The usual supplier, and what one costs in its currency: the supplier's price on file, else
+   * the cost on the kit's spec, converted from CAD. Null when there is none.
    */
   supplierCode: Schema.NullOr(Schema.String),
   unitCost: Schema.NullOr(Schema.Number),
-  /** The part's buying terms on the kit's spec: fewest sold (0 for none), overs %, set-up. */
+  /** The supplier's currency, and CAD per one unit of it today; null without a rate. */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+  /** The part's buying terms on the kit's spec: fewest sold (0 for none), overs %, set-up (CAD). */
   moq: NonNegative,
   oversPct: NonNegative,
   setupCost: NonNegative,
@@ -1107,9 +1245,24 @@ export const kitPartBuyQty = (
     ? 0
     : Math.max(Math.round(terms.moq), Math.ceil(short * (1 + terms.oversPct / 100) - 1e-9));
 
-/** The price each on a kit part's PO line: the unit cost plus its set-up spread over the line. */
-export const kitPartPriceEach = (unitCost: number, setupCost: number, quantity: number): number =>
-  Math.round((unitCost + (quantity > 0 ? setupCost / quantity : 0)) * 10_000) / 10_000;
+/**
+ * The price each on a kit part's PO line, in the currency of the supplier it is ordered from
+ * (`to`): the unit cost plus its set-up spread over the line. Null when the part has no cost, or
+ * there is no rate to put it in that currency at.
+ */
+export const kitPartPriceEach = (
+  part: Pick<KitPartProposal, "unitCost" | "currencyCode" | "exchangeRate" | "setupCost">,
+  to: PriceCurrency,
+  quantity: number,
+): number | null => {
+  if (part.unitCost === null) return null;
+  const unit = convertPrice(part.unitCost, part, to);
+  const setup =
+    part.setupCost > 0 && quantity > 0
+      ? convertPrice(part.setupCost / quantity, HOME_PRICE_CURRENCY, to)
+      : 0;
+  return unit === null || setup === null ? null : roundPrice(unit + setup);
+};
 
 /** A proposed kit part line the buyer confirmed, as reviewed. */
 export const ConfirmedKitPartLine = Schema.Struct({
@@ -1119,8 +1272,8 @@ export const ConfirmedKitPartLine = Schema.Struct({
   /** May be rounded up to what the supplier sells; what the kits leave over becomes free stock. */
   quantity: Positive,
   /**
-   * Each; defaults to the proposal's unit cost with its set-up spread over the quantity
-   * (`kitPartPriceEach`), and is needed when it has no unit cost.
+   * Each, in the supplier's currency; defaults to the proposal's unit cost with its set-up
+   * spread over the quantity (`kitPartPriceEach`), and is needed when that comes to nothing.
    */
   price: Schema.optionalKey(NonNegative),
   /** Defaults to the proposal's required-by date. */
@@ -1249,7 +1402,10 @@ export class PurchasingRpcs extends RpcGroup.make(
        * when it has none), and must not name another customer's; any other PO must give it.
        */
       customerDeliveryAddressId: Schema.optionalKey(RowId),
-      /** Back-to-back: defaults to the sales order of the first line. */
+      /**
+       * Back-to-back: defaults to the sales order of the first line. Sundry: the sales order
+       * it is bought for (OrderlineBOX `manorder`), a reference that must exist.
+       */
       salesOrderNo: Schema.optionalKey(Schema.Int),
       orderDate: Schema.optionalKey(IsoDate),
       /** Defaults to the supplier's currency. */
@@ -1351,7 +1507,8 @@ export class PurchasingRpcs extends RpcGroup.make(
   }),
   /**
    * Records that the purchase order went to the supplier: how, to whom and with a note. A PO
-   * can be sent more than once (a reprint after a change); each send is kept.
+   * can be sent more than once (a reprint after a change); each send is kept, with the files
+   * that went with it and their revisions (every file but old revisions of a drawing).
    */
   Rpc.make("recordPurchaseOrderSent", {
     payload: {
@@ -1606,7 +1763,7 @@ export class PurchasingRpcs extends RpcGroup.make(
     payload: {
       ...RollSource,
       supplierCode: AccountCode,
-      /** Defaults to the partition rates' $/ton. */
+      /** In the supplier's currency; defaults to the partition rates' price, converted from CAD. */
       pricePerTon: Schema.optionalKey(NonNegative),
       dueOn: Schema.optionalKey(IsoDate),
       notes: Schema.optionalKey(Schema.String),

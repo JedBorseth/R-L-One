@@ -14,10 +14,17 @@ second or two.
 ## Good to know
 
 - A dashboard, a planning board or a list left open on a wall screen stays current all day.
+- Two sets of figures that move slowly, the dashboard's morning numbers and supplier on-time (on the
+  dashboard and a supplier's page), can take up to 30 seconds to show someone else's change. Your
+  own changes show at once.
 - What you're typing is safe: a form you're filling in isn't replaced by someone else's change
   to the same record.
 - A refresh doesn't flash a loading screen; rows just change. If the network drops, what's on
   screen stays until it comes back.
+- If a save says "Couldn't reach the server. Check your connection and try again", press the
+  button again when you're back on. If the first press did get through, RL One shows you what it
+  saved and doesn't save a second one. This works while the form is still open. If you closed it or
+  reloaded the page, look for the record before you enter it again.
 - A tab you aren't looking at catches up as soon as you show it.
 - If the live connection is down, RL One checks every ten seconds instead, so a change can take
   that long to appear.

@@ -95,6 +95,7 @@ export function ShipProvider({ children }: { readonly children: ReactNode }) {
                 setShipped(despatchNo);
               }}
               onDrafted={(draftNo) => {
+                setBusy(false);
                 setTarget(null);
                 rememberPlanningScroll();
                 void navigate({
@@ -310,6 +311,7 @@ function LinesStep({ target, onClose, onShipped, onDrafted, onBusyChange }: Body
       onClose={onClose}
       onShipped={onShipped}
       onDrafted={onDrafted}
+      onBusyChange={onBusyChange}
     />
   );
 }
@@ -321,6 +323,7 @@ function PickLines({
   onClose,
   onShipped,
   onDrafted,
+  onBusyChange,
 }: {
   readonly target: ShipTarget;
   readonly rows: ReadonlyArray<ReadyRow>;
@@ -328,6 +331,7 @@ function PickLines({
   readonly onClose: () => void;
   readonly onShipped: (despatchNo: number) => void;
   readonly onDrafted: (draftNo: number) => void;
+  readonly onBusyChange: (busy: boolean) => void;
 }) {
   // One delivery address per BOL: the pressed line's.
   const address = pressed.line.deliveryAddressId;
@@ -366,6 +370,7 @@ function PickLines({
     return (
       <CreateDespatchBody
         rows={chosen}
+        onBusyChange={onBusyChange}
         onCancel={canPick ? () => setStep("pick") : onClose}
         cancelLabel={canPick ? "Back" : "Cancel"}
         onCreated={onShipped}

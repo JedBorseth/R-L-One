@@ -49,7 +49,7 @@ export function SampleMaking({ sample }: { readonly sample: SpecSample }) {
           {sampleMakingLabel[sample.making]}
         </StatusBadge>
         {sample.job !== null && (
-          <span className="text-sm">
+          <span className="text-sm" data-whole>
             Job <JobLink woNo={sample.job.woNo} />
           </span>
         )}

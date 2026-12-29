@@ -1,6 +1,8 @@
 import {
   type CurrentUser,
   DailyTasks,
+  dateText,
+  InvalidState,
   type IsoDate,
   type SaveDailyTasksInput,
   UPCOMING_JOBS_LIMIT,
@@ -30,7 +32,10 @@ export class DailyTasksRepo extends Context.Service<
   {
     /** The day's sheet if one was kept, and the latest kept in the two weeks before it. */
     readonly get: (day: IsoDate) => Effect.Effect<DailyTasks>;
-    readonly save: (input: SaveDailyTasksInput) => Effect.Effect<void, never, CurrentUser>;
+    /** Keeps the day's sheet; refused when it was changed since `was`. Gives the new `updatedAt`. */
+    readonly save: (
+      input: SaveDailyTasksInput,
+    ) => Effect.Effect<{ readonly updatedAt: Date }, InvalidState, CurrentUser>;
     readonly clear: (day: IsoDate) => Effect.Effect<void>;
     /** Outstanding jobs due from `from` (any time before, without it) to `through`. */
     readonly upcoming: (input: {
@@ -73,12 +78,37 @@ export class DailyTasksRepo extends Context.Service<
 
       const save = Effect.fn("DailyTasksRepo.save")(function* (input: SaveDailyTasksInput) {
         const by = yield* actorId;
-        yield* sql`
-          INSERT INTO daily_task_sheets (day, sheet, updated_by)
-          VALUES (${input.day}::date, ${JSON.stringify(input.sheet)}::jsonb, ${by})
-          ON CONFLICT (day) DO UPDATE
-          SET sheet = EXCLUDED.sheet, updated_by = EXCLUDED.updated_by, updated_at = now()
-        `.pipe(Effect.orDie);
+        return yield* Effect.gen(function* () {
+          // One save at a time for a day, so the check below sees the one before.
+          yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`daily_tasks:${input.day}`}))`;
+          if (input.was !== undefined) {
+            const [now] = yield* sql<{ updatedAt: Date; updatedBy: string | null }>`
+              SELECT s.updated_at AS "updatedAt",
+                     coalesce(nullif(u.name, ''), u.email) AS "updatedBy"
+              FROM daily_task_sheets s
+              LEFT JOIN auth_user u ON u.id = s.updated_by
+              WHERE s.day = ${input.day}::date
+            `;
+            if ((now?.updatedAt.getTime() ?? null) !== (input.was?.getTime() ?? null)) {
+              return yield* new InvalidState({
+                entity: "DailyTasks",
+                key: input.day,
+                message: now
+                  ? `${now.updatedBy ?? "Somebody else"} changed the sheet for ${dateText(input.day)} meanwhile`
+                  : `Somebody else started the sheet for ${dateText(input.day)} again meanwhile`,
+              });
+            }
+          }
+          const [saved] = yield* sql<{ updatedAt: Date }>`
+            INSERT INTO daily_task_sheets (day, sheet, updated_by)
+            VALUES (${input.day}::date, ${JSON.stringify(input.sheet)}::jsonb, ${by})
+            ON CONFLICT (day) DO UPDATE
+            SET sheet = EXCLUDED.sheet, updated_by = EXCLUDED.updated_by,
+                updated_at = clock_timestamp()
+            RETURNING updated_at AS "updatedAt"
+          `;
+          return { updatedAt: saved!.updatedAt };
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
       const clear = Effect.fn("DailyTasksRepo.clear")(function* (day: IsoDate) {

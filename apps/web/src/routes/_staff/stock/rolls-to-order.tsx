@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { Page, Section } from "@/components/page";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatInteger, formatMoney } from "@/lib/format";
+import { formatInteger, formatMoneyIn, moneyUnit } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { raiseRollStockOrderAtom, rollStockKeys, rollStockToOrderAtom } from "@/rpc/roll-stock";
 
@@ -37,6 +38,7 @@ const tonsOfLbs = (lbs: number) => formatTons(lbs / LB_PER_TON);
 function RollsToOrderPage() {
   return (
     <Page
+      tabs={<ToOrderTabs current="rolls" />}
       title="Roll stock to order"
       description="A full truck for each roll supplier: what each width is short first, then the most-used widths. Edit the rolls, then raise one roll PO."
       actions={
@@ -249,7 +251,9 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
           {canRaise && (
             <div className="flex flex-wrap items-end gap-3">
               <div className="grid gap-1.5">
-                <Label htmlFor={`${id}-price`}>Price per ton</Label>
+                <Label htmlFor={`${id}-price`}>
+                  Price per ton ({moneyUnit(proposal.currencyCode)})
+                </Label>
                 <Input
                   id={`${id}-price`}
                   className="h-8 w-36"
@@ -314,5 +318,7 @@ const lastPriceHint = (p: RollOrderProposal) => {
   const prices = [
     ...new Set(p.lines.map((l) => l.lastPricePerTon).filter((v): v is number => v !== null)),
   ];
-  return prices.length === 1 ? `Last ${formatMoney(prices[0]!)}` : "Last price paid";
+  return prices.length === 1
+    ? `Last ${formatMoneyIn(prices[0]!, p.currencyCode)}`
+    : "Last price paid";
 };

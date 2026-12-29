@@ -54,12 +54,16 @@ export interface ReadyRow {
    * can't see prices.
    */
   readonly unitPrice: number | null;
+  /** The order's currency: `unitPrice`, `lotValue` and `valueReady` are in it. */
+  readonly currencyCode: string;
   /**
    * What this despatch bills when the line has a lot price: the whole sum on the line's first
    * despatch, then nothing. Null for any other price.
    */
   readonly lotValue: number | null;
   readonly valueReady: number | null;
+  /** `valueReady` in Canadian dollars at the order's rate, for figures that add orders up. */
+  readonly valueReadyCad: number | null;
 }
 
 export function buildReadyRows(
@@ -78,6 +82,8 @@ export function buildReadyRows(
               l.id,
               {
                 unit: l.quantity > 0 ? l.lineValue / l.quantity : 0,
+                currencyCode: l.currencyCode,
+                toCad: l.exchangeRate ?? 1,
                 lot: isLot(l.priceUnitCode) ? (l.despatchedQty > 0 ? 0 : l.lineValue) : null,
               },
             ] as const,
@@ -97,6 +103,14 @@ export function buildReadyRows(
     const lotValue = priced?.lot ?? null;
     const repeat = lotCounted.has(line.salesOrderLineId);
     if (lotValue !== null && shipQty > 0) lotCounted.add(line.salesOrderLineId);
+    const valueReady =
+      unitPrice === null
+        ? null
+        : lotValue === null
+          ? unitPrice * shipQty
+          : repeat || shipQty <= 0
+            ? 0
+            : lotValue;
     const days = daysBetween(today, line.dueOn);
     return {
       line,
@@ -126,14 +140,9 @@ export function buildReadyRows(
       dropShip,
       unitPrice,
       lotValue,
-      valueReady:
-        unitPrice === null
-          ? null
-          : lotValue === null
-            ? unitPrice * shipQty
-            : repeat || shipQty <= 0
-              ? 0
-              : lotValue,
+      currencyCode: priced?.currencyCode ?? "CAD",
+      valueReady,
+      valueReadyCad: valueReady === null ? null : valueReady * (priced?.toCad ?? 1),
     };
   });
 }

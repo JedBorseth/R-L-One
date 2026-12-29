@@ -372,14 +372,14 @@ export const CreateManualInvoicePayload = Schema.Struct({
   customerCode: AccountCode,
   /** Defaults to today. */
   invoiceDate: Schema.optionalKey(IsoDate),
-  customerPo: Schema.optionalKey(Schema.String),
+  customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   narrative: Schema.optionalKey(Schema.String),
   deliveryAddressId: Schema.optionalKey(RowId),
   /** One of our sales orders for the same customer ('our order no'). */
   salesOrderNo: Schema.optionalKey(RowId),
-  haulier: Schema.optionalKey(Schema.String),
+  haulier: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
   /** The delivery note number the goods went on ('Note No'). */
-  noteNo: Schema.optionalKey(Schema.String),
+  noteNo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   /**
    * PCKt007 'Invoice Only?', true by default. False also despatches: every line with a part
    * issues its quantity from the part's free pallets (stock not allocated to a job).

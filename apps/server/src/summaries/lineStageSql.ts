@@ -1,6 +1,7 @@
 import { WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import { JOB_BOARD_PART } from "../production/rows.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
+import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 
 /*
  * How far an open order line has got, before any of it ships: one rule for "Orders by stage"
@@ -19,7 +20,10 @@ const BOARD_MISSING = `(CASE ${boardState("current_date")}
     WHERE fb.part_id = ${JOB_BOARD_PART} AND fb.quantity > 0 AND fb.works_order_no IS NULL)
   ELSE false END)`;
 
-/** What `UNSHIPPED_LINE_STAGE` reads, joined to an order line `l`. */
+/**
+ * What `UNSHIPPED_LINE_STAGE` reads, joined to an order line `l`. Stock already at the customer
+ * is not there to ship, as Despatch counts it.
+ */
 export const LINE_STAGE_JOINS = `
   LEFT JOIN works_orders job
     ON job.sales_order_line_id = l.id AND job.status <> 'cancelled'
@@ -27,6 +31,7 @@ export const LINE_STAGE_JOINS = `
     SELECT coalesce(sum(pa.quantity), 0) AS qty FROM pallets pa
     WHERE pa.part_id = l.part_id AND pa.quantity > 0
       AND (pa.works_order_no IS NULL OR pa.works_order_no = job.wo_no)
+      AND NOT ${AT_CUSTOMER_LOCATION("pa")}
   ) stock
   -- The line's job, and for a kit the jobs making its components.
   LEFT JOIN LATERAL (

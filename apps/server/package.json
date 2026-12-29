@@ -12,7 +12,8 @@
     "import-orderline": "node --env-file-if-exists=../../.env src/import-orderline.ts",
     "import-rl-erp": "node --env-file-if-exists=../../.env src/import-rl-erp.ts",
     "import-quotes": "node --env-file-if-exists=../../.env src/import-quotes.ts",
-    "typecheck": "tsc --noEmit",
+    "import-quote-files": "node --env-file-if-exists=../../.env src/import-quote-files.ts",
+    "typecheck": "effect-tsgo tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

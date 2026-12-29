@@ -1,6 +1,7 @@
 import { createFormHook, createFormHookContexts, useStore } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
+import { useSavingDialog } from "@/components/confirm";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -253,6 +254,12 @@ function CheckboxField({
   );
 }
 
+/** Keeps the dialog the form is in open until its save has answered. */
+function KeepOpen({ while: saving }: { readonly while: boolean }) {
+  useSavingDialog(saving);
+  return null;
+}
+
 function SubmitButton({
   children,
   disabled,
@@ -263,6 +270,7 @@ function SubmitButton({
     <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
       {([canSubmit, isSubmitting]) => (
         <Button type="submit" disabled={disabled || !canSubmit || isSubmitting} {...props}>
+          <KeepOpen while={isSubmitting} />
           {isSubmitting && <Loader2Icon className="animate-spin" />}
           {children}
         </Button>

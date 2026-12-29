@@ -120,51 +120,53 @@ function TripListPage() {
       actions={<TripsNav current="list" />}
     >
       <Section title="Trips">
-        <FilterBar>
-          <DateFilter label="From" value={from} onChange={(v) => setSearch({ from: v })} />
-          <DateFilter label="To" value={to} onChange={(v) => setSearch({ to: v })} />
-          <SelectFilter
-            label="Status"
-            value={status === "outstanding" ? undefined : status}
-            allLabel="Outstanding"
-            options={[
-              ["all", "All"],
-              ["planned", "Planned"],
-              ["dispatched", "Out"],
-              ["done", "Done"],
-            ]}
-            onChange={(v) => setSearch({ status: v })}
-          />
-          <SelectFilter
-            label="Truck"
-            value={search.truck}
-            allLabel="Any truck"
-            options={trucks.map((t) => [t.code, t.name] as const)}
-            onChange={(truck) => setSearch({ truck })}
-          />
-          <SelectFilter
-            label="Driver"
-            value={search.driver}
-            allLabel="Any driver"
-            options={drivers.map((d) => [d.code, d.name] as const)}
-            onChange={(driver) => setSearch({ driver })}
-          />
-        </FilterBar>
-        <QueryView atom={atom}>
-          {(trips) => (
-            <DataTable
-              rows={[...trips].sort((a, b) =>
-                a.tripDate === b.tripDate
-                  ? a.tripNo - b.tripNo
-                  : a.tripDate.localeCompare(b.tripDate),
-              )}
-              columns={columns}
-              rowKey={(t) => t.tripNo}
-              limit={TRIP_LIST_LIMIT}
-              empty="No trips match."
+        <div className="space-y-4">
+          <FilterBar>
+            <DateFilter label="From" value={from} onChange={(v) => setSearch({ from: v })} />
+            <DateFilter label="To" value={to} onChange={(v) => setSearch({ to: v })} />
+            <SelectFilter
+              label="Status"
+              value={status === "outstanding" ? undefined : status}
+              allLabel="Outstanding"
+              options={[
+                ["all", "All"],
+                ["planned", "Planned"],
+                ["dispatched", "Out"],
+                ["done", "Done"],
+              ]}
+              onChange={(v) => setSearch({ status: v })}
             />
-          )}
-        </QueryView>
+            <SelectFilter
+              label="Truck"
+              value={search.truck}
+              allLabel="Any truck"
+              options={trucks.map((t) => [t.code, t.name] as const)}
+              onChange={(truck) => setSearch({ truck })}
+            />
+            <SelectFilter
+              label="Driver"
+              value={search.driver}
+              allLabel="Any driver"
+              options={drivers.map((d) => [d.code, d.name] as const)}
+              onChange={(driver) => setSearch({ driver })}
+            />
+          </FilterBar>
+          <QueryView atom={atom}>
+            {(trips) => (
+              <DataTable
+                rows={[...trips].sort((a, b) =>
+                  a.tripDate === b.tripDate
+                    ? a.tripNo - b.tripNo
+                    : a.tripDate.localeCompare(b.tripDate),
+                )}
+                columns={columns}
+                rowKey={(t) => t.tripNo}
+                limit={TRIP_LIST_LIMIT}
+                empty="No trips match."
+              />
+            )}
+          </QueryView>
+        </div>
       </Section>
     </Page>
   );

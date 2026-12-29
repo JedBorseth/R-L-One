@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { onLiveTrouble } from "@/lib/live-queries";
 import { saysNothing } from "@/rpc-client";
 
 /** How long after a failed fetch to try again. */
@@ -25,7 +26,8 @@ export interface CatchUpOptions<A> {
   readonly while?: ((value: A) => boolean) | undefined;
   /**
    * For a screen that keeps what it has and says the server can't be reached: fetch as the
-   * connection drops too, so it says so then rather than at the next touch.
+   * connection drops too, and when live updates find the server down or this browser signed
+   * out, so it says so then rather than at the next touch.
    */
   readonly tellOffline?: boolean | undefined;
 }
@@ -90,10 +92,12 @@ export function keepCaughtUp<A, E>(
   document.addEventListener("visibilitychange", refetch);
   window.addEventListener("online", refetch);
   if (tellOffline) window.addEventListener("offline", refetch);
+  const stopHearing = tellOffline ? onLiveTrouble(refetch) : undefined;
   window.addEventListener("pointerdown", onActivity, early);
   window.addEventListener("keydown", onActivity, early);
   return () => {
     unsubscribe();
+    stopHearing?.();
     clearTimeout(retry);
     clearInterval(dayCheck);
     document.removeEventListener("visibilitychange", refetch);

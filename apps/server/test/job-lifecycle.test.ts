@@ -215,6 +215,38 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
     }),
   );
 
+  it.effect("a correction or a return sent twice with one key counts once", () =>
+    Effect.gen(function* () {
+      const { client, woNo, op, m1, operatorCode } = yield* newJob();
+      const booking = yield* client.bookProduction({
+        operationId: op(m1).id,
+        goodQty: 500,
+        operatorCode,
+      });
+      const figures = { scrapQty: 0, setupHours: 0, runHours: 0, downHours: 0 };
+      const input = {
+        bookingId: booking.id,
+        goodQty: -100,
+        was: { ...figures, goodQty: 500 },
+        idempotencyKey: `zz-correct-${woNo}`,
+      };
+      const first = yield* client.correctBooking(input);
+      expect((yield* client.correctBooking(input)).id).toBe(first.id);
+      const made = () =>
+        client
+          .getWorksOrder({ woNo })
+          .pipe(Effect.map((job) => job.operations.find((o) => o.machineCode === m1)!.bookedQty));
+      expect(yield* made()).toBe(400);
+      // Opened before that correction: refused, with where the booking stands now.
+      const stale = yield* client
+        .correctBooking({ ...input, idempotencyKey: `zz-correct-other-${woNo}` })
+        .pipe(Effect.flip);
+      expect(stale._tag).toBe("InvalidState");
+      expect(stale.message).toContain("400 good");
+      expect(yield* made()).toBe(400);
+    }),
+  );
+
   it.effect("reopens a job its last booking completed when a correction takes it short", () =>
     Effect.gen(function* () {
       const { client, woNo, op, m2, operatorCode } = yield* newJob();

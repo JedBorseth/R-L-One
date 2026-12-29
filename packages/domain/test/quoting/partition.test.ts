@@ -105,7 +105,9 @@ const ctx = ctxWith();
 // These tests are rl-erp's layouts, each piece on its own sheet: what a quote saved before
 // whole partitions on one sheet keeps (partition-sets.test.ts has the new layout).
 const defaults = partitionEngine.defaults(ctx);
-const base: PartitionInputs = { ...defaults, sheet: { ...defaults.sheet, layout: "pieces" } };
+// Quoted before slotted or die cut layouts (Trello card 121): no `cutting`, priced as saved.
+const { cutting: _cutting, ...saved } = defaults;
+const base: PartitionInputs = { ...saved, sheet: { ...saved.sheet, layout: "pieces" } };
 const inputs = (patch: Partial<PartitionInputs> = {}): PartitionInputs =>
   partitionEngine.normalize({ ...base, ...patch }, ctx);
 const corrugated = (patch: Partial<PartitionInputs> = {}) =>
@@ -359,10 +361,11 @@ describe("partition engine", () => {
       "Slotter — short pieces 13.125 × 8.875, 3/partition",
       "Manual assembly (12 cell - 3 x 4)",
     ]);
+    // One item, so every step runs at partitions an hour: 2,000 long pieces ÷ 2 a partition.
     expect(spec.route[1]).toMatchObject({
       machineKey: "slotter",
       setupMinutes: 30,
-      runPerHour: 2000,
+      runPerHour: 1000,
       basis: "pieces",
       machineCode: "ZZSLOT",
     });

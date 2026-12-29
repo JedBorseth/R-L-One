@@ -154,7 +154,10 @@ export const DeliveryBoardTrip = Schema.Struct({
   /** Pallet spaces taken where it is fullest, and what the truck holds. */
   spotsUsed: Schema.Int,
   spots: Schema.Int,
-  /** The places it calls at, in order, for its Google Maps directions (Trello card 82). */
+  /**
+   * The places it calls at, in order, for its Google Maps directions (Trello card 82). Empty for
+   * staff without `contacts.view`.
+   */
   route: Schema.Array(RouteStop),
 });
 export type DeliveryBoardTrip = typeof DeliveryBoardTrip.Type;

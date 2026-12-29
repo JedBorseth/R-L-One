@@ -181,14 +181,14 @@ function StandardDespatchNote({
                 {l.pallets.length > 0 && (
                   <div className="text-muted-foreground font-mono text-[10px]">
                     {l.pallets
-                      .map((p) => `#${p.palletId} × ${formatInteger(p.quantity)}`)
+                      .map((p) => `#${p.palletId} × ${formatNumber(p.quantity)}`)
                       .join("  ")}
                   </div>
                 )}
               </td>
-              <td className="py-1.5 pr-2 text-right tabular">{formatInteger(l.orderedQty)}</td>
+              <td className="py-1.5 pr-2 text-right tabular">{formatNumber(l.orderedQty)}</td>
               <td className="py-1.5 pr-2 text-right font-semibold tabular">
-                {formatInteger(l.quantity)}
+                {formatNumber(l.quantity)}
                 <div className="text-muted-foreground text-[10px] font-normal">
                   {l.completeLine ? "Complete" : "Part"}
                 </div>
@@ -202,7 +202,7 @@ function StandardDespatchNote({
             <td colSpan={5} className="py-1.5 pr-2 text-right">
               Total
             </td>
-            <td className="py-1.5 pr-2 text-right tabular">{formatInteger(d.totalQuantity)}</td>
+            <td className="py-1.5 pr-2 text-right tabular">{formatNumber(d.totalQuantity)}</td>
             <td className="py-1.5 text-right tabular">{formatInteger(pallets)}</td>
           </tr>
         </tfoot>
@@ -260,9 +260,9 @@ function BlindDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail 
                   <div className="text-muted-foreground text-[11px]">Ref. {l.customerRef}</div>
                 )}
               </td>
-              <td className="py-1.5 pr-2 text-right tabular">{formatInteger(l.orderedQty)}</td>
+              <td className="py-1.5 pr-2 text-right tabular">{formatNumber(l.orderedQty)}</td>
               <td className="py-1.5 pr-2 text-right font-semibold tabular">
-                {formatInteger(l.quantity)}
+                {formatNumber(l.quantity)}
               </td>
               <td className="py-1.5 text-right tabular">{formatInteger(linePallets(l))}</td>
             </tr>
@@ -273,7 +273,7 @@ function BlindDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail 
             <td colSpan={3} className="py-1.5 pr-2 text-right">
               Total
             </td>
-            <td className="py-1.5 pr-2 text-right tabular">{formatInteger(d.totalQuantity)}</td>
+            <td className="py-1.5 pr-2 text-right tabular">{formatNumber(d.totalQuantity)}</td>
             <td className="py-1.5 text-right tabular">{formatInteger(pallets)}</td>
           </tr>
         </tfoot>
@@ -317,7 +317,7 @@ function ShippingFacts({
         className="text-[12px]"
         facts={[
           ["Lines", formatInteger(d.lineCount)],
-          ["Total quantity", formatInteger(d.totalQuantity)],
+          ["Total quantity", formatNumber(d.totalQuantity)],
         ]}
       />
       <div className="space-y-1">

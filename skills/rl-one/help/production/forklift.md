@@ -52,6 +52,8 @@ it only when the forklift is stopped.
   needed. Press **Got it** to take one: it shows **On the way** and your name, so a second
   driver knows. Press **Delivered** when it is at the machine; the operator's tablet shows it at
   once. Delivered and cancelled requests stay, faded, for two hours.
+  A request for sheets or work leaves the list when its job is cancelled or its step is done;
+  pallets and scrap stay until they are taken.
 - **Machines:** what each machine is running (setting up, running, down or paused, and who is
   on it), about how much is left, and the next two jobs with sheet size and how many sheets.
 - **Stage next:** next jobs whose sheets are in but not yet delivered to the machine.

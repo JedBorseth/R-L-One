@@ -1,13 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { materialOptionLabel, type SupplierMaterial } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmButton } from "@/components/confirm";
-import { useAppForm } from "@/components/form";
+import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
 import {
@@ -27,7 +29,7 @@ import {
   materialsAtom,
   upsertSupplierMaterialAtom,
 } from "@/rpc/estimating";
-import { currenciesAtom } from "@/rpc/suppliers";
+import { currenciesAtom, suppliersAtom } from "@/rpc/suppliers";
 import { ServerError } from "./dialog-parts";
 
 /** At most ten area breaks per grade and supplier. */
@@ -178,15 +180,24 @@ function SupplierPriceFormBody({
         setServerError(checked.message);
         return;
       }
+      const fields = {
+        supplierRef: value.supplierRef.trim(),
+        currencyCode: value.currencyCode,
+        ...(seeCosts ? { transportCost: value.transportCost ?? 0, bands: checked.bands } : {}),
+        contractPrices: value.contractPrices,
+        active: value.active,
+      };
       const exit = await upsert({
         payload: {
           materialId: Number(value.materialId),
           supplierCode: value.supplierCode,
-          supplierRef: value.supplierRef.trim(),
-          ...(value.currencyCode !== initialCurrency ? { currencyCode: value.currencyCode } : {}),
-          ...(seeCosts ? { transportCost: value.transportCost ?? 0, bands: checked.bands } : {}),
-          contractPrices: value.contractPrices,
-          active: value.active,
+          ...(price
+            ? changedFields(fields, {
+                ...price,
+                transportCost: price.transportCost ?? 0,
+                bands: price.bands.map((b) => ({ ...b, pricePerMsf: b.pricePerMsf ?? 0 })),
+              })
+            : { create: true, ...fields }),
         },
         reactivityKeys: [estimatingKey],
       });
@@ -198,6 +209,21 @@ function SupplierPriceFormBody({
       }
     },
   });
+
+  useDirtyDialog(useFormDirty(form));
+
+  // A new price starts in the supplier's own currency, until another is chosen.
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
+  const typedSupplier = useStore(form.store, (s) => s.values.supplierCode);
+  const theirCurrency = suppliers.find((s) => s.code === typedSupplier)?.currencyCode;
+  const filledCurrency = useRef(initialCurrency);
+  useEffect(() => {
+    if (price !== null || theirCurrency === undefined) return;
+    if (form.getFieldValue("currencyCode") === filledCurrency.current) {
+      form.setFieldValue("currencyCode", theirCurrency);
+    }
+    filledCurrency.current = theirCurrency;
+  }, [form, price, theirCurrency]);
 
   const materialOptions = materials.map((m) => ({
     value: String(m.id),

@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, CustomerPrice } from "@rl-one/domain";
+import {
+  type CustomerCode,
+  type CustomerPrice,
+  keptPriceEach,
+  shownPriceEach,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -181,7 +186,7 @@ export function EditPricesFormBody({
     live: deliverTo ? true : price.live,
     bands:
       price.bands.length > 0
-        ? price.bands.map((b) => ({ fromQty: b.fromQty, priceEach: b.priceEach }))
+        ? price.bands.map((b) => ({ fromQty: b.fromQty, priceEach: shownPriceEach(b.priceEach) }))
         : [{ fromQty: 0, priceEach: undefined }],
     reason: "",
   };
@@ -205,7 +210,13 @@ export function EditPricesFormBody({
           description: value.description.trim(),
           ...(value.currencyCode ? { currencyCode: value.currencyCode } : {}),
           live: value.live,
-          bands: value.bands.map((b) => ({ fromQty: b.fromQty ?? 0, priceEach: b.priceEach ?? 0 })),
+          bands: value.bands.map((b) => ({
+            fromQty: b.fromQty ?? 0,
+            priceEach: keptPriceEach(
+              b.priceEach ?? 0,
+              price.bands.map((p) => p.priceEach),
+            ),
+          })),
           reason: value.reason,
         },
         reactivityKeys: [customerPricesKey],

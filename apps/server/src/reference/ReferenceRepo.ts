@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { canonical } from "../shared/canonical.ts";
 
 const decodeCodes = Schema.decodeUnknownEffect(Schema.Array(ReferenceCode));
 const decodeSequences = Schema.decodeUnknownEffect(Schema.Array(NumberSequence));
@@ -58,8 +59,25 @@ export interface UpsertReferenceCodeInput {
   readonly code: string;
   readonly description?: string;
   readonly attributes?: { readonly [key: string]: unknown };
+  /** What the form opened with: an attribute not changed since keeps what is saved now. */
+  readonly seenAttributes?: { readonly [key: string]: unknown };
   readonly sortOrder?: number;
 }
+
+/** `stored` with the attributes that differ between `seen` and `next`, removed ones too. */
+const changedSince = (
+  seen: { readonly [key: string]: unknown },
+  next: { readonly [key: string]: unknown },
+  stored: { readonly [key: string]: unknown },
+) => {
+  const out: Record<string, unknown> = { ...stored };
+  for (const key of new Set([...Object.keys(seen), ...Object.keys(next)])) {
+    if (canonical(seen[key]) === canonical(next[key])) continue;
+    if (key in next) out[key] = next[key];
+    else delete out[key];
+  }
+  return out;
+};
 
 /** Reference code tables and document number sequences. */
 export class ReferenceRepo extends Context.Service<
@@ -147,8 +165,24 @@ export class ReferenceRepo extends Context.Service<
             WHERE kind = ${input.kind} AND code = ${input.code}
             FOR UPDATE
           `.pipe(Effect.orDie);
+          if (existing.length === 0) {
+            const [twin] = yield* sql<{ code: string }>`
+              SELECT code FROM reference_codes
+              WHERE kind = ${input.kind} AND lower(code) = lower(${input.code})
+            `;
+            if (twin) {
+              return yield* new ValidationFailed({
+                message: `${input.code} is already in this table as ${twin.code}: change that one.`,
+              });
+            }
+          }
+          const stored = (existing[0]?.attributes as { [key: string]: unknown } | undefined) ?? {};
           const attributes =
-            input.attributes ?? (existing[0]?.attributes as object | undefined) ?? {};
+            input.attributes === undefined
+              ? stored
+              : existing.length === 0 || input.seenAttributes === undefined
+                ? input.attributes
+                : changedSince(input.seenAttributes, input.attributes, stored);
           // Each kind with typed attributes is checked against its schema; unknown keys fail
           // too, so a misspelt attribute is not silently dropped.
           const checked = yield* Schema.decodeUnknownEffect(referenceAttributesSchema(input.kind))(

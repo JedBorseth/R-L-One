@@ -258,6 +258,45 @@ test("asks a supplier to price a kit list of items, each at its own quantities",
   await expect(row).toContainText("2 items");
 });
 
+test("finds a supplier's quote requests by an item they price", async ({ page, request }) => {
+  const supplier = await newSupplier(request);
+  const customer = testCode();
+  await rpc(request, "createCustomer", { code: customer, name: `ZZ Kit Buyer ${customer}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: customer,
+    description: "ZZ kit insert",
+    length16ths: 192,
+    width16ths: 160,
+    depth16ths: 64,
+    boughtIn: true,
+    boughtInType: "receive_to_stock",
+  });
+  // The item is second on a kit list, so the list's Item column does not show it.
+  await rpc(request, "createSupplierRequest", {
+    supplierCode: supplier.code,
+    items: [
+      { description: "ZZ kit lid", breaks: [{ quantity: 1000 }] },
+      { specNo: spec.specNo, breaks: [{ quantity: 1000 }] },
+    ],
+  });
+  await rpc(request, "createSupplierRequest", {
+    supplierCode: supplier.code,
+    description: "ZZ other tray",
+    breaks: [{ quantity: 500 }],
+  });
+
+  await page.goto(`/purchasing/supplier-requests?supplier=${supplier.code}`);
+  const rows = page.getByRole("row").filter({ hasText: supplier.code });
+  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await page.getByLabel("Item no.").fill(spec.specNo.toLowerCase());
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("ZZ kit lid and 1 more");
+  // Text that is not an item number finds nothing, rather than every request.
+  await page.getByLabel("Item no.").fill("zz 1");
+  await expect(page.getByText("Type the whole item number to find its requests.")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+});
+
 test("keeps the lead times with the document numbers; 0 proposes no dates", async ({ page }) => {
   await page.goto("/setup/sequences");
   const form = page.getByRole("form", { name: "Lead times" });

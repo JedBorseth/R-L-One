@@ -1,6 +1,6 @@
 ---
 title: Delivery requirements
-summary: Open order lines due to ship between two dates, stock or not; reschedule them and note the order.
+summary: Open order lines due to ship between two dates, stock or not; reschedule them, note the order, and print or export the list.
 screens: ["/despatch/requirements"]
 roles: [purchasing, manager, admin, sales, production, readonly]
 ---
@@ -17,7 +17,7 @@ adding notes need `despatch.edit`.
 
 ## What's on it
 
-**Due to ship**: one row per open order line or call-off instalment. Columns: Note,
+**Due to ship**: one row per open order line or call-off instalment. Columns: Due, Note,
 Customer PO / order (with the customer ref under it), Customer, Deliver to (name and city,
 with the post code under it), Item, Draft note, Quantity, Pallets, and Value when **Show order
 value** is ticked (needs `prices.view`).
@@ -33,11 +33,25 @@ a row follows its order ([Follow orders to delivery](../sales/follow-orders.md))
 
 The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
 
+## Print or export the list
+
+- **Print list** prints every row that matches the filters, landscape, with the filters in
+  words above it. The printed list has its own columns: Due, Notes (how many the order has),
+  Order, Customer PO, Customer, Del no (the delivery address's number), Deliver to, Post code,
+  Customer ref, Item, Draft note, Quantity and Pallets, and Value when **Show order value** is
+  ticked. Value has no total: each order's value is in its own currency.
+- **Export CSV** saves every row that matches as a file Excel opens, with each of those fields
+  in its own column, and a call-off's number and reference. Value is left out without `prices.view`.
+
+The screen lists the first 500 rows; Print list and Export CSV take all of them.
+
 ## Reschedule lines
 
 1. Tick the lines the customer moved.
 2. In the bar at the bottom, set **New due date** and click **Reschedule**.
-3. RL One says "… lines rescheduled to …".
+3. RL One says "… lines rescheduled to …". When some of them are planned on a delivery trip
+   it adds how many, and that they stay on it: move them on the
+   [delivery schedule](plan-an-order-line-onto-a-trip.md) if the trip's day no longer suits.
 
 ## Note an order
 
@@ -46,7 +60,8 @@ The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
 
 ## Coming from the old system
 
-Replaces Delivery Requirements (`SOPe017`), with its three report types.
+Replaces Delivery Requirements (`SOPe017`), with its three report types, its Print (the
+Delivery Requirements By Date Report) and its Export.
 
 ## Related
 

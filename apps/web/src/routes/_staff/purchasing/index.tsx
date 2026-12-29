@@ -34,7 +34,7 @@ import { tableSearch } from "@/components/data-table/url-state";
 import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
-import { outstandingValue } from "@/components/purchasing/po-meta";
+import { homeOutstanding, noRateNote } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -166,7 +166,7 @@ function PurchasingContent() {
     .render();
 }
 
-/** Outstanding value bucketed by when it is due. */
+/** Outstanding value, in Canadian dollars, bucketed by when it is due. */
 const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) => {
   const buckets = [
     { label: "Overdue", value: 0 },
@@ -177,7 +177,7 @@ const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) 
     { label: "No date", value: 0 },
   ];
   for (const line of lines) {
-    const v = outstandingValue(line) ?? 0;
+    const v = homeOutstanding([line]);
     if (!line.dueOn) {
       buckets[5]!.value += v;
       continue;
@@ -240,7 +240,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
   const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
 
   const weekEnd = addDays(today, 7);
-  const onOrder = lines.reduce((sum, l) => sum + (outstandingValue(l) ?? 0), 0);
+  const onOrder = homeOutstanding(lines);
   const dueThisWeek = lines.filter((l) => l.dueOn && l.dueOn >= today && l.dueOn <= weekEnd);
   const overdue = lines.filter((l) => l.dueOn && l.dueOn < today);
   const overduePos = new Set(overdue.map((l) => l.poNo)).size;
@@ -248,7 +248,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
   const bySupplier = useMemo(() => {
     const totals = new Map<string, number>();
     for (const l of lines)
-      totals.set(l.supplierName, (totals.get(l.supplierName) ?? 0) + (outstandingValue(l) ?? 0));
+      totals.set(l.supplierName, (totals.get(l.supplierName) ?? 0) + homeOutstanding([l]));
     return Array.from(totals, ([label, value]) => ({ label, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
@@ -274,7 +274,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
               label="Value on order"
               icon={WalletIcon}
               value={formatMoneyCompact(onOrder)}
-              footer={<span>still to be received</span>}
+              footer={<span>still to be received, in C${noRateNote(lines)}</span>}
             />
           )}
           <StatCard
@@ -284,8 +284,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
             footer={
               <span>
                 {dueThisWeek.length === 1 ? "line" : "lines"}
-                {showCosts &&
-                  ` · ${formatMoney(dueThisWeek.reduce((s, l) => s + (outstandingValue(l) ?? 0), 0))}`}
+                {showCosts && ` · ${formatMoney(homeOutstanding(dueThisWeek))}`}
               </span>
             }
           />
@@ -312,7 +311,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
             <Panel
               className="lg:col-span-3"
               title="Arriving"
-              description="Value still to be received, by when it is due"
+              description="Value still to be received, in C$, by when it is due"
             >
               <ColumnChart
                 data={buckets}
@@ -325,7 +324,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
             <Panel
               className="lg:col-span-2"
               title="On order by supplier"
-              description="Largest outstanding balances"
+              description="Largest outstanding balances, in C$"
             >
               <RankChart
                 data={bySupplier}

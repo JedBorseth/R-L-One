@@ -13,6 +13,7 @@ export const AttachmentHandlers = AttachmentRpcs.toLayer(
     return {
       listAttachments: ({ kind, key }) => store.list(kind, key),
       updateAttachment: (input) => store.update(input),
+      copyAttachments: (input) => store.copy(input),
       deleteAttachment: ({ id }) => store.remove(id),
     };
   }),

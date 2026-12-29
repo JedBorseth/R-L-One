@@ -19,9 +19,8 @@ import { sessionUserFor, staffUserHeaderValue } from "./auth.ts";
  * another site can't make a signed-in browser send one.
  */
 export const forwardToBackend = async (request: Request): Promise<Response> => {
-  if (request.method !== "GET" && request.method !== "HEAD" && fromAnotherSite(request)) {
-    return new Response("Forbidden", { status: 403, headers: { "cache-control": "no-store" } });
-  }
+  const refused = refusedAsForeign(request);
+  if (refused) return refused;
   const headers = new Headers(request.headers);
   headers.delete(STAFF_USER_HEADER);
   headers.delete(CALLER_HEADER);
@@ -30,6 +29,18 @@ export const forwardToBackend = async (request: Request): Promise<Response> => {
   const user = await sessionUserFor(request.headers);
   if (user) headers.set(STAFF_USER_HEADER, staffUserHeaderValue(user));
   return compressible(await env.BACKEND.fetch(new Request(request, { headers })));
+};
+
+/** The refusal of a call that changes something and came from another site's page, if it is one. */
+const refusedAsForeign = (request: Request): Response | undefined =>
+  request.method !== "GET" && request.method !== "HEAD" && fromAnotherSite(request)
+    ? new Response("Forbidden", { status: 403, headers: { "cache-control": "no-store" } })
+    : undefined;
+
+/** For a server function a browser may post to: refuses other sites, as `/rpc` does. */
+export const refuseOtherSites = (request: Request): void => {
+  const refused = refusedAsForeign(request);
+  if (refused) throw refused;
 };
 
 /**

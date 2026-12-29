@@ -8,7 +8,7 @@ test.use({ storageState: STAFF_STATE });
  * Converting a quote into a job that can be bought for and made (docs/quote-to-invoice-gaps.md
  * 1.1 to 1.6, 2.5): the convert dialog carries the quote's board, style and packing, warns
  * of steps with no machine, raises the order by default, and the job reaches Board to order. A
- * kitted quote asks for its components; a partition becomes a kit of an item per piece.
+ * kitted quote asks for its components; a partition is one item, its pieces underneath (card 121).
  * Made-up ZZ data only.
  */
 
@@ -219,7 +219,7 @@ test("a kitted quote converts to a kit of the components the dialog names (1.4)"
   await expect(page.getByRole("table", { name: "Components" })).toContainText(componentNo);
 });
 
-test("a partition converts to a kit of its long and short pieces (1.5)", async ({
+test("a partition cut separately converts to one item, its pieces underneath (card 121)", async ({
   page,
   request,
 }) => {
@@ -231,26 +231,62 @@ test("a partition converts to a kit of its long and short pieces (1.5)", async (
     customerCode: customer.code,
     title: "ZZ partition to convert",
   });
+  const stored = (await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", {
+    quoteNo: quote.quoteNo,
+  })) as { inputs: { sheet: Record<string, unknown>; cutting: Record<string, unknown> } };
+  // Trello card 121's example: 12 × 10 × 10, 12 cell, die cut separately on custom sheets, the
+  // long pieces 6 out and the short pieces 8 out.
   await rpc(request, "saveQuote", {
     quoteNo: quote.quoteNo,
     inputs: {
+      ...stored.inputs,
       cellType: "12 cell - 3 x 4",
+      L: 12,
+      W: 10,
+      H: 10,
       material: "board",
       board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+      sheet: { ...stored.inputs.sheet, mode: "custom" },
+      cutting: {
+        ...stored.inputs.cutting,
+        method: "diecut",
+        together: false,
+        dies: { long: { out: 6, w: 0, l: 0 }, short: { out: 8, w: 0, l: 0 } },
+      },
+      columns: { mode: "qty", values: [1000] },
     },
   });
 
   await openQuote(page, quote);
+  // Die cut separately: a die for each piece, each charged once.
+  await expect(
+    page.getByRole("group", { name: "Pieces", exact: true }).getByRole("button", {
+      name: "Pieces separately",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("textbox", { name: "Long pieces: number out on the die" }),
+  ).toHaveValue("6");
+  await expect(page.getByRole("textbox", { name: "New die, short pieces" })).toBeVisible();
+
+  // One item, not a kit: the dialog asks for no pieces.
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
-  const pieces = dialog.getByTestId("convert-pieces");
-  await expect(pieces).toContainText("Made of 2 pieces");
-  // Each piece gets the board on file that matches the quote's.
-  await expect(pieces.getByRole("combobox", { name: /^Long pieces/ })).toContainText(`${grade} C`);
-  await expect(pieces.getByRole("combobox", { name: /^Short pieces/ })).toContainText(`${grade} C`);
+  await expect(dialog.getByTestId("convert-pieces")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Create item and order" }).click();
   await expect(dialog).toHaveCount(0);
 
   const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
+  const specNo = /item ([A-Z]{2,5}\d+)/.exec((await banner.textContent()) ?? "")?.[1] ?? "";
+  await banner.getByRole("link", { name: specNo }).click();
+  await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
+
+  // The item page lists the pieces and each piece's sheet: the long pieces on 25 × 31 (a die 6
+  // out and 0.5" round it), the short pieces on 21 × 41.
+  const pieces = page.getByTestId("partition-pieces");
+  await expect(pieces.getByRole("row", { name: /^Long pieces 2 / })).toBeVisible();
+  await expect(pieces.getByRole("row", { name: /^Short pieces 3 / })).toBeVisible();
+  await expect(pieces).toContainText("25 × 31″");
+  await expect(pieces).toContainText("21 × 41″");
 });

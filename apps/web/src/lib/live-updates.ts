@@ -4,7 +4,12 @@ import type {
   SealedLiveQuery,
 } from "@neon/realtime/client";
 import { useEffect } from "react";
-import { holdLiveQueries, noteLiveChange, pokeLiveQueries } from "@/lib/live-queries";
+import {
+  holdLiveQueries,
+  noteLiveChange,
+  noteLiveTrouble,
+  pokeLiveQueries,
+} from "@/lib/live-queries";
 
 /** A row of the feed: a transaction that changed something (`live_changes`). */
 export interface FeedRow {
@@ -36,6 +41,8 @@ export const markerOf = (rows: ReadonlyArray<FeedRow>): string =>
 
 interface LiveUpdatesOptions {
   readonly onChange: () => void;
+  /** Asking has started to fail or be refused: once, until it works again. */
+  readonly onTrouble?: () => void;
   /** Asks `/api/live`; null when signed out or refused. Rejects when it can't be reached. */
   readonly ask?: () => Promise<LiveAnswer | null>;
   readonly connect?: (url: string) => Promise<RealtimeClient>;
@@ -68,6 +75,7 @@ const connectTo = async (url: string) => {
  */
 export function startLiveUpdates({
   onChange,
+  onTrouble,
   ask = askServer,
   connect = connectTo,
 }: LiveUpdatesOptions): () => void {
@@ -75,6 +83,7 @@ export function startLiveUpdates({
   let asking = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let marker: string | undefined;
+  let working = true;
   let client: RealtimeClient | undefined;
   let subscription: MaterializedLiveQuerySubscription<FeedRow> | undefined;
 
@@ -85,6 +94,12 @@ export function startLiveUpdates({
     const moved = marker !== undefined && marker !== next;
     marker = next;
     if (moved) onChange();
+  };
+
+  const heard = (works: boolean) => {
+    const broke = working && !works;
+    working = works;
+    if (broke && !stopped) onTrouble?.();
   };
 
   const disconnect = () => {
@@ -130,8 +145,12 @@ export function startLiveUpdates({
     asking = true;
     let nextMs = POLL_MS;
     try {
-      const answer = await ask();
+      const answer = await ask().catch((error: unknown) => {
+        heard(false);
+        throw error;
+      });
       if (stopped) return;
+      heard(answer !== null);
       if (answer === null) {
         disconnect();
         nextMs = REFUSED_MS;
@@ -173,7 +192,7 @@ export function startLiveUpdates({
 export function useLiveUpdates(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
-    const stop = startLiveUpdates({ onChange: noteLiveChange });
+    const stop = startLiveUpdates({ onChange: noteLiveChange, onTrouble: noteLiveTrouble });
     document.addEventListener("visibilitychange", pokeLiveQueries);
     return () => {
       document.removeEventListener("visibilitychange", pokeLiveQueries);

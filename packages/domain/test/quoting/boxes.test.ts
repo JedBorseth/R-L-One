@@ -11,6 +11,7 @@ import {
   itemColours,
   itemColoursText,
   jobPrintText,
+  missingBoxSize,
   padEngine,
   priceSlottedPiece,
   printInks,
@@ -1141,5 +1142,28 @@ describe("pallets and trucks", () => {
     expect(p.result.pallet).toBeUndefined();
     expect(p.result.rows.some((x) => x.key === "pallets")).toBe(false);
     expect(p.toSpec(p.columns[0] as never).palletQty).toBeUndefined();
+  });
+});
+
+describe("a size left out", () => {
+  const box = (sizes: { L?: number; W?: number; D?: number }) =>
+    slottedEngine.normalize({ ...slottedEngine.defaults(ctx), L: 12, W: 9, D: 13, ...sizes }, ctx);
+
+  it("names the sizes the box needs", () => {
+    expect(missingBoxSize(box({}))).toBeNull();
+    expect(missingBoxSize(box({ L: 0 }))).toBe("length");
+    expect(missingBoxSize(box({ W: 0, D: 0 }))).toBe("width and depth");
+    // A pad is flat, and another kind of quote has no box to check.
+    expect(
+      missingBoxSize(padEngine.normalize({ ...padEngine.defaults(ctx), L: 40, W: 40, D: 0 }, ctx)),
+    ).toBeNull();
+    expect(missingBoxSize({ unitCost: 3 })).toBeNull();
+  });
+
+  it("warns beside the prices", () => {
+    expect(slottedEngine.calc(box({ L: 0 }), ctx).warnings).toContain(
+      "Enter the length of the box: it is priced and described without.",
+    );
+    expect(slottedEngine.calc(box({}), ctx).warnings.join()).not.toContain("Enter the");
   });
 });

@@ -1,6 +1,7 @@
 import {
   businessDate,
   type CurrentUser,
+  InvalidState,
   PriceBook,
   QuotingSettingsValue,
   QuotingSetup,
@@ -101,7 +102,9 @@ export class QuotingSetupRepo extends Context.Service<
     readonly setRates: (
       ratesKey: string,
       value: unknown,
-    ) => Effect.Effect<QuotingSetup, ValidationFailed, CurrentUser>;
+      /** The table saved when the edit started; null for none, undefined not to check. */
+      seen?: unknown,
+    ) => Effect.Effect<QuotingSetup, InvalidState | ValidationFailed, CurrentUser>;
   }
 >()("rl-one/quoting/QuotingSetupRepo") {
   static readonly layer = Layer.effect(
@@ -263,6 +266,7 @@ export class QuotingSetupRepo extends Context.Service<
       const setRates = Effect.fn("QuotingSetupRepo.setRates")(function* (
         ratesKey: string,
         value: unknown,
+        seen?: unknown,
       ) {
         if (!RATES_KEY.test(ratesKey) || !engines.ratesKeys().has(ratesKey)) {
           return yield* new ValidationFailed({
@@ -275,12 +279,35 @@ export class QuotingSetupRepo extends Context.Service<
           });
         }
         const by = yield* actorId;
-        yield* sql`
+        // In one statement, so two saves at once can't both pass: jsonb compares by value.
+        const saved = yield* sql`
           INSERT INTO quoting_rates (rates_key, value, updated_at, updated_by)
-          VALUES (${ratesKey}, ${JSON.stringify(value)}::jsonb, now(), ${by})
+          SELECT ${ratesKey}, ${JSON.stringify(value)}::jsonb, now(), ${by}
+          WHERE ${
+            seen === undefined || seen === null
+              ? sql`true`
+              : sql`EXISTS (SELECT 1 FROM quoting_rates WHERE rates_key = ${ratesKey})`
+          }
           ON CONFLICT (rates_key) DO UPDATE
           SET value = excluded.value, updated_at = now(), updated_by = excluded.updated_by
+          WHERE ${
+            seen === undefined
+              ? sql`true`
+              : seen === null
+                ? sql`false`
+                : sql`(quoting_rates.value = ${JSON.stringify(seen)}::jsonb
+                       OR quoting_rates.value = excluded.value)`
+          }
+          RETURNING rates_key
         `.pipe(Effect.orDie);
+        if (saved.length === 0) {
+          return yield* new InvalidState({
+            entity: "QuotingRates",
+            key: ratesKey,
+            message:
+              "Someone else saved these rates while you were editing them, so yours were not saved",
+          });
+        }
         return yield* get();
       });
 

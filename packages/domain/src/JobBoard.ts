@@ -49,10 +49,17 @@ export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
   /** When the board still on order is due; null when none is on order. */
   dueOn: Schema.NullOr(IsoDate),
   /**
-   * Sheets the quantity needs: quantity x pieces per box / number up, rounded up, no overs,
-   * plus the second component's sheets when the spec has one.
+   * Sheets the quantity needs, as they are bought, held and issued: quantity x pieces per box /
+   * (number up x press sheets on an order sheet), rounded up, no overs, plus the second
+   * component's sheets when the spec has one.
    */
   sheetsRequired: Schema.Int,
+  /**
+   * The sheet they are, sixteenths: the order sheet, or the stock sheet. The machine may run a
+   * smaller press sheet cut from it. Null when not known.
+   */
+  sheetWidth16ths: Schema.NullOr(Schema.Int),
+  sheetLength16ths: Schema.NullOr(Schema.Int),
   onOrderQty: Schema.Number,
   /** Sheets on pallets held for the job. */
   heldQty: Schema.Number,

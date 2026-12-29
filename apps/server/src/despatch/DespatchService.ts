@@ -35,13 +35,13 @@ import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverr
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
-import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
+import { hasSchedule, outstandingDeliveries, shipmentDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { KEPT_QTY, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -52,6 +52,7 @@ import {
   deliveryOf,
 } from "../transport/stopDeliveries.ts";
 import { fillCustomerPo } from "./fillCustomerPo.ts";
+import { notOpenMessage } from "./notOpenMessage.ts";
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
 const SUMMARY_COLUMNS = `
@@ -66,7 +67,8 @@ const SUMMARY_COLUMNS = `
   d.pallet_count AS "palletCount", d.pallet_groups AS "palletGroups",
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
-  i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt", d.blind,
+  i.total::float8 AS "invoiceTotal", i.exchange_rate::float8 AS "invoiceExchangeRate",
+  d.created_at AS "createdAt", d.blind,
   pr.uploaded_at AS "proofUploadedAt",
   ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate"`;
 
@@ -110,7 +112,8 @@ const LINE_SELECT = `
          v.version_no AS "versionNo",
          coalesce(v.customer_ref, '') AS "customerRef",
          coalesce(nullif(sol.description, ''), p.description) AS description,
-         sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
+         (${shipmentDueOn("sol", "co")})::text AS "dueOn",
+         sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,
          dl.complete_line AS "completeLine", sol.disposable_pallets AS "disposablePallets",
          CASE WHEN co.id IS NULL THEN NULL
@@ -625,10 +628,14 @@ export class DespatchService extends Context.Service<
         request: CreateDespatchPayload["lines"][number],
       ) {
         const reference = `BOL ${despatchNo}`;
-        const record = (palletId: number, quantity: number) =>
+        const record = (pallets: ReadonlyArray<{ palletId: number; quantity: number }>) =>
           sql`
             INSERT INTO despatch_pallets (despatch_line_id, pallet_id, quantity)
-            VALUES (${despatchLineId}, ${palletId}, ${quantity})
+            SELECT ${despatchLineId}::int, x."palletId", x.quantity
+            FROM ROWS FROM (json_to_recordset(${JSON.stringify(pallets)}::json)
+                            AS ("palletId" int, quantity numeric))
+              WITH ORDINALITY AS x("palletId", quantity, n)
+            ORDER BY x.n
           `.pipe(Effect.orDie);
 
         if (request.pallets !== undefined) {
@@ -644,34 +651,24 @@ export class DespatchService extends Context.Service<
               message: `Order line ${line.orderNo}/${line.lineNo}: pallet quantities add up to ${total / 100}, not ${request.quantity}`,
             });
           }
-          for (const pallet of request.pallets) {
-            const locked = yield* ledger
-              .lockPallet(pallet.palletId)
-              .pipe(
-                Effect.catchTag("NotFound", () =>
-                  Effect.fail(
-                    new ValidationFailed({ message: `Pallet ${pallet.palletId} does not exist` }),
+          const pallets = request.pallets;
+          yield* ledger
+            .changeMany(ids, (pallet, i) =>
+              pallet.partId === line.partId &&
+              (pallet.worksOrderNo === null || pallet.worksOrderNo === line.worksOrderNo)
+                ? Effect.succeed({ type: "despatch_issue", take: pallets[i]!.quantity, reference })
+                : Effect.fail(
+                    new ValidationFailed({
+                      message: `Pallet ${pallet.id} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
+                    }),
                   ),
-                ),
-              );
-            const usable =
-              locked.partId === line.partId &&
-              (locked.worksOrderNo === null || locked.worksOrderNo === line.worksOrderNo);
-            if (!usable) {
-              return yield* new ValidationFailed({
-                message: `Pallet ${pallet.palletId} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
-              });
-            }
-            yield* ledger
-              .take({
-                type: "despatch_issue",
-                palletId: pallet.palletId,
-                quantity: pallet.quantity,
-                reference,
-              })
-              .pipe(Effect.catchTag("NotFound", Effect.die));
-            yield* record(pallet.palletId, pallet.quantity);
-          }
+            )
+            .pipe(
+              Effect.catchTag("NotFound", ({ key }) =>
+                Effect.fail(new ValidationFailed({ message: `Pallet ${key} does not exist` })),
+              ),
+            );
+          yield* record(pallets);
           return;
         }
 
@@ -699,15 +696,21 @@ export class DespatchService extends Context.Service<
             available: available / 100,
           });
         }
+        const takes: Array<{ palletId: number; quantity: number }> = [];
         for (const pallet of candidates) {
           if (remaining === 0) break;
           const quantity = Math.min(remaining, cents(pallet.quantity)) / 100;
-          yield* ledger
-            .take({ type: "despatch_issue", palletId: pallet.id, quantity, reference })
-            .pipe(Effect.catchTag("NotFound", Effect.die));
-          yield* record(pallet.id, quantity);
+          takes.push({ palletId: pallet.id, quantity });
           remaining -= cents(quantity);
         }
+        yield* ledger
+          .changeMany(
+            takes.map((t) => t.palletId),
+            (_, i) =>
+              Effect.succeed({ type: "despatch_issue", take: takes[i]!.quantity, reference }),
+          )
+          .pipe(Effect.catchTag("NotFound", Effect.die));
+        yield* record(takes);
       });
 
       /** The over/under % from the quoting settings (10 unless changed). */
@@ -1095,9 +1098,9 @@ export class DespatchService extends Context.Service<
               }
               // Lines whose lot price (one sum for the line) an invoice not void has billed.
               // Read once the lines are locked, so two first despatches can't both bill it.
-              // A lot whose whole value came back on credit notes for returned goods (not
-              // price credits) is billed again: the goods that ship next replace the ones
-              // returned, and would otherwise go out for nothing.
+              // A lot whose goods all came back on credit notes (price credits bring none
+              // back) is billed again: the goods that ship next replace the ones returned,
+              // and would otherwise go out for nothing.
               const billed = yield* sql`
                 SELECT il.sales_order_line_id AS id
                 FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
@@ -1106,13 +1109,7 @@ export class DespatchService extends Context.Service<
                   AND i.status <> 'void' AND il.goods_value > 0
                   AND ${sql.literal(IS_LOT_UNIT("il.price_unit_code"))}
                 GROUP BY il.sales_order_line_id
-                HAVING sum(il.goods_value
-                           - coalesce((SELECT sum(cl.goods_value)
-                                       FROM invoice_lines cl
-                                       JOIN invoices cn ON cn.id = cl.invoice_id
-                                       WHERE cl.credited_line_id = il.id
-                                         AND cn.status <> 'void' AND NOT cl.price_credit), 0))
-                       > 0
+                HAVING sum(${sql.literal(KEPT_QTY("il"))}) > 0
               `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
               const lotBilled = new Set(billed.map((line) => line.id));
               // What manual invoices billed ahead on each line and no despatch has shipped yet:
@@ -1175,7 +1172,10 @@ export class DespatchService extends Context.Service<
                 const line = byId.get(request.salesOrderLineId);
                 if (!line || line.customerCode !== customer.code || line.status !== "open") {
                   return yield* new ValidationFailed({
-                    message: `Order line ${request.salesOrderLineId} is not an open order line of ${customer.code}`,
+                    message: notOpenMessage(line, {
+                      salesOrderLineId: request.salesOrderLineId,
+                      customerCode: customer.code,
+                    }),
                   });
                 }
                 // A line may ship over its order quantity by the over/under %, no further; an
@@ -1260,16 +1260,9 @@ export class DespatchService extends Context.Service<
                   });
                 }
               }
-              const linePallets = input.lines.flatMap((l) =>
-                l.palletCount === undefined ? [] : [l.palletCount],
-              );
-              const palletCount =
-                input.palletCount ??
-                (groups.length > 0
-                  ? groupPallets
-                  : linePallets.length > 0
-                    ? linePallets.reduce((sum, n) => sum + n, 0)
-                    : null);
+              // The consignment's own count, given for all of it. The lines' counts are not one:
+              // a line left blank counts the stock pallets it is taken from, known below.
+              const palletCount = input.palletCount ?? (groups.length > 0 ? groupPallets : null);
 
               const despatchNo =
                 input.despatchNo === undefined
@@ -1353,6 +1346,20 @@ export class DespatchService extends Context.Service<
                   callOff,
                   palletCount: request.palletCount ?? null,
                 });
+              }
+              // With no count of its own, the BOL goes on its lines' pallets: those typed, and
+              // the stock pallets of the lines left blank. With none typed, none is recorded.
+              if (palletCount === null && shipped.some((s) => s.palletCount !== null)) {
+                yield* sql`
+                  UPDATE despatch_notes
+                  SET pallet_count =
+                        (SELECT coalesce(sum(dl.pallet_count), 0) FROM despatch_lines dl
+                         WHERE dl.despatch_no = ${despatchNo})
+                        + (SELECT count(DISTINCT dp.pallet_id) FROM despatch_pallets dp
+                           JOIN despatch_lines dl ON dl.id = dp.despatch_line_id
+                           WHERE dl.despatch_no = ${despatchNo} AND dl.pallet_count IS NULL)
+                  WHERE despatch_no = ${despatchNo}
+                `.pipe(Effect.orDie);
               }
 
               const orderNos = [...new Set(shipped.map((s) => s.line.orderNo))].sort(

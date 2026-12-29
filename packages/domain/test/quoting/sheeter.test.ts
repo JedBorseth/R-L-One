@@ -109,8 +109,9 @@ describe("sheeter engine", () => {
         machineKey: "sheeter",
         label: "Sheet 40pt chip to 40 × 48 in",
         setupMinutes: 30,
-        runPerHour: 800,
-        basis: "sheets",
+        // 800 sheets an hour, two a piece.
+        runPerHour: 400,
+        basis: "pieces",
         operators: 1,
         machineCode: "ZZSHEET",
       },

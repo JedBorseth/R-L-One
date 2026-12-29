@@ -40,6 +40,17 @@ const KeyRow = Schema.Struct({
 });
 const decodeKeys = Schema.decodeUnknownEffect(Schema.Array(KeyRow));
 
+export type AccountKind = "customer" | "supplier";
+export const decodeFormerCodes = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals(["customer", "supplier"]),
+      former_code: Schema.String,
+      code: Schema.String,
+    }),
+  ),
+);
+
 export type Outcome = "inserted" | "updated" | "skipped";
 
 export interface Tally {
@@ -62,6 +73,8 @@ export interface Run {
   readonly warnings: Map<string, Array<string>>;
   /** `entity|source key` -> id, from `orderline_import_keys` and this run. */
   readonly keys: Map<string, number>;
+  /** OrderlineBOX's code -> RL One's, for accounts renamed in RL One since they were imported. */
+  readonly formerCodes: Record<AccountKind, Map<string, string>>;
   /** Caches of ids by natural key, filled as steps go. */
   readonly ids: {
     readonly flutes: Set<string>;
@@ -165,6 +178,7 @@ export const newRun = (
     tallies: new Map(),
     warnings: new Map(),
     keys: map(),
+    formerCodes: { customer: new Map(), supplier: new Map() },
     ids: {
       flutes: set(),
       machines: set(),
@@ -220,7 +234,30 @@ export const loadKeys = (run: Run) =>
       SELECT entity, source_key, target_id FROM orderline_import_keys
     `.pipe(Effect.flatMap(decodeKeys), Effect.orDie);
     for (const r of rows) run.keys.set(`${r.entity}|${r.source_key}`, r.target_id);
+    const former = yield* run.sql`
+      SELECT kind, former_code, code FROM account_former_codes
+    `.pipe(Effect.flatMap(decodeFormerCodes), Effect.orDie);
+    for (const r of former) run.formerCodes[r.kind].set(r.former_code, r.code);
   });
+
+/**
+ * The code RL One holds an OrderlineBOX account under: its own, or the one staff changed it to
+ * in RL One (Change code, or a prospect converted under a new code). OrderlineBOX still sends
+ * the old code, and the account's records are imported onto the renamed account.
+ */
+export const currentCode = (run: Run, kind: AccountKind, code: string) =>
+  run.formerCodes[kind].get(code) ?? code;
+
+export const RENAMED_WARNING = "Accounts renamed in RL One (imported under their new code)";
+
+/**
+ * Note that OrderlineBOX knows an account made in RL One by this code. The import leaves such
+ * an account as it is but puts OrderlineBOX's records on it, so a later change of its code has
+ * to be remembered too (the rename trigger reads this key). It never makes the account the
+ * import's: `ownership` reads only the `customer` / `supplier` key.
+ */
+export const noteKnown = (run: Run, kind: AccountKind, source: string) =>
+  keyOf(run, kind, source) === undefined ? remember(run, `${kind}_known`, source, 0) : Effect.void;
 
 export const keyOf = (run: Run, entity: string, sourceKey: string) =>
   run.keys.get(`${entity}|${sourceKey}`);

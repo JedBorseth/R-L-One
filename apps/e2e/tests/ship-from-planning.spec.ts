@@ -161,7 +161,9 @@ test("ships from the delivery schedule table, prints the BOL and comes back", as
   // Shipped in full, the line leaves the schedule; its BOL stays open over it.
   const sheet = page.getByRole("dialog", { name: /^BOL \d+$/ });
   await expect(sheet).toBeVisible();
-  await expect(row).toHaveCount(0);
+  // Not `row`: the BOL lists the same order line, and the page behind it is hidden from roles.
+  await expect(sheet.getByRole("row").filter({ hasText: ref })).toBeVisible();
+  await expect(page.locator("main tr").filter({ hasText: ref })).toHaveCount(0);
   await sheet.getByRole("link", { name: "Print BOL" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+\/print\?back=/);
   await page.getByRole("link", { name: "Delivery schedule" }).click();

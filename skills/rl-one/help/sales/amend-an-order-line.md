@@ -18,20 +18,25 @@ needs `prices.edit` (Quoting, Manager, Admin).
 
 ## Steps
 
-1. **Quantity**: the new quantity. It can't go below what has already been shipped.
+1. **Quantity**: the new quantity, a whole number. It can't go below what has already been shipped.
 2. **Due date**: the new date.
 3. **Job**: tick **Change the job quantity to …** and **Move the job's due date to …** for the
    job to follow. Leave unticked to change the line alone.
-4. **Price** (with `prices.edit`):
+4. **Trip**: when the line is planned on a delivery trip and you change its due date, the dialog
+   says **Planned on RT-…** with the trip's day. **Take it off RT-…** is ticked: the line goes
+   back to unplanned, ready to plan again for the new date. Untick it to leave the line on the
+   trip.
+5. **Price** (with `prices.edit`):
    - **Keep** the current price;
    - **Re-price to $…** at the new quantity (by [the pricing rule](how-a-line-is-priced.md));
    - **Another price**: type a **New price**.
 
    Without `prices.edit` the price is kept.
-5. If anything is on order for the line (a bought-in PO line, board for the job), **On order for
+6. If anything is on order for the line (a bought-in PO line, board for the job), **On order for
    this line** offers each at its new quantity, ticked. Untick any that should stay as they are.
-6. **Reason** (optional): kept on the line's history.
-7. Press **Save amendment**. "Line n amended" confirms it.
+7. **Reason** (optional): kept on the line's history.
+8. Press **Save amendment**. "Line n amended" confirms it, with "It was taken off RT-…" when
+   the line left its trip.
 
 ## Good to know
 
@@ -42,7 +47,13 @@ needs `prices.edit` (Quoting, Manager, Admin).
 - Changing a PO line needs `purchasing.edit`. Without it, untick the PO line to amend the order
   line alone.
 - Every amendment shows in **Line changes** on the order, and the acknowledgement shows
-  **Changed since sent**.
+  **Changed since sent**. A line taken off its trip shows "Taken off RT-…" there.
+- Taking a line off its trip needs only `orders.edit`. Putting it on a trip again is done on the
+  delivery schedule
+  ([Plan an order line onto a trip](../despatch-finance/plan-an-order-line-onto-a-trip.md)).
+- A trip that has left keeps its lines: the dialog says **Out on RT-…** and "The trip has left,
+  so the line stays on it."
+- Changing only the quantity or price never touches the trip.
 - The customer's price list never changes from an amendment.
 - A line with call-offs can't be cut below its schedule: change the schedule first
   ([Schedule call-offs](call-offs.md)).
@@ -52,7 +63,9 @@ needs `prices.edit` (Quoting, Manager, Admin).
 ## Coming from the old system
 
 Replaces Amend line on Sales Order (`PCKt014a`). The old system did not change the works order
-quantity or the line's cost price when a quantity changed; RL One asks.
+quantity or the line's cost price when a quantity changed; RL One asks. The old system asked
+"ORDER PLANNED - AMEND AND DELETE FROM TRIP?" when a planned line's due date changed; the
+**Take it off RT-…** tick is the same question.
 
 ## Related
 

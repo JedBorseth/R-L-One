@@ -113,7 +113,7 @@ export function ReturnToSupplierDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" dirty={quantity.trim() !== "" || reason.trim() !== ""}>
         <DialogHeader>
           <DialogTitle>Return to supplier</DialogTitle>
           <DialogDescription>

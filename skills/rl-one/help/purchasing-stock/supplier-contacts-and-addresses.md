@@ -26,7 +26,10 @@ Order or collection addresses are only needed when POs should go somewhere other
 supplier's main address.
 
 1. On the Addresses tab click **Add address**.
-2. Give it a **Name**, **Address**, **City**, **Province**, **Postal code** and **Phone**, and
+2. Give it a **Name**, **Address**, **City**, **Province**, **Postal code**, **Country** (two
+   letters; it starts on the supplier's own country, a US state or Canadian province changes
+   it to match, and a state with the wrong one of the two is refused; outside Canada and the
+   US the province is not checked against the country) and **Phone**, and
    optionally its **Location on the map** (a Google Maps link or "lat, lng") for
    [collection stops](../despatch-finance/collection-stops.md).
 3. Save. Each address gets a number.

@@ -98,6 +98,7 @@ export const RPC_PERMISSIONS = {
   // (ATTACHMENT_KIND_ACCESS), so one set of calls serves every kind of record.
   listAttachments: "signedIn",
   updateAttachment: "signedIn",
+  copyAttachments: "signedIn",
   deleteAttachment: "signedIn",
 
   // Special Routines exports, as the list each comes from. The customer contact exports
@@ -117,7 +118,7 @@ export const RPC_PERMISSIONS = {
   updateCustomer: "sales.edit",
   recordOnboardingCheck: "sales.edit",
   suggestItemPrefix: "estimating.edit",
-  renameCustomer: "sales.edit",
+  renameCustomer: "setup.edit",
   convertProspect: "sales.edit",
   listContacts: "sales.view",
   createContact: "sales.edit",
@@ -132,6 +133,7 @@ export const RPC_PERMISSIONS = {
   createCrmTask: "sales.edit",
   updateCrmTask: "sales.edit",
   completeCrmTask: "sales.edit",
+  deleteCrmTask: "sales.edit",
 
   // Suppliers
   listSuppliers: "purchasing.view",
@@ -207,6 +209,11 @@ export const RPC_PERMISSIONS = {
   // it, `prices.view`, which the handlers enforce by blanking it).
   setSpecPotentialValue: "prices.edit",
   moveSpec: "estimating.edit",
+  // A new item number reaches every record that names the item, and paperwork already out
+  // carries the old one: managers and admins only, like changing an account code.
+  renumberSpec: "setup.edit",
+  // Whoever keeps the item moves its stock to a new version, as does whoever keeps stock.
+  moveSpecVersionStock: ["estimating.edit", "stock.edit"],
   archiveSpec: "estimating.edit",
   setToolLocation: "production.edit",
   // The preview only counts, but it is the first step of archiving.
@@ -437,6 +444,16 @@ export const RPC_PERMISSIONS = {
   deliverSheetRequest: ["production.book", "stock.edit"],
   sheetRequestMachines: "production.view",
   setSheetRequestsOn: "setup.edit",
+  // Problems reported from the shop floor tablets (docs/floor-problems.md): operators report
+  // from the tablet; anyone who sees jobs may answer (a supervisor may hold only Shop floor);
+  // managers turn a line on and choose who each kind alerts on Setup › Machines.
+  machineFloorProblems: "production.view",
+  reportFloorProblem: "production.book",
+  listFloorProblems: "production.view",
+  answerFloorProblem: "production.view",
+  floorProblemSettings: "setup.view",
+  setFloorProblemsOn: "setup.edit",
+  setFloorProblemRecipients: "setup.edit",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
@@ -570,6 +587,7 @@ export const RPC_PERMISSIONS = {
   listStocktakes: "stock.view",
   getStocktake: "stock.view",
   listStocktakeCounts: "stock.view",
+  listPartStocktakes: "stock.view",
   createStocktake: "stock.edit",
   recordStocktakeCount: "stock.edit",
   importStocktakeCounts: "stock.edit",
@@ -607,7 +625,8 @@ export const RPC_PERMISSIONS = {
   setJobRollWaste: "production.edit",
   // Ink (docs/ink.md): the inks and what jobs need are stock; adding or changing an ink is
   // editing a part; linking a plate's colours is editing the plate; raising the ink PO is
-  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`).
+  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`). Counting ink
+  // on the shelf changes on hand, like any stock adjustment.
   listInks: "stock.view",
   upsertInk: "stock.edit",
   listPlateInks: "production.view",
@@ -615,9 +634,24 @@ export const RPC_PERMISSIONS = {
   jobInks: "production.view",
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
+  countInk: "stock.adjust",
+  // Empty pallets (docs/empty-pallets.md): the sizes and their stock are stock; adding or
+  // changing a size is editing a part; counts, reused pallets and take-offs are stock
+  // adjustments; raising the pallet PO is purchasing.
+  listPalletSizes: "stock.view",
+  upsertPalletSize: "stock.edit",
+  countEmptyPallets: "stock.adjust",
+  addReusedPallets: "stock.adjust",
+  takeOffEmptyPallets: "stock.adjust",
+  emptyPalletHistory: "stock.view",
+  emptyPalletsToOrder: "stock.view",
+  raiseEmptyPalletOrder: "purchasing.edit",
   locationStock: "stock.view",
+  pageLocationStock: "stock.view",
   customerLocationStock: "stock.view",
+  pageCustomerLocationStock: "stock.view",
   locatedStock: "stock.view",
+  pageLocatedStock: "stock.view",
   transferCustomerLocationStock: "stock.edit",
 
   // Despatch
@@ -779,6 +813,11 @@ export const RPC_PERMISSIONS = {
   // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
   latestFxRate: "signedIn",
   refreshFxRate: "setup.edit",
+  // Applying the default pallet price to existing items is a setup change across every item
+  // (managers and admins); the handler also asks for `prices.edit`, as `setSpecPalletPrice`
+  // does for one item. The counts before it are prices.
+  countItemPalletCharges: "prices.view",
+  applyItemPalletCharge: "setup.edit",
   setQuotingRates: "setup.edit",
   listPriceBooks: "costs.view",
   upsertPriceBook: "setup.edit",
@@ -790,6 +829,7 @@ export const RPC_PERMISSIONS = {
   // Sorting by a price or the margin needs the permission to see it (its handler).
   pageQuotes: "estimating.view",
   listQuoteFilterOptions: "estimating.view",
+  searchQuotesBySize: "estimating.view",
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",
@@ -819,6 +859,11 @@ export const RPC_PERMISSIONS = {
   // Queues: whose turn it is. Each count is null for staff without the permission of the
   // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
   workQueues: "signedIn",
+  // The "To order" page's tab counts: each is null for a tab the user cannot open
+  // (`TO_ORDER_TAB_PERMISSIONS`), so anyone signed in may ask.
+  toOrderCounts: "signedIn",
+  // PO numbers, suppliers and dates: no prices.
+  listPurchaseOrdersNotSent: "purchasing.view",
   // The operations brief: each section is null for staff without its `view` permission
   // (`BRIEF_PERMISSIONS`). No money or contact details.
   operationsBrief: "signedIn",
@@ -880,10 +925,15 @@ export const permissionNeeded = (rpc: RpcName): string => {
 
 /**
  * RPCs that write although anyone who may read their area may call them: a driver's
- * deliveries, a salesperson turning down a customer's request, comments on records, and
+ * deliveries, a salesperson turning down a customer's request, a job sent for a board
+ * decision (or taken back), a floor notice closed, comments on records, and
  * each user's own notifications, push subscriptions, settings for them and watched records.
  */
 const WRITES_ON_READ_PERMISSION = [
+  "sendForBoardDecision",
+  "cancelBoardDecision",
+  "closeFloorNotice",
+  "answerFloorProblem",
   "declineCustomerRequest",
   "recordDelivery",
   "markStopCalled",

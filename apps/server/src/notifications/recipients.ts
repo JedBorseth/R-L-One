@@ -20,12 +20,12 @@ const StaffRow = Schema.Struct({
   roles: Schema.Array(Schema.String),
 });
 export type StaffRow = typeof StaffRow.Type;
-const decodeStaff = Schema.decodeUnknownEffect(Schema.Array(StaffRow));
+export const decodeStaff = Schema.decodeUnknownEffect(Schema.Array(StaffRow));
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
-/** Staff among `where` (on `auth_user u`) whose account is not disabled, with their roles. */
-export const staffWhere = (sql: SqlClient.SqlClient, where: Statement.Fragment) =>
+/** SQL for `staffWhere`'s rows, to read them within another statement. */
+export const staffRows = (sql: SqlClient.SqlClient, where: Statement.Fragment) =>
   sql`
     SELECT u.id, u.email, u.name,
            coalesce(array_agg(r.role) FILTER (WHERE r.role IS NOT NULL), '{}') AS roles
@@ -34,7 +34,11 @@ export const staffWhere = (sql: SqlClient.SqlClient, where: Statement.Fragment) 
     WHERE ${where}
       AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
     GROUP BY u.id, u.email, u.name
-  `.pipe(Effect.flatMap(decodeStaff), Effect.orDie);
+  `;
+
+/** Staff among `where` (on `auth_user u`) whose account is not disabled, with their roles. */
+export const staffWhere = (sql: SqlClient.SqlClient, where: Statement.Fragment) =>
+  staffRows(sql, where).pipe(Effect.flatMap(decodeStaff), Effect.orDie);
 
 /** Whether someone's roles open records of `kind`. */
 export const canOpen = (kind: CommentKind, staff: StaffRow) =>

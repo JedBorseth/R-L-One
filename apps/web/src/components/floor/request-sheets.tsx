@@ -80,7 +80,10 @@ export function RequestSheetsButton({ job }: { readonly job: FloorJob }) {
     ? `${formatInteger(job.remainingQty)} from ${fromMachine}`
     : [
         sheets !== null ? `${formatInteger(sheets)} sheets` : null,
-        sheetText(job.sheetWidth16ths, job.sheetLength16ths),
+        sheetText(
+          board?.sheetWidth16ths ?? job.sheetWidth16ths,
+          board?.sheetLength16ths ?? job.sheetLength16ths,
+        ),
         board ? [board.grade, board.fluteCode].filter(Boolean).join(" ") : null,
       ]
         .filter(Boolean)

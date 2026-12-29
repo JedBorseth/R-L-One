@@ -48,6 +48,10 @@ Board lines print the grade and the sheet size in inches, width × length (never
 or the part number), the quantity in sheets, and the **MSF** ordered; the order prints its
 total MSF. The square feet of one sheet are not printed.
 
+A line for a customer's item prints **PO no. for load tag: 70158-Z1014A**, the PO number with
+a disguised [item code](board-po-item-codes.md); stock sheets print the plain number. The
+supplier's copy never names the customer, the customer's PO or the item number.
+
 ## Good to know
 
 - With nothing left: "Every stock board order has been printed." (or job orders).

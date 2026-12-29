@@ -12,8 +12,8 @@ the items you created that are still waiting for approval.
 
 ## Where
 
-Sales → **CRM tasks**. Needs `sales.view`. Adding, editing and completing tasks needs
-`sales.edit` (Sales / CSR, Manager, Admin).
+Sales → **CRM tasks**. Needs `sales.view`. Adding, editing, completing and deleting tasks
+needs `sales.edit` (Sales / CSR, Manager, Admin).
 
 ## What it shows
 
@@ -43,8 +43,9 @@ Clicking an item opens it.
 
 ## Actions
 
-- **New task** (top right): see [Add, edit and complete a CRM task](manage-a-crm-task.md).
-- On an open task's **…** menu: **Edit** and **Complete**.
+- **New task** (top right): see [Add, edit, complete or delete a CRM task](manage-a-crm-task.md).
+- On an open task's **…** menu: **Edit**, **Complete** and **Delete** (a quote's follow-up has
+  no Delete: it closes with the quote).
 
 ## Good to know
 
@@ -65,7 +66,7 @@ Replaces My CRM (`PCKe008d`): its task table and its list of your unapproved spe
 
 ## Related
 
-- [Add, edit and complete a CRM task](manage-a-crm-task.md)
+- [Add, edit, complete or delete a CRM task](manage-a-crm-task.md)
 - [Log a call, visit or email](log-customer-contact.md)
 - [Comments, @mentions and notifications](../general/comments-and-notifications.md)
 - [Quotes](../estimating/quotes-list.md)

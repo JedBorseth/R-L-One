@@ -30,6 +30,7 @@ import {
   type Dims,
   dimsOf,
   isDw,
+  missingBoxSize,
   padLayout,
   type ScoreLayout,
   type SheetLayout,
@@ -407,7 +408,13 @@ export const calcBoxes = (
     );
   }
   const extraSetupRate = M.find((m) => m.key === "jumbo")?.totalWages ?? 0;
-  if (!(g.sqftBlank > 0)) warnings.push("Enter the length and width to work out the blank.");
+  // A laminated box's pieces can take their size from the blank: the box says what it needs.
+  const missing = opts.pallet === false ? null : missingBoxSize(inp);
+  if (missing !== null) {
+    warnings.push(`Enter the ${missing} of the box: it is priced and described without.`);
+  } else if (!(g.sqftBlank > 0)) {
+    warnings.push("Enter the length and width to work out the blank.");
+  }
   const scoresOff = scoreOverrideMismatch(g.scores);
   if (scoresOff) warnings.push(scoresOff);
   const oline = g.orderLine;

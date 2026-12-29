@@ -272,7 +272,8 @@ test("costs a kit's bought-in part per break from its minimum order and set-up",
   await page.goto(`/specs/${kit.specNo}`);
   const panel = page.locator("section").filter({ hasText: "Kit components" });
   await panel.getByRole("button", { name: "Add components" }).click();
-  const dialog = page.getByRole("dialog");
+  // By name: a combobox's popover is a dialog too, and lingers while it animates closed.
+  const dialog = page.getByRole("dialog", { name: "Kit components" });
   await dialog.getByRole("button", { name: "Remove component 1" }).click();
   await dialog.getByRole("button", { name: "Add bought-in part" }).click();
   await dialog.getByRole("combobox").filter({ hasText: "Choose bought-in part 1" }).click();

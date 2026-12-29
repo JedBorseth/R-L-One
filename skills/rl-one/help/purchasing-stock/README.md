@@ -71,6 +71,7 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Purchase orders](purchase-orders.md): the PO list. [A purchase order's page](purchase-order-page.md).
 - [Raise a purchase order](raise-a-purchase-order.md), [change or cancel one](change-or-cancel-a-po.md).
 - [Back-to-back order](back-to-back-order.md), [order chipboard rolls](order-chipboard-rolls.md), [order bought-in and kit parts](order-bought-in-and-kit-parts.md).
+- [To order](to-order.md): one page with a tab for board, stock sheets, rolls, ink, tooling and empty pallets, and every PO not sent.
 - [Board to order](board-to-order.md), [Board decisions](decide-where-board-comes-from.md).
 - [Send a PO](send-a-purchase-order.md), [Print board orders](print-board-orders.md).
 - [PO order book](po-order-book.md), [PO chase list](chase-late-purchase-orders.md), [Collection schedule](collection-schedule.md).
@@ -85,8 +86,9 @@ Quoting, Accounts, Manager, Admin). Others see quantities with the money columns
 - [Board inventory and re-ordering stock sheets](reorder-stock-sheets.md), [set minimums](set-minimum-stock.md).
 - [Roll stock](roll-stock.md), [Roll stock to order](roll-stock-to-order.md) (a full truck of rolls) and [Roll grades](roll-grades.md).
 - [Ink](ink.md) (each ink colour as stock) and [Ink to order](ink-to-order.md) (inks short for jobs or below minimum, raised as one ink PO).
+- [Empty pallets](empty-pallets.md): pallet sizes, the count of empty pallets (used up by bookings, reused, taken off) and pallets to order.
 - [Adjust stock](adjust-stock.md), [used in warehouse](used-in-warehouse.md), [transfer and allocate](transfer-and-allocate-stock.md).
-- [Pallets](pallets.md), [inventory by location](stock-by-location.md), [customer location inventory](customer-location-stock.md).
+- [Finished stock](finished-stock.md), [inventory by location](stock-by-location.md), [customer location inventory](customer-location-stock.md).
 - [Trim](trim.md) and [trace a board PO](trace-a-board-po.md): offcuts reused at $0, and recall tracing from a board PO.
 - [Inventory audit](stock-audit.md), [Valuation and minimums](valuation-and-minimums.md).
 - [Run a stocktake](run-a-stocktake.md), [count on a phone or tablet](count-a-stocktake.md).

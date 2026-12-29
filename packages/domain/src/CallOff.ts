@@ -2,15 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import {
-  InvalidState,
-  IsoDate,
-  NotFound,
-  Positive,
-  PositiveInt,
-  RowId,
-  ValidationFailed,
-} from "./Common.ts";
+import { InvalidState, IsoDate, NotFound, PositiveInt, RowId, ValidationFailed } from "./Common.ts";
 
 /**
  * Call-off schedules (go-live questionnaire S6, 2026-12-14): an order line, often a blanket
@@ -66,7 +58,7 @@ export const CallOffInput = Schema.Struct({
   /** An existing instalment to keep (and change); omit for a new one. */
   id: Schema.optionalKey(RowId),
   dueOn: IsoDate,
-  quantity: Positive,
+  quantity: PositiveInt,
   reference: Schema.optionalKey(Schema.String),
 });
 export type CallOffInput = typeof CallOffInput.Type;
@@ -79,6 +71,20 @@ export const SetCallOffsInput = Schema.Struct({
    * go below what was despatched against it. An empty list removes the schedule.
    */
   callOffs: Schema.Array(CallOffInput).check(Schema.isMaxLength(200)),
+  /**
+   * The instalments on the screen this change was made from. Given, the save is refused
+   * (`InvalidState`) when the schedule has changed since, so a colleague's isn't wiped.
+   */
+  seen: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        id: RowId,
+        dueOn: IsoDate,
+        quantity: Schema.Number,
+        reference: Schema.String,
+      }),
+    ),
+  ),
 });
 export type SetCallOffsInput = typeof SetCallOffsInput.Type;
 

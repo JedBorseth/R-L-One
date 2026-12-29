@@ -8,8 +8,11 @@ import {
   canEditAttachments,
   canUploadAttachments,
   canViewAttachments,
+  canViewOriginalQuotes,
+  DRAWING_KINDS,
   Forbidden,
   NotFound,
+  ORIGINAL_QUOTE_VIEW,
   type UpdateAttachmentPayload,
   type UploadAttachmentParams,
   ValidationFailed,
@@ -28,6 +31,7 @@ import {
   type StoredFile,
 } from "../files/FileStorage.ts";
 import { actorId } from "../shared/Actor.ts";
+import { copiedFromSql, copyFilesSql, drawingStatusSql } from "./drawingSql.ts";
 
 const decodeAttachments = Schema.decodeUnknownEffect(Schema.Array(Attachment));
 const decodeFiles = Schema.decodeUnknownEffect(
@@ -44,7 +48,20 @@ const decodeKeys = Schema.decodeUnknownEffect(
 );
 const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 const decodeKinds = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ kind: AttachmentKind })),
+  Schema.Array(Schema.Struct({ kind: AttachmentKind, originalQuote: Schema.Boolean })),
+);
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeDrawingRows = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      kind: AttachmentKind,
+      drawing: Schema.NullOr(Schema.String),
+      poNo: Schema.NullOr(Schema.Int),
+    }),
+  ),
+);
+const decodeLineOwners = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ poNo: Schema.Int })),
 );
 
 /**
@@ -106,6 +123,13 @@ const RECORDS: {
   },
 };
 
+/** What `kind`'s `lookup` takes for `key`, or null when no record can have that key. */
+const lookupKey = (kind: AttachmentKind, key: string): string | number | null => {
+  const trimmed = key.trim();
+  if (!RECORDS[kind].numbered) return trimmed;
+  return /^[1-9][0-9]{0,8}$/.test(trimmed) ? Number(trimmed) : null;
+};
+
 /** The kind of record a row belongs to, from whichever of its record columns is set. */
 const KIND_SQL = `CASE
   WHEN a.customer_code IS NOT NULL THEN 'customer'
@@ -124,14 +148,19 @@ const COLUMNS = `
            a.po_no::text, a.supplier_code, a.despatch_no::text, a.tooling_id::text) AS key,
   a.file_name AS "fileName", a.content_type AS "contentType", a.size_bytes AS "sizeBytes",
   a.note, up.name AS "uploadedBy", a.uploaded_at AS "uploadedAt",
-  ed.name AS "updatedBy", a.updated_at AS "updatedAt"`;
+  ed.name AS "updatedBy", a.updated_at AS "updatedAt",
+  a.drawing, a.revision, a.approved_at AS "approvedAt", ap.name AS "approvedBy",
+  ${drawingStatusSql("a")} AS "drawingStatus", a.po_line_id AS "poLineId",
+  ${copiedFromSql("a")} AS "copiedFrom",
+  a.original_quote AS "originalQuote", a.source_path AS "sourcePath"`;
 
 const FROM = `
   attachments a
   LEFT JOIN quotes q ON q.id = a.quote_id
   LEFT JOIN specs s ON s.id = a.spec_id
   LEFT JOIN auth_user up ON up.id = a.uploaded_by
-  LEFT JOIN auth_user ed ON ed.id = a.updated_by`;
+  LEFT JOIN auth_user ed ON ed.id = a.updated_by
+  LEFT JOIN auth_user ap ON ap.id = a.approved_by`;
 
 /** The first bytes of the files a browser shows in place, so a renamed file is refused. */
 const looksLike = (contentType: string, data: Uint8Array): boolean => {
@@ -182,6 +211,11 @@ const SIGNATURE_BYTES = 12;
 export interface AttachmentUpload extends UploadAttachmentParams {
   readonly size: number;
   readonly body: FileBody;
+  /**
+   * Where the bulk run of original quote files copied it from (`pnpm import:quote-files`);
+   * never from a browser. Makes it an original quote file.
+   */
+  readonly sourcePath?: string;
 }
 
 /** A file to send to the browser: what it is, and its content. */
@@ -213,7 +247,12 @@ export class AttachmentStore extends Context.Service<
      * How many documents a record has: its files, and an item's linked documents. 0 when there
      * is no such record. The caller checks the user may see the kind's files.
      */
-    readonly countDocuments: (kind: AttachmentKind, key: string) => Effect.Effect<number>;
+    readonly countDocuments: (
+      kind: AttachmentKind,
+      key: string,
+      /** Count an item's original quote files: the user may see them. */
+      originalQuotes?: boolean,
+    ) => Effect.Effect<number>;
     readonly upload: (
       input: AttachmentUpload,
     ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
@@ -224,6 +263,16 @@ export class AttachmentStore extends Context.Service<
       input: UpdateAttachmentPayload,
     ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
     readonly remove: (id: number) => Effect.Effect<void, NotFound | Forbidden, CurrentUser>;
+    readonly copy: (input: {
+      readonly kind: AttachmentKind;
+      readonly key: string;
+      readonly ids: ReadonlyArray<number>;
+      readonly poLineId?: number | undefined;
+    }) => Effect.Effect<
+      ReadonlyArray<Attachment>,
+      NotFound | ValidationFailed | Forbidden,
+      CurrentUser
+    >;
   }
 >()("rl-one/attachments/AttachmentStore") {
   static readonly layer = Layer.effect(
@@ -231,22 +280,32 @@ export class AttachmentStore extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      /** Fails with `Forbidden`, naming the first permission missing, unless the user may. */
+      /**
+       * Fails with `Forbidden`, naming the first permission missing, unless the user may. An
+       * original quote file needs `ORIGINAL_QUOTE_VIEW` too, and `edit` to add one (the shop
+       * floor's upload-only right never reaches them).
+       */
       const allowed = Effect.fn("AttachmentStore.allowed")(function* (
         kind: AttachmentKind,
         action: "view" | "edit" | "upload",
+        originalQuote = false,
       ) {
         const user = yield* CurrentUser;
         const can = (p: Parameters<typeof user.can>[0]) => user.can(p);
+        const effective = originalQuote && action === "upload" ? "edit" : action;
         const ok =
-          action === "view"
+          (effective === "view"
             ? canViewAttachments(kind, can)
-            : action === "upload"
+            : effective === "upload"
               ? canUploadAttachments(kind, can)
-              : canEditAttachments(kind, can);
+              : canEditAttachments(kind, can)) &&
+          (!originalQuote || canViewOriginalQuotes(can));
         if (ok) return;
         const access = ATTACHMENT_KIND_ACCESS[kind];
-        const needed = action === "view" ? access.view : [...access.view, access.edit];
+        const needed = [
+          ...(effective === "view" ? access.view : [...access.view, access.edit]),
+          ...(originalQuote ? ORIGINAL_QUOTE_VIEW : []),
+        ];
         return yield* new Forbidden({ permission: needed.find((p) => !can(p)) ?? access.edit });
       });
 
@@ -257,13 +316,37 @@ export class AttachmentStore extends Context.Service<
       ) {
         const spec = RECORDS[kind];
         const notFound = new NotFound({ entity: ATTACHMENT_KIND_ACCESS[kind].label, key });
-        const trimmed = key.trim();
-        if (spec.numbered && !/^[1-9][0-9]{0,8}$/.test(trimmed)) return yield* notFound;
+        const param = lookupKey(kind, key);
+        if (param === null) return yield* notFound;
         const [row] = yield* sql
-          .unsafe(spec.lookup, [spec.numbered ? Number(trimmed) : trimmed])
+          .unsafe(spec.lookup, [param])
           .pipe(Effect.flatMap(decodeKeys), Effect.orDie);
         if (!row) return yield* notFound;
         return { column: spec.column, value: row.value };
+      });
+
+      /** Refuses a drawing on a kind of record that keeps none. */
+      const drawingAllowed = (kind: AttachmentKind) =>
+        DRAWING_KINDS.includes(kind)
+          ? Effect.void
+          : Effect.fail(
+              new ValidationFailed({
+                message: `Files on a ${ATTACHMENT_KIND_ACCESS[kind].label} can't be marked as a CAD or artwork`,
+              }),
+            );
+
+      /** Refuses a PO line that is not on the purchase order `poNo` the file is on. */
+      const lineOnPo = Effect.fn("AttachmentStore.lineOnPo")(function* (
+        kind: AttachmentKind,
+        poNo: string | number | null,
+        poLineId: number,
+      ) {
+        const refuse = new ValidationFailed({ message: "That line is not on this purchase order" });
+        if (kind !== "purchaseOrder" || poNo === null) return yield* refuse;
+        const [line] = yield* sql`
+          SELECT po_no AS "poNo" FROM purchase_order_lines WHERE id = ${poLineId}
+        `.pipe(Effect.flatMap(decodeLineOwners), Effect.orDie);
+        if (!line || line.poNo !== Number(poNo)) return yield* refuse;
       });
 
       const read = (id: number) =>
@@ -278,42 +361,64 @@ export class AttachmentStore extends Context.Service<
         action: "view" | "edit",
       ) {
         const [row] = yield* sql`
-          SELECT ${sql.literal(KIND_SQL)} AS kind FROM attachments a WHERE a.id = ${id}
+          SELECT ${sql.literal(KIND_SQL)} AS kind, a.original_quote AS "originalQuote"
+          FROM attachments a WHERE a.id = ${id}
         `.pipe(Effect.flatMap(decodeKinds), Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "File", key: String(id) });
-        yield* allowed(row.kind, action);
+        // Someone who may not see an original quote file is told it isn't there.
+        const user = yield* CurrentUser;
+        if (row.originalQuote && !canViewOriginalQuotes((p) => user.can(p))) {
+          return yield* new NotFound({ entity: "File", key: String(id) });
+        }
+        yield* allowed(row.kind, action, row.originalQuote);
       });
 
       const list = Effect.fn("AttachmentStore.list")(function* (kind: AttachmentKind, key: string) {
         yield* allowed(kind, "view");
         const { column, value } = yield* record(kind, key);
+        const user = yield* CurrentUser;
+        const originals = canViewOriginalQuotes((p) => user.can(p));
         return yield* sql`
           SELECT ${sql.literal(COLUMNS)} FROM ${sql.literal(FROM)}
           WHERE ${sql.literal(`a.${column}`)} = ${value}
+            AND ${originals ? sql`true` : sql`NOT a.original_quote`}
           ORDER BY a.uploaded_at DESC, a.id DESC
         `.pipe(Effect.flatMap(decodeAttachments), Effect.orDie);
       });
 
-      const countDocuments = Effect.fn("AttachmentStore.countDocuments")(
-        function* (kind: AttachmentKind, key: string) {
-          const { column, value } = yield* record(kind, key);
-          const linked =
-            kind === "spec"
-              ? sql`(SELECT count(*) FROM spec_documents d WHERE d.spec_id = ${value})`
-              : sql`0`;
-          const [row] = yield* sql`
-            SELECT (
-              (SELECT count(*) FROM attachments a WHERE ${sql.literal(`a.${column}`)} = ${value})
-              + ${linked}
-            )::int AS count
-          `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
-          return row?.count ?? 0;
-        },
-        Effect.catchTag("NotFound", () => Effect.succeed(0)),
-      );
+      const countDocuments = Effect.fn("AttachmentStore.countDocuments")(function* (
+        kind: AttachmentKind,
+        key: string,
+        originalQuotes = false,
+      ) {
+        const { column, lookup } = RECORDS[kind];
+        const param = lookupKey(kind, key);
+        if (param === null) return 0;
+        const linked =
+          kind === "spec"
+            ? "(SELECT count(*) FROM spec_documents d WHERE d.spec_id = r.value)"
+            : "0";
+        // One statement with the lookup: every record page reads this. No record, no row.
+        const [row] = yield* sql
+          .unsafe(
+            `SELECT ((SELECT count(*) FROM attachments a WHERE a.${column} = r.value
+                       ${originalQuotes ? "" : "AND NOT a.original_quote"})
+                     + ${linked})::int AS count
+             FROM (${lookup}) r`,
+            [param],
+          )
+          .pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        return row?.count ?? 0;
+      });
 
       const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
-        yield* allowed(input.kind, "upload");
+        const originalQuote = input.originalQuote === "true" || input.sourcePath !== undefined;
+        if (originalQuote && input.kind !== "spec") {
+          return yield* new ValidationFailed({
+            message: "Only an item keeps original quote files",
+          });
+        }
+        yield* allowed(input.kind, "upload", originalQuote);
         const storage = yield* Effect.serviceOption(FileStorage);
         const fileName = cleanName(input.fileName);
         const type = attachmentFileType(fileName);
@@ -331,6 +436,16 @@ export class AttachmentStore extends Context.Service<
           });
         }
         const { column, value } = yield* record(input.kind, input.key);
+        const drawing = input.drawing ?? null;
+        if (drawing !== null) yield* drawingAllowed(input.kind);
+        if (drawing !== null && originalQuote) {
+          return yield* new ValidationFailed({
+            message: "An original quote file can't be marked as a CAD or artwork",
+          });
+        }
+        const poLineId = input.poLineId === undefined ? null : Number(input.poLineId);
+        if (poLineId !== null) yield* lineOnPo(input.kind, value, poLineId);
+        const approvedBy = drawing !== null && input.approved === "1" ? yield* actorId : null;
         const notWhatItSays = new ValidationFailed({
           message: `${fileName} is not the kind of file its name says it is`,
         });
@@ -368,6 +483,13 @@ export class AttachmentStore extends Context.Service<
             ...stored,
             note: input.note?.trim() ?? "",
             uploaded_by: uploadedBy,
+            drawing,
+            revision: drawing === null ? "" : (input.revision?.trim() ?? ""),
+            approved_by: approvedBy,
+            approved_at: approvedBy === null ? null : new Date(),
+            po_line_id: poLineId,
+            original_quote: originalQuote,
+            source_path: input.sourcePath ?? null,
           })}
           RETURNING id
         `.pipe(
@@ -421,6 +543,46 @@ export class AttachmentStore extends Context.Service<
           patch.file_name = fileName;
         }
         if (input.note !== undefined) patch.note = input.note.trim();
+        const [row] = yield* sql`
+          SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
+          FROM attachments a WHERE a.id = ${input.id}
+        `.pipe(Effect.flatMap(decodeDrawingRows), Effect.orDie);
+        const drawing = input.drawing === undefined ? (row?.drawing ?? null) : input.drawing;
+        if (input.drawing !== undefined) {
+          if (input.drawing !== null) yield* drawingAllowed(current.kind);
+          if (input.drawing !== null && current.originalQuote) {
+            return yield* new ValidationFailed({
+              message: "An original quote file can't be marked as a CAD or artwork",
+            });
+          }
+          patch.drawing = input.drawing;
+          if (input.drawing === null) {
+            patch.revision = "";
+            patch.approved_at = null;
+            patch.approved_by = null;
+          }
+        }
+        if (input.revision !== undefined && drawing !== null)
+          patch.revision = input.revision.trim();
+        if (input.approved !== undefined) {
+          if (drawing === null && input.approved) {
+            return yield* new ValidationFailed({
+              message: "Mark the file as a CAD or artwork before approving it",
+            });
+          }
+          if (input.approved) {
+            patch.approved_at = new Date();
+            patch.approved_by = yield* actorId;
+          } else {
+            patch.approved_at = null;
+            patch.approved_by = null;
+          }
+        }
+        if (input.poLineId !== undefined) {
+          if (input.poLineId !== null)
+            yield* lineOnPo(current.kind, row?.poNo ?? null, input.poLineId);
+          patch.po_line_id = input.poLineId;
+        }
         if (Object.keys(patch).length > 0) {
           const updatedBy = yield* actorId;
           yield* sql`
@@ -440,7 +602,47 @@ export class AttachmentStore extends Context.Service<
         yield* purgeDueFiles(sql);
       });
 
-      return AttachmentStore.of({ list, countDocuments, upload, open, update, remove });
+      const copy = Effect.fn("AttachmentStore.copy")(function* (input: {
+        readonly kind: AttachmentKind;
+        readonly key: string;
+        readonly ids: ReadonlyArray<number>;
+        readonly poLineId?: number | undefined;
+      }) {
+        yield* allowed(input.kind, "edit");
+        const { column, value } = yield* record(input.kind, input.key);
+        if (input.poLineId !== undefined) yield* lineOnPo(input.kind, value, input.poLineId);
+        const ids = [...new Set(input.ids)];
+        // Every file copied must be one the user may see.
+        const sources = yield* sql`
+          SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
+          FROM attachments a WHERE a.id IN ${sql.in(ids)}
+        `.pipe(Effect.flatMap(decodeDrawingRows), Effect.orDie);
+        if (sources.length !== ids.length) {
+          return yield* new NotFound({ entity: "File", key: ids.join(", ") });
+        }
+        for (const kind of new Set(sources.map((s) => s.kind))) yield* allowed(kind, "view");
+        if (!DRAWING_KINDS.includes(input.kind) && sources.some((s) => s.drawing !== null)) {
+          yield* drawingAllowed(input.kind);
+        }
+        const copied = yield* sql
+          .unsafe(
+            copyFilesSql(
+              column,
+              column.endsWith("_code") ? "text" : "int",
+              "a.id IN (SELECT value::int FROM jsonb_array_elements_text($3::jsonb))",
+            ),
+            [value, input.poLineId ?? null, JSON.stringify(ids)],
+          )
+          .pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const saved: Array<Attachment> = [];
+        for (const { id } of copied) {
+          const [file] = yield* read(id);
+          if (file) saved.push(file);
+        }
+        return saved;
+      });
+
+      return AttachmentStore.of({ list, countDocuments, upload, open, update, remove, copy });
     }),
   );
 }

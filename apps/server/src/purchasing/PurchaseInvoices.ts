@@ -17,6 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
 
@@ -130,7 +131,7 @@ export class PurchaseInvoices extends Context.Service<
     PurchaseInvoices,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const { worthOf, unitCost } = purchaseValueSql(sql);
+      const { receiptWorth, unitCost } = purchaseValueSql(sql);
 
       /**
        * Receipt lines with what is left to match: received less returned out of stock, less
@@ -184,15 +185,17 @@ export class PurchaseInvoices extends Context.Service<
                  (x.received - x.allocated)::float8 AS "unallocatedQty",
                  l.unit_code AS "unitCode", l.price::float8 AS price,
                  l.price_basis AS "priceBasis", ${unitCost}::float8 AS "unitCost",
-                 ${worthOf(sql`(x.received - x.allocated)`)}::float8 AS "unallocatedValue",
-                 round(${worthOf(sql`(x.received - x.allocated)`)}
-                       * coalesce(po.exchange_rate, 1), 2)::float8 AS "homeValue",
+                 worth.value::float8 AS "unallocatedValue",
+                 round(worth.value * coalesce(po.exchange_rate, 1), 2)::float8 AS "homeValue",
                  po.currency_code AS "currencyCode", l.expense_nominal AS nominal
           FROM (${receiptRows(input.asOf, where)}) x
           JOIN purchase_order_lines l ON l.id = x.po_line_id
           JOIN purchase_orders po ON po.po_no = l.po_no
           JOIN suppliers s ON s.code = po.supplier_code
           LEFT JOIN parts pt ON pt.id = l.part_id
+          CROSS JOIN LATERAL (
+            SELECT ${receiptWorth(sql`x.grn_line_id`, sql`x.allocated`, sql`x.received`)} AS value
+          ) worth
           WHERE x.received - x.allocated > 0
           ORDER BY x.received_on, x.grn_no, l.line_no, x.grn_line_id
           LIMIT ${Math.min(input.limit ?? 1000, 5000)} OFFSET ${input.offset ?? 0}
@@ -241,7 +244,7 @@ export class PurchaseInvoices extends Context.Service<
           ...(input.invoicedTo ? [sql`pi.invoice_date <= ${input.invoicedTo}::date`] : []),
           ...(input.poLineId ? [billing(sql`l.id = ${input.poLineId}`)] : []),
           ...(input.poNo ? [billing(sql`l.po_no = ${input.poNo}`)] : []),
-          ...(search ? [sql`pi.invoice_no ILIKE ${`%${search}%`}`] : []),
+          ...(search ? [sql`pi.invoice_no ILIKE ${containsPattern(search)}`] : []),
         ];
         return yield* sql`
           ${summarySelect} WHERE ${sql.and(where)}
@@ -414,8 +417,13 @@ export class PurchaseInvoices extends Context.Service<
               return yield* refuse(`Only ${available} of ${what} is left to match`);
             }
             const [worth] = yield* sql`
-              SELECT ${worthOf(sql`${quantity}::numeric`)}::float8 AS value
+              SELECT ${receiptWorth(sql`gl.id`, sql`a.matched`, sql`(a.matched + ${quantity}::numeric)`)}::float8
+                       AS value
               FROM goods_receipt_lines gl JOIN purchase_order_lines l ON l.id = gl.po_line_id
+              CROSS JOIN LATERAL (
+                SELECT coalesce(sum(il.quantity), 0) AS matched FROM purchase_invoice_lines il
+                WHERE il.grn_line_id = gl.id
+              ) a
               WHERE gl.id = ${row.id}
             `.pipe(Effect.flatMap(decodeValues), Effect.orDie);
             const receiptValue = worth?.value ?? 0;
@@ -434,6 +442,12 @@ export class PurchaseInvoices extends Context.Service<
           if (variances.length > 0 && input.acceptVariance !== true) {
             return yield* new ValidationFailed({
               message: `The invoice differs from the PO price on ${variances.join("; ")}: accept the difference to allocate it`,
+            });
+          }
+
+          if (input.dueDate && input.dueDate < input.invoiceDate) {
+            return yield* new ValidationFailed({
+              message: "The due date is before the invoice date",
             });
           }
 

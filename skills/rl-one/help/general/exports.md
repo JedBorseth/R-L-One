@@ -31,6 +31,9 @@ Reports → **Exports**. Each export shows only if you can open the list it come
 ## Good to know
 
 - Selling prices in the Items export are blank unless you can see selling prices.
+- An account is marked **No further contact**, or given a **Lapsed reason**, on its record's
+  **Edit** sheet ([Edit a customer's details](../sales/edit-a-customer.md)). A contact is left
+  out of mailshots on the [contact itself](../sales/customer-contacts.md).
 - Shop floor users don't get the contact exports: they're nothing but contact details.
 - "Nothing to export" means you can't open any of the lists these come from.
 - Invoice details for accounting have their own screen: Finance → **Invoice export**

@@ -12,6 +12,7 @@ import {
   type ToolingLineInput,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
+import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -28,6 +29,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { useDirtyDialog } from "@/components/confirm";
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { useDieTypeOptions } from "@/components/tooling/die-types";
@@ -150,7 +152,27 @@ interface Draft {
   dieType: string;
   colours: string;
   specNos: string;
+  /** What the maker needs to know (Trello card 114): number up, sizes in inches, board. */
+  numberUp: string;
+  width: string;
+  length: string;
+  sheetWidth: string;
+  sheetLength: string;
+  board: string;
+  /** Board lines: the job the sheets are for; "" for stock sheets. */
+  job: string;
 }
+
+/** Sixteenths as inches to edit; "" for none. */
+const inchesOf = (sixteenths: number | undefined) =>
+  sixteenths !== undefined && sixteenths > 0 ? inchesText(sixteenths / 16) : "";
+
+/** Inches as typed ("48 1/2", "48.5") to whole sixteenths; blank is 0, unreadable undefined. */
+const toSixteenths = (value: string): number | undefined => {
+  if (value.trim() === "") return 0;
+  const inches = parseInches(value);
+  return Number.isFinite(inches) && inches >= 0 ? Math.round(inches * 16) : undefined;
+};
 
 const draftOf = (line?: PurchaseOrderLine): Draft => ({
   description: line?.description ?? "",
@@ -173,6 +195,13 @@ const draftOf = (line?: PurchaseOrderLine): Draft => ({
   dieType: line?.tooling?.dieType ?? "",
   colours: line?.tooling?.colours.join(", ") ?? "",
   specNos: line?.tooling?.specNos.join(", ") ?? "",
+  numberUp: line?.tooling && line.tooling.numberUp > 0 ? String(line.tooling.numberUp) : "",
+  width: inchesOf(line?.tooling?.width16ths),
+  length: inchesOf(line?.tooling?.length16ths),
+  sheetWidth: inchesOf(line?.tooling?.sheetWidth16ths),
+  sheetLength: inchesOf(line?.tooling?.sheetLength16ths),
+  board: line?.tooling?.board ?? "",
+  job: line === undefined || line.worksOrderNo === null ? "" : String(line.worksOrderNo),
 });
 
 /** A tagged error's fields from a failed exit. */
@@ -372,6 +401,13 @@ function LineForm({
     dieType: useId(),
     colours: useId(),
     items: useId(),
+    numberUp: useId(),
+    width: useId(),
+    length: useId(),
+    sheetWidth: useId(),
+    sheetLength: useId(),
+    board: useId(),
+    job: useId(),
   };
   const showCosts = useAccess().can("costs.view");
   const add = useAtomSet(addPurchaseOrderLineAtom, { mode: "promiseExit" });
@@ -391,8 +427,12 @@ function LineForm({
   /** Board and roll lines keep their own unit (sheets, pounds). */
   const fixedUnit = kind === "board" || kind === "roll";
   const [draft, setDraft] = useState<Draft>(() => draftOf(line));
+  const [opened] = useState(draft);
   const [part, setPart] = useState<PurchasablePart | null>(null);
   const [board, setBoard] = useState<StockPart | null>(null);
+  useDirtyDialog(
+    part !== null || board !== null || JSON.stringify(draft) !== JSON.stringify(opened),
+  );
   /** The price a stock sheet line takes when the supplier's breaks count the whole order. */
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
   const onOrderPrice = useCallback((price: number | null) => setOrderPrice(price), []);
@@ -432,6 +472,13 @@ function LineForm({
         );
       }
       if (colours.length > 6) return setError("A plate set has at most six colours.");
+      if (draft.numberUp.trim() !== "" && !/^\d{1,4}$/.test(draft.numberUp.trim())) {
+        return setError("Enter the number up as a whole number, or leave it blank.");
+      }
+      const sizes = [draft.width, draft.length, draft.sheetWidth, draft.sheetLength];
+      if (sizes.some((v) => toSixteenths(v) === undefined)) {
+        return setError("Enter sizes in inches, e.g. 48.5 or 48 1/2, or leave them blank.");
+      }
     }
     const toolingInput: ToolingLineInput | undefined =
       tooling && !toolFixed
@@ -445,10 +492,27 @@ function LineForm({
               : { colours }),
             specNos: listOf(draft.specNos, /[\s,;]+/).map((s) => s.toUpperCase()),
             needIds: line?.tooling?.needIds ?? [],
+            // A repair is the tool as it is: nothing new to tell the maker.
+            ...(repairing
+              ? {}
+              : {
+                  numberUp: toolKind === "die" ? Number(draft.numberUp.trim() || "0") : 0,
+                  width16ths: toSixteenths(draft.width) ?? 0,
+                  length16ths: toSixteenths(draft.length) ?? 0,
+                  sheetWidth16ths: toolKind === "die" ? (toSixteenths(draft.sheetWidth) ?? 0) : 0,
+                  sheetLength16ths: toolKind === "die" ? (toSixteenths(draft.sheetLength) ?? 0) : 0,
+                  board: toolKind === "die" ? draft.board.trim() : "",
+                }),
           }
         : undefined;
     if (!NUMBER.test(draft.quantity) || !(Number(draft.quantity) > 0)) {
       return setError("Enter the quantity to order.");
+    }
+    if (kind === "board" && !Number.isInteger(Number(draft.quantity))) {
+      return setError("Enter a whole number of sheets.");
+    }
+    if (showCosts && line && line.price !== null && draft.price.trim() === "") {
+      return setError("Enter the price, or 0 for none.");
     }
     for (const [label, value] of [
       ["price", draft.price],
@@ -458,6 +522,11 @@ function LineForm({
       if (value.trim() !== "" && !NUMBER.test(value))
         return setError(`Enter the ${label} as a number.`);
     }
+    const job = draft.job.trim();
+    if (kind === "board" && job !== "" && !/^\d+$/.test(job)) {
+      return setError("Enter the job number, or leave it blank for stock sheets.");
+    }
+    const worksOrderNo = job === "" ? null : Number(job);
     if (older && !acceptOlder) {
       return setError("Order the latest version, or tick to order this one anyway.");
     }
@@ -513,6 +582,7 @@ function LineForm({
             ...(millScores.length > 0 && withMillScores !== line.withMillScores
               ? { withMillScores }
               : {}),
+            ...(kind === "board" && worksOrderNo !== line.worksOrderNo ? { worksOrderNo } : {}),
           },
           reactivityKeys: [purchasingKey],
         })
@@ -525,6 +595,7 @@ function LineForm({
               ...coding,
               ...(part ? { partId: part.partId } : {}),
               ...(board ? { partId: board.id } : {}),
+              ...(kind === "board" && worksOrderNo !== null ? { worksOrderNo } : {}),
               ...(older && acceptOlder ? { acceptOlderVersion: true } : {}),
             },
           },
@@ -544,9 +615,12 @@ function LineForm({
     );
   };
 
-  const unitOptions = units.some((u) => u.code === draft.unitCode)
+  // A unit the list no longer has still shows, by its code alone.
+  const unitOptions: ReadonlyArray<Pick<ReferenceCode, "code" | "description">> = units.some(
+    (u) => u.code === draft.unitCode,
+  )
     ? units
-    : [...units, { code: draft.unitCode, description: "" } as ReferenceCode];
+    : [...units, { code: draft.unitCode, description: "" }];
 
   const priceLabel = kind === "board" ? "Price / MSF" : kind === "roll" ? "Price / ton" : "Price";
   const quantityLabel =
@@ -713,6 +787,22 @@ function LineForm({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
+        {kind === "board" && (
+          <Field className="sm:col-span-2">
+            <FieldLabel htmlFor={ids.job}>Job</FieldLabel>
+            <Input
+              id={ids.job}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Stock sheets"
+              value={draft.job}
+              onChange={(e) => set({ job: e.target.value })}
+            />
+            <FieldDescription>
+              The job the sheets are for. Its item's code prints after the PO number.
+            </FieldDescription>
+          </Field>
+        )}
         {product && (
           <>
             <Field className="sm:col-span-2">
@@ -817,7 +907,18 @@ function ToolingFields({
   line,
 }: {
   readonly ids: Record<
-    "tool" | "toolRecord" | "toolNumber" | "dieType" | "colours" | "items",
+    | "tool"
+    | "toolRecord"
+    | "toolNumber"
+    | "dieType"
+    | "colours"
+    | "items"
+    | "numberUp"
+    | "width"
+    | "length"
+    | "sheetWidth"
+    | "sheetLength"
+    | "board",
     string
   >;
   readonly draft: Draft;
@@ -941,7 +1042,83 @@ function ToolingFields({
         />
         <FieldDescription>Item numbers. Receiving names the tool on each.</FieldDescription>
       </Field>
+      {!draft.toolChoice.startsWith("repair") && (
+        <MakerFields ids={ids} draft={draft} set={set} kind={kind} />
+      )}
     </div>
+  );
+}
+
+/**
+ * What the maker needs to know, printed on the PO (Trello card 114): a die's number up, die
+ * size, press sheet and board; plates' print size. A line raised for an item starts with what
+ * the item has.
+ */
+function MakerFields({
+  ids,
+  draft,
+  set,
+  kind,
+}: {
+  readonly ids: Record<
+    "numberUp" | "width" | "length" | "sheetWidth" | "sheetLength" | "board",
+    string
+  >;
+  readonly draft: Draft;
+  readonly set: (patch: Partial<Draft>) => void;
+  readonly kind: "die" | "plate";
+}) {
+  const inches = (
+    id: string,
+    label: string,
+    key: "width" | "length" | "sheetWidth" | "sheetLength",
+  ) => (
+    <Field className="sm:col-span-1">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        autoComplete="off"
+        inputMode="decimal"
+        placeholder="in"
+        value={draft[key]}
+        onChange={(e) => set({ [key]: e.target.value } as Partial<Draft>)}
+      />
+    </Field>
+  );
+  return kind === "die" ? (
+    <>
+      <Field className="sm:col-span-2">
+        <FieldLabel htmlFor={ids.numberUp}>Number up</FieldLabel>
+        <Input
+          id={ids.numberUp}
+          autoComplete="off"
+          inputMode="numeric"
+          value={draft.numberUp}
+          onChange={(e) => set({ numberUp: e.target.value })}
+        />
+      </Field>
+      {inches(ids.width, "Die size width", "width")}
+      {inches(ids.length, "Die size length", "length")}
+      {inches(ids.sheetWidth, "Press sheet width", "sheetWidth")}
+      {inches(ids.sheetLength, "Press sheet length", "sheetLength")}
+      <Field className="sm:col-span-6">
+        <FieldLabel htmlFor={ids.board}>Board grade and flute</FieldLabel>
+        <Input
+          id={ids.board}
+          autoComplete="off"
+          maxLength={60}
+          placeholder="e.g. 32ECT C"
+          value={draft.board}
+          onChange={(e) => set({ board: e.target.value })}
+        />
+        <FieldDescription>Printed on the PO for the die maker.</FieldDescription>
+      </Field>
+    </>
+  ) : (
+    <>
+      {inches(ids.width, "Print size width", "width")}
+      {inches(ids.length, "Print size length", "length")}
+    </>
   );
 }
 
