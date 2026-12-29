@@ -208,9 +208,10 @@ layer(
       const [message] = sent as [MailMessage];
       expect(message.to).toEqual(["zz.dock@example.com"]);
       expect(message.subject).toBe(`Delivered: your PO PO-ZZ1 (BOL ${despatchNo})`);
-      // 17:00 UTC is 9 in the morning in Vancouver.
-      expect(message.text).toContain(
-        "Your order was delivered on 01/01/40 at 9:00 AM, and received by ZZ Receiver.",
+      // 17:00 UTC is the morning in Vancouver: 9 or 10, depending on whether B.C. keeps
+      // standard time in 2040, which the time zone data decides, not this test.
+      expect(message.text).toMatch(
+        /Your order was delivered on 01\/01\/40 at (9|10):00 AM, and received by ZZ Receiver\./,
       );
       expect(message.text).toContain("- 10 x Test RSC");
       expect(message.text).toContain("RL Packaging");
