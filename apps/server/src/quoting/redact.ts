@@ -5,6 +5,8 @@ import {
   Quote,
   QuoteBreak,
   QuoteCopy,
+  QuoteEmail,
+  QuoteEmailed,
   QuoteListSummary,
   QuoteSend,
   QuoteSummary,
@@ -106,6 +108,17 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
         lostByReason: s.lostByReason.map((r) => new LostReasonCount({ ...r, value: 0 })),
       });
 
+/** An email of a quote as `user` may see it: who it was addressed to needs `contacts.view`. */
+const redactEmail = (contacts: boolean, e: QuoteEmail): QuoteEmail =>
+  contacts
+    ? e
+    : new QuoteEmail({
+        ...e,
+        recipients: [],
+        withheld: [],
+        detail: withoutContacts(e.detail),
+      });
+
 /**
  * A quote as `user` may see it: the break fields as in a summary, the inputs and results
  * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
@@ -145,6 +158,7 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
           prices: sight.prices ? send.prices : [],
         }),
     ),
+    emails: q.emails.map((e) => redactEmail(contacts, e)),
     versions: sight.prices
       ? q.versions
       : q.versions.map((v) => new QuoteVersion({ ...v, prices: [] })),
@@ -168,6 +182,13 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     canApprove,
   });
 };
+
+/** What emailing a quote did, as `user` may see it. */
+export const redactQuoteEmailed = (user: StaffUser, r: QuoteEmailed): QuoteEmailed =>
+  new QuoteEmailed({
+    quote: redactQuote(user, r.quote),
+    email: redactEmail(seesContacts(user), r.email),
+  });
 
 export const redactConvertResult = (user: StaffUser, r: ConvertQuoteResult): ConvertQuoteResult =>
   new ConvertQuoteResult({ ...r, quote: redactQuote(user, r.quote) });

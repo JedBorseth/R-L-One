@@ -132,7 +132,7 @@ README: what the area is for, its screens and its words.
 - [Request a sample, make it and record the reply](estimating/request-a-sample.md): Log a sample request against an item, raise the job that makes it, change it while it is pending, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.
 - [Samples](estimating/samples.md): Every sample request across all items, with what was asked for, when it is due, the job making it and the customer's reply.
-- [Send a quote](estimating/send-a-quote.md): Email the quote from your own mailbox, record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
+- [Send a quote](estimating/send-a-quote.md): Email the quote from orders@ in RL One, or from your own mailbox and record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
 - [Set an item's price breaks, minimums and charges](estimating/set-item-prices.md): Type an item's quantity breaks and prices, set a minimum order value per break, and add plates, dies and other charges.
 - [Set an item's route](estimating/set-an-item-route.md): List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.
 - [Styles](estimating/styles.md): Box styles per flute, with their FEFCO blank layout, components and the standard route new items copy.

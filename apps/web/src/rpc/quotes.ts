@@ -64,5 +64,6 @@ export const duplicateQuoteMutation = RlOneClient.mutation("duplicateQuote");
 export const deleteQuoteMutation = RlOneClient.mutation("deleteQuote");
 export const setQuoteStatusMutation = RlOneClient.mutation("setQuoteStatus");
 export const sendQuoteMutation = RlOneClient.mutation("sendQuote");
+export const emailQuoteMutation = RlOneClient.mutation("emailQuote");
 export const requoteQuoteMutation = RlOneClient.mutation("requoteQuote");
 export const rateQuoteMutation = RlOneClient.mutation("rateQuote");

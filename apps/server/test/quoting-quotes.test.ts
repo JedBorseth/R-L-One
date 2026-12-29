@@ -41,6 +41,14 @@ import * as Tracer from "effect/Tracer";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import {
+  loggingMailer,
+  Mailer,
+  type MailerService,
+  MailFailed,
+  type MailMessage,
+  NOT_SET_UP,
+} from "../src/mail/Mailer.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import {
   BankOfCanada,
@@ -299,6 +307,13 @@ const bankSays = (rateDate: string, rate: number) => {
   bankAnswer = Effect.succeed({ rateDate: rateDate as IsoDate, rate });
 };
 
+// A stand-in mailer: each test sets what it does (no network). It logs only by default, as on
+// a site without the mail keys.
+let mailer: MailerService = loggingMailer;
+const TestMailer = Layer.succeed(Mailer, {
+  send: (message: MailMessage) => Effect.suspend(() => mailer.send(message)),
+});
+
 const QuoteTestHandlers = QuoteRpcs.toLayer(
   Effect.map(quotesHandlers, (h) => ({
     ...h,
@@ -332,6 +347,7 @@ const TestLayer = Layer.mergeAll(
   ProductionHandlers,
   ActingAuthentication,
   Users,
+  TestMailer,
 ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
 
 const quoteClient = RpcTest.makeClient(QuoteRpcs);
@@ -2633,6 +2649,119 @@ layer(TestLayer)("quote RPCs", (it) => {
         .pipe(Effect.flip);
       expect(refused._tag).toBe("InvalidState");
     }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("emails a quote from orders@ and records the send only once it has gone", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const email = (recipients: ReadonlyArray<string>, note?: string) =>
+        rpc.emailQuote({
+          quoteNo: quote.quoteNo,
+          recipients,
+          subject: ` Quote  ${quote.reference} `,
+          body: "ZZ quote text",
+          ...(note === undefined ? {} : { note }),
+        });
+
+      // A site without the mail keys sends nothing: only the attempt is kept.
+      const logged = yield* email(["zz.buyer@example.com"]);
+      expect(logged.email).toMatchObject({
+        outcome: "logged",
+        sendId: null,
+        recipients: ["zz.buyer@example.com"],
+        subject: `Quote ${quote.reference}`,
+        detail: NOT_SET_UP,
+        sentByName: expect.any(String),
+      });
+      expect(logged.quote).toMatchObject({ status: "draft", sends: [] });
+      expect(logged.quote.events.some((e) => e.action === "sent")).toBe(false);
+
+      // Microsoft refuses: nothing is recorded on the quote, and the attempt says why.
+      mailer = { send: () => Effect.fail(new MailFailed({ message: "ZZ refused" })) };
+      const failed = yield* email(["zz.buyer@example.com"]);
+      expect(failed.email).toMatchObject({ outcome: "failed", sendId: null });
+      expect(failed.email.detail).toContain("ZZ refused");
+      expect(failed.quote).toMatchObject({ status: "draft", sends: [] });
+
+      // Sent: recorded as Mark sent records it, in the same call.
+      const sent: Array<MailMessage> = [];
+      mailer = {
+        send: (message) =>
+          Effect.sync(() => {
+            sent.push(message);
+            return { outcome: "sent", sentTo: [...message.to], withheld: [], detail: "" } as const;
+          }),
+      };
+      const bad = yield* email(["zz-buyer"]).pipe(Effect.flip);
+      expect(bad._tag).toBe("ValidationFailed");
+      const ok = yield* email([" zz.buyer@example.com", "ZZ.Buyer@example.com"], "ZZ emailed");
+      expect(sent).toEqual([
+        {
+          to: ["zz.buyer@example.com"],
+          subject: `Quote ${quote.reference}`,
+          text: "ZZ quote text",
+        },
+      ]);
+      expect(ok.quote.status).toBe("sent");
+      expect(ok.quote.sends).toHaveLength(1);
+      expect(ok.quote.sends[0]).toMatchObject({
+        recipients: ["zz.buyer@example.com"],
+        note: "ZZ emailed",
+      });
+      expect(ok.quote.sends[0]!.prices.map((p) => [p.quantity, p.unitPrice, p.total])).toEqual(
+        prices(ok.quote),
+      );
+      expect(ok.quote.events.at(-1)).toMatchObject({ action: "sent" });
+      expect(ok.email).toMatchObject({ outcome: "sent", sendId: ok.quote.sends[0]!.id });
+      expect(ok.quote.emails.map((e) => e.outcome)).toEqual(["logged", "failed", "sent"]);
+
+      // Staging held some back: the send names only who got it.
+      mailer = {
+        send: (message) =>
+          Effect.succeed({
+            outcome: "sent",
+            sentTo: message.to.filter((a) => a.endsWith("@rlpackaging.ca")),
+            withheld: message.to.filter((a) => !a.endsWith("@rlpackaging.ca")),
+            detail: "ZZ held back",
+          } as const),
+      };
+      const again = yield* email(["zz.buyer@example.com", "zz.staff@rlpackaging.ca"]);
+      expect(again.quote.sends.map((s) => s.recipients)).toEqual([
+        ["zz.buyer@example.com"],
+        ["zz.staff@rlpackaging.ca"],
+      ]);
+      expect(again.email).toMatchObject({
+        recipients: ["zz.buyer@example.com", "zz.staff@rlpackaging.ca"],
+        withheld: ["zz.buyer@example.com"],
+        detail: "ZZ held back",
+      });
+
+      // Who it was addressed to are customer emails.
+      const blind = redactQuote(withRoles(["shopfloor"]), again.quote);
+      expect(blind.emails.every((e) => e.recipients.length === 0 && e.withheld.length === 0)).toBe(
+        true,
+      );
+
+      // A quote that can't be sent is refused before anything is emailed.
+      yield* rpc.setQuoteStatus({
+        quoteNo: quote.quoteNo,
+        status: "lost",
+        lostReasonCode: "OTHER",
+      });
+      const refused = yield* email(["zz.buyer@example.com"]).pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      expect(sent).toHaveLength(1);
+      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).emails).toHaveLength(4);
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          mailer = loggingMailer;
+        }),
+      ),
+      withSettings(APPROVAL_OFF),
+    ),
   );
 
   it.effect("requotes a sent quote as a new version, at the prices sent or today's", () =>

@@ -638,6 +638,34 @@ export class QuoteSend extends Schema.Class<QuoteSend>("QuoteSend")({
 }) {}
 
 /**
+ * What happened to an email RL One sent itself: `sent` (Microsoft accepted it), `logged`
+ * (nothing went out: email isn't set up on this site, or staging held back every recipient)
+ * or `failed` (Microsoft refused it or couldn't be reached).
+ */
+export const EmailOutcome = Schema.Literals(["sent", "logged", "failed"]);
+export type EmailOutcome = typeof EmailOutcome.Type;
+
+/**
+ * An email of the quote sent from orders@rlpackaging.ca, or an attempt that did not go out
+ * (docs/email.md). One that went out also recorded a send (`sendId`).
+ */
+export class QuoteEmail extends Schema.Class<QuoteEmail>("QuoteEmail")({
+  id: PositiveInt,
+  /** The `sends` entry it recorded; null when it did not go out. */
+  sendId: Schema.NullOr(PositiveInt),
+  /** Who it was addressed to (empty without `contacts.view`). */
+  recipients: Schema.Array(Schema.String),
+  /** Addressed but not sent to: staging emails only @rlpackaging.ca addresses. */
+  withheld: Schema.Array(Schema.String),
+  subject: Schema.String,
+  outcome: EmailOutcome,
+  /** Why it was logged only or failed; empty when it went to everyone. */
+  detail: Schema.String,
+  sentAt: Schema.Date,
+  sentByName: Schema.NullOr(Schema.String),
+}) {}
+
+/**
  * The quote's key in URLs and RPCs. Staff and customers see `reference`, its item number
  * (ItemNumber.ts).
  */
@@ -912,6 +940,8 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   versions: Schema.Array(QuoteVersion),
   /** Each time it was sent, newest last. Their prices are empty without `prices.view`. */
   sends: Schema.Array(QuoteSend),
+  /** Each email of it sent from orders@, or tried, newest last. */
+  emails: Schema.Array(QuoteEmail),
   /**
    * The customer's price increases since the quote date, for a sent, won or lost quote with a
    * customer; null for a draft and when none has taken effect.
@@ -1200,6 +1230,12 @@ export const ConvertQuoteInput = Schema.Struct({
   ),
 });
 export type ConvertQuoteInput = typeof ConvertQuoteInput.Type;
+
+/** What emailing a quote did: the quote as it now stands, and the email's own record. */
+export class QuoteEmailed extends Schema.Class<QuoteEmailed>("QuoteEmailed")({
+  quote: Quote,
+  email: QuoteEmail,
+}) {}
 
 export class ConvertQuoteResult extends Schema.Class<ConvertQuoteResult>("ConvertQuoteResult")({
   quote: Quote,
@@ -1773,6 +1809,25 @@ export class QuoteRpcs extends RpcGroup.make(
       note: Schema.optionalKey(Schema.String),
     },
     success: Quote,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Emails the quote from orders@rlpackaging.ca (never any other sender; docs/email.md) and,
+   * once it has gone out, records the send exactly as sendQuote does. Every attempt is kept
+   * (`Quote.emails`). Nothing is recorded on the quote when it did not go out: `email` says
+   * why (email isn't set up on this site, staging held back every recipient, or Microsoft
+   * refused it). Refusals that stop sendQuote stop it before anything is sent.
+   */
+  Rpc.make("emailQuote", {
+    payload: {
+      ...QuoteRef,
+      recipients: Schema.Array(Schema.String),
+      subject: Schema.String,
+      /** Plain text: the quote text, as edited. */
+      body: Schema.String,
+      note: Schema.optionalKey(Schema.String),
+    },
+    success: QuoteEmailed,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**

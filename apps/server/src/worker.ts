@@ -12,6 +12,7 @@ import { staticResourceName } from "../../../infra/names.ts";
 import { attachmentRoutes, isAttachmentRoute } from "./attachments/routes.ts";
 import { FileStorage } from "./files/FileStorage.ts";
 import { RpcHandlers } from "./handlers.ts";
+import { Mailer, mailerFromConfig } from "./mail/Mailer.ts";
 import { TaskNotices } from "./notifications/TaskNotices.ts";
 import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksApp.ts";
 import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
@@ -51,7 +52,8 @@ const FOLLOW_UP_REMINDERS_CRON = "0 15 * * MON-FRI";
  * `attachments/routes.ts`) and answers Intuit's QuickBooks callback
  * (`quickbooks/routes.ts`). Cron Triggers fetch the Bank of Canada's USD/CAD rate each day
  * (`FX_REFRESH_CRON`), renew the QuickBooks connection (`QUICKBOOKS_KEEP_ALIVE_CRON`) and
- * remind staff of their follow-ups each working morning (`FOLLOW_UP_REMINDERS_CRON`).
+ * remind staff of their follow-ups each working morning (`FOLLOW_UP_REMINDERS_CRON`). Email
+ * goes out from orders@rlpackaging.ca through Microsoft Graph (`mail/Mailer.ts`).
  */
 export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   "Backend",
@@ -68,6 +70,11 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     const bucket = yield* Cloudflare.R2.ReadWriteBucket(yield* Files);
     // The Intuit app's keys: read here, in init, so a deploy binds them to the worker.
     const quickBooksApp = yield* quickBooksAppFromConfig;
+    // The "RL-One Emails" Entra app's keys and the stage, read here for the same reason: the
+    // mailer sends as orders@ through Microsoft Graph, to anyone on production and only to
+    // @rlpackaging.ca on staging; without the keys it logs and sends nothing (docs/email.md).
+    // Built once per isolate, so its token is reused until shortly before it expires.
+    const mailer = yield* mailerFromConfig;
     // Usage analytics (docs/analytics.md): PostHog on production, the one deploy with a key.
     const analytics = yield* analyticsFromConfig;
 
@@ -87,6 +94,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         QuickBooksRepo.layerLive,
         TaskNotices.layer,
         Layer.succeed(QuickBooksApp, quickBooksApp),
+        Layer.succeed(Mailer, mailer),
       ).pipe(Layer.provide(SqlLive)),
       yield* Scope.make(),
     );

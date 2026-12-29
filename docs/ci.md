@@ -315,6 +315,8 @@ warns when that last one is missing.
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |
 | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_ENVIRONMENT` | variable (or environment variable per stage) | the Intuit app the backend connects to QuickBooks Online as, and `sandbox` or `production` ([quickbooks.md](quickbooks.md)) |
 | `QUICKBOOKS_CLIENT_SECRET` | secret (or environment secret per stage) | the Intuit app's client secret, which also encrypts the saved QuickBooks tokens; Setup > QuickBooks says "Not set up" until it is set |
+| `MAIL_CLIENT_ID` | variable | the "RL-One Emails" Entra app (not the sign-in app) the backend sends email as orders@rlpackaging.ca with, in the `MICROSOFT_TENANT_ID` tenant ([email.md](email.md)); passed to the backend worker only |
+| `MAIL_CLIENT_SECRET` | secret | that app's client secret; without it and `MAIL_CLIENT_ID` the backend sends no email and logs each one instead. Staging emails only @rlpackaging.ca addresses; only `prod` emails customers |
 | `ADMIN_EMAILS` | variable (or environment variable per stage) | comma-separated staff emails that are always admins ([auth.md](auth.md)); without it nobody can give roles on a fresh deploy |
 | `TEST_SIGN_IN_SECRET` | environment secret (`staging` only) | lets the browser tests sign in on staging; ignored on `prod` |
 | `POSTHOG_KEY` | variable | the PostHog project key usage analytics go to ([analytics.md](analytics.md)); the Deploy workflow passes it for `prod` only |

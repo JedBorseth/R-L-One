@@ -481,11 +481,15 @@ approver is someone named in the settings **who also holds `quotes.approve`** (d
 named user whose roles lack it can neither decide, edit or withdraw a submitted quote nor see
 the "awaiting my approval" queue. (They still need no approval for their own quotes.)
 
-**Sending and requoting** (rl-erp round 26). Staff email the quote from their own mailbox
-(printed to PDF, or "Copy quote text" in the send dialog) and record the send: Mark sent asks
-who it went to and a note, and `sendQuote` stores the recipients, the note, who sent it and the
-prices as they went (`quote_sends`), then marks a draft sent. "Log another send" records a
-resend of a sent quote. RL One sends no email itself.
+**Sending and requoting** (rl-erp round 26). The send dialog offers two ways. **Email from
+orders@** emails the quote text (editable; no PDF) from orders@rlpackaging.ca and, once
+Microsoft has taken it, records the send in the same call (`emailQuote`, [email.md](email.md)):
+it is the only address RL One sends from, staging emails only @rlpackaging.ca addresses, and an
+email that did not go out records nothing on the quote. **I sent it myself**: staff email the
+quote from their own mailbox (printed to PDF, or "Copy quote text") and record the send: Mark
+sent asks who it went to and a note. Either way `sendQuote`'s record stores the recipients, the
+note, who sent it and the prices as they went (`quote_sends`), then marks a draft sent. "Log
+another send" records a resend of a sent quote.
 
 Once sent, a quote stays as the customer got it: `saveQuote` refuses a change to its customer,
 contact, title, dates, customer notes, inputs or prices (`InvalidState`), and only the internal

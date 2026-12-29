@@ -1,15 +1,15 @@
 ---
 title: Send a quote
-summary: Email the quote from your own mailbox, record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
+summary: Email the quote from orders@ in RL One, or from your own mailbox and record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
 screens: ["/quotes/$quoteNo", "/quotes/$quoteNo/print"]
 roles: [sales, estimating, manager, admin]
 ---
 
 # Send a quote
 
-RL One sends no email itself. You send the quote from your own mailbox, as a PDF or pasted
-text, and then record the send on the quote so everyone can see what went to whom and at what
-prices.
+Two ways: RL One emails the quote text for you from **orders@rlpackaging.ca** and records the
+send in one step, or you send it from your own mailbox (as a PDF or pasted text) and record the
+send. Either way everyone can see what went to whom and at what prices.
 
 ## Where
 
@@ -22,18 +22,45 @@ On the quote, **Send 4 prices** (it counts the quantities going). Needs `estimat
    your quotes that can go out (**Everyone** shows the whole team's).
 2. In **Quantities and prices**, leave **Send** ticked on the quantities the customer should get.
    The others stay on the quote but are not sent.
-3. Get the quote into your email, either way:
+3. Click **Send 4 prices**. The **Send quote …** dialog shows the prices going out (it names any
+   quantity not sent). Then either:
+
+### Email it from orders@
+
+4. Pick **Email from orders@**.
+5. Check **To** (email addresses, separated by commas; the quote's contact is filled in when it
+   has an email), the **Subject** ("Quote" and its number) and the **Message**: the same text
+   **Copy quote text** gives. Change anything you like. Add a **Note** for the sent log if you
+   want (the customer doesn't see it).
+6. Click **Send email**.
+
+It always goes from orders@rlpackaging.ca, whoever presses the button, and replies come back
+to that shared inbox. Only the text goes: no PDF is attached. If you need the PDF, use the other
+way.
+
+Once it has gone, the quote is marked sent exactly as **Mark sent** does (below): no second
+click. If it didn't go, the dialog says why and **nothing is recorded on the quote**:
+
+- "Not sent: email isn't set up here": a test or local copy of RL One without email.
+- "Not sent: this test site emails only @rlpackaging.ca addresses": the staging site never
+  emails customers. It does send to @rlpackaging.ca addresses, and leaves the rest out.
+- "Couldn't send: …": Microsoft refused it or couldn't be reached. Try again, or send it
+  yourself.
+
+Every try, sent or not, shows in the **Sent log** with who pressed send.
+
+### Or send it yourself, and record it
+
+4. Leave **I sent it myself** picked. Get the quote into your own email:
    - **Print** → "Save as PDF", and attach it ([Customer's copy](quote-customers-copy.md)), or
-   - click **Send 4 prices**, then **Copy quote text** in the dialog and paste it into the email.
-4. Send the email from your mailbox.
-5. In the **Send quote …** dialog check the prices going out (it names any quantity not sent) and
-   fill in **Sent to** (email addresses, separated by commas;
-   the quote's contact is filled in when it has an email) and a **Note** (what you told them, a
-   follow-up date…).
-6. Click **Mark sent**.
+   - **Copy quote text** in the dialog and paste it into the email.
+5. Send the email from your mailbox.
+6. Fill in **Sent to** (email addresses, separated by commas; the quote's contact is filled in
+   when it has an email) and a **Note** (what you told them, a follow-up date…).
+7. Click **Mark sent**.
 
 The quote becomes **Sent** and the send goes into the **Sent log** (the quote's **History** tab)
-with who sent it, to whom and the prices that went.
+with who sent it, to whom and the prices that went; an emailed one says "Emailed from orders@".
 
 ## What happens next
 
@@ -46,8 +73,9 @@ with who sent it, to whom and the prices that went.
   shows on the dashboard's **Quote follow-ups** panel ([Dashboard panels](../general/dashboard-panels.md)).
   Won, converted or lost, the quote's open follow-ups complete themselves.
 - **Win chance**: set it in the header so the weighted pipeline on the Quotes list counts it.
-- **Resending**: ⋯ → **Log another send** records a resend (button **Record send**); the
-  follow-ups move with it (no new ones).
+- **Resending**: ⋯ → **Log another send** opens the same dialog: **Email from orders@** emails
+  it again, or **Record send** records a resend you sent yourself. The follow-ups move with it
+  (no new ones).
 - A quote with **No board price** at a quantity ticked to send can't be sent or marked won: type
   **Your $/MSF** for the board first ([Quote editor](quote-editor.md)).
 - A box with no length, width or depth can't be sent: the editor says which size is missing.
@@ -56,8 +84,8 @@ with who sent it, to whom and the prices that went.
 
 ## Coming from the old system
 
-The old system printed quotations in a batch from Quotations (`PCKp004`) and kept no record of
-sends. Several RL One quotes for one customer print together from **Add more quotes** on the
+The old system printed quotations in a batch from Quotations (`PCKp004`), could email one from
+your own setup, and kept no record of sends. RL One emails only from orders@. Several RL One quotes for one customer print together from **Add more quotes** on the
 print screen.
 
 ## Related

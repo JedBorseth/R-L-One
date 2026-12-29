@@ -772,6 +772,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
 | `setQuoteStatus` | Mark sent, won, lost (with a reason) or back to draft. |
 | `sendQuote` | Record a send (recipients, note, the prices as sent) and mark a draft sent. |
+| `emailQuote` | Email the quote text from orders@rlpackaging.ca (the only sender; staging emails only @rlpackaging.ca addresses, and a site without the mail keys sends nothing) and, once it has gone out, record the send as `sendQuote` does. Every attempt is kept with its outcome (sent, logged only, failed) ([email](email.md)). |
 | `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's. |
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes, lost quotes by reason, and how many wait for the caller's approval or for a check of an AI conversion. |

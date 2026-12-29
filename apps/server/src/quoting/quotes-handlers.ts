@@ -1,4 +1,4 @@
-import { CurrentUser, Forbidden, type Quote } from "@rl-one/domain";
+import { CurrentUser, Forbidden, type Quote, QuoteEmailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
@@ -18,6 +18,7 @@ import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
 import {
   redactConvertResult,
   redactQuote,
+  redactQuoteEmailed,
   redactQuoteListSummary,
   redactQuoteSummary,
   redactQuotingSetup,
@@ -82,6 +83,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "duplicateQuote"
     | "deleteQuote"
     | "sendQuote"
+    | "emailQuote"
     | "requoteQuote"
     | "setQuoteStatus"
     | "submitQuote"
@@ -166,6 +168,14 @@ export const quotesHandlers = Effect.gen(function* () {
       visible(quotes.duplicate(quoteNo, customerCode, keepRates)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
     sendQuote: (input) => visible(quotes.send(input)),
+    /** The quote with the record of the email just sent or tried (docs/email.md). */
+    emailQuote: (input) =>
+      Effect.gen(function* () {
+        const { quote, emailId } = yield* quotes.email(input);
+        const email = quote.emails.find((e) => e.id === emailId);
+        if (email === undefined) return yield* Effect.die(`Email ${emailId} was not kept`);
+        return redactQuoteEmailed(yield* CurrentUser, new QuoteEmailed({ quote, email }));
+      }),
     requoteQuote: (input) => visible(quotes.requote(input)),
     setQuoteStatus: (input) => visible(quotes.setStatus(input)),
     submitQuote: ({ quoteNo, note }) => visible(quotes.submit(quoteNo, note)),
