@@ -17,6 +17,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import type { PageBounds } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 
 const decodeRequests = Schema.decodeUnknownEffect(Schema.Array(SupplierRequest));
@@ -82,7 +83,7 @@ export class SupplierRequests extends Context.Service<
   SupplierRequests,
   {
     readonly list: (
-      input: ListSupplierRequestsInput,
+      input: ListSupplierRequestsInput & PageBounds,
     ) => Effect.Effect<ReadonlyArray<SupplierRequest>>;
     readonly get: (requestNo: number) => Effect.Effect<SupplierRequest, NotFound>;
     readonly create: (
@@ -147,7 +148,9 @@ export class SupplierRequests extends Context.Service<
           }),
         ).pipe(Effect.orDie);
 
-      const list = Effect.fn("SupplierRequests.list")(function* (input: ListSupplierRequestsInput) {
+      const list = Effect.fn("SupplierRequests.list")(function* (
+        input: ListSupplierRequestsInput & PageBounds,
+      ) {
         const where = [
           ...(input.supplierCode ? [sql`r.supplier_code = ${input.supplierCode}`] : []),
           ...(input.specNo
@@ -162,7 +165,8 @@ export class SupplierRequests extends Context.Service<
             : [sql`r.cancelled_at IS NULL AND r.replied_on IS NULL`]),
         ];
         const rows = yield* sql`
-          ${select} WHERE ${sql.and(where)} ORDER BY r.request_no DESC LIMIT 500
+          ${select} WHERE ${sql.and(where)} ORDER BY r.request_no DESC
+          LIMIT ${input.limit ?? 500} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.orDie);
         return yield* decode(rows);
       });

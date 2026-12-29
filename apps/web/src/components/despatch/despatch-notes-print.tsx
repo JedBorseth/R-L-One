@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeftIcon, PrinterIcon } from "lucide-react";
-import { Fragment, useMemo } from "react";
+import { ArrowLeftIcon, Loader2Icon, PrinterIcon } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   DocumentSkeleton,
   PrintButton,
@@ -52,22 +53,22 @@ function BackToBols() {
 
 /**
  * Opens the print run for the BOLs a list shows, lowest number first. Greyed out, with why,
- * when the run would be refused or cut short: more than `MAX_BOLS`, or a list (`incomplete`)
- * that does not hold every line that matches.
+ * when the run would be refused: more than `MAX_BOLS`. A list with more to load passes
+ * `fetchAll`, and a click fetches the rest first, so no BOL is missed.
  */
 export function PrintBolsButton({
   despatchNos,
-  incomplete = false,
+  fetchAll,
 }: {
   readonly despatchNos: ReadonlyArray<number>;
-  readonly incomplete?: boolean;
+  readonly fetchAll?: () => Promise<ReadonlyArray<number>>;
 }) {
-  const nos = [...new Set(despatchNos)].sort((a, b) => a - b);
-  const why = incomplete
-    ? "The list is cut off, so some BOLs would be missed: narrow it down to print its BOLs."
-    : nos.length > MAX_BOLS
-      ? `One run prints ${MAX_BOLS} BOLs at most: narrow the list down.`
-      : null;
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const inOrder = (all: ReadonlyArray<number>) => [...new Set(all)].sort((a, b) => a - b);
+  const nos = inOrder(despatchNos);
+  const tooMany = `One run prints ${MAX_BOLS} BOLs at most: narrow the list down.`;
+  const why = nos.length > MAX_BOLS ? tooMany : null;
   if (nos.length === 0 || why !== null) {
     return (
       <span title={why ?? undefined}>
@@ -76,6 +77,26 @@ export function PrintBolsButton({
           Print BOLs
         </Button>
       </span>
+    );
+  }
+  if (fetchAll) {
+    const printAll = async () => {
+      setBusy(true);
+      try {
+        const every = inOrder(await fetchAll());
+        if (every.length > MAX_BOLS) toast.error(tooMany);
+        else await navigate({ to: "/despatches/print", search: { nos: every.join(",") } });
+      } catch {
+        toast.error("Couldn't load every BOL to print. Try again.");
+      } finally {
+        setBusy(false);
+      }
+    };
+    return (
+      <Button variant="outline" disabled={busy} onClick={() => void printAll()}>
+        {busy ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+        Print BOLs
+      </Button>
     );
   }
   return (

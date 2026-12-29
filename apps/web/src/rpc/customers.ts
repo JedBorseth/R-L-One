@@ -1,6 +1,6 @@
 import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
 import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
-import { salesOrdersKey } from "@/rpc/orders";
+import { orderBookPaging } from "@/rpc/orders";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -57,7 +57,7 @@ export const customerSearchAtom = (search: string) =>
 
 export const repCodesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "rep", limit: 500 },
+  { kind: "rep" },
   { timeToLive: "5 minutes" },
 );
 
@@ -89,7 +89,7 @@ export const allDeliveryAddressesAtom = (code: CustomerCode) =>
 /** Tax codes (Setup > Codes) a customer or delivery address can be given. */
 export const taxCodeChoicesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "tax_code", limit: 500 },
+  { kind: "tax_code" },
   { timeToLive: "5 minutes" },
 );
 
@@ -108,30 +108,28 @@ export const accountCodesAtom = (
     | "lapsed_reason"
     | "delivery_code"
     | "zone",
-) => RlOneClient.query("listReferenceCodes", { kind, limit: 500 }, { timeToLive: "5 minutes" });
+) => RlOneClient.query("listReferenceCodes", { kind }, { timeToLive: "5 minutes" });
 
 /** Currencies a customer can trade in. */
 export const currencyChoicesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "currency", limit: 500 },
+  { kind: "currency" },
   { timeToLive: "5 minutes" },
 );
 
+/** Every order of the account, page by page: its figures add them up. */
 export const customerOrdersAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listSalesOrders",
-    { customerCode: code, limit: 500 },
-    { reactivityKeys: [salesOrdersKey] },
-  );
+  wholeListAtom("pageSalesOrders", { customerCode: code }, orderBookPaging);
 
+/** Every invoice and credit note of the account, page by page. */
 export const customerInvoicesAtom = (code: CustomerCode) =>
-  RlOneClient.query("listInvoices", { customerCode: code, limit: 500 });
+  wholeListAtom("pageInvoices", { customerCode: code }, { rowKey: (invoice) => invoice.invoiceNo });
 
 export const customerTasksAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listCrmTasks",
-    { customerCode: code, status: "all", limit: 500 },
-    { reactivityKeys: [customerKeys(code).tasks, crmTasksKey] },
+  wholeListAtom(
+    "pageCrmTasks",
+    { customerCode: code, status: "all" },
+    { reactivityKeys: [customerKeys(code).tasks, crmTasksKey], rowKey: (task) => task.id },
   );
 
 /** The account's contact log, newest first. */
@@ -148,19 +146,19 @@ export const itemPrefixSuggestionAtom = (code: CustomerCode) =>
 
 export const crmTaskTypesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "crm_task_type", limit: 500 },
+  { kind: "crm_task_type" },
   { timeToLive: "5 minutes" },
 );
 
 export const outcomeCodesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "outcome", limit: 500 },
+  { kind: "outcome" },
   { timeToLive: "5 minutes" },
 );
 
 /** The account's specs, for raising a task against one. */
 export const customerSpecsAtom = (code: CustomerCode) =>
-  RlOneClient.query("listSpecs", { customerCode: code, limit: 500 });
+  wholeListAtom("pageSpecs", { customerCode: code }, { rowKey: (spec) => spec.specNo });
 
 export const createCustomerMutation = RlOneClient.mutation("createCustomer");
 export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");

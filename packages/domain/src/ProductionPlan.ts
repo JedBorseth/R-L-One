@@ -6,6 +6,8 @@ import {
   AccountCode,
   FollowFilters,
   IsoDate,
+  ListPage,
+  PageRequest,
   Paging,
   PositiveInt,
   ValidationFailed,
@@ -91,6 +93,12 @@ export class ProductionPlanRpcs extends RpcGroup.make(
   Rpc.make("productionPlan", {
     payload: ProductionPlanInput,
     success: Schema.Array(ProductionPlanRow),
+    error: ValidationFailed,
+  }),
+  /** `productionPlan` a page at a time, with no cap. */
+  Rpc.make("pageProductionPlan", {
+    payload: { ...ProductionPlanInput.fields, ...PageRequest },
+    success: ListPage(ProductionPlanRow),
     error: ValidationFailed,
   }),
 ).middleware(Authentication) {}

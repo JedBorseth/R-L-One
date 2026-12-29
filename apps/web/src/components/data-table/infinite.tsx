@@ -91,14 +91,17 @@ const useQueryOf = (q: string, f: string, sort: string): ServerListQuery =>
 export function DataTableLoadMore({
   list,
   noun,
+  auto = true,
 }: {
   readonly list: InfiniteList<unknown, unknown>;
   /** What the rows are, plural ending in "s" ("orders"); one row drops the "s". */
   readonly noun: string;
+  /** False where the page goes on under the table: more rows only with Load more. */
+  readonly auto?: boolean;
 }) {
   const loaded = list.rows?.length ?? 0;
   const text = counted(loaded, noun);
-  return <ListFoot {...list} count={list.hasMore ? `First ${text}` : text} />;
+  return <ListFoot {...list} count={list.hasMore ? `First ${text}` : text} auto={auto} />;
 }
 
 /**
@@ -112,7 +115,6 @@ export function DataTableScrollRows<TData extends RowData>({
   noun,
   step: ownStep,
   auto = true,
-  limit,
 }: {
   readonly table: DataTableInstance<TData>;
   /** What the rows are, plural ending in "s" ("quotes"); one row drops the "s". */
@@ -120,34 +122,24 @@ export function DataTableScrollRows<TData extends RowData>({
   readonly step?: number;
   /** False where the page goes on under the table: more rows only with Load more. */
   readonly auto?: boolean;
-  /** The most rows the server sends, when it stops somewhere: a full list says so. */
-  readonly limit?: number;
 }) {
   const preferred = useRowsAtATime();
   const step = ownStep ?? preferred;
   const shown = table.state.pagination.pageSize;
   const total = table.getFilteredRowModel().rows.length;
   const loadMore = useCallback(() => table.setPageSize(shown + step), [table, shown, step]);
-  const held = table.getCoreRowModel().rows.length;
   return (
-    <>
-      <ListFoot
-        count={
-          shown < total
-            ? `First ${formatInteger(shown)} of ${counted(total, noun)}`
-            : counted(total, noun)
-        }
-        hasMore={shown < total}
-        loadingMore={false}
-        failedMore={false}
-        loadMore={loadMore}
-        auto={auto}
-      />
-      {limit !== undefined && held >= limit && (
-        <p className="text-muted-foreground text-xs">
-          Only the newest {counted(limit, noun)} are listed here, and only they are searched.
-        </p>
-      )}
-    </>
+    <ListFoot
+      count={
+        shown < total
+          ? `First ${formatInteger(shown)} of ${counted(total, noun)}`
+          : counted(total, noun)
+      }
+      hasMore={shown < total}
+      loadingMore={false}
+      failedMore={false}
+      loadMore={loadMore}
+      auto={auto}
+    />
   );
 }

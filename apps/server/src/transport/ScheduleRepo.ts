@@ -20,6 +20,7 @@ import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
+import type { PageBounds } from "../shared/Paging.ts";
 import { estimatedPallets } from "./planningSql.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ScheduleRow));
@@ -117,7 +118,7 @@ export class ScheduleRepo extends Context.Service<
   ScheduleRepo,
   {
     readonly schedule: (
-      input: DeliverySchedulePayload & Followed,
+      input: DeliverySchedulePayload & Followed & PageBounds,
     ) => Effect.Effect<ReadonlyArray<ScheduleRow>, ValidationFailed>;
     readonly byDay: (
       input: { readonly from: IsoDate } & Followed,
@@ -143,6 +144,7 @@ export class ScheduleRepo extends Context.Service<
         to: string,
         filters: ReadonlyArray<Statement.Fragment>,
         order: Statement.Fragment,
+        page: PageBounds = {},
       ) =>
         sql`
           ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
@@ -150,14 +152,14 @@ export class ScheduleRepo extends Context.Service<
           ) l
           WHERE ${sql.and(filters)}
           ORDER BY ${order}
-          LIMIT ${SCHEDULE_LIMIT}
+          LIMIT ${page.limit ?? SCHEDULE_LIMIT} OFFSET ${page.offset ?? 0}
         `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
 
       const followed = (input: Followed) =>
         followFilters(sql, input, { customer: 'l."customerCode"', order: 'l."orderNo"' });
 
       const schedule = Effect.fn("ScheduleRepo.schedule")(function* (
-        input: DeliverySchedulePayload & Followed,
+        input: DeliverySchedulePayload & Followed & PageBounds,
       ) {
         if (input.to < input.from)
           return yield* new ValidationFailed({ message: "The last due date is before the first" });
@@ -181,7 +183,7 @@ export class ScheduleRepo extends Context.Service<
               : input.sortBy === "trip"
                 ? sql`l."tripNo" NULLS LAST, ${then}`
                 : then;
-        return yield* rows(input.from, input.to, filters, order);
+        return yield* rows(input.from, input.to, filters, order, input);
       });
 
       /**

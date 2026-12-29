@@ -783,6 +783,11 @@ export class CustomerRpcs extends RpcGroup.make(
     payload: ListCrmTasksInput,
     success: Schema.Array(CrmTask),
   }),
+  /** `listCrmTasks` a page at a time, with no cap. */
+  Rpc.make("pageCrmTasks", {
+    payload: { ...ListCrmTasksInput.fields, ...PageRequest },
+    success: ListPage(CrmTask),
+  }),
   Rpc.make("createCrmTask", {
     payload: CreateCrmTaskInput,
     success: CrmTask,

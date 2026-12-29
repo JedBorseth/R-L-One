@@ -454,6 +454,7 @@
         "createDeliveryAddress",
         "updateDeliveryAddress",
         "listCustomerPrices",
+        "pageCustomerPrices",
         "setCustomerPriceBands"
       ],
       "screens": [
@@ -821,12 +822,16 @@
         "previewSpecArchive",
         "setToolLocation",
         "listCustomerPrices",
+        "pageCustomerPrices",
         "setCustomerPriceBands",
         "listCustomerPriceHistory",
+        "pageCustomerPriceHistory",
         "createOrderFromSpec",
         "listCrmTasks",
+        "pageCrmTasks",
         "createCrmTask",
         "listSpecSamples",
+        "pageSpecSamples",
         "createSpecSample",
         "replySpecSample",
         "getPart",
@@ -912,7 +917,9 @@
       "plan": "phase-1",
       "rpcs": [
         "searchSpecsBySize",
-        "searchQuotesBySize"
+        "pageSpecsBySize",
+        "searchQuotesBySize",
+        "pageQuotesBySize"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/by-size.tsx"
@@ -997,6 +1004,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSpecSamples",
+        "pageSpecSamples",
         "createSpecSample",
         "replySpecSample",
         "updateSpecSample",
@@ -1045,7 +1053,8 @@
         "pageWorksOrders",
         "getWorksOrder",
         "globalSearch",
-        "productionPlan"
+        "productionPlan",
+        "pageProductionPlan"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -1126,7 +1135,9 @@
         "listDespatches",
         "pageDespatches",
         "getDespatch",
-        "listDespatchHistory"
+        "listDespatchHistory",
+        "pageDespatchHistory",
+        "despatchTimingCounts"
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatches/index.tsx",
@@ -1170,7 +1181,8 @@
         "rescheduleDeliveries",
         "listOrderNotes",
         "addOrderNote",
-        "deliverySchedule"
+        "deliverySchedule",
+        "pageDeliverySchedule"
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
@@ -1224,6 +1236,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listInvoices",
+        "pageInvoices",
         "getInvoice",
         "invoiceSummary",
         "invoiceRegister",
@@ -1250,6 +1263,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listInvoices",
+        "pageInvoices",
         "markInvoicesPosted",
         "invoiceSummary",
         "invoiceRegister",
@@ -1344,7 +1358,10 @@
         "pageParts",
         "getPart",
         "listPallets",
+        "pagePallets",
+        "openPalletCounts",
         "listStockMovements",
+        "pageStockMovements",
         "locationStock",
         "traceBoardPo",
         "pageLocationStock"
@@ -1371,6 +1388,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listCrmTasks",
+        "pageCrmTasks",
         "createCrmTask",
         "updateCrmTask",
         "completeCrmTask",
@@ -1434,7 +1452,8 @@
         "listWorksOrders",
         "pageWorksOrders",
         "machineSchedule",
-        "productionPlan"
+        "productionPlan",
+        "pageProductionPlan"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -1532,6 +1551,7 @@
         "markJobSheetPrinted",
         "bookProduction",
         "listBookings",
+        "pageBookings",
         "correctBooking",
         "issueMaterial",
         "bookToStock",
@@ -1686,6 +1706,7 @@
         "bookProduction",
         "correctBooking",
         "listBookings",
+        "pageBookings",
         "bookToStock",
         "bookProductionToStock",
         "reverseJobReceipt",
@@ -1725,6 +1746,7 @@
         "listWorksOrders",
         "pageWorksOrders",
         "listBookings",
+        "pageBookings",
         "machineJobs"
       ],
       "screens": [
@@ -1984,6 +2006,7 @@
         "pageDespatchableLines",
         "createDraftDespatch",
         "listDraftDespatches",
+        "pageDraftDespatches",
         "getDraftDespatch",
         "cancelDraftDespatch",
         "markDraftDespatchPrinted"
@@ -2006,7 +2029,8 @@
       "rpcs": [
         "confirmDraftDespatch",
         "getDraftDespatch",
-        "listDraftDespatches"
+        "listDraftDespatches",
+        "pageDraftDespatches"
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
@@ -2048,6 +2072,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listInvoices",
+        "pageInvoices",
         "getInvoice",
         "issueInvoices",
         "invoiceRegister",
@@ -2075,6 +2100,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listInvoices",
+        "pageInvoices",
         "getInvoice",
         "issueInvoices",
         "invoiceSummary",
@@ -2152,6 +2178,7 @@
         "voidInvoice",
         "recordCustomerReturn",
         "listCustomerReturns",
+        "pageCustomerReturns",
         "getCustomerReturn",
         "creditCustomerReturn",
         "linkCustomerReturnCredit"
@@ -2324,9 +2351,11 @@
         "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
+        "pageGoodsReceipts",
         "getGoodsReceipt",
         "getPurchaseOrder",
         "listPurchaseFollowUps",
+        "pagePurchaseFollowUps",
         "clearPurchaseFollowUp",
         "receiveSupplierDelivery"
       ],
@@ -2353,9 +2382,11 @@
         "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
+        "pageGoodsReceipts",
         "getGoodsReceipt",
         "getPurchaseOrder",
         "listPurchaseFollowUps",
+        "pagePurchaseFollowUps",
         "clearPurchaseFollowUp",
         "cancelGoodsReceipt",
         "returnToSupplier"
@@ -2385,9 +2416,11 @@
         "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
+        "pageGoodsReceipts",
         "getGoodsReceipt",
         "getPurchaseOrder",
         "listPurchaseFollowUps",
+        "pagePurchaseFollowUps",
         "clearPurchaseFollowUp",
         "receiveSupplierDelivery"
       ],
@@ -2412,7 +2445,8 @@
         "pagePurchaseOrderLines",
         "setPurchaseOrderLineAcknowledged",
         "setPurchaseOrderLineExpectedValue",
-        "listPurchaseInvoices"
+        "listPurchaseInvoices",
+        "pagePurchaseInvoices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/po-lines.tsx"
@@ -2434,6 +2468,7 @@
         "allocatePurchaseInvoice",
         "removePurchaseInvoiceLine",
         "listPurchaseInvoices",
+        "pagePurchaseInvoices",
         "getPurchaseInvoice",
         "markPurchaseInvoicesPosted"
       ],
@@ -2529,6 +2564,7 @@
         "getPortalRequests",
         "requestQuote",
         "listCustomerRequests",
+        "pageCustomerRequests",
         "getCustomerRequest",
         "acceptQuoteRequest",
         "declineCustomerRequest"
@@ -2553,6 +2589,7 @@
         "getPortalRequests",
         "requestOrder",
         "listCustomerRequests",
+        "pageCustomerRequests",
         "getCustomerRequest",
         "acceptOrderRequest",
         "declineCustomerRequest"
@@ -2748,6 +2785,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSupplierRequests",
+        "pageSupplierRequests",
         "getSupplierRequest",
         "createSupplierRequest",
         "updateSupplierRequest",
@@ -2788,6 +2826,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listInvoices",
+        "pageInvoices",
         "getInvoice"
       ],
       "screens": [
@@ -3413,8 +3452,10 @@
       "rpcs": [
         "getTripBoard",
         "deliverySchedule",
+        "pageDeliverySchedule",
         "planOrderLines",
         "listTrips",
+        "pageTrips",
         "deliveryBoard",
         "moveDeliveryCard",
         "orderDeliveryLane",
@@ -3486,6 +3527,7 @@
         "recordDelivery",
         "markStopCalled",
         "listTrips",
+        "pageTrips",
         "planOrderLines",
         "getTripSheet",
         "markQuickStopDone",
@@ -3515,6 +3557,7 @@
         "setCollectionStatuses",
         "planCollections",
         "listCollectionTrips",
+        "pageCollectionTrips",
         "listExpectedDeliveries",
         "setExpectedDeliveryEta",
         "setExpectedDeliveryDetails",
@@ -3539,6 +3582,7 @@
       "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet prints the whole trip on one page, or one supplier's own sheet (SupplierSheet) picked with Sheet for on the print page (`?supplier=`), with the call's number on the trip. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total. A delivery trip can also call at a supplier on the way: a collection stop placed among its drops on the day board (saveTripPickup, removeTripPickup), or chosen from the collection schedule, using the same collection lines, driver mode Collected and booking in; it is on the pick and drop lists and in the ETAs and route when the supplier address is on the map (docs/transport.md, \"Collection stops\"; docs/departures.md, \"Delivery trips call at suppliers\"). PO lines can also be put on the delivery board for pickup (addPoPickup): a PO pickup per supplier and collection address, waiting in a lane or on a day, and on a delivery trip the trip's collection stop (docs/transport.md, \"Board stops\").",
       "rpcs": [
         "listCollectionTrips",
+        "pageCollectionTrips",
         "getCollectionTrip",
         "createCollectionTrip",
         "updateCollectionTrip",
@@ -3713,6 +3757,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listStaleBoardOrderLines",
+        "pageStaleBoardOrderLines",
         "cancelPurchaseOrderLines"
       ],
       "screens": [
@@ -3730,7 +3775,9 @@
       "rpcs": [
         "adjustStock",
         "listPallets",
+        "pagePallets",
         "listStockMovements",
+        "pageStockMovements",
         "listParts",
         "pageParts",
         "getPart",
@@ -3938,6 +3985,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listCreditOverrides",
+        "pageCreditOverrides",
         "createCreditOverride",
         "cancelCreditOverride"
       ],

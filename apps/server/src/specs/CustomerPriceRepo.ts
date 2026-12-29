@@ -150,7 +150,7 @@ export class CustomerPriceRepo extends Context.Service<
         return yield* decodePrices(sql`
           ${priceSelect} WHERE ${where}
           ORDER BY cp.customer_code, p.part_no, cp.customer_part_no,
-                   da.number NULLS FIRST
+                   da.number NULLS FIRST, cp.id
           LIMIT ${page.limit} OFFSET ${page.offset}
         `);
       });

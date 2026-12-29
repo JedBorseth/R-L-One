@@ -7,6 +7,8 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { seesContacts } from "../shared/Contacts.ts";
+import { forViewer } from "../shared/followFilters.ts";
+import { offsetPage, onRows } from "../shared/Paging.ts";
 import { ScheduleRepo } from "./ScheduleRepo.ts";
 
 /** Staff without `contacts.view` see who it goes to, not the town or post code. */
@@ -22,6 +24,11 @@ export const ScheduleHandlers = DeliveryScheduleRpcs.toLayer(
           const user = yield* CurrentUser;
           return rowsFor(user, yield* repo.schedule({ ...input, viewerId: user.id }));
         }),
+      pageDeliverySchedule: (input) =>
+        onRows(
+          forViewer(input, (mine) => offsetPage(repo.schedule, mine)),
+          (rows) => CurrentUser.use((user) => Effect.map(rows, (found) => rowsFor(user, found))),
+        ),
       deliveryScheduleByDay: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

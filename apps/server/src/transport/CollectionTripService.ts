@@ -27,6 +27,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
+import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
@@ -263,7 +264,7 @@ export class CollectionTripService extends Context.Service<
   CollectionTripService,
   {
     readonly list: (
-      input: ListCollectionTripsPayload,
+      input: ListCollectionTripsPayload & PageBounds,
     ) => Effect.Effect<ReadonlyArray<CollectionTrip>>;
     readonly get: (tripNo: number) => Effect.Effect<CollectionTrip, NotFound>;
     readonly create: (
@@ -633,7 +634,7 @@ export class CollectionTripService extends Context.Service<
       });
 
       const list = Effect.fn("CollectionTripService.list")(function* (
-        input: ListCollectionTripsPayload,
+        input: ListCollectionTripsPayload & PageBounds,
       ) {
         const statuses: ReadonlyArray<TripStatus> | null =
           input.status === undefined
@@ -653,7 +654,7 @@ export class CollectionTripService extends Context.Service<
           SELECT r.trip_no AS "tripNo" FROM trips r
           WHERE ${sql.and(filters)}
           ORDER BY r.trip_date DESC, r.trip_no DESC
-          LIMIT ${COLLECTION_TRIP_LIST_LIMIT}
+          LIMIT ${input.limit ?? COLLECTION_TRIP_LIST_LIMIT} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.orDie);
         if (nos.length === 0) return [];
         return yield* tripsWhere(sql`r.trip_no IN ${sql.in(nos.map((n) => n.tripNo))}`);

@@ -181,22 +181,46 @@ export const firstPageAtom = <Tag extends PagedTag>(
     options as PagedListOptions<unknown>,
   );
 
+/** A paged list to show: its RPC, what it is asked, and how it pages. */
+export interface PagedQuery<Tag extends PagedTag> {
+  readonly tag: Tag;
+  readonly payload: PagedPayload<Tag>;
+  readonly options: PagedListOptions<PagedRow<Tag>>;
+}
+
+/** Names a paged list for `PagedView` (`components/paged-view.tsx`), which loads it. */
+export const pagedQuery = <Tag extends PagedTag>(
+  tag: Tag,
+  payload: PagedPayload<Tag>,
+  options: PagedListOptions<PagedRow<Tag>>,
+): PagedQuery<Tag> => ({ tag, payload, options });
+
 /** A paged list with every page loaded: see the top of this file. */
 export const wholeListAtom = <Tag extends PagedTag>(
   tag: Tag,
   payload: PagedPayload<Tag>,
   options: PagedListOptions<PagedRow<Tag>> = {},
 ): Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<PagedRow<Tag>>, PagedError<Tag>>> => {
-  const entry = entryFor(
-    tag,
-    payload,
-    { pageSize: 500, ...options } as PagedListOptions<unknown>,
-    true,
-  );
-  return wholeRows(entry.list) as Atom.Atom<
-    AsyncResult.AsyncResult<ReadonlyArray<PagedRow<Tag>>, PagedError<Tag>>
-  >;
+  const paging = { pageSize: 500, ...options } as PagedListOptions<unknown>;
+  const entry = entryFor(tag, payload, paging, true);
+  const atom = wholeRows(entry.list);
+  if (!firstPages.has(atom)) {
+    firstPages.set(atom, queryPage(tag, { ...payload, limit: paging.pageSize }, paging));
+  }
+  return atom as Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<PagedRow<Tag>>, PagedError<Tag>>>;
 };
+
+const firstPages = new WeakMap<object, Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>>();
+
+/** The query of a `wholeListAtom`'s first page, for a hover prefetch; undefined for others. */
+export const wholeListFirstPage = (atom: object) => firstPages.get(atom);
+
+/**
+ * The rows of a `wholeListAtom` once every page has come, undefined before: what a total, a
+ * print or an export works from, so none is ever made from part of the list.
+ */
+export const everyRow = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
+  AsyncResult.isSuccess(result) && !result.waiting ? result.value : undefined;
 
 const rowsOnly = new WeakMap<object, Atom.Atom<unknown>>();
 const wholeRows = (list: Entry["list"]) => {

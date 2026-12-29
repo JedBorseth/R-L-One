@@ -390,6 +390,37 @@ const locatedStockFilters = {
   search: Schema.optionalKey(Schema.String),
 };
 
+/** Pallets with stock on them, and how many of those are allocated to a job. */
+export const OpenPalletCounts = Schema.Struct({ open: Schema.Int, allocated: Schema.Int });
+export type OpenPalletCounts = typeof OpenPalletCounts.Type;
+
+/** What `listPallets` and `pagePallets` filter by. */
+const listPalletsFilters = {
+  partId: Schema.optionalKey(RowId),
+  worksOrderNo: Schema.optionalKey(Schema.Int),
+  locationCode: Schema.optionalKey(Code),
+  /** Only finished stock, or only material stock. */
+  stockClass: Schema.optionalKey(StockClass),
+  /** Only pallets not allocated to a job. */
+  freeOnly: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Only board held for an open or in-progress job that has had no board issued: board in
+   * and waiting to go to its job.
+   */
+  boardToIssue: Schema.optionalKey(Schema.Boolean),
+  /** Include emptied (closed) pallets. */
+  includeClosed: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What `listStockMovements` and `pageStockMovements` filter by. */
+const listStockMovementsFilters = {
+  partId: Schema.optionalKey(RowId),
+  palletId: Schema.optionalKey(RowId),
+  type: Schema.optionalKey(StockMovementType),
+  from: Schema.optionalKey(IsoDate),
+  to: Schema.optionalKey(IsoDate),
+};
+
 export class StockRpcs extends RpcGroup.make(
   Rpc.make("listParts", {
     payload: { ...partFilters, ...Paging },
@@ -453,24 +484,15 @@ export class StockRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listPallets", {
-    payload: {
-      partId: Schema.optionalKey(RowId),
-      worksOrderNo: Schema.optionalKey(Schema.Int),
-      locationCode: Schema.optionalKey(Code),
-      /** Only finished stock, or only material stock. */
-      stockClass: Schema.optionalKey(StockClass),
-      /** Only pallets not allocated to a job. */
-      freeOnly: Schema.optionalKey(Schema.Boolean),
-      /**
-       * Only board held for an open or in-progress job that has had no board issued: board in
-       * and waiting to go to its job.
-       */
-      boardToIssue: Schema.optionalKey(Schema.Boolean),
-      /** Include emptied (closed) pallets. */
-      includeClosed: Schema.optionalKey(Schema.Boolean),
-      ...Paging,
-    },
+    payload: { ...listPalletsFilters, ...Paging },
     success: Schema.Array(StockPallet),
+  }),
+  /** How many pallets have stock on them, every one counted. */
+  Rpc.make("openPalletCounts", { success: OpenPalletCounts }),
+  /** `listPallets` a page at a time, with no cap. */
+  Rpc.make("pagePallets", {
+    payload: { ...listPalletsFilters, ...PageRequest },
+    success: ListPage(StockPallet),
   }),
   Rpc.make("adjustStock", {
     payload: {
@@ -588,15 +610,13 @@ export class StockRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("listStockMovements", {
-    payload: {
-      partId: Schema.optionalKey(RowId),
-      palletId: Schema.optionalKey(RowId),
-      type: Schema.optionalKey(StockMovementType),
-      from: Schema.optionalKey(IsoDate),
-      to: Schema.optionalKey(IsoDate),
-      ...Paging,
-    },
+    payload: { ...listStockMovementsFilters, ...Paging },
     success: Schema.Array(StockMovement),
+  }),
+  /** `listStockMovements` a page at a time, with no cap. */
+  Rpc.make("pageStockMovements", {
+    payload: { ...listStockMovementsFilters, ...PageRequest },
+    success: ListPage(StockMovement),
   }),
   Rpc.make("stockValuation", {
     payload: {

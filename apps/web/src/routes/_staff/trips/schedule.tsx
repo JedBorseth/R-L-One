@@ -1,12 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type IsoDate,
-  SCHEDULE_LIMIT,
-  type SchedulePlanned,
-  type ScheduleRow,
-  type ScheduleSort,
-  type ScheduleStock,
-  type Trip,
+import type {
+  IsoDate,
+  SchedulePlanned,
+  ScheduleRow,
+  ScheduleSort,
+  ScheduleStock,
+  Trip,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -29,6 +28,7 @@ import { FollowFilterFields, followPayload, RepName } from "@/components/watchin
 import { starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
+import { everyRow } from "@/lib/paged-list";
 import { useRestorePlanningScroll } from "@/lib/planning-back";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { followSearch, literal, searchParams, string } from "@/lib/search-params";
@@ -310,16 +310,9 @@ function TablePage() {
           </ListHead>
           <QueryView atom={atom}>
             {(rows) => (
-              <>
-                <ShipProvider>
-                  <ScheduleTable rows={rows} trips={canPlan ? trips : null} />
-                </ShipProvider>
-                {rows.length >= SCHEDULE_LIMIT && (
-                  <p className="text-muted-foreground text-xs">
-                    Showing the first {SCHEDULE_LIMIT} lines: narrow the dates to see the rest.
-                  </p>
-                )}
-              </>
+              <ShipProvider>
+                <ScheduleTable rows={rows} trips={canPlan ? trips : null} />
+              </ShipProvider>
             )}
           </QueryView>
         </div>
@@ -370,8 +363,7 @@ function LoadedActions({
   readonly filename: string;
   readonly columns: ReturnType<typeof scheduleColumns>;
 }) {
-  const rows = AsyncResult.getOrElse(useAtomValue(atom), () => undefined) as
-    | ReadonlyArray<ScheduleRow>
-    | undefined;
+  // The whole schedule: the buttons wait for the last page.
+  const rows = everyRow(useAtomValue(atom));
   return <ReportActions filename={filename} columns={columns} rows={rows} />;
 }

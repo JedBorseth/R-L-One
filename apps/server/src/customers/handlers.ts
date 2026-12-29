@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { ItemNumbers } from "../shared/index.ts";
+import { offsetPage, onRows } from "../shared/Paging.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { ActivityRepo } from "./ActivityRepo.ts";
 import { ContactRepo } from "./ContactRepo.ts";
@@ -163,6 +164,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       logCustomerActivity: (input) => activities.log(input).pipe(visible(redactLoggedActivity)),
 
       listCrmTasks: (input) => tasks.list(input).pipe(visible(each(redactCrmTask))),
+      pageCrmTasks: (input) => onRows(offsetPage(tasks.list, input), visible(each(redactCrmTask))),
       createCrmTask: (input) => tasks.create(input).pipe(visible(redactCrmTask)),
       updateCrmTask: (input) => tasks.update(input).pipe(visible(redactCrmTask)),
       completeCrmTask: (input) => completeTask(input).pipe(visible(redactCrmTaskCompletion)),

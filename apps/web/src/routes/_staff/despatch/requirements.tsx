@@ -6,14 +6,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CalendarClockIcon,
   DownloadIcon,
-  Loader2Icon,
   MessageSquareTextIcon,
   PrinterIcon,
   StickyNoteIcon,
   XIcon,
 } from "lucide-react";
 import { useId, useState } from "react";
-import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
@@ -48,19 +46,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
-import { allPages } from "@/lib/all-pages";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, money, qty, todayIso } from "@/lib/format";
+import { everyRow, wholeListAtom } from "@/lib/paged-list";
 import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
-
-/**
- * The rows the screen lists, and the most the server sends at once. Print list and Export CSV
- * take every row that matches.
- */
-const LIMIT = 500;
 
 const requirementsSearch = searchParams({
   customer: string,
@@ -91,9 +83,6 @@ const rescheduleAtom = RlOneClient.mutation("rescheduleDeliveries");
 const addNoteAtom = RlOneClient.mutation("addOrderNote");
 const notesAtom = (orderNo: number) =>
   RlOneClient.query("listOrderNotes", { orderNo }, { ...keys, timeToLive: "1 minute" });
-
-/** The rows again, asked for on demand: every one that matches, to print or export. */
-const requirementsLookup = RlOneClient.lookup("listDespatchableLines");
 
 /** One row of the list: an order line, or one call-off instalment of it. */
 const rowKey = (l: DespatchableLine) =>
@@ -212,57 +201,15 @@ function DeliveryRequirementsPage() {
     ...(search.report ? { onDraft: search.report === "not_confirmed" } : {}),
     ...followPayload(search),
   };
-  const atom = RlOneClient.query("listDespatchableLines", { ...payload, limit: LIMIT }, keys);
+  const atom = wholeListAtom("pageDespatchableLines", payload, { ...keys, rowKey });
   const result = useAtomValue(atom);
   const listed = AsyncResult.isSuccess(result) ? result.value : [];
-  // The screen lists the first `LIMIT`: when it is full, more may match.
-  const cutOff = listed.length >= LIMIT;
+  // Every row that matches: the file and the printed list wait for the last page.
+  const every = everyRow(result);
 
-  const fetchPage = useAtomSet(requirementsLookup, { mode: "promiseExit" });
-  /** Every row that matches the filters, not only those listed: a page at a time. */
-  const fetchAll = () =>
-    allPages<DespatchableLine>(
-      async (offset) => {
-        const exit = await fetchPage({ payload: { ...payload, limit: LIMIT, offset } });
-        if (Exit.isFailure(exit)) throw exit.cause;
-        return exit.value;
-      },
-      LIMIT,
-      rowKey,
-    );
-  const [busy, setBusy] = useState<"export" | "print" | null>(null);
-  // Every matching row, while the list prints.
-  const [printing, setPrinting] = useState<ReadonlyArray<DespatchableLine> | null>(null);
-
-  const exportAll = async () => {
-    setBusy("export");
-    try {
-      const rows = cutOff ? await fetchAll() : listed;
-      downloadCsv(`delivery-requirements-${todayIso()}.csv`, csvOf(csvColumns(prices), rows));
-    } catch {
-      toast.error("Couldn't export the delivery requirements. Try again.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const printList = async () => {
-    if (cutOff) {
-      setBusy("print");
-      try {
-        const rows = await fetchAll();
-        // On the page before the print dialog opens.
-        flushSync(() => setPrinting(rows));
-      } catch {
-        toast.error("Couldn't load every row to print. Try again.");
-        return;
-      } finally {
-        setBusy(null);
-      }
-    }
-    // Back to the listed rows once the page has been taken, wherever print() returns first.
-    window.addEventListener("afterprint", () => setPrinting(null), { once: true });
-    window.print();
+  const exportAll = () => {
+    if (every === undefined) return;
+    downloadCsv(`delivery-requirements-${todayIso()}.csv`, csvOf(csvColumns(prices), every));
   };
 
   const toggle = (line: DespatchableLine) =>
@@ -414,21 +361,12 @@ function DeliveryRequirementsPage() {
           <Button asChild variant="outline" size="sm">
             <Link to="/despatch">Shipping</Link>
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={listed.length === 0 || busy !== null}
-            onClick={() => void exportAll()}
-          >
-            {busy === "export" ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+          <Button variant="outline" size="sm" disabled={!every?.length} onClick={exportAll}>
+            <DownloadIcon />
             Export CSV
           </Button>
-          <Button
-            size="sm"
-            disabled={listed.length === 0 || busy !== null}
-            onClick={() => void printList()}
-          >
-            {busy === "print" ? <Loader2Icon className="animate-spin" /> : <PrinterIcon />}
+          <Button size="sm" disabled={!every?.length} onClick={() => window.print()}>
+            <PrinterIcon />
             Print list
           </Button>
         </div>
@@ -494,7 +432,6 @@ function DeliveryRequirementsPage() {
                   columns={columns}
                   rowKey={rowKey}
                   rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
-                  limit={LIMIT}
                   empty="No open order lines are due in these dates."
                 />
               )}
@@ -507,14 +444,14 @@ function DeliveryRequirementsPage() {
           >
             <ReportTable
               label="Delivery requirements, printed"
-              rows={printing ?? listed}
+              rows={listed}
               columns={printColumns(prices && search.value === true)}
               rowKey={rowKey}
               empty="Nothing is due to ship in these dates."
             />
-            {cutOff && printing === null && (
+            {AsyncResult.isSuccess(result) && result.waiting && (
               <p className="text-xs">
-                The first {LIMIT} rows only: Print list on the screen prints every row.
+                Printed before every row had loaded: print it again for the whole list.
               </p>
             )}
           </div>

@@ -39,12 +39,12 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const locationsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "location", limit: 500 },
+  { kind: "location" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 const repsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "rep", limit: 500 },
+  { kind: "rep" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 

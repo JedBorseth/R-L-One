@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { redactInvoice } from "../invoicing/redact.ts";
+import { offsetPage } from "../shared/Paging.ts";
 import { AccountingCalendarRepo } from "./AccountingCalendarRepo.ts";
 import { CreditOverrides } from "./CreditOverrides.ts";
 import { InvoiceAmendments } from "./InvoiceAmendments.ts";
@@ -59,6 +60,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
           );
         }),
       listCreditOverrides: (input) => overrides.list(input),
+      pageCreditOverrides: (input) => offsetPage(overrides.list, input),
       createCreditOverride: (input) => overrides.create(input),
       cancelCreditOverride: ({ id }) => overrides.cancel(id),
     };

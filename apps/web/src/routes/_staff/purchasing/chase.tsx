@@ -6,10 +6,10 @@ import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/compone
 import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
+import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
-import { RlOneClient } from "@/rpc-client";
 
 /**
  * The PO chase list (OrderlineBOX PO Progress Chase List, `PCKe011`): purchase order lines
@@ -18,7 +18,6 @@ import { RlOneClient } from "@/rpc-client";
  * (`PCKe011a`) are not kept, since PO progress tracking is not in use at RL.
  */
 
-const LIMIT = 500;
 type Window = "0" | "3" | "14";
 
 const chaseSearch = searchParams({
@@ -115,16 +114,15 @@ function ChaseListPage() {
   // Overdue is due before today; "due in N days" takes today and the N days after.
   const dueTo = (days === 0 ? addDays(today, -1) : addDays(today, days)) as IsoDate;
 
-  const atom = RlOneClient.query(
-    "listPurchaseOrderLines",
+  const atom = wholeListAtom(
+    "pagePurchaseOrderLines",
     {
       outstandingOnly: true,
       dueTo,
       ...(search.supplier ? { supplierCode: search.supplier } : {}),
       ...(search.unacknowledged ? { unacknowledgedOnly: true } : {}),
-      limit: LIMIT,
     },
-    { reactivityKeys: [purchasingKey] },
+    { reactivityKeys: [purchasingKey], rowKey: (line) => line.id },
   );
 
   return (
@@ -158,18 +156,18 @@ function ChaseListPage() {
             />
           </FilterBar>
           <QueryView atom={atom}>
-            {(rows) => {
+            {(rows, loadingMore) => {
               const late = rows.filter((l) => l.dueOn !== null && daysBetween(today, l.dueOn) < 0);
               return (
                 <div className="space-y-3">
                   <p className="text-muted-foreground text-sm" data-testid="chase-totals">
                     {rows.length} {rows.length === 1 ? "line" : "lines"} · {late.length} overdue
+                    {loadingMore && " so far, loading more…"}
                   </p>
                   <DataTable
                     rows={rows}
                     columns={columns(today)}
                     rowKey={(l) => l.id}
-                    limit={LIMIT}
                     empty="Nothing to chase: every line still to come is due later."
                   />
                 </div>

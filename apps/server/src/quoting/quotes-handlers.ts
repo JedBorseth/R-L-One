@@ -5,6 +5,7 @@ import { RouteOps } from "../estimating/RouteOps.ts";
 import { KitRepo } from "../kits/KitRepo.ts";
 import { SalesOrderLive } from "../sales/handlers.ts";
 import { actorId } from "../shared/Actor.ts";
+import { offsetPage } from "../shared/Paging.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { BankOfCanada } from "./BankOfCanada.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
@@ -71,6 +72,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "pageQuotes"
     | "listQuoteFilterOptions"
     | "searchQuotesBySize"
+    | "pageQuotesBySize"
     | "summarizeQuotes"
     | "listMyQuoteFollowUps"
     | "getQuote"
@@ -139,6 +141,7 @@ export const quotesHandlers = Effect.gen(function* () {
     listQuoteFilterOptions: () => quotes.filterOptions(),
     // No price, cost or contact on a size match: nothing to hide.
     searchQuotesBySize: (query) => quotes.searchBySize(query),
+    pageQuotesBySize: (query) => offsetPage(quotes.searchBySize, query),
     summarizeQuotes: (filter) =>
       Effect.gen(function* () {
         const summary = yield* quotes.summarize(filter);

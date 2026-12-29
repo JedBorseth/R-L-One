@@ -34,7 +34,6 @@ export const flutesAtom = RlOneClient.query("listFlutes", {});
 export const operationCodesAtom = RlOneClient.query("listReferenceCodes", {
   kind: "operation_code",
   // Every code, not the first page of 100.
-  limit: 500,
 });
 
 export const createMaterialAtom = RlOneClient.mutation("createMaterial");

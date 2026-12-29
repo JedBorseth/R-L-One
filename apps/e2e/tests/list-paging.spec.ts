@@ -75,3 +75,30 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   await expect(bodyRows(page).first()).toContainText(`ZZ Paging ${tag} 001`);
   await expect(count).toHaveText("1 account");
 });
+
+test("a screen that used to stop at 200 rows loads every one as it is scrolled", async ({
+  page,
+  request,
+}) => {
+  const code = `ZZ${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  await rpc(request, "createCustomer", { code, name: `ZZ Paging ${code}` });
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ paged item ${code}`,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  // One at a time: each takes the item's next sample number.
+  for (let i = 1; i <= 205; i++) await rpc(request, "createSpecSample", { specNo, quantity: i });
+
+  await page.goto(`/samples?customer=${code}`);
+  const count = page.getByTestId("list-count");
+  await expect(count).toHaveText("First 100 samples", { timeout: 30_000 });
+  await expect(bodyRows(page)).toHaveCount(100);
+  await expect(async () => {
+    await count.scrollIntoViewIfNeeded();
+    await expect(count).toHaveText("205 samples", { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(bodyRows(page)).toHaveCount(205);
+});

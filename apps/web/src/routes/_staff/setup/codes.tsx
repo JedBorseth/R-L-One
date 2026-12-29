@@ -139,7 +139,7 @@ function CodesPage() {
 
   const atom = RlOneClient.query(
     "listReferenceCodes",
-    { kind, ...(search.retired ? { includeInactive: true } : {}), limit: 500 },
+    { kind, ...(search.retired ? { includeInactive: true } : {}) },
     { reactivityKeys: [keys.referenceCodes] },
   );
 
@@ -224,7 +224,6 @@ function CodesPage() {
               columns={columns}
               rowKey={(c) => c.code}
               onRowClick={canEdit ? edit : undefined}
-              limit={500}
               empty="No codes in this table yet."
             />
           )}

@@ -130,6 +130,7 @@ export const RPC_PERMISSIONS = {
   listCustomerActivities: "sales.view",
   logCustomerActivity: "sales.edit",
   listCrmTasks: "sales.view",
+  pageCrmTasks: "sales.view",
   createCrmTask: "sales.edit",
   updateCrmTask: "sales.edit",
   completeCrmTask: "sales.edit",
@@ -185,6 +186,7 @@ export const RPC_PERMISSIONS = {
   listSpecs: "estimating.view",
   pageSpecs: "estimating.view",
   searchSpecsBySize: "estimating.view",
+  pageSpecsBySize: "estimating.view",
   getSpec: "estimating.view",
   createSpec: "estimating.edit",
   // Costing a spec on the quote engine: the inputs are a quote's workings (blanked by the
@@ -221,6 +223,7 @@ export const RPC_PERMISSIONS = {
   archiveOldSpecs: "estimating.edit",
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
+  pageSpecSamples: "estimating.view",
   // Documents attached to a spec: kept with it, like its samples.
   listSpecDocuments: "estimating.view",
   addSpecDocument: "estimating.edit",
@@ -233,10 +236,12 @@ export const RPC_PERMISSIONS = {
   // `production.edit` is for jobs raised with no request behind them.
   makeSpecSample: "estimating.edit",
   listCustomerPrices: "prices.view",
+  pageCustomerPrices: "prices.view",
   setCustomerPriceBands: "prices.edit",
   getDeliverToPricing: "prices.view",
   approveDeliverToPrices: "prices.edit",
   listCustomerPriceHistory: "prices.view",
+  pageCustomerPriceHistory: "prices.view",
 
   // Sales orders
   listSalesOrders: "orders.view",
@@ -271,6 +276,7 @@ export const RPC_PERMISSIONS = {
   // quote or an order, so it needs what that does; declining needs the same, by kind,
   // checked in the handler.
   listCustomerRequests: "sales.view",
+  pageCustomerRequests: "sales.view",
   getCustomerRequest: "sales.view",
   acceptQuoteRequest: "estimating.edit",
   acceptOrderRequest: "orders.edit",
@@ -358,6 +364,7 @@ export const RPC_PERMISSIONS = {
   machineSchedule: "production.view",
   machineJobs: "production.view",
   productionPlan: "production.view",
+  pageProductionPlan: "production.view",
   moveOperation: "production.edit",
   unplanOperation: "production.edit",
   unplannedOperations: "production.view",
@@ -386,6 +393,7 @@ export const RPC_PERMISSIONS = {
   bookProductionBatch: "production.book",
   correctBooking: "production.book",
   listBookings: "production.view",
+  pageBookings: "production.view",
   bookToStock: "production.book",
   bookProductionToStock: "production.book",
   // Taking a receipt back out is booking to stock undone.
@@ -484,8 +492,10 @@ export const RPC_PERMISSIONS = {
   markPurchaseOrdersPrinted: "purchasing.edit",
   unlockPurchaseOrder: "purchasing.edit",
   listStaleBoardOrderLines: "purchasing.view",
+  pageStaleBoardOrderLines: "purchasing.view",
   cancelPurchaseOrderLines: "purchasing.edit",
   listSupplierRequests: "purchasing.view",
+  pageSupplierRequests: "purchasing.view",
   getSupplierRequest: "purchasing.view",
   createSupplierRequest: "purchasing.edit",
   updateSupplierRequest: "purchasing.edit",
@@ -509,8 +519,10 @@ export const RPC_PERMISSIONS = {
   enterBackToBackOrder: "purchasing.edit",
   // Supplier follow-ups raised at goods-in: quantities, no costs.
   listPurchaseFollowUps: "purchasing.view",
+  pagePurchaseFollowUps: "purchasing.view",
   clearPurchaseFollowUp: "purchasing.edit",
   listGoodsReceipts: "purchasing.view",
+  pageGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
   cancelGoodsReceipt: "purchasing.edit",
   // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
@@ -523,6 +535,7 @@ export const RPC_PERMISSIONS = {
   allocatePurchaseInvoice: "purchasing.edit",
   removePurchaseInvoiceLine: "purchasing.edit",
   listPurchaseInvoices: "purchasing.view",
+  pagePurchaseInvoices: "purchasing.view",
   getPurchaseInvoice: "purchasing.view",
   markPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.
@@ -560,6 +573,8 @@ export const RPC_PERMISSIONS = {
   createPart: "stock.edit",
   updatePart: "stock.edit",
   listPallets: "stock.view",
+  pagePallets: "stock.view",
+  openPalletCounts: "stock.view",
   adjustStock: "stock.adjust",
   adjustPalletStock: "stock.adjust",
   // Taking stock out for the warehouse's own use moves the book like an adjustment.
@@ -582,6 +597,7 @@ export const RPC_PERMISSIONS = {
   markRackTrim: "production.book",
   unmarkRackTrim: "production.book",
   listStockMovements: "stock.view",
+  pageStockMovements: "stock.view",
   stockValuation: "costs.view",
   // Stocktakes: counting is stock work; posting moves the book like an adjustment.
   listStocktakes: "stock.view",
@@ -667,6 +683,7 @@ export const RPC_PERMISSIONS = {
   // Customer returns: despatch records what came back; crediting it is a credit note.
   recordCustomerReturn: "despatch.edit",
   listCustomerReturns: "despatch.view",
+  pageCustomerReturns: "despatch.view",
   getCustomerReturn: "despatch.view",
   creditCustomerReturn: "invoices.credit",
   linkCustomerReturnCredit: "invoices.credit",
@@ -691,6 +708,7 @@ export const RPC_PERMISSIONS = {
   // Draft despatch notes: prepared and confirmed by whoever despatches.
   createDraftDespatch: "despatch.edit",
   listDraftDespatches: "despatch.view",
+  pageDraftDespatches: "despatch.view",
   getDraftDespatch: "despatch.view",
   confirmDraftDespatch: "despatch.edit",
   cancelDraftDespatch: "despatch.edit",
@@ -716,6 +734,7 @@ export const RPC_PERMISSIONS = {
   deleteTrip: "despatch.edit",
   planTrips: "despatch.edit",
   listTrips: "despatch.view",
+  pageTrips: "despatch.view",
   planOrderLines: "despatch.edit",
   saveTripPickup: "despatch.edit",
   removeTripPickup: "despatch.edit",
@@ -723,6 +742,7 @@ export const RPC_PERMISSIONS = {
   // Collection trips share the trip engine: the same staff plan them. The collection status
   // of a PO line is purchasing's (the collection schedule's UpdateStatus).
   listCollectionTrips: "despatch.view",
+  pageCollectionTrips: "despatch.view",
   getCollectionTrip: "despatch.view",
   createCollectionTrip: "despatch.edit",
   updateCollectionTrip: "despatch.edit",
@@ -733,6 +753,7 @@ export const RPC_PERMISSIONS = {
   setCollectionStatuses: "purchasing.edit",
   // The delivery schedule: open order lines due, for whoever plans despatches.
   deliverySchedule: "despatch.view",
+  pageDeliverySchedule: "despatch.view",
   deliveryScheduleByDay: "despatch.view",
   // The delivery board: the schedule as lanes; moving cards and notes plans deliveries.
   deliveryBoard: "despatch.view",
@@ -764,6 +785,8 @@ export const RPC_PERMISSIONS = {
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",
   listDespatchHistory: "despatch.view",
+  pageDespatchHistory: "despatch.view",
+  despatchTimingCounts: "despatch.view",
   // Delivery requirements (SOPe017): despatch staff move due dates and note orders.
   rescheduleDeliveries: "despatch.edit",
   listOrderNotes: "despatch.view",
@@ -771,6 +794,7 @@ export const RPC_PERMISSIONS = {
 
   // Invoicing
   listInvoices: "invoicing.view",
+  pageInvoices: "invoicing.view",
   // Money in both is zero or blank for staff without `prices.view`.
   invoiceSummary: "invoicing.view",
   invoiceRegister: "invoicing.view",
@@ -796,6 +820,7 @@ export const RPC_PERMISSIONS = {
   listInvoiceAmendments: "invoicing.view",
   // Who let which account on stop through is a credit-control matter.
   listCreditOverrides: "sales.view",
+  pageCreditOverrides: "sales.view",
   createCreditOverride: "credit.override",
   cancelCreditOverride: "credit.override",
 
@@ -830,6 +855,7 @@ export const RPC_PERMISSIONS = {
   pageQuotes: "estimating.view",
   listQuoteFilterOptions: "estimating.view",
   searchQuotesBySize: "estimating.view",
+  pageQuotesBySize: "estimating.view",
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",

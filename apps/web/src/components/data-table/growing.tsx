@@ -1,11 +1,25 @@
 import { useRouterState } from "@tanstack/react-router";
 import { Loader2Icon, RotateCwIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { formatInteger } from "@/lib/format";
 import type { InfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
+
+/**
+ * True inside `PagedView`, whose rows already come a page at a time as the user scrolls: a table
+ * there draws every row it is given, and only the list's own foot loads more.
+ */
+export const RowsComeInPages = createContext(false);
 
 /** How many rows a long table draws at first, and adds each time the user nears its end. */
 const ROWS = 100;
@@ -45,10 +59,12 @@ export function useGrowingRows(
     select: (s) => s.location.state.__TSR_key ?? s.location.state.key ?? "",
   });
   const place = `${entry} ${id}`;
-  const [drawn, setDrawn] = useState(() => rowsDrawn.get(place) ?? ROWS);
+  const paged = useContext(RowsComeInPages);
+  const [grown, setDrawn] = useState(() => rowsDrawn.get(place) ?? ROWS);
+  const drawn = paged ? Number.POSITIVE_INFINITY : grown;
   useEffect(() => {
-    if (drawn > ROWS) rowsDrawn.set(place, drawn);
-  }, [place, drawn]);
+    if (!paged && drawn > ROWS) rowsDrawn.set(place, drawn);
+  }, [place, drawn, paged]);
 
   const hasMore = drawn < count;
   useEffect(() => {
@@ -70,7 +86,7 @@ export function useGrowingRows(
   const loadMore = useCallback(() => setDrawn(drawn + ROWS), [drawn]);
   return {
     drawn,
-    foot: count > ROWS && (
+    foot: !paged && count > ROWS && (
       <div className={cn("print:hidden", className)}>
         <ListFoot
           count={

@@ -16,7 +16,7 @@ Sales → **Order schedule**. Needs `orders.view` (every role but Driver).
 
 ## What it shows
 
-Up to 200 lines:
+Each line shows:
 
 | Column | What it is |
 | --- | --- |
@@ -48,7 +48,7 @@ The filters are kept in the page address, so a view can be bookmarked or shared.
 ## Good to know
 
 - The coloured dots after an item are its [item flags](../estimating/item-flags.md); hover over one for its name.
-- Narrow the filters if the list stops at 200 lines.
+- Every line that matches is listed: more load as you scroll.
 - For printable outstanding-orders reports with totals by customer, use Reports →
   **Outstanding orders** or **Outstanding by customer**.
 

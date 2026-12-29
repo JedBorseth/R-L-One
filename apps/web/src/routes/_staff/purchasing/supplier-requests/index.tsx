@@ -10,6 +10,7 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { SpecLink, SupplierLink } from "@/components/links";
+import { PagedView } from "@/components/paged-view";
 import {
   blankItem,
   type ItemDraft,
@@ -17,7 +18,6 @@ import {
   RequestItemsEditor,
 } from "@/components/purchasing/supplier-request-items";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
-import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,8 +37,8 @@ import { date, qty } from "@/lib/format";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import {
   createSupplierRequestAtom,
-  supplierRequestsAtom,
   supplierRequestsKey,
+  supplierRequestsList,
 } from "@/rpc/purchasing";
 
 /**
@@ -118,7 +118,7 @@ function SupplierRequestsPage() {
   const item = (search.item ?? "").trim().toUpperCase();
   // Text that is not an item number finds nothing, rather than every request.
   const partItem = item !== "" && !isItemNo(item);
-  const atom = supplierRequestsAtom({
+  const list = supplierRequestsList({
     ...(search.supplier ? { supplierCode: search.supplier } : {}),
     ...(isItemNo(item) ? { specNo: item } : {}),
     ...(search.closed ? { includeClosed: true } : {}),
@@ -182,14 +182,13 @@ function SupplierRequestsPage() {
               Type the whole item number to find its requests.
             </p>
           ) : (
-            <QueryView atom={atom}>
+            <PagedView query={list} noun="requests">
               {(rows) => (
                 <DataTable
                   rows={rows}
                   columns={columns}
                   rowKey={(r) => r.requestNo}
                   linkRows
-                  limit={500}
                   empty={
                     item === ""
                       ? "No open quote requests."
@@ -199,7 +198,7 @@ function SupplierRequestsPage() {
                   }
                 />
               )}
-            </QueryView>
+            </PagedView>
           )}
         </div>
       </Panel>

@@ -2,13 +2,13 @@ import type { CustomerCode, SpecSummary } from "@rl-one/domain";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SpecLink } from "@/components/links";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
 import { money, size, text } from "@/lib/format";
-import { specsKey } from "@/rpc/specs";
-import { RlOneClient } from "@/rpc-client";
+import { pagedQuery } from "@/lib/paged-list";
+import { specCataloguePaging } from "@/rpc/specs";
 
 const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
@@ -23,11 +23,7 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
 
 /** The customer's specifications (Specifications By Customer, PCKe006). */
 export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
-  const atom = RlOneClient.query(
-    "listSpecs",
-    { customerCode: code, limit: 200 },
-    { reactivityKeys: [specsKey] },
-  );
+  const items = pagedQuery("pageSpecs", { customerCode: code }, specCataloguePaging);
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const showPrices = useAccess().can("prices.view");
   return (
@@ -36,7 +32,7 @@ export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
       description="Every item on file for this account"
       action={<NewSpecButton customerCode={code} />}
     >
-      <QueryView atom={atom}>
+      <PagedView query={items} noun="items">
         {(rows) => (
           <DataTable
             rows={rows}
@@ -44,11 +40,10 @@ export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
               showPrices ? specColumns : specColumns.filter((c) => c.header !== "Potential / yr")
             }
             rowKey={(s) => s.specNo}
-            limit={200}
             empty="No items."
           />
         )}
-      </QueryView>
+      </PagedView>
     </Panel>
   );
 }

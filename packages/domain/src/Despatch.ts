@@ -544,7 +544,7 @@ export const DespatchHistoryLine = Schema.Struct({
 });
 export type DespatchHistoryLine = typeof DespatchHistoryLine.Type;
 
-export const ListDespatchHistoryPayload = Schema.Struct({
+const despatchHistoryFilters = {
   /** Despatch dates from/to, inclusive. */
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
@@ -559,6 +559,18 @@ export const ListDespatchHistoryPayload = Schema.Struct({
   lateOnly: Schema.optionalKey(Schema.Boolean),
   /** Cancelled despatches too. Default false. */
   includeCancelled: Schema.optionalKey(Schema.Boolean),
+};
+
+/** The shipped lines that went early, on time and late against their due dates. */
+export const DespatchTimingCounts = Schema.Struct({
+  early: Schema.Int,
+  onTime: Schema.Int,
+  late: Schema.Int,
+});
+export type DespatchTimingCounts = typeof DespatchTimingCounts.Type;
+
+export const ListDespatchHistoryPayload = Schema.Struct({
+  ...despatchHistoryFilters,
   /** `date` (newest first, the default), `note` (by BOL) or `order` (by order and line). */
   sort: Schema.optionalKey(Schema.Literals(["date", "note", "order"])),
   ...Paging,
@@ -830,6 +842,16 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: ListDespatchHistoryPayload,
     success: Schema.Array(DespatchHistoryLine),
   }),
+  /** How many of the lines `listDespatchHistory` finds went early, on time and late. */
+  Rpc.make("despatchTimingCounts", {
+    payload: despatchHistoryFilters,
+    success: DespatchTimingCounts,
+  }),
+  /** `listDespatchHistory` a page at a time, with no cap. */
+  Rpc.make("pageDespatchHistory", {
+    payload: { ...ListDespatchHistoryPayload.fields, ...PageRequest },
+    success: ListPage(DespatchHistoryLine),
+  }),
   Rpc.make("rescheduleDeliveries", {
     payload: RescheduleDeliveriesPayload,
     /** How many rows moved. */
@@ -856,6 +878,11 @@ export class DespatchRpcs extends RpcGroup.make(
   Rpc.make("listDraftDespatches", {
     payload: ListDraftDespatchesPayload,
     success: Schema.Array(DraftDespatchSummary),
+  }),
+  /** `listDraftDespatches` a page at a time, with no cap. */
+  Rpc.make("pageDraftDespatches", {
+    payload: { ...ListDraftDespatchesPayload.fields, ...PageRequest },
+    success: ListPage(DraftDespatchSummary),
   }),
   Rpc.make("getDraftDespatch", {
     payload: { draftNo: DraftNo },

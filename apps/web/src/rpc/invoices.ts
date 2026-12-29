@@ -2,6 +2,7 @@ import type { CustomerCode, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import { monthKey, todayIso } from "@/lib/format";
+import { wholeListAtom } from "@/lib/paged-list";
 import { despatchKey } from "@/rpc/despatch";
 import { keys, RlOneClient } from "@/rpc-client";
 
@@ -107,24 +108,21 @@ export const invoiceRangeAtom = (range: {
     { reactivityKeys: [invoicesKey] },
   );
 
-/** The most documents the by-part register lists; the screen says so when it is reached. */
-export const PART_INVOICES_LIMIT = 500;
-
 /**
- * Invoices and credit notes with a line for one part, newest first (OrderlineBOX's invoice
- * lookup by part).
+ * Every invoice and credit note with a line for one part, newest first (OrderlineBOX's invoice
+ * lookup by part), page by page.
  */
 export const partInvoicesQuery = (partId: number) =>
-  RlOneClient.query(
-    "listInvoices",
-    { partId, limit: PART_INVOICES_LIMIT },
-    { reactivityKeys: [invoicesKey] },
+  wholeListAtom(
+    "pageInvoices",
+    { partId },
+    { reactivityKeys: [invoicesKey], rowKey: (invoice) => invoice.invoiceNo },
   );
 
 /** Price units for manual invoice lines (EAC, THO, LOT, ...). */
 export const priceUnitsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "unit", limit: 500 },
+  { kind: "unit" },
   { timeToLive: "5 minutes" },
 );
 
@@ -134,7 +132,7 @@ export const priceUnitsAtom = RlOneClient.query(
  */
 export const invoiceTaxCodesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "tax_code", includeInactive: true, limit: 500 },
+  { kind: "tax_code", includeInactive: true },
   { timeToLive: "5 minutes" },
 );
 
@@ -144,14 +142,14 @@ export const invoiceTaxCodesAtom = RlOneClient.query(
  */
 export const incomeAccountsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "income_account", limit: 500 },
+  { kind: "income_account" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 
 /** The charge items (charge type codes) a manual invoice line can bill. */
 export const chargeItemsAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "charge_type", limit: 500 },
+  { kind: "charge_type" },
   { reactivityKeys: [keys.referenceCodes] },
 );
 

@@ -1554,6 +1554,16 @@ export class StockSheet extends Schema.Class<StockSheet>("StockSheet")({
 
 const QuoteRef = { quoteNo: QuoteNo };
 
+/** What `searchQuotesBySize` and `pageQuotesBySize` filter by. */
+const searchQuotesBySizeFilters = {
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
+  /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
+  tolerance16ths: Schema.optionalKey(Sixteenths),
+  customerCode: Schema.optionalKey(AccountCode),
+};
+
 export class QuoteRpcs extends RpcGroup.make(
   // Settings, rate tables and price books (everything the engine needs, in one call).
   Rpc.make("getQuotingSetup", {
@@ -1660,16 +1670,13 @@ export class QuoteRpcs extends RpcGroup.make(
    * (`searchSpecsBySize`).
    */
   Rpc.make("searchQuotesBySize", {
-    payload: {
-      length16ths: Sixteenths,
-      width16ths: Sixteenths,
-      depth16ths: Sixteenths,
-      /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
-      tolerance16ths: Schema.optionalKey(Sixteenths),
-      customerCode: Schema.optionalKey(AccountCode),
-      ...Paging,
-    },
+    payload: { ...searchQuotesBySizeFilters, ...Paging },
     success: Schema.Array(QuoteSizeMatch),
+  }),
+  /** `searchQuotesBySize` a page at a time, with no cap. */
+  Rpc.make("pageQuotesBySize", {
+    payload: { ...searchQuotesBySizeFilters, ...PageRequest },
+    success: ListPage(QuoteSizeMatch),
   }),
   Rpc.make("summarizeQuotes", {
     payload: QuoteFilter,

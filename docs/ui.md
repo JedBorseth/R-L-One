@@ -211,9 +211,15 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 - **No pages.** A list is continuous. One held in the browser ends with `DataTableScrollRows`
   (`infinite.tsx`): it shows the first rows and more as the user scrolls, as many at a time as
   their "Rows to load at a time" preference, and says how many there are. Pass `auto={false}`
-  where more of the page follows the table, and `limit` when the RPC stops at a number of rows.
-  The plain `DataTable` (`components/data-table.tsx`) and `ReportTable` do the same by themselves
-  past 100 rows, and so can a hand-made table with `useGrowingRows` (`growing.tsx`). They draw
+  where more of the page follows the table.
+- **No caps.** A list that grows with the business never stops at a number of rows. One RPC
+  answers it a page at a time (`page*`, [api-phase-1.md](api-phase-1.md#paged-lists)), and the
+  screen either loads as it is scrolled (`PagedView` with a `pagedQuery`, or `useInfiniteList`
+  under a `useDataTable`) or, when it totals, prints or sorts the rows itself, loads every page
+  (`wholeListAtom`; take totals, prints and exports from `everyRow`, which waits for the last).
+  `limit` on a `list*` query is for a few rows on purpose: a picker, "the latest five".
+- **Long tables draw as they are scrolled.** The plain `DataTable` (`components/data-table.tsx`) and `ReportTable` draw
+  their first 100 rows and then more, and so can a hand-made table with `useGrowingRows` (`growing.tsx`). They draw
   every row before the page prints and when the user presses Ctrl+F. Work totals, exports and
   tick-all out from the rows, never from what is drawn.
 - **The head stays in view.** A list's search box, filters and column headings stay under the

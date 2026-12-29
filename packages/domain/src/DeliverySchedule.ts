@@ -2,7 +2,14 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { FollowFilters, IsoDate, RowId, ValidationFailed } from "./Common.ts";
+import {
+  FollowFilters,
+  IsoDate,
+  ListPage,
+  PageRequest,
+  RowId,
+  ValidationFailed,
+} from "./Common.ts";
 import { DeliveryMethod } from "./Delivery.ts";
 import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
@@ -117,6 +124,12 @@ export class DeliveryScheduleRpcs extends RpcGroup.make(
   Rpc.make("deliverySchedule", {
     payload: DeliverySchedulePayload,
     success: Schema.Array(ScheduleRow),
+    error: ValidationFailed,
+  }),
+  /** `deliverySchedule` a page at a time, with no cap. */
+  Rpc.make("pageDeliverySchedule", {
+    payload: { ...DeliverySchedulePayload.fields, ...PageRequest },
+    success: ListPage(ScheduleRow),
     error: ValidationFailed,
   }),
   /**

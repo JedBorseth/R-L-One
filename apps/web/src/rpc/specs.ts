@@ -1,5 +1,5 @@
 import type { SpecSampleMaking, SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
-import { wholeListAtom } from "@/lib/paged-list";
+import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
@@ -40,11 +40,7 @@ export const specSummaryQuery = (specNo: string, archived: boolean) =>
 
 /** The unapproved items a member of staff created: "My unapproved specs" on My CRM. */
 export const unapprovedSpecsCreatedByQuery = (email: string) =>
-  RlOneClient.query(
-    "listSpecs",
-    { createdBy: email, status: "unapproved", limit: 200 },
-    { reactivityKeys: [specsKey] },
-  );
+  pagedQuery("pageSpecs", { createdBy: email, statuses: ["unapproved"] }, specCataloguePaging);
 
 /** Sample lists refetch on this key after a request is made or answered. */
 export const specSamplesKey = "spec-samples";
@@ -54,14 +50,17 @@ export interface SpecSamplesFilter {
   readonly customerCode?: string;
   readonly status?: SpecSampleStatus;
   readonly making?: SpecSampleMaking;
-  readonly limit?: number;
 }
 
 /** Refetches with production too: each sample shows how far its job has got. */
+const specSampleKeys = { reactivityKeys: [specSamplesKey, productionKey] };
+
 export const specSamplesQuery = (filter: SpecSamplesFilter) =>
-  RlOneClient.query("listSpecSamples", filter, {
-    reactivityKeys: [specSamplesKey, productionKey],
-  });
+  RlOneClient.query("listSpecSamples", filter, specSampleKeys);
+
+/** The same samples a page at a time, for the Samples screen. */
+export const specSamplesList = (filter: SpecSamplesFilter) =>
+  pagedQuery("pageSpecSamples", filter, { ...specSampleKeys, rowKey: (sample) => sample.id });
 
 /**
  * Specs whose number, references, description or customer contain `search`, for pickers. With
@@ -139,7 +138,6 @@ export const costSpecMutation = RlOneClient.mutation("costSpec");
 /** Classifications (Setup > Codes), for a spec's classification. */
 export const classificationsAtom = RlOneClient.query("listReferenceCodes", {
   kind: "classification",
-  limit: 500,
 });
 
 /** A spec's document list refetches on this key after one is added, changed or removed. */

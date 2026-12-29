@@ -31,9 +31,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
+import { wholeListAtom } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
-import { RlOneClient } from "@/rpc-client";
 
 /**
  * Balance list (OrderlineBOX PCKt031): a customer's open order lines due by a date, for one
@@ -178,16 +178,15 @@ function BalanceLines({
 }) {
   const atom = useMemo(
     () =>
-      RlOneClient.query(
-        "listDespatchableLines",
+      wholeListAtom(
+        "pageDespatchableLines",
         {
           customerCode: customerCode as never,
           includeWithoutStock: true,
           dueTo: dueBy as IsoDate,
           ...(address === undefined ? {} : { deliveryAddressId: address }),
-          limit: 500,
         },
-        { reactivityKeys: [despatchKey] },
+        { reactivityKeys: [despatchKey], rowKey },
       ),
     [customerCode, address, dueBy],
   );
@@ -198,6 +197,7 @@ function BalanceLines({
   }
   if (!AsyncResult.isSuccess(result)) return <Skeleton className="h-40 rounded-xl" />;
   const lines = result.value;
+  const loadingMore = result.waiting;
   if (lines.length === 0) {
     return (
       <PrintNotice
@@ -217,6 +217,7 @@ function BalanceLines({
               <th className="w-8">
                 <Checkbox
                   checked={selected.length === lines.length}
+                  disabled={loadingMore}
                   onCheckedChange={(v) =>
                     setPicked(
                       v === true
@@ -308,13 +309,15 @@ function BalanceLines({
       </TableFrame>
       <div className="flex items-center justify-between gap-3 print:hidden">
         <p className="text-muted-foreground text-sm">
-          {selected.length === 0
-            ? "Tick the lines to print."
-            : `${selected.length} ${selected.length === 1 ? "line" : "lines"} on the list.`}
+          {loadingMore
+            ? "Loading more lines…"
+            : selected.length === 0
+              ? "Tick the lines to print."
+              : `${selected.length} ${selected.length === 1 ? "line" : "lines"} on the list.`}
         </p>
         <PrintButton
           label="Print balance list"
-          disabled={selected.length === 0}
+          disabled={selected.length === 0 || loadingMore}
           printOnOpen={false}
         />
       </div>

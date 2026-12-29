@@ -4,11 +4,13 @@ import {
   Forbidden,
   type SpecDetail,
   SpecRpcs,
+  type SpecSample,
   SpecSizeMatch,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
+import { offsetPage, onRows } from "../shared/Paging.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
 import { redactSample, redactSpec, redactSpecSummary } from "./redact.ts";
 import { SampleJobs } from "./SampleJobs.ts";
@@ -39,6 +41,20 @@ export const SpecsLive = Layer.mergeAll(
   (specs) => Layer.provideMerge(SpecCostingRepo.live, specs),
 );
 
+const visibleMatches = <E, R>(matches: Effect.Effect<ReadonlyArray<SpecSizeMatch>, E, R>) =>
+  Effect.gen(function* () {
+    const rows = yield* matches;
+    const user = yield* CurrentUser;
+    return rows.map((m) => new SpecSizeMatch({ ...m, spec: redactSpecSummary(user, m.spec) }));
+  });
+
+const visibleSamples = <E, R>(samples: Effect.Effect<ReadonlyArray<SpecSample>, E, R>) =>
+  Effect.gen(function* () {
+    const rows = yield* samples;
+    const user = yield* CurrentUser;
+    return rows.map((row) => redactSample(user, row));
+  });
+
 export const SpecHandlers = SpecRpcs.toLayer(
   Effect.gen(function* () {
     const specs = yield* SpecRepo;
@@ -65,14 +81,8 @@ export const SpecHandlers = SpecRpcs.toLayer(
           const user = yield* CurrentUser;
           return { ...page, rows: page.rows.map((row) => redactSpecSummary(user, row)) };
         }),
-      searchSpecsBySize: (query) =>
-        Effect.gen(function* () {
-          const rows = yield* specs.searchBySize(query);
-          const user = yield* CurrentUser;
-          return rows.map(
-            (m) => new SpecSizeMatch({ ...m, spec: redactSpecSummary(user, m.spec) }),
-          );
-        }),
+      searchSpecsBySize: (query) => visibleMatches(specs.searchBySize(query)),
+      pageSpecsBySize: (query) => onRows(offsetPage(specs.searchBySize, query), visibleMatches),
       getSpec: (ref) => visible(specs.get(ref)),
       // A spec made from a style takes its glue flap, blank, scores and route from it.
       createSpec: (input) => visible(costing.fillNew(input).pipe(Effect.flatMap(specs.create))),
@@ -135,12 +145,8 @@ export const SpecHandlers = SpecRpcs.toLayer(
       archiveOldSpecs: (input) => specs.archiveOld(input),
       listSpecEvents: ({ specNo }) => specs.listEvents(specNo),
       setToolLocation: (input) => specs.setToolLocation(input),
-      listSpecSamples: (query) =>
-        Effect.gen(function* () {
-          const rows = yield* specs.listSamples(query);
-          const user = yield* CurrentUser;
-          return rows.map((row) => redactSample(user, row));
-        }),
+      listSpecSamples: (query) => visibleSamples(specs.listSamples(query)),
+      pageSpecSamples: (query) => onRows(offsetPage(specs.listSamples, query), visibleSamples),
       listSpecDocuments: ({ specNo }) => documents.list(specNo),
       addSpecDocument: (input) => documents.add(input),
       updateSpecDocument: (input) => documents.update(input),
@@ -150,8 +156,10 @@ export const SpecHandlers = SpecRpcs.toLayer(
       makeSpecSample: ({ id }) => samples.make(id),
       replySpecSample: (input) => specs.replySample(input),
       listCustomerPrices: (query) => prices.list(query),
+      pageCustomerPrices: (query) => offsetPage(prices.list, query),
       setCustomerPriceBands: (input) => prices.setBands(input),
       listCustomerPriceHistory: (query) => prices.history(query),
+      pageCustomerPriceHistory: (query) => offsetPage(prices.history, query),
       getDeliverToPricing: ({ customerPriceId }) =>
         prices.deliverToPricing(customerPriceId).pipe(Effect.flatMap(blankPricingCosts)),
       approveDeliverToPrices: (input) =>

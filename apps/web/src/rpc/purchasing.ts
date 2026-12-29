@@ -1,5 +1,5 @@
 import type { BoardOrderKind, IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
-import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
+import { firstPageAtom, pagedQuery, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every purchasing query. */
@@ -111,14 +111,13 @@ export const purchaseFollowUpsAtom = (filter: {
   readonly poNo?: number;
   readonly openOnly?: boolean;
 }) =>
-  RlOneClient.query(
-    "listPurchaseFollowUps",
+  wholeListAtom(
+    "pagePurchaseFollowUps",
     {
       ...(filter.poNo === undefined ? {} : { poNo: filter.poNo }),
       ...(filter.openOnly ? { openOnly: true } : {}),
-      limit: 500,
     },
-    { reactivityKeys: [purchasingKey] },
+    { reactivityKeys: [purchasingKey], rowKey: (followUp) => followUp.id },
   );
 
 export const clearPurchaseFollowUpAtom = RlOneClient.mutation("clearPurchaseFollowUp");
@@ -184,18 +183,23 @@ export const staleBoardOrderLinesAtom = (filter: {
   readonly orderedBefore: IsoDate;
   readonly customerFrom?: string;
   readonly customerTo?: string;
-}) => RlOneClient.query("listStaleBoardOrderLines", filter, { reactivityKeys: [purchasingKey] });
+}) =>
+  wholeListAtom("pageStaleBoardOrderLines", filter, {
+    reactivityKeys: [purchasingKey],
+    rowKey: (line) => line.id,
+  });
 export const cancelPurchaseOrderLinesAtom = RlOneClient.mutation("cancelPurchaseOrderLines");
 
 /** Supplier quote requests (PCKp023). */
 export const supplierRequestsKey = "supplier-requests";
-export const supplierRequestsAtom = (filter: {
+export const supplierRequestsList = (filter: {
   readonly supplierCode?: string;
   readonly specNo?: string;
   readonly includeClosed?: boolean;
 }) =>
-  RlOneClient.query("listSupplierRequests", filter, {
+  pagedQuery("pageSupplierRequests", filter, {
     reactivityKeys: [supplierRequestsKey],
+    rowKey: (request) => request.requestNo,
   });
 export const supplierRequestAtom = (requestNo: number) =>
   RlOneClient.query("getSupplierRequest", { requestNo }, { reactivityKeys: [supplierRequestsKey] });
@@ -215,7 +219,6 @@ export const jobsWithoutBoardAtom = RlOneClient.query(
 /** The standard notes a buyer can put on a PO (Setup, Code tables, Standard PO notes). */
 export const standardPoNotesAtom = RlOneClient.query("listReferenceCodes", {
   kind: "standard_po_note",
-  limit: 500,
 });
 
 /** Purchase order lines bought for a sales order: board and bought-in items for its lines. */

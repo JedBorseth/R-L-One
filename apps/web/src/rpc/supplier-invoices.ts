@@ -1,4 +1,5 @@
 import type { IsoDate, PurchaseInvoiceStatus } from "@rl-one/domain";
+import { pagedQuery } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 import { purchasingKey } from "./purchasing";
 
@@ -42,25 +43,33 @@ export const unallocatedReceiptsAtom = (filter: {
     { reactivityKeys: [purchasingKey] },
   );
 
-export const purchaseInvoicesAtom = (filter: {
+interface PurchaseInvoicesFilter {
   readonly supplierCode?: string | undefined;
   readonly status?: PurchaseInvoiceStatus | undefined;
   readonly search?: string | undefined;
   readonly invoicedFrom?: IsoDate | undefined;
   readonly invoicedTo?: IsoDate | undefined;
-}) =>
-  RlOneClient.query(
-    "listPurchaseInvoices",
-    {
-      ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
-      ...(filter.status ? { status: filter.status } : {}),
-      ...(filter.search?.trim() ? { search: filter.search.trim() } : {}),
-      ...(filter.invoicedFrom ? { invoicedFrom: filter.invoicedFrom } : {}),
-      ...(filter.invoicedTo ? { invoicedTo: filter.invoicedTo } : {}),
-      limit: 500,
-    },
-    { reactivityKeys: [purchasingKey] },
-  );
+}
+const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) => ({
+  ...(filter.supplierCode ? { supplierCode: filter.supplierCode } : {}),
+  ...(filter.status ? { status: filter.status } : {}),
+  ...(filter.search?.trim() ? { search: filter.search.trim() } : {}),
+  ...(filter.invoicedFrom ? { invoicedFrom: filter.invoicedFrom } : {}),
+  ...(filter.invoicedTo ? { invoicedTo: filter.invoicedTo } : {}),
+});
+
+/** One supplier's invoices with a number like the one typed, to warn it is already in. */
+export const purchaseInvoicesAtom = (filter: PurchaseInvoicesFilter) =>
+  RlOneClient.query("listPurchaseInvoices", purchaseInvoicesPayload(filter), {
+    reactivityKeys: [purchasingKey],
+  });
+
+/** Every invoice that matches, a page at a time. */
+export const purchaseInvoicesList = (filter: PurchaseInvoicesFilter) =>
+  pagedQuery("pagePurchaseInvoices", purchaseInvoicesPayload(filter), {
+    reactivityKeys: [purchasingKey],
+    rowKey: (invoice) => invoice.id,
+  });
 
 export const purchaseInvoiceAtom = (id: number) =>
   RlOneClient.query("getPurchaseInvoice", { id }, { reactivityKeys: [purchasingKey] });

@@ -1,3 +1,4 @@
+import { wholeListAtom } from "@/lib/paged-list";
 import { invoicesKey } from "@/rpc/invoices";
 import { RlOneClient } from "@/rpc-client";
 
@@ -32,8 +33,9 @@ export const invoiceAmendmentsAtom = (invoiceNo: number) =>
   );
 
 export const creditOverridesAtom = (customerCode?: string) =>
-  RlOneClient.query("listCreditOverrides", customerCode ? { customerCode } : {}, {
+  wholeListAtom("pageCreditOverrides", customerCode ? { customerCode } : {}, {
     reactivityKeys: [creditOverridesKey],
+    rowKey: (override) => override.id,
   });
 
 /** The customer's unused overrides, for order entry and despatch. */

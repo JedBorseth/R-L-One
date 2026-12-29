@@ -8,6 +8,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { PagedView } from "@/components/paged-view";
 import { StepLine } from "@/components/production/job-step";
 import { stepSentence } from "@/components/production/job-step-text";
 import {
@@ -20,11 +21,9 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { date, dateTime, qty, text, todayIso } from "@/lib/format";
+import { pagedQuery } from "@/lib/paged-list";
 import { searchParams, string } from "@/lib/search-params";
 import { machineJobsQuery } from "@/rpc/production";
-import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 200;
 
 const bookingsSearch = searchParams({
   machine: string,
@@ -195,13 +194,16 @@ function BookingsPage() {
       : search.machine && !/^[A-Z0-9]{1,6}$/.test(search.machine)
         ? `No machine has the code “${search.machine}”.`
         : null;
-  const atom = RlOneClient.query("listBookings", {
-    ...(search.machine && !unreadable ? { machineCode: search.machine } : {}),
-    ...(search.job && !unreadable ? { woNo: job } : {}),
-    ...(search.from ? { from: search.from as IsoDate } : {}),
-    ...(search.to ? { to: search.to as IsoDate } : {}),
-    limit: LIMIT,
-  });
+  const list = pagedQuery(
+    "pageBookings",
+    {
+      ...(search.machine && !unreadable ? { machineCode: search.machine } : {}),
+      ...(search.job && !unreadable ? { woNo: job } : {}),
+      ...(search.from ? { from: search.from as IsoDate } : {}),
+      ...(search.to ? { to: search.to as IsoDate } : {}),
+    },
+    { rowKey: (b) => b.id },
+  );
 
   return (
     <Page
@@ -248,17 +250,16 @@ function BookingsPage() {
               {unreadable}
             </p>
           ) : (
-            <QueryView atom={atom}>
+            <PagedView query={list} noun="bookings">
               {(rows) => (
                 <DataTable
                   rows={rows}
                   columns={columns}
                   rowKey={(b) => b.id}
-                  limit={LIMIT}
                   empty="No bookings match."
                 />
               )}
-            </QueryView>
+            </PagedView>
           )}
         </div>
       </Section>

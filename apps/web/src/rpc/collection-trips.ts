@@ -1,4 +1,5 @@
 import type { ListCollectionTripsPayload } from "@rl-one/domain";
+import { wholeListAtom } from "@/lib/paged-list";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
@@ -10,7 +11,10 @@ export const collectionTripsKey = "collection-trips";
 export const collectionKeys = [collectionTripsKey, purchasingKey];
 
 export const collectionTripListAtom = (input: ListCollectionTripsPayload) =>
-  RlOneClient.query("listCollectionTrips", input, { reactivityKeys: [collectionTripsKey] });
+  wholeListAtom("pageCollectionTrips", input, {
+    reactivityKeys: [collectionTripsKey],
+    rowKey: (trip) => trip.tripNo,
+  });
 
 export const collectionTripAtom = (tripNo: number) =>
   RlOneClient.query("getCollectionTrip", { tripNo }, { reactivityKeys: [collectionTripsKey] });

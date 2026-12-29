@@ -124,7 +124,11 @@ export const customerDespatchableLinesAtom = (customerCode: string) =>
   );
 
 /** Draft despatch notes still to confirm, by date. */
-export const openDraftsAtom = RlOneClient.query("listDraftDespatches", { limit: 500 }, keys);
+export const openDraftsAtom = wholeListAtom(
+  "pageDraftDespatches",
+  {},
+  { ...keys, rowKey: (draft) => draft.draftNo },
+);
 
 /** One draft despatch note with its lines. */
 export const draftDespatchAtom = (draftNo: number) =>

@@ -188,12 +188,15 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
           return yield* proofs.get(despatchNo);
         }),
       listDespatchHistory: (input) => visibleHistory(history.list(input)),
+      despatchTimingCounts: (input) => history.timing(input),
+      pageDespatchHistory: (input) => onRows(offsetPage(history.list, input), visibleHistory),
       rescheduleDeliveries: (input) =>
         requirements.reschedule(input).pipe(Effect.map((moved) => ({ moved }))),
       listOrderNotes: ({ orderNo }) => requirements.listNotes(orderNo),
       addOrderNote: ({ orderNo, note }) => requirements.addNote(orderNo, note),
       createDraftDespatch: (input) => visibleDraft(drafts.create(input)),
       listDraftDespatches: (input) => drafts.list(input),
+      pageDraftDespatches: (input) => offsetPage(drafts.list, input),
       getDraftDespatch: ({ draftNo }) => visibleDraft(drafts.get(draftNo)),
       confirmDraftDespatch: (input) => visible(drafts.confirm(input)),
       cancelDraftDespatch: ({ draftNo, reason }) => visibleDraft(drafts.cancel(draftNo, reason)),

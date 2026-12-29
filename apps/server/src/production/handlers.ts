@@ -96,6 +96,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       bookProductionBatch: (input) => bookings.bookBatch(input),
       correctBooking: (input) => bookings.correct(input),
       listBookings: (input) => bookings.list(input),
+      pageBookings: (input) => offsetPage(bookings.list, input),
       issueMaterial: (input) =>
         Effect.gen(function* () {
           const rows = yield* bookings.issue(input);

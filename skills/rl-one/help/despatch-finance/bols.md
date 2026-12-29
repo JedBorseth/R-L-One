@@ -50,10 +50,10 @@ Three buttons sit above the shipped lines:
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;
   a BOL with no weight shows none.
 - Without `prices.view` the shipped lines show weight only, and the export has no Value column.
-- The screen lists the first 500 lines that match and says so under the table; Print list and
-  Export CSV take all of them.
+- More lines load as you scroll. The early, on time and late counts, Print list and Export CSV
+  cover every line that matches, loaded or not.
 - One print run takes 100 BOLs at most. **Print BOLs** is greyed out when the list holds more,
-  or is cut off at 500 lines: narrow the list down.
+  or says so when you press it: narrow the list down.
 - This screen took over from Shipping history and the Shipping screen's History tab. Old links
   to Shipping history open the By shipped line view.
 

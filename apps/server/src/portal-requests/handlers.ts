@@ -13,6 +13,7 @@ import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { CallOffRepo } from "../sales/CallOffRepo.ts";
 import { OrderEntryLive, SalesOrderLive } from "../sales/handlers.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { offsetPage, onRows } from "../shared/Paging.ts";
 import { PortalRequestRepo } from "./PortalRequestRepo.ts";
 import { RequestDecisions } from "./RequestDecisions.ts";
 
@@ -43,6 +44,9 @@ const visible = <E, R>(request: Effect.Effect<CustomerRequest, E, R>) =>
     });
   });
 
+const visibleAll = <E, R>(effect: Effect.Effect<ReadonlyArray<CustomerRequest>, E, R>) =>
+  Effect.flatMap(effect, (rows) => Effect.forEach(rows, (r) => visible(Effect.succeed(r))));
+
 /** What accepting a request of each kind needs; declining it needs the same. */
 const decidePermission = { quote: "estimating.edit", order: "orders.edit" } as const;
 
@@ -52,11 +56,8 @@ export const CustomerRequestHandlers = CustomerRequestRpcs.toLayer(
     const repo = yield* PortalRequestRepo;
     const decisions = yield* RequestDecisions;
     return {
-      listCustomerRequests: (filter) =>
-        Effect.gen(function* () {
-          const rows = yield* repo.list(filter);
-          return yield* Effect.forEach(rows, (r) => visible(Effect.succeed(r)));
-        }),
+      listCustomerRequests: (filter) => visibleAll(repo.list(filter)),
+      pageCustomerRequests: (filter) => onRows(offsetPage(repo.list, filter), visibleAll),
       getCustomerRequest: ({ id }) => visible(repo.get(id)),
       acceptQuoteRequest: (input) => visible(decisions.acceptQuote(input)),
       acceptOrderRequest: (input) => visible(decisions.acceptOrder(input)),

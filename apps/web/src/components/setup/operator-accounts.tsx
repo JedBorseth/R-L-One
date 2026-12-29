@@ -45,7 +45,6 @@ function Operators({ links }: { readonly links: ReadonlyArray<OperatorAccount> }
       rows={operators}
       columns={columns}
       rowKey={(o) => o.code}
-      limit={500}
       empty="No operators yet."
     />
   );

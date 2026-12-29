@@ -42,6 +42,7 @@ import type * as Statement from "effect/sql/Statement";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import type { PageBounds } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import { estimatedPallets, SHIP_TO_ADDRESS, SHIP_TO_RESTRICTIONS } from "./planningSql.ts";
@@ -383,7 +384,7 @@ export class TripService extends Context.Service<
     readonly plan: (
       input: PlanTripsPayload,
     ) => Effect.Effect<TripPlanResult, ValidationFailed, CurrentUser>;
-    readonly list: (input: ListTripsPayload) => Effect.Effect<ReadonlyArray<Trip>>;
+    readonly list: (input: ListTripsPayload & PageBounds) => Effect.Effect<ReadonlyArray<Trip>>;
     readonly planLines: (
       input: PlanOrderLinesPayload,
     ) => Effect.Effect<void, NotFound | InvalidState>;
@@ -935,7 +936,7 @@ export class TripService extends Context.Service<
         };
       });
 
-      const list = Effect.fn("TripService.list")(function* (input: ListTripsPayload) {
+      const list = Effect.fn("TripService.list")(function* (input: ListTripsPayload & PageBounds) {
         const statuses: ReadonlyArray<TripStatus> | null =
           input.status === undefined
             ? null
@@ -954,7 +955,7 @@ export class TripService extends Context.Service<
           SELECT r.trip_no AS "tripNo" FROM trips r
           WHERE ${sql.and(filters)}
           ORDER BY r.trip_date DESC, r.trip_no DESC
-          LIMIT ${TRIP_LIST_LIMIT}
+          LIMIT ${input.limit ?? TRIP_LIST_LIMIT} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.orDie);
         if (nos.length === 0) return [];
         return yield* tripsWhere(sql`r.trip_no IN ${sql.in(nos.map((n) => n.tripNo))}`);

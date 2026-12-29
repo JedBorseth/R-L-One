@@ -43,7 +43,7 @@ The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
 - **Export CSV** saves every row that matches as a file Excel opens, with each of those fields
   in its own column, and a call-off's number and reference. Value is left out without `prices.view`.
 
-The screen lists the first 500 rows; Print list and Export CSV take all of them.
+Every row that matches is listed. Print list and Export CSV wait until all have loaded.
 
 ## Reschedule lines
 

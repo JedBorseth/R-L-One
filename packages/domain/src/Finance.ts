@@ -7,8 +7,10 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
   NonNegative,
   NotFound,
+  PageRequest,
   RowId,
   UnknownReference,
   ValidationFailed,
@@ -327,6 +329,11 @@ export class FinanceRpcs extends RpcGroup.make(
   Rpc.make("listCreditOverrides", {
     payload: ListCreditOverridesPayload,
     success: Schema.Array(CreditOverride),
+  }),
+  /** `listCreditOverrides` a page at a time, with no cap. */
+  Rpc.make("pageCreditOverrides", {
+    payload: { ...ListCreditOverridesPayload.fields, ...PageRequest },
+    success: ListPage(CreditOverride),
   }),
   Rpc.make("createCreditOverride", {
     payload: CreateCreditOverridePayload,

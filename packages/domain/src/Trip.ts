@@ -7,7 +7,9 @@ import {
   AccountCode,
   InvalidState,
   IsoDate,
+  ListPage,
   NotFound,
+  PageRequest,
   PrintedAddress,
   RowId,
   ValidationFailed,
@@ -501,6 +503,11 @@ export class TripRpcs extends RpcGroup.make(
   Rpc.make("listTrips", {
     payload: ListTripsPayload,
     success: Schema.Array(Trip),
+  }),
+  /** `listTrips` a page at a time, with no cap. */
+  Rpc.make("pageTrips", {
+    payload: { ...ListTripsPayload.fields, ...PageRequest },
+    success: ListPage(Trip),
   }),
   /**
    * Plan open order lines onto a planned trip before they ship, or take them off (null). A

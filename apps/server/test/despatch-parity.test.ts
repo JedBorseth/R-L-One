@@ -469,6 +469,21 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
 
       const late = yield* client.listDespatchHistory({ customerCode, lateOnly: true });
       expect(late.map((h) => h.lineNo)).toEqual([1]);
+
+      // The counts over the list cover every line, however few a page holds.
+      const firstPage = yield* client.pageDespatchHistory({ customerCode, limit: 1 });
+      expect(firstPage.rows).toHaveLength(1);
+      expect(firstPage.next).not.toBeNull();
+      expect(yield* client.despatchTimingCounts({ customerCode })).toEqual({
+        early: 1,
+        onTime: 1,
+        late: 1,
+      });
+      expect(yield* client.despatchTimingCounts({ customerCode, lateOnly: true })).toEqual({
+        early: 0,
+        onTime: 0,
+        late: 1,
+      });
       expect(yield* client.listDespatchHistory({ customerCode, styleNo: "zz0201" })).toHaveLength(
         3,
       );

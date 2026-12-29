@@ -5,15 +5,13 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
+import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, price, qty, text } from "@/lib/format";
+import { pagedQuery } from "@/lib/paged-list";
 import { literal, number, searchParams, string } from "@/lib/search-params";
-import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 200;
 
 const movementsSearch = searchParams({
   part: number,
@@ -58,13 +56,16 @@ function MovementsPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const atom = RlOneClient.query("listStockMovements", {
-    ...(search.part ? { partId: search.part } : {}),
-    ...(search.type ? { type: search.type } : {}),
-    ...(search.from ? { from: search.from as IsoDate } : {}),
-    ...(search.to ? { to: search.to as IsoDate } : {}),
-    limit: LIMIT,
-  });
+  const list = pagedQuery(
+    "pageStockMovements",
+    {
+      ...(search.part ? { partId: search.part } : {}),
+      ...(search.type ? { type: search.type } : {}),
+      ...(search.from ? { from: search.from as IsoDate } : {}),
+      ...(search.to ? { to: search.to as IsoDate } : {}),
+    },
+    { rowKey: (m) => m.id },
+  );
 
   return (
     <Page
@@ -85,17 +86,16 @@ function MovementsPage() {
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
             <PartFilter value={search.part} onChange={(part) => setSearch({ part })} />
           </FilterBar>
-          <QueryView atom={atom}>
+          <PagedView query={list} noun="movements">
             {(rows) => (
               <DataTable
                 rows={rows}
                 columns={showCosts ? columns : columnsWithoutCosts}
                 rowKey={(m) => m.id}
-                limit={LIMIT}
                 empty="No movements match."
               />
             )}
-          </QueryView>
+          </PagedView>
         </div>
       </Section>
     </Page>

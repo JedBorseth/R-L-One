@@ -1338,6 +1338,30 @@ const purchaseOrderLineFilters = {
   sortBy: Schema.optionalKey(PurchaseOrderLineSort),
 };
 
+/** What `listStaleBoardOrderLines` and `pageStaleBoardOrderLines` filter by. */
+const listStaleBoardOrderLinesFilters = {
+  orderedBefore: IsoDate,
+  customerFrom: Schema.optionalKey(AccountCode),
+  customerTo: Schema.optionalKey(AccountCode),
+};
+
+/** What `listPurchaseFollowUps` and `pagePurchaseFollowUps` filter by. */
+const listPurchaseFollowUpsFilters = {
+  poNo: Schema.optionalKey(PositiveInt),
+  supplierCode: Schema.optionalKey(AccountCode),
+  /** Only follow-ups not yet cleared. */
+  openOnly: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What `listGoodsReceipts` and `pageGoodsReceipts` filter by. */
+const listGoodsReceiptsFilters = {
+  poNo: Schema.optionalKey(PositiveInt),
+  supplierCode: Schema.optionalKey(AccountCode),
+  partId: Schema.optionalKey(RowId),
+  receivedFrom: Schema.optionalKey(IsoDate),
+  receivedTo: Schema.optionalKey(IsoDate),
+};
+
 /** Purchase orders and goods-in. */
 export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("listPurchaseOrders", {
@@ -1585,12 +1609,13 @@ export class PurchasingRpcs extends RpcGroup.make(
    * customers in a code range when given. Oldest first, at most 500.
    */
   Rpc.make("listStaleBoardOrderLines", {
-    payload: {
-      orderedBefore: IsoDate,
-      customerFrom: Schema.optionalKey(AccountCode),
-      customerTo: Schema.optionalKey(AccountCode),
-    },
+    payload: listStaleBoardOrderLinesFilters,
     success: Schema.Array(PurchaseOrderBookLine),
+  }),
+  /** `listStaleBoardOrderLines` a page at a time, with no cap. */
+  Rpc.make("pageStaleBoardOrderLines", {
+    payload: { ...listStaleBoardOrderLinesFilters, ...PageRequest },
+    success: ListPage(PurchaseOrderBookLine),
   }),
   /**
    * Cancels several PO lines at once, each by the rules of `cancelPurchaseOrderLine` (refused
@@ -1706,14 +1731,13 @@ export class PurchasingRpcs extends RpcGroup.make(
   }),
   /** Supplier follow-ups raised by goods-in, newest first. */
   Rpc.make("listPurchaseFollowUps", {
-    payload: {
-      poNo: Schema.optionalKey(PositiveInt),
-      supplierCode: Schema.optionalKey(AccountCode),
-      /** Only follow-ups not yet cleared. */
-      openOnly: Schema.optionalKey(Schema.Boolean),
-      ...Paging,
-    },
+    payload: { ...listPurchaseFollowUpsFilters, ...Paging },
     success: Schema.Array(PurchaseFollowUp),
+  }),
+  /** `listPurchaseFollowUps` a page at a time, with no cap. */
+  Rpc.make("pagePurchaseFollowUps", {
+    payload: { ...listPurchaseFollowUpsFilters, ...PageRequest },
+    success: ListPage(PurchaseFollowUp),
   }),
   /** Marks a follow-up resolved, recording who cleared it and when. */
   Rpc.make("clearPurchaseFollowUp", {
@@ -1722,15 +1746,13 @@ export class PurchasingRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("listGoodsReceipts", {
-    payload: {
-      poNo: Schema.optionalKey(PositiveInt),
-      supplierCode: Schema.optionalKey(AccountCode),
-      partId: Schema.optionalKey(RowId),
-      receivedFrom: Schema.optionalKey(IsoDate),
-      receivedTo: Schema.optionalKey(IsoDate),
-      ...Paging,
-    },
+    payload: { ...listGoodsReceiptsFilters, ...Paging },
     success: Schema.Array(GoodsReceiptSummary),
+  }),
+  /** `listGoodsReceipts` a page at a time, with no cap. */
+  Rpc.make("pageGoodsReceipts", {
+    payload: { ...listGoodsReceiptsFilters, ...PageRequest },
+    success: ListPage(GoodsReceiptSummary),
   }),
   Rpc.make("getGoodsReceipt", {
     payload: { grnNo: PositiveInt },

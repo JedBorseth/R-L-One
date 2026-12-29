@@ -7,6 +7,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { offsetPage, onRows } from "../shared/Paging.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 
@@ -35,6 +36,12 @@ export const CollectionTripHandlers = CollectionTripRpcs.toLayer(
           const user = yield* CurrentUser;
           return (yield* trips.list(input)).map((t) => collectionTripFor(user, t));
         }),
+      pageCollectionTrips: (input) =>
+        onRows(offsetPage(trips.list, input), (rows) =>
+          CurrentUser.use((user) =>
+            Effect.map(rows, (found) => found.map((t) => collectionTripFor(user, t))),
+          ),
+        ),
       getCollectionTrip: ({ tripNo }) => visible(trips.get(tripNo)),
       createCollectionTrip: (input) => visible(trips.create(input)),
       updateCollectionTrip: (input) => visible(trips.update(input)),

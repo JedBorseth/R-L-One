@@ -1,11 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  COLLECTION_TRIP_LIST_LIMIT,
-  type CollectionTrip,
-  type IsoDate,
-  tripLabel,
-  truckPallets,
-} from "@rl-one/domain";
+import { type CollectionTrip, type IsoDate, tripLabel, truckPallets } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon } from "lucide-react";
@@ -156,7 +150,6 @@ function CollectionTripsPage() {
                 columns={columns}
                 rowKey={(t) => t.tripNo}
                 linkRows
-                limit={COLLECTION_TRIP_LIST_LIMIT}
                 empty="No collection trips match."
               />
             )}

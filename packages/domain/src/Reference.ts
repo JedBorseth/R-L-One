@@ -338,7 +338,10 @@ export const addLeadDays = (from: string, days: number): string => {
 };
 
 export class ReferenceRpcs extends RpcGroup.make(
-  /** Codes of one kind by sort order, active only unless `includeInactive`. */
+  /**
+   * Codes of one kind by sort order, active only unless `includeInactive`. All of them unless
+   * `limit` is given: a picker that left codes out would hide them.
+   */
   Rpc.make("listReferenceCodes", {
     payload: {
       kind: ReferenceCodeKind,

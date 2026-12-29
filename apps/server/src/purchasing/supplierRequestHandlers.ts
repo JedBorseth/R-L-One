@@ -7,7 +7,8 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { eachOf, withCosts } from "../stock/redact.ts";
+import { offsetPage } from "../shared/Paging.ts";
+import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
 import { SupplierRequests } from "./SupplierRequests.ts";
 
 /** A supplier's prices are costs: blanked for staff without `costs.view`. */
@@ -22,6 +23,8 @@ export const SupplierRequestHandlers = SupplierRequestRpcs.toLayer(
     const repo = yield* SupplierRequests;
     return {
       listSupplierRequests: (input) => repo.list(input).pipe(withCosts(eachOf(blankRequest))),
+      pageSupplierRequests: (input) =>
+        offsetPage(repo.list, input).pipe(withCosts(eachRowOf(blankRequest))),
       getSupplierRequest: ({ requestNo }) => repo.get(requestNo).pipe(withCosts(blankRequest)),
       createSupplierRequest: (input) => repo.create(input).pipe(withCosts(blankRequest)),
       updateSupplierRequest: (input) => repo.update(input).pipe(withCosts(blankRequest)),

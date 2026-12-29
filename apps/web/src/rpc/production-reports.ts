@@ -31,6 +31,6 @@ export const productionOeeQuery = (input: ProductionReportInput) =>
 /** Cost centres, for the efficiency report's filter. */
 export const costCentresAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "cost_centre", limit: 500 },
+  { kind: "cost_centre" },
   { timeToLive: "5 minutes" },
 );

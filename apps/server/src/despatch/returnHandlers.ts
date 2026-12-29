@@ -4,7 +4,8 @@ import * as Layer from "effect/Layer";
 import { InvoiceService } from "../invoicing/InvoiceService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
-import { eachOf, withCosts } from "../stock/redact.ts";
+import { offsetPage } from "../shared/Paging.ts";
+import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
 import { CustomerReturns } from "./CustomerReturns.ts";
 
 /** What the goods cost is for staff with `costs.view`. */
@@ -20,6 +21,8 @@ export const CustomerReturnHandlers = CustomerReturnRpcs.toLayer(
     return {
       recordCustomerReturn: (input) => returns.record(input).pipe(withCosts(blankReturn)),
       listCustomerReturns: (input) => returns.list(input).pipe(withCosts(eachOf(blankReturn))),
+      pageCustomerReturns: (input) =>
+        offsetPage(returns.list, input).pipe(withCosts(eachRowOf(blankReturn))),
       getCustomerReturn: ({ returnNo }) => returns.get(returnNo).pipe(withCosts(blankReturn)),
       creditCustomerReturn: (input) => returns.credit(input).pipe(withCosts(blankReturn)),
       linkCustomerReturnCredit: ({ returnNo, creditNoteNo }) =>

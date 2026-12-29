@@ -30,7 +30,7 @@ import {
   supplierPriceHistoryAtom,
   supplierPriceKeys,
 } from "@/rpc/price-changes";
-import { RlOneClient } from "@/rpc-client";
+import { suppliersAtom } from "@/rpc/suppliers";
 
 /** A supplier code; one that looks like a number arrives from the URL as a number. */
 const code = (value: unknown) =>
@@ -42,8 +42,6 @@ export const Route = createFileRoute("/_staff/setup/supplier-prices")({
   validateSearch: supplierPricesSearch,
   component: SupplierPricesPage,
 });
-
-const suppliersAtom = RlOneClient.query("listSuppliers", { inactive: false, limit: 500 });
 
 const ROUNDING: ReadonlyArray<readonly [PriceIncreaseRounding, string]> = [
   ["none", "No rounding"],
@@ -80,7 +78,9 @@ function ChangeForm() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const access = useAccess();
-  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []);
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
+    (supplier) => !supplier.inactive,
+  );
   const previewCall = useAtomSet(previewSupplierPriceChangeLookup, { mode: "promiseExit" });
   const applyCall = useAtomSet(applySupplierPriceChangeMutation, { mode: "promiseExit" });
   const [method, setMethod] = useState<SupplierPriceChangeMethod>("pct");
