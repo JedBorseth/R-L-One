@@ -52,7 +52,9 @@ export function useQuotePdfInput({
   const items = useMemo(() => quotes.map((q) => describeQuote(q, ctx)), [quotes, ctx]);
   return useMemo(() => {
     const results = Object.values(loaded).filter((r) => r !== null);
-    if (results.some((r) => AsyncResult.isInitial(r))) return null;
+    // Each field is a different AsyncResult type; only the tag matters here.
+    if (results.some((r) => AsyncResult.isInitial(r as AsyncResult.AsyncResult<unknown, unknown>)))
+      return null;
     const value = <A>(r: AsyncResult.AsyncResult<A, unknown> | null): A | null =>
       r !== null && AsyncResult.isSuccess(r) ? r.value : null;
     const customer = value(loaded.customer);

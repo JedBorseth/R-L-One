@@ -70,7 +70,9 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   // Removing one leaves a single-quote copy, which cannot lose its last item.
   await page.getByRole("button", { name: `Remove quote ${first.reference}` }).click();
   await expect(page).toHaveURL(new RegExp(`nos=(%22)?${second.quoteNo}(%22)?$`));
-  await expect(doc).not.toContainText(first.reference);
+  await expect
+    .poll(async () => (await downloadPdf(page)).pages.join("\n"), { timeout: 30_000 })
+    .not.toContain(first.reference);
   await expect(
     page.getByRole("button", { name: `Remove quote ${second.reference}` }),
   ).toBeDisabled();
