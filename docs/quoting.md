@@ -1030,9 +1030,10 @@ that will also determine the collapsed thickness of an assembled partition."
   piece is 1 on Quoting rates, a setting because nobody has measured one. A pad ships flat, W ×
   L, one board thick. Shipped knocked down, a partition gets no worked-out pallet; a typed
   quantity per pallet still counts.
-- **Bundles.** Bundle qty is a multiple of 5 (quick picks 5, 10, 15, 20, 25; a typed number
-  rounds to the nearest 5); blank takes Quoting rates' **Partitions in a bundle** (25, a
-  placeholder). A bundle is bundle qty × the collapsed thickness high.
+- **Bundles.** Bundle qty is picked from a list: 5, 10, 15, 20 or 25 (December 2026: it is
+  nearly always one of those, and typing into the old box snapped each keystroke to a multiple
+  of 5). It starts at Quoting rates' **Partitions in a bundle** (15). A quote saved with another
+  multiple of 5 keeps it as a choice. A bundle is bundle qty × the collapsed thickness high.
 - **The pallet.** Bundles a layer = the box quotes' layer pattern of the bundle's footprint,
   either way round, with the boxes' overhang; layers = ⌊max stack ÷ bundle height⌋, at least one;
   per pallet = bundles a layer × layers × bundle qty. The pallet, overhang, stack height and truck
