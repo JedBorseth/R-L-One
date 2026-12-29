@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -77,9 +78,7 @@ async function jobFor(request: APIRequestContext, specNo: string) {
 
 async function expectPoPrints(page: Page, poNo: number, text: string) {
   await page.goto(`/purchasing/${poNo}/print`);
-  const line = page.getByTestId("po-line-combination").first();
-  await expect(line).toContainText("Linerboard combination:", { timeout: 30_000 });
-  await expect(line).toContainText(text);
+  expect((await downloadPdf(page)).text).toContain(`Linerboard combination: ${text}`);
 }
 
 test("a grade's combination prints on the item, its Board to order PO and the job sheet", async ({

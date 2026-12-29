@@ -19,6 +19,8 @@ built on it. Port the others the same way.
 | `measure.ts` | `PdfFont`, `measureText`, `widest`, `minContentWidth`, `wrappedLines`, `ColumnContent`, `autoTableWidths` | Text widths from Inter's own advance widths, before rendering. Use them to size table columns the way a browser's auto table layout would, and to count wrapped lines. Kerning is left out, so measures run about 2% wide. |
 | `inter-widths.ts` | `INTER_UPM`, `INTER_CHARS`, `INTER_TNUM_CHARS`, `INTER_WIDTHS` | Generated table of advance widths for 400–700, plain and tabular figures. |
 | `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
+| `sheet-parts.tsx` | `Rem`, `remOf`, `PdfLetterhead`, `PdfFacts`, `PdfSectionHeading`, `PdfAddress` | The letterhead (logo, title, facts under it), section headings and addresses of the letter-style documents (`print-page.tsx`'s pieces), sized in rem so they shrink with the page. The purchase order and the price increase letter use them. |
+| `pdf-frame.tsx` | `MadePdf`, `PdfState`, `useMadePdf`, `usePdfViewer`, `PdfFrame`, `DownloadPdfButton`, `printPdfFrame` | A print page's PDF: made again when its input changes, shown in the browser's viewer, with **Download PDF** and a **Print** that waits for the viewer. The quote keeps its own copy in `quote-pdf-view.tsx`. |
 
 ## The page rule for customer documents
 

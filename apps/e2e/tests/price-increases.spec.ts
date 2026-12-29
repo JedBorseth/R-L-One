@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { retirePriceBook, rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -230,15 +231,12 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   // after (a preview while the increase is a draft).
   await page.getByRole("link", { name: "Letters" }).click();
   await expect(page).toHaveURL(/\/price-increases\/\d+\/letters$/);
-  const letter = page.getByRole("article", { name: `Price increase letter for ${customer.name}` });
-  await expect(letter).toContainText("prices on your items will increase by 12%");
-  await expect(letter).toContainText("Draft: not approved yet");
-  const priceRow = letter
-    .getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: "500", exact: true }) });
-  await expect(priceRow).toContainText("2.00");
-  await expect(priceRow).toContainText("2.24");
-  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+  const letter = (await downloadPdf(page)).text;
+  expect(letter).toContain(customer.name);
+  expect(letter).toContain("prices on your items will increase by 12%");
+  expect(letter).toContain("DRAFT: NOT APPROVED YET");
+  // The 500 break: its price before and after.
+  expect(letter).toMatch(/ 500 2\.00\d* (each|lot) 2\.24\d* (each|lot)/);
   await page.getByRole("link", { name: "Price increase", exact: true }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 

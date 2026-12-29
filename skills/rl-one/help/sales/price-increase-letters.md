@@ -1,6 +1,6 @@
 ---
 title: Print price increase letters
-summary: Print, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
+summary: Print, download as PDF, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 screens: ["/price-increases/$id/letters"]
 roles: [sales, estimating, accounts, manager, admin]
 ---
@@ -17,11 +17,11 @@ Sales → Pricing → **Price increases** → the customer increase → **Letter
 ## Steps
 
 1. Open the increase and press **Letters**. (On a draft with unsaved changes, save it first.)
-2. The customer picker shows **Every customer (n)**: one letter per customer, each on its own
-   page, on the letterhead.
-3. To print them all, press **Print n letters**.
+2. The customer picker shows **Every customer (n)**: the letters as one PDF, one letter per
+   customer, each starting a new page, on the letterhead.
+3. To print them all, press **Print n letters**; **Download PDF** saves the file.
 4. To send one customer theirs by email, pick the customer, then **Copy text** and paste it into
-   your email, or **Print** it.
+   your email, or **Download PDF** and attach it, or **Print** it.
 
 ## Good to know
 
@@ -34,6 +34,10 @@ Sales → Pricing → **Price increases** → the customer increase → **Letter
 - Record-only increases have no letters.
 - RL One doesn't send the letters itself.
 - The letter is signed with your name.
+- A letter fits one page when it can stay readable: full size, then with its spacing closed up,
+  then shrunk a little. A letter with ten prices or fewer is always one page. A longer one prints
+  full size over several pages: the table's headings repeat on each page, a row is never split,
+  the last rows stay with the sign-off, and each page is numbered at the foot.
 
 ## Related
 

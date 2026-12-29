@@ -87,7 +87,7 @@ README: what the area is for, its screens and its words.
 - [Order schedule](sales/order-lines.md): Every line of every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
-- [Print price increase letters](sales/price-increase-letters.md): Print, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
+- [Print price increase letters](sales/price-increase-letters.md): Print, download as PDF, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
 - [Record a supplier increase](sales/record-a-supplier-increase.md): Raise a board supplier's price book by a %, or record an increase its list already includes, so quotes cost at the new board prices.
 - [Roll an order back to the old price](sales/roll-back-a-price-increase.md): Let one or several order lines keep the price from before a customer increase, as an exception, with a reason.
@@ -231,7 +231,7 @@ README: what the area is for, its screens and its words.
 - [Order dies and plates (Tooling to order and tooling POs)](purchasing-stock/tooling-to-order.md): Create a tooling PO from a row (or several ticked rows) for the new dies and print plates won quotes need, with the supplier on file; attach the CAD or artwork while ordering, mark its revision and approve it; send the PO with the current, approved revision; check the die or plates against it when they arrive; and compare cost with the customer's charge.
 - [PO order book](purchasing-stock/po-order-book.md): Every purchase order line in one filterable list, with supplier acknowledgements, expected values and invoices.
 - [Print board orders](purchasing-stock/print-board-orders.md): See the board POs not yet printed, on a Stock board tab and a Job orders tab, and print one or a whole tab in one run.
-- [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or save it as PDF for the supplier, and record that it was sent and how.
+- [Print or send a purchase order](purchasing-stock/send-a-purchase-order.md): Print a PO or download its PDF for the supplier, and record that it was sent and how.
 - [Purchase orders](purchasing-stock/purchase-orders.md): The purchase order list: what is open, due and overdue, value on order, and where new POs start.
 - [Purchasing reports](purchasing-stock/purchasing-reports.md): Outstanding POs, POs by supplier, unallocated purchase receipts and supplier returns, to filter, print and download.
 - [Raise a purchase order](purchasing-stock/raise-a-purchase-order.md): Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.

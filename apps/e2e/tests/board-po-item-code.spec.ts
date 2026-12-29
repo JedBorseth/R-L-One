@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -93,20 +94,17 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
   // The supplier's copy: the code after the PO number, nobody typed it, and nothing that says
   // whose item it is.
   await page.goto(`/purchasing/${job.poNo}/print`);
-  const doc = page.getByRole("article", { name: `Purchase order ${job.poNo}` });
-  await expect(doc.getByTestId("po-number")).toHaveText(ref, { timeout: 30_000 });
-  await expect(doc.getByTestId("po-line-ref")).toContainText(ref);
-  await expect(doc).toContainText(`Please quote PO ${ref}`);
-  await expect(doc).not.toContainText(specNo);
-  await expect(doc).not.toContainText(customerName);
+  const doc = (await downloadPdf(page)).text;
+  expect(doc).toContain(`PO no. for load tag: ${ref}`);
+  expect(doc).toContain(`Please quote PO ${ref} on`);
+  expect(doc).not.toContain(specNo);
+  expect(doc).not.toContain(customerName);
 
   // Stock sheets: the plain number.
   await page.goto(`/purchasing/${stock.poNo}/print`);
-  const stockDoc = page.getByRole("article", { name: `Purchase order ${stock.poNo}` });
-  await expect(stockDoc.getByTestId("po-number")).toHaveText(String(stock.poNo), {
-    timeout: 30_000,
-  });
-  await expect(stockDoc.getByTestId("po-line-ref")).toHaveCount(0);
+  const stockDoc = (await downloadPdf(page)).text;
+  expect(stockDoc).toContain(`Please quote PO ${stock.poNo} on`);
+  expect(stockDoc).not.toContain("PO no. for load tag");
 
   // The PO page shows the line's supplier's PO number; the PO itself is still the number.
   await page.goto(`/purchasing/${job.poNo}`);

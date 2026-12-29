@@ -48,7 +48,6 @@ import {
   sendMethodLabels,
   UnlockPoDialog,
 } from "@/components/purchasing/po-actions";
-import { deliveryAddress } from "@/components/purchasing/po-document";
 import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
   AddPoLineDialog,
@@ -66,6 +65,7 @@ import {
   poTypeLabels,
   ReceiptBar,
 } from "@/components/purchasing/po-meta";
+import { deliveryAddress } from "@/components/purchasing/po-wording";
 import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
 import {
   ToolingCostPanel,

@@ -10,14 +10,13 @@ import { toast } from "sonner";
 import { DrawingBadge, drawingLabel } from "@/components/app/drawing-badge";
 import { Panel } from "@/components/app/page";
 import { type PoLineChoice, RecordFiles } from "@/components/app/record-files";
-import { SectionHeading } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoney } from "@/lib/format";
-import { sizeInches } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
+import { makerFacts } from "./po-wording";
 
 /**
  * Tooling POs (Trello card 69): steel dies and print plates bought on their own PO, tied to the
@@ -109,20 +108,6 @@ export const needsDrawing = (line: PurchaseOrderLine) =>
 /** The lines of a tooling PO going out without their approved CAD or artwork (Trello card 114). */
 export const linesWithoutDrawing = (order: PurchaseOrder) =>
   order.lines.filter((l) => needsDrawing(l) && l.tooling?.drawing === null);
-
-/** What the maker needs to know: number up, die or print size, press sheet, board. */
-export const makerFacts = (line: PurchaseOrderLine): ReadonlyArray<string> => {
-  const t = line.tooling;
-  if (!t) return [];
-  const size = sizeInches([t.width16ths, t.length16ths]);
-  const sheet = sizeInches([t.sheetWidth16ths, t.sheetLength16ths]);
-  return [
-    t.kind === "die" && t.numberUp > 0 ? `${t.numberUp} up` : null,
-    size ? `${t.kind === "die" ? "Die size" : "Print size"} ${size}` : null,
-    t.kind === "die" && sheet ? `Press sheet ${sheet}` : null,
-    t.kind === "die" && t.board ? `Board ${t.board}` : null,
-  ].filter((f): f is string => f !== null);
-};
 
 /** A PO's tooling lines, to say which one a file goes with. */
 export const toolingLineChoices = (order: PurchaseOrder): ReadonlyArray<PoLineChoice> =>
@@ -360,53 +345,4 @@ function ItemDrawingList({
   );
 }
 
-/** A tooling line on the printed PO: "Die no. RL-0310 · Flatbed · for items ZZ0001". */
-export const toolingLineText = (line: PurchaseOrderLine): string | null => {
-  const t = line.tooling;
-  if (!t) return null;
-  return [
-    t.number
-      ? `${t.kind === "die" ? "Die" : "Plate"} no. ${t.number}`
-      : `New ${t.kind === "die" ? "die" : "plates"}: number to be confirmed`,
-    t.dieTypeName ?? t.dieType,
-    t.colours.length > 0 ? `Colours: ${t.colours.join(", ")}` : null,
-    t.specNos.length > 0 ? `For our items ${t.specNos.join(", ")}` : null,
-    ...makerFacts(line),
-    t.drawing ? `Made to ${drawingLabel(t.drawing)} (${t.drawing.fileName})` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-};
-
-/** The files that go to the maker with a tooling PO: all but old revisions of a drawing. */
-export const filesToSend = (files: ReadonlyArray<Attachment>) =>
-  files.filter((f) => f.drawingStatus !== "old");
-
-/**
- * The files sent with a tooling PO (CADs, artwork), listed on the printed order so the maker
- * knows what to expect with it, each drawing with its revision. Old revisions are left off.
- * Nothing while they load, or when there are none.
- */
-export function EnclosedFiles({ poNo }: { readonly poNo: number }) {
-  const files = filesToSend(
-    AsyncResult.getOrElse(
-      useAtomValue(attachmentsQuery("purchaseOrder", String(poNo))),
-      () => [] as ReadonlyArray<Attachment>,
-    ),
-  );
-  if (files.length === 0) return null;
-  return (
-    <div data-testid="po-enclosed-files">
-      <SectionHeading>Files sent with this order</SectionHeading>
-      <ul className="list-disc pl-5">
-        {files.map((f) => (
-          <li key={f.id}>
-            {f.fileName}
-            {drawingLabel(f) ? ` · ${drawingLabel(f)}` : ""}
-            {f.note ? ` (${f.note})` : ""}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+export { filesToSend, makerFacts, toolingLineText } from "./po-wording";

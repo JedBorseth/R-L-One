@@ -33,7 +33,7 @@ import {
   SectionHeading,
 } from "@/components/print/print-page";
 import { sendMethodLabels } from "@/components/purchasing/po-actions";
-import { SupplierDetails } from "@/components/purchasing/po-document";
+import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import {
   draftsOf,
   type ItemDraft,

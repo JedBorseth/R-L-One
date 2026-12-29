@@ -30,12 +30,12 @@ and the earliest due date. The count on each tab is how many wait to be printed.
 
 1. Pick the tab.
 2. Click **Print** on a row to print that PO, or **Print all (N)** to print every order on the
-   tab in one run, one order to a page.
+   tab in one run. The run is one PDF, each order starting a new page.
 3. In the print run, untick any order to leave it out (**Back to the whole batch** puts them
    back). You can also narrow the run by **Supplier**, **Ordered from** and **Ordered to**, and
    tick **Include orders already printed** for a reprint.
-4. Click **Print**, then **Mark N printed**: the orders are marked printed and locked, and
-   leave the list.
+4. Click **Print** (or **Download PDF** to keep or email the file), then **Mark N printed**:
+   the orders are marked printed and locked, and leave the list.
 5. Sent a PO another way (emailed as PDF)? **Mark printed** on its row, or **Mark as sent** on
    the PO, takes it off the list too.
 
@@ -60,7 +60,10 @@ supplier's copy never names the customer, the customer's PO or the item number.
 - With nothing left: "Every stock board order has been printed." (or job orders).
 - Cancelled and completed orders are never listed.
 - Locked POs can't be edited until unlocked; see [Change or cancel a PO](change-or-cancel-a-po.md).
-- Emailing stays outside RL One: save as PDF and attach it.
+- Emailing stays outside RL One: **Download PDF** and attach it.
+- A board order fits one page when it can stay readable; a long one (more than ten lines)
+  prints full size over several pages, its column headings on each page and each page numbered
+  at the foot. See [Print or send a purchase order](send-a-purchase-order.md).
 
 ## Coming from the old system
 

@@ -11,7 +11,7 @@ import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { daysBetween, formatDate, formatDue, formatMoney, todayIso } from "@/lib/format";
+import { daysBetween, formatDate, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -88,21 +88,7 @@ export function PoLineStatusBadge({ status }: { readonly status: PurchaseOrderLi
  * Money in the PO's currency; CAD shows as "$", others carry their code. `null` (a cost
  * the user can't see) shows as a dash.
  */
-export const formatAmount = (value: number | null, currency = "CAD") => {
-  if (value === null) return "—";
-  if (currency === "CAD") return formatMoney(value);
-  try {
-    return new Intl.NumberFormat("en-CA", {
-      style: "currency",
-      currency,
-      currencyDisplay: "code",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${formatMoney(value)} ${currency}`;
-  }
-};
+export { formatAmount } from "./po-wording";
 
 /** Value of what is still to arrive on an open line; `null` when the user can't see costs. */
 export const outstandingValue = (line: {
