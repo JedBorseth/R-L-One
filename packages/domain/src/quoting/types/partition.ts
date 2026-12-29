@@ -654,7 +654,7 @@ export const partitionPalletOf = (
   const B = boxesRates(ctx.savedRates("boxes"));
   return partitionPallet(
     shipped ?? { w: 0, l: 0, thickness: 0 },
-    I.pallet.bundleQty ?? numOr(R.bundleQty, 25),
+    I.pallet.bundleQty ?? numOr(R.bundleQty, 15),
     {
       pallet: {
         w: num(I.pallet.palletW) > 0 ? num(I.pallet.palletW) : num(B.palletWidthIn),

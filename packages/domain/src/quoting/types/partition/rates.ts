@@ -240,8 +240,8 @@ export const defaultPartitionRates = (): PartitionRates => ({
   cal: { chip: 0.0625, E: 0.0625, F: 0.03125, B: 0.125, C: 0.15625, EB: 0.1875, BC: 0.25 },
   manualMachineCode: null,
   stripMachineCode: null,
-  // Trello card 56: bundles of 5, 10, 15, 20, 25 …; 25 is a placeholder for RL to confirm.
-  bundleQty: 25,
+  // Trello card 56: bundles of 5, 10, 15, 20 or 25; RL usually bundles 15.
+  bundleQty: 15,
   collapsedBoardsPerPiece: 1,
 });
 

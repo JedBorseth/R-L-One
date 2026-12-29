@@ -9,13 +9,14 @@ import {
 } from "@rl-one/domain/quoting";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldGrid, NumberInput, QuoteForm, QuoteSection } from "../fields.tsx";
+import { FieldGrid, NumberInput, QuoteForm, QuoteSection, SelectInput } from "../fields.tsx";
 import { bundlesText, PalletAnswer, PalletLayerView } from "./boxes/pallet-card.tsx";
 import type { QuoteFormProps } from "./form-types.ts";
 
 /**
  * A partition quote's pallet (Trello card 56; docs/quoting.md, "Partitions on a pallet"):
- * assembled partitions collapse flat and go on the pallet in bundles of 5, 10, 15, 20, 25 …,
+ * assembled partitions collapse flat and go on the pallet in bundles of 5, 10, 15, 20 or 25,
+ * picked from a list (15 unless Quoting rates say otherwise),
  * so many bundles a layer and so many layers high. The card says the conclusion only, "650 per
  * pallet (26 bundles of 25)"; the pallet, bundles a layer, layers and collapsed size wait
  * behind "How", as on a box quote (Trello card 59).
@@ -46,7 +47,11 @@ export function PartitionShipping({
   const pallet = h.pallet;
   const setPallet = (patch: Partial<PartitionInputs["pallet"]>) =>
     onChange({ ...I, pallet: { ...I.pallet, ...patch } });
-  const bundleQty = pallet?.facts.bundleQty ?? partitionBundleQty(h.rates.bundleQty);
+  const bundleQty = partitionBundleQty(I.pallet.bundleQty ?? h.rates.bundleQty);
+  // A quote saved with another bundle quantity keeps it as a choice.
+  const bundleOptions = BUNDLES.includes(bundleQty as (typeof BUNDLES)[number])
+    ? BUNDLES
+    : [...BUNDLES, bundleQty].sort((a, b) => a - b);
   const typed = I.pallet.perPallet > 0;
   const worked = pallet?.facts.worked ?? 0;
   const pad = h.geometry.cell.pad === true;
@@ -67,35 +72,11 @@ export function PartitionShipping({
         }
       >
         <FieldGrid cols={3}>
-          <NumberInput
+          <SelectInput
             label="Bundle qty"
-            value={I.pallet.bundleQty}
-            allowBlank
-            min={0}
-            placeholder={String(partitionBundleQty(h.rates.bundleQty))}
-            onChange={(v) =>
-              setPallet({ bundleQty: v === null || v <= 0 ? null : partitionBundleQty(v) })
-            }
-            hint={
-              <fieldset
-                aria-label="Bundles of"
-                className="m-0 flex min-w-0 flex-wrap gap-x-2 border-0 p-0"
-              >
-                {BUNDLES.map((q) => (
-                  <Button
-                    key={q}
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    className="h-auto p-0 text-[11px]"
-                    aria-pressed={bundleQty === q}
-                    onClick={() => setPallet({ bundleQty: q })}
-                  >
-                    {q}
-                  </Button>
-                ))}
-              </fieldset>
-            }
+            value={String(bundleQty)}
+            options={bundleOptions.map((q) => ({ value: String(q), label: intText(q) }))}
+            onChange={(v) => setPallet({ bundleQty: Number(v) })}
           />
           <NumberInput
             label="Qty per pallet"

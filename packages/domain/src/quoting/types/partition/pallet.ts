@@ -37,8 +37,8 @@ import {
 /** Bundles are multiples of this many partitions. */
 export const PARTITION_BUNDLE_STEP = 5;
 
-/** A bundle quantity as staff use them: a multiple of 5, at least 5 (25 when not a number). */
-export const partitionBundleQty = (v: unknown, fallback = 25): number => {
+/** A bundle quantity as staff use them: a multiple of 5, at least 5 (15 when not a number). */
+export const partitionBundleQty = (v: unknown, fallback = 15): number => {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
   return Math.max(
     PARTITION_BUNDLE_STEP,

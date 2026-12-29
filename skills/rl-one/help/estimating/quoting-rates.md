@@ -129,8 +129,8 @@ The box table holds:
 The Partitions card holds its machines, rates, chipboard prices, cell types and **Partition
 pallets**:
 
-- **Partitions in a bundle**: the bundle quantity a partition quote uses when its own is blank, a
-  multiple of 5 (25 to start).
+- **Partitions in a bundle**: the bundle quantity a new partition quote starts with, a multiple
+  of 5 (15 to start).
 - **Stock sheet spoilage**: the percentage added to the stock sheets a partition orders (5 to
   start). Custom sheets and chipboard rolls add none, and it is not priced.
 - **Die trim, each side**: the trim round a partition's die (0.5" to start), so a die cut sheet

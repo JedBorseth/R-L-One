@@ -272,17 +272,18 @@ describe("partition engine: whole partitions and pallets", () => {
   it("works out the pallet, its rows and what converting keeps", () => {
     const I = card();
     const res = partitionEngine.calc(I, ctx);
-    // Chipboard 1/16": the pallet above, 1,950 a pallet in bundles of 25.
-    expect(res.pallet).toMatchObject({ perPallet: 1950, bundleQty: 25, bundles: 78 });
+    // Chipboard 1/16": the pallet above in Quoting rates' bundles of 15 (4.6875 in: 10 layers),
+    // still 1,950 a pallet.
+    expect(res.pallet).toMatchObject({ perPallet: 1950, bundleQty: 15, bundles: 130 });
     expect(res.columns[0]?.values.pallets).toBe(1);
     expect(res.summary.find((s) => s.label === "Pallet")?.value).toBe(
-      "40 × 48 pallet · 13 bundles of 25 a layer · 6 layers · 1,950 per pallet",
+      "40 × 48 pallet · 13 bundles of 15 a layer · 10 layers · 1,950 per pallet",
     );
     const spec = partitionEngine.toSpec(I, res.columns[0]!, ctx);
     // One item cut from the one sheet, not a kit of pieces.
     expect(spec.kit).toBeUndefined();
     expect(spec.numberUp).toBe(6);
-    expect([spec.palletQty, spec.bundleQty]).toEqual([1950, 25]);
+    expect([spec.palletQty, spec.bundleQty]).toEqual([1950, 15]);
     // A step counted in pieces runs at partitions an hour: the guillotine's pieces ÷ 5.
     const R = partitionRates(ctx);
     const guillotine = spec.route.find((r) => r.machineKey === "guillotine");

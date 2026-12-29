@@ -62,7 +62,7 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   });
   await rpc(request, "setQuotingRates", {
     ratesKey: "partition",
-    value: { ...partition, bundleQty: 25, collapsedBoardsPerPiece: 1 },
+    value: { ...partition, bundleQty: 15, collapsedBoardsPerPiece: 1 },
   });
 
   // The cards' example: 12 × 10 × 10, 12 cell (2 long and 3 short pieces, 10 high), on a custom
@@ -135,10 +135,16 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   await expect(page.getByText(/^Long pieces 10 × 12:/)).toBeVisible();
   await pieces.getByRole("button", { name: "Pieces together" }).click();
 
-  // Card 56: collapsed 10 × 16, five C-flute boards thick (0.78125 in); bundles of 25 are
-  // 19.53 in, 2 layers in 48 in; 13 bundles a layer on the pallet with 2 in overhang.
+  // Card 56: collapsed 10 × 16, five C-flute boards thick (0.78125 in). Bundles start at 15
+  // (11.72 in, 4 layers in 48 in; 13 bundles a layer on the pallet with 2 in overhang), picked
+  // from a list.
   await openMore(page, "Pallets and freight");
   const card = page.getByRole("region", { name: "Partition pallet" });
+  const bundle = page.getByRole("combobox", { name: "Bundle qty" });
+  await expect(bundle).toHaveValue("15");
+  await expect(card).toContainText("780 per pallet (52 bundles of 15)");
+  // Bundles of 25 are 19.53 in, 2 layers.
+  await bundle.selectOption("25");
   // The conclusion only, as on a box quote (Trello card 59); the working waits behind "How".
   await expect(card).toContainText("650 per pallet (26 bundles of 25)");
   const sums = card.getByText(/^Worked out:/);
@@ -152,11 +158,7 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   await expect(perColumn).toHaveText(["1,000 partitions: 2 pallets"]);
 
   // Bundles of 10 are 7.8125 in: 6 layers, 780 a pallet.
-  await page
-    .getByRole("group", { name: "Bundles of" })
-    .getByRole("button", { name: "10", exact: true })
-    .click();
-  await expect(page.getByRole("textbox", { name: "Bundle qty" })).toHaveValue("10");
+  await bundle.selectOption("10");
   await expect(card).toContainText("780 per pallet (78 bundles of 10)");
   await expect(sums).toHaveText(
     "Worked out: 13 bundles of 10 a layer × 6 layers on a 40 × 48 pallet = 780 per pallet",
