@@ -59,7 +59,7 @@ much. Moving between tabs keeps your unsaved changes; **Save** works on any of t
 On the left, in labelled rows. A "?" beside a row's name explains it.
 
 - **Job**: Customer, Contact, **Customer's name for it**, Title and **Ship to** (one of the
-  customer's delivery addresses, each listed with its street and town; needs `contacts.view`). **Customer's name for it** is what the
+  customer's delivery addresses, each listed with its street and town, which the field shows too once chosen; needs `contacts.view`). **Customer's name for it** is what the
   customer calls the item, their part number or name (BOX32). It prints as "Your ref" on their
   copy, shows as "Customer ref" in the quotes list, finds the quote in search, and becomes the
   item's customer ref when the quote is converted.
