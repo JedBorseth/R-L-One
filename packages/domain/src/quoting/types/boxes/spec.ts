@@ -8,7 +8,7 @@ import type {
   SpecRouteDraft,
 } from "../../types.ts";
 import { boxGeometry, money, orderLineText, quoteMachines, scoreText } from "./calc.ts";
-import { BOX_STYLES, boxType, FLAP_STYLES, hasJoint, isDw } from "./geometry.ts";
+import { BOX_STYLES, boxType, cutFromStock, FLAP_STYLES, hasJoint, isDw } from "./geometry.ts";
 import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
 import { coloursLabel, coloursText, inkNamesText, printColours } from "./print.ts";
 import type { BoxesRates } from "./rates.ts";
@@ -288,12 +288,16 @@ export const boxesToSpec = (
   const ol = g.orderLine;
   const lay = g.layout;
   const laidOut = st.padSheet && lay !== null && lay.up > 0 && lay.up === ol.up;
+  const onStock = cutFromStock(inp);
+  // On a stock sheet the blank keeps its direction, so the flutes run the way it was quoted.
+  const across = onStock ? Math.floor(ol.sheetW / g.blank.w + 1e-9) : 0;
+  const along = onStock ? Math.floor(ol.sheetL / g.blank.l + 1e-9) : 0;
   const orderedSheet =
     ol.sheetW > 0 && ol.sheetL > 0
       ? {
           widthIn: ol.sheetW,
           lengthIn: ol.sheetL,
-          custom: !(laidOut && inp.padSheet.mode === "stock"),
+          custom: !(onStock || (laidOut && inp.padSheet.mode === "stock")),
         }
       : undefined;
   // A slotted box or sleeve is joined on its glue tab; pads, trays, wraps and die cuts have none.
@@ -311,7 +315,9 @@ export const boxesToSpec = (
     numberUp: g.orderLine.up,
     ...(laidOut && lay
       ? { layout: { across: lay.cols, along: lay.rows, turned: lay.turned } }
-      : {}),
+      : onStock && across * along === ol.up
+        ? { layout: { across, along, turned: false } }
+        : {}),
     ...(orderedSheet ? { orderedSheet } : {}),
     ...(glueFlapIn > 0 ? { glueFlapIn } : {}),
     dieCut: st.dieCut,
@@ -336,7 +342,9 @@ export const boxesToSpec = (
     ...(printed ? { printMethod: "flexo" as const } : {}),
     ...(st.padSheet && inp.padSheet.mode === "stock" && g.layout
       ? { stockSheet: { w: inp.padSheet.stockW, l: inp.padSheet.stockL } }
-      : {}),
+      : onStock
+        ? { stockSheet: { w: ol.sheetW, l: ol.sheetL } }
+        : {}),
   };
 };
 

@@ -20,6 +20,7 @@ import {
   customSuggestBlank,
   defaultBoardSpec,
   inchesText,
+  isHexBoard,
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
@@ -46,6 +47,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { StockSheetDialog } from "../stock-sheets-card.tsx";
 import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { PricingField } from "./pricing.tsx";
@@ -291,6 +293,11 @@ function BoardSection({
           top={top}
           readOnly={readOnly}
           onChange={(patch) => setLines(replace(inputs.board, i, patch))}
+          onTyped={(patch) => {
+            // A size typed by hand is no longer the stock sheet's.
+            const { stock: _was, ...typed } = ln;
+            setLines(inputs.board.map((l, j) => (j === i ? { ...typed, ...patch } : l)));
+          }}
           onRemove={() => remove(i)}
         />
       ))}
@@ -319,6 +326,7 @@ function BoardLineRow({
   top,
   readOnly,
   onChange,
+  onTyped,
   onRemove,
 }: {
   readonly i: number;
@@ -329,8 +337,11 @@ function BoardLineRow({
   readonly top: CalcColumn | null;
   readonly readOnly: boolean;
   readonly onChange: (patch: Partial<CustomBoardLine>) => void;
+  /** A sheet size typed by hand. */
+  readonly onTyped: (patch: Partial<CustomBoardLine>) => void;
   readonly onRemove: () => void;
 }) {
+  const [choosing, setChoosing] = useState(false);
   const v = top?.values ?? {};
   const k = `board.${i}.`;
   const source = v[`${k}source`] as CustomCostSource | undefined;
@@ -354,12 +365,12 @@ function BoardLineRow({
         <InchInput
           label="Sheet width"
           value={line.sheetW}
-          onChange={(sheetW) => onChange({ sheetW })}
+          onChange={(sheetW) => onTyped({ sheetW })}
         />
         <InchInput
           label="Sheet length"
           value={line.sheetL}
-          onChange={(sheetL) => onChange({ sheetL })}
+          onChange={(sheetL) => onTyped({ sheetL })}
         />
         <NumberInput
           label="Outs / sheet"
@@ -390,6 +401,12 @@ function BoardLineRow({
             )
           }
         />
+        {/* Hex has its own chooser, beside its thickness. */}
+        {line.board && !isHexBoard(line.board) && !readOnly && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setChoosing(true)}>
+            Choose from stock…
+          </Button>
+        )}
         {top && source && (
           <span className="text-muted-foreground text-xs">
             {CUSTOM_COST_SOURCE_TEXT[source]} {unitPriceText(perSheet)}/sheet
@@ -398,6 +415,17 @@ function BoardLineRow({
           </span>
         )}
       </div>
+      {line.board && !isHexBoard(line.board) && (
+        <StockSheetDialog
+          open={choosing}
+          onOpenChange={setChoosing}
+          board={line.board}
+          pieces={blank ? [blank] : []}
+          rotate
+          readOnly={readOnly}
+          onUse={(sheet) => onChange(stockSheetOnLine(line, sheet, blank))}
+        />
+      )}
       {line.board && (
         <BoardPicker
           value={line.board}

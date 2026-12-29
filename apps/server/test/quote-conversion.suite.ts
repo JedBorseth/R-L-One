@@ -605,6 +605,39 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "cuts a slotted box from the stock sheet it was quoted on",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const ect = 100000 + Math.floor(Math.random() * 899999);
+          const mill = yield* fixtures.supplier();
+          yield* material(`ECT ${ect} C KRAFT`, [mill]);
+          const sheet = yield* fixtures.boardPart(`ECT ${ect} C`, 768, 1536);
+          const { quote } = yield* quoteFor("slotted", (d) => ({
+            ...(d as object),
+            msfOverride: 100,
+            board: {
+              wall: "SW",
+              flute: "C",
+              grade: `ECT${ect}`,
+              liner: "kraft",
+              upgrades: {},
+              supplier: "auto",
+            },
+            orderSheets: [
+              { auto: false, stock: true, sheetW: 48, sheetL: 96, up: 1, oversPct: null },
+            ],
+          }));
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.stockBoardPartId).toBe(sheet.partId);
+          expect(spec.supplierMaterialId).toBeNull();
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "cuts a hex pad from the hex stock sheet the quote was priced from",
       () =>
         Effect.gen(function* () {
@@ -1269,6 +1302,36 @@ export const quoteConversionSuite = () =>
           // No scores to cut the sleeve to: it keeps the blank it was quoted on.
           expect([spec.innerBlankWidth16ths, spec.innerBlankLength16ths]).toEqual([640, 768]);
           expect(spec.innerCrossScores16ths).toEqual([]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a laminated quote's inner cut from a stock sheet takes that stock board",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C KRAFT`, [mill]);
+          const sheet = yield* fixtures.boardPart(`${grade} C`, 768, 1536);
+          const b = quoteBoard(grade, book);
+          const { quote } = yield* quoteFor("lamination", (d) => {
+            const i = withBoard(d as Record<string, unknown>, b) as Record<string, unknown>;
+            const inner = i.inner as Record<string, unknown>;
+            return { ...i, inner: { ...inner, stockSheet: { w: 48, l: 96 } } };
+          });
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.innerBoard?.suggestedBoard).toEqual({ kind: "stock", id: sheet.partId });
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.innerStockBoardPartId).toBe(sheet.partId);
+          expect(spec.innerSupplierMaterialId).toBeNull();
+          // The outer is still ordered from the mill.
+          expect(spec.stockBoardPartId).toBeNull();
+          expect(spec.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
         }).pipe(withQuoting({})),
       60_000,
     );

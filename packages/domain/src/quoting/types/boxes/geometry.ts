@@ -464,6 +464,29 @@ export const blankInUse = (inp: BoxesInputs, R: BoxesRates): Blank => {
   return withBlankOverride(worked, inp.blankOverride, hasScoreLayout(inp, worked));
 };
 
+/** How many blanks a sheet gives, the blank's width across the sheet's (it may not turn). */
+export const blanksUp = (
+  blank: { readonly w: number; readonly l: number },
+  sheetW: number,
+  sheetL: number,
+): number =>
+  blank.w > 0 && blank.l > 0
+    ? Math.max(0, Math.floor(sheetW / blank.w + 1e-9) * Math.floor(sheetL / blank.l + 1e-9))
+    : 0;
+
+/**
+ * The ordered sheet is a stock sheet (`BoxOrderLine.stock`). Not on pads and die cut that lay
+ * out on `padSheet`; a laminated product's flat piece is a pad with its sheet set by hand.
+ */
+export const cutFromStock = (inp: BoxesInputs): boolean => {
+  const line = inp.orderSheets[0];
+  return (
+    line?.stock === true &&
+    !line.auto &&
+    !(BOX_STYLES[inp.style].padSheet && inp.padSheet.mode !== "manual")
+  );
+};
+
 /**
  * The box is joined on a glue tab (a manufacturer's joint): a slotted box or sleeve, or a
  * specialty type whose blank formula takes the tab. Pads, trays, wraps and die cuts have none.

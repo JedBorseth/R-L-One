@@ -193,7 +193,75 @@ test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a
   await expect(row(page, sheet)).toContainText("48 × 96");
   await row(page, sheet).getByRole("button", { name: "Use 48 × 96" }).click();
   await openQuoteTab(page, "Quote");
-  await expect(page.getByRole("combobox", { name: "Order as" })).toHaveValue("custom");
+  await expect(page.getByRole("combobox", { name: "Order as" })).toHaveValue("stock");
+  await expect(page.getByLabel("Sheet width")).toHaveValue("48");
+  await expect(page.getByLabel("Sheet length")).toHaveValue("96");
+});
+
+test("slotted boxes: Order as a stock sheet opens the stock sheets to choose one there", async ({
+  page,
+  request,
+}) => {
+  const sheet = await stockSheet(request, "ECT 85 C", 48, 96, 200);
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ stock pick slotted ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(85) },
+  });
+  await openQuote(page, quote);
+
+  const orderAs = page.getByRole("combobox", { name: "Order as" });
+  await expect(orderAs).toHaveValue("blank");
+  await orderAs.selectOption({ label: "A stock sheet" });
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  await expect(dialog.getByRole("listitem").filter({ hasText: sheet })).toContainText(
+    /\d+ up · trim [\d.]+% · [\d.]+% board used/,
+  );
+  await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(orderAs).toHaveValue("stock");
+  await expect(page.getByLabel("Sheet width")).toHaveValue("48");
+  await expect(page.getByLabel("Sheet length")).toHaveValue("96");
+  await expect(page.getByRole("button", { name: "Choose from stock…" })).toBeVisible();
+
+  await orderAs.selectOption({ label: "The blank, 1 up" });
+  await expect(page.getByLabel("Sheet width")).toHaveCount(0);
+});
+
+test("custom quotes: a board line is cut from a stock sheet", async ({ page, request }) => {
+  const sheet = await stockSheet(request, "ECT 84 C", 48, 96, 60);
+  const quote = await newQuote(request, {
+    quoteType: "custom",
+    title: `ZZ stock custom ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: [
+        {
+          desc: "Box",
+          sheetW: 0,
+          sheetL: 0,
+          outs: 1,
+          piecesPerUnit: 1,
+          costPerSheet: null,
+          board: board(84),
+          msfOverride: null,
+        },
+      ],
+    },
+  });
+  await openQuote(page, quote);
+
+  await page.getByRole("button", { name: "Choose from stock…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  await expect(dialog.getByRole("listitem").filter({ hasText: sheet })).toContainText("60 on hand");
+  await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel("Sheet width")).toHaveValue("48");
   await expect(page.getByLabel("Sheet length")).toHaveValue("96");
 });
@@ -244,6 +312,40 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
   await openQuoteTab(page, "Board and costing");
   await expect(page.getByRole("heading", { name: "Cost breakdown" })).toBeVisible();
   await expect(card(page)).toHaveCount(0);
+});
+
+test("laminated: a piece can be cut from a stock sheet, its blank ordered until then", async ({
+  page,
+  request,
+}) => {
+  const sheet = await stockSheet(request, "ECT 83 B", 48, 96, 80);
+  const quote = await newQuote(request, {
+    quoteType: "lamination",
+    title: `ZZ stock laminated ${testCode()}`,
+  });
+  const inputs = await quoteInputs(request, quote.quoteNo);
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...inputs,
+      inner: { ...(inputs.inner as object), board: { ...board(83), flute: "B" } },
+    },
+  });
+  await openQuote(page, quote);
+
+  const inner = page.getByRole("region", { name: "Inner piece" });
+  await expect(inner.getByText("Cut from stock sheet")).toHaveCount(0);
+  await inner.getByRole("button", { name: "Cut from a stock sheet, Inner piece" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  await expect(dialog.getByRole("listitem").filter({ hasText: sheet })).toContainText(/\d+ up/);
+  await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(inner.getByText(/Cut from stock sheet 48 × 96, \d+ up · trim/)).toBeVisible();
+  await expect(inner.getByTestId("inner-sheet")).toContainText("Sheet 48 × 96 in");
+
+  await inner.getByRole("button", { name: "Order the blank instead, Inner piece" }).click();
+  await expect(inner.getByText("Cut from stock sheet")).toHaveCount(0);
+  await expect(inner.getByTestId("inner-sheet")).not.toContainText("48 × 96");
 });
 
 test("hex: a pad is cut from a hex stock sheet and priced at what the sheet cost", async ({

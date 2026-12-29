@@ -40,7 +40,8 @@ pending or unapproved.
 - When the sleeve's board is a mill grade, [Board to order](../purchasing-stock/board-to-order.md)
   proposes it on its own **Inner sleeve** line (one sheet a box, at the sleeve's own size when it
   has one) beside the outer's, and
-  "Order the board now" on the order raises both. A sleeve on a stock sheet is cut from stock.
+  "Order the board now" on the order raises both. A sleeve on a stock sheet is cut from stock:
+  the job sheet says how many fit a sheet and the sheets to pull.
 
 ## Coming from the old system
 

@@ -167,7 +167,7 @@ export function SlottedForm(props: BoxFormProps) {
       <BoardSection {...props} set={set} />
       <PrintSection inputs={inputs} set={set} ctx={ctx} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} />
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} readOnly={readOnly} />
     </QuoteForm>
   );
 }
@@ -212,7 +212,7 @@ function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }
       <BoardSection {...props} set={set} />
       <PrintSection inputs={inputs} set={set} ctx={ctx} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} />
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} readOnly={readOnly} />
     </QuoteForm>
   );
 }
@@ -266,7 +266,7 @@ export function SpecialtyForm(props: BoxFormProps) {
       <BoardSection {...props} set={set} />
       <PrintSection inputs={inputs} set={set} ctx={ctx} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} />
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} readOnly={readOnly} />
     </QuoteForm>
   );
 }
@@ -467,7 +467,13 @@ export function PadForm(props: BoxFormProps) {
           </CheckChip>
         </InlineField>
       </MachinesSection>
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} smallRuns={false} />
+      <OrderSheetSection
+        inputs={inputs}
+        set={set}
+        ctx={ctx}
+        readOnly={readOnly}
+        smallRuns={false}
+      />
     </QuoteForm>
   );
 }
@@ -619,7 +625,13 @@ export function DiecutForm(props: BoxFormProps) {
           </InlineField>
         )}
       </MachinesSection>
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} smallRuns={false} />
+      <OrderSheetSection
+        inputs={inputs}
+        set={set}
+        ctx={ctx}
+        readOnly={readOnly}
+        smallRuns={false}
+      />
     </QuoteForm>
   );
 }

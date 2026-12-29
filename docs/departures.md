@@ -730,7 +730,8 @@ of the outer's body and folded with it. The spec says that it has a sleeve
 or a stock sheet), and which route steps make it (`piece` on the route and the job's
 operations). Unless it has a size of its own, the sleeve is the outer's blank length with
 the outer's cross scores, part for part, and as tall as the outer's depth score
-(`innerSleeveOf`). Since Trello card 53 a sleeve can have its own blank and cross scores
+(`innerSleeveOf`). A sleeve ordered for the job is one to a sheet; from a stock sheet the job
+sheet counts as many as fit it, unturned. Since Trello card 53 a sleeve can have its own blank and cross scores
 (`inner_blank_width_16ths`, `inner_blank_length_16ths`, `inner_cross_scores_16ths`, 0 and
 empty for the outer's): estimators quote the inner to its own size, which is almost always
 different, and a won quote's item keeps it. The docket prints two pages, each one page: the outer with the sleeve
