@@ -191,6 +191,13 @@ describe("sentPriceOverrides", () => {
     });
   });
 
+  it("keeps a 4 decimal price whose total in cents does not divide back to it", () => {
+    const few = resultOf(col({ key: "q30", qty: 30, pricePerPc: 9, total: 270 }));
+    const kept = sentPriceOverrides([{ quantity: 30, unitPrice: 12.3412, total: 370.24 }]);
+    expect(offer(few, kept)).toEqual([[12.3412, 370.24]]);
+    expect(offer(few, { ...kept, "30": 12.5 })).toEqual([[12.5, 375]]);
+  });
+
   it("gives way to a price typed on the requote", () => {
     const kept = sentPriceOverrides(priceBreaks(priced(small), {}));
     expect(offer(priced(small), { ...kept, "300": 7.1239 })).toEqual([[7.124, 2137.2]]);
