@@ -12,8 +12,8 @@ warehouse use and transfers. Use it to find out why a part's stock is what it is
 
 ## Where
 
-Inventory → **Inventory audit**. Needs `stock.view`. A part's page shows its own recent movements
-with a link here.
+Inventory → Trim, tracing and audit → **Inventory audit**. Needs `stock.view`. A part's page shows its own recent movements with a
+link here.
 
 ## Changing stock
 

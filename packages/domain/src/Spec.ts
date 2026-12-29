@@ -983,6 +983,12 @@ export class SpecRpcs extends RpcGroup.make(
     success: SpecDetail,
     error: Schema.Union([NotFound, ValidationFailed, ItemPrefixTaken]),
   }),
+  /**
+   * Replaces a version's quantity breaks. With `prices.edit` in place at any status, like the
+   * minimum order values (an approved or live version keeps at least one break, each priced);
+   * without it, only while the version's design can still change. Orders already entered keep
+   * their prices, and the customer's price list is not changed.
+   */
   Rpc.make("setSpecQtyBreaks", {
     payload: {
       ...SpecRef,
@@ -1021,6 +1027,7 @@ export class SpecRpcs extends RpcGroup.make(
     success: SpecDetail,
     error: SpecWriteError,
   }),
+  /** Replaces a version's additional charges, at any status as `setSpecQtyBreaks` does. */
   Rpc.make("setSpecCharges", {
     payload: { ...SpecRef, ...Seen, charges: Schema.Array(SpecChargeInput) },
     success: SpecDetail,

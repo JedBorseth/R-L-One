@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newCustomer, newQuote, rpc } from "./quotes-helpers.ts";
 
 /**
@@ -30,9 +31,9 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   await page.getByRole("link", { name: "Add more quotes" }).click();
   // A lone number is written as a quoted JSON string (`nos=%2213%22`).
   await expect(page).toHaveURL(new RegExp(`/quotes/print\\?nos=(%22)?${first.quoteNo}(%22)?$`));
-  const doc = page.getByRole("article", { name: "Customer quotation" });
-  await expect(doc).toContainText(first.reference);
-  await expect(doc).not.toContainText(second.reference);
+  const one = await downloadPdf(page);
+  expect(one.text).toContain(first.reference);
+  expect(one.text).not.toContain(second.reference);
 
   // Add the customer's other open quote from the picker.
   await page.getByRole("combobox", { name: "Add another quote" }).click();
@@ -42,9 +43,11 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
     page.getByText(/This customer has no other quotes that can go on the document/),
   ).toBeVisible();
 
-  await expect(doc).toContainText(first.reference);
-  await expect(doc).toContainText(second.reference);
-  await expect(doc).toContainText(customer.name);
+  // The PDF is made again with both, each on a page of its own.
+  await expect
+    .poll(async () => (await downloadPdf(page)).pages, { timeout: 30_000 })
+    .toEqual([expect.stringContaining(first.reference), expect.stringContaining(second.reference)]);
+  expect((await downloadPdf(page)).text).toContain(customer.name);
 
   // Reorder: the second quote moves first.
   await page.getByRole("button", { name: `Move quote ${second.reference} earlier` }).click();
@@ -52,6 +55,9 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   await expect(
     page.getByRole("button", { name: `Move quote ${second.reference} earlier` }),
   ).toBeDisabled();
+  await expect
+    .poll(async () => (await downloadPdf(page)).pages[0], { timeout: 30_000 })
+    .toContain(second.reference);
 
   // Both drafts are marked sent in one go.
   await page.getByRole("button", { name: "Mark 2 sent" }).click();
@@ -64,7 +70,9 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   // Removing one leaves a single-quote copy, which cannot lose its last item.
   await page.getByRole("button", { name: `Remove quote ${first.reference}` }).click();
   await expect(page).toHaveURL(new RegExp(`nos=(%22)?${second.quoteNo}(%22)?$`));
-  await expect(doc).not.toContainText(first.reference);
+  await expect
+    .poll(async () => (await downloadPdf(page)).pages.join("\n"), { timeout: 30_000 })
+    .not.toContain(first.reference);
   await expect(
     page.getByRole("button", { name: `Remove quote ${second.reference}` }),
   ).toBeDisabled();

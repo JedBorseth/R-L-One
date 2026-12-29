@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newCustomer, quoteNoOf, referenceOf, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -51,10 +52,10 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
 
   // With no item yet, the copy prints the quote number and under it the customer's name for it.
   await page.goto(`/quotes/${quoteNo}/print`);
-  const doc = page.getByRole("article", { name: "Customer quotation" });
-  const refCell = doc.getByRole("table").getByRole("cell").filter({ hasText: ref });
-  await expect(refCell).toContainText(reference);
-  // Save as PDF names the file after the tab: the quote number and its title, never the
-  // customer or their ref.
+  const pdf = await downloadPdf(page);
+  expect(pdf.text).toContain(`${reference} ${ref}`);
+  // The PDF is named after the quote number and its title, never the customer or their ref,
+  // and so is the tab.
+  expect(pdf.fileName).toBe(`${reference} - ZZ shipper.pdf`);
   await expect(page).toHaveTitle(`${reference} - ZZ shipper`);
 });

@@ -107,6 +107,34 @@ describe("custom laminated", () => {
     expect(E.normalize(null, ctx)).toEqual(E.defaults(ctx));
   });
 
+  it("cuts one layer from a stock sheet and orders the others to size", () => {
+    const [a, b] = [newCustomLaminationLayer(), newCustomLaminationLayer()];
+    const plain = quote({ blankW: 40, blankL: 48, layers: [a, b] });
+    const I = quote({
+      blankW: 40,
+      blankL: 48,
+      layers: [a, { ...b, stockSheet: { w: 48, l: 96 } }],
+    });
+    const c = col(I, 1000);
+    // 40 × 48 on 48 × 96, not turned: 2 up. 1,020 made is 510 sheets, 526 with 3% overs.
+    expect(c.orderSheets[0]).toMatchObject({ sheetW: 40, sheetL: 48, up: 1 });
+    expect(c.orderSheets[1]).toMatchObject({ sheetW: 48, sheetL: 96, up: 2, sheets: 526 });
+    // Half the sheet a layer, 16 sq ft; the glue still covers the blank only.
+    expect(c.values.layer1).toBeCloseTo(((500 * 16) / 1000) * 1.05 * 1.02, 9);
+    expect(c.values.glue).toBeCloseTo(col(plain, 1000).values.glue as number, 12);
+    const pieces = E.toSpec(I, c, ctx).kit?.pieces;
+    expect(pieces?.[0]?.stockSheet).toBeUndefined();
+    expect(pieces?.[1]).toMatchObject({
+      numberUp: 2,
+      layout: { across: 1, along: 2, turned: false },
+      stockSheet: { w: 48, l: 96 },
+      orderedSheet: { widthIn: 48, lengthIn: 96, custom: false },
+    });
+    // Too small a sheet says so.
+    const small = quote({ layers: [a, { ...b, stockSheet: { w: 30, l: 60 } }] });
+    expect(E.calc(small, ctx).warnings.join(" ")).toContain("Layer 2: The blank (40 × 48) doesn't");
+  });
+
   it("prices every layer on the blank and laminates each join", () => {
     // Three layers on a 40 × 48 blank (13.3333 sq ft), bought to size: two joins.
     const I = quote({ blankW: 40, blankL: 48 });

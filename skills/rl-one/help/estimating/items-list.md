@@ -58,7 +58,8 @@ quick look offers **Restore**.
 - The dashboard's **Items to approve** card opens this list filtered to Pending and Unapproved,
   with the blank size shown: the approval queue.
 - Shop floor staff see items but no prices.
-- To find a box by its size rather than its name, use [Items by size](find-an-item-by-size.md).
+- To find a box by its size rather than its name, use the
+  [By size](find-an-item-by-size.md) tab at the top.
 
 ## Coming from the old system
 

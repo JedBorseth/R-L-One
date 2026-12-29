@@ -460,9 +460,15 @@ export class SpecRepo extends Context.Service<
     readonly clone: (
       ref: SpecRef & { readonly customerCode?: string },
     ) => Effect.Effect<SpecDetail, NotFound, CurrentUser>;
+    /**
+     * Replaces a version's quantity breaks. An approved, ordered or superseded version is
+     * refused unless `inPlace` (staff with `prices.edit`): prices are commercial terms, so
+     * they can change at any status, though the design cannot.
+     */
     readonly setQtyBreaks: (
       ref: SpecRef & Seen,
       breaks: ReadonlyArray<SpecQtyBreakInput>,
+      inPlace?: boolean,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed>;
     readonly setMinOrderValues: (
       ref: SpecRef,
@@ -477,9 +483,11 @@ export class SpecRepo extends Context.Service<
       ref: SpecRef & Seen,
       route: ReadonlyArray<SpecRouteOpInput>,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+    /** Replaces a version's additional charges; `inPlace` as for `setQtyBreaks`. */
     readonly setCharges: (
       ref: SpecRef & Seen,
       charges: ReadonlyArray<SpecChargeInput>,
+      inPlace?: boolean,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     /** Sets or clears the spec's potential value a year (on the spec, every version). */
     readonly setPotentialValue: (
@@ -626,9 +634,10 @@ export class SpecRepo extends Context.Service<
       });
 
       /**
-       * Locks a version for a design or price change: the latest version of a current spec,
-       * not yet approved and never ordered. Anything else is frozen: what the customer
-       * approved, and what orders were made to, stays as it was.
+       * Locks a version for a design change: the latest version of a current spec, not yet
+       * approved and never ordered. Anything else is frozen: what the customer approved, and
+       * what orders were made to, stays as it was. Prices alone can change in place
+       * (`findUnarchived`).
        */
       const findEditable = Effect.fn("SpecRepo.findEditable")(function* (ref: SpecRef) {
         const found = yield* findVersion(ref, true);
@@ -661,8 +670,24 @@ export class SpecRepo extends Context.Service<
       });
 
       /**
+       * Locks a version for a change to its commercial terms (prices, charges, minimums, the
+       * pallet price), which may change at any status: any version of a spec not archived.
+       */
+      const findUnarchived = Effect.fn("SpecRepo.findUnarchived")(function* (ref: SpecRef) {
+        const found = yield* findVersion(ref, true);
+        if (found.archived) {
+          return yield* new InvalidState({
+            entity: "Spec",
+            key: itemNumber(found.specNo, found.versionNo),
+            message: "The item is archived",
+          });
+        }
+        return found;
+      });
+
+      /**
        * Refuses a save made from a screen that shows the part as it was before someone else
-       * changed it (`seen`), for a version locked by `findEditable`.
+       * changed it (`seen`), for a version locked by `findEditable` or `findUnarchived`.
        */
       const checkSeen = Effect.fn("SpecRepo.checkSeen")(function* (
         found: { readonly specNo: string; readonly versionNo: number; readonly versionId: number },
@@ -1517,6 +1542,7 @@ export class SpecRepo extends Context.Service<
       const setQtyBreaks = Effect.fn("SpecRepo.setQtyBreaks")(function* (
         ref: SpecRef & Seen,
         breaks: ReadonlyArray<SpecQtyBreakInput>,
+        inPlace = false,
       ) {
         if (breaks.length > 10) {
           return yield* new ValidationFailed({ message: "An item has at most 10 quantity breaks" });
@@ -1559,17 +1585,48 @@ export class SpecRepo extends Context.Service<
         }
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const found = yield* findEditable(ref);
+            const found = yield* inPlace ? findUnarchived(ref) : findEditable(ref);
             yield* checkSeen(found, "breaks", ref.seen);
-            yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${found.versionId}`.pipe(
-              Effect.orDie,
-            );
+            // What approving it asked for still holds: an item on sale has its prices.
+            if (
+              (found.status === "approved" || found.status === "live") &&
+              (rows.length === 0 || rows.some((row) => row.price_each === null))
+            ) {
+              return yield* new ValidationFailed({
+                message: `The item is ${found.status}: it needs at least one quantity break, each with a price`,
+              });
+            }
+            // An approved price increase knows a break by its place in the list, so it follows
+            // the break's quantity to its new place. A removed break's goes to a place no break
+            // has, so that undoing the increase still sees the price is gone.
+            yield* sql`
+              UPDATE price_increase_changes ch SET seq = coalesce(n.seq, -ch.seq)
+              FROM spec_qty_breaks b
+              LEFT JOIN unnest(${breaks.map((b) => b.quantity)}::int[])
+                WITH ORDINALITY AS n(quantity, seq) ON n.quantity = b.quantity
+              WHERE ch.target = 'spec_break' AND ch.spec_version_id = ${found.versionId}
+                AND b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
+                AND n.seq IS DISTINCT FROM ch.seq
+            `.pipe(Effect.orDie);
+            // Saved over rather than replaced, so History shows each old price beside the new.
+            yield* sql`
+              DELETE FROM spec_qty_breaks
+              WHERE spec_version_id = ${found.versionId} AND seq > ${rows.length}
+            `.pipe(Effect.orDie);
             const withVersion: Array<Record<string, unknown>> = rows.map((row) => ({
               spec_version_id: found.versionId,
               ...row,
             }));
             if (Arr.isReadonlyArrayNonEmpty(withVersion)) {
-              yield* sql`INSERT INTO spec_qty_breaks ${sql.insert(withVersion)}`.pipe(Effect.orDie);
+              yield* sql`
+                INSERT INTO spec_qty_breaks ${sql.insert(withVersion)}
+                ON CONFLICT (spec_version_id, seq) DO UPDATE
+                SET quantity = excluded.quantity,
+                    total_cost_per_1000 = excluded.total_cost_per_1000,
+                    markup_pct = excluded.markup_pct, price_each = excluded.price_each,
+                    price_fixed = excluded.price_fixed,
+                    min_order_value = excluded.min_order_value
+              `.pipe(Effect.orDie);
             }
             yield* touch(found.versionId);
             return found.versionId;
@@ -1596,14 +1653,7 @@ export class SpecRepo extends Context.Service<
         }
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const found = yield* findVersion(ref, true);
-            if (found.archived) {
-              return yield* new InvalidState({
-                entity: "Spec",
-                key: itemNumber(found.specNo, found.versionNo),
-                message: "The item is archived",
-              });
-            }
+            const found = yield* findUnarchived(ref);
             const existing = yield* sql<{ quantity: number }>`
               SELECT quantity FROM spec_qty_breaks WHERE spec_version_id = ${found.versionId}
               FOR UPDATE
@@ -1633,14 +1683,7 @@ export class SpecRepo extends Context.Service<
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const found = yield* findVersion(ref, true);
-            if (found.archived) {
-              return yield* new InvalidState({
-                entity: "Spec",
-                key: itemNumber(found.specNo, found.versionNo),
-                message: "The item is archived",
-              });
-            }
+            const found = yield* findUnarchived(ref);
             yield* sql`
               UPDATE spec_versions SET pallet_price = ${palletPrice}::numeric
               WHERE id = ${found.versionId}
@@ -1671,10 +1714,11 @@ export class SpecRepo extends Context.Service<
       const setCharges = Effect.fn("SpecRepo.setCharges")(function* (
         ref: SpecRef & Seen,
         charges: ReadonlyArray<SpecChargeInput>,
+        inPlace = false,
       ) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
-            const found = yield* findEditable(ref);
+            const found = yield* inPlace ? findUnarchived(ref) : findEditable(ref);
             yield* checkSeen(found, "charges", ref.seen);
             yield* references.checkAll(
               charges.map((charge) => ["charges.unitCode", "unit", charge.unitCode] as const),

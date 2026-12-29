@@ -59,6 +59,19 @@ its blank). Untick it to go back to the box formulas.
    **↓** change the order.
 4. Check the **Laminating** figures, set the quantities and prices, and **Save**.
 
+## Cutting a piece from a stock sheet
+
+Each piece (or layer) normally orders its blank to size. To cut one from stock instead:
+
+1. In its section, under its board, click **Cut from a stock sheet…**. It lists the sheets on hand
+   of that board, least trim first, with the number up and **% board used**.
+2. Click **Use** on one. The section says which sheet it is cut from and the number up, which
+   follows the piece's size.
+
+**Choose another…** changes the sheet; **Order the blank instead** goes back. The other piece is
+not changed. The board price still comes from the price book, on the sheet's area. Converting the
+quote gives the item that stock board for the piece.
+
 ## Good to know
 
 - Each join between two layers is its own laminator pass with its own glue line: three layers

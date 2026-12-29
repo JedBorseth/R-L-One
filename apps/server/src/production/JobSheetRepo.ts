@@ -497,13 +497,26 @@ export class JobSheetRepo extends Context.Service<
         });
 
         // The sleeve is its own size, or the outer's blank length and as tall as its depth:
-        // one per sheet when the sheets are bought for the job.
+        // one per sheet when the sheets are bought for the job, as many as fit a stock sheet.
         const sleeve = innerSleeveOf(facts);
         const innerBoard = innerBoards[0];
         const innerDeckle = innerBoard?.deckle16ths ?? sleeve?.blankWidth16ths ?? 0;
         const innerChop = innerBoard?.chop16ths ?? sleeve?.blankLength16ths ?? 0;
         const innerFt2 = sheetFt2Of(innerDeckle, innerChop);
-        const innerSheets = Math.ceil(facts.quantity);
+        const innerUp =
+          sleeve && innerBoard?.source === "stock"
+            ? Math.max(
+                1,
+                blanksOnSheet(
+                  sleeve.blankWidth16ths,
+                  sleeve.blankLength16ths,
+                  innerDeckle,
+                  innerChop,
+                  false,
+                ).up,
+              )
+            : 1;
+        const innerSheets = Math.ceil(facts.quantity / innerUp);
 
         // A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`): its pieces a box
         // over its own number up, on sheets of its blank times its number out.
@@ -610,7 +623,7 @@ export class JobSheetRepo extends Context.Service<
                       supplierName: innerBoard.supplierName,
                       sheetDeckle16ths: innerDeckle,
                       sheetChop16ths: innerChop,
-                      numberUp: 1,
+                      numberUp: innerUp,
                       sheetsRequired: innerSheets,
                       sheetFt2: Math.round(innerFt2 * 1000) / 1000,
                       totalFt2: Math.round(innerFt2 * innerSheets * 10) / 10,

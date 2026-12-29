@@ -1,0 +1,81 @@
+import { Text, View } from "@react-pdf/renderer";
+import { beforeAll, describe, expect, it } from "vitest";
+import { renderPdf } from "@/components/pdf/kit/layout";
+import { PdfDocument, PdfPage } from "@/components/pdf/kit/page";
+import { quotePdfFile } from "@/components/quotes/pdf/quote-pdf-file";
+import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
+import { quoteFixtures } from "../scripts/pdf/quote-fixtures.ts";
+
+/**
+ * The PDF kit fits documents to pages by reading back what react-pdf laid out, which react-pdf
+ * does not document (components/pdf/kit/layout.ts). These fail when an upgrade of the pinned
+ * `@react-pdf/renderer` changes that, before a quote prints cut off or on a page too many.
+ */
+
+beforeAll(() => {
+  registerNodePdfFonts();
+});
+
+/** `count` lines of text on one page that may run over several pages. */
+const lines = (count: number, block = false) =>
+  renderPdf((onLayout) => (
+    <PdfDocument title="ZZ kit test" onLayout={onLayout}>
+      <PdfPage fontSize={10} lineHeight={1.5}>
+        <View wrap={!block}>
+          {Array.from({ length: count }, (_, i) => (
+            <Text key={i}>ZZ line {i + 1}</Text>
+          ))}
+        </View>
+      </PdfPage>
+    </PdfDocument>
+  ));
+
+describe("reading react-pdf's layout", () => {
+  it("measures how full a page is", async () => {
+    const { pages } = await lines(10);
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.overflow).toBe(false);
+    // 10 lines of 15 pt in 720 pt of room.
+    expect(pages[0]?.fill).toBeCloseTo(150 / 720, 2);
+  });
+
+  it("follows text onto further pages without calling it an overflow", async () => {
+    const { pages } = await lines(130);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.some((p) => p.overflow)).toBe(false);
+  });
+
+  it("sees a block that may not break running off the page", async () => {
+    // react-pdf squeezes it onto the page and only warns.
+    const { pages } = await lines(130, true);
+    expect(pages.some((p) => p.overflow)).toBe(true);
+  });
+});
+
+describe("the quote's page rule", () => {
+  const fixture = (name: string) => {
+    const found = quoteFixtures().find((f) => f.name === name);
+    if (!found) throw new Error(`No fixture ${name}`);
+    return found.input;
+  };
+
+  it("shrinks a quote a little too long for one page onto one", async () => {
+    const file = await quotePdfFile(fixture("f-shrinks"));
+    expect(file?.pageCount).toBe(1);
+    expect(file?.fits[0]?.scale).toBeLessThan(1);
+    expect(file?.fits[0]?.scale).toBeGreaterThanOrEqual(0.77);
+  });
+
+  it("runs a long quote over well-filled pages", async () => {
+    const file = await quotePdfFile(fixture("g-runs-over"));
+    const fills = file?.fits[0]?.fills ?? [];
+    expect(fills.length).toBeGreaterThan(1);
+    expect(fills.slice(0, -1).every((f) => f >= 2 / 3 && f <= 1)).toBe(true);
+  }, 20_000);
+
+  it("starts each of several quotes on a new page", async () => {
+    const file = await quotePdfFile(fixture("d-several-quotes"));
+    expect(file?.fits.length).toBeGreaterThan(1);
+    expect(file?.pageCount).toBe(file?.fits.reduce((n, f) => n + f.fills.length, 0));
+  });
+});

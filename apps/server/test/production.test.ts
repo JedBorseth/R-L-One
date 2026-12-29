@@ -946,6 +946,15 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         crossScores16ths: [],
       });
 
+      // A bigger stock sheet takes 2 across and 2 down: a quarter of the sheets.
+      const big = yield* fixtures.boardPart(zz("SL"), 480, 1480);
+      yield* sql`
+        UPDATE spec_versions SET inner_stock_board_part_id = ${big.partId}
+        WHERE id = ${spec.specVersionId}
+      `;
+      const fourUp = yield* client.getJobSheet({ woNo: job.woNo });
+      expect(fourUp.innerSleeve?.board).toMatchObject({ numberUp: 4, sheetsRequired: 250 });
+
       // A sleeve of its own size (a won quote's inner piece): the job sheet carries it.
       yield* sql`
         UPDATE spec_versions SET inner_blank_width_16ths = 208, inner_blank_length_16ths = 672,

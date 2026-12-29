@@ -163,10 +163,10 @@ Migrations `20261213000700_rename_account_codes.sql` and
 **The old system** lets staff save over a spec version that a customer approved or that orders
 were made to, so an old order can point at a design it was never made to.
 
-**RL One** allows design, price, route and charge edits only on the latest version while it is
-pending or unapproved and has never been ordered. An approved version with no orders can go
-back to unapproved to be reworked; an ordered one cannot go back to pending or unapproved. To
-change it, raise a new version (`raiseSpecVersion`).
+**RL One** allows design and route edits only on the latest version while it is pending or
+unapproved and has never been ordered. An approved version with no orders can go back to
+unapproved to be reworked; an ordered one cannot go back to pending or unapproved. To change
+it, raise a new version (`raiseSpecVersion`).
 
 Why: a version is what the customer signed off and what the factory made; editing it rewrites
 history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
@@ -200,14 +200,20 @@ keeps sample approval per version of the item, not per order line or job, so the
 when the old version had an approved sample and the new one has none, and leaves the call to
 staff.
 
-Two exceptions, both commercial terms rather than design: a customer price increase (below)
-changes the quantity-break prices of approved and live versions in place, as the old system's
-Selling Prices - Global Change does when "Raise Spec Version" is off; and a break's minimum
-order value (below) is set in place at any status (`setSpecMinOrderValues`). The design is
-untouched, every old and new price is recorded with the increase, and the increase can be
-undone. Raising a version per spec on every yearly increase would bury the real design
-changes, and the owner wants the spec's prices to follow the increase ("specs should be
-recosted after a price increase", go-live questionnaire Q5, 2026-12-14). `PriceIncreaseRepo`.
+Prices are not frozen: they are commercial terms rather than design. Staff with `prices.edit`
+change a version's quantity breaks, charges, minimum order values and price per pallet in place
+at any status (`setSpecQtyBreaks`, `setSpecCharges`, `setSpecMinOrderValues`,
+`setSpecPalletPrice`), as the old system lets them; the owner asked for this on 2026-12-29.
+Staff with only `estimating.edit` change prices while the design can still change, so an
+approved price is not changed by someone who could not set it. Orders already entered keep their
+prices, the customer's price list is not touched, a version on sale keeps at least one break
+with a price on each, and History records each old and new price. A customer price increase
+(below) also changes the quantity-break prices of approved and live versions in place, as the
+old system's Selling Prices - Global Change does when "Raise Spec Version" is off: every old and
+new price is recorded with the increase, and the increase can be undone.
+Raising a version per spec on every price change would bury the real design changes, and the
+owner wants the spec's prices to follow the increase ("specs should be recosted after a price
+increase", go-live questionnaire Q5, 2026-12-14). `PriceIncreaseRepo`.
 
 Stock of the old version. The old system's save screen (`PCKt001f`) has a **Transfer Stock** tick
 beside "Raise To Next Version": the new version is in use the moment it is saved, and the tick
@@ -730,7 +736,8 @@ of the outer's body and folded with it. The spec says that it has a sleeve
 or a stock sheet), and which route steps make it (`piece` on the route and the job's
 operations). Unless it has a size of its own, the sleeve is the outer's blank length with
 the outer's cross scores, part for part, and as tall as the outer's depth score
-(`innerSleeveOf`). Since Trello card 53 a sleeve can have its own blank and cross scores
+(`innerSleeveOf`). A sleeve ordered for the job is one to a sheet; from a stock sheet the job
+sheet counts as many as fit it, unturned. Since Trello card 53 a sleeve can have its own blank and cross scores
 (`inner_blank_width_16ths`, `inner_blank_length_16ths`, `inner_cross_scores_16ths`, 0 and
 empty for the outer's): estimators quote the inner to its own size, which is almost always
 different, and a won quote's item keeps it. The docket prints two pages, each one page: the outer with the sleeve
@@ -3673,7 +3680,7 @@ Why: the stock team works with these types, not with the old system's part kinds
 customer `STOCK`).
 
 **RL One** keeps the same shape: one customer row is the **house account**
-(`customers.house_account`, at most one, set on the customer's edit sheet with `setup.edit`;
+(`customers.house_account`, at most one, set in the customer's Edit window with `setup.edit`;
 the old-system import marks `STOCK`). Its items are ordinary specs, so item numbers, joins
 and reports work unchanged, and are **stock items**:
 
@@ -3871,7 +3878,8 @@ Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
 part's stock summed per location, and Located Stock (`PCKp078`), stock per warehouse and bin
 with the oldest pallet.
 
-**RL One** shows both on one screen, Inventory → **Inventory by location** (`/stock/locations`), with
+**RL One** shows both on one screen, Inventory by location (`/stock/locations`, the **By location** tab of
+Inventory → **Finished stock**), with
 a **By part** / **By warehouse bin** switch. Both views take the same filters (stock, location,
 customer, part); the bin view adds the warehouse filter and the **Oldest pallet** column, and
 marks a location at a customer's site. The old `/stock/located` address opens the bin view.
@@ -4123,7 +4131,7 @@ a board receipt (`PCKt016`) is broken into pallets, each with a bin and a locati
   **Sheets by PO**). Issuing takes the oldest PO first; the issue dialog can pick another PO or
   split a line across two. Each issue records the lot it came off, so the job page shows the PO,
   and a return goes back to the same PO.
-- **Trace a board PO** (Inventory › Trace a board PO, or **Trace this PO** on a board PO) lists every
+- **Trace a board PO** (Inventory › Trim, tracing and audit › Trace a board PO, or **Trace this PO** on a board PO) lists every
   job and customer order that used the PO's sheets, as sheets, tracked trim or rack trim, what is
   left in stock and what went to trim: recall tracing from the PO on a load tag.
 - Held for jobs, minimums and re-order levels, the issue overage and Close out job work on the
@@ -4152,9 +4160,9 @@ on a rack nobody counts, and a job that runs on them books nothing.
   Reconcile job) stay costed to the job: they are not a return, so the job's cost does not
   change. The unused sheets they were cut from (as many as the trim, unless staff say
   otherwise) are no longer counted as with the job, so reconciling it, then or later, does not
-  also return them to stock. Stock board excess (Inventory › Trim) is taken out of stock and its cost written off, with
+  also return them to stock. Stock board excess (Inventory › Trim, tracing and audit › Trim) is taken out of stock and its cost written off, with
   a reason, shown on the move.
-- The **trim cut-off** (Inventory › Trim › Settings; default 50 sheets, and an optional minimum
+- The **trim cut-off** (the Trim screen's Settings; default 50 sheets, and an optional minimum
   sheet Width and Length, blank for no check) warns before tracking less: under it, trim
   normally goes to the rack, and moving it anyway needs a tick. A trim lot run down to a few
   sheets is moved to the rack with **Move rest to rack**.
@@ -4287,7 +4295,7 @@ right-click email (`PCKz002`) that sends the document from the person's own setu
 record of who a quote went to (docs/functional/01-sales-estimating.md, 2.10).
 
 **RL One** sends a quote itself: in the send dialog, **Email from orders@** mails the quote text
-(editable, no PDF attached) through Microsoft Graph and, once Microsoft has taken it, records the
+(editable), with the customer's copy attached as a PDF, through Microsoft Graph and, once Microsoft has taken it, records the
 send exactly as **Mark sent** does (`emailQuote`). It always sends as the shared mailbox
 orders@rlpackaging.ca: the sender is a constant in the backend, never read from a request, a
 setting or the signed-in user, and the Entra app may send as no other mailbox. Every attempt is
@@ -4325,3 +4333,39 @@ spoken to them; carriers send their own paperwork. RL One sales orders have no c
 own, so "the order's contact" is the contact on the item ordered (the spec's contact).
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
+
+## Customer documents are PDFs that fit their pages
+
+**The old system** spools each document as a PDF on the server (`PCKp004` quotations, served by
+`masterplanspool.pl`) and lays it out at a fixed size; a long quotation runs onto more pages
+wherever the text happens to break (docs/functional/01-sales-estimating.md).
+
+**RL One** makes the document itself as a PDF, in the browser, with no print dialog and no
+server: the quote's customer's copy is the first (`/quotes/$quoteNo/print`, `/quotes/print`).
+The page shows the PDF, and **Print** and **Download PDF** give that same file. **Email from
+orders@** attaches it too. The browser makes it with react-pdf (`@react-pdf/renderer`, pinned to
+one exact version) and the fonts the app uses, so it looks the same on every computer. A
+customer document follows one page rule:
+
+1. One page at full size if it fits.
+2. Otherwise the spacing tightens.
+3. Otherwise the whole document shrinks, but never below 0.70 or below 6.5 pt body text.
+4. A short document (a quote with four price rows or fewer) is always one page.
+5. Otherwise it runs at full size over several pages:
+   - the header repeats on every page;
+   - a price row never splits;
+   - an item breaks only between its prices and its pallet and charge rows, and its next part
+     is marked "(continued)";
+   - every page but the last is at least about two-thirds full;
+   - the closing and the terms stay together;
+   - the footer reads "Quote ZZQ1004 · Page 1 of 2", and only when there is more than one page.
+6. Quotes printed together each start a new page.
+
+Paperwork for the floor (dockets, job sheets) stays one page and does not follow this rule.
+
+Why: the owner wants documents that look the same wherever they are opened, printed or
+emailed, without a browser's print settings deciding the margins, and without a quote that
+runs a few lines onto a second page. Making the PDF in the browser keeps the server free of a
+PDF engine, and the email can attach exactly what staff saw. Code:
+`apps/web/src/components/pdf/kit/` (its README has the rules and react-pdf's quirks) and
+`apps/web/src/components/quotes/pdf/`.

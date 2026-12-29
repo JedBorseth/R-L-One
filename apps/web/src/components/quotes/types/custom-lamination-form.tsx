@@ -27,6 +27,7 @@ import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine } from "./boxes/shared.tsx";
 import type { QuoteFormProps } from "./form-types.ts";
 import { LaminatorSection } from "./lamination-form.tsx";
+import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 
 /**
  * Custom laminated quote form (engine: @rl-one/domain quoting/types/custom-lamination.ts): the
@@ -50,6 +51,7 @@ function LayerRow({
   i,
   count,
   layer,
+  blank,
   onChange,
   onRemove,
   onMove,
@@ -60,6 +62,7 @@ function LayerRow({
   readonly i: number;
   readonly count: number;
   readonly layer: CustomLaminationLayer;
+  readonly blank: { readonly w: number; readonly l: number };
   readonly onChange: (layer: CustomLaminationLayer) => void;
   readonly onRemove: () => void;
   readonly onMove: (to: number) => void;
@@ -111,6 +114,14 @@ function LayerRow({
           readOnly={readOnly}
         />
       </BoardAndPrice>
+      <PieceStockSheetField
+        what={label}
+        board={layer.board}
+        blank={blank}
+        value={layer.stockSheet}
+        onChange={(stockSheet) => set({ stockSheet })}
+        readOnly={readOnly}
+      />
       {i === 0 && layer.machine === "jumboprint" && (
         <div className="space-y-2">
           <InkFields
@@ -197,6 +208,7 @@ export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }
               i={i}
               count={layers.length}
               layer={layer}
+              blank={{ w: inputs.blankW, l: inputs.blankL }}
               onChange={(next) => setLayers(layers.map((l, j) => (j === i ? next : l)))}
               onRemove={() => setLayers(layers.filter((_, j) => j !== i))}
               onMove={(to) => move(i, to)}

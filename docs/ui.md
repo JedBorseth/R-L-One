@@ -10,7 +10,9 @@ under `apps/web/src/routes/_staff/`.
   derived from the URL, a ⌘K command menu and a theme toggle. New top-level screens go in
   `components/app/nav.ts`; the sidebar, command menu and breadcrumbs read it. Every sidebar
   group folds from its heading, and the browser remembers which (`nav-folds.ts`); a folded
-  group still shows the screen you are on. An entry marked `hiddenOnStaging` (Connect
+  group still shows the screen you are on. A screen that is a tab of another, or opens from a
+  button on it, sets `tabOf` to that page: the sidebar lists only the page, while ⌘K and pins
+  still find the screen. Tabs share a `ScreenTabs` row (`screen-tabs.tsx`). An entry marked `hiddenOnStaging` (Connect
   Claude) shows everywhere but staging.
 - **Breadcrumbs and tab titles** come from one hook, `useBreadcrumbs` in
   `components/app/breadcrumbs.tsx`: section › screen › record › sub-page, and the tab title is
@@ -103,7 +105,7 @@ A missing cookie (a new computer) renders compact.
 `lib/compact-view.tsx` keeps it in `staff_preferences.compact_view`, mirrors it in a cookie so the
 page renders that way from the start, and puts `data-density="compact"` on `<html>` while an
 office screen shows. The shop-floor and driver screens never get it, and printed documents
-(`.print-document`, `.quote-document`, and anything on paper) ignore it.
+(`.print-document`, and anything on paper) ignore it.
 
 A page built from the shared pieces needs nothing. For the rest, `styles.css` has two tools:
 

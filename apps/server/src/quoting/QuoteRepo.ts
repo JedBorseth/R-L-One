@@ -885,6 +885,8 @@ export class QuoteRepo extends Context.Service<
       readonly subject: string;
       readonly body: string;
       readonly note?: string;
+      /** The customer's copy PDF, attached as "Quote <number>.pdf". */
+      readonly pdf?: Uint8Array;
     }) => Effect.Effect<
       { readonly quote: Quote; readonly emailId: number },
       NotFound | InvalidState | ValidationFailed,
@@ -2234,7 +2236,7 @@ export class QuoteRepo extends Context.Service<
               })}
               RETURNING id
             `.pipe(Effect.orDie);
-          return { quoteId: row.id, sendId: inserted!.id };
+          return { quoteId: row.id, sendId: inserted!.id, reference: row.reference };
         });
       };
 
@@ -2306,6 +2308,7 @@ export class QuoteRepo extends Context.Service<
         readonly subject: string;
         readonly body: string;
         readonly note?: string;
+        readonly pdf?: Uint8Array;
       }) {
         const recipients = yield* cleanRecipients(input.recipients);
         const subject = input.subject.replace(/\s+/g, " ").trim();
@@ -2337,10 +2340,26 @@ export class QuoteRepo extends Context.Service<
 
         const emailId = yield* transaction(
           Effect.gen(function* () {
-            const [{ quoteId, sendId }, jobs] = yield* holdAfterCommit(
+            const [{ quoteId, sendId, reference }, jobs] = yield* holdAfterCommit(
               recordSend({ quoteNo: input.quoteNo, recipients, note }),
             );
-            const result: MailResult = yield* mailer.send({ to: recipients, subject, text: body });
+            const result: MailResult = yield* mailer.send({
+              to: recipients,
+              subject,
+              text: body,
+              // The customer's copy, as the browser made it (the RPC checked it is a PDF).
+              ...(input.pdf === undefined
+                ? {}
+                : {
+                    attachments: [
+                      {
+                        name: `Quote ${reference}.pdf`,
+                        contentType: "application/pdf",
+                        content: input.pdf,
+                      },
+                    ],
+                  }),
+            });
             if (result.outcome !== "sent") {
               return yield* new NotDelivered({ detail: result.detail, withheld: result.withheld });
             }

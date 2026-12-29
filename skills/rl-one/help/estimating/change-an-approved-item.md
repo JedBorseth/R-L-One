@@ -1,14 +1,16 @@
 ---
 title: Change an approved item (new version)
-summary: Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered, and bring the old version's stock across.
+summary: Raise a new version of an approved or live item to change its design or route, leaving the old version as it was ordered, and bring the old version's stock across.
 screens: ["/specs/$specNo"]
 roles: [estimating, sales, production, purchasing, manager, admin]
 ---
 
 # Change an approved item (new version)
 
-An approved or live item is frozen: it is what the customer signed off and what the factory
-made. To change it, raise a new version. The old version stays as it was, with its orders.
+An approved or live item's design is frozen: it is what the customer signed off and what the
+factory made. To change it, raise a new version. The old version stays as it was, with its orders.
+
+Prices need no new version: [edit them on the item](set-item-prices.md) at any time.
 
 ## Where
 
@@ -50,8 +52,9 @@ go **Back to unapproved**. To move part of a pallet, or to another item, use
   shows **Go to latest**.
 - An approved item that has never been ordered can instead go **Back to unapproved** (Change
   status) and be reworked in place.
-- Two changes need no new version: a customer price increase changes the prices of approved and
-  live items in place, and **Minimums** can be set at any status.
+- Price changes need no new version: **Edit** on **Price breaks** and **Additional charges**,
+  **Minimums**, the price per pallet and a customer price increase all change an approved or live
+  item in place.
 - A requote won on an item already made becomes its next version.
 - Open orders stay on the version they were ordered on, and so do their jobs and job sheets.
   Once the new version is approved, its page lists **Open orders still on an older version**,
@@ -61,7 +64,7 @@ go **Back to unapproved**. To move part of a pallet, or to another item, use
 ## Coming from the old system
 
 The old system let staff save over a version a customer approved or that orders were made to. RL
-One never does: a version is changed only while pending or unapproved and never ordered. Its
+One never does: a version's design is changed only while pending or unapproved and never ordered. Its
 **Transfer Stock** tick on saving a new version is the tick on approving one here, because a new
 version here is not in use until it is approved.
 

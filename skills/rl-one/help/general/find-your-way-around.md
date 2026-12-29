@@ -32,9 +32,25 @@ and the screen itself in the middle.
   | Sales | Pricing |
   | Production | Dies and plates |
   | Purchasing | Board orders, Tracking |
+  | Inventory | Trim, tracing and audit |
   | Delivery and invoicing | Shipping lists, Trucks and drivers |
   | Reports | Order reports, Purchase reports, Production reports, Inventory reports |
   | Setup | Company and access, Board and styles, Machines and rates, Delivery |
+
+  **Some screens open from another one** instead of being listed. The sidebar shows the page they
+  belong to, and ⌘K finds them by name. One you had already pinned stays pinned.
+
+  | On this page | Opens |
+  | --- | --- |
+  | Items | By size |
+  | To order | Board, Stock sheets, Rolls, Ink, Tooling, Empty pallets, POs not sent |
+  | PO order book | Chase list |
+  | Print board orders | Delete board orders |
+  | Inventory | Valuation and minimums |
+  | Finished stock | By location, Customer locations |
+  | Production | Production plan |
+  | Bookings | Batch bookings |
+  | Trips | Delivery schedule, Collection trips |
 
   Not sure where a screen is? Press ⌘K and type its name: the [command menu](command-menu.md)
   finds every screen, folded or not.

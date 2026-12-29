@@ -1,0 +1,78 @@
+# The PDF kit
+
+RL One's documents are PDFs that [react-pdf](https://react-pdf.org) (`@react-pdf/renderer`)
+makes in the browser, with no browser print step and no server
+([docs/departures.md](../../../../../../docs/departures.md), "Documents are PDFs"). This folder
+holds what every document shares. The quote (`components/quotes/pdf/`) is the first document
+built on it. Port the others the same way.
+
+## Files
+
+| File | Exports | What for |
+| --- | --- | --- |
+| `fonts.ts` | `PDF_FONT_FILES`, `registerPdfFonts(src)` | Registers Inter and JetBrains Mono at 400–700 from the `@fontsource` woff files, and turns hyphenation off. It only registers once. `src` turns a package path into a URL or a file path. |
+| `fonts-browser.ts` | `registerBrowserPdfFonts()` | The browser's `src`: the woff files as Vite `?url` assets. Node scripts and tests use `apps/web/scripts/pdf/node-fonts.ts`. |
+| `theme.ts` | `px`, `LETTER`, `COLORS`, `FONT`, `FontFamily`, `FontWeight`, `LEADING`, `textSize`, `PdfStyle` | Letter size with 0.5 in margins, the app's print colours and the logo red, Tailwind's leadings, CSS px to points, and text size with its line height. |
+| `page.tsx` | `PdfDocument`, `PdfPage`, `PageFooter`, `PdfLogo` | The document with its metadata. The page frame: margins, font, and an inner View that carries the line height and the wrap. The "<label> · Page n of m" footer. The logo as vectors. |
+| `layout.ts` | `LaidOutNode`, `OnLayout`, `layoutCallback`, `pdfTag`, `PageLayout`, `readPages`, `Rendered`, `renderPdf` | Renders a document and reads back what react-pdf laid out: page count, how full each page is, which tagged blocks are on each page, and whether anything that may not break ran off a page. |
+| `fit.ts` | `Fit`, `FULL_SIZE`, `READABLE_PT`, `MIN_SCALE`, `SHORT_FLOOR`, `MIN_FILL`, `MIN_LAST_FILL`, `shrinkFloor`, `isOnePage`, `wellFilled`, `pageOf`, `largestScale`, `fitOnePage` | The page rule for customer documents (below), as reusable pieces. |
+| `measure.ts` | `PdfFont`, `measureText`, `widest`, `minContentWidth`, `wrappedLines`, `ColumnContent`, `autoTableWidths` | Text widths from Inter's own advance widths, before rendering. Use them to size table columns the way a browser's auto table layout would, and to count wrapped lines. Kerning is left out, so measures run about 2% wide. |
+| `inter-widths.ts` | `INTER_UPM`, `INTER_CHARS`, `INTER_TNUM_CHARS`, `INTER_WIDTHS` | Generated table of advance widths for 400–700, plain and tabular figures. |
+| `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
+
+## The page rule for customer documents
+
+1. Fit on one page at full size.
+2. Otherwise tighten the spacing.
+3. Otherwise shrink, but never below `shrinkFloor(smallest point size)`. That floor keeps body
+   text at 6.5 pt or more and the scale at 0.70 or more.
+4. A short document is always one page. It may shrink further, down to `SHORT_FLOOR`.
+5. Otherwise run at full size over several pages:
+   - the header repeats on every page;
+   - a block that must stay whole stays whole (`wrap={false}`);
+   - every page but the last is at least `MIN_FILL` (2/3) full;
+   - the footer numbers pages only when there is more than one.
+6. Several documents printed together each start a new page.
+
+`fitOnePage(pagesAt, { floor, short })` covers steps 1–4. The document itself chooses how to
+break over pages (step 5), because only it knows its blocks. For an example, see
+`components/quotes/pdf/quote-pdf-fit.tsx`: it moves the closing over, splits an item between
+its price rows, and falls back to letting rows flow. Floor paperwork such as dockets and job
+sheets is always one page (step 3 without step 5).
+
+## Writing a document
+
+- Size everything in `rem` and give `PdfPage` `fontSize = base × scale`. `rem` resolves from
+  the page's font size, so a single number scales the whole document while the margins stay
+  put. The quote writes `r(points)` for `${points / 9.5}rem`.
+- Give each text size its own line height in the same style object: `textSize(size, LEADING.x)`.
+  react-pdf resolves a line height with no unit against the font size beside it, and falls
+  back to 12 pt when there is none.
+- Tag the blocks the fit needs to find with `{...pdfTag("name")}`, then ask
+  `pageOf(pages, "name")`.
+- Render through `renderPdf((onLayout) => <Doc onLayout={onLayout} />)`. Pass `onLayout` to
+  `PdfDocument`.
+- In the browser, load react-pdf only when a PDF is made: put the renderer behind `import()`,
+  as `components/quotes/pdf/use-quote-pdf.ts` does, so it stays out of every page's bundle.
+- To see your output without the app, write a ZZ fixture and a script like
+  `apps/web/scripts/pdf/render-quote.tsx`. The repository is public: never use real data.
+
+## react-pdf workarounds (version 4.9.2, pinned exactly)
+
+- **Line height compounds.** react-pdf resolves `style` again on every relayout, so a line
+  height with no unit gets multiplied by the font size each time. Static text keeps its first
+  lines and comes out right. Text drawn by a `render` function, such as the page footer, grows
+  taller with every pass until it drops off the page. So: no line height on `Page`, none on
+  `PageFooter`, and the page's line height lives on `PdfPage`'s inner View.
+- **`wrap={false}` goes on the content, never on the `Page`.** `PdfPage onePage` sets it on
+  the inner View. A block that may not break but is taller than the room left gets squeezed
+  onto the page with nothing but a console warning. `readPages` catches it: a text whose box
+  is shorter than its lines counts as an overflow.
+- **Hyphenation is off.** `registerPdfFonts` makes every word one piece, as on screen.
+- **Write "×" in.** `timesSigns` does it, so sizes read as on screen.
+- **The layout data is internal.** `Document`'s `onRender` receives
+  `_INTERNAL__LAYOUT__DATA_`. `layoutCallback` throws if it is missing.
+
+Upgrade `@react-pdf/renderer` only on purpose, and run `apps/web/test/pdf-kit.test.tsx`: it
+fails if react-pdf changes how the layout reads back or how a squeezed block looks. Then
+render the fixtures and look at them.

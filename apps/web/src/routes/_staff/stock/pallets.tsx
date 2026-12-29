@@ -1,5 +1,5 @@
 import { type Code, poRefText, type StockPallet } from "@rl-one/domain";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { ScissorsIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -9,6 +9,7 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
+import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
@@ -190,19 +191,10 @@ function FinishedStockPage() {
 
   return (
     <Page
+      tabs={<FinishedStockTabs current="pallets" />}
       title="Finished stock"
       description="Finished boxes on hand, with pallet quantities and the job they're for. For board (lots by PO), rolls and bought-in parts, choose Board and material under Stock."
-      actions={
-        <>
-          <Link
-            to="/stock/locations"
-            className="text-primary text-sm underline-offset-4 hover:underline"
-          >
-            Inventory by location
-          </Link>
-          <AdjustStockAction />
-        </>
-      }
+      actions={<AdjustStockAction />}
     >
       <Section title="Pallets">
         <div className="space-y-4">

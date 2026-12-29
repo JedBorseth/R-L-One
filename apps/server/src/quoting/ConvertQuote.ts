@@ -615,7 +615,7 @@ export class ConvertQuote extends Context.Service<
           ? new ConversionInnerBoard({
               boardLabel: inner.boardLabel,
               board: inner.board,
-              ...(yield* boardChoices(rows, inner.board)),
+              ...(yield* boardChoices(rows, inner.board, inner.stockSheet)),
             })
           : null;
         return new QuoteConversionPreview({
@@ -889,7 +889,7 @@ export class ConvertQuote extends Context.Service<
             ? yield* pickBoard(
                 input.innerBoard,
                 inner.board,
-                undefined,
+                inner.stockSheet,
                 " for the inner sleeve",
                 inner.boardLabel,
               )

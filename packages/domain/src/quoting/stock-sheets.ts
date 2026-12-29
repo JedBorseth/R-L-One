@@ -8,7 +8,7 @@ import {
   isHexBoard,
 } from "./board.ts";
 import { num } from "./common.ts";
-import { BOX_STYLES, blankInUse, blanksOnSheet } from "./types/boxes/geometry.ts";
+import { BOX_STYLES, blankInUse, blanksUp } from "./types/boxes/geometry.ts";
 import { applyStyle, type BoxesInputs } from "./types/boxes/inputs.ts";
 import type { BoxesRates } from "./types/boxes/rates.ts";
 import type { CustomBoardLine } from "./types/custom.ts";
@@ -372,7 +372,7 @@ export const stockSheetOnBox = (
     };
   }
   const b = blankInUse(applyStyle(inputs, R), R);
-  const up = blanksOnSheet(b, sheet.sheetW, sheet.sheetL);
+  const up = blanksUp(b, sheet.sheetW, sheet.sheetL);
   if (!(up > 0)) return null;
   const first = inputs.orderSheets[0] ?? {
     auto: true,

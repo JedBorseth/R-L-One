@@ -143,11 +143,11 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
 | `renumberSpec` | Give an item a new number, every version with it (after a customer's item letters change): parts, quotes, recosts, comments and watches take it, everything else follows by id; the old number stays searchable, opens the item and is in its history (docs/departures.md, "Item numbers"). Managers and admins (`setup.edit`). |
-| `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
+| `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. With `prices.edit`, in place at any status; orders already entered keep their prices. |
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
 | `setSpecPalletPrice` | What each pallet costs the customer (0 for free, null for no pallet charge), in place at any status; orders already entered keep theirs. |
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
-| `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
+| `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. Charges, like breaks, in place at any status with `prices.edit`. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
 | `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/departures.md, "AI-converted items and quotes"). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. Approving with `transferStock` brings the free stock of the version before it across. |
@@ -773,7 +773,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
 | `setQuoteStatus` | Mark sent, won, lost (with a reason) or back to draft. |
 | `sendQuote` | Record a send (recipients, note, the prices as sent) and mark a draft sent. |
-| `emailQuote` | Email the quote text from orders@rlpackaging.ca (the only sender; staging emails only @rlpackaging.ca addresses, and a site without the mail keys sends nothing) and, once it has gone out, record the send as `sendQuote` does. Every attempt is kept with its outcome (sent, logged only, failed) ([email](email.md)). |
+| `emailQuote` | Email the quote text from orders@rlpackaging.ca, with the customer's copy PDF the browser made attached when it sends one (`pdf`, at most 1.5 MB) (the only sender; staging emails only @rlpackaging.ca addresses, and a site without the mail keys sends nothing) and, once it has gone out, record the send as `sendQuote` does. Every attempt is kept with its outcome (sent, logged only, failed) ([email](email.md)). |
 | `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's. |
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes, lost quotes by reason, and how many wait for the caller's approval or for a check of an AI conversion. |
@@ -879,7 +879,7 @@ its numbers, names, references, customer POs and descriptions, never prices or n
 
 | RPC | What |
 | --- | --- |
-| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
+| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, supplier invoices, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
 
 ### Record of changes: `ChangeHistoryRpcs`
 

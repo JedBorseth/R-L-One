@@ -37,7 +37,7 @@ at the end of the day picked, not where it is now.
 
 ## On screen
 
-Inventory → [Valuation and minimums](valuation-and-minimums.md) shows the same value per part as at
+The [Valuation and minimums](valuation-and-minimums.md) shows the same value per part as at
 any date, next to the parts below their minimum.
 
 ## Good to know

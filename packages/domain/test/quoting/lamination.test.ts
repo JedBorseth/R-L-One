@@ -8,6 +8,7 @@ import {
   type LaminationInputs,
   laminationEngine,
   laminationInnerOwnSize,
+  laminationPieceBlank,
   laminationPieceBlanks,
   laminationPieceDims,
 } from "../../src/quoting/types/lamination.ts";
@@ -244,6 +245,59 @@ describe("the inner's own size", () => {
     );
     // Following the outer, the item keeps no size for it.
     expect(laminationEngine.toSpec(quote(), col(quote(), 1000), ctx).innerSize).toBeUndefined();
+  });
+
+  it("cuts either piece from a stock sheet when one is chosen", () => {
+    const stockSheet = { w: 48, l: 96 };
+    // Usually both are ordered to size.
+    expect(quote().outer.stockSheet).toBeNull();
+    const base = laminationEngine.toSpec(quote(), col(quote(), 1000), ctx);
+    expect([base.stockSheet, base.innerBoard?.stockSheet]).toEqual([undefined, undefined]);
+
+    const I = quote({
+      inner: piece("inner", { stockSheet }),
+      outer: piece("outer", { stockSheet }),
+    });
+    const c = col(I, 1000);
+    expect(c.values.glueSqft).toBeCloseTo(col(quote(), 1000).values.glueSqft as number, 12);
+    for (const which of ["outer", "inner"] as const) {
+      const b = laminationPieceBlank(I, which, ctx);
+      const up = Math.floor(48 / b.w) * Math.floor(96 / b.l);
+      expect(up).toBeGreaterThan(1);
+      const sheet = c.orderSheets.find((s) => s.key.startsWith(which));
+      expect(sheet).toMatchObject({ sheetW: 48, sheetL: 96, up });
+    }
+    const s = laminationEngine.toSpec(I, c, ctx);
+    expect(s.stockSheet).toEqual(stockSheet);
+    expect(s.innerBoard?.stockSheet).toEqual(stockSheet);
+    expect(s.numberUp).toBe(c.orderSheets[0]?.up);
+    // The item's sleeve comes off the sheets that were priced.
+    const priced = c.orderSheets.find((x) => x.key.startsWith("inner"));
+    expect(s.sheets.find((x) => x.key === "inner-sleeve")).toMatchObject({
+      sheetW: 48,
+      sheetL: 96,
+      up: priced?.up,
+      sheets: priced?.sheets,
+    });
+  });
+
+  it("cuts a piece quoted by its blank from a stock sheet", () => {
+    const B = quote({
+      sizeBy: "blank",
+      blankW: 20,
+      blankL: 46,
+      outer: piece("outer", { stockSheet: { w: 48, l: 96 } }),
+    });
+    const s = laminationEngine.toSpec(B, col(B, 1000), ctx);
+    // 20 × 46 on 48 × 96: 2 across, 2 along. The item's blank stays the blank.
+    expect(s).toMatchObject({
+      blankWidthIn: 20,
+      blankLengthIn: 46,
+      numberUp: 4,
+      stockSheet: { w: 48, l: 96 },
+      orderedSheet: { widthIn: 48, lengthIn: 96, custom: false },
+    });
+    expect(s.innerBoard?.stockSheet).toBeUndefined();
   });
 
   it("cuts the inner to its own blank when quoted by the blank", () => {

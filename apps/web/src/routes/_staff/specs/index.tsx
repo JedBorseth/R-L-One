@@ -26,6 +26,7 @@ import { type TableSearch, tableSearch } from "@/components/data-table/url-state
 import { CheckboxFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { ItemTabs } from "@/components/specs/item-tabs";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
   QtyBreaks,
@@ -98,6 +99,7 @@ export const Route = createFileRoute("/_staff/specs/")({
 function SpecsPage() {
   return (
     <Page>
+      <ItemTabs current="list" />
       <PageHeader
         title="Items"
         description="Every box design on file: its size, board, route and price breaks."

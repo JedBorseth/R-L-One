@@ -27,7 +27,13 @@ import type {
   SpecRouteDraft,
 } from "../types.ts";
 import { coloursText, normalizePrint, printColours } from "./boxes/print.ts";
-import { type BoxesInputs, type PricedPiece, priceFlatPiece } from "./boxes.ts";
+import {
+  type BoxesInputs,
+  type PieceStockSheet,
+  type PricedPiece,
+  priceFlatPiece,
+  readPieceStockSheet,
+} from "./boxes.ts";
 import {
   LAMINATION_DEFAULT_RATES,
   type LaminationLam,
@@ -71,6 +77,8 @@ export interface CustomLaminationLayer {
   readonly machine: CustomLaminationMachine;
   /** Jumbo printing (the first layer only). */
   readonly print: BoxesInputs["print"];
+  /** The stock sheet it is cut from; null (the usual) = the blank is ordered. */
+  readonly stockSheet: PieceStockSheet | null;
 }
 
 export interface CustomLaminationInputs extends BaseInputs {
@@ -110,6 +118,7 @@ export const newCustomLaminationLayer = (): CustomLaminationLayer => ({
   msfOverride: null,
   machine: "none",
   print: { colours: 1, coverage: 25, plateCost: 0 },
+  stockSheet: null,
 });
 
 export const customLaminationLayerLabel = (i: number) => `Layer ${i + 1}`;
@@ -139,6 +148,7 @@ const normalizeLayer = (raw: unknown, i: number): CustomLaminationLayer => {
     // Only the outside face is printed.
     machine: i > 0 && machine === "jumboprint" ? "jumbo" : machine,
     print: normalizePrint(o.print, d.print),
+    stockSheet: readPieceStockSheet(o.stockSheet),
   };
 };
 
@@ -189,6 +199,7 @@ const priceLayers = (
         machine: i > 0 && l.machine === "jumboprint" ? "jumbo" : l.machine,
         print: l.print,
         msfOverride: l.msfOverride,
+        stockSheet: l.stockSheet,
       },
       made,
       ctx,
@@ -270,7 +281,7 @@ const calc = (I: CustomLaminationInputs, ctx: QuotingContext): CalcResult => {
       orderSheets: layerCols.flatMap((c, i) =>
         (c?.orderSheets ?? []).map((s) =>
           relabelLaminationSheet(
-            { ...s, label: "Blank" },
+            { ...s, label: I.layers[i]?.stockSheet ? "Stock sheet" : "Blank" },
             `layer${i}`,
             customLaminationLayerLabel(i),
           ),
@@ -405,7 +416,11 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
     const steps = s.route.map((r) => ({ ...r, label: `${label}: ${r.label}` }));
     route.push(...steps);
     const layerSheets = s.sheets.map((x) =>
-      relabelLaminationSheet({ ...x, label: "Blank" }, `layer${i}`, label),
+      relabelLaminationSheet(
+        { ...x, label: layer.stockSheet ? "Stock sheet" : "Blank" },
+        `layer${i}`,
+        label,
+      ),
     );
     sheets.push(...layerSheets);
     const boardLabel = ctx.board.label(layer.board);
@@ -414,7 +429,7 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
       `${label}: ${boardLabel || "—"}${layer.machine === "none" ? "" : ` · ${CUSTOM_LAMINATION_MACHINES[layer.machine]}`}`,
       ...(sheet && sheet.sheets > 0
         ? [
-            `Order: ${intText(sheet.sheets)} sheets ${inchesText(sheet.sheetW)} × ${inchesText(sheet.sheetL)} in${sheet.oversPct > 0 ? ` (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)` : ""}`,
+            `${layer.stockSheet ? "Cut from stock" : "Order"}: ${intText(sheet.sheets)} sheets ${inchesText(sheet.sheetW)} × ${inchesText(sheet.sheetL)} in${sheet.up > 1 ? `, ${sheet.up} up` : ""}${sheet.oversPct > 0 ? ` (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)` : ""}`,
           ]
         : []),
     ];
@@ -426,8 +441,16 @@ const toSpec = (I: CustomLaminationInputs, column: CalcColumn, ctx: QuotingConte
       perUnit: 1,
       blankWidthIn: W,
       blankLengthIn: L,
-      numberUp: 1,
-      ...(W > 0 && L > 0 ? { orderedSheet: { widthIn: W, lengthIn: L, custom: true } } : {}),
+      numberUp: p.geometry.orderLine.up,
+      ...(s.stockSheet && s.orderedSheet
+        ? {
+            stockSheet: s.stockSheet,
+            orderedSheet: s.orderedSheet,
+            ...(s.layout ? { layout: s.layout } : {}),
+          }
+        : W > 0 && L > 0
+          ? { orderedSheet: { widthIn: W, lengthIn: L, custom: true } }
+          : {}),
       dieCut: false,
       board: layer.board,
       boardLabel: boardLabel || null,

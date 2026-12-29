@@ -12,8 +12,8 @@ plan it by dragging it to a lane, the way deliveries were planned on the Deliver
 
 ## Where
 
-Delivery and invoicing → Trucks and drivers → **Delivery schedule**, then **Board** at the top
-right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
+Delivery and invoicing → Trucks and drivers → **Trips**, then **Delivery schedule**
+at the top and **Board** at the top right (beside **Table** and **Trips**). Seeing it needs `despatch.view`; moving cards, adding
 trips, tags, appointments, notes and stops and making BOLs needs `despatch.edit`. Picking a PO
 for pickup also needs `purchasing.view`.
 

@@ -1,3 +1,4 @@
+import { permissionsFor, ROLES } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { visibleNavSections } from "../src/components/app/nav.ts";
 import {
@@ -72,6 +73,20 @@ describe("screens that are tabs of a page", () => {
       expect(listed([])).not.toContain(tab);
     }
     expect(listed(["/stock/ink-to-order"])).toContain("/stock/ink-to-order");
+  });
+
+  it("never leaves a screen without the page it opens from, whatever the role", () => {
+    for (const role of ROLES) {
+      const items = visibleNavSections({ permissions: permissionsFor([role]) }).flatMap(
+        (s) => s.items,
+      );
+      const open = new Set(items.map((item) => item.to));
+      const lost = items.filter((item) => item.tabOf !== undefined && !open.has(item.tabOf));
+      expect(
+        lost.map((item) => item.to),
+        role,
+      ).toEqual([]);
+    }
   });
 
   it("shows the To order page as open on a tab, or the tab when it is pinned", () => {

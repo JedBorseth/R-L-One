@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import {
   newCustomer,
   newQuote,
@@ -124,10 +125,11 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
 
   // The customer's copy names the board, never its supplier or what it costs.
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(page.getByText(`${ect} ECT`).first()).toBeVisible();
-  await expect(page.locator("body")).not.toContainText(mill.name);
-  await expect(page.locator("body")).not.toContainText("238.00");
-  await expect(page.locator("body")).not.toContainText("price typed");
+  const copy = (await downloadPdf(page)).text;
+  expect(copy).toContain(`${ect} ECT`);
+  expect(copy).not.toContain(mill.name);
+  expect(copy).not.toContain("238.00");
+  expect(copy).not.toContain("price typed");
 
   // A price past its date warns and still prices.
   await openQuote(page, quote);

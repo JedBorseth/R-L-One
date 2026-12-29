@@ -18,7 +18,10 @@ const kindPrefixes: ReadonlyMap<string, ReadonlyArray<SearchKind>> = new Map(
       [["q", "quote"], ["quote"]],
       [["s", "spec", "item"], ["spec"]],
       [["po"], ["purchase_order"]],
-      [["inv", "invoice"], ["invoice"]],
+      [
+        ["inv", "invoice"],
+        ["invoice", "supplier_invoice"],
+      ],
       [["d", "dn", "despatch", "bol"], ["despatch"]],
       [["grn"], ["goods_receipt"]],
       [["c", "customer"], ["customer"]],

@@ -2656,13 +2656,14 @@ layer(TestLayer)("quote RPCs", (it) => {
       const rpc = yield* quoteClient;
       const customerCode = yield* fixtures.customer();
       const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
-      const email = (recipients: ReadonlyArray<string>, note?: string) =>
+      const email = (recipients: ReadonlyArray<string>, note?: string, pdf?: Uint8Array) =>
         rpc.emailQuote({
           quoteNo: quote.quoteNo,
           recipients,
           subject: ` Quote  ${quote.reference} `,
           body: "ZZ quote text",
           ...(note === undefined ? {} : { note }),
+          ...(pdf === undefined ? {} : { pdf }),
         });
 
       // A site without the mail keys sends nothing: only the attempt is kept.
@@ -2696,12 +2697,17 @@ layer(TestLayer)("quote RPCs", (it) => {
       };
       const bad = yield* email(["zz-buyer"]).pipe(Effect.flip);
       expect(bad._tag).toBe("ValidationFailed");
-      const ok = yield* email([" zz.buyer@example.com", "ZZ.Buyer@example.com"], "ZZ emailed");
+      // The customer's copy the browser made goes with it, named for the quote.
+      const pdf = new TextEncoder().encode("%PDF-1.7 ZZ customer copy");
+      const ok = yield* email([" zz.buyer@example.com", "ZZ.Buyer@example.com"], "ZZ emailed", pdf);
       expect(sent).toEqual([
         {
           to: ["zz.buyer@example.com"],
           subject: `Quote ${quote.reference}`,
           text: "ZZ quote text",
+          attachments: [
+            { name: `Quote ${quote.reference}.pdf`, contentType: "application/pdf", content: pdf },
+          ],
         },
       ]);
       expect(ok.quote.status).toBe("sent");

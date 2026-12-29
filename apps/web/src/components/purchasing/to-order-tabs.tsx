@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ClientOnly, Link } from "@tanstack/react-router";
+import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ScreenTabs } from "@/components/app/screen-tabs";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -17,32 +18,21 @@ export function ToOrderTabs({ current }: { readonly current: ToOrderTab }) {
   const tabs = toOrderTabsFor(user.permissions);
   if (tabs.length < 2) return null;
   return (
-    <nav aria-label="To order" className="flex flex-col gap-1.5 print:hidden">
-      <span className="text-muted-foreground text-xs font-medium">To order</span>
-      {/* Wraps on a narrow screen rather than scrolling sideways. */}
-      <div className="bg-muted text-muted-foreground flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-lg p-[3px]">
-        {tabs.map((tab) => {
-          const active = tab === current;
-          return (
-            <Link
-              key={tab}
-              {...toOrderTabLinks[tab].link}
-              aria-current={active ? "page" : undefined}
-              data-testid={`to-order-tab-${tab}`}
-              className={cn(
-                "text-foreground/60 hover:text-foreground focus-visible:ring-ring/50 inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-all focus-visible:ring-[3px] focus-visible:outline-none",
-                active && "bg-background text-foreground shadow-sm",
-              )}
-            >
-              {toOrderTabLinks[tab].label}
-              <ClientOnly>
-                <TabCount tab={tab} />
-              </ClientOnly>
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+    <ScreenTabs
+      label="To order"
+      caption
+      current={current}
+      tabs={tabs.map((tab) => ({
+        key: tab,
+        ...toOrderTabLinks[tab],
+        testId: `to-order-tab-${tab}`,
+        badge: (
+          <ClientOnly>
+            <TabCount tab={tab} />
+          </ClientOnly>
+        ),
+      }))}
+    />
   );
 }
 

@@ -28,7 +28,8 @@ import {
   type Blank,
   BOX_STYLES,
   blankInUse,
-  blanksOnSheet,
+  blanksUp,
+  cutFromStock,
   type Dims,
   dimsOf,
   isDw,
@@ -426,12 +427,12 @@ export const calcBoxes = (
       `The ordered sheet ÷ number up (${fixed(sqftBox, 2)} sq ft) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the sheet size and number up.`,
     );
   }
-  const onStock = !st.padSheet && inp.orderSheets[0]?.stock === true;
+  const onStock = cutFromStock(inp);
   if (
     onStock &&
     osqft > 0 &&
     g.sqftBlank > 0 &&
-    blanksOnSheet(blank, oline.sheetW, oline.sheetL) === 0
+    blanksUp(blank, oline.sheetW, oline.sheetL) === 0
   ) {
     warnings.push(
       `The blank (${inchesText(blank.w)} × ${inchesText(blank.l)}) doesn't fit on the ${inchesText(oline.sheetW)} × ${inchesText(oline.sheetL)} stock sheet: choose another sheet.`,

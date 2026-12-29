@@ -161,6 +161,12 @@ test("edits a customer and adds a contact", async ({ page }) => {
 
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: /Edit ZZ Edit Me Ltd/ });
+  // The whole account is in view on an office screen, first field to last, without scrolling.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(sheet.getByLabel("Name", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByLabel("Account notes")).toBeInViewport({ ratio: 1 });
+  if (size) await page.setViewportSize(size);
   await sheet.getByLabel("Name", { exact: true }).fill("ZZ Edited Ltd");
   await sheet.getByLabel("Payment terms").fill("Net 45");
   await sheet.getByLabel("City").fill("Zedton");
@@ -337,7 +343,7 @@ test("sets a prospect's area, sector, enquiry source and delivery code", async (
     timeout: 15_000,
   });
 
-  // A prospect has the same Edit sheet as a customer.
+  // A prospect has the same Edit window as a customer.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Edit ZZ Sourced Ltd/ });
   for (const { code: refCode, description, label } of tables) {

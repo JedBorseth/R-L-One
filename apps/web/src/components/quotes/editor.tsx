@@ -109,7 +109,7 @@ import { QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
 import { QuoteAiConversion } from "./quote-ai-conversion";
-import { printedText } from "./quote-document";
+import { printedText } from "./quote-copy";
 import { JobSection, type QuoteHeaderValue } from "./quote-header";
 import { QuoteTimeline } from "./quote-timeline";
 import { forgetQuote, RecentQuotes } from "./recent-quotes";

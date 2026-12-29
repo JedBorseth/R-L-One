@@ -52,10 +52,13 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   await expect(message).toHaveValue(new RegExp(`^Quote ${quote.reference}`));
   await expect(message).toHaveValue(/Prices in CAD, valid until/);
   await message.fill(`${await message.inputValue()}\n\nZZ thanks for asking`);
+  // The customer's copy goes too, as the PDF the print page shows.
+  await expect(send).toContainText("The customer's copy goes with it as a PDF.");
   await send.getByRole("button", { name: "Send email" }).click();
 
+  // The browser makes the PDF first; the server takes it (a PDF, under the cap) and then sends.
   const notSent = send.getByRole("alert");
-  await expect(notSent).toContainText("Not sent: email isn't set up here");
+  await expect(notSent).toContainText("Not sent: email isn't set up here", { timeout: 30_000 });
   await expect(notSent).toContainText("Nothing was recorded on the quote");
   await send.getByRole("button", { name: "Cancel" }).click();
   await expect(send).toHaveCount(0);

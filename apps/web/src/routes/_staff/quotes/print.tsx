@@ -3,7 +3,7 @@ import type { Quote } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "lucide-react";
-import { QuoteDocument } from "@/components/quotes/quote-document";
+import { QuoteCustomerCopy } from "@/components/quotes/pdf/quote-pdf-view";
 import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
 import {
   BackToQuotes,
@@ -11,11 +11,9 @@ import {
   DocumentSkeleton,
   LoadQuotes,
   MarkSentButton,
-  PrintButton,
   PrintShell,
   printableAlone,
   printBlockers,
-  quoteFileName,
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
@@ -29,10 +27,10 @@ import {
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /**
- * One customer copy for several quotes of one customer (rl-erp's multi-item quote PDF):
- * `/quotes/print?nos=10001,10002`. Items can be added from the customer's other quotes,
- * moved and removed; quotes that still need approval are refused.
- * OWNER: quote workflow web agent.
+ * The customer's copies of several quotes of one customer as one PDF (rl-erp's multi-item quote
+ * PDF), each quote starting a new page: `/quotes/print?nos=10001,10002`. Items can be added
+ * from the customer's other quotes, moved and removed; quotes that still need approval are
+ * refused. OWNER: quote workflow web agent.
  */
 
 interface PrintSearch {
@@ -86,27 +84,21 @@ function QuotesPrintPage() {
           <LoadQuotes key={nos.join(",")} nos={nos} fallback={loading}>
             {(quotes) => {
               const blockers = printBlockers(quotes);
-              return (
-                <PrintShell
-                  fileName={quoteFileName(quotes)}
+              return blockers.length > 0 ? (
+                <PrintShell title={`${title} · customer copy`} back={<BackToQuotes />}>
+                  <ItemsBar quotes={quotes} />
+                  <Blocked reasons={blockers} />
+                </PrintShell>
+              ) : (
+                <QuoteCustomerCopy
+                  quotes={quotes}
+                  ctx={ctx}
                   title={`${title} · customer copy`}
                   back={<BackToQuotes />}
-                  actions={
-                    blockers.length === 0 && (
-                      <>
-                        <MarkSentButton quotes={quotes} />
-                        <PrintButton />
-                      </>
-                    )
-                  }
+                  actions={<MarkSentButton quotes={quotes} />}
                 >
                   <ItemsBar quotes={quotes} />
-                  {blockers.length > 0 ? (
-                    <Blocked reasons={blockers} />
-                  ) : (
-                    <QuoteDocument quotes={quotes} ctx={ctx} />
-                  )}
-                </PrintShell>
+                </QuoteCustomerCopy>
               );
             }}
           </LoadQuotes>

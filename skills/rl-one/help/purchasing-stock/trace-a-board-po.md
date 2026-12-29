@@ -12,7 +12,7 @@ supplier recalls board, trace the PO to the jobs and customer orders that used i
 
 ## Where
 
-Inventory → **Trace a board PO**. Needs `stock.view`. Also **Trace this PO** on a received board
+Inventory → Trim, tracing and audit → **Trace a board PO**. Needs `stock.view`. Also **Trace this PO** on a received board
 [purchase order](purchase-order-page.md), and **Trace** from a board part's **Sheets by PO**.
 
 ## Steps

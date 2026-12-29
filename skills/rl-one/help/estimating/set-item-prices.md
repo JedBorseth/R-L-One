@@ -7,16 +7,18 @@ roles: [estimating, sales, manager, admin]
 
 # Set an item's price breaks, minimums and charges
 
-An item is sold at its price breaks: a quantity and a price at each. An order takes the price of
-the highest break at or below its quantity. Breaks usually come from the quote or from costing
-the item; you can also type them.
+An item is sold at its price breaks: a quantity and a price at each. An order for exactly a
+break's quantity takes its price ([How an order line is priced](../sales/how-a-line-is-priced.md)).
+Breaks usually come from the quote or from costing the item; you can also type them, and change
+them whenever you want, on an approved or live item too.
 
 ## Where
 
 On the item page, the **Price breaks** and **Additional charges** panels.
 
-- **Edit** price breaks and charges: `estimating.edit` and `prices.view` (Sales / CSR,
-  Quoting, Manager, Admin), only on the latest version while pending or unapproved.
+- **Edit** price breaks and charges: `prices.edit` (Quoting, Manager, Admin), on any version at
+  any status, until the item is archived. Sales / CSR can too, but only on the latest version
+  while it is pending or unapproved and never ordered.
 - **Minimums**: `prices.edit` (Quoting, Manager, Admin), at any status.
 
 ## Price breaks
@@ -28,6 +30,17 @@ On the item page, the **Price breaks** and **Additional charges** panels.
 3. Click **Save breaks**.
 
 A break that keeps its quantity keeps its fixed-price pin and its minimum.
+
+On an approved or live item:
+
+- New orders take the new prices; orders already entered keep theirs (amend the order line to
+  change one).
+- The item needs at least one break, and a price on every break.
+- The customer's price list is not changed. An order for a quantity that isn't a break is priced
+  from that list, so [change it too](../sales/change-customer-prices.md) if those orders should
+  pay the new price.
+- A newer version keeps its own prices: change them there as well before you approve it.
+- The item's **History** tab keeps who changed each price, when, and what it was before.
 
 ## Minimum order values
 
@@ -53,8 +66,10 @@ Orders for the item carry these charges.
 
 - An item is approved at its prices: every break needs a price before **Approve** works.
 - To price from the board books and rates instead of typing, use [Cost it](cost-an-item.md).
-- Approved and live items can't be edited; their prices change only through a customer price
-  increase (Sales → Price increases) or a [new version](change-an-approved-item.md).
+- An approved or live item's prices and charges change in place, but its design and route need a
+  [new version](change-an-approved-item.md), and so does a recost.
+- To raise all of a customer's prices at once, use a customer price increase (Sales → Price
+  increases). Once you change a price it raised, that increase can't be undone.
 - A converted quote's break prices are pinned (a pin icon): a recost keeps them.
 
 ## Coming from the old system

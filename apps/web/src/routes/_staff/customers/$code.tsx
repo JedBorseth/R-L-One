@@ -38,7 +38,7 @@ import {
   TasksTab,
 } from "@/components/customers/customer-tabs";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
-import { EditCustomerSheet } from "@/components/customers/edit-customer-sheet";
+import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
@@ -360,7 +360,7 @@ function RecordHeader({
           </Button>
         )}
         {actions}
-        {canCall("updateCustomer") && <EditCustomerSheet customer={customer} />}
+        {canCall("updateCustomer") && <EditCustomerDialog customer={customer} />}
         {customer.accountType === "prospect" && canCall("convertProspect") && (
           <ConvertProspectDialog customer={customer} />
         )}

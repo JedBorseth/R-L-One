@@ -43,7 +43,8 @@ Shows the supplier, dates and references, and each line: **GRN**, **Received**, 
 
 ## The list
 
-Filter by **Supplier code**, **Invoice no.**, **Status** (entered or posted) and **Dated from /
+To open one invoice, press ⌘K and type its number, your internal ref or a PO it bills (needs
+`costs.view`). Filter by **Supplier code**, **Invoice no.**, **Status** (entered or posted) and **Dated from /
 to**. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref**, **POs**,
 **Lines**, **Total**, **Variance**, **Status**.
 

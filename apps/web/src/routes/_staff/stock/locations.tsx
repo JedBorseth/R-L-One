@@ -14,6 +14,7 @@ import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
 import { accountCode, CustomerCodeFilter, LocationFilter } from "@/components/report/stock-filters";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
+import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatDate, label, qty } from "@/lib/format";
@@ -169,22 +170,11 @@ function StockByLocationPage() {
 
   return (
     <Page
+      tabs={<FinishedStockTabs current="locations" />}
       title="Inventory by location"
       description="Where stock is, added up from its pallets. By part lists each part's stock at each location; By warehouse bin goes warehouse, then bin, then part, with the oldest pallet in each bin."
       actions={
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <Link
-            to="/stock/pallets"
-            className="text-primary text-sm underline-offset-4 hover:underline"
-          >
-            Finished stock
-          </Link>
-          <Link
-            to="/stock/customer-locations"
-            className="text-primary text-sm underline-offset-4 hover:underline"
-          >
-            Customer location inventory
-          </Link>
           <AdjustStockAction />
         </div>
       }

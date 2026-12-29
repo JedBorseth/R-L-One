@@ -11,7 +11,7 @@ Stock value as at any date, and the parts below their minimum.
 
 ## Where
 
-Inventory → **Valuation and minimums**. Needs `stock.view`. The valuation shows only with
+Inventory → **Inventory**, then the **Valuation and minimums** button. Needs `stock.view`. The valuation shows only with
 `costs.view`; everyone else sees the minimums only.
 
 ## Stock valuation

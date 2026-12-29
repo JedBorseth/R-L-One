@@ -47,7 +47,7 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   it; orders already entered keep theirs. New versions and copies keep it.
 - **Price breaks** (Quantity breaks without `prices.view`): quantity, cost / 1,000 and markup
   (with `costs.view`), price, minimum order. A pin marks a fixed price a recost keeps.
-  **Edit** and **Minimums** ([Set prices](set-item-prices.md)). Under it, the last order and any
+  **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). Under it, the last order and any
   price increases since.
 - **Price history** (only when the item has one): the prices the item was quoted at on each
   date and quantity, newest first, with the price per unit (a USD price stays in USD), the
@@ -205,7 +205,8 @@ scores drops the ticks on lines that are no longer there. The item page lists th
 
 ## Good to know
 
-- Only the latest version, while pending or unapproved and never ordered, can be changed.
+- Only the latest version, while pending or unapproved and never ordered, can have its design or
+  route changed. Prices and charges change at any status (`prices.edit`: Quoting, Manager, Admin).
 - If someone else saves the item's design, price breaks, route or charges while you have the same
   form open, your save is refused: "… after you opened this, so yours was not saved". Note what
   you typed, close the form and make your change again. Nothing of theirs is lost.
