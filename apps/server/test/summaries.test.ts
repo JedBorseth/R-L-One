@@ -19,7 +19,14 @@ import { asRoles, fixtures, testLayer, zz } from "./support.ts";
  * are checked as "at least".
  */
 const day = (value: string) => value as IsoDate;
-const randomYear = () => String(2100 + Math.floor(Math.random() * 7800));
+const usedYears = new Set<number>();
+/** A random year no other test in this file has: two that drew the same one saw each other's orders. */
+const randomYear = (): string => {
+  const year = 2100 + Math.floor(Math.random() * 7800);
+  if (usedYears.has(year)) return randomYear();
+  usedYears.add(year);
+  return String(year);
+};
 
 const order = (
   customerCode: string,
