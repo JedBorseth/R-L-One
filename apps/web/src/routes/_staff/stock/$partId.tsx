@@ -116,15 +116,15 @@ const movementColumns: ReadonlyArray<Column<StockMovement>> = [
   { header: "When", cell: (m) => dateTime(m.occurredAt) },
   { header: "Pallet", cell: (m) => <span className="font-mono">{m.palletId}</span> },
   { header: "Type", cell: (m) => label(m.type) },
-  {
-    header: "Quantity",
-    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
-    numeric: true,
-  },
   { header: "Reference", cell: (m) => text(m.reference) },
   { header: "Reason", cell: (m) => text([m.reasonCode, m.reasonText].filter(Boolean).join(" — ")) },
   { header: "By", priority: 2, cell: (m) => text(m.createdByName) },
-  { header: "Stock after", cell: (m) => qty(m.stockAfter), numeric: true },
+  {
+    header: "Adjustment",
+    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
+    numeric: true,
+  },
+  { header: "Stock on hand", cell: (m) => qty(m.stockAfter), numeric: true },
 ];
 
 function PartPage() {
