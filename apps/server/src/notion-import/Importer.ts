@@ -2,10 +2,11 @@
  * Loads the sales team's Notion CRM export into RL One (docs/notion-import.md).
  *
  * Each Notion company is matched to an account already in RL One, by name and then by email
- * or website domain, or becomes a new prospect. A matched account only gains what it lacks:
- * a blank phone, email, rep or address, a stage if it is a prospect without one, contacts it
- * does not have, the dated history as logged contacts, and Notion's background as a note. It
- * never overwrites anything. Every row the import adds is recorded in `notion_import_keys`, so
+ * or website domain, or becomes a new prospect. A matched account gains what it lacks: a
+ * blank phone, email or address, a stage if it is a prospect without one, contacts it does not
+ * have, the dated history as logged contacts, and Notion's background as a note. Its rep
+ * becomes Notion's account holder. Nothing else is overwritten: a phone, email or address that
+ * differs from Notion's stays, and the note gives Notion's. Every row the import adds is recorded in `notion_import_keys`, so
  * running it again adds nothing twice.
  */
 import { createHash } from "node:crypto";
@@ -98,6 +99,7 @@ const AccountRow = Schema.Struct({
   email: Schema.String,
   rep_code: Schema.NullOr(Schema.String),
   has_address: Schema.Boolean,
+  address_text: Schema.String,
   pipeline_stage: Schema.NullOr(Schema.String),
 });
 type AccountRow = typeof AccountRow.Type;
@@ -130,6 +132,22 @@ const chunks = <A>(rows: ReadonlyArray<A>): ReadonlyArray<Arr.NonEmptyReadonlyAr
   return out;
 };
 
+/** The same number, however it is written. A leading 1 and an extension are ignored. */
+const samePhone = (a: string, b: string) => {
+  const ten = (s: string) =>
+    s
+      .replace(/\D/g, "")
+      .replace(/^1(?=\d{10})/, "")
+      .slice(0, 10);
+  return ten(a) === ten(b);
+};
+/** The same text, ignoring case, spacing and punctuation; or one holds the other. */
+const sameText = (a: string, b: string) => {
+  const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const [x, y] = [plain(a), plain(b)];
+  return x === y || (x !== "" && y !== "" && (x.includes(y) || y.includes(x)));
+};
+
 const hash = (text: string) => createHash("sha1").update(text).digest("hex").slice(0, 16);
 
 /** "Sam Lee" is the rep "Samuel Lee": same surname, one first name starts the other. */
@@ -141,7 +159,12 @@ const sameRep = (notion: string, rep: string) => {
 };
 
 /** What Notion knows that RL One has no field for, as lines of the account's notes. */
-const noteFor = (company: NotionCompany, page: CompanyPage | undefined, extraHolders: string) => {
+const noteFor = (
+  company: NotionCompany,
+  page: CompanyPage | undefined,
+  extraHolders: string,
+  differs: ReadonlyArray<string>,
+) => {
   const lines: Array<string> = [];
   if (page && page.background.length > 0) lines.push("Background:", ...page.background);
   if (page && page.actions.length > 0) lines.push("Action items:", ...page.actions);
@@ -152,6 +175,7 @@ const noteFor = (company: NotionCompany, page: CompanyPage | undefined, extraHol
   if (company.estimatedValue) lines.push(`Estimated value: ${company.estimatedValue}`);
   if (company.status && stageOf(company.status).known === false)
     lines.push(`Notion status: ${company.status}`);
+  lines.push(...differs);
   return lines.length === 0 ? "" : `From the Notion CRM:\n${lines.join("\n")}`;
 };
 
@@ -228,7 +252,10 @@ export class NotionImport extends Context.Service<
           `;
           const accounts = yield* sql`
             SELECT code, name, account_type, phone, email, rep_code,
-                   (cardinality(address_lines) > 0 OR city <> '') AS has_address, pipeline_stage
+                   (cardinality(address_lines) > 0 OR city <> '') AS has_address,
+                   concat_ws(' ', array_to_string(address_lines, ' '), city, region, postcode)
+                     AS address_text,
+                   pipeline_stage
             FROM customers
           `.pipe(Effect.flatMap(decode(AccountRow)));
           const contacts = yield* sql`
@@ -269,6 +296,15 @@ export class NotionImport extends Context.Service<
           }
           const taken = new Set(accounts.map((a) => a.code));
           const repFor = (name: string) => reps.find((r) => sameRep(name, r.description));
+          // Notion has some companies twice. The rep comes from the row contacted last, so an
+          // account's rep this run is set by the row with the latest Last Contact so far.
+          const repSetOn = new Map<string, string>();
+          const contactedLast = (code: string, on: string) => {
+            const before = repSetOn.get(code);
+            if (before !== undefined && on <= before) return false;
+            repSetOn.set(code, on);
+            return true;
+          };
 
           const newAccounts: Array<Record<string, unknown>> = [];
           const newContacts: Array<Record<string, unknown> & { k: string }> = [];
@@ -368,6 +404,8 @@ export class NotionImport extends Context.Service<
               );
 
             const pageId = company.pageId;
+            // Where an account RL One already had says otherwise, for its note.
+            const differs: Array<string> = [];
             const address = (() => {
               if (company.address === "") return undefined;
               const { rest, postcode } = takePostcode(company.address);
@@ -404,6 +442,7 @@ export class NotionImport extends Context.Service<
                 email: company.email,
                 rep_code: rep?.code ?? null,
                 has_address: address !== undefined,
+                address_text: company.address,
                 pipeline_stage: status.stage,
               };
               byCode.set(code, account);
@@ -424,6 +463,7 @@ export class NotionImport extends Context.Service<
                 created_at: new Date(company.addedAt),
               });
               newKeys.push({ entity: "account", source_key: pageId, customer_code: code });
+              if (rep) repSetOn.set(code, company.lastContactOn);
               bump("accounts created");
             } else {
               const account = byCode.get(code)!;
@@ -431,12 +471,29 @@ export class NotionImport extends Context.Service<
                 newKeys.push({ entity: "account", source_key: pageId, customer_code: code });
                 bump(`accounts matched by ${how}`);
               } else bump("accounts placed by an earlier import");
-              // Only what the account lacks.
+              // What the account lacks, and the rep: Notion's account holder is who looks after
+              // it. RL One's phone, email and address stay (invoices and deliveries use them);
+              // where Notion's differ, the note says so.
               const columns: Record<string, unknown> = {};
               if (account.phone.trim() === "" && company.phone) columns.phone = company.phone;
+              else if (company.phone && !samePhone(account.phone, company.phone))
+                differs.push(`Phone in Notion: ${company.phone}`);
               if (account.email.trim() === "" && company.email) columns.email = company.email;
-              if (account.rep_code === null && rep) columns.rep_code = rep.code;
+              else if (company.email && !sameText(account.email, company.email))
+                differs.push(`Email in Notion: ${company.email}`);
+              const repWins = rep !== undefined && contactedLast(code, company.lastContactOn);
+              if (account.rep_code === null && rep && repWins) columns.rep_code = rep.code;
+              else if (rep && repWins && account.rep_code !== rep.code) {
+                columns.rep_code = rep.code;
+                bump("reps changed to Notion's account holder");
+                warn(
+                  "Rep changed to Notion's account holder",
+                  `${code} ${account.name}: ${account.rep_code} -> ${rep.code}`,
+                );
+              }
               if (!account.has_address && address) Object.assign(columns, address);
+              else if (company.address && !sameText(account.address_text, company.address))
+                differs.push(`Address in Notion: ${company.address}`);
               if (
                 account.account_type === "prospect" &&
                 account.pipeline_stage === null &&
@@ -445,10 +502,13 @@ export class NotionImport extends Context.Service<
                 columns.pipeline_stage = status.stage as PipelineStage;
               if (Object.keys(columns).length > 0) {
                 updates.push({ code, columns });
-                for (const field of Object.keys(columns))
-                  if (!["city", "region", "country", "postcode"].includes(field))
-                    filled[field === "address_lines" ? "address" : field] =
-                      (filled[field === "address_lines" ? "address" : field] ?? 0) + 1;
+                for (const field of Object.keys(columns)) {
+                  const changed = field === "rep_code" && account.rep_code !== null;
+                  const part = ["city", "region", "country", "postcode"].includes(field);
+                  if (changed || part) continue;
+                  const name = field === "address_lines" ? "address" : field;
+                  filled[name] = (filled[name] ?? 0) + 1;
+                }
                 byCode.set(code, {
                   ...account,
                   phone: (columns.phone as string | undefined) ?? account.phone,
@@ -528,7 +588,7 @@ export class NotionImport extends Context.Service<
               });
             }
 
-            const note = noteFor(company, page, extraHolders);
+            const note = noteFor(company, page, extraHolders, differs);
             if (note !== "" && !keys.has(`notes|${pageId}`)) {
               keys.add(`notes|${pageId}`);
               notes.push({ code, note, key: pageId });
@@ -540,7 +600,7 @@ export class NotionImport extends Context.Service<
             yield* sql`INSERT INTO customers ${sql.insert(chunk)}`;
           for (const u of updates)
             yield* sql`UPDATE customers SET ${sql.update(u.columns)}, updated_at = now() WHERE code = ${u.code}`;
-          if (updates.length > 0) bump("accounts given fields they lacked", updates.length);
+          if (updates.length > 0) bump("accounts updated", updates.length);
           for (const n of notes) {
             yield* sql`
               UPDATE customers
