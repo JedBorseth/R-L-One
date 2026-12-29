@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { BoardSpec } from "../../src/Quote.ts";
 import { defaultBoardSpec } from "../../src/quoting/board.ts";
 import {
+  type CustomBoardLine,
+  type CustomInputs,
+  makeQuotingContext,
+  newCustomBoardLine,
+  QUOTE_ENGINES,
+  runQuote,
+} from "../../src/quoting/index.ts";
+import {
   boardHasUpgrades,
   boxStockPieces,
   gradeLiner,
@@ -13,6 +21,7 @@ import {
   stockGradeKey,
   stockSheetFit,
   stockSheetOnBox,
+  stockSheetOnLine,
   stockSheetOnPartition,
 } from "../../src/quoting/stock-sheets.ts";
 import { boxDefaults, defaultBoxesRates } from "../../src/quoting/types/boxes.ts";
@@ -221,6 +230,44 @@ describe("the quote types", () => {
     expect(next?.orderSheets[0]).toMatchObject({ auto: false, sheetW: 60, sheetL: 100, up });
     // A sheet the blank doesn't fit on changes nothing.
     expect(stockSheetOnBox(slotted, { sheetW: 5, sheetL: 5 }, R)).toBeNull();
+  });
+
+  it("a box on a stock sheet keeps its number up right, and its item takes the sheet", () => {
+    const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-29");
+    const used = stockSheetOnBox(boxDefaults("slotted"), { sheetW: 48, sheetL: 96 }, R)!;
+    // Priced by hand: there are no books here.
+    const { result, inputs } = runQuote("slotted", { ...used, msfOverride: 100 }, ctx);
+    const col = result.columns[0]!;
+    // 12 × 9 × 13: a 22.5625 × 44.21875 blank, 2 across and 2 along.
+    expect(col.orderSheets[0]).toMatchObject({ sheetW: 48, sheetL: 96, up: 4 });
+    const spec = QUOTE_ENGINES.slotted.toSpec(inputs as never, col, ctx);
+    expect(spec.stockSheet).toEqual({ w: 48, l: 96 });
+    expect(spec.orderedSheet).toMatchObject({ custom: false });
+    // Depth 3 is a 12.5625 wide blank, 3 across; depth 60 doesn't fit.
+    const sized = (D: number) => runQuote("slotted", { ...used, D, msfOverride: 100 }, ctx).result;
+    expect(sized(3).columns[0]?.orderSheets[0]?.up).toBe(6);
+    expect(sized(60).warnings.join(" ")).toContain("doesn't fit on the 48 × 96 stock sheet");
+    // A size typed by hand keeps its typed number up and is no stock sheet.
+    const { stock: _was, ...typed } = used.orderSheets[0]!;
+    const byHand = runQuote("slotted", { ...used, orderSheets: [{ ...typed, up: 2 }] }, ctx);
+    expect(byHand.result.columns[0]?.orderSheets[0]?.up).toBe(2);
+    expect(
+      QUOTE_ENGINES.slotted.toSpec(byHand.inputs as never, byHand.result.columns[0]!, ctx)
+        .stockSheet,
+    ).toBeUndefined();
+  });
+
+  it("a custom quote's corrugated line cut from stock gives its item the sheet", () => {
+    const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-29");
+    const line = { ...newCustomBoardLine("ZZ box"), board: kraftC, msfOverride: 100 };
+    const specOf = (board: CustomBoardLine) => {
+      const raw = { ...(QUOTE_ENGINES.custom.defaults(ctx) as CustomInputs), board: [board] };
+      const { result, inputs } = runQuote("custom", raw, ctx);
+      return QUOTE_ENGINES.custom.toSpec(inputs as never, result.columns[0]!, ctx);
+    };
+    const used = stockSheetOnLine(line, { sheetW: 48, sheetL: 96 }, null);
+    expect(specOf(used).stockSheet).toEqual({ w: 48, l: 96 });
+    expect(specOf({ ...line, sheetW: 48, sheetL: 96 }).stockSheet).toBeUndefined();
   });
 
   it("partitions give long and short pieces, and Use sets the stock sheet", () => {

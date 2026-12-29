@@ -939,8 +939,8 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   pieces). Die cut uses plain number up here (no gutters), as rl-erp's card does.
 - **Use** (`stockSheetOnBox`, `stockSheetOnPartition`). Pads and die cut cut from that sheet
   (`padSheet` = stock, that size). Other box styles order that sheet at its number up
-  (`orderSheets[0]` = not auto, that size, that number up). Partitions lay the pieces out on
-  it (`sheet` = stock, that size).
+  (`orderSheets[0]` = not auto, `stock`, that size, that number up). Partitions lay the pieces
+  out on it (`sheet` = stock, that size).
 - **Board used** is 100% − trim, shown beside the trim on each sheet.
 - **Picking Stock sheet opens the list** (Trello, staff, December 2026: "if stock sheet is
   picked make a pop up showing our stock list with the %board used … the default for this
@@ -951,6 +951,19 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   size opens it again. New pad and die cut quotes start on **Custom sheet** (`boxDefaults`), and
   a partition switched to corrugated does too (chipboard's stock mode is the roll); saved quotes
   keep the sheet they were saved with.
+- **Slotted boxes, trays, wraps and specialty** pick it under **Sheets**: **Order as** → **A stock
+  sheet** opens the same popup (owner, December 2026: only die cut and pads offered stock sheets
+  on the quote). While `orderSheets[0].stock` is set the number up is worked out from the blank
+  (`applyStyle`), so it follows the sizes, and a blank that doesn't fit is a warning. Without the
+  flag (**Another size / number up**, and quotes saved before it) the typed number up stays.
+- **Custom quotes** have **Choose from stock…** on each board line priced from the price books
+  (`stockSheetOnLine`): the sheet's size, and the outs when the quote has a blank for that line.
+  Typing a sheet size clears the line's `stock`.
+- **The price** of corrugated cut from stock is still the price books', for the sheet's area ÷
+  number up. Only hex takes the sheet's cost.
+- **Converting** picks the stock board part of that size and grade as the item's board
+  (`SpecDraft.stockSheet`), for every type above, else the supplier's grade.
+- **Laminated** quotes don't offer it: each piece orders its own blank.
 
 ### Hex board
 

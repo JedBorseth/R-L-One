@@ -3,7 +3,15 @@ import { customBoardPart, defaultBoardSpec } from "../../board.ts";
 import { clamp, clone, normalizeColumns, normalizeGpByCol, num, numOr } from "../../common.ts";
 import { toConfirmIf } from "../../one-time.ts";
 import type { ColumnsInput, OneTimeInput, QuotingContext } from "../../types.ts";
-import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
+import {
+  BOX_STYLES,
+  blankInUse,
+  blanksOnSheet,
+  DIE_CUTTERS,
+  FLAP_STYLES,
+  isDw,
+  padLayout,
+} from "./geometry.ts";
 import { type BoxPrint, normalizePrint } from "./print.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
 import {
@@ -37,6 +45,11 @@ export interface BoxOrderLine {
   readonly up: number;
   /** null = settings.oversPct. */
   readonly oversPct: number | null;
+  /**
+   * Cut from a stock sheet of that size (RL One only, not pads or die cut: they have
+   * `padSheet`): the number up follows the blank. Absent on a sheet typed by hand.
+   */
+  readonly stock?: true;
 }
 
 export interface BoxesInputs {
@@ -300,7 +313,8 @@ const normalizeBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
  * Keeps the inputs inside their style (rl-erp `applyStyle`): slotted boxes and wraps take the
  * single / double wall type from the board; die cut ticks exactly its cutter and picks the
  * blank formula from the shape; pads and die cut lay the piece on the sheet and order that
- * sheet at that number up (unless the sheet is set by hand).
+ * sheet at that number up (unless the sheet is set by hand). Any other box on a stock sheet
+ * takes the number of blanks that fit it.
  */
 export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
   const st = BOX_STYLES[o.style];
@@ -334,6 +348,13 @@ export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
           ...x.orderSheets.slice(1),
         ],
       };
+    }
+  }
+  const line = x.orderSheets[0];
+  if (!st.padSheet && line?.stock && !line.auto) {
+    const up = blanksOnSheet(blankInUse(x, R), line.sheetW, line.sheetL);
+    if (up > 0 && up !== line.up) {
+      x = { ...x, orderSheets: [{ ...line, up }, ...x.orderSheets.slice(1)] };
     }
   }
   return x;
@@ -408,6 +429,7 @@ export const normalizeBoxes = (
         sheetL: Math.max(0, n(firstRaw.sheetL, firstDef.sheetL)),
         up: Math.max(1, Math.round(n(firstRaw.up, 1)) || 1),
         oversPct: nullableNum(firstRaw.oversPct, null),
+        ...(firstRaw.stock === true && firstRaw.auto === false ? { stock: true as const } : {}),
       },
     ],
     print: normalizePrint(o.print, d.print),

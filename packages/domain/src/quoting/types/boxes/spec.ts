@@ -288,12 +288,13 @@ export const boxesToSpec = (
   const ol = g.orderLine;
   const lay = g.layout;
   const laidOut = st.padSheet && lay !== null && lay.up > 0 && lay.up === ol.up;
+  const onStock = !st.padSheet && inp.orderSheets[0]?.stock === true;
   const orderedSheet =
     ol.sheetW > 0 && ol.sheetL > 0
       ? {
           widthIn: ol.sheetW,
           lengthIn: ol.sheetL,
-          custom: !(laidOut && inp.padSheet.mode === "stock"),
+          custom: !(onStock || (laidOut && inp.padSheet.mode === "stock")),
         }
       : undefined;
   // A slotted box or sleeve is joined on its glue tab; pads, trays, wraps and die cuts have none.
@@ -336,7 +337,9 @@ export const boxesToSpec = (
     ...(printed ? { printMethod: "flexo" as const } : {}),
     ...(st.padSheet && inp.padSheet.mode === "stock" && g.layout
       ? { stockSheet: { w: inp.padSheet.stockW, l: inp.padSheet.stockL } }
-      : {}),
+      : onStock
+        ? { stockSheet: { w: ol.sheetW, l: ol.sheetL } }
+        : {}),
   };
 };
 
