@@ -19,6 +19,9 @@ built on it. Port the others the same way.
 | `measure.ts` | `PdfFont`, `measureText`, `widest`, `minContentWidth`, `wrappedLines`, `ColumnContent`, `autoTableWidths` | Text widths from Inter's own advance widths, before rendering. Use them to size table columns the way a browser's auto table layout would, and to count wrapped lines. Kerning is left out, so measures run about 2% wide. |
 | `inter-widths.ts` | `INTER_UPM`, `INTER_CHARS`, `INTER_TNUM_CHARS`, `INTER_WIDTHS` | Generated table of advance widths for 400–700, plain and tabular figures. |
 | `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
+| `extrabold.ts` | `PDF_EXTRABOLD_FILE`, `registerExtraBold(src)`, `measureExtraBold` | Inter at 800 for labels and tags read from a forklift: registered on its own (react-pdf adds it to the Inter family) with its advance widths. |
+| `extrabold-browser.ts` | `registerBrowserExtraBold()` | The browser's `src` for the 800 weight. |
+| `viewer.tsx` | `usePdf`, `usePdfFrame`, `printPdfFrame`, `PdfFrame`, `DownloadPdf`, `PdfMade`, `PdfState` | A print page that shows a PDF: makes it again (debounced) when its inputs change, shows it in a frame, and prints the frame (or opens the PDF when the browser has no viewer). |
 
 ## The page rule for customer documents
 

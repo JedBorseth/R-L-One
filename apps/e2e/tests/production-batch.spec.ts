@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { drop } from "./drag.ts";
+import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, rpc, stubPrint } from "./print-helpers.ts";
 
 /**
@@ -154,8 +155,9 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
 
   await stubPrint(page);
   await page.goto(`/production/${woNo}/print`);
-  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
-  await expect(sheet).toContainText("See documents: ZZ artwork v2 (check the colours)");
+  expect(squashed((await downloadPdf(page)).text)).toContain(
+    squashed("See documents: ZZ artwork v2 (check the colours)"),
+  );
 });
 
 test("keeps a machine's alternates in order with their sheet widths", async ({ page, request }) => {

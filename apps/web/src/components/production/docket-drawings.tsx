@@ -1,6 +1,6 @@
 import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
-import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
 import { createContext, type ReactNode, useContext, useId } from "react";
+import { boardLiner, productShape } from "@/components/production/docket-facts";
 import type { LaminatedInner } from "@/components/production/laminate-inner";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { inchText, toMm } from "@/lib/units";
@@ -15,15 +15,7 @@ import { inchText, toMm } from "@/lib/units";
  * millimetres beside them.
  */
 
-/** What the finished product looks like, which decides the drawings. */
-export type ProductShape = "box" | "tray" | "flat" | "partition";
-
-export const productShape = (sheet: JobSheet, docket: DocketType): ProductShape => {
-  if (docket === "partition") return "partition";
-  if (sheet.depth16ths <= 0) return "flat";
-  if (/tray/i.test(`${sheet.styleDescription} ${sheet.description}`)) return "tray";
-  return "box";
-};
+export { boardLiner, type ProductShape, productShape } from "@/components/production/docket-facts";
 
 /**
  * Score parts → cumulative positions of the lines between them, kept inside `size`:
@@ -98,8 +90,6 @@ const WHITE_TINT: BoardTint = {
 const TintContext = createContext<BoardTint>(KRAFT_TINT);
 
 /** Kraft or white, from the board's grade; null when the job has no board on its item. */
-export const boardLiner = (board: { readonly grade: string } | null): BoardLiner | null =>
-  board ? gradeLiner(board.grade) : null;
 
 function BoardTinted({
   board,

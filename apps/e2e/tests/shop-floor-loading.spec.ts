@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -186,7 +187,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await stock.getByRole("button", { name: "Book to stock" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels\\?pallets=`));
-  await expect(page.getByRole("article", { name: /^Pallet label \d+$/ })).toHaveCount(2);
+  expect((await downloadPdf(page)).pages).toHaveLength(2);
   const pallets = await rpc<ReadonlyArray<{ locationCode: string; partNo: string }>>(
     request,
     "listPallets",
@@ -219,27 +220,37 @@ test("prints pallet labels ahead of production, with the customer's or the compa
   // 1,000 at the spec's 250 a pallet: four labels.
   await expect(page.getByRole("spinbutton", { name: "Labels" })).toHaveValue("4");
   await expect(page.getByRole("spinbutton", { name: "Pallet quantity" })).toHaveValue("250");
-  await expect(page.getByRole("article", { name: /^Pallet label \d of 4$/ })).toHaveCount(4);
+  const four = await downloadPdf(page);
+  expect(four.pages.map((p) => squashed(p).match(/PALLET\dof\d/)?.[0])).toEqual([
+    "PALLET1of4",
+    "PALLET2of4",
+    "PALLET3of4",
+    "PALLET4of4",
+  ]);
 
   // Three pallets of 300 and a last of 400.
   await page.getByRole("spinbutton", { name: "Labels" }).fill("3");
   await page.getByRole("spinbutton", { name: "Pallet quantity" }).fill("300");
   await page.getByRole("spinbutton", { name: "Last pallet" }).fill("400");
-  await expect(page.getByRole("article", { name: /^Pallet label \d of 3$/ })).toHaveCount(3);
-  const last = page.getByRole("article", { name: "Pallet label 3 of 3" });
-  await expect(last).toContainText("400");
-  await expect(last).toContainText(`PO-${code}`);
-  await expect(page.getByRole("article", { name: "Pallet label 1 of 3" })).toContainText("300");
+  const three = await pdfSaying(page, "PALLET 3 of 3");
+  expect(three.pages).toHaveLength(3);
+  const last = squashed(three.pages[2] ?? "");
+  expect(last).toContain("QUANTITYONPALLET400");
+  expect(last).toContain(`PO-${code}`);
+  expect(squashed(three.pages[0] ?? "")).toContain("QUANTITYONPALLET300");
 
   await page.getByRole("combobox", { name: "Address" }).click();
   await page.getByRole("option", { name: "Customer address" }).click();
   await expect(page).toHaveURL(/address=customer/);
-  await expect(last).toContainText("ZZ 12 Test Road, Abbotsford BC");
+  await pdfSaying(page, "ZZ 12 Test Road, Abbotsford BC");
 
   await page.getByRole("combobox", { name: "Address" }).click();
   await page.getByRole("option", { name: "Company address" }).click();
-  await expect(last).toContainText(company.name);
-  await expect(last).not.toContainText("ZZ 12 Test Road");
+  await expect(page).toHaveURL(/address=company/);
+  await expect
+    .poll(async () => squashed((await downloadPdf(page)).text), { timeout: 30_000 })
+    .not.toContain(squashed("ZZ 12 Test Road"));
+  expect(squashed((await downloadPdf(page)).pages[2] ?? "")).toContain(squashed(company.name));
 
   // A blind label cannot carry RL Packaging's address.
   await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();

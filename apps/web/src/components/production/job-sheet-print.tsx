@@ -5,23 +5,20 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/viewer";
 import {
-  DOCKET_PAGE,
   DocumentSkeleton,
   PrintButton,
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
 import { PrinterReminder } from "@/components/print/printer-reminder";
-import { productShape } from "@/components/production/docket-drawings";
-import {
-  docketLabel,
-  docketTypes,
-  JobSheetDocument,
-} from "@/components/production/job-sheet-document";
+import { productShape } from "@/components/production/docket-facts";
+import { docketLabel, docketTypes } from "@/components/production/job-sheet-document";
 import { isDocketType } from "@/components/production/job-sheet-search";
+import { makeJobSheetsPdf } from "@/components/production/production-pdf";
 import { describeFailure } from "@/components/production/status";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -33,14 +30,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { itemFlagsAtom } from "@/rpc/item-flags";
 import { jobSheetQuery, markJobSheetPrintedAtom, productionKey } from "@/rpc/production";
 
 /**
  * The job sheet print page for one job (`/production/$woNo/print`) or several
- * (`/production/print?wos=…`, one page each). Printing records the print on every job not
- * printed before, for users who may; a reprint keeps the first print's date. Before printing,
- * the docket layout can be changed and the drawing of the finished box swapped for SEE CAD,
- * when the CAD is the drawing to work from.
+ * (`/production/print?wos=…`, one page each): the job sheets as one PDF made in the browser
+ * (pdf/job-sheet-pdf.tsx), every docket on its own page. Printing records the print on every
+ * job not printed before, for users who may; a reprint keeps the first print's date. Before
+ * printing, the docket layout can be changed and the drawing of the finished box swapped for
+ * SEE CAD, when the CAD is the drawing to work from.
  */
 
 export function BackToJob({ woNo }: { readonly woNo: number | null }) {
@@ -102,9 +101,29 @@ export function JobSheetsPrint({
     return Atom.readable((get) => list.map((n) => ({ woNo: n, result: get(jobSheetQuery(n)) })));
   }, [key]);
   const results = useAtomValue(atom);
+  const flagsResult = useAtomValue(itemFlagsAtom);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const canMarkPrinted = useAccess().canCall("markJobSheetPrinted");
   const [seeCad, setSeeCad] = useState(false);
+  // The PDF, once every job and the item flags have loaded (a failed flags load prints none).
+  const make = useMemo(() => {
+    if (!results.every((r) => AsyncResult.isSuccess(r.result))) return null;
+    if (AsyncResult.isInitial(flagsResult)) return null;
+    const allFlags = AsyncResult.isSuccess(flagsResult) ? flagsResult.value.flags : [];
+    const dockets = results
+      .map((r) => (r.result as AsyncResult.Success<JobSheet, unknown>).value)
+      .filter((s) => s.status !== "cancelled")
+      .map((s) => ({
+        sheet: s,
+        docket: docket ?? s.docketType,
+        seeCad,
+        flags: allFlags.filter((f) => (s.flagIds ?? []).includes(f.id)),
+      }));
+    if (dockets.length === 0) return null;
+    return () => makeJobSheetsPdf(dockets, title);
+  }, [results, flagsResult, docket, seeCad, title]);
+  const pdf = usePdf(make);
+  const view = usePdfFrame(pdf);
 
   const failed = results.find((r) => AsyncResult.isFailure(r.result));
   if (failed) {
@@ -178,7 +197,7 @@ export function JobSheetsPrint({
     <PrintShell
       title={title}
       back={back}
-      page={DOCKET_PAGE}
+      fileName={title}
       actions={
         printable.length > 0 && (
           <>
@@ -209,7 +228,13 @@ export function JobSheetsPrint({
               </Label>
             )}
             <PrinterReminder use="jobSheet" />
-            <PrintButton onPrint={recordPrint} autoPrint={floor} />
+            <DownloadPdf url={view.url} fileName={title} />
+            <PrintButton
+              onPrint={recordPrint}
+              autoPrint={floor}
+              disabled={!view.ready}
+              print={view.print}
+            />
           </>
         )
       }
@@ -220,12 +245,9 @@ export function JobSheetsPrint({
           reasons={cancelled.map((s) => `Job ${s.woNo} is cancelled.`)}
         />
       )}
-      {printable.map((s, i) => (
-        <Fragment key={s.woNo}>
-          <JobSheetDocument sheet={s} docket={docket ?? s.docketType} seeCad={seeCad} />
-          {i < printable.length - 1 && <div className="print-page-break" />}
-        </Fragment>
-      ))}
+      {printable.length > 0 && (
+        <PdfFrame pdf={pdf} frame={view.frame} onLoad={view.onLoad} title={`${title} PDF`} />
+      )}
     </PrintShell>
   );
 }

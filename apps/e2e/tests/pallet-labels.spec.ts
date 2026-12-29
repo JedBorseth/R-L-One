@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import {
   createTestMachine,
   newJob,
@@ -19,35 +20,39 @@ test("prints a label for each pallet a job made", async ({ page, request }) => {
     quantity: 400,
     pallets: [{ quantity: 250 }, { quantity: 150 }],
   });
-  const [first, second] = receipt.palletIds;
+  const [, second] = receipt.palletIds;
   await stubPrint(page);
   await page.goto(`/production/${woNo}`);
   await page.getByRole("link", { name: "Print labels" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels$`));
   await expect(page.getByRole("heading", { name: `Pallet labels for job ${woNo}` })).toBeVisible();
-  const label = page.getByRole("article", { name: `Pallet label ${first}` });
-  await expect(label).toContainText(`ZZ Print ${code}`);
-  await expect(label).toContainText(`PO-${code}`);
-  await expect(label).toContainText(String(woNo));
-  await expect(label).toContainText("250");
-  await expect(label).toContainText(/Pallet\s*1 of 2/);
-  await expect(label).toContainText("465 × 318 × 267 mm");
-  await expect(label.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
-  await expect(page.getByRole("article", { name: `Pallet label ${second}` })).toContainText("150");
+  // Each label prints on its own US Letter page (612 x 792 points), for office printers.
+  const labels = await downloadPdf(page);
+  expect(labels.pages).toHaveLength(2);
+  expect(labels.sizes).toEqual([
+    [612, 792],
+    [612, 792],
+  ]);
+  const label = squashed(labels.pages[0] ?? "");
+  expect(label).toContain(squashed(`ZZ Print ${code}`));
+  expect(label).toContain(`PO-${code}`);
+  expect(label).toContain(String(woNo));
+  expect(label).toContain("QUANTITYONPALLET250");
+  expect(label).toContain("PALLET1of2");
+  expect(label).toContain(squashed("465 × 318 × 267 mm"));
+  expect(squashed(labels.pages[1] ?? "")).toContain("QUANTITYONPALLET150");
 
   // Leave the second pallet out and print two copies of the first.
   await page.getByRole("checkbox", { name: new RegExp(`Pallet ${second}`) }).click();
-  await expect(page.getByRole("article", { name: `Pallet label ${second}` })).toHaveCount(0);
   await page.getByRole("spinbutton", { name: "Copies of each" }).fill("2");
-  await expect(page.getByRole("article", { name: `Pallet label ${first}` })).toHaveCount(2);
+  await expect
+    .poll(async () =>
+      (await downloadPdf(page)).pages.map((p) => squashed(p).includes("QUANTITYONPALLET250")),
+    )
+    .toEqual([true, true]);
   await page.getByRole("button", { name: "Print 2 labels" }).click();
   expect(await printCount(page)).toBe(1);
-
-  // Office printers: each label prints on its own US Letter page (612 x 792 points).
-  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
-  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(2);
-  expect(pdf).toMatch(/\/MediaBox\s*\[\s*0 0 612 792\s*\]/);
 });
 
 test("prints blind labels without RL Packaging's logo or its own references", async ({
@@ -55,34 +60,34 @@ test("prints blind labels without RL Packaging's logo or its own references", as
   request,
 }) => {
   const { code, woNo } = await newJob(request);
-  const receipt = await rpc<{ palletIds: ReadonlyArray<number> }>(request, "bookToStock", {
-    woNo,
-    quantity: 250,
-  });
-  const [palletId] = receipt.palletIds;
+  await rpc(request, "bookToStock", { woNo, quantity: 250 });
   await stubPrint(page);
   await page.goto(`/production/${woNo}/labels`);
-  const label = page.getByRole("article", { name: `Pallet label ${palletId}` });
-  const logo = label.getByRole("img", { name: "R&L Packaging" });
-  await expect(logo).toBeVisible();
-  await expect(label.getByText("Job", { exact: true })).toBeVisible();
+  const before = await downloadPdf(page);
+  expect(before.text).toMatch(/\bJOB\b/);
+  expect(before.text).toContain(String(woNo));
 
   await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
   await expect(page).toHaveURL(/blind=true/);
-  await expect(logo).toHaveCount(0);
-  await expect(label).not.toContainText(String(woNo));
-  for (const field of ["Job", "Order", "Item"]) {
-    await expect(label.getByText(field, { exact: true })).toHaveCount(0);
+  const blindText = async () => {
+    await expect
+      .poll(async () => (await downloadPdf(page)).text, { timeout: 30_000 })
+      .not.toContain(String(woNo));
+    return (await downloadPdf(page)).text;
+  };
+  const blind = await blindText();
+  for (const field of ["JOB", "ORDER", "ITEM"]) {
+    expect(blind).not.toMatch(new RegExp(`\\b${field}\\b`));
   }
+  expect(blind).not.toMatch(/R&L|RL Packaging/);
   // The customer's own details and the quantity stay.
-  await expect(label).toContainText(`ZZ Print ${code}`);
-  await expect(label).toContainText(`PO-${code}`);
-  await expect(label).toContainText("250");
+  expect(squashed(blind)).toContain(squashed(`ZZ Print ${code}`));
+  expect(squashed(blind)).toContain(`PO-${code}`);
+  expect(squashed(blind)).toContain("QUANTITYONPALLET250");
 
   // The choice survives a reload, so a blind run can be reprinted from its link.
   await page.reload();
-  await expect(label).toContainText(`ZZ Print ${code}`);
-  await expect(logo).toHaveCount(0);
+  expect(squashed(await blindText())).toContain(squashed(`ZZ Print ${code}`));
   await page.getByRole("button", { name: "Print 1 label" }).click();
   expect(await printCount(page)).toBe(1);
 });
@@ -92,11 +97,7 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   request,
 }) => {
   const { code, woNo } = await newJob(request);
-  const receipt = await rpc<{ palletIds: ReadonlyArray<number> }>(request, "bookToStock", {
-    woNo,
-    quantity: 250,
-  });
-  const [palletId] = receipt.palletIds;
+  await rpc(request, "bookToStock", { woNo, quantity: 250 });
   // A supplier prints the job's sheets on an outwork PO.
   const supplier = testCode();
   await rpc(request, "createSupplier", { code: supplier, name: `ZZ Supplier ${supplier}` });
@@ -116,39 +117,30 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   });
   await stubPrint(page);
   await page.goto(`/production/${woNo}/labels`);
-  const label = page.getByRole("article", { name: `Pallet label ${palletId}` });
-  await expect(label).toContainText(`ZZ Print ${code}`);
-  await expect(label.getByText("Supplier", { exact: true })).toHaveCount(0);
+  const before = await downloadPdf(page);
+  expect(squashed(before.text)).toContain(squashed(`ZZ Print ${code}`));
+  expect(before.text).not.toMatch(/\bSUPPLIER\b/);
+  // The ruled line to write an address on is captioned "DELIVER TO".
+  expect(before.text).not.toContain("DELIVER TO");
 
   await page.getByRole("combobox", { name: "Supplier label" }).click();
   await page.getByRole("option", { name: `PO ${po.poNo} · ZZ Supplier ${supplier}` }).click();
   await expect(page).toHaveURL(new RegExp(`supplier=${po.poNo}`));
-  await expect(label.getByText("Supplier", { exact: true })).toBeVisible();
-  await expect(label.getByText("R&L PO", { exact: true })).toBeVisible();
-  await expect(label).toContainText(`ZZ Supplier ${supplier}`);
-  await expect(label).toContainText(String(po.poNo));
+  const supplied = await pdfSaying(page, `SUPPLIER ZZ Supplier ${supplier}`);
+  expect(squashed(supplied.text)).toContain(`R&LPO${po.poNo}`);
 
-  const lines = label.getByRole("region", { name: "Delivery address to write in" });
-  await expect(lines).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Blank address", exact: true }).click();
   await expect(page).toHaveURL(/blankAddress=true/);
-  await expect(lines).toBeVisible();
-  // The customer PO and the quantity stay; nothing is pushed off the bottom of the label.
-  await expect(label).toContainText(`PO-${code}`);
-  await expect(label).toContainText("250");
-  const overflow = await label.evaluate((el) => {
-    const bottom = el.getBoundingClientRect().bottom;
-    return (
-      Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().bottom)) -
-      bottom
-    );
-  });
-  expect(overflow).toBeLessThanOrEqual(0.5);
+  const blank = await pdfSaying(page, "DELIVER TO");
+  // The customer PO and the quantity stay, and the label still fits its one page.
+  expect(blank.pages).toHaveLength(1);
+  expect(squashed(blank.text)).toContain(`PO-${code}`);
+  expect(squashed(blank.text)).toContain("QUANTITYONPALLET250");
 
   // Both options survive a reload, so the run can be reprinted from its link.
   await page.reload();
-  await expect(lines).toBeVisible();
-  await expect(label).toContainText(`ZZ Supplier ${supplier}`);
+  const reloaded = await pdfSaying(page, "DELIVER TO");
+  expect(squashed(reloaded.text)).toContain(squashed(`SUPPLIER ZZ Supplier ${supplier}`));
   await page.getByRole("button", { name: "Print 1 label" }).click();
   expect(await printCount(page)).toBe(1);
 });
