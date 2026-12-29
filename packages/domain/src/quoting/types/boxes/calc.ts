@@ -12,6 +12,7 @@ import {
   round16,
   type SheetLine,
   sheetOrder,
+  unitPriceText,
 } from "../../common.ts";
 import { oneTimeCharge } from "../../one-time.ts";
 import type {
@@ -72,12 +73,7 @@ const money2Format = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const money4Format = new Intl.NumberFormat("en-CA", {
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 4,
-});
 export const money = (v: number) => `$${money2Format.format(v)}`;
-export const money4 = (v: number) => (Math.abs(v) < 10 ? `$${money4Format.format(v)}` : money(v));
 const dimsText3 = (d: Dims) => [d.L, d.W, d.D].map(inchesText).join(" × ");
 const sizeText = (w: number, l: number) =>
   w > 0 && l > 0 ? `${inchesText(w)} × ${inchesText(l)}` : "—";
@@ -880,7 +876,7 @@ const nearBreakList = (
       columnKey: col.key,
       qty,
       pricePerPc: price,
-      note: `${intText(col.qty)} ${unitWord} is close to ${res.supplier ? `${res.supplier}'s ` : "the "}${next.label} break: ${intText(qty)} (+${intText(qty - col.qty)}) reach it at ${money4(price)}/${one} vs ${money4(col.pricePerPc)}.`,
+      note: `${intText(col.qty)} ${unitWord} is close to ${res.supplier ? `${res.supplier}'s ` : "the "}${next.label} break: ${intText(qty)} (+${intText(qty - col.qty)}) reach it at ${unitPriceText(price)}/${one} vs ${unitPriceText(col.pricePerPc)}.`,
     });
   }
   return out;

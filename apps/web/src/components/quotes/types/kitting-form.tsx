@@ -10,6 +10,7 @@ import {
   mergeRates,
   newKittingCost,
   newKittingLine,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { Button } from "@/components/ui/button";
 import { formatInteger, formatMoney } from "@/lib/format";
@@ -36,7 +37,6 @@ import { GpField } from "./pricing.tsx";
  */
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
 const replace = <T,>(list: ReadonlyArray<T>, i: number, patch: Partial<T>): ReadonlyArray<T> =>
   list.map((x, j) => (j === i ? { ...x, ...patch } : x));
 const move = <T,>(list: ReadonlyArray<T>, i: number, to: number): ReadonlyArray<T> => {
@@ -85,7 +85,7 @@ export function KittingForm({
               title={l.task || `Labour ${i + 1}`}
               hint={
                 top && typeof perKit === "number"
-                  ? `${money4(perKit)} a kit at ${formatInteger(top.qty)} · ${formatMoney(perKit * top.qty)}`
+                  ? `${unitPriceText(perKit)} a kit at ${formatInteger(top.qty)} · ${formatMoney(perKit * top.qty)}`
                   : undefined
               }
               onUp={i > 0 ? () => setLines(move(inputs.lines, i, i - 1)) : undefined}
@@ -191,7 +191,9 @@ export function KittingForm({
             <LineItem
               key={c.id}
               title={c.desc || `Cost ${i + 1}`}
-              hint={top && typeof perKit === "number" ? `${money4(perKit)} a kit` : undefined}
+              hint={
+                top && typeof perKit === "number" ? `${unitPriceText(perKit)} a kit` : undefined
+              }
               onRemove={() => setCosts(inputs.costs.filter((x) => x.id !== c.id))}
             >
               <FieldGrid cols={3}>

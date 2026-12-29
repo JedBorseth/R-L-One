@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ApprovalStatus, Quote, QuoteBreak, QuoteEvent } from "@rl-one/domain";
+import { unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangleIcon, CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide-react";
@@ -75,22 +76,7 @@ const lastApprovalEvent = (events: ReadonlyArray<QuoteEvent>, action?: QuoteEven
 
 const who = (e: QuoteEvent | undefined) => e?.createdByName ?? e?.createdBy ?? "someone";
 
-const money4Small = new Intl.NumberFormat("en-CA", {
-  style: "currency",
-  currency: "CAD",
-  currencyDisplay: "narrowSymbol",
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 4,
-});
-const money4Large = new Intl.NumberFormat("en-CA", {
-  style: "currency",
-  currency: "CAD",
-  currencyDisplay: "narrowSymbol",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const money4 = (v: number | null) =>
-  v === null ? "—" : Math.abs(v) < 10 ? money4Small.format(v) : money4Large.format(v);
+const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
 
 const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(1)}%`);
 
@@ -397,7 +383,7 @@ function SubmitForm({
               {quote.breaks.map((b) => (
                 <tr key={b.seq} className="border-t">
                   <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                  <td className="px-3 py-1.5 text-right">{money4(b.unitPrice)}</td>
+                  <td className="px-3 py-1.5 text-right">{unitPrice(b.unitPrice)}</td>
                   <td className="px-3 py-1.5 text-right">{formatMoney(b.total)}</td>
                 </tr>
               ))}
@@ -628,9 +614,9 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                 className={cn("border-t", bad(b) && "bg-critical-soft text-critical-ink")}
               >
                 <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                <td className="px-3 py-1.5 text-right">{money4(b.unitCost)}</td>
+                <td className="px-3 py-1.5 text-right">{unitPrice(b.unitCost)}</td>
                 <td className="px-3 py-1.5 text-right">
-                  {money4(b.unitPrice)}
+                  {unitPrice(b.unitPrice)}
                   {b.priceOverride && (
                     <span className="text-muted-foreground block text-[11px]">typed price</span>
                   )}

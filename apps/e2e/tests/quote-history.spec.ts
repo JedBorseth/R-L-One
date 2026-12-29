@@ -15,11 +15,8 @@ interface QuoteRead {
   readonly breaks: ReadonlyArray<Break>;
 }
 
-/** rl-erp's unit price rounding: 3 decimals under $10, else cents. */
-const roundUnit = (v: number) =>
-  v < 10
-    ? Math.round((v + Number.EPSILON) * 1000) / 1000
-    : Math.round((v + Number.EPSILON) * 100) / 100;
+/** A price each: 3 decimals. */
+const roundUnit = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
 
 const increasesToUndo: Array<number> = [];
 test.afterAll(async ({ request }) => {

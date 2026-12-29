@@ -20,9 +20,8 @@ interface SavedOrder {
   readonly lines: ReadonlyArray<{ readonly price: number; readonly currencyCode: string }>;
 }
 
-/** Rounded as quotes round US$ unit prices: 3 decimals under $10, else 2. */
-const roundUnitPrice = (v: number) =>
-  v < 10 ? Math.round(v * 1000) / 1000 : Math.round(v * 100) / 100;
+/** Rounded as quotes round US$ unit prices: 3 decimals. */
+const roundUnitPrice = (v: number) => Math.round(v * 1000) / 1000;
 
 test("a US$ customer's order is priced, shown and invoiced in US dollars", async ({
   page,

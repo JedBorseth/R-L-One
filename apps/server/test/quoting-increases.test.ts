@@ -442,14 +442,14 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
         { priceEach: 1.5, markupPct: 50 },
       ]);
       expect((yield* breaks(notCovered.specVersionId))[0]!.priceEach).toBe(2);
-      // 12.34 × 1.08 = 13.3272 (cents over $10); 0.987 × 1.08 = 1.06596 (3 dp).
-      expect(yield* bands(bandA)).toEqual([13.33, 1.066]);
+      // 12.34 × 1.08 = 13.3272 and 0.987 × 1.08 = 1.06596, both to 3 dp.
+      expect(yield* bands(bandA)).toEqual([13.327, 1.066]);
       const history = yield* sql<{ oldPrice: number; newPrice: number; reason: string }>`
         SELECT old_price::float8 AS "oldPrice", new_price::float8 AS "newPrice", reason
         FROM customer_price_history WHERE customer_price_id = ${bandA} ORDER BY old_price DESC
       `;
       expect(history).toEqual([
-        { oldPrice: 12.34, newPrice: 13.33, reason: "Price increase: ZZ general" },
+        { oldPrice: 12.34, newPrice: 13.327, reason: "Price increase: ZZ general" },
         { oldPrice: 0.987, newPrice: 1.066, reason: "Price increase: ZZ general" },
       ]);
 
@@ -944,9 +944,14 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       const cases: ReadonlyArray<
         readonly [string, Record<string, unknown>, Record<string, number>, number]
       > = [
-        ["no limits", {}, { styled: 2.2, chipboard: 2.2, plain: 2.2, band: 13.57, orphan: 5.5 }, 3],
-        ["style", { styleNo: styleNo.toLowerCase() }, { styled: 2.2, band: 13.57 }, 1],
-        ["corrugated", { productType: "corrugated" }, { styled: 2.2, plain: 2.2, band: 13.57 }, 2],
+        [
+          "no limits",
+          {},
+          { styled: 2.2, chipboard: 2.2, plain: 2.2, band: 13.574, orphan: 5.5 },
+          3,
+        ],
+        ["style", { styleNo: styleNo.toLowerCase() }, { styled: 2.2, band: 13.574 }, 1],
+        ["corrugated", { productType: "corrugated" }, { styled: 2.2, plain: 2.2, band: 13.574 }, 2],
         ["non-corrugated", { productType: "non_corrugated" }, { chipboard: 2.2 }, 1],
         ["stocked", { stockedOnly: true }, { chipboard: 2.2 }, 1],
         ["live", { specStatus: "live" }, { plain: 2.2 }, 1],

@@ -23,6 +23,7 @@ import {
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,6 @@ import { PricingField } from "./pricing.tsx";
  * quantity. The editor host draws the quantities and prices, with `CustomPricing` under them.
  */
 
-const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 /** The column with the largest quantity: the form's hints show it. */
@@ -387,7 +387,7 @@ function BoardLineRow({
         />
         {top && source && (
           <span className="text-muted-foreground text-xs">
-            {CUSTOM_COST_SOURCE_TEXT[source]} {money4(perSheet)}/sheet
+            {CUSTOM_COST_SOURCE_TEXT[source]} {unitPriceText(perSheet)}/sheet
             {typeof perMSF === "number" ? ` · ${formatMoney(perMSF)}/MSF` : ""}
             {setup > 0 ? ` · set-up ${formatMoney(setup)}` : ""}
           </span>

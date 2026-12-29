@@ -14,7 +14,7 @@ import type { PrintInk } from "./types/boxes/print.ts";
  * board, CAD for money unless a field says otherwise, percentages as numbers (32.5 = 32.5%).
  */
 
-/** How a bottom-table cell is shown. 'pct' values are percents (32.5), 'money4' shows 3-4 dp under $10. */
+/** How a bottom-table cell is shown. 'pct' values are percents (32.5), 'money4' is a price or cost each, 3 dp. */
 export type CellFormat = "money" | "money4" | "int" | "pct" | "num" | "text";
 
 /** A row of the price-by-volume table, in the order the estimator reads it. */

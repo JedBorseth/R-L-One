@@ -28,7 +28,7 @@ rate, which is only for buying US$ board.
   2. the quote's US$ price, when the order comes from converting a quote;
   3. otherwise the Canadian break or price list ÷ the divisor.
 
-  It is rounded as a quote's US$ price is (3 decimals under $10, else 2) and then fixed on the
+  It is rounded as a quote's US$ price is (3 decimals) and then fixed on the
   line. While entering, the line says "In USD: Canadian prices converted at C$… = US$1", and
   the price box reads "(USD)".
 - **Typed prices, charges and freight** on a USD order are US dollars.

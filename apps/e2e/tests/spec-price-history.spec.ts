@@ -66,7 +66,7 @@ test("the item shows its quoted price history and the increases since", async ({
   await expect(rows.nth(3)).toContainText("ZZ quote letter.xlsx");
   const note = history.getByRole("note", { name: "Last priced" });
   await expect(note).toContainText("1 increase since (+5%)");
-  await expect(note).toContainText("$15.42 ea at 50");
+  await expect(note).toContainText("$15.423 ea at 50");
   await expect(note).toContainText("$9.975 USD ea at 100");
 
   // An item never quoted has no section.

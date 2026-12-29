@@ -5,6 +5,7 @@ import {
   boxMachineCost,
   defaultBoxesRates,
   inchesText,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
@@ -47,8 +48,6 @@ const MACHINE_FIELDS: ReadonlyArray<{ readonly key: MachineNumber; readonly labe
   { key: "pcsPerHr", label: "Pcs / hr" },
   { key: "smallSetupX", label: "Small set-up ×" },
 ];
-
-const money4 = (v: number) => `$${v.toFixed(v < 10 ? 4 : 2)}`;
 
 function Placeholder({ on, children }: { readonly on: boolean; readonly children?: ReactNode }) {
   if (!on) return children ?? null;
@@ -185,7 +184,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                       {formatMoney(c.hourly)}
                     </td>
                     <td className="px-1 py-1.5 pt-3 text-right font-medium tabular-nums">
-                      {m.pcsPerHr > 0 ? money4(c.perPc) : "—"}
+                      {m.pcsPerHr > 0 ? unitPriceText(c.perPc) : "—"}
                     </td>
                     <td className="py-1.5 pt-3 pl-1 text-right tabular-nums">
                       {formatMoney(c.setup)}

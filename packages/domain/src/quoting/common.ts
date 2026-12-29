@@ -38,8 +38,15 @@ export const round = (v: number, dp: number): number => {
 };
 export const r2 = (v: number) => round(v, 2);
 export const r4 = (v: number) => round(v, 4);
-/** A unit price: 3 dp under $10, else cents. */
-export const roundUnitPrice = (v: number) => (v < 10 ? round(v, 3) : round(v, 2));
+/** A price each: always 3 decimals. */
+export const roundUnitPrice = (v: number) => round(v, 3);
+const unitPriceFormat = new Intl.NumberFormat("en-CA", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+});
+/** A price or cost each as a quote shows it, always to 3 decimals: "$1.379", "$13.120". */
+export const unitPriceText = (v: number) =>
+  `${v < 0 ? "-" : ""}$${unitPriceFormat.format(Math.abs(v))}`;
 /** Rounds up to the next 1/16". */
 export const ceil16 = (inches: number) => Math.ceil(inches * 16 - 1e-9) / 16;
 /** Nearest 1/16". */
@@ -420,9 +427,8 @@ export const sentPriceOverrides = (
  * The quote's breaks: each column's price, or the manual price typed for its quantity
  * (overrides follow the quantity, so they survive a recalculation).
  *
- * Unit prices are rounded as rl-erp rounds them (`roundUnit` in its calc.js and
- * modules/quotes.js): 3 dp under $10, cents from $10, which is also what the customer's copy
- * prints. A manual price is rounded the same way (rl-erp keeps it as typed; RL One rounds it so
+ * Unit prices are rounded to 3 dp (`roundUnitPrice`), which is also what the customer's copy
+ * prints; rl-erp rounds to cents from $10. A manual price is rounded the same way (rl-erp keeps it as typed; RL One rounds it so
  * the customer's copy shows the price it bills), unless a requote carried it over from a break
  * sent at a minimum (`sentPriceOverrides`). Totals are `r2(unitPrice * qty)` so every
  * printed line multiplies out. When a minimum applies

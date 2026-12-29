@@ -27,6 +27,7 @@ import {
   partitionWithMetric,
   r4,
   stockSheetOnPartition,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -85,7 +86,6 @@ const SIZE_LABELS = {
     </>
   ),
 };
-const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
 function Live({ children }: { readonly children: ReactNode }) {
   return (
     <div className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs leading-relaxed [&_b]:text-foreground [&_b]:font-semibold [&_b]:tabular-nums">
@@ -747,8 +747,9 @@ export function PartitionForm({
                 mc.basis === "partition" ? "partition" : mc.basis === "sheet" ? "sheet" : "piece";
               return (
                 <div key={k}>
-                  {mc.label} <b>{money4(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/{per}{" "}
-                  · set-up <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
+                  {mc.label}{" "}
+                  <b>{unitPriceText(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/{per} ·
+                  set-up <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
                   {k === "slotter" && h.slotterSetups === 2 ? " × 2 (long and short pieces)" : ""}
                   {(k === "rotary" || k === "flatbed") && h.dies === 2
                     ? " × 2 (a die for each piece)"
@@ -758,13 +759,13 @@ export function PartitionForm({
             })}
             {on.strip && (
               <div>
-                Stripping <b>{money4(R.stripPerPc * Math.max(1, I.stripDiff))}</b>/piece
+                Stripping <b>{unitPriceText(R.stripPerPc * Math.max(1, I.stripDiff))}</b>/piece
               </div>
             )}
             <div>
               {I.assembly ? (
                 <>
-                  Assembly <b>{money4(g.cell.manual)}</b>/partition
+                  Assembly <b>{unitPriceText(g.cell.manual)}</b>/partition
                 </>
               ) : (
                 "Shipped knocked down (no assembly) — noted on the quote and the job"
@@ -876,7 +877,7 @@ export function PartitionForm({
             <CheckChip
               checked={I.strip}
               onChange={(strip) => set({ strip })}
-              title={`${money4(R.stripPerPc)}/piece per level`}
+              title={`${unitPriceText(R.stripPerPc)}/piece per level`}
             >
               Stripping
             </CheckChip>
@@ -1196,7 +1197,7 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               <div className="flex flex-wrap items-baseline gap-2 text-sm">
                 <span className="font-medium">{mc.label}</span>
                 <span className="text-muted-foreground text-xs tabular-nums">
-                  {money4(partitionMachPerPc(mc, ben, false))}/{mc.basis} · set-up{" "}
+                  {unitPriceText(partitionMachPerPc(mc, ben, false))}/{mc.basis} · set-up{" "}
                   {formatMoney(partitionMachSetup(mc, ben))}
                 </span>
               </div>

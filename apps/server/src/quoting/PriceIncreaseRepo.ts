@@ -43,8 +43,7 @@ import { actorId } from "../shared/Actor.ts";
  *   spec (the markup is recomputed from the cost snapshot when there is one), and the bands
  *   of their live customer prices (with a `customer_price_history` row each). A newer version
  *   still being worked on has each break raised that is at the price on sale; one priced
- *   again since is left as it is. Unit prices are rounded like `roundUnitPrice` (3 dp under
- *   $10, else cents).
+ *   again since is left as it is. A price each is rounded like `roundUnitPrice` (3 dp).
  *   `recordOnly` records an increase the prices already include, such as one from before
  *   RL One: it changes no price and sends no letter, takes no part in the date order below,
  *   and counts in the increases since a quote or a last order (`customerIncreasesSince`).
@@ -156,20 +155,22 @@ export const roundPrice =
     }
   };
 
-const roundedSql = (price: string) =>
+/** A price per 100 or 1,000: 3 dp under $10, else cents. */
+const perManySql = (price: string) =>
   `CASE WHEN ${price} < 10 THEN round(${price}, 3) ELSE round(${price}, 2) END`;
 
 /**
- * A price per piece, raised by `c.pct` and rounded like `roundUnitPrice` (common.ts), as the
- * price staff and the customer read: per the item's price unit. Rounding the piece instead
+ * A price per piece, raised by `c.pct` and rounded as the price staff and the customer read, per
+ * the item's price unit: a price each like `roundUnitPrice` (common.ts), to 3 dp. Rounding the piece instead
  * moved a price per 1,000 a dollar at a time ($10.40 + 4% was $11.00). A lot price is a sum of
  * money for `quantity`, so to the cent.
  */
 const raisedSql = (price: string, unitCode: string, quantity: string) => {
   const raised = `(${price} * (1 + c.pct / 100))`;
-  return `(SELECT round(CASE WHEN u.per > 0 THEN (${roundedSql(`${raised} * u.per`)}) / u.per
+  return `(SELECT round(CASE WHEN u.per = 1 THEN round(${raised}, 3)
+                             WHEN u.per > 0 THEN (${perManySql(`${raised} * u.per`)}) / u.per
                              WHEN ${quantity} > 0 THEN round(${raised} * ${quantity}, 2) / ${quantity}
-                             ELSE ${roundedSql(raised)} END, 8)
+                             ELSE round(${raised}, 3) END, 8)
            FROM (SELECT coalesce((SELECT (r.attributes->>'perValue')::numeric FROM reference_codes r
                                   WHERE r.kind = 'unit' AND r.code = ${unitCode}), 1) AS per) u)`;
 };

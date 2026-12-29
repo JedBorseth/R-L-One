@@ -102,13 +102,13 @@ layer(testLayer(SpecHandlers))("item price history", (it) => {
       ]);
       // +5% then +3% compounds to +8.15%.
       expect(last.increasePct).toBeCloseTo(8.15, 6);
-      // Rounded once as a unit price: 3 decimals under $10, else cents; USD stays USD.
+      // Rounded once as a unit price: 3 decimals; USD stays USD.
       expect(
         last.breaks.map((b) => [b.quantity, b.currencyCode, b.price, b.priceWithIncreases]),
       ).toEqual([
         [25, "CAD", 4.2, 4.542],
-        [50, "CAD", 14.689, 15.89],
-        [100, "USD", 9.5, 10.27],
+        [50, "CAD", 14.689, 15.886],
+        [100, "USD", 9.5, 10.274],
       ]);
     }),
   );
@@ -146,7 +146,7 @@ layer(testLayer(SpecHandlers))("item price history", (it) => {
 
       const sales = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["sales"]));
       expect(sales.priceHistory[0]!.price).toBe(14.689);
-      expect(sales.lastPriced!.breaks[0]!.priceWithIncreases).toBe(15.42);
+      expect(sales.lastPriced!.breaks[0]!.priceWithIncreases).toBe(15.423);
     }),
   );
 

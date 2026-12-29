@@ -1,17 +1,17 @@
 import type { Quote, QuoteEmail, QuoteSend, SentPrice } from "@rl-one/domain";
+import { unitPriceText } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import { BadgeCheckIcon, MailIcon, MailWarningIcon } from "lucide-react";
 import { Code } from "@/components/app/page";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { formatQuotedUnitPrice } from "../price-table";
 import { QuoteStatusBadge } from "./badges";
 
 /** "1,000 @ $3.250 · 5,000 @ $2.100" */
 const pricesLine = (prices: ReadonlyArray<SentPrice>) =>
   prices
     .filter((p) => p.quantity > 0)
-    .map((p) => `${formatInteger(p.quantity)} @ ${formatQuotedUnitPrice(p.unitPrice)}`)
+    .map((p) => `${formatInteger(p.quantity)} @ ${unitPriceText(p.unitPrice)}`)
     .join(" · ");
 
 /**

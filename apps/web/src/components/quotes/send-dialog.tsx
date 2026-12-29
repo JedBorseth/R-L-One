@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { CustomerCode, Quote, QuoteEmail } from "@rl-one/domain";
-import { quoteEngine } from "@rl-one/domain/quoting";
+import { quoteEngine, unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
@@ -24,7 +24,6 @@ import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { contactsAtom } from "@/rpc/customers";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
-import { formatQuotedUnitPrice } from "./price-table";
 import { copyBreaks } from "./quote-document";
 
 /** The one address RL One emails from (the server's rule; shown here only). */
@@ -88,7 +87,7 @@ export function quoteText(quote: Quote): string {
     "",
     ...copyBreaks(quote).map(
       (b) =>
-        `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : formatQuotedUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
+        `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : unitPriceText(b.unitPrice)} each (${formatMoney(b.total)})`,
     ),
     "",
     ...palletText(quote),
@@ -338,7 +337,7 @@ function SentPrices({ quote }: { readonly quote: Quote }) {
         {sent.map((b) => (
           <li key={b.seq}>
             {formatInteger(b.quantity)}
-            {b.unitPrice !== null && <> at {formatQuotedUnitPrice(b.unitPrice)}</>}
+            {b.unitPrice !== null && <> at {unitPriceText(b.unitPrice)}</>}
           </li>
         ))}
       </ul>

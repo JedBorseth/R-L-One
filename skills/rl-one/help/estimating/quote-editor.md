@@ -223,6 +223,8 @@ On the right, always in view. One row per quantity:
   - The margin shown is always the real one. When something is added after the gross profit
     (printing adds a share of the material, for one), what you set shows under it: "set at 30%".
   - Enter goes to the next row down.
+  - Prices and costs each are always to 3 decimals ($1.379, $13.120); totals are to the cent. When a
+    minimum order sets the total, click into the price to see its fourth decimal.
 - The margin **for all breaks** is under the rows (a markup on sheeter quotes). Changing it clears
   each quantity's own margin, not typed prices. Margins under the minimum are red.
 - **Each pallet** is what a pallet costs the customer, charged per pallet: one of the prices on
