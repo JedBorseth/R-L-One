@@ -75,7 +75,7 @@ import {
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
-import { priceHistoryOf } from "../specs/priceHistory.ts";
+import { decodeJsonPriceHistory, lastPricedOf, priceHistoryJson } from "../specs/priceHistory.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuotingSetupRepo, settingsFrom } from "./QuotingSetupRepo.ts";
 
@@ -1006,7 +1006,8 @@ export class QuoteRepo extends Context.Service<
                  )} AS events,
                  ${sql.literal(VERSIONS_JSON)} AS versions,
                  ${sql.literal(SENDS_JSON)} AS sends,
-                 ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp"
+                 ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp",
+                 ${sql.literal(priceHistoryJson("q.id"))} AS "priceHistory"
           FROM ${from} WHERE q.quote_no = ${quoteNo}
         `.pipe(Effect.orDie);
         if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
@@ -1018,7 +1019,7 @@ export class QuoteRepo extends Context.Service<
         const sends = yield* decodeJsonSends(found.sends);
         const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
         const summary = summaryFields(row!, breaks, rules);
-        const history = yield* priceHistoryOf(sql, { quoteId: row!.id });
+        const priceHistory = yield* decodeJsonPriceHistory(found.priceHistory);
         const priceIncreaseSince =
           row!.status === "draft" ? null : yield* increaseSince(row!.customerCode, row!.quoteDate);
         return yield* decodeQuote({
@@ -1056,7 +1057,8 @@ export class QuoteRepo extends Context.Service<
           pricedBy: row!.pricedBy,
           updatedBy: row!.updatedBy,
           aiConversion: aiConversionOf(row!),
-          ...history,
+          priceHistory,
+          lastPriced: yield* lastPricedOf(sql, priceHistory, row!.customerCode),
         }).pipe(Effect.orDie);
       });
 
