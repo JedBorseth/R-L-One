@@ -306,7 +306,7 @@ kept their rates follows the quoting settings until you type one.
   per MSF and per 1000 lineal feet is costed per MSF.
 - A custom quote's margin can't go below 0% or above 95%.
 - Leaving with unsaved changes asks whether to save first.
-- Turn on **Compact view** (top bar) to see a whole box quote without scrolling.
+- Turn on **Compact view** (click your name) to see a whole box quote without scrolling.
 - The address keeps the open tab, so a link or a reload comes back to it.
 
 ## Related

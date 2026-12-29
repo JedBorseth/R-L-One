@@ -26,6 +26,8 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 | Purchasing | Purchasing / Stores | "Board and parts to order, goods due in and what's ready to go out." |
 | Accounts | Accounts | "Invoices to issue and post, the period you're in and who's on stop." |
 
+- The line in "Says" shows only with [compact view](find-your-way-around.md#compact-view) off.
+  In compact view the greeting has just the date beside it.
 - **Several roles**: you get a tab for each dashboard, starting on the first in the order above
   the roles are listed (Sales before Production). Click a tab to switch.
 - **Admins and managers** get every dashboard as a tab, starting on Overview.

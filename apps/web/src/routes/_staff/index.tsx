@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
+import { useCompactView } from "@/lib/compact-view";
 import { todayIso } from "@/lib/format";
 import { literal, searchParams } from "@/lib/search-params";
 import { myPreferencesAtom } from "@/rpc/access";
@@ -66,21 +67,24 @@ function DashboardPage() {
   const available = dashboardsFor(user);
   const current = pickDashboard(available, search.dashboard);
   const firstName = (user.name || user.email.split("@")[0] || "").split(/[\s.]/)[0] ?? "";
+  const { compact } = useCompactView();
+  const date = <ClientOnly fallback={<span>&nbsp;</span>}>{longToday()}</ClientOnly>;
   return (
     <Page>
+      {/* Compact view puts the header on one line: the greeting, then only the date. */}
       <PageHeader
-        eyebrow={<ClientOnly fallback={<span>&nbsp;</span>}>{longToday()}</ClientOnly>}
+        eyebrow={compact ? undefined : date}
         title={
           <ClientOnly fallback="Dashboard">
             {greeting()}
             {firstName ? `, ${capitalise(firstName)}` : ""}
           </ClientOnly>
         }
-        description={DASHBOARDS[current].description}
+        description={compact ? date : DASHBOARDS[current].description}
         actions={<HeaderActions dashboard={current} />}
       />
       {available.length > 1 && (
-        <div className="-mt-2 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+        <div className="-mt-2 compact:mt-0 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           <Tabs
             value={current}
             onValueChange={(value) =>
