@@ -241,6 +241,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
   const units = usePriceUnits();
   const { live, total, outstanding, shippedPct } = orderFigures(order.lines, prices, units);
   const chargesValue = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
+  const hasJobs = order.lines.some((l) => l.worksOrderNo !== null);
   const openLines = order.lines.filter((l) => l.status === "open");
   const late = openLines.some(isLineLate);
   const nextDue = openLines
@@ -381,9 +382,12 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
       <OrderLineJobsProvider orderNo={order.orderNo}>
         <LinesPanel
+          // The table reads which columns show once: start it again when the first job is raised.
+          key={hasJobs ? "jobs" : "no-jobs"}
           lines={order.lines}
           prices={prices}
-          jobs={canCall("listOrderLineJobs") && order.lines.some((l) => l.worksOrderNo !== null)}
+          jobs={hasJobs}
+          progress={hasJobs && canCall("listOrderLineJobs")}
         />
       </OrderLineJobsProvider>
       {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
@@ -631,16 +635,6 @@ const lineColumns = lineHelper.columns([
             )}
             <ItemFlags ids={line.flagIds} />
             <span className="text-muted-foreground text-xs">{orderTypeLabel[line.orderType]}</span>
-            {line.worksOrderNo !== null && (
-              <Link
-                to="/production/$woNo"
-                params={{ woNo: String(line.worksOrderNo) }}
-                onClick={(e) => e.stopPropagation()}
-                className="hover:text-brand text-xs underline-offset-4 hover:underline"
-              >
-                Job <Code>{line.worksOrderNo}</Code>
-              </Link>
-            )}
           </span>
           <span className="text-muted-foreground mt-0.5 truncate text-[13px] compact:mt-0">
             {line.description || "No description"}
@@ -665,6 +659,18 @@ const lineColumns = lineHelper.columns([
     header: () => "Production",
     cell: (info) => <LineJobProgress lineId={info.row.original.id} />,
     meta: { label: "Production" },
+  }),
+  lineHelper.accessor("worksOrderNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Job" />,
+    cell: (info) => {
+      const woNo = info.getValue();
+      return woNo === null ? (
+        <span className="text-muted-foreground/50">—</span>
+      ) : (
+        <JobLink woNo={woNo} />
+      );
+    },
+    meta: { label: "Job" },
   }),
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
@@ -800,12 +806,15 @@ function LinesPanel({
   lines,
   prices,
   jobs,
+  progress,
 }: {
   readonly lines: ReadonlyArray<SalesOrderLine>;
   /** The user sees selling prices; without, the price and value columns are hidden. */
   readonly prices: boolean;
-  /** A line has a job the user may follow: shows the Production column. */
+  /** A line has a job: shows the Job column. */
   readonly jobs: boolean;
+  /** The user may follow the lines' jobs: shows the Production column. */
+  readonly progress: boolean;
 }) {
   const table = useDataTable({
     data: lines,
@@ -813,7 +822,12 @@ function LinesPanel({
     pageSize: 200,
     getRowId: (l) => String(l.id),
     initialState: {
-      columnVisibility: { price: prices, lineValue: prices, production: jobs },
+      columnVisibility: {
+        price: prices,
+        lineValue: prices,
+        production: progress,
+        worksOrderNo: jobs,
+      },
     },
   });
   const [openId, setOpenId] = useState<number | null>(null);

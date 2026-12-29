@@ -25,6 +25,15 @@ test("an order line shows its job's progress and job sheet, and prints it like t
   await expect(job).toContainText("Job sheet: To print");
   await expect(job).toContainText("Board to order");
 
+  // The job's number is in its own column, not among the item's text, and leads to the job.
+  await expect(page.getByRole("columnheader", { name: "Job", exact: true })).toBeVisible();
+  await expect(row.locator('td[data-col="partNo"] a[href^="/production/"]')).toHaveCount(0);
+  const jobLink = row.locator('td[data-col="worksOrderNo"]').getByRole("link");
+  await expect(jobLink).toHaveText(String(woNo));
+  await jobLink.click();
+  await expect(page).toHaveURL(new RegExp(`/production/${woNo}$`));
+  await page.goBack();
+
   // The line's menu opens the job, its sheet, and prints it.
   await row.getByRole("button", { name: "Actions for line 1" }).click();
   await expect(page.getByRole("menuitem", { name: `Open job ${woNo}` })).toBeVisible();

@@ -65,14 +65,14 @@ Above the lines, notices when something needs deciding:
 
 Then the panels:
 
-- **Lines**: #, Part, **Production**, Ordered, Shipped, **To ship**, Price, Value, Due and
+- **Lines**: #, Part, **Production**, **Job**, Ordered, Shipped, **To ship**, Price, Value, Due and
   Status, with the description, **Customer ref** (what the customer calls the item, BOX32) when
   the item has one, and the line's flags (Exact quantity, Disposable pallets…). Price and value
   are hidden without `prices.view`. Under the due date, an open line planned on a delivery trip
   shows **Planned on RT-105** and the trip's day (**Out on RT-105** once the truck has left);
   with `despatch.view` the trip number opens that day's trip board on the trip. It goes when
-  the line has shipped in full or comes off the trip. Click a line to open its menu. **Production** is shown when
-  a line has a job: see [A line's job](#a-lines-job).
+  the line has shipped in full or comes off the trip. Click a line to open its menu. **Production** and
+  **Job** are shown when a line has a job: see [A line's job](#a-lines-job).
 - **Line changes**: every quantity, due date and price amendment, newest first.
 - **Kit on line n**: each kit's components and their progress (kits only).
 - **Outwork**: items, or steps of their jobs, that suppliers do for this order.
@@ -102,7 +102,8 @@ Then the panels:
 
 ## A line's job
 
-A Make & sell line has a job that makes it. The **Production** column says how far the job has
+A Make & sell line has a job that makes it. The **Job** column holds its number: click it to open
+the job. The **Production** column says how far the job has
 got, so "where's my order?" can be answered without opening the job:
 
 - **Progress**: the machine the job is on now and how many it has made of the job's quantity,
@@ -116,8 +117,9 @@ got, so "where's my order?" can be answered without opening the job:
   12/20/26, Board late, Board in, not issued, or Board issued. Nothing shows for a job that needs
   no board.
 
-A kit line shows its kit job and each component's job, one under the other. A line from stock or
-bought in has no job and shows a dash. The column updates by itself as the floor books work.
+A kit line shows its kit job and each component's job, one under the other; its **Job** column
+holds the kit job. A line from stock or bought in has no job and shows a dash in both columns.
+**Production** updates by itself as the floor books work.
 
 ## A line's menu
 
