@@ -59,9 +59,13 @@ exactly one account counts:
    to check;
 4. one name is the other with words added ("Quill Express Canada" and "Quill Express").
 
-A matched account keeps everything it has. It gains only what it lacks: a blank phone, email,
-rep or address, a stage if it is a prospect without one, the contacts it does not have, the
-history as logged contacts and the notes. Matches made by steps 2 to 4 are listed under "To
+A matched account gains what it lacks: a blank phone, email or address, a stage if it is a
+prospect without one, the contacts it does not have, the history as logged contacts and the
+notes. Its rep becomes Notion's account holder, because sales keeps Notion up to date on who
+looks after whom. Its phone, email and address stay as they are: they came from the old system,
+invoices are emailed to the account's email and deliveries go to its address, and Notion's are
+often a buyer's. Where Notion's differ, the account's note gives them ("Email in Notion: …").
+Matches made by steps 2 to 4 are listed under "To
 check", with every Owned company that matched nothing (it came in as a prospect, to merge with
 its account by hand).
 
@@ -70,7 +74,7 @@ its account by hand).
 Every row the import adds is recorded in `notion_import_keys`, with the company's Notion page:
 a second run on the same or a newer export adds only what is new and places each company in the
 account it chose the first time, even after the account's code has changed. Nothing it added
-is ever updated from Notion again.
+is ever updated from Notion again; only the rep is set again, to the account holder.
 
 ## Loading production
 

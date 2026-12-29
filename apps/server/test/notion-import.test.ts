@@ -208,115 +208,126 @@ const makeRep = Effect.gen(function* () {
 layer(testLayer(Layer.mergeAll(CustomerHandlers, NotionImport.layer)), { timeout: 60_000 })(
   "Notion import",
   (it) => {
-    it.effect("adds prospects, fills only blanks on a match, and loads again unchanged", () =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        const rep = yield* makeRep;
-        const tag = zz().slice(2);
-        const existing = yield* fixtures.customer(zz("C"), { name: `ZZ Match ${tag} Ltd.` });
-        yield* sql`
-          UPDATE customers SET email = ${`kept@m${tag}.test`}, notes = 'Made in RL One'
+    it.effect(
+      "adds prospects, fills blanks and the rep on a match, and loads again unchanged",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const rep = yield* makeRep;
+          const tag = zz().slice(2);
+          const existing = yield* fixtures.customer(zz("C"), { name: `ZZ Match ${tag} Ltd.` });
+          const oldRep = yield* makeRep;
+          yield* sql`
+          UPDATE customers
+          SET email = ${`kept@m${tag}.test`}, notes = 'Made in RL One', rep_code = ${oldRep.code},
+              address_lines = '{"5 Old Rd"}', city = 'Mission', region = 'BC'
           WHERE code = ${existing}`.pipe(Effect.orDie);
-        const newName = `ZZ${tag}`;
-        const pageNew = `n-${tag}-1`;
-        const pageMatch = `n-${tag}-2`;
-        const input = writeExport([
-          {
-            id: pageNew,
+          const newName = `ZZ${tag}`;
+          const pageNew = `n-${tag}-1`;
+          const pageMatch = `n-${tag}-2`;
+          const input = writeExport([
+            {
+              id: pageNew,
+              name: newName,
+              status: "Quoted",
+              holders: [rep.notionName],
+              contact: "Jane Roe",
+              email: `jane@n${tag}.test`,
+              phone: "604-555-0100",
+              address: "1 Main St, Abbotsford, BC V2S 1A1",
+              lastContact: "2026-06-03",
+              page: [
+                block("heading_1", "History of interactions"),
+                block("bulleted_list_item", "2026-05-20 - sent samples"),
+                block("bulleted_list_item", "2026-06-01 - quoted RSC"),
+              ],
+            },
+            {
+              id: pageMatch,
+              name: `zz match ${tag}`,
+              status: "Owned",
+              holders: [rep.notionName, "Kit Zz"],
+              contact: "Sam Poe, Lee Roe",
+              email: `notion@m${tag}.test`,
+              phone: "604-555-0199",
+              address: "Mission",
+              page: [
+                block("heading_1", "Background info"),
+                block("bulleted_list_item", "Buys mailers"),
+              ],
+            },
+          ]);
+
+          const report = yield* runImport(input);
+          expect(report.counts["accounts created"]).toBe(1);
+          expect(report.counts["accounts matched by name"]).toBe(1);
+          expect(report.counts["reps changed to Notion's account holder"]).toBe(1);
+          expect(report.filled).toEqual({ phone: 1 });
+
+          const customers = yield* RpcTest.makeClient(CustomerRpcs);
+          const created = report.placements.find((p) => p.pageId === pageNew)!;
+          expect(created.how).toBe("created");
+          expect(created.code).toMatch(/^ZZ/);
+          const prospect = yield* customers.getCustomer({ code: created.code as never });
+          expect(prospect).toMatchObject({
             name: newName,
-            status: "Quoted",
-            holders: [rep.notionName],
-            contact: "Jane Roe",
-            email: `jane@n${tag}.test`,
+            accountType: "prospect",
+            pipelineStage: "quoted",
+            repCode: rep.code,
             phone: "604-555-0100",
-            address: "1 Main St, Abbotsford, BC V2S 1A1",
-            lastContact: "2026-06-03",
-            page: [
-              block("heading_1", "History of interactions"),
-              block("bulleted_list_item", "2026-05-20 - sent samples"),
-              block("bulleted_list_item", "2026-06-01 - quoted RSC"),
-            ],
-          },
-          {
-            id: pageMatch,
-            name: `zz match ${tag}`,
-            status: "Owned",
-            holders: [rep.notionName, "Kit Zz"],
-            contact: "Sam Poe, Lee Roe",
-            email: `notion@m${tag}.test`,
+            city: "Abbotsford",
+            region: "BC",
+            postcode: "V2S 1A1",
+          });
+          expect(prospect.addressLines).toEqual(["1 Main St"]);
+          expect(prospect.createdAt.toISOString()).toBe("2025-01-15T18:00:00.000Z");
+          // Two dated entries and the last contact date, which no entry has.
+          expect(prospect.sales.lastContactOn).toBe("2026-06-03");
+          const log = yield* customers.listCustomerActivities({
+            customerCode: created.code as never,
+          });
+          expect(log.map((a) => [a.occurredOn, a.notes])).toEqual(
+            expect.arrayContaining([
+              ["2026-05-20", "sent samples"],
+              ["2026-06-01", "quoted RSC"],
+              ["2026-06-03", "Last contact, as recorded in the Notion CRM"],
+            ]),
+          );
+          expect(log.every((a) => a.loggedBy === "Notion import")).toBe(true);
+
+          // The match keeps its email, address and notes; it gains the phone, contacts and a note,
+          // and its rep becomes Notion's account holder. The note gives Notion's other email.
+          const matched = yield* customers.getCustomer({ code: existing as never });
+          expect(matched).toMatchObject({
+            email: `kept@m${tag}.test`,
             phone: "604-555-0199",
-            page: [
-              block("heading_1", "Background info"),
-              block("bulleted_list_item", "Buys mailers"),
-            ],
-          },
-        ]);
+            repCode: rep.code,
+            accountType: "customer",
+            pipelineStage: null,
+          });
+          expect(matched.notes).toBe(
+            "Made in RL One\n\nFrom the Notion CRM:\nBackground:\nBuys mailers\nAlso looked after by: Kit Zz\n" +
+              `Email in Notion: notion@m${tag}.test`,
+          );
+          const people = yield* customers.listContacts({ customerCode: existing as never });
+          expect(people.map((c) => `${c.forename} ${c.surname}`).sort()).toEqual([
+            "Lee Roe",
+            "Sam Poe",
+          ]);
 
-        const report = yield* runImport(input);
-        expect(report.counts["accounts created"]).toBe(1);
-        expect(report.counts["accounts matched by name"]).toBe(1);
-
-        const customers = yield* RpcTest.makeClient(CustomerRpcs);
-        const created = report.placements.find((p) => p.pageId === pageNew)!;
-        expect(created.how).toBe("created");
-        expect(created.code).toMatch(/^ZZ/);
-        const prospect = yield* customers.getCustomer({ code: created.code as never });
-        expect(prospect).toMatchObject({
-          name: newName,
-          accountType: "prospect",
-          pipelineStage: "quoted",
-          repCode: rep.code,
-          phone: "604-555-0100",
-          city: "Abbotsford",
-          region: "BC",
-          postcode: "V2S 1A1",
-        });
-        expect(prospect.addressLines).toEqual(["1 Main St"]);
-        expect(prospect.createdAt.toISOString()).toBe("2025-01-15T18:00:00.000Z");
-        // Two dated entries and the last contact date, which no entry has.
-        expect(prospect.sales.lastContactOn).toBe("2026-06-03");
-        const log = yield* customers.listCustomerActivities({
-          customerCode: created.code as never,
-        });
-        expect(log.map((a) => [a.occurredOn, a.notes])).toEqual(
-          expect.arrayContaining([
-            ["2026-05-20", "sent samples"],
-            ["2026-06-01", "quoted RSC"],
-            ["2026-06-03", "Last contact, as recorded in the Notion CRM"],
-          ]),
-        );
-        expect(log.every((a) => a.loggedBy === "Notion import")).toBe(true);
-
-        // The match keeps its email and notes; it gains the phone, rep, contacts and a note.
-        const matched = yield* customers.getCustomer({ code: existing as never });
-        expect(matched).toMatchObject({
-          email: `kept@m${tag}.test`,
-          phone: "604-555-0199",
-          repCode: rep.code,
-          accountType: "customer",
-          pipelineStage: null,
-        });
-        expect(matched.notes).toBe(
-          "Made in RL One\n\nFrom the Notion CRM:\nBackground:\nBuys mailers\nAlso looked after by: Kit Zz",
-        );
-        const people = yield* customers.listContacts({ customerCode: existing as never });
-        expect(people.map((c) => `${c.forename} ${c.surname}`).sort()).toEqual([
-          "Lee Roe",
-          "Sam Poe",
-        ]);
-
-        // Again: nothing new.
-        const again = yield* runImport(input);
-        expect(again.counts["accounts created"]).toBeUndefined();
-        expect(again.counts["accounts placed by an earlier import"]).toBe(2);
-        expect(again.counts["contacts added"]).toBe(0);
-        expect(again.counts["logged contacts added"]).toBe(0);
-        expect(again.counts["skipped: logged contacts already imported or repeated"]).toBe(3);
-        expect(again.counts["account notes added"]).toBe(0);
-        expect(
-          yield* countOf(sql`SELECT count(*)::int AS n FROM customers WHERE name = ${newName}`),
-        ).toBe(1);
-      }),
+          // Again: nothing new.
+          const again = yield* runImport(input);
+          expect(again.counts["accounts created"]).toBeUndefined();
+          expect(again.counts["accounts placed by an earlier import"]).toBe(2);
+          expect(again.counts["contacts added"]).toBe(0);
+          expect(again.counts["logged contacts added"]).toBe(0);
+          expect(again.counts["skipped: logged contacts already imported or repeated"]).toBe(3);
+          expect(again.counts["account notes added"]).toBe(0);
+          expect(again.counts["accounts updated"]).toBeUndefined();
+          expect(
+            yield* countOf(sql`SELECT count(*)::int AS n FROM customers WHERE name = ${newName}`),
+          ).toBe(1);
+        }),
     );
 
     it.effect("a dry run reports and leaves nothing behind", () =>
