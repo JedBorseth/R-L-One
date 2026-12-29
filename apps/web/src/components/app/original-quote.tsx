@@ -15,13 +15,19 @@ import { useAccess } from "@/lib/access";
 import { attachmentsQuery } from "@/rpc/attachments";
 
 /**
- * An imported item's original quote (Trello card 115): the docket, letter and CAD it was read
- * from, copied from the old quotes on the shared drive by `pnpm import:quote-files`
+ * The original of a quote read from the old quotes, and of the item it became (Trello card
+ * 115): the docket, letter and CAD it was read from, copied from the old quotes on the shared drive by `pnpm import:quote-files`
  * (docs/quote-import.md). Only staff who see prices and contacts see them
  * (`canViewOriginalQuotes`): the old spreadsheets can show costs and margins.
  */
 
-/** The file to open first: the one the item was read from, else the newest original quote file. */
+/** A quote (its key) or an item (its number), as its files are kept under. */
+interface KeptOn {
+  readonly kind: "quote" | "spec";
+  readonly recordKey: string;
+}
+
+/** The file to open first: the one the record was read from, else the newest original quote file. */
 export const originalQuoteFile = (
   files: ReadonlyArray<Attachment>,
   sourceFile: string,
@@ -31,29 +37,27 @@ export const originalQuoteFile = (
 };
 
 /**
- * "Open original quote" on an imported item's AI notice: opens a PDF in a new tab and
- * downloads a spreadsheet, to open beside the item. Says so when none is attached yet.
+ * "Open original quote" on the AI notice: opens a PDF in a new tab and downloads a
+ * spreadsheet, to open beside the record. Says so when none is attached yet.
  */
 export function OpenOriginalQuote({
-  specNo,
+  kind,
+  recordKey,
   conversion,
-}: {
-  readonly specNo: string;
-  readonly conversion: AiConversion;
-}) {
+}: KeptOn & { readonly conversion: AiConversion }) {
   const { can } = useAccess();
   if (!canViewOriginalQuotes(can)) return null;
-  return <OpenOriginalQuoteButton specNo={specNo} sourceFile={conversion.sourceFile} />;
+  return (
+    <OpenOriginalQuoteButton kind={kind} recordKey={recordKey} sourceFile={conversion.sourceFile} />
+  );
 }
 
 function OpenOriginalQuoteButton({
-  specNo,
+  kind,
+  recordKey,
   sourceFile,
-}: {
-  readonly specNo: string;
-  readonly sourceFile: string;
-}) {
-  const atom = useMemo(() => attachmentsQuery("spec", specNo), [specNo]);
+}: KeptOn & { readonly sourceFile: string }) {
+  const atom = useMemo(() => attachmentsQuery(kind, recordKey), [kind, recordKey]);
   const result = useAtomValue(atom);
   if (!AsyncResult.isSuccess(result)) return null;
   const file = originalQuoteFile(result.value, sourceFile);
@@ -79,22 +83,20 @@ function OpenOriginalQuoteButton({
   );
 }
 
-/** The Original quote panel on an imported item's Documents tab. */
-export function SpecOriginalQuoteFiles({
-  specNo,
+/** The Original quote panel on the Documents tab. */
+export function OriginalQuoteFiles({
+  kind,
+  recordKey,
   conversion,
-}: {
-  readonly specNo: string;
-  readonly conversion: AiConversion | null;
-}) {
+}: KeptOn & { readonly conversion: AiConversion | null }) {
   if (conversion === null) return null;
   return (
     <RecordFiles
-      kind="spec"
-      recordKey={specNo}
+      kind={kind}
+      recordKey={recordKey}
       originalQuote
       title="Original quote"
-      description="The docket, letter and drawings this item was read from, copied from the old quotes. Hidden from the shop floor: they can show costs and margins."
+      description={`The docket, letter and drawings this ${kind === "spec" ? "item" : "quote"} was read from, copied from the old quotes. Hidden from the shop floor: they can show costs and margins.`}
     />
   );
 }

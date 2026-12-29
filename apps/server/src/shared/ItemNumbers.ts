@@ -254,7 +254,8 @@ export class ItemNumbers extends Context.Service<
       const drafts = yield* sql`
         SELECT id, substring(item_no from '[0-9]+$')::int AS n FROM quotes
         WHERE customer_code = ${customerCode} AND status = 'draft' AND requote_of_id IS NULL
-          AND spec_id IS NULL AND substring(item_no from '^[A-Z]+') <> ${prefix}
+          -- An old quote keeps the number its letter gave it.
+          AND spec_id IS NULL AND ai_source_file IS NULL AND substring(item_no from '^[A-Z]+') <> ${prefix}
         ORDER BY id FOR UPDATE
       `.pipe(Effect.flatMap(decodeDrafts), Effect.orDie);
       for (const draft of drafts) {

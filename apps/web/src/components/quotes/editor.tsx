@@ -40,7 +40,9 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { OriginalQuoteFiles } from "@/components/app/original-quote";
 import { Code, Panel } from "@/components/app/page";
+import { PriceHistoryPanel } from "@/components/app/price-history";
 import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
@@ -737,6 +739,7 @@ export function QuoteEditor({
         <QuoteTimeline events={saved.events} />
       </Panel>
       <div className="grid min-w-0 gap-4">
+        <PriceHistoryPanel of={saved} />
         <Panel title="Sent log" description="Who each send went to, with the prices sent">
           <SentLog quote={saved} />
         </Panel>
@@ -1017,6 +1020,13 @@ export function QuoteEditor({
             ),
           },
         ]}
+        documents={
+          <OriginalQuoteFiles
+            kind="quote"
+            recordKey={String(saved.quoteNo)}
+            conversion={saved.aiConversion}
+          />
+        }
         history={history}
       />
 

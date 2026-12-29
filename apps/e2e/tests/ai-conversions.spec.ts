@@ -81,6 +81,14 @@ test("a quote converted by AI goes nowhere until someone has checked it", async 
     aiConversion: { sourceFile: "ZZ Quotes/ZZ2 Pads.pdf", confidence: "medium" },
   });
 
+  // Looked for among the items, it is found in the quotes; it is nobody's draft yet.
+  await page.goto(`/specs?q=${code}`);
+  await page.getByRole("link", { name: "Look for it in quotes" }).click();
+  await expect(page).toHaveURL(/\/quotes\?/);
+  await expect(page.getByRole("row").filter({ hasText: quote.reference })).toBeVisible();
+  await page.goto(`/quotes?tab=draft&q=${code}`);
+  await expect(page.getByText("No quotes match")).toBeVisible();
+
   // The list has a tab for the quotes waiting for a check.
   await page.goto("/quotes?tab=ai");
   const row = page.getByRole("row").filter({ hasText: quote.reference });
@@ -97,6 +105,36 @@ test("a quote converted by AI goes nowhere until someone has checked it", async 
   await page.getByRole("alertdialog").getByRole("button", { name: "Mark checked" }).click();
   await expect(notice).toBeHidden();
   await expect(page.getByText("Converted by AI from ZZ Quotes/ZZ2 Pads.pdf")).toBeVisible();
+});
+
+test("an old quote keeps its original file beside it while it is checked", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newCustomer(request);
+  const quote = await rpc<{ quoteNo: number }>(request, "createQuote", {
+    quoteType: "custom",
+    customerCode: code,
+    title: `ZZ old quote ${code}`,
+    aiConversion: {
+      sourceFile: `04 Quotes/Z/ZZ Quotes ${code} - 2026/Actualized/ZZ3 Box/ZZ3 Docket.pdf`,
+      confidence: "medium",
+    },
+  });
+  await page.goto(`/quotes/${quote.quoteNo}`);
+  const notice = page.getByRole("region", { name: "AI conversion" });
+  await expect(notice).toContainText("Its original quote isn't attached yet");
+  await page.getByRole("tab", { name: "Documents", exact: true }).click();
+  await page.getByLabel("Upload original quote").setInputFiles({
+    name: "ZZ3 Docket.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n% ZZ old docket\n"),
+  });
+  await expect(page.getByRole("list", { name: "Original quote" })).toContainText("ZZ3 Docket.pdf");
+  await expect(notice.getByRole("link", { name: "Open original quote" })).toHaveAttribute(
+    "href",
+    /^\/files\/attachments\/\d+$/,
+  );
 });
 
 test("an imported item opens its original quote, which the shop floor never sees", async ({

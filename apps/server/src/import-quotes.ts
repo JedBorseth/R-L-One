@@ -1,7 +1,7 @@
 /**
- * `pnpm import:quotes --input <prepared dir> [--dry-run]`: load the items read from RL
+ * `pnpm import:quotes --input <prepared dir> [--dry-run]`: load what was read from RL
  * Packaging's old quote letters and dockets (tools/quote-import, docs/quote-import.md) as
- * AI-converted items, each waiting for a person to check it. Prints what was created and what
+ * AI-converted quotes, each waiting for a person to check it. Prints what was created and what
  * was skipped and why, and writes `load-report.csv` and `unmatched-customers.csv` beside the
  * input.
  *
@@ -85,15 +85,12 @@ const printReport = (report: QuoteImportReport, host: string, dir: string) =>
     for (const r of report.results) counts.set(r.outcome, (counts.get(r.outcome) ?? 0) + 1);
     yield* Console.log(`\n${report.results.length} items`);
     for (const [outcome, n] of counts) yield* Console.log(`  ${outcome.padEnd(36)}${n}`);
-    const unmatched = new Map<string, number>();
-    for (const r of report.results.filter((x) => x.outcome === "created" && x.detail))
-      for (const part of r.detail.split("; ")) {
-        const what = part.replace(/^no /, "").split(" ")[0] ?? part;
-        unmatched.set(what, (unmatched.get(what) ?? 0) + 1);
-      }
-    if (unmatched.size > 0) {
-      yield* Console.log("\nCreated without (left for the person checking it)");
-      for (const [what, n] of unmatched) yield* Console.log(`  ${what.padEnd(36)}${n}`);
+    const types = new Map<string, number>();
+    for (const r of report.results.filter((x) => x.outcome === "created"))
+      types.set(r.detail, (types.get(r.detail) ?? 0) + 1);
+    if (types.size > 0) {
+      yield* Console.log("\nQuotes by type (custom: its style, size or board was not all read)");
+      for (const [type, n] of types) yield* Console.log(`  ${type.padEnd(36)}${n}`);
     }
     const failed = report.results.filter((r) => r.outcome === "failed");
     for (const r of failed.slice(0, 10)) yield* Console.log(`  failed ${r.itemNo}: ${r.detail}`);
@@ -145,7 +142,7 @@ const importQuotes = Command.make(
     writeReports(dir, report);
     yield* printReport(report, host, dir);
   }),
-).pipe(Command.withDescription("Load items read from old quote letters into RL One"));
+).pipe(Command.withDescription("Load what was read from old quote letters into RL One, as quotes"));
 
 importQuotes.pipe(
   Command.run({ version: "1.0.0" }),

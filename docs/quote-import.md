@@ -2,9 +2,10 @@
 
 RL Packaging's won quotes live on the shared drive as Excel quote letters and production
 dockets, one folder per item: `04 Quotes/<A-Z>/<Customer>[ - CODE] - <year>/Actualized[ - note]/<item folder>/`.
-The quote import reads them and loads each item into RL One as an **AI-converted item**
-(docs/departures.md, "AI-converted items and quotes"): it waits for a person to
-compare it with its files and mark it checked before it can be approved or ordered.
+The quote import reads them and loads each into RL One as an **AI-converted quote** under its
+old item number (docs/departures.md, "AI-converted items and quotes"). It is there to look up;
+when the customer wants it again, a person compares it with its files, marks it checked, and
+converts it, which makes the item with that number.
 
 Only `Actualized` folders count: they are the quotes the customer accepted. Old documents and
 obsolete folders inside them are skipped.
@@ -85,7 +86,7 @@ names and prices.
    needs `--confirm-remote <host>`. It writes `load-report.csv` (every item and what happened)
    and `unmatched-customers.csv` beside the input.
 
-5. **Attach the original files** to the items the load made, dry run first, then one customer:
+5. **Attach the original files** to the quotes the load made, dry run first, then one customer:
 
    ```sh
    pnpm import:quote-files --snapshot ~/rl-quote-import/snapshot --dry-run
@@ -99,10 +100,10 @@ names and prices.
 
 ## Attaching the original files
 
-Each imported item gets copies of the files it was read from, as **original quote files** on
+Each imported quote gets copies of the files it was read from, as **original quote files** on
 its Documents tab ([attachments.md](attachments.md#original-quote-files)), so whoever checks it
 has the old quote beside it, and it still opens if the folder on the shared drive is moved
-(Trello card 115). `pnpm import:quote-files` (`apps/server/src/import-quote-files.ts`, rules in
+(Trello card 115). Converting the quote puts them on the item too. `pnpm import:quote-files` (`apps/server/src/import-quote-files.ts`, rules in
 `apps/server/src/quote-import/QuoteFiles.ts`):
 
 - Reads the **snapshot** the import read, not OneDrive, so every item's source path
@@ -115,10 +116,11 @@ has the old quote beside it, and it still opens if the folder on the shared driv
   item of the folder. A file loose in a customer's `Actualized` folder goes on an item only
   when its name gives the item's number, and the item is listed for a person to finish.
 - **Twice is safe:** a file already attached from the same path is skipped
-  (`attachments.source_path`, unique per item).
+  (`attachments.source_path`, unique per quote and per item). A quote already converted has its
+  files put on its item.
 - **Lists what didn't match:** `quote-files-to-do.csv` has every item whose source file could not
-  be attached, or that was only partly attached. On the Items list, **No original quote** shows
-  every imported item with no original quote file, to attach by hand.
+  be attached, or that was only partly attached. Its **Original quote** panel takes them by
+  hand.
 - **Storage:** on this machine's database without `--bucket`, files go in their rows, as the
   demo seed keeps them. Staging and production keep files in R2, so they need `--bucket`
   (`rl-one-files-staging`, `rl-one-files`), written through Cloudflare's API with
@@ -140,22 +142,50 @@ file: 1,201 get their whole folder (3,927 files, 800 MB) and one, loose in its c
 - **Items already in RL One** (an item or quote with that number) are left as they are.
 - **Letters that are another customer's** (an item filed in the wrong folder): skipped and
   reported.
-- **A new item** keeps its old number (ZZW157), through `SpecRepo.create`, as a quote's number
-  is kept when it is won. It gets the description and size from the docket's product line
-  (length × width × depth), the style from the docket's style number or its words (RSC 201,
-  HSC 200, FOL 203, 5PW 409, sleeve 503, pad 901, partition 933, die cut 101), the board
-  grade (`ECT 32 C Kraft`, then `ECT 32 C`; chipboard by points) from the supplier that most
-  items use, the die and print plate references, and the letter's notes as the customer-facing
-  notes. A customer without item letters gets the item's, when nobody else has them.
-- **Prices.** The letter's current price per quantity becomes the item's quantity breaks (at
-  most 10), in the letter's unit (each, per thousand, per case). Prices in US dollars are
-  left off the item. Every dated price on the letter, and the letter's own date for its current
-  price, goes into the item's price history (`spec_price_history`), which the item screen shows
-  with the customer's increases since.
-- **AI notes.** What has no field of its own goes into the item's AI notes for the person
+- **A new quote** keeps its old number (ZZW157), through `QuoteRepo.importOld`, and the item it
+  becomes keeps it in turn. It is a draft dated as its letter is, titled with the docket's
+  product line, with the letter's notes as the notes for the customer, and the die and print
+  plate references where the quote type has them, else in the internal notes. A customer without
+  item letters gets the quote's, when nobody else has them; changing a customer's letters later
+  leaves these numbers alone.
+- **The quote type** comes from the style, which is the docket's style number or its words (RSC
+  201, HSC 200, FOL 203, 5PW 409, sleeve 503, pad 901, partition 933, die cut 101):
+  `apps/server/src/quote-import/OldQuote.ts`. Slotted box, pad, flat die cut, five panel wrap,
+  tray and partition quotes always have a size and a board, and would show a made-up one where
+  none was read. So when the style, size, board, flute or cells were not read whole, or no type
+  fits (a telescopic box, a die cut with a depth), it is a **Custom** quote, which can leave them
+  blank, and the notes say what is missing. A partition read in millimetres is turned into
+  inches, with a note.
+- **Prices.** The letter's current price per quantity becomes a manual price on the quote at
+  that quantity, each or per thousand, to the fourth decimal: what the customer was quoted, not
+  what RL One works out today. Prices in US dollars or another unit are left off, and the notes
+  say the prices shown are RL One's own. Every dated price on the letter, and the letter's own
+  date for its current price, goes into the price history (`spec_price_history.quote_id`), which
+  the quote's History tab shows with the customer's increases since, and which its item gets too.
+- **AI notes.** What has no field of its own goes into the quote's AI notes for the person
   checking it: which file gave what, when it was read from a docket and a letter, the quote number and date, the folder, CAD number, old stock-sheet number,
-  cell layout, print colours, who the letter was for, the docket's comments, the style or board
-  that could not be matched, and every problem the reader found.
+  cell layout, print colours, who the letter was for, the docket's comments, what could not be
+  read, and every problem the reader found.
 
-Each item is loaded in its own savepoint, so one that fails is reported and the rest load. A
-run that is repeated creates nothing twice: the items it made are then "already in RL One".
+Each quote is saved on its own, so one that fails is reported and the rest load, and staff can
+start quotes while a load runs. A dry run saves and rolls back each. A run that is repeated
+creates nothing twice: the quotes it made are then "already in RL One".
+
+## Items loaded before they were quotes
+
+The production load of 2026-12-17 made items. The owner asked on 2026-12-29 for quotes instead,
+so `pnpm import:items-to-quotes` (`apps/server/src/quote-import/ItemsToQuotes.ts`) turns those
+items into the quotes the loader makes now:
+
+```sh
+pnpm import:items-to-quotes --dry-run --confirm-remote <host>
+pnpm import:items-to-quotes --items <a few numbers> --confirm-remote <host>
+pnpm import:items-to-quotes --confirm-remote <host>
+```
+
+It reads the items from the database, not the old files, so what was corrected on them since
+comes too. Price history, files, comments, watches and notifications move to the quote. The item
+is then deleted, with its rows kept in the deletion log (`spec_deletions`). It leaves an item a
+person has checked, approved, ordered or added to, and says why in `items-to-quotes.csv`. Take a
+backup branch first. It is safe to stop and run again. Each item takes a second or two against
+a distant database.

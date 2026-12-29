@@ -63,6 +63,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { pageOf } from "../estimating/sqlSupport.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
+import type { OldQuoteShape } from "../quote-import/OldQuote.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
   AiRowFields,
@@ -74,6 +75,7 @@ import {
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { priceHistoryOf } from "../specs/priceHistory.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuotingSetupRepo, settingsFrom } from "./QuotingSetupRepo.ts";
 
@@ -732,6 +734,23 @@ type QuoteEventAction =
   | "ai_reviewed"
   | "sheet_size";
 
+/** A quote read from an old quote letter (docs/quote-import.md), for `QuoteRepo.importOld`. */
+export interface OldQuoteInput {
+  /** The number its letter gave it, which it keeps, and so does the item it becomes. */
+  readonly itemNo: string;
+  readonly customerCode: string;
+  readonly title: string;
+  /** What the customer calls it. */
+  readonly yourRef: string;
+  /** Its letter's date (YYYY-MM-DD); null when none was read, for today. */
+  readonly quoteDate: string | null;
+  readonly customerNotes: string;
+  readonly aiConversion: AiConversionInput;
+  /** When it was read; now when not given. */
+  readonly convertedAt?: Date;
+  readonly shape: OldQuoteShape;
+}
+
 /** A quote locked for a write, with its stored breaks and the rules of the day. */
 export interface LockedQuote {
   readonly row: QuoteRow;
@@ -785,6 +804,15 @@ export class QuoteRepo extends Context.Service<
     readonly create: (
       input: CreateQuoteInput,
     ) => Effect.Effect<Quote, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
+    /**
+     * Adds a quote read from an old letter, under the letter's own number, unchecked. The
+     * caller has made sure nothing has the number and gives the engine's `context`, read once
+     * for a run of many; it runs inside the caller's transaction.
+     */
+    readonly importOld: (
+      input: OldQuoteInput,
+      ctx: QuotingContext,
+    ) => Effect.Effect<{ readonly id: number; readonly quoteNo: number }, never, CurrentUser>;
     readonly save: (
       input: SaveQuoteInput,
     ) => Effect.Effect<
@@ -990,6 +1018,7 @@ export class QuoteRepo extends Context.Service<
         const sends = yield* decodeJsonSends(found.sends);
         const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
         const summary = summaryFields(row!, breaks, rules);
+        const history = yield* priceHistoryOf(sql, { quoteId: row!.id });
         const priceIncreaseSince =
           row!.status === "draft" ? null : yield* increaseSince(row!.customerCode, row!.quoteDate);
         return yield* decodeQuote({
@@ -1027,6 +1056,7 @@ export class QuoteRepo extends Context.Service<
           pricedBy: row!.pricedBy,
           updatedBy: row!.updatedBy,
           aiConversion: aiConversionOf(row!),
+          ...history,
         }).pipe(Effect.orDie);
       });
 
@@ -1079,7 +1109,11 @@ export class QuoteRepo extends Context.Service<
           filter.specNo === undefined
             ? sql`true`
             : sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
-          filter.aiUnreviewed ? sql.literal(aiUnreviewedSql("q")) : sql`true`,
+          filter.aiUnreviewed === undefined
+            ? sql`true`
+            : filter.aiUnreviewed
+              ? sql.literal(aiUnreviewedSql("q"))
+              : sql`NOT ${sql.literal(aiUnreviewedSql("q"))}`,
           filter.readyToSend
             ? sql`q.status = 'draft' AND q.approval_status IN ('none', 'approved')
                   AND NOT ${sql.literal(aiUnreviewedSql("q"))}`
@@ -1307,8 +1341,11 @@ export class QuoteRepo extends Context.Service<
         const lost = rows
           .filter((r) => r.kind === "lost")
           .sort((a, b) => b.count - a.count || a.description.localeCompare(b.description));
+        // What AI read and nobody has checked is not yet a draft anyone is working on: it is
+        // counted apart, as the list's tabs show it.
+        const drafts = byStatus("draft");
         return new QuoteListSummary({
-          draftCount: byStatus("draft")?.count ?? 0,
+          draftCount: (drafts?.count ?? 0) - (drafts?.ai ?? 0),
           sentCount: byStatus("sent")?.count ?? 0,
           sentValue: byStatus("sent")?.value ?? 0,
           expiredCount: byStatus("sent")?.expired ?? 0,
@@ -1647,6 +1684,8 @@ export class QuoteRepo extends Context.Service<
         readonly aiConversion?: AiConversionInput;
         /** A copy of this quote: a conversion nobody has checked comes too, still unchecked. */
         readonly copyOf?: QuoteRow;
+        /** The number an old quote already has, in place of the customer's next one. */
+        readonly itemNo?: string;
       }) {
         const user = yield* CurrentUser;
         // The quote's key, past any number a quote from before item numbers holds.
@@ -1660,7 +1699,9 @@ export class QuoteRepo extends Context.Service<
         const [row] = yield* sql`
           INSERT INTO quotes ${sql.insert({
             quote_no: quoteNo,
-            ...(yield* numberFor(fields.customerCode, fields.requoteOf)),
+            ...(fields.itemNo === undefined
+              ? yield* numberFor(fields.customerCode, fields.requoteOf)
+              : { item_no: fields.itemNo, item_version: 1, quote_code: null }),
             quote_type: fields.quoteType,
             customer_code: fields.customerCode,
             contact_id: fields.contactId,
@@ -1808,6 +1849,42 @@ export class QuoteRepo extends Context.Service<
           }),
         );
         return yield* get(quoteNo).pipe(Effect.orDie);
+      });
+
+      const importOld = Effect.fn("QuoteRepo.importOld")(function* (
+        input: OldQuoteInput,
+        ctx: QuotingContext,
+      ) {
+        const { shape } = input;
+        const created = yield* insertQuote({
+          quoteType: shape.quoteType,
+          customerCode: input.customerCode,
+          contactId: null,
+          itemNo: input.itemNo,
+          title: input.title,
+          validDays: ctx.settings.defaultValidDays,
+          customerNotes: input.customerNotes,
+          internalNotes: shape.internalNotes,
+          // It keeps what was offered: no pallet charge its letter never named.
+          copy: { yourRef: input.yourRef, priceUnit: shape.priceUnit, palletPrice: null },
+          aiConversion: input.aiConversion,
+        });
+        yield* sql`
+          UPDATE quotes
+          SET quote_date = coalesce(${input.quoteDate}::date, quote_date),
+              ai_converted_at = coalesce(${input.convertedAt ?? null}::timestamptz, ai_converted_at)
+          WHERE id = ${created.id}
+        `.pipe(Effect.orDie);
+        yield* price(
+          created.id,
+          shape.quoteType,
+          shape.inputs,
+          shape.priceOverrides,
+          ctx,
+          setupRates(ctx.settings),
+        );
+        yield* event(created.id, "created", `Read from ${input.aiConversion.sourceFile}`);
+        return created;
       });
 
       const save = Effect.fn("QuoteRepo.save")(function* (input: SaveQuoteInput) {
@@ -2502,6 +2579,7 @@ export class QuoteRepo extends Context.Service<
         get,
         rate,
         create,
+        importOld,
         save,
         duplicate,
         remove,

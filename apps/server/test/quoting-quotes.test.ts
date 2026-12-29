@@ -1301,8 +1301,12 @@ layer(TestLayer)("quote RPCs", (it) => {
         customerCode,
         aiConversion: { sourceFile: "ZZ old quote.pdf", confidence: "low" },
       });
-      expect(yield* counts(rep)).toEqual([5, 0, 1]);
+      // Counted as waiting for a check, not as a draft, and left out of the drafts.
+      expect(yield* counts(rep)).toEqual([4, 0, 1]);
       expect(yield* page({ aiUnreviewed: true })).toEqual([ai.quoteNo]);
+      const drafts = yield* page({ status: "draft", aiUnreviewed: false });
+      expect(drafts).toHaveLength(4);
+      expect(drafts).not.toContain(ai.quoteNo);
     }).pipe(withSettings(approvalBy([approver.email], 500))),
   );
 
@@ -1396,17 +1400,24 @@ layer(TestLayer)("quote RPCs", (it) => {
       const lost = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
       yield* rpc.setQuoteStatus({ quoteNo: lost.quoteNo, status: "lost", lostReasonCode: "OTHER" });
 
+      // One read from an old letter: its number is what the letter says.
+      const old = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode: ca,
+        aiConversion: { sourceFile: "04 Quotes/ZZ old.xlsx", confidence: "high" },
+      });
+
       // New letters for the customer: its drafts take them at once, the others keep theirs.
       yield* customers.updateCustomer({ code: ca as never, itemPrefix: c! });
       const refOf = (quoteNo: number) => Effect.map(rpc.getQuote({ quoteNo }), (q) => q.reference);
       expect(yield* refOf(draftA.quoteNo)).toBe(`${c}1001`);
-      for (const q of [sent, won, lost]) expect(yield* refOf(q.quoteNo)).toBe(q.reference);
+      for (const q of [sent, won, lost, old]) expect(yield* refOf(q.quoteNo)).toBe(q.reference);
       // The customer has seen a sent quote's number, so it stays when the quote is reopened.
       const reopened = yield* rpc.setQuoteStatus({ quoteNo: sent.quoteNo, status: "draft" });
       expect(reopened.reference).toBe(sent.reference);
       // The count carries on under the new letters.
       const next = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
-      expect(next.reference).toBe(`${c}1005`);
+      expect(next.reference).toBe(`${c}1006`);
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 

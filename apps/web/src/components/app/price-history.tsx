@@ -1,4 +1,4 @@
-import type { LastPriced, SpecDetail } from "@rl-one/domain";
+import type { LastPriced, SpecPriceHistoryRow } from "@rl-one/domain";
 import { HistoryIcon } from "lucide-react";
 import { Panel } from "@/components/app/page";
 import { increasePctText } from "@/components/quotes/requote-dialog";
@@ -19,23 +19,30 @@ const quotedPrice = (units: PriceUnits, value: number, unitCode: string, currenc
   `$${formatPrice(value)}${currency === "CAD" ? "" : ` ${currency}`} ${units.label(unitCode)}`;
 
 /**
- * The prices the item was quoted at, by date and quantity (old quote letters' dated prices,
+ * The prices an item or an old quote was quoted at, by date and quantity (old quote letters' dated prices,
  * filled in by the quote-letter importer), with a note of the latest date and the customer's
  * price increases since, so staff can tell the customer what the price is now. Shown only
  * when the item has a history; prices are left out for staff who don't see prices (the
  * server sends none).
  */
-export function SpecPriceHistory({ spec }: { readonly spec: SpecDetail }) {
+export function PriceHistoryPanel({
+  of,
+}: {
+  readonly of: {
+    readonly priceHistory: ReadonlyArray<SpecPriceHistoryRow>;
+    readonly lastPriced: LastPriced | null;
+  };
+}) {
   const { can } = useAccess();
   const units = usePriceUnits();
-  if (spec.priceHistory.length === 0) return null;
+  if (of.priceHistory.length === 0) return null;
   const showPrices = can("prices.view");
   // Newest first on screen; the server sends them oldest first.
-  const rows = [...spec.priceHistory].reverse();
+  const rows = [...of.priceHistory].reverse();
   return (
-    <Panel title="Price history" description="What the item was quoted at, by date and quantity">
-      {spec.lastPriced && (
-        <LastPricedNote lastPriced={spec.lastPriced} units={units} showPrices={showPrices} />
+    <Panel title="Price history" description="What it was quoted at, by date and quantity">
+      {of.lastPriced && (
+        <LastPricedNote lastPriced={of.lastPriced} units={units} showPrices={showPrices} />
       )}
       <div className="overflow-hidden rounded-lg border">
         <Table aria-label="Price history">

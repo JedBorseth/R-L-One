@@ -605,6 +605,62 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "an old quote's item says where it came from, with its letter's prices and files",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const customerCode = yield* fixtures.customer();
+          const sourceFile = "04 Quotes/Z/ZZ/ZZ1 Docket.xlsx";
+          const quote = yield* quotes.createQuote({
+            quoteType: "slotted",
+            customerCode: customerCode as never,
+            inputs: { L: 10, W: 8, D: 6, board: quoteBoard(grade, book) },
+            aiConversion: { sourceFile, confidence: "high", notes: "ZZ note" },
+          });
+          const quoteId = yield* firstId(
+            sql`SELECT id FROM quotes WHERE quote_no = ${quote.quoteNo}`,
+          );
+          yield* sql`
+            INSERT INTO spec_price_history (quote_id, priced_on, quantity, price)
+            VALUES (${quoteId}, '2026-05-06', 500, 1.2345)
+          `;
+          yield* sql`
+            INSERT INTO attachments (quote_id, file_name, content_type, size_bytes, content,
+                                     original_quote, source_path)
+            VALUES (${quoteId}, 'ZZ1 Docket.xlsx', 'application/zip', 2, '\\x5a5a'::bytea, true,
+                    ${sourceFile}),
+                   (${quoteId}, 'ZZ email.pdf', 'application/pdf', 2, '\\x5a5a'::bytea, false, NULL)
+          `;
+          yield* quotes.markQuoteAiReviewed({ quoteNo: quote.quoteNo });
+          const { specNo } = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          expect(specNo).toBe(quote.reference);
+
+          const spec = yield* specs.getSpec({ specNo });
+          expect(spec.aiConversion).toMatchObject({ sourceFile, notes: "ZZ note" });
+          // Checked as a quote, so the item doesn't wait for a second check.
+          expect(spec.aiConversion?.reviewedAt).toBeInstanceOf(Date);
+          expect(spec.priceHistory.map((h) => [h.pricedOn, h.quantity, h.price])).toEqual([
+            ["2026-05-06", 500, 1.2345],
+          ]);
+          const files = yield* sql<{ name: string; originalQuote: boolean }>`
+            SELECT a.file_name AS name, a.original_quote AS "originalQuote"
+            FROM attachments a JOIN specs s ON s.id = a.spec_id WHERE s.item_no = ${specNo}
+          `;
+          expect(files).toEqual([{ name: "ZZ1 Docket.xlsx", originalQuote: true }]);
+          // The quote keeps its own.
+          const after = yield* quotes.getQuote({ quoteNo: quote.quoteNo });
+          expect(after.priceHistory).toHaveLength(1);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a bought-in product gets a bought-in item and an order line with no job",
       () =>
         Effect.gen(function* () {

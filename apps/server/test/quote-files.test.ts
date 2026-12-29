@@ -17,6 +17,7 @@ import {
 const CUSTOMER = "Z/ZZ Test Widgets - 2026/Actualized";
 const item = (itemNo: string, file: string): ImportedItem => ({
   itemNo,
+  quoteNo: 1,
   customerCode: "ZZT001",
   sourceFile: `04 Quotes/${CUSTOMER}/${file}`,
 });
@@ -87,7 +88,7 @@ describe("planQuoteFiles", () => {
       [
         item("ZZQ3", "ZZQ3 Moved/ZZQ3 Docket.xlsx"),
         item("ZZQ4", "ZZQ4 Box/ZZQ4 Docket.xlsx"),
-        { itemNo: "ZZQ6", customerCode: "ZZT001", sourceFile: "ZZ scan.pdf" },
+        { itemNo: "ZZQ6", quoteNo: null, customerCode: "ZZT001", sourceFile: "ZZ scan.pdf" },
       ],
       [file("ZZQ4 Box/ZZQ4 Docket.xlsx", 0), file("ZZQ4 Box/letter.pdf")],
       new Set(),

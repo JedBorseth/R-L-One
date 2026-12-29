@@ -86,7 +86,8 @@ const tabFilter: Record<QuoteTab, QuoteFilter> = {
   mine: { mine: true },
   approval: { awaitingMyApproval: true },
   ai: { aiUnreviewed: true },
-  draft: { status: "draft" },
+  // What AI read waits on its own tab until someone checks it: it is nobody's draft yet.
+  draft: { status: "draft", aiUnreviewed: false },
   sent: { status: "sent" },
   won: { status: "won" },
   lost: { status: "lost" },

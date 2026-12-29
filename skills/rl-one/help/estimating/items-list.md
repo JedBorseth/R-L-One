@@ -17,7 +17,7 @@ Sales → **Items**. Needs `estimating.view` (every role but Driver).
 ## What it shows
 
 Tabs **Current** and **Archived**, and ticks: **With stock only** (items with finished stock
-on hand), **AI, not checked**, and **No original quote** (items imported from the old quotes
+on hand), **AI, not checked**, and **No original quote** (items from the old quotes
 with no copy of their old quote yet; shown to staff who see prices and contact details).
 
 | Column | What it is |
@@ -39,6 +39,10 @@ the item (BOX32).
 
 Search with **Search items, customers, customer refs…**: item number, customer, customer ref
 (what the customer calls it), the old old-system number. Filter by status from the Status column.
+
+An old quote nobody has made an item of yet isn't here: it is on the
+[Quotes list](quotes-list.md). When a search finds no item, **Look for it in quotes** runs the
+same search there.
 
 Click a row for a **quick look** on the right: size, facts, price breaks (quantity breaks
 without `prices.view`), route and versions, with **Open full item**. On an archived item the

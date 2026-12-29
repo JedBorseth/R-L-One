@@ -93,9 +93,9 @@ export const canUploadAttachments = (
 };
 
 /**
- * Who may see an item's original quote files (Trello card 115): the docket, letter and CAD an
- * imported item was read from, copied from its folder in the old quotes on the shared drive.
- * The old spreadsheets can show costs, margins, selling prices and the customer's address, so
+ * Who may see original quote files (Trello card 115): the docket, letter and CAD an imported
+ * quote, or the item it became, was read from, copied from its folder in the old quotes on the
+ * shared drive. The old spreadsheets can show costs, margins, selling prices and the customer's address, so
  * they need more than an item's other files (`estimating.view`, which the shop floor holds):
  * `prices.view` and `contacts.view` too. Changing them needs `estimating.edit` as well.
  */
@@ -105,7 +105,7 @@ export const ORIGINAL_QUOTE_VIEW: ReadonlyArray<Permission> = [
   "contacts.view",
 ];
 
-/** True when someone holding `permissions` may see items' original quote files. */
+/** True when someone holding `permissions` may see original quote files. */
 export const canViewOriginalQuotes = (can: (permission: Permission) => boolean): boolean =>
   ORIGINAL_QUOTE_VIEW.every(can);
 
@@ -260,7 +260,7 @@ export const Attachment = Schema.Struct({
   /** The record it was copied from ("item ZZ0001", "PO 123"); null for a file uploaded here. */
   copiedFrom: Schema.NullOr(Schema.String),
   /**
-   * One of an item's original quote files (`ORIGINAL_QUOTE_VIEW`): listed only to staff who
+   * One of a quote's or item's original quote files (`ORIGINAL_QUOTE_VIEW`): listed only to staff who
    * may see them, and kept apart from the item's artwork and drawings.
    */
   originalQuote: Schema.Boolean,
@@ -295,7 +295,7 @@ export const UploadAttachmentParams = Schema.Struct({
   approved: Schema.optionalKey(Schema.Literal("1")),
   /** A tooling PO's file only: the id of the line it goes with, as digits. */
   poLineId: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,9}$/))),
-  /** "true" to keep it as one of an item's original quote files (`ORIGINAL_QUOTE_VIEW`). */
+  /** "true" to keep it as one of a quote's or item's original quote files (`ORIGINAL_QUOTE_VIEW`). */
   originalQuote: Schema.optionalKey(Schema.Literal("true")),
 });
 export type UploadAttachmentParams = typeof UploadAttachmentParams.Type;

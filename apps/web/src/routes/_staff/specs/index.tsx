@@ -403,6 +403,17 @@ function SpecCatalogue() {
                           ? "Archived items show here."
                           : "Items are created from a quote."
                     }
+                    action={
+                      // An old quote is found among the quotes until it is made into an item.
+                      query.search &&
+                      access.canCall("pageQuotes") && (
+                        <Button asChild variant="outline" size="sm">
+                          <Link to="/quotes" search={{ q: query.search }}>
+                            Look for it in quotes
+                          </Link>
+                        </Button>
+                      )
+                    }
                   />
                 }
               />

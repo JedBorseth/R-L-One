@@ -6,33 +6,38 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 
 const HistoryRow = Schema.Struct({
-  customerCode: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
   ...SpecPriceHistoryRow.fields,
 });
 const decodeHistory = Schema.decodeUnknownEffect(Schema.Array(HistoryRow));
 
 /**
- * The prices an item was quoted at (`spec_price_history`), oldest date first then by
+ * The prices an item, or an old quote not made into one yet, was quoted at
+ * (`spec_price_history`), oldest date first then by
  * quantity, and the latest date's prices with the item's customer's increases since
  * (`customerIncreasesSince`, as the last order). Only the latest date's rows get the
  * increases; a USD price stays USD. An empty history and a null summary when it has none.
  */
 export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
   sql: SqlClient.SqlClient,
-  specNo: string,
+  of: { readonly specNo: string } | { readonly quoteId: number },
 ) {
   const rows = yield* sql`
-    SELECT s.customer_code AS "customerCode", h.priced_on::text AS "pricedOn", h.quantity,
+    SELECT coalesce(s.customer_code, q.customer_code) AS "customerCode", h.priced_on::text AS "pricedOn", h.quantity,
            h.price::float8 AS price, h.price_unit_code AS "priceUnitCode",
            h.currency_code AS "currencyCode", h.increase_pct::float8 AS "increasePct", h.source
     FROM spec_price_history h
-    JOIN specs s ON s.id = h.spec_id
-    WHERE s.item_no = ${specNo}
+    LEFT JOIN specs s ON s.id = h.spec_id
+    LEFT JOIN quotes q ON q.id = h.quote_id
+    WHERE ${"specNo" in of ? sql`s.item_no = ${of.specNo}` : sql`h.quote_id = ${of.quoteId}`}
     ORDER BY h.priced_on, h.quantity, h.currency_code
   `.pipe(Effect.flatMap(decodeHistory), Effect.orDie);
   const last = rows.at(-1);
   if (!last) return { priceHistory: [], lastPriced: null };
-  const since = yield* customerIncreasesSince(sql, last.customerCode, last.pricedOn);
+  const since =
+    last.customerCode === null
+      ? null
+      : yield* customerIncreasesSince(sql, last.customerCode, last.pricedOn);
   const lastPriced = new LastPriced({
     pricedOn: last.pricedOn,
     breaks: rows

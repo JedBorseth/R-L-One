@@ -2,6 +2,7 @@ import type { Quote } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { Code, PageHeader, Panel } from "@/components/app/page";
+import { PriceHistoryPanel } from "@/components/app/price-history";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
@@ -168,6 +169,8 @@ export function QuoteOverview({
               </div>
             )}
           </Panel>
+
+          <PriceHistoryPanel of={quote} />
 
           <Panel title="Notes" contentClassName="grid gap-4 md:grid-cols-2">
             <Fact label="Notes for the customer">{quote.customerNotes || "—"}</Fact>

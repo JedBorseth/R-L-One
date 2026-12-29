@@ -279,13 +279,15 @@ kept their rates follows the quoting settings until you type one.
 ## The other tabs
 
 - **Documents**: drawings, artwork, the customer's email. Drop files on it or **Upload files**.
+  An old quote read by an AI also has **Original quote** here
+  ([Check an AI-converted quote](check-an-ai-conversion.md)).
 - **Customer requirements**: what the customer needs, for whoever approves and makes it. It becomes
   the item's special requirements on convert.
 - **Comments**: the conversation about the quote; type @ to mention someone. **Watch**, beside the
   tabs, tells you of new comments and of the quote being approved, sent, won or lost
   ([Comments, @mentions and notifications](../general/comments-and-notifications.md)).
-- **History**: what happened to the quote, the **Sent log**, **Versions** (when there are requotes)
-  and every change, with who and when.
+- **History**: what happened to the quote, the **Sent log**, **Versions** (when there are requotes),
+  an old quote's **Price history** and every change, with who and when.
 
 ## Banners
 

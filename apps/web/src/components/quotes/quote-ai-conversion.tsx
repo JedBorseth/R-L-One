@@ -3,6 +3,7 @@ import type { Quote } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { toast } from "sonner";
 import { AiConversionNotice } from "@/components/app/ai-conversion";
+import { OpenOriginalQuote } from "@/components/app/original-quote";
 import { useAccess } from "@/lib/access";
 import { markQuoteAiReviewedAtom, quoteWorkflowKeys } from "@/rpc/quote-workflow";
 
@@ -20,6 +21,16 @@ export function QuoteAiConversion({
     <AiConversionNotice
       conversion={quote.aiConversion}
       what="quote"
+      original={
+        // Only the old quotes' files are kept with the quote.
+        quote.aiConversion?.sourceFile.startsWith("04 Quotes/") && (
+          <OpenOriginalQuote
+            kind="quote"
+            recordKey={String(quote.quoteNo)}
+            conversion={quote.aiConversion}
+          />
+        )
+      }
       canCheck={canCall("markQuoteAiReviewed")}
       onCheck={async () => {
         const exit = await mark({

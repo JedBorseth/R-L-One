@@ -1,13 +1,13 @@
 import { ATTACHMENT_MAX_BYTES, attachmentFileType } from "@rl-one/domain";
 
 /**
- * Which of the old quote files go on which imported item (Trello card 115,
+ * Which of the old quote files go on which imported quote (Trello card 115,
  * docs/quote-import.md, "Attaching the original files"). Pure: `pnpm import:quote-files`
  * reads the snapshot and the database, asks this what to attach, then attaches it.
  *
- * An item imported from the old quotes names the file it was read from
- * (`aiConversion.sourceFile`, `04 Quotes/<letter>/<customer folder>/Actualized/<item folder>/
- * <file>`). That file goes on the item, and so does the rest of its folder (the letter, a CAD,
+ * "Item" here is what one old quote was read into: a quote, or the item it has become. It names
+ * the file it was read from (`aiConversion.sourceFile`,
+ * `04 Quotes/<letter>/<customer folder>/Actualized/<item folder>/<file>`). That file goes on the item, and so does the rest of its folder (the letter, a CAD,
  * a PDF), subfolders included. When a folder holds more than one imported item (a top and a
  * tray), a file whose name gives item numbers goes on those items, and one that names none
  * (the letter quoting them all) goes on every item of the folder. A file loose in a customer's
@@ -17,10 +17,12 @@ import { ATTACHMENT_MAX_BYTES, attachmentFileType } from "@rl-one/domain";
 /** Where the import's source paths start: the shared drive's quotes folder. */
 export const QUOTES_ROOT = "04 Quotes/";
 
-/** An item the quote import made, as the database has it. */
+/** What the quote import made, as the database has it: a quote, or the item it became. */
 export interface ImportedItem {
   readonly itemNo: string;
-  readonly customerCode: string;
+  /** The quote's key; null for an item. */
+  readonly quoteNo: number | null;
+  readonly customerCode: string | null;
   /** `aiConversion.sourceFile`. */
   readonly sourceFile: string;
 }
