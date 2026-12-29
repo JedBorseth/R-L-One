@@ -67,9 +67,13 @@ describe("hex board", () => {
   });
 
   it("prices a pad on the whole sheets it takes, and stacks it at its thickness", () => {
-    const { result } = runQuote("pad", pad(boardFromStockSheet(hex1, sheet)), ctx);
-    // 24 × 16 pads on 48 × 96: 12 up, so 32 ÷ 12 sq ft each.
-    const col = result.columns.find((c) => c.key !== "small");
+    const { result } = runQuote(
+      "pad",
+      pad(boardFromStockSheet(hex1, sheet), { columns: { mode: "qty", values: [12_000] } }),
+      ctx,
+    );
+    // 24 × 16 pads on 48 × 96: 12 up, 1,000 sheets, past the small-run rate.
+    const col = result.columns[0];
     expect(col?.unpriced).toBeUndefined();
     expect(col?.values.perMSF).toBe(500);
     expect(col?.values.tier).toBe("stock sheet cost");
