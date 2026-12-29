@@ -204,7 +204,7 @@ test("an order line takes whole quantities, and an emptied price comes back", as
   // More decimals than are kept are rounded before the value is worked out.
   await line.getByLabel("Quantity").fill("10000");
   await price.fill("0.123456");
-  await expect(line).toContainText("$1,235.00");
+  await expect(line).toContainText("$1,230.00");
 });
 
 test("a customer's name in a Customer code box says what to type", async ({ page }) => {

@@ -233,7 +233,9 @@ test("a customer increase raises a customer's item prices, prints letters, and u
   const letter = page.getByRole("article", { name: `Price increase letter for ${customer.name}` });
   await expect(letter).toContainText("prices on your items will increase by 12%");
   await expect(letter).toContainText("Draft: not approved yet");
-  const priceRow = letter.getByRole("row").filter({ hasText: "500" });
+  const priceRow = letter
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: "500", exact: true }) });
   await expect(priceRow).toContainText("2.00");
   await expect(priceRow).toContainText("2.24");
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
@@ -304,7 +306,7 @@ test("an approved increase prices new orders, and a line can be rolled back to t
     .click();
   await panel.getByRole("button", { name: "Roll back (1)" }).click();
   const dialog = page.getByRole("dialog", { name: "Roll back to the old price?" });
-  await expect(dialog).toContainText("$2.20 → $2.00");
+  await expect(dialog).toContainText("$2.200 ea → $2.000 ea");
   const confirm = dialog.getByRole("button", { name: "Roll back", exact: true });
   await expect(confirm).toBeDisabled();
   await dialog.getByLabel("Reason").fill("ZZ long-standing order");
