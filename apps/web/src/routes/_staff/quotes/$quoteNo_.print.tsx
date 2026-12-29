@@ -3,7 +3,7 @@ import type { Quote } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FilesIcon } from "lucide-react";
-import { QuoteDocument } from "@/components/quotes/quote-document";
+import { QuoteCustomerCopy } from "@/components/quotes/pdf/quote-pdf-view";
 import {
   BackToQuote,
   BackToQuotes,
@@ -11,19 +11,18 @@ import {
   DocumentSkeleton,
   LoadQuotes,
   MarkSentButton,
-  PrintButton,
   PrintShell,
   printableAlone,
   printBlockers,
-  quoteFileName,
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /**
- * The customer's copy of one quote, ready to print (rl-erp's quote PDF). The `_` keeps it out
- * of the editor's layout so it prints on its own. OWNER: quote workflow web agent.
+ * The customer's copy of one quote as a PDF, made in the browser, to print or download
+ * (rl-erp's quote PDF). The `_` keeps it out of the editor's layout. OWNER: quote workflow web
+ * agent.
  */
 export const Route = createFileRoute("/_staff/quotes/$quoteNo_/print")({
   component: QuotePrintPage,
@@ -52,35 +51,28 @@ function QuotePrintPage() {
             {(quotes) => {
               const blockers = printBlockers(quotes);
               const reference = quotes[0]?.reference ?? String(no);
-              return (
-                <PrintShell
-                  fileName={quoteFileName(quotes)}
-                  title={`Quote ${reference} · customer copy`}
-                  back={<BackToQuote quoteNo={no} reference={reference} />}
-                  actions={
-                    blockers.length === 0 && (
-                      <>
-                        <MarkSentButton quotes={quotes} />
-                        <PrintButton />
-                      </>
-                    )
-                  }
-                >
-                  {blockers.length > 0 ? (
-                    <Blocked reasons={blockers}>
-                      <Button variant="outline" asChild>
-                        <Link to="/quotes/$quoteNo" params={{ quoteNo: String(no) }}>
-                          Open quote {reference}
-                        </Link>
-                      </Button>
-                    </Blocked>
-                  ) : (
-                    <>
-                      {quotes[0] && <AddMoreQuotes quote={quotes[0]} />}
-                      <QuoteDocument quotes={quotes} ctx={ctx} />
-                    </>
-                  )}
+              const title = `Quote ${reference} · customer copy`;
+              const back = <BackToQuote quoteNo={no} reference={reference} />;
+              return blockers.length > 0 ? (
+                <PrintShell title={title} back={back}>
+                  <Blocked reasons={blockers}>
+                    <Button variant="outline" asChild>
+                      <Link to="/quotes/$quoteNo" params={{ quoteNo: String(no) }}>
+                        Open quote {reference}
+                      </Link>
+                    </Button>
+                  </Blocked>
                 </PrintShell>
+              ) : (
+                <QuoteCustomerCopy
+                  quotes={quotes}
+                  ctx={ctx}
+                  title={title}
+                  back={back}
+                  actions={<MarkSentButton quotes={quotes} />}
+                >
+                  {quotes[0] && <AddMoreQuotes quote={quotes[0]} />}
+                </QuoteCustomerCopy>
               );
             }}
           </LoadQuotes>

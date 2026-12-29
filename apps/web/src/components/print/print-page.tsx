@@ -65,7 +65,7 @@ const printCss = (page: string) => `
   [data-slot="sidebar-inset"] > header, [data-sonner-toaster] { display: none !important; }
   [data-slot="sidebar-wrapper"] { display: block !important; min-height: 0 !important; background: #fff !important; }
   [data-slot="sidebar-inset"] { margin: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
-  .print-document, .quote-document { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-document { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-page-break { break-after: page; }
   .one-page { zoom: var(--page-fit, 1); }
 }
@@ -153,11 +153,14 @@ export function PrintButton({
   disabled,
   onPrint,
   onPrinted,
+  print: printDocument = () => window.print(),
   label = "Print",
   printOnOpen = true,
   autoPrint = false,
 }: {
   readonly disabled?: boolean;
+  /** What printing does: the page by default; a PDF shown on it prints its frame instead. */
+  readonly print?: () => void;
   readonly onPrint?: () => void | Promise<void>;
   /** Once the browser's print dialog has closed (printed or not). */
   readonly onPrinted?: (() => void) | undefined;
@@ -174,7 +177,7 @@ export function PrintButton({
     autoPrint || (AsyncResult.isSuccess(preferences) && preferences.value.printImmediately);
   const print = async () => {
     await onPrint?.();
-    window.print();
+    printDocument();
     onPrinted?.();
   };
   const printRef = useRef(print);

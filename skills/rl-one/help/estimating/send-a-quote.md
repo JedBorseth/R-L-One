@@ -35,8 +35,10 @@ On the quote, **Send 4 prices** (it counts the quantities going). Needs `estimat
 6. Click **Send email**.
 
 It always goes from orders@rlpackaging.ca, whoever presses the button, and replies come back
-to that shared inbox. Only the text goes: no PDF is attached. If you need the PDF, use the other
-way.
+to that shared inbox. The customer's copy goes with it as a PDF (`Quote CPP1001.pdf`), the same
+file **Print** on the quote shows ([Customer's copy](quote-customers-copy.md)): it is made when
+you press **Send email**, which takes a moment. Your role must be able to print the customer's
+copy (it shows selling prices); if it can't, only the text goes, and the dialog says so.
 
 Once it has gone, the quote is marked sent exactly as **Mark sent** does (below): no second
 click. If it didn't go, the dialog says why and **nothing is recorded on the quote**:
@@ -52,7 +54,7 @@ Every try, sent or not, shows in the **Sent log** with who pressed send.
 ### Or send it yourself, and record it
 
 4. Leave **I sent it myself** picked. Get the quote into your own email:
-   - **Print** → "Save as PDF", and attach it ([Customer's copy](quote-customers-copy.md)), or
+   - **Print** → **Download PDF**, and attach it ([Customer's copy](quote-customers-copy.md)), or
    - **Copy quote text** in the dialog and paste it into the email.
 5. Send the email from your mailbox.
 6. Fill in **Sent to** (email addresses, separated by commas; the quote's contact is filled in

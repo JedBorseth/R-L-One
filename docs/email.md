@@ -64,8 +64,13 @@ says "Nothing was recorded on the quote". A quote that can't be sent (won, lost,
 waiting for approval) is refused before anything is emailed. It is in `SAVES_ONCE`, so a second
 press after a lost answer doesn't email twice.
 
-The body is the text **Copy quote text** gives, which staff can change; there is no PDF
-attachment, because RL One prints the customer's copy only from the browser.
+The body is the text **Copy quote text** gives, which staff can change. The customer's copy
+goes with it as `Quote <number>.pdf`. When Send is pressed, the browser makes the same PDF
+the print page shows, and sends its bytes in the request (`pdf`, base64). The contract refuses
+anything that is not a PDF, or a file over 1.5 MB (`QUOTE_PDF_MAX_BYTES`): about 2 MB once
+encoded, well under the mailer's 3 MB. A quote's PDF is about 30–50 KB. Staff whose role can't
+print the customer's copy (it shows selling prices and the workings) send the text alone. The
+sender is still orders@ whatever the request says: the request has no sender field.
 
 ## Proof of delivery
 

@@ -105,7 +105,7 @@ A missing cookie (a new computer) renders compact.
 `lib/compact-view.tsx` keeps it in `staff_preferences.compact_view`, mirrors it in a cookie so the
 page renders that way from the start, and puts `data-density="compact"` on `<html>` while an
 office screen shows. The shop-floor and driver screens never get it, and printed documents
-(`.print-document`, `.quote-document`, and anything on paper) ignore it.
+(`.print-document`, and anything on paper) ignore it.
 
 A page built from the shared pieces needs nothing. For the rest, `styles.css` has two tools:
 

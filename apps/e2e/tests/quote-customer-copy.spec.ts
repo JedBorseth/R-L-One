@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { between, downloadPdf as customerCopy } from "./pdf-text.ts";
 import { newCustomer, newQuote, openMore, openQuote, rpc, sendTick } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -7,6 +8,9 @@ test.use({ storageState: STAFF_STATE });
 interface QuoteRead {
   readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>;
 }
+
+/** A price row of the copy's table: the quantity, then its price. */
+const priceRow = (quantity: number) => new RegExp(`(^| )${quantity.toLocaleString("en-CA")} \\$`);
 
 const per = (v: number) =>
   `$${v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -69,39 +73,33 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
 
   await page.getByRole("button", { name: "Print" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}/print$`));
-  const doc = page.getByRole("article", { name: "Customer quotation" });
-  const billTo = doc.getByRole("region", { name: "Bill to" });
-  await expect(billTo).toContainText("Attn: ZZ Pat Buyer");
-  await expect(billTo).toContainText(customer.name);
-  await expect(billTo).toContainText("1 ZZ Billing Road");
-  const shipTo = doc.getByRole("region", { name: "Ship to" });
-  await expect(shipTo).toContainText("ZZ Warehouse");
-  await expect(shipTo).toContainText("9 ZZ Dock Lane");
-  const account = doc.getByRole("definition");
-  await expect(account.filter({ hasText: quote.reference })).toHaveCount(1);
-  await expect(account.filter({ hasText: customer.code })).toHaveCount(1);
-  await expect(account.filter({ hasText: "555-0100" })).toHaveCount(1);
-  await expect(account.filter({ hasText: "zz.accounts@example.com" })).toHaveCount(1);
-  await expect(doc).toContainText("ZZ thanks for the chance to quote");
+  const { text } = await customerCopy(page);
+  const billTo = between(text, "BILL TO", "SHIP TO");
+  expect(billTo).toContain("Attn: ZZ Pat Buyer");
+  expect(billTo).toContain(customer.name);
+  expect(billTo).toContain("1 ZZ Billing Road");
+  const shipTo = between(text, "SHIP TO", "Date");
+  expect(shipTo).toContain("ZZ Warehouse");
+  expect(shipTo).toContain("9 ZZ Dock Lane");
+  expect(text).toContain(`Quote # ${quote.reference}`);
+  expect(text).toContain(`Account number ${customer.code}`);
+  expect(text).toContain("Phone 555-0100");
+  expect(text).toContain("Email zz.accounts@example.com");
+  expect(text).toContain("ZZ thanks for the chance to quote");
 
-  const table = doc.getByRole("table");
-  await expect(table).toContainText("ZZ200200.001");
-  await expect(table).toContainText("ZZ-PART-9");
-  await expect(table).toContainText("Stitched");
-  await expect(table).toContainText("2 colours");
+  expect(text).toContain("ZZ200200.001");
+  expect(text).toContain("ZZ-PART-9");
+  expect(text).toContain("Stitched");
+  expect(text).toContain("2 colours");
   // The hidden break is left off; the rest print per thousand.
-  await expect(
-    table.getByRole("cell", { name: hidden!.quantity.toLocaleString("en-CA"), exact: true }),
-  ).toHaveCount(0);
+  expect(text).not.toMatch(priceRow(hidden!.quantity));
   for (const b of shown) {
-    const row = table.getByRole("row").filter({
-      has: page.getByRole("cell", { name: b.quantity.toLocaleString("en-CA"), exact: true }),
-    });
-    await expect(row).toContainText(per(b.unitPrice * 1000));
-    await expect(row).toContainText("per M");
+    expect(text).toContain(
+      `${b.quantity.toLocaleString("en-CA")} ${per(b.unitPrice * 1000)} per M`,
+    );
   }
-  await expect(doc).toContainText("ZZ bundles of 25");
-  await expect(doc.getByText(/cost|margin/i)).toHaveCount(0);
+  expect(text).toContain("ZZ bundles of 25");
+  expect(text).not.toMatch(/cost|margin/i);
 });
 
 test("the copy's Printed column agrees with the description, and the size prints once", async ({
@@ -112,14 +110,14 @@ test("the copy's Printed column agrees with the description, and the size prints
   // A slotted box as it starts: 12 × 9 × 13 inside, printed one colour at 25% coverage.
   const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const table = page.getByRole("article", { name: "Customer quotation" }).getByRole("table");
-  await expect(table).toContainText("Printed 1 colour, 25% coverage", { timeout: 15_000 });
+  const { text } = await customerCopy(page);
+  expect(text).toContain("Printed 1 colour, 25% coverage");
   // The Printed column says so too, not PLAIN.
-  await expect(table.getByRole("cell", { name: "1 colour", exact: true })).toHaveCount(1);
-  await expect(table).not.toContainText("PLAIN");
+  expect(text).toMatch(/1 colour(?!, 25%)/);
+  expect(text).not.toContain("PLAIN");
   // The size in full ("… 12 × 9 × 13 in ID (outside …)"), not again as "12 × 9 × 13 ID".
-  await expect(table).toContainText("12 × 9 × 13 in ID (outside");
-  await expect(table).not.toContainText("12 × 9 × 13 ID");
+  expect(text).toContain("12 × 9 × 13 in ID (outside");
+  expect(text).not.toContain("12 × 9 × 13 ID");
 });
 
 test("the copy prints our company details under the logo, and not the sheet we order", async ({
@@ -141,11 +139,11 @@ test("the copy prints our company details under the logo, and not the sheet we o
   });
   const company = await rpc<{ name: string; phone: string }>(request, "getCompanySettings", null);
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const doc = page.getByRole("article", { name: "Customer quotation" });
-  const from = doc.getByLabel("From", { exact: true });
-  await expect(from).toContainText(company.name);
-  if (company.phone) await expect(from).toContainText(`Phone ${company.phone}`);
-  const table = doc.getByRole("table");
-  await expect(table).toContainText("12 × 9 × 13 in ID (outside", { timeout: 15_000 });
-  await expect(table).not.toContainText("80 × 100");
+  const { text } = await customerCopy(page);
+  // Under the logo, before the title.
+  const from = between(text, "", "QUOTATION");
+  expect(from).toContain(company.name);
+  if (company.phone) expect(from).toContain(`Phone ${company.phone}`);
+  expect(text).toContain("12 × 9 × 13 in ID (outside");
+  expect(text).not.toContain("80 × 100");
 });

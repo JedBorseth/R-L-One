@@ -1,18 +1,20 @@
 ---
 title: Customer's copy of a quote
-summary: Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
+summary: Print or download the PDF quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; how it fits its pages; the closing and terms on it.
 screens: ["/quotes/$quoteNo/print", "/quotes/print"]
 roles: [sales, estimating, manager, admin]
 ---
 
 # Customer's copy of a quote
 
-The printed quote on letter paper: our logo with RL Packaging's name, address, phone and email
+The quote the customer gets, as a PDF on letter paper: our logo with RL Packaging's name, address, phone and email
 under it (from Setup → [Company](../general/company-details.md)), bill-to and ship-to, an
 account block (date, quote number, account, the customer's phone and email, valid until), **Your
 contact at RL Packaging** (the customer's rep, with their phone and email), then each item with
 its prices by quantity, the
-closing and the terms. Save it as a PDF to email from your own mailbox.
+closing and the terms. The screen shows the PDF itself; **Print** prints it and **Download PDF**
+saves it, to email from your own mailbox. **Email from orders@** on the quote attaches the same
+PDF ([Send a quote](send-a-quote.md)).
 
 ## Where
 
@@ -66,14 +68,28 @@ quote editor; it starts as the one in the quoting settings and stays with the qu
    quotes from this customer** (the panel above the copy says how many more can go on it), then
    pick from **Add another quote for this customer…** (open quotes that are approved and
    checked). Each quote prints as a numbered item; the arrows reorder them and × takes one off.
-3. Click **Print** and choose your printer or "Save as PDF". The PDF is already named for you:
-   the quote number and its title (`CPP1001 - Duck Box`), or the quote number alone when it has
-   no title. A copy of several quotes names each quote on it the same way
+3. Click **Print** and choose your printer, or **Download PDF** to save the file. The PDF is
+   named for you: the quote number and its title (`CPP1001 - Duck Box.pdf`), or the quote number
+   alone when it has no title. A copy of several quotes names each quote on it the same way
    (`CPP1001 - Duck Box, CPP1002 - Goose Box`), or only the quote numbers when the titles would
    make the name too long. It never carries the customer's name. The browser tab shows the same
-   name.
+   name. The PDF takes a moment to make: **Print** and **Download PDF** wait until it is ready.
 4. If you are sending it now, click **Mark sent** on the print screen (drafts that need no more
    approval), or use **Send 4 prices** on the quote to record who it went to.
+
+## How it fits the page
+
+The PDF lays itself out; there are no margins or scale to set in the print dialog.
+
+- A quote that fits on one page prints on one page at full size.
+- A little too long, and the spacing tightens, then the whole quote shrinks slightly, never so
+  far that the small print gets hard to read.
+- A quote with four prices or fewer is always one page.
+- A longer quote runs onto more pages at full size. The header repeats on each page, and no
+  price row is split. An item that carries on is marked "(continued)". No page but the last is
+  left mostly empty. The closing and the terms stay together. The foot of each page reads
+  "Quote CPP1001 · Page 1 of 2", and only when there is more than one page.
+- Several quotes on one document each start a new page.
 
 ## Good to know
 
@@ -90,8 +106,8 @@ quote editor; it starts as the one in the quoting settings and stays with the qu
 After the items the copy prints the **closing** (a line inviting questions and the sign-off), then
 **Terms**, with "Prices are valid until *date*" after them unless that is turned off. A closing
 line of thanks stays last. Both come from Setup → Machines and rates → **Quoting rates** → **Quote terms**, and print exactly as typed there: each line on a
-line of its own, in one column, never split; a blank line starts a new paragraph. Long terms run
-onto a second page.
+line of its own, in one column, never split; a blank line starts a new paragraph. Long terms move to a page of
+their own, with the closing.
 
 Staff who may change the quoting settings (`setup.edit`: Manager, Admin) see **Edit terms and
 closing** above the copy, which opens the editor. See

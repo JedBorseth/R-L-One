@@ -5,7 +5,6 @@ import {
   deliveryWindowLabel,
   FREIGHT_TERMS_LABELS,
 } from "@rl-one/domain";
-import { companyAddressLines } from "@/components/invoices/invoice-document";
 import {
   AddressBlock,
   type AddressLike,
@@ -15,6 +14,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
+import { companyAddressLines } from "@/lib/company-address";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 
 /**

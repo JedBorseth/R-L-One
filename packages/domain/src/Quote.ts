@@ -1233,6 +1233,26 @@ export const ConvertQuoteInput = Schema.Struct({
 });
 export type ConvertQuoteInput = typeof ConvertQuoteInput.Type;
 
+/**
+ * The largest customer's copy PDF a quote email attaches: 1.5 MB, 2 MB once base64-encoded, well
+ * under the 3 MB Microsoft Graph takes inline (docs/email.md). A quote's PDF is a few dozen KB.
+ */
+export const QUOTE_PDF_MAX_BYTES = 1.5 * 1024 * 1024;
+
+/** The customer's copy PDF a quote email attaches, base64 on the wire. */
+export const QuotePdfAttachment = Schema.Uint8ArrayFromBase64.check(
+  Schema.makeFilter((bytes: Uint8Array) =>
+    bytes.length === 0
+      ? "The PDF is empty"
+      : bytes.length > QUOTE_PDF_MAX_BYTES
+        ? "The PDF is over 1.5 MB"
+        : // Every PDF starts "%PDF-".
+          String.fromCharCode(...bytes.subarray(0, 5)) !== "%PDF-"
+          ? "Not a PDF"
+          : undefined,
+  ),
+);
+
 /** What emailing a quote did: the quote as it now stands, and the email's own record. */
 export class QuoteEmailed extends Schema.Class<QuoteEmailed>("QuoteEmailed")({
   quote: Quote,
@@ -1819,8 +1839,9 @@ export class QuoteRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
-   * Emails the quote from orders@rlpackaging.ca (never any other sender; docs/email.md) and,
-   * once it has gone out, records the send exactly as sendQuote does. Every attempt is kept
+   * Emails the quote from orders@rlpackaging.ca (never any other sender; docs/email.md), with
+   * its customer's copy PDF attached when the browser sends one, and, once it has gone out,
+   * records the send exactly as sendQuote does. Every attempt is kept
    * (`Quote.emails`). Nothing is recorded on the quote when it did not go out: `email` says
    * why (email isn't set up on this site, staging held back every recipient, or Microsoft
    * refused it). Refusals that stop sendQuote stop it before anything is sent.
@@ -1833,6 +1854,11 @@ export class QuoteRpcs extends RpcGroup.make(
       /** Plain text: the quote text, as edited. */
       body: Schema.String,
       note: Schema.optionalKey(Schema.String),
+      /**
+       * The customer's copy PDF, made in the browser exactly as Print makes it; attached as
+       * "Quote <number>.pdf".
+       */
+      pdf: Schema.optionalKey(QuotePdfAttachment),
     },
     success: QuoteEmailed,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),

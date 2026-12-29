@@ -4295,7 +4295,7 @@ right-click email (`PCKz002`) that sends the document from the person's own setu
 record of who a quote went to (docs/functional/01-sales-estimating.md, 2.10).
 
 **RL One** sends a quote itself: in the send dialog, **Email from orders@** mails the quote text
-(editable, no PDF attached) through Microsoft Graph and, once Microsoft has taken it, records the
+(editable), with the customer's copy attached as a PDF, through Microsoft Graph and, once Microsoft has taken it, records the
 send exactly as **Mark sent** does (`emailQuote`). It always sends as the shared mailbox
 orders@rlpackaging.ca: the sender is a constant in the backend, never read from a request, a
 setting or the signed-in user, and the Entra app may send as no other mailbox. Every attempt is
@@ -4333,3 +4333,39 @@ spoken to them; carriers send their own paperwork. RL One sales orders have no c
 own, so "the order's contact" is the contact on the item ordered (the spec's contact).
 Migration `20270210000556_proof_of_delivery_emails.sql`; `apps/server/src/despatch/ProofEmails.ts`,
 [transport.md](transport.md) ("Emailing the proof of delivery"), [email.md](email.md).
+
+## Customer documents are PDFs that fit their pages
+
+**The old system** spools each document as a PDF on the server (`PCKp004` quotations, served by
+`masterplanspool.pl`) and lays it out at a fixed size; a long quotation runs onto more pages
+wherever the text happens to break (docs/functional/01-sales-estimating.md).
+
+**RL One** makes the document itself as a PDF, in the browser, with no print dialog and no
+server: the quote's customer's copy is the first (`/quotes/$quoteNo/print`, `/quotes/print`).
+The page shows the PDF, and **Print** and **Download PDF** give that same file. **Email from
+orders@** attaches it too. The browser makes it with react-pdf (`@react-pdf/renderer`, pinned to
+one exact version) and the fonts the app uses, so it looks the same on every computer. A
+customer document follows one page rule:
+
+1. One page at full size if it fits.
+2. Otherwise the spacing tightens.
+3. Otherwise the whole document shrinks, but never below 0.70 or below 6.5 pt body text.
+4. A short document (a quote with four price rows or fewer) is always one page.
+5. Otherwise it runs at full size over several pages:
+   - the header repeats on every page;
+   - a price row never splits;
+   - an item breaks only between its prices and its pallet and charge rows, and its next part
+     is marked "(continued)";
+   - every page but the last is at least about two-thirds full;
+   - the closing and the terms stay together;
+   - the footer reads "Quote ZZQ1004 · Page 1 of 2", and only when there is more than one page.
+6. Quotes printed together each start a new page.
+
+Paperwork for the floor (dockets, job sheets) stays one page and does not follow this rule.
+
+Why: the owner wants documents that look the same wherever they are opened, printed or
+emailed, without a browser's print settings deciding the margins, and without a quote that
+runs a few lines onto a second page. Making the PDF in the browser keeps the server free of a
+PDF engine, and the email can attach exactly what staff saw. Code:
+`apps/web/src/components/pdf/kit/` (its README has the rules and react-pdf's quirks) and
+`apps/web/src/components/quotes/pdf/`.

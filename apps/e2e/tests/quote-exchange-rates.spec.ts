@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   newCustomer,
@@ -153,12 +154,13 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
   // The customer's copy prints US$ prices at the quote's divisor, not Setup's.
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   await page.getByRole("checkbox", { name: "Show US$ prices" }).check();
-  const copy = page.getByRole("article", { name: "Customer quotation" });
-  // Rounded as a unit price: 3 decimals.
+  // Rounded as a unit price: 3 decimals. The PDF is made again with them.
   const usd = ownPrice / 1.5;
   const usdText = `US$${(Math.round((usd + Number.EPSILON) * 1000) / 1000).toFixed(3)}`;
-  await expect(copy).toContainText(usdText);
-  await expect(copy).toContainText("the Canadian dollar price ÷ 1.5.");
+  await expect
+    .poll(async () => (await downloadPdf(page)).text, { timeout: 30_000 })
+    .toContain(usdText);
+  expect((await downloadPdf(page)).text).toContain("the Canadian dollar price ÷ 1.5.");
 
   // Back on the quote, Use Setup's takes Setup's rate again.
   await openQuote(page, quote);

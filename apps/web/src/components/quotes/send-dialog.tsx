@@ -1,10 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, Quote, QuoteEmail } from "@rl-one/domain";
-import { quoteEngine, unitPriceText } from "@rl-one/domain/quoting";
+import {
+  type CustomerCode,
+  QUOTE_PDF_MAX_BYTES,
+  type Quote,
+  type QuoteEmail,
+} from "@rl-one/domain";
+import { type QuotingContext, quoteEngine, unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -23,16 +28,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { contactsAtom } from "@/rpc/customers";
+import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
-import { copyBreaks } from "./quote-document";
+import type { QuotePdfInput } from "./pdf/quote-pdf-data";
+import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
+import { copyBreaks } from "./quote-copy";
+import { quoteFileName, useCanPrintQuotes, useQuotingContext } from "./workflow/print-page";
 
 /** The one address RL One emails from (the server's rule; shown here only). */
 const ORDERS_MAILBOX = "orders@rlpackaging.ca";
 
 /**
  * Send the quote and record the send: who it went to, a note, and (kept by the server) the
- * prices as they went. Either RL One emails the quote text from orders@ and records the send
- * once it has gone, or staff send it from their own mailbox and record it here. A draft
+ * prices as they went. Either RL One emails the quote text from orders@, with the customer's
+ * copy attached as a PDF made here in the browser, and records the send once it has gone, or
+ * staff send it from their own mailbox and record it here. A draft
  * becomes sent; a sent quote gets another entry.
  */
 export function SendQuoteDialog({
@@ -55,7 +65,7 @@ export function SendQuoteDialog({
             {first ? "Send" : "Log another send of"} quote {quote.reference}
           </DialogTitle>
           <DialogDescription>
-            Email it from {ORDERS_MAILBOX} here, or send it from your own mailbox (print it to PDF,
+            Email it from {ORDERS_MAILBOX} here, or send it from your own mailbox (download the PDF,
             or paste the quote text) and record who it went to. The prices as sent are kept with the
             record.
           </DialogDescription>
@@ -123,6 +133,8 @@ function SendForm({
   const [body, setBody] = useState(() => quoteText(quote));
   const [notSent, setNotSent] = useState<QuoteEmail | null>(null);
   const [pending, setPending] = useState(false);
+  const canPrint = useCanPrintQuotes();
+  const [pdfInput, setPdfInput] = useState<PdfInputState>("loading");
   const toId = useId();
   const noteId = useId();
   const subjectId = useId();
@@ -164,6 +176,35 @@ function SendForm({
       toast.error(subject.trim() === "" ? "Give the email a subject" : "The email has no text");
       return;
     }
+    let pdf: Uint8Array | null = null;
+    if (canPrint) {
+      if (pdfInput === "loading") {
+        toast.error("The PDF is still loading. Try again in a moment.");
+        return;
+      }
+      if (pdfInput === "failed") {
+        toast.error("Couldn't load what the PDF prints. Reload to try again.");
+        return;
+      }
+      setPending(true);
+      try {
+        const made = await makeQuotePdf(pdfInput, quoteFileName([quote]));
+        pdf = await blobBytes(made.blob);
+      } catch (error) {
+        setPending(false);
+        toast.error("Couldn't make the PDF", {
+          description: error instanceof Error ? error.message : undefined,
+        });
+        return;
+      }
+      if (pdf.byteLength > QUOTE_PDF_MAX_BYTES) {
+        setPending(false);
+        toast.error("The PDF is too big to email", {
+          description: "Download it from the customer's copy and send it from your own mailbox.",
+        });
+        return;
+      }
+    }
     setPending(true);
     setNotSent(null);
     const exit = await emailQuote({
@@ -173,6 +214,7 @@ function SendForm({
         subject: subject.trim(),
         body,
         ...(note.trim() === "" ? {} : { note: note.trim() }),
+        ...(pdf === null ? {} : { pdf }),
       },
       reactivityKeys: quoteKeys(quote.quoteNo),
     });
@@ -218,6 +260,7 @@ function SendForm({
           onEmail={setRecipients}
         />
       )}
+      {emailing && canPrint && <LoadPdfInput quote={quote} onInput={setPdfInput} />}
       <Tabs
         value={mode}
         onValueChange={(v) => {
@@ -269,8 +312,10 @@ function SendForm({
               className="font-mono text-xs"
             />
             <p className="text-muted-foreground text-xs">
-              The quote text, as Copy quote text gives it. Change anything before you send. No PDF
-              is attached.
+              The quote text, as Copy quote text gives it. Change anything before you send.{" "}
+              {canPrint
+                ? "The customer's copy goes with it as a PDF."
+                : "Your role can't see the customer's copy, so no PDF goes with it."}
             </p>
           </div>
         </>
@@ -325,6 +370,43 @@ function SendForm({
       </DialogFooter>
     </form>
   );
+}
+
+/** What the attached PDF prints: loading, loaded, or it couldn't load. */
+type PdfInputState = QuotePdfInput | "loading" | "failed";
+
+/** Loads what the customer's copy PDF of `quote` prints, and reports it through `onInput`. */
+function LoadPdfInput({
+  quote,
+  onInput,
+}: {
+  readonly quote: Quote;
+  readonly onInput: (input: PdfInputState) => void;
+}) {
+  const setup = useAtomValue(quotingSetupAtom);
+  const ctx = useQuotingContext();
+  const failed = AsyncResult.isFailure(setup);
+  useEffect(() => {
+    if (failed) onInput("failed");
+  }, [failed, onInput]);
+  return ctx === null ? null : <PdfInput quote={quote} ctx={ctx} onInput={onInput} />;
+}
+
+function PdfInput({
+  quote,
+  ctx,
+  onInput,
+}: {
+  readonly quote: Quote;
+  readonly ctx: QuotingContext;
+  readonly onInput: (input: PdfInputState) => void;
+}) {
+  const quotes = useMemo(() => [quote], [quote]);
+  const input = useQuotePdfInput({ quotes, ctx });
+  useEffect(() => {
+    onInput(input ?? "loading");
+  }, [input, onInput]);
+  return null;
 }
 
 /** The prices going out, and the quantities kept back (the Send ticks beside the prices). */
