@@ -143,11 +143,11 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
 | `renumberSpec` | Give an item a new number, every version with it (after a customer's item letters change): parts, quotes, recosts, comments and watches take it, everything else follows by id; the old number stays searchable, opens the item and is in its history (docs/departures.md, "Item numbers"). Managers and admins (`setup.edit`). |
-| `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
+| `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. With `prices.edit`, in place at any status; orders already entered keep their prices. |
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
 | `setSpecPalletPrice` | What each pallet costs the customer (0 for free, null for no pallet charge), in place at any status; orders already entered keep theirs. |
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
-| `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
+| `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. Charges, like breaks, in place at any status with `prices.edit`. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
 | `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/departures.md, "AI-converted items and quotes"). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. Approving with `transferStock` brings the free stock of the version before it across. |

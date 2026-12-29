@@ -150,7 +150,7 @@ People who used the old system may use its words. RL One says:
 - **PO**: purchase order (Board, Sundry, Stocked product, Back-to-back).
 - **Press sheet**: the sheet the machine runs: die size plus trim (once called the ordered sheet).
 - **Preview as role**: an admin seeing RL One as a role sees it.
-- **Price break**: a quantity and its price; an order takes the highest break at or below it.
+- **Price break**: a quantity and its price; an order for exactly that quantity takes it.
 - **Price book**: a board supplier's price list, used for quoting.
 - **Price increase**: supplier (raises a price book) or customer (raises selling prices);
   **record only** keeps one the prices already include. **Roll back** returns a line to its

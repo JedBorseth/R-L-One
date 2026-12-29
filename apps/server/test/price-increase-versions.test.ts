@@ -128,6 +128,32 @@ layer(
     ),
   );
 
+  it.effect("keeps an approved increase on its breaks when the item's breaks change", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const { quotes, specs } = yield* clients;
+        const { customerCode, specNo } = yield* setup;
+        const increase = yield* approveIncrease(customerCode);
+        // A break of 250 goes in before the two raised ones, which move down a place.
+        const raised = [
+          { quantity: 500, totalCostPer1000: 1300, priceEach: 2.2 },
+          { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.65 },
+        ];
+        yield* specs.setSpecQtyBreaks({
+          specNo,
+          breaks: [{ quantity: 250, priceEach: 3 }, ...raised],
+        });
+        expect(yield* pricesOn(specNo, 1, BEFORE)).toEqual([2, 1.5]);
+        expect(yield* pricesOn(specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
+
+        // With a raised break gone there is nothing to put its old price back on.
+        yield* specs.setSpecQtyBreaks({ specNo, breaks: raised.slice(1) });
+        const refused = yield* quotes.undoPriceIncrease({ id: increase }).pipe(Effect.flip);
+        expect(refused).toMatchObject({ _tag: "InvalidState" });
+      }),
+    ),
+  );
+
   it.effect("prices a copy of an item as the item, and another customer's at today's price", () =>
     rolledBack(
       Effect.gen(function* () {
