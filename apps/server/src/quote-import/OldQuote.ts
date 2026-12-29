@@ -6,6 +6,7 @@ import {
   parseStockGrade,
   partitionRates,
   type QuotingContext,
+  r2,
   r4,
   sentPriceOverrides,
 } from "@rl-one/domain/quoting";
@@ -159,7 +160,7 @@ export const oldQuoteShape = (read: OldItem, ctx: QuotingContext): OldQuoteShape
             return {
               quantity: b.quantity,
               unitPrice,
-              total: Math.round(unitPrice * b.quantity * 100) / 100,
+              total: r2(unitPrice * b.quantity),
             };
           }),
         );

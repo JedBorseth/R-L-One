@@ -447,7 +447,11 @@ export const priceBreaks = (
     const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
     // The sent total counts only while its price stands: a price typed since is a price like any.
     const sent = hasOverride ? overrides[sentTotalKey(key)] : undefined;
-    const sentTotal = sent !== undefined && r4(sent / col.qty) === o ? sent : null;
+    // Either way round: a minimum's price comes from its total, and an old letter's total from its
+    // price, when a few pieces at whole cents need not divide back to the 4 decimals.
+    const stands =
+      hasOverride && sent !== undefined && (r4(sent / col.qty) === o || r2(o * col.qty) === sent);
+    const sentTotal = stands ? sent : null;
     const unitPrice = hasOverride ? (sentTotal === null ? roundUnitPrice(o) : o) : calcUnitPrice;
     const total = minApplied ? r2(col.total) : (sentTotal ?? r2(unitPrice * col.qty));
     const freightPc = col.values.freightPc;
