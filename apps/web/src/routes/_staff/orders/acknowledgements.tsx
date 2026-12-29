@@ -10,7 +10,7 @@ import {
   acknowledgementsTitle,
   makeAcknowledgementPdf,
 } from "@/components/orders/pdf/make-acknowledgement-pdf";
-import { PdfView, usePdf } from "@/components/pdf/pdf-view";
+import { PdfView, usePdf } from "@/components/pdf/document-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

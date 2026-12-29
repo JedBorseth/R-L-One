@@ -4,10 +4,10 @@ import { DocumentSkeleton, PrintButton, PrintShell } from "@/components/print/pr
 import { Button } from "@/components/ui/button";
 
 /**
- * A document's PDF on its print page, for any document made with the kit (kit/README.md): the
- * PDF, made in the browser, in the browser's own PDF viewer, with Download PDF and Print (the
- * PDF, not the page) after the page's other actions. `usePdf` makes it; `PdfView` shows it.
- * The quote has its own (quotes/pdf/quote-pdf-view.tsx).
+ * A document's print page when the document is a PDF made in the browser (kit/README.md):
+ * the PDF in the browser's own viewer, with Download PDF and Print (the PDF, not the page)
+ * beside the page's other actions. `useMadePdf` makes the PDF; `PdfPrintPage` shows it. The
+ * quote has its own (quotes/pdf/quote-pdf-view.tsx); the transport paperwork uses this one.
  */
 
 /** A made PDF: its bytes and how many pages it took. */
@@ -22,30 +22,28 @@ export type PdfState =
   | { readonly status: "failed"; readonly message: string };
 
 /**
- * The PDF of `input`, made with `make` again whenever `input` changes, with a `blob:` URL to
- * show, print and download it; the URL is let go when a newer PDF replaces it or the page
- * closes. Null `input` (still loading) makes nothing. `make` should `import()` the renderer, so
- * react-pdf loads only when a PDF is made, and must not change from render to render.
+ * The PDF `make` makes of `input`, made again whenever `input` changes (null: still loading),
+ * with a `blob:` URL to show, print and download it; the URL is let go when a newer PDF
+ * replaces it or the page closes. Until the PDF of the current `input` is made the state is
+ * "making", never the last input's PDF, so Download never hands over an out-of-date file.
+ * `make` must not change between renders (a module-level function).
  */
-export function usePdf<I>(input: I | null, make: (input: I) => Promise<MadePdf>): PdfState {
-  const [state, setState] = useState<PdfState>({ status: "making" });
+export function useMadePdf<I>(input: I | null, make: (input: I) => Promise<MadePdf>): PdfState {
+  const [made, setMade] = useState<{ readonly input: I; readonly state: PdfState } | null>(null);
   useEffect(() => {
     if (input === null) return;
     let live = true;
     let url: string | null = null;
-    setState({ status: "making" });
     make(input).then(
-      (made) => {
+      (pdf) => {
         if (!live) return;
-        url = URL.createObjectURL(made.blob);
-        setState({ status: "ready", url, ...made });
+        url = URL.createObjectURL(pdf.blob);
+        setMade({ input, state: { status: "ready", url, ...pdf } });
       },
       (error: unknown) => {
         if (live) {
-          setState({
-            status: "failed",
-            message: error instanceof Error ? error.message : String(error),
-          });
+          const message = error instanceof Error ? error.message : String(error);
+          setMade({ input, state: { status: "failed", message } });
         }
       },
     );
@@ -54,30 +52,29 @@ export function usePdf<I>(input: I | null, make: (input: I) => Promise<MadePdf>)
       if (url !== null) URL.revokeObjectURL(url);
     };
   }, [input, make]);
-  return input === null ? { status: "making" } : state;
+  return input !== null && made?.input === input ? made.state : { status: "making" };
 }
 
-/**
- * The print page of a PDF: the title and back link, `actions` then Download PDF and Print, then
- * `children` (notes, controls) above the PDF.
- */
-export function PdfView({
+/** A print page that shows a PDF and prints or downloads it. */
+export function PdfPrintPage({
   pdf,
-  fileName,
   title,
   back,
-  actions,
+  fileName,
   frameTitle,
+  actions,
   children,
 }: {
   readonly pdf: PdfState;
-  /** The download's name, without `.pdf`, and the tab's title. */
-  readonly fileName: string;
   readonly title: ReactNode;
   readonly back: ReactNode;
-  readonly actions?: ReactNode;
-  /** What the frame is, for screen readers ("Order acknowledgement PDF"). */
+  /** The download's name, without `.pdf`. */
+  readonly fileName: string;
+  /** What the PDF frame is called, for screen readers. */
   readonly frameTitle: string;
+  /** Actions before Download and Print. */
+  readonly actions?: ReactNode;
+  /** Shown above the PDF. */
   readonly children?: ReactNode;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);

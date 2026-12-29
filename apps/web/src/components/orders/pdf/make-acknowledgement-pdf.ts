@@ -1,5 +1,5 @@
 import type { OrderAcknowledgement } from "@rl-one/domain";
-import type { MadePdf } from "@/components/pdf/pdf-view";
+import type { MadePdf } from "@/components/pdf/document-view";
 
 /**
  * The order acknowledgement PDF from a page (`usePdf(acks, makeAcknowledgementPdf)`). This

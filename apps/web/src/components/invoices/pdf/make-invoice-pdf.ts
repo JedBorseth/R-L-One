@@ -1,4 +1,4 @@
-import type { MadePdf } from "@/components/pdf/pdf-view";
+import type { MadePdf } from "@/components/pdf/document-view";
 import type { InvoicePdfInput } from "./invoice-pdf-file";
 
 /**

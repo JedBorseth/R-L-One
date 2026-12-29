@@ -52,6 +52,9 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom } from "@/rpc/suppliers";
 import { removeTripPickupMutation, saveTripPickupMutation, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
+import type { TripRow } from "./trip-rows";
+
+export { type TripRow, tripRows } from "./trip-rows";
 
 /**
  * Collection stops on a delivery trip (docs/transport.md, "Collection stops"): a call at a
@@ -401,24 +404,6 @@ function LinePicker({
     </fieldset>
   );
 }
-
-/** A delivery stop or a collection stop, in the trip's order. */
-export type TripRow =
-  | { readonly kind: "stop"; readonly stop: Trip["stops"][number] }
-  | { readonly kind: "pickup"; readonly pickup: TripPickup };
-
-/** The trip's delivery and collection stops in driving order. */
-export const tripRows = (trip: Trip): ReadonlyArray<TripRow> => {
-  const rows: Array<TripRow> = [];
-  const placed = (n: number) =>
-    trip.pickups.filter((p) => Math.min(p.afterStops, trip.stops.length) === n);
-  for (const pickup of placed(0)) rows.push({ kind: "pickup", pickup });
-  trip.stops.forEach((stop, i) => {
-    rows.push({ kind: "stop", stop });
-    for (const pickup of placed(i + 1)) rows.push({ kind: "pickup", pickup });
-  });
-  return rows;
-};
 
 /** Where `rows` put each collection stop, for `setTripStops`. */
 export const pickupPlaces = (rows: ReadonlyArray<TripRow>) => {
