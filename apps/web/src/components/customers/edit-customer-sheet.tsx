@@ -4,6 +4,7 @@ import {
   type Customer,
   countryOfRegion,
   type HomeOrExport,
+  type PipelineStage,
   regionCountryMismatch,
   UpdateCustomerInput,
 } from "@rl-one/domain";
@@ -58,6 +59,7 @@ import {
   creditStatusMeta,
   describeCustomerError,
   failureOf,
+  pipelineStageOptions,
 } from "./customer-meta";
 import { restrictionLabels, restrictions } from "./delivery-address-dialog";
 import {
@@ -101,6 +103,7 @@ const EditCustomerForm = Schema.Struct({
   enquirySourceCode: Schema.String,
   noFurtherContact: Schema.Boolean,
   lapsedReasonCode: Schema.String,
+  pipelineStage: Schema.String,
   creditStatus: Schema.Literals(creditStatuses as [CreditStatus, ...Array<CreditStatus>]),
   creditLimit: Schema.UndefinedOr(
     Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Can't be negative" })),
@@ -255,6 +258,7 @@ function EditCustomerFields({
     enquirySourceCode: customer.enquirySourceCode ?? NO_CODE,
     noFurtherContact: customer.sales.noFurtherContact,
     lapsedReasonCode: customer.sales.lapsedReasonCode ?? NO_CODE,
+    pipelineStage: customer.pipelineStage ?? NO_CODE,
     creditStatus: customer.creditStatus as CreditStatus,
     creditLimit: customer.creditLimit as number | undefined,
     paymentTerms: customer.paymentTerms,
@@ -303,6 +307,7 @@ function EditCustomerFields({
     enquirySourceCode: codeOf(value.enquirySourceCode),
     noFurtherContact: value.noFurtherContact,
     lapsedReasonCode: codeOf(value.lapsedReasonCode),
+    pipelineStage: value.pipelineStage === NO_CODE ? null : (value.pipelineStage as PipelineStage),
     creditStatus: value.creditStatus,
     creditLimit: value.creditLimit ?? 0,
     paymentTerms: value.paymentTerms.trim(),
@@ -450,6 +455,16 @@ function EditCustomerFields({
         )}
 
         <Section title="Sales">
+          <form.AppField name="pipelineStage">
+            {(f) => (
+              <f.SelectField
+                label="Stage"
+                className="sm:max-w-72"
+                description="Where it stands in the sales pipeline. Converting a prospect to a customer clears it."
+                options={[{ value: NO_CODE, label: "None" }, ...pipelineStageOptions]}
+              />
+            )}
+          </form.AppField>
           <form.AppField name="noFurtherContact">
             {(f) => (
               <f.CheckboxField

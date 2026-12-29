@@ -24,7 +24,7 @@ import {
 import { DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
 import { GeoPoint } from "./Geo.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
-import { crmTaskStatuses, customerSorts } from "./literals.ts";
+import { crmTaskStatuses, customerSorts, pipelineStages } from "./literals.ts";
 import { SpecStatus } from "./Spec.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
@@ -37,6 +37,10 @@ export type CustomerCode = typeof CustomerCode.Type;
 /** A live customer account, or a prospect not yet trading. */
 export const CustomerAccountType = Schema.Literals(["customer", "prospect"]);
 export type CustomerAccountType = typeof CustomerAccountType.Type;
+
+/** Where a prospect stands in the sales pipeline (`pipelineStages`); null when it has none. */
+export const PipelineStage = Schema.Literals(pipelineStages);
+export type PipelineStage = typeof PipelineStage.Type;
 
 /** Credit statuses (imported codes 0, 1, 2, 5, 8, 9). `on_stop` refuses orders and despatch. */
 export const CreditStatus = Schema.Literals([
@@ -113,6 +117,7 @@ export class CustomerSummary extends Schema.Class<CustomerSummary>("CustomerSumm
   code: CustomerCode,
   name: Schema.String,
   accountType: CustomerAccountType,
+  pipelineStage: Schema.NullOr(PipelineStage),
   addressLines: AddressLines(4),
   ...AddressPlace,
   postcode: Schema.String,
@@ -131,6 +136,8 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   code: CustomerCode,
   name: Schema.String,
   accountType: CustomerAccountType,
+  /** Where it stands in the sales pipeline; cleared when a prospect becomes a customer. */
+  pipelineStage: Schema.NullOr(PipelineStage),
   addressLines: AddressLines(4),
   ...AddressPlace,
   postcode: Schema.String,
@@ -251,6 +258,8 @@ const CustomerFields = {
   inactive: Schema.optionalKey(Schema.Boolean),
   noFurtherContact: Schema.optionalKey(Schema.Boolean),
   lapsedReasonCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** `null` takes the account out of the pipeline. */
+  pipelineStage: Schema.optionalKey(Schema.NullOr(PipelineStage)),
 };
 
 /**
@@ -369,6 +378,8 @@ export const PageCustomersInput = Schema.Struct({
   repCodes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Any of these credit statuses. */
   creditStatuses: Schema.optionalKey(Schema.Array(CreditStatus)),
+  /** Any of these pipeline stages; "" for accounts with none. */
+  pipelineStages: Schema.optionalKey(Schema.Array(Schema.Literals([...pipelineStages, ""]))),
   /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
   inactive: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(customerSorts)),

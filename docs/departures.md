@@ -1337,6 +1337,26 @@ carry the three flags (the connector's `get_customer` and `get_prospect` do not 
 so imported accounts start as home, not cash, no delivery charge. Migration
 `20261219130000_customer_flags_onboarding.sql`.
 
+## Pipeline stage
+
+**The old system** has no sales pipeline. A prospect is an account with a prospect flag; how
+far sales has got with it lived in a Notion database (R&L Pipeline's Sales CRM), with a status
+per company (Available, Lead, Qualified, Quoted, Follow Up, Not a Fit, Lost, Owned), an account
+holder, a contact name, a last contact date and a page of dated notes.
+
+**RL One** gives each account a **Stage** (`Customer.pipelineStage`): lead, qualified, quoted,
+follow up, not a fit or lost, or none. It is set on Edit, shown on the account, and is a column,
+filter and sort on the Customers list (`pageCustomers` `pipelineStages`). Converting a prospect
+clears it: an order ends the pipeline. Notion's data is brought in once by `pnpm import:notion`
+([notion-import.md](notion-import.md)): Available becomes Lead with no rep, Owned is a customer
+with no stage, the account holder is the rep, the dated notes are logged contacts, and what has no
+field (background, action items, website, a second account holder) goes in the account notes.
+
+Why: the owner chose to move the CRM into RL One with a Stage field (2026-12-29) rather than
+fold the stage into existing fields, so sales keeps working the pipeline in one place. Expected
+close and estimated value are not fields: Notion had one and none of them. Migration
+`20270209204858_pipeline_stage.sql`.
+
 ## Production reports are screens over the bookings
 
 **The old system** runs the Production Report (`PCKp073`), Production Efficiency (`WIPp028`) and

@@ -34,6 +34,7 @@ for the rest ("First 100 accounts" means there are more).
 | Code | The account code. |
 | Name | Greyed, with an **Inactive** tag, when the account is inactive. An account on stop has an **On stop** tag. |
 | Type | Customer or Prospect. |
+| Stage | Where a prospect stands in the sales pipeline: Lead, Qualified, Quoted, Follow up, Not a fit or Lost. A dash when it has none (customers usually have none). Sorts in that order. |
 | Rep | The salesperson on the account. |
 | Phone | From the account's details. |
 | Address | The billing address on one line: street, city, province and postcode. A long street is cut short; hold the pointer over it to read it all. Sorts by city. |
@@ -44,7 +45,8 @@ The newest accounts come first until you sort.
 
 - Type in **Search code, name, street, city…**. It finds a code, a name, or any part of the address
   (street, city, province or postcode).
-- Filter by **Type**, **Rep** (including "No rep"), **Credit** or **Status** (Active / Inactive)
+- Filter by **Type**, **Stage** (including "No stage"), **Rep** (including "No rep"), **Credit**
+  or **Status** (Active / Inactive)
   with the filter buttons in the toolbar. **Status** is a hidden column: show it from the column
   menu to see it. **Credit** is a filter only; to read an account's credit status, open it.
 - Click a column heading to sort. **Address** puts the customers of one city together.
@@ -63,6 +65,10 @@ The newest accounts come first until you sort.
 ## Good to know
 
 - Prospects live in the same list as customers. Filter **Type** to Prospect to see only them.
+- Work the pipeline from here: filter **Stage** to Follow up, add your name under **Rep**, and
+  sort by **Stage**. An account's stage is set on [Edit](edit-a-customer.md).
+- The prospects that came from the Notion CRM have their Notion history in their **Contact log**
+  (logged by "Notion import") and what Notion knew beyond that in their account notes.
 - The **Credit attention** figure is the quickest way to find accounts on stop: filter **Credit**
   to On stop. See [Put an account on stop, or lift it](put-an-account-on-stop.md).
 - Accounts are never deleted. One you no longer trade with is set inactive on its record, and

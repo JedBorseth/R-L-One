@@ -22,7 +22,8 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
      code the account is known by, such as its code in accounting).
    - **Classification** (shown once Setup → Codes has codes for any of them): **Classification**,
      **Area**, **Market**, **Sector** and **Enquiry source**. Each can be left at none.
-   - **Sales**: **No further contact** (the account is not to be contacted again) and **Lapsed
+   - **Sales**: **Stage** (where it stands in the sales pipeline: Lead, Qualified, Quoted,
+     Follow up, Not a fit or Lost; None takes it out), **No further contact** (the account is not to be contacted again) and **Lapsed
      reason** (why it stopped buying; shown once Setup → Codes has lapsed reasons, and "Not
      lapsed" takes it off).
    - **Contact**: Phone, Fax and Email.
@@ -66,6 +67,9 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
   and something for one order only goes in that order's **Special instructions**.
 - **Where goods ship**: to the default delivery address, else to the billing address. Change
   that on the [Delivery addresses](delivery-addresses.md) tab.
+- **Stage** shows beside the account type at the top of the record and in its **Sales** panel,
+  and is a column and filter on the [Customers](customers.md) list. Converting a prospect to a
+  customer clears it.
 - **No further contact** and **Lapsed reason** show in the record's **Sales** panel. The
   Marketing campaign export (Reports → Exports) leaves out every account marked no further
   contact, and its **Lapsed accounts only** filter picks the accounts with a lapsed reason. Neither

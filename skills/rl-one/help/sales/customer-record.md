@@ -96,7 +96,8 @@ the list and the button waits until you untick it. Up to 20 quotes go on one doc
   be issued" when missing), currency, whether a PO number is required on every order, tax
   number, invoices by email, item letters, alternate code, and its area, classification, sector,
   market and enquiry source. All are set on [Edit](edit-a-customer.md).
-- **Sales**: last contact, last quote, last order, potential per year, and a lapsed reason
+- **Sales**: the pipeline stage (when it has one), last contact, last quote, last order,
+  potential per year, and a lapsed reason
   when one is set. An account marked no further contact says so in place of its last contact.
   The dates are worked out from the contact log, quotes and orders; no further contact and the
   lapsed reason are set on [Edit](edit-a-customer.md).

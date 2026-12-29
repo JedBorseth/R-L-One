@@ -11,6 +11,20 @@ export const boardTypes = ["single", "double", "triple", "other"] as const;
 
 export const crmTaskStatuses = ["open", "completed", "all"] as const;
 
+/**
+ * Where a prospect stands in the sales pipeline, first to last, then the two ways it ends
+ * without an order (docs/departures.md, "Pipeline stage"). An order ends it the other way:
+ * converting a prospect clears its stage.
+ */
+export const pipelineStages = [
+  "lead",
+  "qualified",
+  "quoted",
+  "follow_up",
+  "not_a_fit",
+  "lost",
+] as const;
+
 /** How far an open sales order has got in production, first to last (`OrdersByStage`). */
 export const orderStages = [
   "waiting_materials",
@@ -69,6 +83,7 @@ export const customerSorts = [
   "code",
   "name",
   "accountType",
+  "stage",
   "rep",
   "city",
   "status",

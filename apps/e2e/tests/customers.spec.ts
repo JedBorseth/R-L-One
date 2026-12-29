@@ -450,6 +450,35 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await expect(page.getByRole("complementary")).toContainText("USD");
 });
 
+test("puts a prospect at a pipeline stage and finds it by stage on the list", async ({ page }) => {
+  const code = testCode();
+  await rpc(page.request, "createCustomer", {
+    code,
+    name: `ZZ Pipeline ${code}`,
+    accountType: "prospect",
+  });
+  await page.goto(`/customers/${code}`);
+  await expect(page.getByRole("heading", { level: 1, name: `ZZ Pipeline ${code}` })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  const sheet = page.getByRole("dialog", { name: /Edit ZZ Pipeline/ });
+  await sheet.getByRole("combobox", { name: "Stage" }).click();
+  await page.getByRole("option", { name: "Quoted", exact: true }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(header.getByText("Quoted", { exact: true })).toBeVisible();
+
+  // The list shows it, and its Stage filter keeps it while leaving out accounts with none.
+  await page.goto(`/customers?q=${code}&f=stage:quoted`);
+  const row = page.getByRole("row").filter({ hasText: code });
+  await expect(row).toContainText("Quoted", { timeout: 15_000 });
+  await page.goto(`/customers?q=${code}&f=stage:lead`);
+  await expect(page.getByText("No matching customers")).toBeVisible({ timeout: 15_000 });
+});
+
 test("lists the account's contact log", async ({ page }) => {
   const code = testCode();
   await openCustomers(page);

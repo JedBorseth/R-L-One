@@ -41,6 +41,7 @@ A wrong entry can be taken back with **Clear** beside it.
   prospect to a customer before saving its first order" and offers the same **Convert to
   customer** button. Converting a quote with an order offers it too.
 - A prospect can't be ordered for until it is converted.
+- Converting clears the prospect's pipeline **Stage**: a customer is out of the pipeline.
 - Home or export, cash account and apply delivery charge carry over.
 
 ## Coming from the old system

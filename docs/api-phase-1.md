@@ -82,9 +82,9 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | RPC | What |
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
-| `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, reps, credit statuses and active or inactive on the server, sorted by any of its columns ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
+| `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, pipeline stages, reps, credit statuses and active or inactive on the server, sorted by any of its columns ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
 | `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
-| `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including the two to five letters its item and quote numbers start with (unique, not XXX). Creating can also open the default ship-to (`shipTo`) and the buyer as its first contact (`buyer`), all in one transaction. |
+| `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including its pipeline stage (`pipelineStage`, cleared by `convertProspect`), the two to five letters its item and quote numbers start with (unique, not XXX). Creating can also open the default ship-to (`shipTo`) and the buyer as its first contact (`buyer`), all in one transaction. |
 | `suggestItemPrefix` | The letters the customer's next item or quote takes: its own, else those its account code starts with, else free ones suggested from its name. |
 | `renameCustomer` | Change an account code; every record that names it follows. |
 | `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |

@@ -1,4 +1,10 @@
-import type { CreditStatus, CustomerAccountType, OnboardingCheck } from "@rl-one/domain";
+import type {
+  CreditStatus,
+  CustomerAccountType,
+  OnboardingCheck,
+  PipelineStage,
+} from "@rl-one/domain";
+import { pipelineStages } from "@rl-one/domain/literals";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -42,6 +48,29 @@ export const accountTypeOptions: ReadonlyArray<FacetOption> = [
   { value: "customer", label: "Customer" },
   { value: "prospect", label: "Prospect" },
 ];
+
+/** How each pipeline stage reads on screen, in pipeline order. */
+export const pipelineStageMeta: Record<
+  PipelineStage,
+  { readonly label: string; readonly tone: Tone; readonly hint: string }
+> = {
+  lead: { label: "Lead", tone: "neutral", hint: "Worth contacting; not yet talking about work" },
+  qualified: { label: "Qualified", tone: "info", hint: "Has work RL could make" },
+  quoted: { label: "Quoted", tone: "info", hint: "Sent a quote; waiting on an answer" },
+  follow_up: { label: "Follow up", tone: "warning", hint: "Due a call or visit" },
+  not_a_fit: { label: "Not a fit", tone: "neutral", hint: "Nothing RL can make for them" },
+  lost: { label: "Lost", tone: "serious", hint: "Went elsewhere" },
+};
+
+export const pipelineStageOptions: ReadonlyArray<FacetOption> = pipelineStages.map((value) => ({
+  value,
+  label: pipelineStageMeta[value].label,
+}));
+
+export function PipelineStageBadge({ stage }: { readonly stage: PipelineStage }) {
+  const meta = pipelineStageMeta[stage];
+  return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
+}
 
 export function CreditStatusBadge({ status }: { readonly status: CreditStatus }) {
   const meta = creditStatusMeta[status];

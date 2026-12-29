@@ -24,6 +24,7 @@ export const customerCsvColumns: ReadonlyArray<CsvColumn<CustomerSummary>> = [
   { header: "Code", value: (c) => c.code },
   { header: "Name", value: (c) => c.name },
   { header: "Type", value: (c) => words(c.accountType) },
+  { header: "Stage", value: (c) => words(c.pipelineStage) },
   { header: "Rep", value: (c) => c.repCode },
   { header: "Credit", value: (c) => words(c.creditStatus) },
   { header: "Cash account", value: (c) => yesNo(c.cashAccount) },
