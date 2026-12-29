@@ -342,14 +342,13 @@ export function KitPartsToOrder() {
       )}
       {proposals.length > 0 && (
         <>
-          <section aria-label="Bought-in parts for kits">
-            <DataTable
-              rows={proposals}
-              columns={columns}
-              rowKey={keyOf}
-              rowProps={(p) => (draft(p).ticked ? { className: "bg-muted" } : {})}
-            />
-          </section>
+          <DataTable
+            label="Bought-in parts for kits"
+            rows={proposals}
+            columns={columns}
+            rowKey={keyOf}
+            rowProps={(p) => (draft(p).ticked ? { className: "bg-muted" } : {})}
+          />
           {error && (
             <div
               role="alert"

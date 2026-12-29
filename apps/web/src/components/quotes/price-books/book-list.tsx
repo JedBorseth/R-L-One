@@ -87,14 +87,13 @@ export function BookList({
     },
   ];
   return (
-    <section aria-label="Price books">
-      <DataTable
-        rows={books}
-        columns={columns}
-        rowKey={(b) => b.code}
-        onRowClick={(b) => onSelect(b.code)}
-        rowProps={(b) => (b.code === selected ? { className: "bg-muted" } : {})}
-      />
-    </section>
+    <DataTable
+      label="Price books"
+      rows={books}
+      columns={columns}
+      rowKey={(b) => b.code}
+      onRowClick={(b) => onSelect(b.code)}
+      rowProps={(b) => (b.code === selected ? { className: "bg-muted" } : {})}
+    />
   );
 }
