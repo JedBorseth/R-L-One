@@ -392,7 +392,7 @@ function SheetLayoutFields({
         what={what === "pad" ? "Pad" : "Blank"}
         onUse={(sheet) => {
           const next = stockSheetOnBox(inputs, sheet, R);
-          if (next) set({ padSheet: next.padSheet });
+          if (next) set({ board: next.board, padSheet: next.padSheet });
         }}
       />
       {ps.mode === "manual" ? (

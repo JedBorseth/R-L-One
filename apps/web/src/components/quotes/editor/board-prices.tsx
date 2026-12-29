@@ -17,6 +17,7 @@ import {
   columnBoardOrder,
   DEFAULT_BOARD_GRADE,
   intText,
+  isHexBoard,
   normalizeBoardSpec,
   type QuotingContext,
   withoutCustomBoard,
@@ -59,11 +60,11 @@ const ONE_BOARD_TYPES: ReadonlySet<QuoteTypeId> = new Set([
   "partition",
 ]);
 
-/** The board a quote prices from the books, or null when it has none (chipboard, other types). */
+/** The board a quote prices from the books, or null when it has none (chipboard, hex, other types). */
 export const quoteBoard = (quoteType: QuoteTypeId, inputs: BaseInputs): BoardSpec | null => {
   if (!ONE_BOARD_TYPES.has(quoteType)) return null;
   const i = inputs as BaseInputs & { readonly board?: BoardSpec; readonly material?: string };
-  if (!i.board) return null;
+  if (!i.board || isHexBoard(i.board)) return null;
   if (quoteType === "partition" && i.material !== "board") return null;
   return i.board;
 };

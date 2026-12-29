@@ -605,6 +605,39 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "cuts a hex pad from the hex stock sheet the quote was priced from",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const thickness = 100000 + Math.floor(Math.random() * 899999);
+          const mill = yield* fixtures.supplier();
+          yield* material(`HEX ${thickness}.0 KRAFT`, [mill]);
+          const sheet = yield* fixtures.boardPart(`HEX ${thickness} Kraft`, 768, 1536);
+          const { quote } = yield* quoteFor("pad", (d) => ({
+            ...(d as object),
+            L: 24,
+            W: 16,
+            board: {
+              wall: "SW",
+              flute: "HC",
+              grade: `HEX${thickness}`,
+              liner: "kraft",
+              upgrades: {},
+              supplier: "auto",
+              custom: { perMSF: 500, supplierName: "", stockPartNo: "ZZ-HEX" },
+            },
+            padSheet: { mode: "stock", stockW: 48, stockL: 96 },
+          }));
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.stockBoardPartId).toBe(sheet.partId);
+          expect(spec.supplierMaterialId).toBeNull();
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "an old quote's item says where it came from, with its letter's prices and files",
       () =>
         Effect.gen(function* () {

@@ -926,8 +926,8 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   `200#`, `200 LB` → `200#`), then the words after it, each a flute (`STOCK_FLUTES`; the
   material's flute code wins when it has one; two flutes = double wall) or a liner word
   (`STOCK_LINER_WORDS`: W, WHT, WHITE, KW → white; K, KRAFT → kraft; COATED, CTD → coated;
-  none → kraft). A grade with any other word (WRA, wax, HEX, a name) is special board and
-  never matches. A sheet matches when grade and liner are equal, and flute (so wall) too
+  none → kraft). Hex is read by its thickness ("Hex board" below). A grade with any other
+  word (WRA, wax, a name) is special board and never matches. A sheet matches when grade and liner are equal, and flute (so wall) too
   when both sides name one, as in rl-erp. To accept a new spelling, add the word to those
   tables.
 - **Upgrades aren't stocked.** A quote with upgrades or extras still lists the plain sheets,
@@ -951,6 +951,35 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   size opens it again. New pad and die cut quotes start on **Custom sheet** (`boxDefaults`), and
   a partition switched to corrugated does too (chipboard's stock mode is the roll); saved quotes
   keep the sheet they were saved with.
+
+### Hex board
+
+Hex (honeycomb) is quoted from stock sheets: no supplier's price book lists it, so before this a
+quote could neither pick it nor see its stock (owner, 2026-12-29). Pads, die cut and each
+board line of a custom quote offer **Hex** beside the flutes (`BoardPicker`'s `hex`,
+`components/quotes/hex-board.tsx`), when the board list has a hex grade.
+
+- **The board.** A hex grade is read by its thickness in inches: `HEX 0.625 KRAFT` is the key
+  `HEX0.625`, flute `HC` (whatever flute the material names), single wall, with the liner words
+  of any grade (`hexThickness`, `parseStockGrade`). Screens and the customer's copy say
+  `0.625" hex`. The thicknesses to pick are those of the active hex grades (`hexGradesOf`). A
+  sheet matches its own thickness and liner only.
+- **The price is the sheet's cost.** `listStockSheets` gives each sheet's `unitCost`: the average
+  of its free pallets, else the part's sheet cost, as the board decision's stock sheets have it
+  (null without a cost on file, and for staff who see neither costs nor the workings). **Use**
+  turns it into $/MSF of that sheet and keeps it on the quote as `BoardSpec.custom` with
+  `stockPartNo` (`boardFromStockSheet`), so the engines price it as a typed board and a later
+  change in the stock's cost does not move the quote. The price reads "stock sheet cost".
+  Waste, handling and margin apply as to any board.
+- **No cost, or hex not in stock.** The column is unpriced ("hex has no price list: choose the
+  stock sheet it is cut from") until a sheet with a cost is chosen or **Your $/MSF** is typed.
+  **Type a price instead** drops the sheet's cost. Another thickness drops it too.
+- **On the sheet.** Pads and die cut take the sheet as their stock sheet; a custom line takes its
+  size, and its number out when the quote has a blank for that line. Hex stacks on the pallet at
+  its thickness (`allowanceOf`).
+- **Converting** picks the stock board part of that size, as for a corrugated stock sheet, else
+  the hex grade on the board list.
+- The Board prices panel is not shown: there are no supplier prices to compare.
 
 ### Pallets and trucks
 

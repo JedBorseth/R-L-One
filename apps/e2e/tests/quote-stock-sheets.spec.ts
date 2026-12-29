@@ -41,6 +41,7 @@ async function stockSheet(
   w: number,
   l: number,
   onHand: number,
+  sheetCost?: number,
 ) {
   const materialId = await material(request, grade);
   const partNo = `ZZE2E-${testCode(8)}`;
@@ -52,6 +53,7 @@ async function stockSheet(
     deckle16ths: w * 16,
     chop16ths: l * 16,
     isStockBoard: true,
+    ...(sheetCost === undefined ? {} : { sheetCost }),
   });
   partsToRetire.push(part.id);
   await rpc(request, "adjustStock", {
@@ -242,6 +244,49 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
   await openQuoteTab(page, "Board and costing");
   await expect(page.getByRole("heading", { name: "Cost breakdown" })).toBeVisible();
   await expect(card(page)).toHaveCount(0);
+});
+
+test("hex: a pad is cut from a hex stock sheet and priced at what the sheet cost", async ({
+  page,
+  request,
+}) => {
+  // 48 × 96 is 32 sq ft: $16 a sheet is $500/MSF. A thickness no real hex has.
+  const sheet = await stockSheet(request, "HEX 7.5 Kraft", 48, 96, 90, 16);
+  const quote = await newQuote(request, {
+    quoteType: "pad",
+    title: `ZZ hex pads ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...(await quoteInputs(request, quote.quoteNo)), W: 16, L: 24 },
+  });
+  await openQuote(page, quote);
+
+  const pickHex = page.getByRole("button", { name: "Hex", exact: true });
+  await pickHex.click();
+  const hex = page.getByRole("region", { name: "Hex board" });
+  await hex.getByLabel("Hex thickness").selectOption({ label: '7.5"' });
+  await expect(hex).toContainText("choose the stock sheet it is cut from");
+
+  await hex.getByRole("button", { name: "Choose a hex sheet…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  const listed = dialog.getByRole("listitem").filter({ hasText: sheet });
+  await expect(listed).toContainText("12 up");
+  await expect(listed).toContainText("$16.00 a sheet");
+  await listed.getByRole("button", { name: "Use 48 × 96" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(hex).toContainText(`$500.00/MSF · stock sheet cost, ${sheet}`);
+  await expect(page.getByLabel("Stock sheet W")).toHaveValue("48");
+  await expect(page.getByLabel("Stock sheet L")).toHaveValue("96");
+  await expect(page.getByLabel("Your $/MSF")).toHaveCount(0);
+
+  // Another way: no sheet's cost, a typed price.
+  await hex.getByRole("button", { name: "Type a price instead" }).click();
+  await expect(page.getByLabel("Your $/MSF")).toBeVisible();
+  await hex.getByRole("button", { name: "Use corrugated board" }).click();
+  await expect(hex).toHaveCount(0);
+  await expect(pickHex).toBeVisible();
 });
 
 /** A quote's stored inputs (the engine's defaults for a new quote). */

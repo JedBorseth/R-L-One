@@ -431,6 +431,18 @@ Why: office feedback was that stopping a quote to set up a board was the worst p
 and most such boards are quoted once and never made. `BoardSpec.custom`, `BoardList`;
 [quoting.md](quoting.md#a-board-that-isnt-listed).
 
+## Hex on a quote is priced from its stock sheet
+
+**The old system** keeps hex (honeycomb) as board grades by thickness, all with a supplier price of
+0, so an estimate in hex costs its board at nothing unless someone types a price.
+
+**RL One** offers **Hex** beside the flutes on pads, die cut and custom quotes. The estimator picks
+the thickness and the stock sheet to cut from, and the quote takes what that sheet cost, kept on
+the quote from then on. Hex with no cost on file has no price until one is typed; it is never $0.
+
+Why: the owner asked to quote hex from stock (2026-12-29). RL buys hex as stock sheets, and no
+supplier list prices it. `boardFromStockSheet`; [quoting.md](quoting.md#hex-board).
+
 ## Linerboard combination: on the grade, or the item's own
 
 **The old system** keeps a board make-up on the material (`PCKm001a`: liners 1-4, mediums 1-3,

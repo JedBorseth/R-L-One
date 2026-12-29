@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { BoardCombination } from "../BoardCombination.ts";
+import { inchesText } from "../Inches.ts";
 import type {
   BoardSpec,
   CustomBoard,
@@ -29,6 +30,9 @@ import type {
  * A board the books don't list can be typed on the quote (`BoardSpec.custom`): `resolve` then
  * gives the typed price and reads no book. `compare` and `priceTiers` still say what the books
  * would charge for that grade, for the supplier comparison.
+ *
+ * Hex (honeycomb) board is in no price book: it carries the cost of the stock sheet it is cut
+ * from the same way (`CustomBoard.stockPartNo`; docs/quoting.md, "Hex board").
  */
 
 // ---------------------------------------------------------------------------------------
@@ -107,6 +111,8 @@ export interface BoardResolution {
   readonly belowMin?: boolean;
   /** Priced from the quote's own typed board (`BoardSpec.custom`), not from a book. */
   readonly custom?: boolean;
+  /** Hex priced at what this stock sheet cost (`CustomBoard.stockPartNo`). */
+  readonly stockPartNo?: string;
 }
 
 export interface BoardGradeOption {
@@ -264,6 +270,38 @@ export const BOARD_STALE_DAYS = 90;
 const GRADE_LABELS: Readonly<Record<string, string>> = { "275#A": "275# A (68/23/68)" };
 
 // ---------------------------------------------------------------------------------------
+// Hex (honeycomb) board
+
+/** The flute code hex grades carry on the board list. */
+export const HEX_FLUTE = "HC";
+
+/** A hex board's thickness in inches from its grade key ("HEX0.625" → 0.625); null for other board. */
+export const hexThickness = (grade: string | null | undefined): number | null => {
+  const m = /^HEX(\d+(?:\.\d+)?)$/.exec(String(grade ?? ""));
+  const v = m ? Number(m[1]) : 0;
+  return v > 0 ? v : null;
+};
+
+/** The grade key of hex this many inches thick: 1 → "HEX1". */
+export const hexGradeKey = (thickness: number): string => `HEX${thickness}`;
+
+export const isHexBoard = (board: Pick<BoardSpec, "grade">): boolean =>
+  hexThickness(board.grade) !== null;
+
+/** Hex board as a quote picks it, before it has a price. */
+export const hexBoardSpec = (grade: string, liner: BoardLiner = "kraft"): BoardSpec => ({
+  wall: "SW",
+  flute: HEX_FLUTE,
+  grade,
+  liner,
+  upgrades: {},
+  supplier: "auto",
+});
+
+/** Why hex has no price yet: no supplier's price book lists it. */
+export const HEX_UNPRICED = "hex has no price list: choose the stock sheet it is cut from";
+
+// ---------------------------------------------------------------------------------------
 // Helpers
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -283,9 +321,11 @@ export const boardMoney = (n: number, currency: string = "CAD") => {
 };
 const n2 = (n: number) => money2Format.format(Number(n) || 0);
 
-/** "ECT32" → "32 ECT", "200#" → "200# test", "NT" → "Non-test". */
+/** "ECT32" → "32 ECT", "200#" → "200# test", "HEX1" → '1" hex', "NT" → "Non-test". */
 export const gradeLabel = (key: string | null | undefined): string => {
   const s = String(key ?? "");
+  const hex = hexThickness(s);
+  if (hex !== null) return `${inchesText(hex)}" hex`;
   const known = GRADE_LABELS[s];
   if (known) return known;
   const m = s.match(/^ECT(\d+)$/);
@@ -328,6 +368,8 @@ export const nonskidVariant = (v: unknown): NonskidVariant | null =>
 
 /** How every screen names the price of a board typed on the quote. */
 export const CUSTOM_BOARD_TEXT = "custom board, price typed";
+/** How every screen names the price of hex cut from a stock sheet. */
+export const STOCK_COST_TEXT = "stock sheet cost";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -345,6 +387,9 @@ export const normalizeCustomBoard = (raw: unknown): CustomBoard | null => {
     supplierName: typeof r.supplierName === "string" ? r.supplierName : "",
     ...(typeof r.goodUntil === "string" && ISO_DAY.test(r.goodUntil)
       ? { goodUntil: r.goodUntil as NonNullable<CustomBoard["goodUntil"]> }
+      : {}),
+    ...(typeof r.stockPartNo === "string" && r.stockPartNo !== ""
+      ? { stockPartNo: r.stockPartNo }
       : {}),
   } as CustomBoard;
 };
@@ -886,7 +931,9 @@ export const makeBoardPricer = (
   const label = (spec: BoardSpec) => {
     const s = normalizeBoardSpec(spec);
     const parts: Array<string> = [];
-    let head = (s.flute ? `${s.flute} flute ` : "") + (s.grade ? gradeLabel(s.grade) : "board");
+    let head =
+      (s.flute && !isHexBoard(s) ? `${s.flute} flute ` : "") +
+      (s.grade ? gradeLabel(s.grade) : "board");
     if (s.wall === "DW") head += " DW";
     parts.push(head);
     if (s.liner === "white") parts.push("white top");
@@ -1109,6 +1156,7 @@ export const makeBoardPricer = (
     const rate = currency === "USD" ? fxRate : 1;
     const perMSFCAD = c.perMSF * rate;
     const supplier = c.supplierName.trim();
+    const source = c.stockPartNo ? `${STOCK_COST_TEXT} (${c.stockPartNo})` : CUSTOM_BOARD_TEXT;
     return {
       ...failed(s, {}),
       ok: true,
@@ -1119,7 +1167,8 @@ export const makeBoardPricer = (
       perMSF: c.perMSF,
       perMSFCAD,
       custom: true,
-      label: `${supplier ? `${supplier}, ` : ""}${CUSTOM_BOARD_TEXT}: ${boardMoney(c.perMSF, currency)}/MSF${
+      ...(c.stockPartNo ? { stockPartNo: c.stockPartNo } : {}),
+      label: `${supplier ? `${supplier}, ` : ""}${source}: ${boardMoney(c.perMSF, currency)}/MSF${
         currency === "USD" ? ` ≈ ${boardMoney(perMSFCAD, "CAD")} CAD` : ""
       }`,
       warnings: expired(c.goodUntil, today)
@@ -1133,6 +1182,14 @@ export const makeBoardPricer = (
   const resolve = (spec: BoardSpec, msf: number): BoardResolution => {
     const s = normalizeBoardSpec(spec);
     if (s.custom) return resolveCustom(s, s.custom);
+    const r = resolveListed(s, msf);
+    return !r.ok && isHexBoard(s) ? { ...r, reason: HEX_UNPRICED } : r;
+  };
+
+  const resolveListed = (
+    s: ReturnType<typeof normalizeBoardSpec>,
+    msf: number,
+  ): BoardResolution => {
     if (s.supplier !== "auto") {
       const b = byCode.get(s.supplier);
       if (b) {

@@ -2,7 +2,7 @@ import type { BoardSpec } from "../../Quote.ts";
 import { num } from "../common.ts";
 import type { CalcColumn, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "../types.ts";
 import { type BoxGeometry, calcBoxes } from "./boxes/calc.ts";
-import { FLAP_STYLES, fluteKey } from "./boxes/geometry.ts";
+import { allowanceOf, FLAP_STYLES } from "./boxes/geometry.ts";
 import {
   type BoxesInputs,
   type BoxStyleId,
@@ -184,8 +184,7 @@ export const FLAP_LAYERS: Readonly<Record<FlapStyle, number>> = {
 
 /** Board caliper (inches) from the boxes' flute allowance table. */
 export const boxCaliper = (board: BoardSpec, ctx: QuotingContext): number => {
-  const R = boxesRatesOf(ctx);
-  return num(R.allow[fluteKey({ board }, R)]?.cal);
+  return num(allowanceOf({ board }, boxesRatesOf(ctx)).cal);
 };
 
 /** Slotted boxes inputs for one piece: gluing off, no margin, quantity columns = `qtys`. */

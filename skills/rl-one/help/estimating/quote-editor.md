@@ -159,7 +159,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   has a flute: a new board starts in C. A quote saved without a flute opens showing its wall's
   default (C, or BC for double wall), kept once you change the board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
   has one. **Your $/MSF** prices the board
-  yourself when no book can.
+  yourself when no book can. Pads, die cut and custom quotes also have **Hex**, after the flutes
+  ([how](quote-hex-board.md)).
   - **Upgrades** lists every upgrade the price books offer for the board, with its price. The
     most-used ones come first, in bold, under **Common upgrades**: WRA, 33# medium, 35# white top
     and 56# white top, each only when a book offers it for this grade. The rest follow as before
@@ -318,5 +319,6 @@ kept their rates follows the quoting settings until you type one.
 
 - [Quote a new box](quote-a-new-box.md)
 - [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
+- [Quote hex from stock](quote-hex-board.md)
 - [Quotes list](quotes-list.md)
 - [Quoting rates and settings](quoting-rates.md)
