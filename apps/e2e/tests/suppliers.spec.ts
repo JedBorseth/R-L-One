@@ -66,6 +66,12 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
 
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Edit supplier" });
+  // The whole supplier is in view on an office screen, first field to last, without scrolling.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(sheet.getByLabel("Name", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByLabel("Notes", { exact: true })).toBeInViewport({ ratio: 1 });
+  if (size) await page.setViewportSize(size);
   await sheet.getByLabel("Name", { exact: true }).fill("ZZ Playwright Board Mill Ltd");
   await sheet.getByLabel("Notes", { exact: true }).fill("Delivers Tuesdays");
   await sheet.getByRole("button", { name: "Save changes" }).click();

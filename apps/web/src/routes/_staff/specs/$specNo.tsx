@@ -45,7 +45,7 @@ import {
   VersionList,
 } from "@/components/specs/spec-detail";
 import { SpecDocuments } from "@/components/specs/spec-documents";
-import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
+import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
 import { SpecFlags } from "@/components/specs/spec-flags";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
@@ -224,7 +224,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         actions={
           <>
             <SpecStatusActions spec={spec} checks={checks} />
-            {canEditDesign && <SpecEditSheet spec={spec} />}
+            {canEditDesign && <SpecEditDialog spec={spec} />}
             {orderable && (
               <Button size="sm" asChild>
                 <Link to="/orders/new" search={{ customer: spec.customerCode, spec: spec.specNo }}>
