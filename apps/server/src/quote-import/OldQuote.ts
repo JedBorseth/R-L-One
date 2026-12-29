@@ -73,7 +73,7 @@ const CUSTOM_STYLE: Readonly<Record<string, string>> = {
   "101": "Die-cut",
 };
 
-/** The board as a quote picks it; null when it is not corrugated board with a flute. */
+/** The board as a quote picks it; null when it is neither hex nor corrugated board with a flute. */
 export const boardOf = (text: string | null): BoardSpec | null => {
   const g = text === null ? null : parseStockGrade(text);
   return g === null || g.wall === null || g.flute === null

@@ -23,6 +23,7 @@ import {
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
+  stockSheetOnLine,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { useState } from "react";
@@ -285,6 +286,7 @@ function BoardSection({
           key={i}
           i={i}
           line={ln}
+          blank={i === 0 ? inputs.blank : null}
           ctx={ctx}
           top={top}
           readOnly={readOnly}
@@ -312,6 +314,7 @@ function BoardSection({
 function BoardLineRow({
   i,
   line,
+  blank,
   ctx,
   top,
   readOnly,
@@ -320,6 +323,8 @@ function BoardLineRow({
 }: {
   readonly i: number;
   readonly line: CustomBoardLine;
+  /** The quote's blank, cut from its first line; null when the line has none. */
+  readonly blank: CustomInputs["blank"];
   readonly ctx: QuoteFormProps["ctx"];
   readonly top: CalcColumn | null;
   readonly readOnly: boolean;
@@ -404,6 +409,11 @@ function BoardLineRow({
           }
           compact
           readOnly={readOnly}
+          hex={{
+            pieces: blank ? [blank] : [],
+            rotate: true,
+            onUse: (sheet) => onChange(stockSheetOnLine(line, sheet, blank)),
+          }}
         />
       )}
       {/* A board that isn't listed carries its own price. */}

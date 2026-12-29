@@ -13,6 +13,7 @@ import {
   QuoteVersion,
   QuotingSetup,
   type StaffUser,
+  StockSheet,
   seesQuoteWorkings,
 } from "@rl-one/domain";
 import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
@@ -192,6 +193,15 @@ export const redactQuoteEmailed = (user: StaffUser, r: QuoteEmailed): QuoteEmail
 
 export const redactConvertResult = (user: StaffUser, r: ConvertQuoteResult): ConvertQuoteResult =>
   new ConvertQuoteResult({ ...r, quote: redactQuote(user, r.quote) });
+
+/**
+ * A quote's stock sheet as `user` may see it: its cost prices hex, so it goes, like the rate
+ * tables, to staff who see costs or the workings.
+ */
+export const redactStockSheet = (user: StaffUser, s: StockSheet): StockSheet =>
+  user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))
+    ? s
+    : new StockSheet({ ...s, unitCost: null });
 
 /**
  * The quoting setup as `user` may see it. The rate tables, price books and costing settings

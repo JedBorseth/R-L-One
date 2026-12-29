@@ -1,9 +1,17 @@
 import type { BoardSpec, Wall } from "../Quote.ts";
-import { type BoardLiner, gradeLabel } from "./board.ts";
+import {
+  type BoardLiner,
+  gradeLabel,
+  HEX_FLUTE,
+  hexGradeKey,
+  hexThickness,
+  isHexBoard,
+} from "./board.ts";
 import { num } from "./common.ts";
 import { BOX_STYLES, blankInUse } from "./types/boxes/geometry.ts";
 import { applyStyle, type BoxesInputs } from "./types/boxes/inputs.ts";
 import type { BoxesRates } from "./types/boxes/rates.ts";
+import type { CustomBoardLine } from "./types/custom.ts";
 import type { PartitionRates } from "./types/partition/rates.ts";
 import { type PartitionInputs, partitionGeometry } from "./types/partition.ts";
 
@@ -15,8 +23,9 @@ import { type PartitionInputs, partitionGeometry } from "./types/partition.ts";
  *
  * Matching (docs/quoting.md, "Stock sheets"): an RL One board grade is free text
  * ("ECT 32 C", "ECT32 B White", "200# BC"), so it is read into grade, flute, wall and liner by
- * `parseStockGrade` and compared with the quote's `BoardSpec`. A grade with any word this does
- * not know (WRA, wax, HEX, a customer's name) is special board and never matches.
+ * `parseStockGrade` and compared with the quote's `BoardSpec`. Hex (honeycomb) grades name a
+ * thickness instead ("HEX 1.0 Kraft"). A grade with any word this does not know (WRA, wax, a
+ * customer's name) is special board and never matches.
  */
 
 // ---------------------------------------------------------------------------------------
@@ -24,7 +33,7 @@ import { type PartitionInputs, partitionGeometry } from "./types/partition.ts";
 
 /** A stock board grade read from its text: the quote's grade key, flute, wall and liner. */
 export interface StockBoardGrade {
-  /** The quote's grade key: "ECT32", "200#". */
+  /** The quote's grade key: "ECT32", "200#", "HEX1". */
   readonly grade: string;
   /** null when neither the grade text nor the material names a flute. */
   readonly flute: string | null;
@@ -69,6 +78,8 @@ const GRADE_PATTERNS: ReadonlyArray<readonly [RegExp, (n: string) => string]> = 
   [/^ECT\s*(\d+)\b/, (n) => `ECT${n}`],
   [/^(\d+)\s*ECT\b/, (n) => `ECT${n}`],
   [/^(\d+)\s*(?:#|LBS?\b)/, (n) => `${n}#`],
+  // Hex by its thickness in inches: "HEX 1.0", "HEX 0.625".
+  [/^HEX\s*(\d*\.?\d+)"?(?=\s|$)/, (n) => hexGradeKey(Number(n))],
 ];
 
 const readGrade = (text: string): { readonly grade: string; readonly rest: string } | null => {
@@ -86,8 +97,9 @@ export const stockGradeKey = (grade: string): string => {
   return g && g.rest === "" ? g.grade : grade.trim().toUpperCase().replace(/\s+/g, "");
 };
 
-/** Two flutes (BC, EB) make double wall. */
-export const fluteWall = (flute: string): Wall => (flute.length >= 2 ? "DW" : "SW");
+/** Two flutes (BC, EB) make double wall; hex (HC) is one board. */
+export const fluteWall = (flute: string): Wall =>
+  flute.length >= 2 && flute !== HEX_FLUTE ? "DW" : "SW";
 
 /**
  * Reads a board grade's text (and the material's flute code, which wins when set) into what a
@@ -99,7 +111,9 @@ export const parseStockGrade = (
 ): StockBoardGrade | null => {
   const g = readGrade(text);
   if (!g) return null;
-  let flute: string | null = null;
+  const hex = g.grade.startsWith("HEX");
+  if (hex && hexThickness(g.grade) === null) return null;
+  let flute: string | null = hex ? HEX_FLUTE : null;
   let liner: BoardLiner | null = null;
   for (const word of g.rest === "" ? [] : g.rest.split(" ")) {
     if (STOCK_FLUTES.includes(word) && flute === null) {
@@ -113,7 +127,7 @@ export const parseStockGrade = (
     }
     return null;
   }
-  const f = materialFlute ? materialFlute.trim().toUpperCase() : flute;
+  const f = materialFlute && !hex ? materialFlute.trim().toUpperCase() : flute;
   return { grade: g.grade, flute: f, wall: f ? fluteWall(f) : null, liner: liner ?? "kraft" };
 };
 
@@ -163,12 +177,12 @@ export const boardHasUpgrades = (board: BoardSpec): boolean =>
   Object.values(board.upgrades).some((v) => v !== false && v !== "") ||
   (board.extras?.length ?? 0) > 0;
 
-/** "32 ECT C flute kraft", "48 ECT DW BC flute white" (rl-erp's card heading). */
+/** "32 ECT C flute kraft", "48 ECT DW BC flute white" (rl-erp's card heading); '1" hex kraft'. */
 export const stockBoardText = (board: StockBoardQuery): string =>
   [
     gradeLabel(board.grade),
     board.wall === "DW" ? "DW" : "",
-    board.flute ? `${board.flute} flute` : "",
+    board.flute && !isHexBoard(board) ? `${board.flute} flute` : "",
     board.liner,
   ]
     .filter(Boolean)
@@ -268,6 +282,64 @@ export const rankStockSheets = <S extends StockSheetSize>(
     );
 
 // ---------------------------------------------------------------------------------------
+// Hex board (docs/quoting.md, "Hex board")
+
+/** The stock sheet "Use" was pressed on: its size and, to price hex, what it cost. */
+export interface ChosenStockSheet {
+  readonly sheetW: number;
+  readonly sheetL: number;
+  readonly partNo?: string;
+  readonly unitCost?: number | null;
+}
+
+/** One hex board on the board list: a thickness and liner. */
+export interface HexGrade {
+  readonly grade: string;
+  readonly liner: BoardLiner;
+  /** Inches. */
+  readonly thickness: number;
+}
+
+/** The hex boards among the board list's grades, thinnest first, each once. */
+export const hexGradesOf = (
+  materials: ReadonlyArray<{ readonly grade: string; readonly fluteCode: string | null }>,
+): ReadonlyArray<HexGrade> => {
+  const out = new Map<string, HexGrade>();
+  for (const m of materials) {
+    const g = parseStockGrade(m.grade, m.fluteCode);
+    const thickness = g ? hexThickness(g.grade) : null;
+    if (g && thickness !== null) {
+      out.set(`${g.grade}|${g.liner}`, { grade: g.grade, liner: g.liner, thickness });
+    }
+  }
+  return [...out.values()].sort(
+    (a, b) => a.thickness - b.thickness || a.liner.localeCompare(b.liner),
+  );
+};
+
+/**
+ * A quote's board cut from `sheet`. No price book lists hex, so hex takes what that sheet cost,
+ * per MSF of the sheet, and keeps it: a later change in the stock's cost does not move the
+ * quote. A sheet with no cost on file leaves hex unpriced, for a typed $/MSF. Other board
+ * stays priced from the books.
+ */
+export const boardFromStockSheet = (board: BoardSpec, sheet: ChosenStockSheet): BoardSpec => {
+  if (!isHexBoard(board)) return board;
+  const { custom: _was, ...plain } = board;
+  const sqft = (num(sheet.sheetW) * num(sheet.sheetL)) / 144;
+  const cost = num(sheet.unitCost);
+  if (!(sqft > 0 && cost > 0)) return plain;
+  return {
+    ...plain,
+    custom: {
+      perMSF: Math.round((cost / sqft) * 1000 * 10000) / 10000,
+      supplierName: "",
+      ...(sheet.partNo ? { stockPartNo: sheet.partNo } : {}),
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------------------
 // The quote types
 
 /** Box quotes: the blank; pads and die cut may turn, other boxes keep their direction. */
@@ -282,16 +354,22 @@ export const boxStockPieces = (
 
 /**
  * "Use" on a box quote: pads and die cut cut from that stock sheet (stock layout); other boxes
- * order that sheet at its number up. null when the blank does not fit.
+ * order that sheet at its number up. null when the blank does not fit. Hex takes the sheet's
+ * cost (`boardFromStockSheet`).
  */
 export const stockSheetOnBox = (
   inputs: BoxesInputs,
-  sheet: { readonly sheetW: number; readonly sheetL: number },
+  sheet: ChosenStockSheet,
   R: BoxesRates,
 ): BoxesInputs | null => {
   const st = BOX_STYLES[inputs.style];
+  const board = boardFromStockSheet(inputs.board, sheet);
   if (st.padSheet) {
-    return { ...inputs, padSheet: { mode: "stock", stockW: sheet.sheetW, stockL: sheet.sheetL } };
+    return {
+      ...inputs,
+      board,
+      padSheet: { mode: "stock", stockW: sheet.sheetW, stockL: sheet.sheetL },
+    };
   }
   const b = blankInUse(applyStyle(inputs, R), R);
   if (!(b.w > 0 && b.l > 0)) return null;
@@ -306,10 +384,27 @@ export const stockSheetOnBox = (
   };
   return {
     ...inputs,
+    board,
     orderSheets: [
       { ...first, auto: false, sheetW: sheet.sheetW, sheetL: sheet.sheetL, up },
       ...inputs.orderSheets.slice(1),
     ],
+  };
+};
+
+/** "Use" on a custom quote's board line: that sheet, at the blank's number up when it has one. */
+export const stockSheetOnLine = (
+  line: CustomBoardLine,
+  sheet: ChosenStockSheet,
+  blank: { readonly w: number; readonly l: number } | null,
+): CustomBoardLine => {
+  const up = blank ? stockSheetFit(sheet.sheetW, sheet.sheetL, [blank], true).up : null;
+  return {
+    ...line,
+    sheetW: sheet.sheetW,
+    sheetL: sheet.sheetL,
+    ...(up !== null && up > 0 ? { outs: up } : {}),
+    board: line.board && boardFromStockSheet(line.board, sheet),
   };
 };
 

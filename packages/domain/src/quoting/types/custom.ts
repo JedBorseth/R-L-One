@@ -1,5 +1,10 @@
 import type { BoardSpec } from "../../Quote.ts";
-import { type BoardResolution, CUSTOM_BOARD_TEXT, customBoardPart } from "../board.ts";
+import {
+  type BoardResolution,
+  CUSTOM_BOARD_TEXT,
+  customBoardPart,
+  STOCK_COST_TEXT,
+} from "../board.ts";
 import {
   breakGp,
   ceil16,
@@ -499,13 +504,14 @@ const normalizeTooling = (v: unknown): CustomTooling => {
 // ---------------------------------------------------------------------------------------
 // Costing (calc.js quoteOne)
 
-export type CustomCostSource = "override" | "book" | "manual" | "board" | "none";
+export type CustomCostSource = "override" | "book" | "manual" | "board" | "stock" | "none";
 
 export const CUSTOM_COST_SOURCE_TEXT: Readonly<Record<CustomCostSource, string>> = {
   override: "your price",
   book: "price book, to size",
   manual: "your $/MSF, to size",
   board: `${CUSTOM_BOARD_TEXT}, to size`,
+  stock: STOCK_COST_TEXT,
   none: "no price yet",
 };
 
@@ -551,7 +557,7 @@ export const customLineSheetCost = (
     const res = ctx.board.resolve(line.board, msf);
     return {
       costPerSheet: (res.perMSFCAD * area) / 1000,
-      source: "board",
+      source: res.stockPartNo ? "stock" : "board",
       perMSF: res.perMSFCAD,
       setup: 0,
       resolution: res,
@@ -1103,6 +1109,9 @@ const sheetShare = (ln: CustomBoardLine) => {
     layout: { across: 1, along: outs, turned: false },
   };
 };
+/** The stock sheet a line of hex is cut from, which its job takes from stock. */
+const lineStockSheet = (ln: CustomBoardLine | undefined) =>
+  ln?.board?.custom?.stockPartNo ? { stockSheet: { w: ln.sheetW, l: ln.sheetL } } : {};
 const SHARE_NOTE = "Blank worked out from the sheet and its number out: check it on the item";
 
 const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
@@ -1179,6 +1188,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       numberUp: outs,
       ...(own ? {} : { layout: share.layout }),
       orderedSheet: { widthIn: ln.sheetW, lengthIn: ln.sheetL, custom: true },
+      ...lineStockSheet(ln),
       dieCut: I.style === "Die-cut",
       board: ln.board,
       boardLabel,
@@ -1210,6 +1220,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     colours: 0,
     board: first?.board ?? null,
     boardLabel: d.boardLabel,
+    ...lineStockSheet(first),
     route,
     sheets: orderSheets,
     jobNotes: notes,

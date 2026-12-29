@@ -11,6 +11,7 @@ import {
   defaultBoxesRates,
   inchesText,
   intText,
+  isHexBoard,
   type QuotingContext,
   round16,
   scoreOverrideMismatch,
@@ -36,6 +37,7 @@ import {
   span,
   TextInput,
 } from "../../fields.tsx";
+import type { HexOffer } from "../../hex-board.tsx";
 import { StockSheetsCard } from "../../stock-sheets-card.tsx";
 import { BoardAndPrice } from "../board-and-price.tsx";
 import type { QuoteFormProps } from "../form-types.ts";
@@ -319,6 +321,18 @@ export function BoardSection({
 }: BoxFormProps & { readonly set: SetInputs }) {
   const firstMsf =
     result.columns.find((c) => c.key !== "small")?.msf ?? result.columns[0]?.msf ?? undefined;
+  // Pads and die cuts can be cut from hex: a box can't be folded from it.
+  const R = ratesFor(ctx);
+  const hex: HexOffer | undefined = BOX_STYLES[inputs.style].padSheet
+    ? {
+        ...boxStockPieces(inputs, R),
+        what: inputs.style === "pad" ? "Pad" : "Blank",
+        onUse: (sheet) => {
+          const next = stockSheetOnBox(inputs, sheet, R);
+          if (next) set({ board: next.board, padSheet: next.padSheet });
+        },
+      }
+    : undefined;
   return (
     <QuoteSection
       title="Board"
@@ -327,6 +341,7 @@ export function BoardSection({
         <p>
           Your $/MSF prices the board yourself: use it when the books can't price it. Blank takes
           the price book's. Single or double wall boxes follow the board's wall.
+          {hex && " Hex is priced at what the stock sheet you choose cost."}
         </p>
       }
     >
@@ -339,7 +354,7 @@ export function BoardSection({
               allowBlank
               min={0}
               value={inputs.msfOverride}
-              placeholder="book"
+              placeholder={isHexBoard(inputs.board) ? "" : "book"}
               onChange={(msfOverride) =>
                 set({ msfOverride: msfOverride && msfOverride > 0 ? msfOverride : null })
               }
@@ -354,6 +369,7 @@ export function BoardSection({
           msf={firstMsf ?? undefined}
           compact
           readOnly={readOnly}
+          hex={hex}
         />
       </BoardAndPrice>
     </QuoteSection>

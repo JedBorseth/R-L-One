@@ -1,5 +1,5 @@
 import type { BoardSpec, QuotingSettingsValue } from "../../../Quote.ts";
-import { type BoardResolution, CUSTOM_BOARD_TEXT } from "../../board.ts";
+import { type BoardResolution, CUSTOM_BOARD_TEXT, STOCK_COST_TEXT } from "../../board.ts";
 import {
   breakGp,
   ceilInt,
@@ -557,7 +557,9 @@ export const calcBoxes = (
     const tier = bp.manual
       ? "your $/MSF"
       : bp.res?.custom
-        ? CUSTOM_BOARD_TEXT
+        ? bp.res.stockPartNo
+          ? STOCK_COST_TEXT
+          : CUSTOM_BOARD_TEXT
         : [bp.res?.supplier, bp.res?.tier?.label].filter((x) => x).join(" ");
     Object.assign(values, {
       sqft: c.bracket ?? qty * sqftPc,

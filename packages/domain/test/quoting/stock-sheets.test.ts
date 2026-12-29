@@ -61,10 +61,26 @@ describe("parseStockGrade", () => {
 
   it("leaves out special board and non-corrugated grades", () => {
     expect(parseStockGrade("ECT 44 C WRA")).toBeNull();
-    expect(parseStockGrade("HEX 1.0 Kraft")).toBeNull();
     expect(parseStockGrade("40pt Chipboard")).toBeNull();
     expect(parseStockGrade("ECT Trim")).toBeNull();
     expect(parseStockGrade("ECT 32 B C")).toBeNull();
+  });
+});
+
+describe("parseStockGrade on hex", () => {
+  it("reads the thickness and liner, whatever flute the material names", () => {
+    expect(parseStockGrade("HEX 1.0 Kraft", "HC")).toEqual({
+      grade: "HEX1",
+      flute: "HC",
+      wall: "SW",
+      liner: "kraft",
+    });
+    expect(parseStockGrade("HEX 0.625 KRAFT")).toMatchObject({ grade: "HEX0.625", flute: "HC" });
+    expect(parseStockGrade("HEX 2.0 White")).toMatchObject({ grade: "HEX2", liner: "white" });
+    // No thickness, or a word it does not know, is special board.
+    expect(parseStockGrade("HEX KRAFT")).toBeNull();
+    expect(parseStockGrade("HEX 0 KRAFT")).toBeNull();
+    expect(parseStockGrade("HEX 1.0 WRA")).toBeNull();
   });
 });
 

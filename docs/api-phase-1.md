@@ -782,7 +782,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, and optionally a sales order. |
-| `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |
+| `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card, with what a sheet cost (it prices hex) for staff who see costs or a quote's workings. |
 | `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. `savePriceIncrease` takes the draft as the form opened with it (`seen`) and refuses with `InvalidState` when somebody else has changed it since. |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |
 | `priceIncreaseLetters` | The letter to each customer an increase covers: the %, the date and their prices before and after. |

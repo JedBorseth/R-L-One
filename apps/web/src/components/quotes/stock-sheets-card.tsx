@@ -4,6 +4,7 @@ import {
   boardHasUpgrades,
   inchesText,
   intText,
+  isHexBoard,
   rankStockSheets,
   type StockSheetFit,
   type StockSheetPiece,
@@ -23,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatMoney } from "@/lib/format";
 import { stockSheetsAtom } from "@/rpc/stock-sheets";
 import { QuoteHint, QuoteSection } from "./fields.tsx";
 
@@ -67,6 +69,7 @@ function FitLine({ fit, what }: { readonly fit: StockSheetFit; readonly what: st
 
 interface StockSheetListProps {
   readonly board: BoardSpec;
+  /** What is cut from the sheet; none (a custom line with no blank) offers every sheet. */
   readonly pieces: ReadonlyArray<StockSheetPiece>;
   readonly rotate: boolean;
   readonly onUse: (sheet: StockSheet) => void;
@@ -95,6 +98,8 @@ function StockSheetList({
   const query = stockBoardQuery(board);
   const result = useAtomValue(stockSheetsAtom(query));
   const upgrades = boardHasUpgrades(board);
+  // Hex is priced at what its sheet cost, so its sheets say it.
+  const hex = isHexBoard(board);
   const sheets = AsyncResult.isSuccess(result) ? result.value : null;
   const ranked = useMemo(
     () => (sheets ? rankStockSheets(sheets, pieces, rotate) : []),
@@ -134,10 +139,18 @@ function StockSheetList({
                   {s.locations.length > 0 ? ` · ${s.locations.join(", ")}` : ""} · {s.partNo}
                 </span>
                 <div className="text-xs tabular-nums">
-                  <FitLine fit={s.fit} what={what} />
+                  {pieces.length > 0 && <FitLine fit={s.fit} what={what} />}
+                  {hex && (
+                    <span className="text-muted-foreground">
+                      {pieces.length > 0 && " · "}
+                      {s.unitCost === null
+                        ? "no cost on file: type a price"
+                        : `${formatMoney(s.unitCost)} a sheet`}
+                    </span>
+                  )}
                 </div>
               </div>
-              {s.fit.fits && !readOnly && (
+              {(s.fit.fits || pieces.length === 0) && !readOnly && (
                 <Button
                   type="button"
                   size="sm"
@@ -198,8 +211,10 @@ export function StockSheetDialog({
         <DialogHeader>
           <DialogTitle>Choose a stock sheet</DialogTitle>
           <DialogDescription>
-            Full sheets on hand of {stockBoardText(stockBoardQuery(props.board))}, least trim first,
-            with the share of each sheet the job uses.
+            Full sheets on hand of {stockBoardText(stockBoardQuery(props.board))}
+            {props.pieces.length > 0
+              ? ", least trim first, with the share of each sheet the job uses."
+              : ", most on hand first."}
           </DialogDescription>
         </DialogHeader>
         <div className="-mx-1 max-h-[60vh] overflow-y-auto px-1">

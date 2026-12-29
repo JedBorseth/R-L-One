@@ -159,7 +159,9 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "part number, sheet width and length (sheetW, sheetL in inches), free sheets (onHand), " +
       "all sheets including those held for jobs (physical) and where they are. All four fields " +
       "are required: wall SW (single) or DW (double), flute (null for any), grade such as ECT32 " +
-      "or 200#, and liner kraft, white or coated. Sizes with no free sheets, and special board " +
-      "(wax, WRA), never show.",
+      "or 200#, and liner kraft, white or coated. Hex (honeycomb) board is wall SW, flute HC and " +
+      "grade HEX with its thickness in inches (HEX1, HEX0.625). unitCost is what a sheet cost in " +
+      "CAD, null when not on file or not yours to see. Sizes with no free sheets, and special " +
+      "board (wax, WRA), never show.",
   }),
 ];

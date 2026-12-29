@@ -15,6 +15,9 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
  * for one job, and anything else not flagged, is left out. Grades are free text in RL One, so
  * the rows are read here and matched with the domain's `parseStockGrade` / `stockBoardMatches`
  * (a few dozen stock sizes; no need to match in SQL).
+ *
+ * A sheet's cost is what the free pallets cost on average, else the part's sheet cost, as the
+ * board decision's stock sheets have it; the handler keeps it from staff who may not see it.
  */
 
 const SheetRow = Schema.Struct({
@@ -28,6 +31,7 @@ const SheetRow = Schema.Struct({
   onHand: Schema.Number,
   physical: Schema.Number,
   locations: Schema.Array(Schema.String),
+  unitCost: Schema.NullOr(Schema.Number),
 });
 
 export class StockSheetRepo extends Context.Service<
@@ -46,12 +50,17 @@ export class StockSheetRepo extends Context.Service<
           SELECT p.id AS "partId", p.part_no AS "partNo", p.description,
                  m.grade AS "materialGrade", m.flute_code AS "fluteCode",
                  p.deckle_16ths AS "deckle16ths", p.chop_16ths AS "chop16ths",
-                 s.free::float8 AS "onHand", s.physical::float8 AS physical, s.locations
+                 s.free::float8 AS "onHand", s.physical::float8 AS physical, s.locations,
+                 nullif(CASE WHEN s.cost > 0 THEN s.cost / s.free
+                             ELSE coalesce(p.sheet_cost, 0) END, 0)::float8 AS "unitCost"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           CROSS JOIN LATERAL (
             SELECT coalesce(sum(pl.quantity), 0) AS physical,
                    coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL), 0) AS free,
+                   coalesce(
+                     sum(pl.quantity * pl.unit_cost) FILTER (WHERE pl.works_order_no IS NULL), 0
+                   ) AS cost,
                    coalesce(
                      array_agg(pl.location_code ORDER BY pl.quantity DESC)
                        FILTER (WHERE pl.works_order_no IS NULL),
@@ -78,6 +87,7 @@ export class StockSheetRepo extends Context.Service<
               onHand: r.onHand,
               physical: r.physical,
               locations: [...new Set(r.locations)],
+              unitCost: r.unitCost,
             }),
           ];
         });

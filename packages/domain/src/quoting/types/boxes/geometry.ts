@@ -1,3 +1,4 @@
+import { hexThickness } from "../../board.ts";
 import { num, round16 } from "../../common.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./inputs.ts";
 import type { BoxesRates, FluteAllowance } from "./rates.ts";
@@ -302,8 +303,12 @@ export const fluteKey = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string
   return isDw(inp) ? "BC" : "C";
 };
 
-export const allowanceOf = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): FluteAllowance =>
-  R.allow[fluteKey(inp, R)] ?? { l: 0, w: 0, d: 0, cal: 0 };
+/** Hex has no flute: it is as thick as its grade says, with no allowance. */
+export const allowanceOf = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): FluteAllowance => {
+  const hex = hexThickness(inp.board.grade);
+  if (hex !== null) return { l: 0, w: 0, d: 0, cal: hex };
+  return R.allow[fluteKey(inp, R)] ?? { l: 0, w: 0, d: 0, cal: 0 };
+};
 
 export const flapSpecOf = (inp: BoxesInputs): FlapSpec | null =>
   inp.style === "slotted" ? (FLAP_STYLES[inp.flaps] ?? FLAP_STYLES.RSC) : null;

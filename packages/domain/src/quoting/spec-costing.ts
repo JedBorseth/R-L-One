@@ -1,6 +1,6 @@
 import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
 import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
-import { defaultBoardSpec } from "./board.ts";
+import { defaultBoardSpec, isHexBoard } from "./board.ts";
 import { applyMinimumPerBreak, priceBreaks, r2 } from "./common.ts";
 import { fluteWall, parseStockGrade } from "./stock-sheets.ts";
 import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
@@ -90,7 +90,11 @@ export const boardOfGrade = (
   bookCode: string | null,
 ): { readonly board: BoardSpec; readonly read: boolean } => {
   const parsed = grade ? parseStockGrade(grade, gradeFlute) : null;
-  const flute = (styleFlute ?? parsed?.flute ?? null)?.toUpperCase() ?? null;
+  // Hex has no flute for the style to name.
+  const flute =
+    parsed && isHexBoard(parsed)
+      ? parsed.flute
+      : ((styleFlute ?? parsed?.flute ?? null)?.toUpperCase() ?? null);
   const wall = flute ? fluteWall(flute) : (parsed?.wall ?? "SW");
   const base = defaultBoardSpec(wall);
   return {

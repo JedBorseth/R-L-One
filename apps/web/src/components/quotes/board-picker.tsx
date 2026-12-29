@@ -14,10 +14,12 @@ import {
   DEFAULT_BOARD_GRADE,
   defaultBoardFlute,
   gradeLabel,
+  isHexBoard,
   NONSKID_VARIANTS,
   type NonskidVariant,
   normalizeBoardSpec,
   type QuotingContext,
+  STOCK_COST_TEXT,
   type UpgradeMenuGroup,
   type UpgradeMenuOption,
 } from "@rl-one/domain/quoting";
@@ -36,6 +38,7 @@ import {
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
+import { HexBoard, HexButton, type HexOffer } from "./hex-board";
 
 /**
  * Picks a board: flute (and so the wall), grade, liner, upgrades and supplier, with the live
@@ -50,6 +53,9 @@ import { AddBoardDialog } from "./add-board-dialog";
  * "Add a board that isn't listed" types a board no book has, with its price
  * (`BoardSpec.custom`): the picker then shows that board instead of the book choices, to
  * change or take off again.
+ *
+ * With `hex`, "Hex" sits beside the flutes: hex (honeycomb) board, priced from the stock sheet
+ * it is cut from (hex-board.tsx).
  */
 export interface BoardPickerProps {
   readonly value: BoardSpec;
@@ -66,6 +72,8 @@ export interface BoardPickerProps {
   readonly readOnly?: boolean | undefined;
   /** Only the books' boards: no "Add a board that isn't listed" (checking a price list). */
   readonly listedOnly?: boolean | undefined;
+  /** Offers hex board, cut from a stock sheet; absent where a quote can't be made of it. */
+  readonly hex?: HexOffer | undefined;
 }
 
 type Spec = ReturnType<typeof normalizeBoardSpec>;
@@ -103,6 +111,7 @@ export function BoardPicker({
   label,
   readOnly,
   listedOnly,
+  hex,
 }: BoardPickerProps) {
   const board = ctx.board;
   const books = useMemo(() => board.books.filter((b) => b.active), [board]);
@@ -112,7 +121,7 @@ export function BoardPicker({
   const [autoSwitch, setAutoSwitch] = useState<{ book: string; id: string } | null>(null);
   const [nsv, setNsv] = useState<NonskidVariant>("full");
   const [adding, setAdding] = useState(false);
-  /** The book board the typed one replaced, to go back to. */
+  /** The book board a typed one or hex replaced, to go back to. */
   const [replaced, setReplaced] = useState<BoardSpec | null>(null);
 
   const s: Spec = useMemo(() => {
@@ -179,22 +188,35 @@ export function BoardPicker({
       </div>
     );
   }
+  /** From a typed board or hex to the board it replaced, else the wall's usual one. */
+  const back = () => {
+    const offered = board.flutes(s.wall);
+    const flute =
+      s.flute && offered.includes(s.flute) ? s.flute : defaultBoardFlute(s.wall, offered);
+    onChange(
+      replaced ?? {
+        wall: s.wall,
+        flute,
+        grade: DEFAULT_BOARD_GRADE[s.wall],
+        liner: "kraft",
+        upgrades: {},
+        supplier: "auto",
+      },
+    );
+  };
+  if (isHexBoard(s)) {
+    return (
+      <HexBoard
+        board={clean(s)}
+        offer={hex}
+        label={label}
+        price={<PriceLine r={r} />}
+        onChange={onChange}
+        onCorrugated={back}
+      />
+    );
+  }
   if (s.custom) {
-    const back = () => {
-      const offered = board.flutes(s.wall);
-      const flute =
-        s.flute && offered.includes(s.flute) ? s.flute : defaultBoardFlute(s.wall, offered);
-      onChange(
-        replaced ?? {
-          wall: s.wall,
-          flute,
-          grade: DEFAULT_BOARD_GRADE[s.wall],
-          liner: "kraft",
-          upgrades: {},
-          supplier: "auto",
-        },
-      );
-    };
     return (
       <section aria-label="Custom board" className="min-w-0 space-y-2">
         {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
@@ -240,6 +262,20 @@ export function BoardPicker({
       </section>
     );
   }
+  const hexButton = hex && (
+    <HexButton
+      className={cn(
+        "border-border bg-card hover:bg-muted rounded-full border px-2.5 text-sm font-medium",
+        board.books.length > 0 && "ml-2",
+        compact ? "min-h-8" : "min-h-9",
+      )}
+      onPick={(next) => {
+        setAutoSwitch(null);
+        setReplaced(clean(s));
+        onChange(next);
+      }}
+    />
+  );
   if (!board.books.length) {
     return (
       <div className="space-y-2">
@@ -247,6 +283,7 @@ export function BoardPicker({
         <p className="text-muted-foreground text-sm">
           No board price books yet. Add them under Setup › Board prices.
         </p>
+        {hexButton}
         {addLink}
         {addDialog}
       </div>
@@ -356,6 +393,7 @@ export function BoardPicker({
               </button>
             );
           })}
+          {hexButton}
         </fieldset>
       </Group>
       <div className={cn("flex min-w-0 flex-wrap items-end", gap, "gap-x-5")}>
@@ -742,7 +780,10 @@ export function PriceLine({ r }: { readonly r: BoardResolution }) {
             <span className="text-muted-foreground">at {r.fx}</span>
           </>
         )}
-        <span className="text-muted-foreground"> · {CUSTOM_BOARD_TEXT}</span>
+        <span className="text-muted-foreground">
+          {" "}
+          · {r.stockPartNo ? `${STOCK_COST_TEXT}, ${r.stockPartNo}` : CUSTOM_BOARD_TEXT}
+        </span>
         {r.warnings.map((w) => (
           <p key={w} className="text-warning-ink mt-1 flex items-start gap-1.5 text-sm font-medium">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />

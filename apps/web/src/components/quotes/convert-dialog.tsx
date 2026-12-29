@@ -1028,8 +1028,10 @@ function MissingBoard({
     <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
       {custom && (
         <span>
-          It was typed on the quote: {custom.supplierName || "no supplier"} at{" "}
-          {boardMoney(custom.perMSF, custom.currency ?? "CAD")}/MSF.
+          {custom.stockPartNo
+            ? `The quote took it from stock sheet ${custom.stockPartNo}`
+            : `It was typed on the quote: ${custom.supplierName || "no supplier"}`}{" "}
+          at {boardMoney(custom.perMSF, custom.currency ?? "CAD")}/MSF.
         </span>
       )}
       {canAdd && byEct ? (

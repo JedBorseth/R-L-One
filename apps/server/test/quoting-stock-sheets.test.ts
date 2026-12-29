@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { QuoteRpcs, type StockSheetQuery } from "@rl-one/domain";
+import { QuoteRpcs, type StockSheet, type StockSheetQuery } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { StockSheetsLive, stockSheetsHandlers } from "../src/quoting/stock-sheets-handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 /** The stock sheets RPC on its own; the other quoting RPCs are placeholders here. */
 const StockSheetHandlers = QuoteRpcs.toLayer(
@@ -137,6 +137,48 @@ layer(testLayer(StockSheetHandlers))("stock sheets RPC", (it) => {
       // A board with no flute picked matches grade and liner: the B flute sheet too.
       const anyFlute = yield* rpc.listStockSheets({ ...board, flute: null });
       expect(anyFlute).toHaveLength(4);
+    }),
+  );
+
+  it.effect("lists hex by thickness, with what a free sheet cost", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      // A made-up thickness no real hex has.
+      const n = 70_000 + Math.floor(Math.random() * 29_999);
+      const loc = yield* fixtures.referenceCode("location", zz("L"));
+      const grade = yield* material(`HEX ${n}.0 Kraft`);
+      const costed = yield* sheet(grade, 48, 96);
+      yield* pallet(costed.partId, 30, loc);
+      yield* pallet(costed.partId, 10, loc);
+      yield* sql`
+        UPDATE pallets SET unit_cost = CASE quantity WHEN 30 THEN 12 ELSE 16 END
+        WHERE part_id = ${costed.partId}
+      `.pipe(Effect.orDie);
+      const byPart = yield* sheet(grade, 48, 48);
+      yield* pallet(byPart.partId, 5, loc);
+      yield* sql`UPDATE parts SET sheet_cost = 7.5 WHERE id = ${byPart.partId}`.pipe(Effect.orDie);
+      const noCost = yield* sheet(grade, 40, 48);
+      yield* pallet(noCost.partId, 5, loc);
+
+      const query: StockSheetQuery = {
+        wall: "SW",
+        flute: "HC",
+        grade: `HEX${n}`,
+        liner: "kraft",
+      };
+      const costs = (sheets: ReadonlyArray<StockSheet>) =>
+        Object.fromEntries(sheets.map((s) => [s.partNo, s.unitCost]));
+      expect(costs(yield* rpc.listStockSheets(query))).toEqual({
+        [costed.partNo]: 13,
+        [byPart.partNo]: 7.5,
+        [noCost.partNo]: null,
+      });
+      expect(yield* rpc.listStockSheets({ ...query, grade: `HEX${n + 1}` })).toEqual([]);
+      // Staff who see neither costs nor a quote's workings see the sheets without their cost.
+      const seen = yield* rpc.listStockSheets(query).pipe(asRoles(["readonly"]));
+      expect(seen).toHaveLength(3);
+      expect(seen.every((s) => s.unitCost === null)).toBe(true);
     }),
   );
 });

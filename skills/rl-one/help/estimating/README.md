@@ -45,6 +45,7 @@ Quotes:
 - [Quote a new box](quote-a-new-box.md)
 - [Submit a quote for approval, and approve one](approve-a-quote.md)
 - [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
+- [Quote hex from stock](quote-hex-board.md)
 - [Send a quote](send-a-quote.md)
 - [Requote](requote.md)
 - [Mark a quote lost](mark-a-quote-lost.md)

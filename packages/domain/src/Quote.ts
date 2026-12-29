@@ -282,6 +282,8 @@ export const CustomBoard = Schema.Struct({
   supplierName: Schema.String,
   /** The last day the price holds. Past it the quote carries a warning; nothing is refused. */
   goodUntil: Schema.optionalKey(IsoDate),
+  /** Hex: the stock sheet whose cost this price is (docs/quoting.md, "Hex board"), not typed. */
+  stockPartNo: Schema.optionalKey(Schema.String),
 });
 export type CustomBoard = typeof CustomBoard.Type;
 
@@ -1583,6 +1585,11 @@ export class StockSheet extends Schema.Class<StockSheet>("StockSheet")({
   physical: Schema.Number,
   /** Locations of the free pallets, most stock first. */
   locations: Schema.Array(Schema.String),
+  /**
+   * What a free sheet cost, CAD: its pallets' average, else the part's sheet cost. Null when
+   * neither is on file, or for staff who see neither costs nor a quote's workings.
+   */
+  unitCost: Schema.NullOr(Schema.Number),
 }) {}
 
 // ---------------------------------------------------------------------------------------
