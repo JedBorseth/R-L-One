@@ -314,6 +314,40 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
   await expect(card(page)).toHaveCount(0);
 });
 
+test("laminated: a piece can be cut from a stock sheet, its blank ordered until then", async ({
+  page,
+  request,
+}) => {
+  const sheet = await stockSheet(request, "ECT 83 B", 48, 96, 80);
+  const quote = await newQuote(request, {
+    quoteType: "lamination",
+    title: `ZZ stock laminated ${testCode()}`,
+  });
+  const inputs = await quoteInputs(request, quote.quoteNo);
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...inputs,
+      inner: { ...(inputs.inner as object), board: { ...board(83), flute: "B" } },
+    },
+  });
+  await openQuote(page, quote);
+
+  const inner = page.getByRole("region", { name: "Inner piece" });
+  await expect(inner.getByText("Cut from stock sheet")).toHaveCount(0);
+  await inner.getByRole("button", { name: "Cut from a stock sheet, Inner piece" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  await expect(dialog.getByRole("listitem").filter({ hasText: sheet })).toContainText(/\d+ up/);
+  await dialog.getByRole("button", { name: "Use 48 × 96" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(inner.getByText(/Cut from stock sheet 48 × 96, \d+ up · trim/)).toBeVisible();
+  await expect(inner.getByTestId("inner-sheet")).toContainText("Sheet 48 × 96 in");
+
+  await inner.getByRole("button", { name: "Order the blank instead, Inner piece" }).click();
+  await expect(inner.getByText("Cut from stock sheet")).toHaveCount(0);
+  await expect(inner.getByTestId("inner-sheet")).not.toContainText("48 × 96");
+});
+
 test("hex: a pad is cut from a hex stock sheet and priced at what the sheet cost", async ({
   page,
   request,

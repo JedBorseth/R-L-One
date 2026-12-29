@@ -286,15 +286,20 @@ export interface SpecDraft {
   readonly dieRef?: string;
   readonly printMethod?: "flexo";
   /**
-   * A stock sheet the quote cuts the job from (any box quote, a custom quote's board line,
-   * partitions laid out on one), inches: conversion prefers a stock board part of this size.
+   * A stock sheet the quote cuts the job from (any box quote, a laminated box's outer, a
+   * custom quote's board line, partitions laid out on one), inches: conversion prefers a stock board part of this size.
    */
   readonly stockSheet?: { readonly w: number; readonly l: number };
   /**
    * A laminated box's inner sleeve: the board the quote priced it on. Conversion sets it as
    * the spec's inner board, so the job sheet prints it.
    */
-  readonly innerBoard?: { readonly board: BoardSpec; readonly boardLabel: string };
+  readonly innerBoard?: {
+    readonly board: BoardSpec;
+    readonly boardLabel: string;
+    /** The stock sheet the sleeve is cut from, when the quote chose one. */
+    readonly stockSheet?: { readonly w: number; readonly l: number };
+  };
   /**
    * A product made of pieces that each need their own blank (a partition's long and short
    * pieces, a custom quote's board lines), or of several of one piece: conversion makes one item

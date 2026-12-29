@@ -6,7 +6,8 @@ import type { ColumnsInput, OneTimeInput, QuotingContext } from "../../types.ts"
 import {
   BOX_STYLES,
   blankInUse,
-  blanksOnSheet,
+  blanksUp,
+  cutFromStock,
   DIE_CUTTERS,
   FLAP_STYLES,
   isDw,
@@ -46,8 +47,8 @@ export interface BoxOrderLine {
   /** null = settings.oversPct. */
   readonly oversPct: number | null;
   /**
-   * Cut from a stock sheet of that size (RL One only, not pads or die cut: they have
-   * `padSheet`): the number up follows the blank. Absent on a sheet typed by hand.
+   * Cut from a stock sheet of that size (RL One only, see `cutFromStock`; pads and
+   * die cut have `padSheet`): the number up follows the blank. Absent on a sheet typed by hand.
    */
   readonly stock?: true;
 }
@@ -351,8 +352,8 @@ export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
     }
   }
   const line = x.orderSheets[0];
-  if (!st.padSheet && line?.stock && !line.auto) {
-    const up = blanksOnSheet(blankInUse(x, R), line.sheetW, line.sheetL);
+  if (line && cutFromStock(x)) {
+    const up = blanksUp(blankInUse(x, R), line.sheetW, line.sheetL);
     if (up > 0 && up !== line.up) {
       x = { ...x, orderSheets: [{ ...line, up }, ...x.orderSheets.slice(1)] };
     }
