@@ -34,7 +34,7 @@ const resultOf = (...columns: ReadonlyArray<CalcColumn>): CalcResult => ({
 });
 
 describe("priceBreaks", () => {
-  it("rounds unit prices as rl-erp does (3 dp under $10, cents at $10+) and totals from them", () => {
+  it("rounds unit prices to 3 dp, over $10 too, and totals from them", () => {
     const breaks = priceBreaks(
       resultOf(
         col({ key: "q500", qty: 500, pricePerPc: 2.70146, total: 2.70146 * 500 }),
@@ -51,10 +51,10 @@ describe("priceBreaks", () => {
     });
     expect(breaks[1]).toMatchObject({
       quantity: 100,
-      calcUnitPrice: 12.35,
-      unitPrice: 12.35,
+      calcUnitPrice: 12.346,
+      unitPrice: 12.346,
       priceOverride: false,
-      total: 1235,
+      total: 1234.6,
     });
   });
 
@@ -72,23 +72,23 @@ describe("priceBreaks", () => {
       total: 617.5,
     });
     expect(breaks[1]).toMatchObject({
-      unitPrice: 15.68,
+      unitPrice: 15.678,
       priceOverride: true,
-      total: 1568,
+      total: 1567.8,
     });
   });
 
-  it("rounds half up at the boundary and switches to cents at exactly $10", () => {
+  it("rounds half up, the same on either side of $10", () => {
     const breaks = priceBreaks(
       resultOf(
         col({ key: "a", qty: 1000, pricePerPc: 0.4565 }),
         col({ key: "b", qty: 1000, pricePerPc: 9.9996 }),
-        col({ key: "c", qty: 1000, pricePerPc: 10.005 }),
+        col({ key: "c", qty: 1000, pricePerPc: 10.0045 }),
       ),
       {},
     );
-    expect(breaks.map((b) => b.unitPrice)).toEqual([0.457, 10, 10.01]);
-    expect(breaks.map((b) => b.total)).toEqual([457, 10000, 10010]);
+    expect(breaks.map((b) => b.unitPrice)).toEqual([0.457, 10, 10.005]);
+    expect(breaks.map((b) => b.total)).toEqual([457, 10000, 10005]);
   });
 
   it("prices delivered as unit price + freight per piece, rounded as a unit price", () => {

@@ -9,6 +9,7 @@ import {
   sheeterPerSheet,
   sheeterRates,
   sheeterRollCalc,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -31,8 +32,6 @@ import { PricingField } from "./pricing.tsx";
  * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js): sheets cut from roll stock
  * priced per ton, two sheets laminated into one piece, and the roll-length calculators.
  */
-
-const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
 
 function Live({ children }: { readonly children: ReactNode }) {
   return (
@@ -143,7 +142,7 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
           <b>{p.sqft.toFixed(3)}</b> sq ft · <b>{p.sheetsPerMSF.toFixed(2)}</b> sheets/MSF ·{" "}
           <b>{p.sheetsPerTon.toFixed(1)}</b> sheets/ton
           <br />
-          Total cost per sheet <b>{money4(p.total)}</b>
+          Total cost per sheet <b>{unitPriceText(p.total)}</b>
         </Live>
       </QuoteSection>
 
@@ -179,8 +178,8 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
               />
             </FieldGrid>
             <Live>
-              Laminate <b>{money4(p.laminate)}</b> + 2 sheets <b>{money4(p.twoSheets)}</b> ={" "}
-              <b>{money4(p.lamTotal)}</b> per piece
+              Laminate <b>{unitPriceText(p.laminate)}</b> + 2 sheets{" "}
+              <b>{unitPriceText(p.twoSheets)}</b> = <b>{unitPriceText(p.lamTotal)}</b> per piece
             </Live>
           </>
         )}

@@ -186,12 +186,12 @@ colours in order: `name` (free text, "" while unnamed), `kind` (`stock`, kept in
   the job sheet. The item's internal notes say which are custom. The item itself does not, so costing an item
   starts with every ink as stock: mark the custom ones on its costing.
 
-**Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
-`modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
-from $10, so $2.70146 is $2.701 and $12.3456 is $12.35. `priceBreaks` rounds every break's price
+**Unit prices** are always to 3 decimals (`roundUnitPrice` in `common.ts`), so $2.70146 is
+$2.701 and $12.3456 is $12.346. rl-erp rounds to the cent from $10; staff asked for one number of
+decimals (2026-12-29). `priceBreaks` rounds every break's price
 that way and totals it as unit × quantity to the cent (a half cent rounds up, as the order's line
 does in Postgres), and the customer's copy and "Copy quote
-text" print unit prices the same way (rl-erp's PDF `m4`: 3 decimals under $10, else 2). The
+text" print a price each the same way; a price per M prints to the cent. The
 same rounding applies to:
 
 - a price typed over the engine's (RL One rounds it; rl-erp keeps what was typed, which can
@@ -203,12 +203,13 @@ same rounding applies to:
 - price increases on spec breaks and price bands (`PriceIncreaseRepo`) and a requote with the
   increase;
 - the US$ price on the customer's copy: CAD unit ÷ the quote's own US$ selling divisor, printed
-  at 3 decimals under $10 (rl-erp rounds `usdUnitPrice` with `roundUnit`). For a customer on US
+  at 3 decimals. For a customer on US
   dollars this is the price their order is entered at ([sales.md](sales.md#orders-in-us-dollars)).
 
 A converted spec's break price and the order line price take the quote's already-rounded unit
 price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show
-costs and engine prices to 4 decimals under $10, as rl-erp's editor does.
+every price and cost each to 3 decimals too (`unitPriceText`). A price kept to 4 (a minimum, an old
+letter's) reads to 3 there; its total is exact, and clicking into the price shows all of it.
 
 `runQuote(id, raw, ctx)` normalizes, prices and describes a quote and never throws: an engine
 error comes back as a warning on an empty result.

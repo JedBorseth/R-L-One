@@ -1,6 +1,6 @@
-import { type CalcResult, intText, priceBreaks } from "@rl-one/domain/quoting";
+import { type CalcResult, intText, priceBreaks, unitPriceText } from "@rl-one/domain/quoting";
 import { cn } from "@/lib/utils";
-import { formatUnitPrice, marginTone } from "../price-table";
+import { marginTone } from "../price-table";
 
 /**
  * Each break's price and margin, pinned under the quote's header where the screen is too narrow
@@ -57,7 +57,7 @@ export function PriceStrip({
             )}
           </span>
           <span className="text-sm leading-tight font-semibold whitespace-nowrap tabular-nums">
-            {formatUnitPrice(b.unitPrice)}
+            {unitPriceText(b.unitPrice)}
             {showCosts && (
               <span
                 className={cn(

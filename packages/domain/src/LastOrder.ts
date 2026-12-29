@@ -39,8 +39,8 @@ export class LastOrder extends Schema.Class<LastOrder>("LastOrder")({
   /** The increases compounded, e.g. 8.15 for +5% then +3%; 0 with none. */
   increasePct: Schema.Number,
   /**
-   * The last price raised by every increase since, rounded once as a unit price (3 decimals
-   * under $10, else cents); null without a price or an increase.
+   * The last price raised by every increase since, rounded once as a unit price (3
+   * decimals); null without a price or an increase.
    */
   priceWithIncreases: Schema.NullOr(Schema.Number),
 }) {}

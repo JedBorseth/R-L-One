@@ -19,6 +19,7 @@ import {
   coloursText,
   ectOfGradeKey,
   inchesText,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -142,22 +143,7 @@ const addressText = (a: DeliveryAddress) =>
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
 
-const unitPriceSmall = new Intl.NumberFormat("en-CA", {
-  style: "currency",
-  currency: "CAD",
-  currencyDisplay: "narrowSymbol",
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 4,
-});
-const unitPriceLarge = new Intl.NumberFormat("en-CA", {
-  style: "currency",
-  currency: "CAD",
-  currencyDisplay: "narrowSymbol",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const unitPrice = (v: number | null) =>
-  v === null ? "—" : Math.abs(v) < 10 ? unitPriceSmall.format(v) : unitPriceLarge.format(v);
+const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
 
 /** A money total, or a dash when hidden. */
 const total = (v: number | null) => (v === null ? "—" : formatMoney(v));

@@ -52,8 +52,8 @@ export interface QuoteDocumentProps {
   readonly ctx: QuotingContext;
 }
 
-/** Unit prices print as rl-erp's quote PDF prints them: 3 decimals under $10, else cents. */
-const smallNumFormat = new Intl.NumberFormat("en-CA", {
+/** A price each prints to 3 decimals; a price per M, like a total, to the cent. */
+const unitNumFormat = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
 });
@@ -64,7 +64,7 @@ const standardNumFormat = new Intl.NumberFormat("en-CA", {
 const moneyFormat = (currency: "CAD" | "USD", unit: boolean) => (v: number | null) => {
   // Prices are null for staff without prices.view (who aren't offered printing).
   if (v === null) return "—";
-  const text = (unit && Math.abs(v) < 10 ? smallNumFormat : standardNumFormat).format(v);
+  const text = (unit ? unitNumFormat : standardNumFormat).format(v);
   return currency === "USD" ? `US$${text}` : `$${text}`;
 };
 const cadUnit = moneyFormat("CAD", true);
@@ -599,7 +599,6 @@ function QuoteItemRows({
   ).filter((l) => l.trim() !== "" && l !== title);
   const breaks = copyBreaks(q);
   const perM = q.copy.priceUnit === "per_m";
-  const factor = perM ? 1000 : 1;
   const unitWord = perM ? "per M" : "each";
   const delivered = showDelivered && q.copy.showDelivered;
   // What a pallet costs is a price: null for staff without prices.view, who don't print copies.
@@ -649,7 +648,10 @@ function QuoteItemRows({
       </td>
     </>
   );
-  const scaled = (v: number | null) => (v === null ? null : roundUnitPrice(v * factor));
+  const cadPrice = (v: number | null) =>
+    perM ? cadTotal(v === null ? null : v * 1000) : cadUnit(v);
+  const usdPrice = (v: number | null) =>
+    perM ? usdTotal(v === null ? null : v * 1000) : usdUnit(v);
 
   return (
     <tbody className="border-b tabular-nums break-inside-avoid">
@@ -668,17 +670,15 @@ function QuoteItemRows({
         <tr key={b.seq}>
           {i === 0 && lead}
           <td className="py-1.5 pr-2 text-right">{formatInteger(b.quantity)}</td>
-          <td className="py-1.5 pr-2 text-right">{cadUnit(scaled(b.unitPrice))}</td>
+          <td className="py-1.5 pr-2 text-right">{cadPrice(b.unitPrice)}</td>
           {showDelivered && (
             <td className="py-1.5 pr-2 text-right">
-              {delivered && b.deliveredUnitPrice !== null
-                ? cadUnit(scaled(b.deliveredUnitPrice))
-                : ""}
+              {delivered && b.deliveredUnitPrice !== null ? cadPrice(b.deliveredUnitPrice) : ""}
             </td>
           )}
           {showUsd && (
             <td className="py-1.5 pr-2 text-right">
-              {usdUnit(b.unitPrice === null ? null : scaled(roundUnitPrice(b.unitPrice / usdSell)))}
+              {usdPrice(b.unitPrice === null ? null : roundUnitPrice(b.unitPrice / usdSell))}
             </td>
           )}
           <td className="py-1.5 pr-2">{unitWord}</td>

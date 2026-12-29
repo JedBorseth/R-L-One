@@ -15,6 +15,7 @@ import {
   round16,
   scoreOverrideMismatch,
   stockSheetOnBox,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -62,8 +63,6 @@ export const ratesFor = (ctx: QuotingContext): BoxesRates => boxesRates(ctx.save
 export const summary = (result: CalcResult, label: string | RegExp): string | null =>
   result.summary.find((s) => (typeof label === "string" ? s.label === label : label.test(s.label)))
     ?.value ?? null;
-
-const money4 = (v: number) => `$${v.toFixed(v < 10 ? 4 : 2)}`;
 
 /** A muted live line under a group of fields. */
 export function LiveLine({ children }: { readonly children: ReactNode }) {
@@ -416,13 +415,13 @@ export function MachinesSection({
       m,
       rate:
         c.hourly > 0 && m.pcsPerHr > 0
-          ? `${money4(c.perPc)}/${m.basis === "sheet" ? "sheet" : "pc"}`
+          ? `${unitPriceText(c.perPc)}/${m.basis === "sheet" ? "sheet" : "pc"}`
           : null,
     };
   });
   const extras = st.extras ? Object.entries(R.extras) : [];
   const extraText = (x: (typeof extras)[number][1]) =>
-    `${money4(x.perPc)}/pc + ${x.setupMin} min${x.jumboOnly ? ", Jumbo only" : ""}`;
+    `${unitPriceText(x.perPc)}/pc + ${x.setupMin} min${x.jumboOnly ? ", Jumbo only" : ""}`;
   return (
     <QuoteSection
       title="Making it"
@@ -724,7 +723,7 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
           />
           {inputs.freight.truck > 0 && typeof freightPc === "number" && (
             <p className="text-muted-foreground col-span-6 self-end pb-1 text-xs">
-              Freight {money4(freightPc)} each on the first column (
+              Freight {unitPriceText(freightPc)} each on the first column (
               {formatMoney(inputs.freight.truck)} a truck).
             </p>
           )}

@@ -1,4 +1,5 @@
 import type { Quote } from "@rl-one/domain";
+import { unitPriceText } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { Code, PageHeader, Panel } from "@/components/app/page";
@@ -31,8 +32,7 @@ export function QuoteOverview({
 }) {
   const seePrices = useAccess().can("prices.view");
   const breaks = quote.breaks.filter((b) => b.quantity > 0);
-  const unitPrice = (v: number | null) =>
-    v === null ? "—" : `$${v < 10 ? v.toFixed(3) : v.toFixed(2)}`;
+  const unitPrice = (v: number | null) => (v === null ? "—" : unitPriceText(v));
   return (
     <>
       <PageHeader

@@ -16,6 +16,7 @@ import {
   round16,
   type SheetLine,
   sheetOrder,
+  unitPriceText,
 } from "../common.ts";
 import { oneTimeCharge } from "../one-time.ts";
 import type {
@@ -271,13 +272,7 @@ const money2Format = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const money4Format = new Intl.NumberFormat("en-CA", {
-  minimumFractionDigits: 4,
-  maximumFractionDigits: 4,
-});
-const money = (v: number, dp = 2) =>
-  `${v < 0 ? "-" : ""}$${(dp === 4 ? money4Format : money2Format).format(Math.abs(v))}`;
-const money4 = (v: number) => money(v, Math.abs(v) < 10 ? 4 : 2);
+const money = (v: number) => `${v < 0 ? "-" : ""}$${money2Format.format(Math.abs(v))}`;
 
 /** Chipboard is cut off the roll; corrugated from stock or custom sheets. */
 const sheetModeOf = (I: PartitionInputs): PartitionGeometry["mode"] => {
@@ -1445,7 +1440,7 @@ const nearBreakList = (C: Ctx, priced: ReadonlyArray<Priced>): ReadonlyArray<Nea
       columnKey: c.key,
       qty,
       pricePerPc: at.pricePerPc,
-      note: `${intText(c.qty)} partitions is close to the ${who} ${tier} break. ${intText(qty)} (+${intText(qty - c.qty)}) reach it: ${money4(at.pricePerPc)} each vs ${money4(c.pricePerPc)}.`,
+      note: `${intText(c.qty)} partitions is close to the ${who} ${tier} break. ${intText(qty)} (+${intText(qty - c.qty)}) reach it: ${unitPriceText(at.pricePerPc)} each vs ${unitPriceText(c.pricePerPc)}.`,
     });
   }
   return out;

@@ -7,11 +7,11 @@ import {
   intText,
   type NearBreak,
   type OrderSheet,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/format";
-import { formatUnitPrice } from "../price-table";
 
 /**
  * What the engine says beside the prices: facts, warnings, near breaks, alternatives and the
@@ -91,7 +91,7 @@ export function NearBreaks({
           >
             <span className="min-w-0 flex-1">
               <span className="font-medium">
-                {intText(nb.qty)} at {formatUnitPrice(nb.pricePerPc)}
+                {intText(nb.qty)} at {unitPriceText(nb.pricePerPc)}
               </span>
               {nb.note && <span>: {nb.note}</span>}
             </span>
@@ -131,9 +131,7 @@ export function Alternatives({
               a.pricePerPc[c.key] === undefined ? null : (
                 <span key={c.key}>
                   {c.label}:{" "}
-                  <span className="text-foreground">
-                    {formatUnitPrice(a.pricePerPc[c.key] ?? 0)}
-                  </span>
+                  <span className="text-foreground">{unitPriceText(a.pricePerPc[c.key] ?? 0)}</span>
                 </span>
               ),
             )}

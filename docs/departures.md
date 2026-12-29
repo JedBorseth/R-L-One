@@ -4248,6 +4248,20 @@ to meet a corrugator's minimum (Mike's request, Trello card 101, Dec 23, 2026). 
 `SheetSizeRepo`, `apps/web/src/components/specs/spec-order-sheet.tsx`,
 `apps/web/src/routes/_staff/setup/sheet-limits.tsx`.
 
+## A price each on a quote is to 3 decimals
+
+**rl-erp**, whose quoting RL One took over, rounds a unit price to 3 decimals under $10 and to the
+cent from $10, and its editor shows costs to 4.
+
+**RL One** rounds and shows every price and cost each on a quote to 3 decimals ($1.379, $13.120), on
+staff screens and the customer's copy. US$ prices worked out from Canadian ones and customer price
+increases round a price each the same way. Totals and prices per 1,000 on the customer's copy are to
+the cent. A price kept to 4 decimals because its total is fixed (a minimum, an old letter's price)
+stays exact underneath. Quotes already sent keep their Canadian prices.
+
+Why: prices with 2, 3 and 4 decimals side by side read as mistakes (business feedback, 2026-12-29).
+`roundUnitPrice` and `unitPriceText` in `packages/domain/src/quoting/common.ts`.
+
 ## Quotes are emailed from orders@, and only from there
 
 **The old system** prints quotations to PDF (`PCKp004`, `PCKp031` in a batch) and has a

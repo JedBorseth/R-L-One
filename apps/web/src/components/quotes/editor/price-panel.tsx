@@ -5,6 +5,7 @@ import {
   DEFAULT_QTY_COLUMNS,
   DEFAULT_SQFT_COLUMNS,
   intText,
+  unitPriceText,
 } from "@rl-one/domain/quoting";
 import { PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import {
@@ -21,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { HelpTip, QUOTE_DENSE, Segmented } from "../fields";
-import { formatUnitPrice, marginTone } from "../price-table";
+import { marginTone } from "../price-table";
 import { type BreakPlace, type BreakRow, breakRows, type OwnChoices } from "./breaks";
 
 /** The quantities or brackets of the mode not in use, to go back to. */
@@ -392,7 +393,7 @@ function PriceRow({
       </td>
       {realMargin && (
         <td className={cn(cell, plain, WIDE, "text-right whitespace-nowrap")}>
-          {p ? formatUnitPrice(p.unitCost) : none}
+          {p ? unitPriceText(p.unitCost) : none}
         </td>
       )}
       <td className={cn(cell, "text-right")}>
@@ -418,7 +419,7 @@ function PriceRow({
             />
             {realMargin && (
               <span className={cn(note, "@md/prices:hidden")}>
-                cost {formatUnitPrice(p.unitCost)}
+                cost {unitPriceText(p.unitCost)}
               </span>
             )}
             {realMargin &&
@@ -449,7 +450,7 @@ function PriceRow({
               <CellInput
                 cell="price"
                 label={`Price each, ${label}`}
-                shown={formatUnitPrice(p.unitPrice)}
+                shown={unitPriceText(p.unitPrice)}
                 editing={String(p.unitPrice)}
                 disabled={readOnly || onPriceChange === undefined}
                 className={cn(
@@ -471,7 +472,7 @@ function PriceRow({
               <span className={cn(note, "@md/prices:hidden")}>total {formatMoney(p.total)}</span>
               {p.priceOverride && (
                 <span className={cn(note, "flex items-center justify-end gap-1")}>
-                  calc {formatUnitPrice(p.calcUnitPrice)}
+                  calc {unitPriceText(p.calcUnitPrice)}
                   {!readOnly && onPriceChange && (
                     <button
                       type="button"

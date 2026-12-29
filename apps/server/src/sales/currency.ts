@@ -77,7 +77,7 @@ export const accountCurrency = (sql: SqlClient.SqlClient, currencyCode: string) 
 
 /**
  * A Canadian dollar price per piece in the sale's currency: ÷ the rate, rounded as the
- * customer's copy of a quote rounds its US$ prices (3 decimals under $10, else 2), so an
+ * customer's copy of a quote rounds its US$ prices (3 decimals), so an
  * order from a quote is priced at the US$ figure the quote showed.
  */
 export const piecePriceIn = (cadPerPiece: number, currency: SaleCurrency | undefined) =>

@@ -35,7 +35,7 @@ import type {
  *   kits/hr  = q ÷ kits per hour × people
  *   min/kit  = q × minutes per kit ÷ 60            (labour minutes; people only shorten the time)
  *   hours    = hours × people                      (per person, whatever the quantity)
- * The selling price per kit is rounded like every quote's unit price (3 dp under $10).
+ * The selling price per kit is rounded like every quote's unit price (3 dp).
  */
 
 export type KittingBasis = "perHr" | "minPer" | "hours";

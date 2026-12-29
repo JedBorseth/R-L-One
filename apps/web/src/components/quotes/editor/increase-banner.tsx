@@ -1,9 +1,8 @@
 import type { Quote } from "@rl-one/domain";
-import { roundUnitPrice } from "@rl-one/domain/quoting";
+import { roundUnitPrice, unitPriceText } from "@rl-one/domain/quoting";
 import { TrendingUpIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatInteger } from "@/lib/format";
-import { formatQuotedUnitPrice } from "../price-table";
 import { increasePctText } from "../requote-dialog";
 
 /**
@@ -42,9 +41,8 @@ export function IncreaseBanner({
         {at && at.unitPrice !== null && (
           <>
             {" "}
-            → reorders price at{" "}
-            <b>{formatQuotedUnitPrice(roundUnitPrice(at.unitPrice * inc.factor))}</b> each at{" "}
-            {formatInteger(at.quantity)}, quoted {formatQuotedUnitPrice(at.unitPrice)}
+            → reorders price at <b>{unitPriceText(roundUnitPrice(at.unitPrice * inc.factor))}</b>{" "}
+            each at {formatInteger(at.quantity)}, quoted {unitPriceText(at.unitPrice)}
           </>
         )}
         <span className="opacity-80"> · {names} · the quote itself is unchanged.</span>

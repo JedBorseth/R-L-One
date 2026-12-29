@@ -154,10 +154,9 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   await page.getByRole("checkbox", { name: "Show US$ prices" }).check();
   const copy = page.getByRole("article", { name: "Customer quotation" });
-  // Rounded as a unit price: 3 decimals under $10, else cents.
+  // Rounded as a unit price: 3 decimals.
   const usd = ownPrice / 1.5;
-  const dp = usd < 10 ? 3 : 2;
-  const usdText = `US$${(Math.round((usd + Number.EPSILON) * 10 ** dp) / 10 ** dp).toFixed(dp)}`;
+  const usdText = `US$${(Math.round((usd + Number.EPSILON) * 1000) / 1000).toFixed(3)}`;
   await expect(copy).toContainText(usdText);
   await expect(copy).toContainText("the Canadian dollar price ÷ 1.5.");
 

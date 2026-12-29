@@ -1,34 +1,13 @@
-import { type CalcResult, type CellFormat, intText, priceBreaks } from "@rl-one/domain/quoting";
+import {
+  type CalcResult,
+  type CellFormat,
+  intText,
+  priceBreaks,
+  unitPriceText,
+} from "@rl-one/domain/quoting";
 import { Fragment } from "react";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-const money4Format = new Intl.NumberFormat("en-CA", {
-  style: "currency",
-  currency: "CAD",
-  currencyDisplay: "narrowSymbol",
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 4,
-});
-
-const money3Format = new Intl.NumberFormat("en-CA", {
-  style: "currency",
-  currency: "CAD",
-  currencyDisplay: "narrowSymbol",
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 3,
-});
-
-/** A unit price or cost on staff screens: 3-4 decimals under $10, else cents. */
-export const formatUnitPrice = (v: number) =>
-  Math.abs(v) < 10 ? money4Format.format(v) : formatMoney(v);
-
-/**
- * A unit price as the customer gets it (rl-erp's quote PDF): 3 decimals under $10, else
- * cents.
- */
-export const formatQuotedUnitPrice = (v: number) =>
-  Math.abs(v) < 10 ? money3Format.format(v) : formatMoney(v);
 
 /** A bottom-table cell as its row's `CellFormat` says. */
 export const formatCell = (v: number | string | null | undefined, fmt: CellFormat): string => {
@@ -39,7 +18,7 @@ export const formatCell = (v: number | string | null | undefined, fmt: CellForma
     case "money":
       return formatMoney(v);
     case "money4":
-      return formatUnitPrice(v);
+      return unitPriceText(v);
     case "int":
       return formatInteger(v);
     case "pct":
@@ -188,10 +167,10 @@ export function PriceTable({
             </th>
             {breaks.map((b, i) => (
               <td key={cols[i]?.key ?? i} className={cn(cellBase, "font-semibold")}>
-                {formatUnitPrice(b.unitPrice)}
+                {unitPriceText(b.unitPrice)}
                 {b.priceOverride && (
                   <span className="text-muted-foreground block text-[11px] font-normal">
-                    typed, calc {formatUnitPrice(b.calcUnitPrice)}
+                    typed, calc {unitPriceText(b.calcUnitPrice)}
                   </span>
                 )}
               </td>

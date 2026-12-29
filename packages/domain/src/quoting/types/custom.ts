@@ -57,7 +57,7 @@ import type {
  *            absorb → in the cost only (lowers the real margin).
  *  Freight   separate → its own charge; include → in the price at cost.
  *  Price     (board + labour + overhead + marked-up extras) ÷ (1 − margin) + pass-throughs; the unit
- *            price is rounded (3 dp under $10, else cents); the minimum order charge (rate table)
+ *            price is rounded (3 dp); the minimum order charge (rate table)
  *            lifts the total. Margin shown is the real margin: (price − total cost) ÷ price.
  */
 
