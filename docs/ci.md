@@ -176,6 +176,19 @@ be copied across, as "Changing the Postgres version" describes. Production moved
 `infra/database.ts` also caps how large each database can grow under load (2 compute units for
 production, 1 for staging), because Neon's own default on a paid plan is 8.
 
+## Changing the database password
+
+If a database password has been seen by anyone, or printed in a log, replace it: Actions →
+**Deploy** → Run workflow → the stage, with **rotate_password** ticked. It deploys no code,
+but applies any migration `main` has gained since the stage's last deploy.
+`.github/scripts/rotate-db-password.sh` has Neon make a new password, gives it to the site's
+Hyperdrive connection, and saves it in Alchemy's state. The site cannot reach its database for
+the seconds in between. The password is never printed. If the run fails, run it again.
+
+Don't reset it in the Neon Console: the site keeps the old password, and an ordinary deploy skips
+a database it thinks has not changed. Copies of the branch in Neon keep the password they were
+made with, so delete the ones nobody needs.
+
 ## Demo data on staging
 
 Actions → **Seed staging** → Run workflow (`.github/workflows/seed-staging.yml`) loads the

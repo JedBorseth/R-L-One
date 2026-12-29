@@ -3,7 +3,8 @@ name: Deploy
 # Manual deploys. Staging deploys itself after every push to main (ci.yml);
 # use this to deploy production, or to redeploy a stage by hand. Ticking
 # "browser_tests" with stage staging runs the Playwright suite against it after
-# the deploy (they create records, so never against prod).
+# the deploy (they create records, so never against prod). Ticking "rotate_password"
+# changes the stage's database password instead of deploying (docs/ci.md).
 
 on:
   workflow_dispatch:
@@ -15,6 +16,10 @@ on:
         default: prod
       browser_tests:
         description: Run the browser tests after deploying (staging only)
+        type: boolean
+        default: false
+      rotate_password:
+        description: Only give the stage's database a new password; deploys no code
         type: boolean
         default: false
 
@@ -59,13 +64,17 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Change the database password
+        if: ${{ inputs.rotate_password }}
+        run: .github/scripts/rotate-db-password.sh "${{ inputs.stage }}"
       - name: Deploy
         id: deploy
+        if: ${{ !inputs.rotate_password }}
         run: .github/scripts/deploy.sh "${{ inputs.stage }}"
       - uses: ./.github/actions/setup-playwright
-        if: ${{ inputs.stage == 'staging' && inputs.browser_tests }}
+        if: ${{ inputs.stage == 'staging' && inputs.browser_tests && !inputs.rotate_password }}
       - name: Browser tests against staging
-        if: ${{ inputs.stage == 'staging' && inputs.browser_tests }}
+        if: ${{ inputs.stage == 'staging' && inputs.browser_tests && !inputs.rotate_password }}
         env:
           BASE_URL: ${{ steps.deploy.outputs.url }}
         # Failures are read in this step's log. No report is uploaded: anyone can download a
