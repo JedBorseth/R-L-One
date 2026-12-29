@@ -68,7 +68,7 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   it; Glue tab; **Sizes are** Inside (ID) or Outside (OD); **Score notes**; and the sheet to
   order with its mill scores and **Edit scores…**), **Board**, **Printing**, **Making
   it** (machines, extras, gluing difficulty; point at one to see its cost) and **Sheets** (what is
-  ordered, Overs, and the stock sheet small runs are cut from). Other types have their own. See
+  ordered, Overs, and the stock sheet small runs are cut from; see **Order as** below). Other types have their own. See
   [Box sizes, blanks and scores](box-geometry.md).
 - **Edit scores…** (slotted boxes, trays and wraps): opens the same score editor as Edit item,
   starting from the scores worked out from the sizes. The blank is drawn to scale; each **Mill
@@ -130,6 +130,14 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   board used**. **Use** cuts the job from that sheet; **Type a size instead** closes it and keeps
   the stock size typed beside **Cut from**. **Choose from stock…** opens it again. When the other
   sheet is cheaper it shows under **Another way to make it**.
+- **Order as** (slotted boxes, trays, wraps and specialty, under **Sheets**): **The blank, 1 up**,
+  **A stock sheet**, or **Another size / number up** (type both). **A stock sheet** opens **Choose
+  a stock sheet**, the same list as above; **Use** cuts the job from that sheet. The number up is
+  worked out from the blank and follows the sizes; under it is the trim and **% board used**.
+  **Choose from stock…** opens the list again. The board price still comes from the price book.
+- **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
+  list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
+  the first line, once the quote has a blank (**Suggest blank**).
 - **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
   Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
   - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are

@@ -65,8 +65,8 @@ Then, if the Approval panel says it needs approval, **Submit for approval**
 - If the board can't be priced from any book (a warning says so), add it with its price
   ([Use a board that isn't listed](use-a-board-that-isnt-listed.md)), or type a $/MSF in
   **Your $/MSF**; the price then reads "Your price" instead of "Price book".
-- The **Board and costing** tab lists the stock sheets of that board on hand: **Use** on one cuts
-  the job from it.
+- To cut the box from stock, set **Order as** (under **Sheets**) to **A stock sheet** and click
+  **Use** on one of the sheets on hand. The **Board and costing** tab lists them too.
 - **Duplicate** (⋯ menu) copies a quote as a new quote and number, for a similar box.
 
 ## Coming from the old system

@@ -90,6 +90,8 @@ export interface CustomBoardLine {
   readonly board: BoardSpec | null;
   /** CAD per MSF typed instead of the books (or when the books cannot price the board). */
   readonly msfOverride: number | null;
+  /** The sheet was chosen from stock; absent once its size is typed. */
+  readonly stock?: true;
 }
 
 /** One step of the job (rl-erp `quote.ops[]`). */
@@ -464,6 +466,7 @@ const normalizeLine = (v: unknown): CustomBoardLine => {
     costPerSheet: optNum(o.costPerSheet),
     board: normalizeBoardSpec(o.board),
     msfOverride: optNum(o.msfOverride),
+    ...(o.stock === true ? { stock: true as const } : {}),
   };
 };
 
@@ -1109,9 +1112,9 @@ const sheetShare = (ln: CustomBoardLine) => {
     layout: { across: 1, along: outs, turned: false },
   };
 };
-/** The stock sheet a line of hex is cut from, which its job takes from stock. */
+/** The stock sheet a line is cut from, which its job takes from stock. */
 const lineStockSheet = (ln: CustomBoardLine | undefined) =>
-  ln?.board?.custom?.stockPartNo ? { stockSheet: { w: ln.sheetW, l: ln.sheetL } } : {};
+  ln?.stock || ln?.board?.custom?.stockPartNo ? { stockSheet: { w: ln.sheetW, l: ln.sheetL } } : {};
 const SHARE_NOTE = "Blank worked out from the sheet and its number out: check it on the item";
 
 const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {

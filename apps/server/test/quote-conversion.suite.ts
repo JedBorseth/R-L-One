@@ -605,6 +605,39 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "cuts a slotted box from the stock sheet it was quoted on",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const ect = 100000 + Math.floor(Math.random() * 899999);
+          const mill = yield* fixtures.supplier();
+          yield* material(`ECT ${ect} C KRAFT`, [mill]);
+          const sheet = yield* fixtures.boardPart(`ECT ${ect} C`, 768, 1536);
+          const { quote } = yield* quoteFor("slotted", (d) => ({
+            ...(d as object),
+            msfOverride: 100,
+            board: {
+              wall: "SW",
+              flute: "C",
+              grade: `ECT${ect}`,
+              liner: "kraft",
+              upgrades: {},
+              supplier: "auto",
+            },
+            orderSheets: [
+              { auto: false, stock: true, sheetW: 48, sheetL: 96, up: 1, oversPct: null },
+            ],
+          }));
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.stockBoardPartId).toBe(sheet.partId);
+          expect(spec.supplierMaterialId).toBeNull();
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "cuts a hex pad from the hex stock sheet the quote was priced from",
       () =>
         Effect.gen(function* () {

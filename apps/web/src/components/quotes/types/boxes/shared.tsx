@@ -15,11 +15,12 @@ import {
   type QuotingContext,
   round16,
   scoreOverrideMismatch,
+  stockSheetFit,
   stockSheetOnBox,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { RotateCcwIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,7 @@ import {
   TextInput,
 } from "../../fields.tsx";
 import type { HexOffer } from "../../hex-board.tsx";
-import { StockSheetsCard } from "../../stock-sheets-card.tsx";
+import { StockSheetDialog, StockSheetsCard } from "../../stock-sheets-card.tsx";
 import { BoardAndPrice } from "../board-and-price.tsx";
 import type { QuoteFormProps } from "../form-types.ts";
 import { GpField } from "../pricing.tsx";
@@ -522,11 +523,13 @@ export function OrderSheetSection({
   inputs,
   set,
   ctx,
+  readOnly,
   smallRuns = true,
 }: {
   readonly inputs: BoxesInputs;
   readonly set: SetInputs;
   readonly ctx: QuotingContext;
+  readonly readOnly: boolean;
   /** Offer the small-run sheet (every box but pads and die cut). */
   readonly smallRuns?: boolean | undefined;
 }) {
@@ -535,6 +538,30 @@ export function OrderSheetSection({
   const byLayout = st.padSheet && inputs.padSheet.mode !== "manual";
   const setLine = (patch: Partial<typeof line>) =>
     set({ orderSheets: [{ ...line, ...patch }, ...inputs.orderSheets.slice(1)] });
+  const [choosing, setChoosing] = useState(false);
+  const R = ratesFor(ctx);
+  const onStock = !st.padSheet && !line.auto && line.stock === true;
+  const { pieces, rotate } = boxStockPieces(inputs, R);
+  const fit = stockSheetFit(line.sheetW, line.sheetL, pieces, rotate);
+  const orderAs = (v: "blank" | "stock" | "custom") => {
+    const { stock: _was, ...typed } = line;
+    const rest = inputs.orderSheets.slice(1);
+    if (v === "blank") return set({ orderSheets: [{ ...typed, auto: true, up: 1 }, ...rest] });
+    const b = boxGeometry(inputs, R, ctx.settings, "").blank;
+    set({
+      orderSheets: [
+        {
+          ...typed,
+          auto: false,
+          sheetW: line.sheetW > 0 ? line.sheetW : round16(b.w),
+          sheetL: line.sheetL > 0 ? line.sheetL : round16(b.l),
+          ...(v === "stock" ? { stock: true as const } : {}),
+        },
+        ...rest,
+      ],
+    });
+    if (v === "stock") setChoosing(true);
+  };
   return (
     <QuoteSection
       title="Sheets"
@@ -560,20 +587,13 @@ export function OrderSheetSection({
           <SelectInput
             label="Order as"
             className={span(4)}
-            value={line.auto ? "blank" : "custom"}
+            value={line.auto ? "blank" : onStock ? "stock" : "custom"}
             options={[
               { value: "blank", label: "The blank, 1 up" },
+              { value: "stock", label: "A stock sheet" },
               { value: "custom", label: "Another size / number up" },
             ]}
-            onChange={(v) => {
-              if (v === "blank") return setLine({ auto: true, up: 1 });
-              const b = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "").blank;
-              setLine({
-                auto: false,
-                sheetW: line.sheetW > 0 ? line.sheetW : round16(b.w),
-                sheetL: line.sheetL > 0 ? line.sheetL : round16(b.l),
-              });
-            }}
+            onChange={orderAs}
           />
         )}
         {!line.auto && !byLayout && (
@@ -590,13 +610,28 @@ export function OrderSheetSection({
               value={line.sheetL}
               onChange={(sheetL) => setLine({ sheetL })}
             />
-            <NumberInput
-              label="Number up"
-              className={span(2)}
-              min={1}
-              value={line.up}
-              onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
-            />
+            {onStock ? (
+              !readOnly && (
+                <div className={cn(span(3), "flex items-end")}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setChoosing(true)}
+                  >
+                    Choose from stock…
+                  </Button>
+                </div>
+              )
+            ) : (
+              <NumberInput
+                label="Number up"
+                className={span(2)}
+                min={1}
+                value={line.up}
+                onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
+              />
+            )}
           </>
         )}
         <NumberInput
@@ -642,6 +677,32 @@ export function OrderSheetSection({
           </>
         )}
       </FieldRow>
+      {onStock && (
+        <LiveLine>
+          {fit.fits ? (
+            <>
+              <b>{fit.up} up</b> from {inchesText(line.sheetW)} × {inchesText(line.sheetL)} · trim{" "}
+              {fit.trimPct.toFixed(1)}% · {(100 - fit.trimPct).toFixed(1)}% board used
+            </>
+          ) : (
+            "The blank doesn't fit on that sheet."
+          )}
+        </LiveLine>
+      )}
+      {!st.padSheet && (
+        <StockSheetDialog
+          open={choosing}
+          onOpenChange={setChoosing}
+          board={inputs.board}
+          pieces={pieces}
+          rotate={rotate}
+          readOnly={readOnly}
+          onUse={(sheet) => {
+            const next = stockSheetOnBox(inputs, sheet, R);
+            if (next) set({ orderSheets: next.orderSheets });
+          }}
+        />
+      )}
     </QuoteSection>
   );
 }

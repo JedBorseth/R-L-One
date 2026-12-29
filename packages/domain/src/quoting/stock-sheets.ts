@@ -8,7 +8,7 @@ import {
   isHexBoard,
 } from "./board.ts";
 import { num } from "./common.ts";
-import { BOX_STYLES, blankInUse } from "./types/boxes/geometry.ts";
+import { BOX_STYLES, blankInUse, blanksOnSheet } from "./types/boxes/geometry.ts";
 import { applyStyle, type BoxesInputs } from "./types/boxes/inputs.ts";
 import type { BoxesRates } from "./types/boxes/rates.ts";
 import type { CustomBoardLine } from "./types/custom.ts";
@@ -372,8 +372,7 @@ export const stockSheetOnBox = (
     };
   }
   const b = blankInUse(applyStyle(inputs, R), R);
-  if (!(b.w > 0 && b.l > 0)) return null;
-  const up = Math.floor(sheet.sheetW / b.w + 1e-9) * Math.floor(sheet.sheetL / b.l + 1e-9);
+  const up = blanksOnSheet(b, sheet.sheetW, sheet.sheetL);
   if (!(up > 0)) return null;
   const first = inputs.orderSheets[0] ?? {
     auto: true,
@@ -386,7 +385,7 @@ export const stockSheetOnBox = (
     ...inputs,
     board,
     orderSheets: [
-      { ...first, auto: false, sheetW: sheet.sheetW, sheetL: sheet.sheetL, up },
+      { ...first, auto: false, stock: true, sheetW: sheet.sheetW, sheetL: sheet.sheetL, up },
       ...inputs.orderSheets.slice(1),
     ],
   };
@@ -401,6 +400,7 @@ export const stockSheetOnLine = (
   const up = blank ? stockSheetFit(sheet.sheetW, sheet.sheetL, [blank], true).up : null;
   return {
     ...line,
+    stock: true,
     sheetW: sheet.sheetW,
     sheetL: sheet.sheetL,
     ...(up !== null && up > 0 ? { outs: up } : {}),

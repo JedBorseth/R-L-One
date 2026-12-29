@@ -286,8 +286,8 @@ export interface SpecDraft {
   readonly dieRef?: string;
   readonly printMethod?: "flexo";
   /**
-   * A stock sheet the quote cuts the job from (pads cut from a stock sheet, partitions laid
-   * out on one), inches: conversion prefers a stock board part of this size.
+   * A stock sheet the quote cuts the job from (any box quote, a custom quote's board line,
+   * partitions laid out on one), inches: conversion prefers a stock board part of this size.
    */
   readonly stockSheet?: { readonly w: number; readonly l: number };
   /**

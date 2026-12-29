@@ -28,6 +28,7 @@ import {
   type Blank,
   BOX_STYLES,
   blankInUse,
+  blanksOnSheet,
   type Dims,
   dimsOf,
   isDw,
@@ -425,6 +426,17 @@ export const calcBoxes = (
       `The ordered sheet ÷ number up (${fixed(sqftBox, 2)} sq ft) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the sheet size and number up.`,
     );
   }
+  const onStock = !st.padSheet && inp.orderSheets[0]?.stock === true;
+  if (
+    onStock &&
+    osqft > 0 &&
+    g.sqftBlank > 0 &&
+    blanksOnSheet(blank, oline.sheetW, oline.sheetL) === 0
+  ) {
+    warnings.push(
+      `The blank (${inchesText(blank.w)} × ${inchesText(blank.l)}) doesn't fit on the ${inchesText(oline.sheetW)} × ${inchesText(oline.sheetL)} stock sheet: choose another sheet.`,
+    );
+  }
   const actualSqft = g.actualSqft;
   const diff = difficultyOf(inp);
   const quoteGp = clamp(num(inp.gpPct), 0, 95);
@@ -447,7 +459,7 @@ export const calcBoxes = (
 
   const plan = planColumns(inp, sqftBox, R);
   const padMode = st.padSheet && !dc;
-  if (plan.some((c) => c.small) && !g.hasActual && !padMode && !dc) {
+  if (plan.some((c) => c.small) && !g.hasActual && !padMode && !dc && !onStock) {
     warnings.push("No actual sheet size for small runs: using the calculated blank.");
   }
   // Round 24: a typed small-run sheet smaller than the blank under-prices the small runs.
