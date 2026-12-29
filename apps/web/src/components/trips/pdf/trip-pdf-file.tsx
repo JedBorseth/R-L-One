@@ -32,12 +32,13 @@ export function TripPdfDocument({
   return (
     <PdfDocument title={tripPdfTitle(doc)} onLayout={onLayout}>
       <PdfPage fontSize={BASE * fit.scale} lineHeight={LEADING.snug} onePage={onePage}>
-        {doc.kind === "pick" ? (
-          <PickList s={s} sheet={doc.sheet} />
-        ) : doc.kind === "drop" ? (
-          <DropList s={s} sheet={doc.sheet} />
-        ) : (
+        {/* Collection first: "pick" | "drop" share one variant, which two checks can't narrow away. */}
+        {doc.kind === "collection" ? (
           <CollectionSheet s={s} trip={doc.trip} supplierCode={doc.supplierCode} />
+        ) : doc.kind === "pick" ? (
+          <PickList s={s} sheet={doc.sheet} />
+        ) : (
+          <DropList s={s} sheet={doc.sheet} />
         )}
       </PdfPage>
     </PdfDocument>
