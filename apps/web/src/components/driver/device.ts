@@ -53,6 +53,11 @@ export const QueuedDelivery = Schema.Struct({
   capturedAt: Schema.String,
   /** The receipt JPEG, base64. */
   receipt: Schema.String,
+  /**
+   * The customer's copy JPEG, base64: the BOL, when, who received it and the signature, without
+   * the photo, the location or the note. Missing on a delivery queued by an older version.
+   */
+  customerCopy: Schema.optional(Schema.String),
   /** Why the server refused it; a refused delivery is not sent again by itself. */
   refused: Schema.optional(Schema.String),
 });

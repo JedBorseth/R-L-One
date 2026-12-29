@@ -162,6 +162,12 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   deliveryRestrictions: DeliveryRestrictions,
   /** How its goods usually go, copied onto each despatch (docs/transport.md). */
   ...DeliveryTerms.fields,
+  /**
+   * Email the customer the signed proof of delivery when our driver confirms an all-good
+   * delivery in driver mode (docs/transport.md, "Emailing the proof of delivery"). Off by
+   * default: only customers switched on are ever emailed one.
+   */
+  emailProofOfDelivery: Schema.Boolean,
   /** Where the account's own address is on the map; null until set. */
   location: Schema.NullOr(GeoPoint),
   creditLimit: Schema.Number,
@@ -237,6 +243,7 @@ const CustomerFields = {
   deliveryInstructions: Schema.optionalKey(Schema.String),
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
   ...DeliveryTermsInput,
+  emailProofOfDelivery: Schema.optionalKey(Schema.Boolean),
   location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
   creditLimit: Schema.optionalKey(NonNegative),
   creditStatus: Schema.optionalKey(CreditStatus),

@@ -1,6 +1,7 @@
 import { CurrentUser, DriverRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { ProofEmails } from "../despatch/ProofEmails.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { collectionTripFor } from "./collectionTripHandlers.ts";
 import { DriverService } from "./DriverService.ts";
@@ -43,6 +44,7 @@ export const DriverHandlers = DriverRpcs.toLayer(
       Layer.provideMerge(TripService.layer),
       Layer.provideMerge(CollectionTripService.layer),
       Layer.provideMerge(TransportSetupRepo.layer),
+      Layer.provideMerge(ProofEmails.layer),
     ),
   ),
 );

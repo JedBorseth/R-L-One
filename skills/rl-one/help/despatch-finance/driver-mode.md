@@ -56,6 +56,9 @@ Manager and Admin but not Purchasing / Stores.
 - The phone's Back button goes from a delivery to the list of stops. If the delivery is signed
   but not confirmed, it asks first.
 - A trip is done once every stop is delivered, collected or done.
+- Customers switched on to **Email proof of delivery** are emailed the signed copy (no photo)
+  when you confirm an all-good delivery. You don't need to do anything
+  ([Email proof of delivery](email-proof-of-delivery.md)).
 - The day's stops are kept on the phone, so the list opens without signal
   ([no signal](driver-mode-offline.md)).
 

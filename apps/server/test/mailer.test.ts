@@ -72,6 +72,39 @@ const message = (to: ReadonlyArray<string>): MailMessage => ({
 });
 
 describe("Mailer", () => {
+  it.effect("attaches files inline, and refuses attachments too big for one request", () =>
+    Effect.gen(function* () {
+      const ms = microsoft();
+      const mailer = yield* ms.mailer(true);
+      const copy = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+      yield* mailer.send({
+        ...message(["zz.buyer@example.com"]),
+        attachments: [
+          { name: "proof-of-delivery-BOL-1.jpg", contentType: "image/jpeg", content: copy },
+        ],
+      });
+      expect(JSON.parse(ms.sends()[0]!.body).message.attachments).toEqual([
+        {
+          "@odata.type": "#microsoft.graph.fileAttachment",
+          name: "proof-of-delivery-BOL-1.jpg",
+          contentType: "image/jpeg",
+          contentBytes: btoa(String.fromCharCode(...copy)),
+        },
+      ]);
+
+      const big = yield* mailer
+        .send({
+          ...message(["zz.buyer@example.com"]),
+          attachments: [
+            { name: "big.pdf", contentType: "application/pdf", content: new Uint8Array(3_000_000) },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(big.message).toContain("too big");
+      expect(ms.sends()).toHaveLength(1);
+    }),
+  );
+
   it.effect("sends as orders@ through Graph to anyone on production, reusing its token", () =>
     Effect.gen(function* () {
       const ms = microsoft();

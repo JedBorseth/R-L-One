@@ -40,6 +40,7 @@ export const HISTORY_FIELDS: { readonly [table: string]: FieldsByVisibility } = 
       apply_delivery_charge home_or_export new_customer_form_on new_customer_form_by
       converted_at converted_by converted_without_checks po_required next_item_no
       delivery_method delivery_window freight_terms call_ahead call_ahead_note house_account
+      email_proof_of_delivery
     `),
     contact: fields(`
       address_lines postcode phone fax email credit_limit credit_status payment_terms city

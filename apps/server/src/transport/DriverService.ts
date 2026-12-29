@@ -18,7 +18,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ProofEmails } from "../despatch/ProofEmails.ts";
 import { forgetOnError, keepBytes } from "../files/FileStorage.ts";
+import { Mailer } from "../mail/Mailer.ts";
+import { afterCommit } from "../shared/afterCommit.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
@@ -92,6 +95,7 @@ export class DriverService extends Context.Service<
       const trips = yield* TripService;
       const collections = yield* CollectionTripService;
       const setup = yield* TransportSetupRepo;
+      const proofEmails = yield* ProofEmails;
 
       /** The driver who signs in with the user's email, if any. */
       const ownDriver = Effect.fn("DriverService.ownDriver")(function* () {
@@ -175,8 +179,14 @@ export class DriverService extends Context.Service<
           return yield* new ValidationFailed({ message: "Say what was wrong with the load" });
         if (!isJpeg(input.receipt))
           return yield* new ValidationFailed({ message: "The receipt is not a JPEG image" });
+        const customerCopy = input.customerCopy;
+        if (customerCopy !== undefined && !isJpeg(customerCopy))
+          return yield* new ValidationFailed({
+            message: "The customer's copy of the receipt is not a JPEG image",
+          });
 
-        yield* sql
+        // False for a delivery sent again from the phone's queue: it changes nothing.
+        const recorded = yield* sql
           .withTransaction(
             Effect.gen(function* () {
               const trip = yield* head(input.tripNo, true);
@@ -188,7 +198,7 @@ export class DriverService extends Context.Service<
                 SELECT despatch_no AS "despatchNo" FROM stop_deliveries
                 WHERE idempotency_key = ${input.idempotencyKey}
               `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
-              if (seen.length > 0) return;
+              if (seen.length > 0) return false;
               if (!(yield* onTrip(input.tripNo, input.despatchNo)))
                 return yield* stopNotFound(input.tripNo, input.despatchNo);
 
@@ -229,6 +239,26 @@ export class DriverService extends Context.Service<
                 `.pipe(Effect.orDie, forgetOnError(kept));
               }
 
+              // The customer's copy (signature, no photo) is what the customer may be emailed. A
+              // delivery recorded again without one (from an older phone) leaves none, so an old
+              // signature is never sent for a new delivery.
+              if (customerCopy === undefined) {
+                yield* sql`
+                  DELETE FROM delivery_customer_copies WHERE despatch_no = ${input.despatchNo}
+                `.pipe(Effect.orDie);
+              } else {
+                const copy = yield* keepBytes("proofs", customerCopy);
+                yield* sql`
+                  INSERT INTO delivery_customer_copies (despatch_no, size_bytes, content,
+                                                        storage_key)
+                  VALUES (${input.despatchNo}, ${customerCopy.length}, ${copy.content},
+                          ${copy.storage_key})
+                  ON CONFLICT (despatch_no) DO UPDATE SET
+                    size_bytes = excluded.size_bytes, content = excluded.content,
+                    storage_key = excluded.storage_key, created_at = now()
+                `.pipe(Effect.orDie, forgetOnError(copy));
+              }
+
               // The first delivery puts a trip on the road; the last brings it home, once its
               // collection stops are collected and its quick stops done too.
               const [count] = yield* sql`
@@ -255,9 +285,23 @@ export class DriverService extends Context.Service<
                     updated_at = now()
                 WHERE trip_no = ${input.tripNo}
               `.pipe(Effect.orDie);
+              return true;
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        // Once it is saved, and after the phone has its answer, the customer may be emailed
+        // their copy (an all-good delivery to a customer switched on). A mail that fails never
+        // undoes the delivery.
+        if (recorded) {
+          yield* afterCommit(
+            proofEmails.afterDelivery({
+              despatchNo: input.despatchNo,
+              customerCopy,
+              userId: user.id,
+              mailer: yield* Mailer,
+            }),
+          );
+        }
         return yield* trips.get(input.tripNo).pipe(Effect.orDie);
       });
 

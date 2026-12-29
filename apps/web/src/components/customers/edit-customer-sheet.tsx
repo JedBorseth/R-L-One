@@ -117,6 +117,7 @@ const EditCustomerForm = Schema.Struct({
   homeOrExport: Schema.Literals(["home", "export"]),
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
+  emailProofOfDelivery: Schema.Boolean,
   deliveryCode: Schema.String,
   houseAccount: Schema.Boolean,
   itemPrefix: Schema.String.pipe(
@@ -270,6 +271,7 @@ function EditCustomerFields({
     homeOrExport: customer.homeOrExport as HomeOrExport,
     cashAccount: customer.cashAccount,
     applyDeliveryCharge: customer.applyDeliveryCharge,
+    emailProofOfDelivery: customer.emailProofOfDelivery,
     deliveryCode: customer.deliveryCode ?? NO_DELIVERY_CODE,
     houseAccount: customer.houseAccount,
     itemPrefix: customer.itemPrefix ?? "",
@@ -320,6 +322,7 @@ function EditCustomerFields({
     homeOrExport: value.homeOrExport,
     cashAccount: value.cashAccount,
     applyDeliveryCharge: value.applyDeliveryCharge,
+    emailProofOfDelivery: value.emailProofOfDelivery,
     deliveryCode: value.deliveryCode === NO_DELIVERY_CODE ? null : value.deliveryCode,
     ...(canSetHouse ? { houseAccount: value.houseAccount } : {}),
     itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
@@ -693,6 +696,14 @@ function EditCustomerFields({
 
         <Section title="Delivery">
           <form.AppField name="delivery">{() => <DeliveryTermsField />}</form.AppField>
+          <form.AppField name="emailProofOfDelivery">
+            {(f) => (
+              <f.CheckboxField
+                label="Email proof of delivery"
+                description="When our driver confirms an all-good delivery, the customer is emailed the signed proof (the signature, never the photo) at the delivery address's contact email, else the order's contact."
+              />
+            )}
+          </form.AppField>
           <form.AppField name="deliveryCode">
             {(f) => (
               <f.SelectField

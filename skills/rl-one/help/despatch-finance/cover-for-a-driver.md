@@ -26,7 +26,8 @@ Delivery and invoicing → Trucks and drivers → **Driver mode** in the sidebar
 
 ## Good to know
 
-- The delivery is recorded as sent in by you.
+- The delivery is recorded as sent in by you. It is emailed to the customer as if the driver
+  had sent it ([Email proof of delivery](email-proof-of-delivery.md)).
 - A signed paper BOL can instead be uploaded on the BOL's page as the
   [proof of delivery](proof-of-delivery.md).
 

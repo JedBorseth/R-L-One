@@ -28,11 +28,45 @@ export const NOT_SET_UP = "Not sent: email isn't set up here";
 /** Why staging held back an address. */
 export const STAGING_ONLY = `This test site emails only @${STAFF_MAIL_DOMAIN} addresses`;
 
-/** An email to send: plain text. */
+/** A file sent with an email (a proof of delivery's signed copy, a PDF). */
+export interface MailAttachment {
+  /** The file name the recipient sees ("proof-of-delivery-1234.jpg"). */
+  readonly name: string;
+  /** Its MIME type ("image/jpeg", "application/pdf"). */
+  readonly contentType: string;
+  readonly content: Uint8Array;
+}
+
+/**
+ * The most an email's attachments may come to once base64-encoded for Graph (3 MB): `sendMail`
+ * takes attachments inline only in a request under 4 MB, so larger ones are refused here
+ * rather than by Microsoft.
+ */
+export const MAX_ATTACHMENTS_BYTES = 3 * 1024 * 1024;
+
+/** The length of `bytes` in base64. */
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
+
+/** Whether `attachments` fit in one email ({@link MAX_ATTACHMENTS_BYTES}). */
+export const attachmentsFit = (attachments: ReadonlyArray<MailAttachment>) =>
+  attachments.reduce((sum, a) => sum + base64Length(a.content.byteLength), 0) <=
+  MAX_ATTACHMENTS_BYTES;
+
+/** Base64 of `bytes`, in chunks so a large file doesn't overflow the call stack. */
+export const toBase64 = (bytes: Uint8Array): string => {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+};
+
+/** An email to send: plain text, with any files attached. */
 export interface MailMessage {
   readonly to: ReadonlyArray<string>;
   readonly subject: string;
   readonly text: string;
+  readonly attachments?: ReadonlyArray<MailAttachment>;
 }
 
 /**
@@ -60,8 +94,9 @@ export interface MailerService {
 /** The mailer of a site without the mail keys: it logs the message and sends nothing. */
 export const loggingMailer: MailerService = {
   send: Effect.fn("Mailer.log")(function* (message: MailMessage) {
+    const files = message.attachments?.map((a) => a.name) ?? [];
     yield* Effect.logInfo(
-      `Email not sent (no mail keys here). From ${MAIL_FROM} to ${message.to.join(", ")}: ${message.subject}`,
+      `Email not sent (no mail keys here). From ${MAIL_FROM} to ${message.to.join(", ")}: ${message.subject}${files.length > 0 ? ` (attached: ${files.join(", ")})` : ""}`,
     );
     return { outcome: "logged", sentTo: [], withheld: [], detail: NOT_SET_UP } as const;
   }),
@@ -100,12 +135,22 @@ const Recipient = Schema.Struct({
   emailAddress: Schema.Struct({ address: Schema.String }),
 });
 
+/** A file attached inline (https://learn.microsoft.com/graph/api/resources/fileattachment). */
+const FileAttachment = Schema.Struct({
+  "@odata.type": Schema.Literals(["#microsoft.graph.fileAttachment"]),
+  name: Schema.String,
+  contentType: Schema.String,
+  /** The file, base64. */
+  contentBytes: Schema.String,
+});
+
 /** Graph's `sendMail` body (https://learn.microsoft.com/graph/api/user-sendmail). */
 export const GraphSendMail = Schema.Struct({
   message: Schema.Struct({
     subject: Schema.String,
     body: Schema.Struct({ contentType: Schema.Literals(["Text"]), content: Schema.String }),
     toRecipients: Schema.Array(Recipient),
+    attachments: Schema.optionalKey(Schema.Array(FileAttachment)),
   }),
   saveToSentItems: Schema.Boolean,
 });
@@ -235,11 +280,27 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
         detail: `Not sent: ${STAGING_ONLY.toLowerCase()}`,
       } as const;
     }
+    const attachments = message.attachments ?? [];
+    if (!attachmentsFit(attachments)) {
+      return yield* new MailFailed({
+        message: `The attachments are too big to email (over ${MAX_ATTACHMENTS_BYTES / 1024 / 1024} MB)`,
+      });
+    }
     const body: typeof GraphSendMail.Type = {
       message: {
         subject: message.subject,
         body: { contentType: "Text", content: message.text },
         toRecipients: sentTo.map((address) => ({ emailAddress: { address } })),
+        ...(attachments.length > 0
+          ? {
+              attachments: attachments.map((a) => ({
+                "@odata.type": "#microsoft.graph.fileAttachment" as const,
+                name: a.name,
+                contentType: a.contentType,
+                contentBytes: toBase64(a.content),
+              })),
+            }
+          : {}),
       },
       saveToSentItems: true,
     };

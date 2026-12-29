@@ -571,6 +571,9 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
         {c.callAhead && (
           <Fact label="Call ahead">{c.callAheadNote || "Phone before arriving"}</Fact>
         )}
+        <Fact label="Proof of delivery">
+          {c.emailProofOfDelivery ? "Emailed when our driver delivers" : "Not emailed"}
+        </Fact>
         <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
         {c.deliveryCode && (
           <Fact label="Delivery code">

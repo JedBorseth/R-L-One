@@ -100,6 +100,12 @@ export const setDespatchDeliveryAtom = RlOneClient.mutation("setDespatchDelivery
 /** Upload (or replace) a despatch's signed proof of delivery. */
 export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
 
+/**
+ * Email the customer's copy of a proof of delivery from orders@ now (docs/email.md, "Proof of
+ * delivery").
+ */
+export const emailProofOfDeliveryAtom = RlOneClient.mutation("emailProofOfDelivery");
+
 /** A despatch's proof of delivery with its content; loaded only when someone opens it. */
 export const proofOfDeliveryAtom = (despatchNo: number) =>
   RlOneClient.query("getProofOfDelivery", { despatchNo }, { ...keys, timeToLive: "1 minute" });

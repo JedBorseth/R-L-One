@@ -33,6 +33,10 @@ Driver mode → the stop → **Deliver**.
 
 - The phone draws everything onto one receipt image, which becomes the BOL's proof of delivery.
   A signed scan already uploaded by the office is kept instead.
+- It also draws a customer's copy: the BOL, PO, when, who received it and the signature, without
+  the photo, the location or the note. A customer switched on to **Email proof of delivery** is
+  emailed it when the delivery is **All good**
+  ([Email proof of delivery](email-proof-of-delivery.md)).
 - The BOL's page shows who received it, the outcome and the note.
 - The stop shows "Delivered · signed by …" ("Refused · signed by …" for a refused load).
 - The first delivery puts the trip **Out**; the last makes it **Done**.
@@ -50,3 +54,4 @@ Driver mode → the stop → **Deliver**.
 
 - [Driver mode with no signal](driver-mode-offline.md)
 - [Proof of delivery](proof-of-delivery.md)
+- [Email proof of delivery to the customer](email-proof-of-delivery.md)

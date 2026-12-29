@@ -4,11 +4,21 @@ import {
   type DespatchDetail,
   PROOF_MAX_BYTES,
   type ProofContentType,
+  type ProofEmail,
   type ProofOfDeliveryFile,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { DownloadIcon, EyeIcon, FileCheckIcon, Loader2Icon, UploadIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  EyeIcon,
+  FileCheckIcon,
+  Loader2Icon,
+  MailIcon,
+  MailWarningIcon,
+  SendIcon,
+  UploadIcon,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
@@ -25,7 +35,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { dateTime } from "@/lib/format";
-import { despatchKey, proofOfDeliveryAtom, uploadProofOfDeliveryAtom } from "@/rpc/despatch";
+import {
+  despatchKey,
+  emailProofOfDeliveryAtom,
+  proofOfDeliveryAtom,
+  uploadProofOfDeliveryAtom,
+} from "@/rpc/despatch";
 
 /**
  * The signed proof of delivery for a despatch note (go-live questionnaire D6): a scan or a
@@ -200,7 +215,118 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
       {proof && canView && (
         <ProofViewer despatchNo={d.despatchNo} open={viewing} onOpenChange={setViewing} />
       )}
+      <ProofEmails despatch={d} />
     </div>
+  );
+}
+
+/**
+ * Emailing the customer their copy of the proof of delivery (docs/transport.md, "Emailing the
+ * proof of delivery"): only for a delivery our driver confirmed in driver mode, never a
+ * carrier's scan. An all-good one goes by itself to a customer switched on; "Email proof of
+ * delivery" sends one that was short, damaged or refused once the office has spoken to the
+ * customer, or sends one again. Each email, and each attempt that did not go out, is listed.
+ */
+function ProofEmails({ despatch: d }: { readonly despatch: DespatchDetail }) {
+  const send = useAtomSet(emailProofOfDeliveryAtom, { mode: "promiseExit" });
+  const access = useAccess();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const emailing = d.proofEmailing;
+  if (!emailing.hasCustomerCopy && emailing.emails.length === 0) return null;
+  const canSend =
+    access.canCall("emailProofOfDelivery") &&
+    emailing.hasCustomerCopy &&
+    emailing.customerOn &&
+    d.status === "confirmed";
+
+  const onSend = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const exit = await send({
+        payload: { despatchNo: d.despatchNo },
+        reactivityKeys: [despatchKey],
+      });
+      if (Exit.isFailure(exit)) {
+        setError(mutationErrorMessage(exit.cause));
+      } else if (exit.value.email.outcome === "sent") {
+        toast.success(
+          `Proof of delivery emailed${exit.value.email.recipients.length > 0 ? ` to ${exit.value.email.recipients.join(", ")}` : ""}`,
+        );
+      } else {
+        setError(exit.value.email.detail || "The email did not go out.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section aria-label="Proof of delivery emails" className="space-y-2 border-t pt-3">
+      <h3 className="text-sm font-medium">Emailed to the customer</h3>
+      {emailing.hasCustomerCopy && !emailing.customerOn && (
+        <p className="text-muted-foreground text-sm">
+          {d.customerName} isn't set to get proof of delivery by email. Switch on Email proof of
+          delivery on the customer to send it.
+        </p>
+      )}
+      {emailing.hasCustomerCopy && emailing.customerOn && (
+        <p className="text-muted-foreground text-sm">
+          {emailing.recipient === null
+            ? "No email address on the delivery address or the order's contact."
+            : emailing.recipient
+              ? `Goes to ${emailing.recipient}, with the signature only (no photo).`
+              : "Goes to the delivery address's contact, with the signature only (no photo)."}
+        </p>
+      )}
+      {emailing.emails.length > 0 && (
+        <ul className="grid gap-2" aria-label="Proof of delivery email log">
+          {[...emailing.emails].reverse().map((e) => (
+            <ProofEmailEntry key={e.id} email={e} />
+          ))}
+        </ul>
+      )}
+      {canSend && (
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onSend}>
+          {busy ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
+          Email proof of delivery
+        </Button>
+      )}
+      {error && (
+        <p role="alert" className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ProofEmailEntry({ email: e }: { readonly email: ProofEmail }) {
+  const sent = e.outcome === "sent";
+  return (
+    <li className="grid gap-0.5 rounded-lg border px-3 py-2 text-sm">
+      <p className="flex flex-wrap items-center gap-2">
+        {sent ? (
+          <MailIcon className="text-muted-foreground size-3.5" />
+        ) : (
+          <MailWarningIcon className="text-warning-ink size-3.5" />
+        )}
+        <span className="font-medium">
+          {sent
+            ? `Emailed${e.recipients.length > 0 ? ` to ${e.recipients.join(", ")}` : ""}`
+            : e.outcome === "failed"
+              ? "Not emailed: Microsoft refused it"
+              : "Not emailed"}
+        </span>
+        <StatusBadge tone="neutral">{e.automatic ? "Automatic" : "Sent by hand"}</StatusBadge>
+      </p>
+      {e.detail && <p className="text-muted-foreground">{e.detail}</p>}
+      <p className="text-muted-foreground text-xs">
+        {dateTime(e.sentAt)}
+        {!e.automatic && e.sentByName && <> · by {e.sentByName}</>}
+      </p>
+    </li>
   );
 }
 
