@@ -153,12 +153,14 @@ they create records.
 
 ## Backups
 
-Production's database can be brought back two ways. Both are Neon features, on its Launch plan.
+Production's database can be brought back three ways. The first two are Neon features, on its
+Launch plan; the third is for when Neon itself, or the account, is gone.
 
 | | Reaches back | Set in |
 | --- | --- | --- |
 | Instant restore | to any moment in the last 7 days | `infra/database.ts` (`PROD_HISTORY_SECONDS`) |
 | Daily snapshot, 08:00 UTC | 35 days | Neon only: the branch's backup schedule. A new branch needs it set again |
+| Encrypted copy in Cloudflare R2, every other day | about 7 days | `.github/workflows/backup.yml` |
 
 - **Undo a recent mistake:** Neon Console > `rl-one-db` > Backup & restore, choose the moment,
   preview the data, restore. The branch keeps its id and address, so nothing is redeployed. What
@@ -167,11 +169,42 @@ Production's database can be brought back two ways. Both are Neon features, on i
   is needed from there. Don't finish the restore over production: that gives production's name to
   a branch with a different id, and the next deploy would still work on the old one.
 
+- **Neon is gone:** use a copy from R2, as below.
+
+Production's branch is **protected** in Neon (`infra/database.ts`): it can't be deleted or reset,
+and a branch made from it gets its own passwords. Restoring it to an earlier moment works, and
+leaves a protected `…_old_…` branch. The plan allows two protected branches, so unprotect and
+delete that one when it is no longer needed.
+
+### The copies in R2
+
+`.github/scripts/backup-db.sh` dumps the database, encrypts the dump, restores it into an empty
+Postgres on the runner and compares every row with production, and only then uploads it to the
+private bucket `rl-one-db-backups` and deletes the copies older than 7 days. Because a new copy
+has to succeed first, the last ones stay if the runs start failing. GitHub emails whoever last
+changed the schedule when a run fails. Run **Back up production** by hand before a risky change.
+
+The copies hold the database only, not the uploaded files ([attachments.md](attachments.md)).
+
+They are encrypted to `.github/backup-cert.pem`. The private key that opens them is not in GitHub
+or Cloudflare: the owner keeps it, and without it the copies are useless. To restore one:
+
+1. Cloudflare dashboard > R2 > `rl-one-db-backups`: download the newest file.
+2. `openssl cms -decrypt -binary -inform DER -in <file> -inkey <private key> -out db.dump`
+3. `pg_restore --exit-on-error --no-owner --no-acl --dbname=<address of an empty database> db.dump`
+   (Postgres 18's `pg_restore`)
+
+To change the key, make a new pair and replace the certificate; copies already made still need
+the old key:
+`openssl req -x509 -newkey rsa:4096 -noenc -days 36500 -subj "/CN=RL One database backups" -keyout key.pem -out .github/backup-cert.pem`
+
+### Production's branch
+
 Neon takes scheduled snapshots only of a branch with no parent, so production's branch is made
 with `initSource: "schema-only"`. Staging's is an ordinary child branch and has no snapshots.
 Changing `initSource` on a live stage replaces its branch with an empty one, whose data must then
 be copied across, as "Changing the Postgres version" describes. Production moved this way on
-2026-12-16; its earlier branch is kept in Neon as `before-top-level-move-2026-12-16`.
+2026-12-16; its earlier branch was deleted on 2026-12-29.
 
 `infra/database.ts` also caps how large each database can grow under load (2 compute units for
 production, 1 for staging), because Neon's own default on a paid plan is 8.
@@ -276,7 +309,7 @@ warns when that last one is missing.
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive, Workers R2 Storage and Secrets Store (edit), Account Settings (read); on the `rl-one.com` and `sheetplant.com` zones: Zone (read), DNS, Workers Routes and Single Redirect (edit) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
-| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address, secret and allowed origins ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
+| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address, secret and allowed origins ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow; reading production for the backups |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |

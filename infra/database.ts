@@ -112,7 +112,9 @@ export const Database = Effect.gen(function* () {
   const branch = yield* Neon.Branch("Branch", {
     project,
     migrations: MIGRATIONS,
-    ...(prod ? { initSource: "schema-only" as const } : {}),
+    // Protected: Neon refuses to delete or reset production, and a branch made from it gets
+    // passwords of its own instead of production's.
+    ...(prod ? { initSource: "schema-only" as const, protected: true } : {}),
     // A ceiling on the bill: Neon's own default on a paid plan is 8.
     endpoints: [
       { type: "read_write", autoscalingLimitMinCu: 0.25, autoscalingLimitMaxCu: prod ? 2 : 1 },
