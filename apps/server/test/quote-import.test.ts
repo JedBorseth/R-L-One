@@ -79,6 +79,10 @@ describe("mapping what the files say", () => {
     expect(notes).toContain("Quote letter ZZQ1 dated 2026-11-03");
     expect(notes).toContain("CAD #: ZZ-CAD-1");
     expect(notes).toContain("Stock sheet (old number): 9999");
+    expect(notes).not.toContain("Read from two files");
+    expect(aiNotes(prepared({ letter_file: "Z/ZZ/ZZQ1 Widget Box.xlsx" }), [])).toContain(
+      "prices from the quote letter (ZZQ1 Widget Box.xlsx)",
+    );
     expect(notes).toContain("Not matched: board ECT 32 C");
     expect(notes).toContain("Check: no docket");
   });

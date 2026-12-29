@@ -211,6 +211,7 @@ def record(**changes: object) -> prepare.Record:
         "item_folder": "ZZW7 Widget Box - 2026",
         "year_tag": 2026,
         "source_file": "ZZW7.xlsx",
+        "letter_file": None,
         "files": [],
         "description": "",
         "customer_ref": "",
@@ -234,6 +235,46 @@ def record(**changes: object) -> prepare.Record:
         "problems": ["no prices on the letter for this item"],
     }
     return prepare.Record(**{**base, **changes})  # type: ignore[arg-type]
+
+
+class PrepareTest(unittest.TestCase):
+    def test_sizes_as_letters_write_them(self) -> None:
+        for text, size in {
+            "10 x 8 x 6": [10, 8, 6],
+            "Inside Dim: 14+1/4 x 11+1/8 x 12+13/16": [14.25, 11.125, 12.8125],
+            '15" x 12 x 10': [15, 12, 10],
+            "15 1/8 x 11 7/8 x 5 7/8 48DW": [15.125, 11.875, 5.875],
+            "6-1/2 x 3-7/16 x 91-13/16": [6.5, 3.4375, 91.8125],
+            "285mm x 210 x 220": [285, 210, 220],
+            "Shims 1 1/2 x 36": [1.5, 36],
+        }.items():
+            self.assertEqual(prepare.size_of(text), size, text)
+
+    def test_item_number_on_a_docket(self) -> None:
+        self.assertEqual(prepare.docket_item_no("ZZW59  U-Pad"), "ZZW59")
+        self.assertEqual(prepare.docket_item_no("ZZW 138A"), "ZZW138A")
+        self.assertEqual(prepare.docket_item_no("ZZW138 A"), "ZZW138A")
+        self.assertIsNone(prepare.docket_item_no("Widget"))
+
+    def test_docket_and_letter_that_agree(self) -> None:
+        docket = "14.25 x 11.125 x 5 ECT48 BC RSC 146med upgrade"
+        for letter in (
+            "11-1/8 x 14-1/4 x 5 ECT48 DW Kraft 146med",
+            "362mm x 283 x 127 48DW Kraft",
+            "ZZW25B Custom Box",
+            'Ships on custom Pallet 25" x 104" x 40',
+            "Mill Scores at 5 x 11.75 x 5.125 x 11.75 x 5",
+            "9 x 9 x 9 ECT32 C, 14.25 x 11.125 x 5 ECT48 BC",
+        ):
+            self.assertEqual(prepare.disagreements(docket, letter), [], letter)
+
+    def test_docket_and_letter_that_disagree(self) -> None:
+        [size, board, medium] = prepare.disagreements(
+            "16 x 16 x 59 ECT32 C 161med upgrade", "16 x 16 x 60 ECT48 DW 146med upgrade"
+        )
+        self.assertIn("docket 16 x 16 x 59, letter 16 x 16 x 60", size)
+        self.assertIn("docket ECT32 C, letter ECT48 BC", board)
+        self.assertIn("docket 161med, letter 146med", medium)
 
 
 def fill(**changes: object) -> dict[str, object]:

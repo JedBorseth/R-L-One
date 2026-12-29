@@ -51,9 +51,17 @@ names and prices.
    Scope: every high-confidence folder, and medium or low ones only when the folder's name
    ends in `--year` (decided 2026-12-17). A folder can hold several items (a top and a tray,
    ZZW138A and ZZW138B): each docket is its own item, so is each item a letter prices on
-   its own line, and the letter's prices go to the item its line names. When two folders have
+   its own line, and the letter's prices go to the item its line names. A docket whose item is
+   "For ZZW6C" is the box that item is packed in, and is left out. When two folders have
    the same item number, the newer quote wins. `review.csv` has a row per item for a person
    to look through.
+
+   **The docket and the letter are compared.** An item with both takes its size, board and
+   description from the docket and its prices from the letter. When both state a size, a board or
+   a medium upgrade and nothing on the letter matches the docket, the item gets a problem naming
+   both values, and is at most medium confidence. (The load of 2026-12-17 ran before this check:
+   its "high" does not mean the two agree. It also misread sizes a letter writes with fractions
+   or inch marks, `14+1/4 x 11+1/8` or `15" x 12 x 10`, fixed since.)
 
    **Claude fills the gaps.** Items still missing prices, a size, board, style or description
    go to Claude, a few dozen at a time, with their folder's files (PDF letters included) and
@@ -145,7 +153,7 @@ file: 1,201 get their whole folder (3,927 files, 800 MB) and one, loose in its c
   price, goes into the item's price history (`spec_price_history`), which the item screen shows
   with the customer's increases since.
 - **AI notes.** What has no field of its own goes into the item's AI notes for the person
-  checking it: the quote number and date, the folder, CAD number, old stock-sheet number,
+  checking it: which file gave what, when it was read from a docket and a letter, the quote number and date, the folder, CAD number, old stock-sheet number,
   cell layout, print colours, who the letter was for, the docket's comments, the style or board
   that could not be matched, and every problem the reader found.
 
