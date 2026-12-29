@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   newCustomer,
@@ -123,13 +124,10 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Print", exact: true }).click();
-  const copy = page.getByRole("article", { name: "Customer quotation" });
-  await expect(copy.getByRole("row").filter({ hasText: "Pallets (extra)" })).toContainText(
-    "$30.00",
-  );
-  await expect(copy).toContainText("per pallet");
-  await expect(copy).toContainText("1,000: 4 pallets, $120.00");
-  await expect(copy).toContainText("2,000: 7 pallets, $210.00");
+  const first = (await downloadPdf(page)).text;
+  expect(first).toContain("Pallets (extra) $30.00 per pallet");
+  expect(first).toContain("1,000: 4 pallets, $120.00");
+  expect(first).toContain("2,000: 7 pallets, $210.00");
 
   const won = await rpc<{ specNo: string; salesOrderNo: number }>(request, "convertQuote", {
     quoteNo: quote.quoteNo,
@@ -218,11 +216,9 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await expect(price.locator("option:checked")).toHaveText("Standard 40 × 48 $12.00");
   await expect(panel).toContainText("40 × 48 pallet · 1,000: 4 pallets $48.00");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const copy = page.getByRole("article", { name: "Customer quotation" });
-  const row = copy.getByRole("row").filter({ hasText: "pallets (extra)" });
-  await expect(row).toContainText("40 × 48 pallets (extra)", { timeout: 30_000 });
-  await expect(row).toContainText("$12.00");
-  await expect(copy).toContainText("1,000: 4 pallets, $48.00");
+  const standard = (await downloadPdf(page)).text;
+  expect(standard).toContain("40 × 48 pallets (extra) $12.00 per pallet");
+  expect(standard).toContain("1,000: 4 pallets, $48.00");
 
   // Taken off: nothing about pallets prints.
   await openQuote(page, quote);
@@ -231,8 +227,9 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(copy).toContainText("ZZ standard charge", { timeout: 30_000 });
-  await expect(copy).not.toContainText("allet");
+  const none = (await downloadPdf(page)).text;
+  expect(none).toContain("ZZ standard charge");
+  expect(none).not.toContain("allet");
 
   // A custom pallet: its own size and a bigger price.
   await openQuote(page, quote);
@@ -246,9 +243,9 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await expect(price.locator("option:checked")).toHaveText("Custom pallet", { timeout: 30_000 });
   await expect(panel.getByRole("textbox", { name: "Custom pallet size" })).toHaveValue("48 × 48");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(row).toContainText("48 × 48 pallets (extra)", { timeout: 30_000 });
-  await expect(row).toContainText("$35.00");
-  await expect(copy).toContainText("2,000: 7 pallets, $245.00");
+  const custom = (await downloadPdf(page)).text;
+  expect(custom).toContain("48 × 48 pallets (extra) $35.00 per pallet");
+  expect(custom).toContain("2,000: 7 pallets, $245.00");
 });
 
 test("Apply to items says how many items each choice changes before it changes any", async ({
@@ -306,16 +303,16 @@ test("free pallets read as included, and a quote from before the charge says not
   await expect(price.locator("option:checked")).toHaveText("No pallet charge");
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const copy = page.getByRole("article", { name: "Customer quotation" });
-  await expect(copy).toContainText("ZZ charge unsaid", { timeout: 30_000 });
-  await expect(copy).not.toContainText("allet");
+  const unsaid = (await downloadPdf(page)).text;
+  expect(unsaid).toContain("ZZ charge unsaid");
+  expect(unsaid).not.toContain("allet");
 
   await openQuote(page, quote);
   await price.selectOption({ label: "Free" });
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(copy).toContainText("Pallets included", { timeout: 30_000 });
+  expect((await downloadPdf(page)).text).toContain("Pallets included");
 });
 
 test("plates and a die can be quoted to be confirmed, and converting asks for the amount", async ({
@@ -336,13 +333,10 @@ test("plates and a die can be quoted to be confirmed, and converting asks for th
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const copy = page.getByRole("article", { name: "Customer quotation" });
-  const plates = copy.getByRole("row").filter({ hasText: "Printing plates (one-time)" });
-  await expect(plates).toContainText("To be confirmed", { timeout: 30_000 });
-  await expect(plates).not.toContainText("$");
-  await expect(copy.getByRole("row").filter({ hasText: "Cutting die (one-time)" })).toContainText(
-    "$250.00",
-  );
+  const { text } = await downloadPdf(page);
+  // No amount for the plates, only that it is to come.
+  expect(text).toContain("Printing plates (one-time) To be confirmed");
+  expect(text).toContain("Cutting die (one-time) $250.00 lot $250.00");
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
@@ -406,22 +400,21 @@ test("the copy says who to ask, and prints the approval line and validity only w
   await rpc(request, "updateQuotingSettings", { settings: { terms } });
 
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const copy = page.getByRole("article", { name: "Customer quotation" });
-  const contact = copy.getByRole("region", { name: "Your contact" });
-  await expect(contact).toContainText("ZZ Robin Rep", { timeout: 30_000 });
-  await expect(contact).toContainText("555-0142");
-  await expect(contact).toContainText("zz.robin@example.com");
+  const copy = (await downloadPdf(page)).text;
+  const contact = between(copy, "YOUR CONTACT", "Our ref");
+  expect(contact).toContain("ZZ Robin Rep");
+  expect(contact).toContain("555-0142");
+  expect(contact).toContain("zz.robin@example.com");
   // Apart from the customer's own.
-  await expect(contact).not.toContainText("555-0100");
-  await expect(copy.getByRole("definition").filter({ hasText: "555-0100" })).toHaveCount(1);
-  await expect(copy).not.toContainText("Approved by");
+  expect(contact).not.toContain("555-0100");
+  expect(copy.split("555-0100")).toHaveLength(2);
+  expect(copy).not.toContain("Approved by");
 
   // The terms' own heading stands for ours, and the thanks stay last.
-  const block = copy.getByRole("region", { name: "Terms" });
-  await expect(block.getByRole("heading")).toHaveText("ZZ TERMS AND CONDITIONS");
-  const text = ((await block.textContent()) ?? "").trim();
-  expect(text.indexOf("Prices are valid until")).toBeGreaterThan(text.indexOf("second made-up"));
-  expect(text.endsWith("ZZ thank you for your business.")).toBe(true);
+  expect(copy.split("TERMS AND CONDITIONS")).toHaveLength(2);
+  const block = copy.slice(copy.indexOf("ZZ TERMS AND CONDITIONS"));
+  expect(block.indexOf("Prices are valid until")).toBeGreaterThan(block.indexOf("second made-up"));
+  expect(block.endsWith("ZZ thank you for your business.")).toBe(true);
 
   await page.goto("/setup/quoting-rates");
   await page.getByRole("switch", { name: "Print an approval line" }).click({ timeout: 60_000 });
@@ -429,9 +422,10 @@ test("the copy says who to ask, and prints the approval line and validity only w
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Quoting settings saved")).toBeVisible();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(copy).toContainText("Approved by:", { timeout: 30_000 });
-  await expect(copy).toContainText("ZZ Signer");
-  await expect(block).not.toContainText("Prices are valid until");
+  const signed = (await downloadPdf(page)).text;
+  expect(signed).toContain("Approved by:");
+  expect(signed).toContain("ZZ Signer");
+  expect(signed).not.toContain("Prices are valid until");
 });
 
 test("the quote page has the Watch button beside its tabs", async ({ page, request }) => {

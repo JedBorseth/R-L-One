@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
 import { newQuote, newTaxCode, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
@@ -148,9 +149,7 @@ test("adds a customer with its buyer, who is then the contact to pick on a quote
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(page.getByRole("article", { name: "Customer quotation" })).toContainText(
-    "Attn: ZZ Bea Buyerson",
-  );
+  expect((await downloadPdf(page)).text).toContain("Attn: ZZ Bea Buyerson");
 });
 
 test("opens a customer with a separate ship-to and keeps its standing instructions", async ({

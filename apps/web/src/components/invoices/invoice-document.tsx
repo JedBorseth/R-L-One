@@ -7,6 +7,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
+import { companyAddressLines } from "@/lib/company-address";
 import {
   amount,
   formatDate,
@@ -45,13 +46,6 @@ const lineTaxText = (inv: InvoiceDetail, l: InvoiceDetail["lines"][number]) => {
 };
 
 /** RL Packaging's postal address from Setup > Company, one line each. */
-export const companyAddressLines = (company: CompanySettings) =>
-  [
-    ...company.addressLines,
-    [company.city, company.region, company.postcode].filter(Boolean).join(" "),
-    company.country,
-  ].filter(Boolean);
-
 export const documentTitle = (type: InvoiceDetail["type"]) =>
   type === "credit_note" ? "Credit note" : "Invoice";
 

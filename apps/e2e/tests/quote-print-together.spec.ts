@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   newCustomer,
@@ -34,7 +35,8 @@ async function quotesForTwoCustomers(request: APIRequestContext) {
   };
 }
 
-const doc = (page: Page) => page.getByRole("article", { name: "Customer quotation" });
+/** The copy's text, page by page. */
+const copyPages = async (page: Page) => (await downloadPdf(page)).pages;
 
 test("ticks quotes on the quotes list and prints one customer's together", async ({
   page,
@@ -61,11 +63,16 @@ test("ticks quotes on the quotes list and prints one customer's together", async
   await expect(page).toHaveURL(
     new RegExp(`/quotes/print\\?nos=${a1.quoteNo}(%2C|,)${a2.quoteNo}$`),
   );
-  await expect(doc(page)).toContainText(a1.reference);
-  await expect(doc(page)).toContainText(a2.reference);
-  await expect(doc(page)).not.toContainText(b1.reference);
-  // Save as PDF names the file after the tab: every quote on it, numbers and titles.
-  await expect(page).toHaveTitle(`${a1.reference} - ${tag} first, ${a2.reference} - ${tag} second`);
+  const pdf = await downloadPdf(page);
+  // Each quote starts a page of its own.
+  expect(pdf.pages).toHaveLength(2);
+  expect(pdf.pages[0]).toContain(a1.reference);
+  expect(pdf.pages[1]).toContain(a2.reference);
+  expect(pdf.text).not.toContain(b1.reference);
+  // The PDF is named for every quote on it, numbers and titles, and so is the tab.
+  const name = `${a1.reference} - ${tag} first, ${a2.reference} - ${tag} second`;
+  expect(pdf.fileName).toBe(`${name}.pdf`);
+  await expect(page).toHaveTitle(name);
 });
 
 test("prints a customer's open quotes together from the customer record", async ({
@@ -83,8 +90,9 @@ test("prints a customer's open quotes together from the customer record", async 
   }
   await page.getByRole("link", { name: "Print 2 quotes together" }).click();
   await expect(page).toHaveURL(/\/quotes\/print\?nos=/);
-  await expect(doc(page)).toContainText(a1.reference);
-  await expect(doc(page)).toContainText(a2.reference);
+  const pages = await copyPages(page);
+  expect(pages.join(" ")).toContain(a1.reference);
+  expect(pages.join(" ")).toContain(a2.reference);
 });
 
 test("a quote's copy offers the customer's other quotes", async ({ page, request }) => {
@@ -150,18 +158,14 @@ test.describe("quote terms", () => {
     await expect(page.getByText("Quoting settings saved")).toBeVisible();
 
     await page.goto(`/quotes/${quote.quoteNo}/print`);
-    const printed = doc(page);
-    const termsBlock = printed.getByRole("region", { name: "Terms" });
-    // Each line is a line of its own, whole.
-    await expect(termsBlock.getByText(lines[0] ?? "", { exact: true })).toBeVisible();
-    await expect(termsBlock.getByText("ZZ second made-up term.", { exact: true })).toBeVisible();
-    await expect(
-      termsBlock.getByText("ZZ a numbered made-up term.", { exact: true }),
-    ).toBeVisible();
-    await expect(termsBlock).toContainText("ZZ closing paragraph of the terms.");
-    await expect(termsBlock).toContainText("Prices are valid until");
-    const closing = printed.getByRole("region", { name: "Closing" });
-    await expect(closing.getByText("ZZ sign-off,", { exact: true })).toBeVisible();
-    await expect(closing.getByText("ZZ Made-up Person", { exact: true })).toBeVisible();
+    const text = (await copyPages(page)).join(" ");
+    // The closing, then the terms, every line of them whole and in order.
+    expect(between(text, "ZZ questions line.", lines[0] ?? "")).toMatch(
+      /ZZ sign-off, ZZ Made-up Person/,
+    );
+    const termsBlock = text.slice(text.indexOf(lines[0] ?? ""));
+    expect(termsBlock).toMatch(/ZZ second made-up term\. 1\. ZZ a numbered made-up term\./);
+    expect(termsBlock).toContain("ZZ closing paragraph of the terms.");
+    expect(termsBlock).toContain("Prices are valid until");
   });
 });

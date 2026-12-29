@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
   boardOnFile,
@@ -108,11 +109,12 @@ test("colours are named on the quote, and print on the customer's copy and the i
 
     const named = `3 colours: Black, PMS 186 red, ${ink}`;
     await page.goto(`/quotes/${quote.quoteNo}/print`);
-    const table = page.getByRole("article", { name: "Customer quotation" }).getByRole("table");
-    await expect(table).toContainText(`Printed ${named} (25% coverage)`, { timeout: 15_000 });
-    await expect(table.getByRole("cell", { name: named, exact: true })).toHaveCount(1);
+    const { text } = await downloadPdf(page);
+    expect(text).toContain(`Printed ${named} (25% coverage)`);
+    // Once in the description and once in the Printed column.
+    expect(text.split(named)).toHaveLength(3);
     // Whether an ink is custom is our cost, not the customer's business.
-    await expect(table).not.toContainText(/custom/i);
+    expect(text).not.toMatch(/\bcustom\b/i);
 
     await openQuote(page, quote);
     await page.getByRole("button", { name: "Convert to order" }).click();

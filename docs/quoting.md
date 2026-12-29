@@ -483,11 +483,12 @@ named user whose roles lack it can neither decide, edit or withdraw a submitted 
 the "awaiting my approval" queue. (They still need no approval for their own quotes.)
 
 **Sending and requoting** (rl-erp round 26). The send dialog offers two ways. **Email from
-orders@** emails the quote text (editable; no PDF) from orders@rlpackaging.ca and, once
+orders@** emails the quote text (editable), with the customer's copy PDF attached, from
+orders@rlpackaging.ca and, once
 Microsoft has taken it, records the send in the same call (`emailQuote`, [email.md](email.md)):
 it is the only address RL One sends from, staging emails only @rlpackaging.ca addresses, and an
 email that did not go out records nothing on the quote. **I sent it myself**: staff email the
-quote from their own mailbox (printed to PDF, or "Copy quote text") and record the send: Mark
+quote from their own mailbox (the downloaded PDF, or "Copy quote text") and record the send: Mark
 sent asks who it went to and a note. Either way `sendQuote`'s record stores the recipients, the
 note, who sent it and the prices as they went (`quote_sends`), then marks a draft sent. "Log
 another send" records a resend of a sent quote.
@@ -527,8 +528,12 @@ accepts `draft` for the API).
 
 **The customer's copy** (rl-erp's quote PDF, `legacy/js/quotepdf.js`, which copies the plant's
 paper quote form; its fields are set in `modules/quotes.js` "On the quote PDF"). The print page
-(`/quotes/<no>/print`, or several quotes at `/quotes/print`) is RL One's own layout on letter
-paper, carrying the same information as rl-erp's form:
+(`/quotes/<no>/print`, or several quotes at `/quotes/print`) shows a PDF that the browser
+makes with react-pdf (`components/quotes/pdf/`, on the kit in `components/pdf/kit/`). The page
+offers **Print** (the PDF itself, through the browser's PDF viewer) and **Download PDF**, and the
+quote email attaches that same file. The layout is RL One's own, on letter paper, and carries
+the same information as rl-erp's form. It fits its pages by the customer-document page rule
+(docs/departures.md, "Customer documents are PDFs that fit their pages"):
 
 - **Letterhead**: the logo, with our name, address, phone and email from Setup > Company
   (`getCompanySettings`) under it.
@@ -558,7 +563,7 @@ paper, carrying the same information as rl-erp's form:
   inviting questions and the sign-off; blank prints none) and `terms`, with "Prices are valid
   until …" after them (`printValidUntil`, on by default: turn it off when the terms say it). A
   closing line of thanks in a paragraph of its own stays last, the added line is a bullet when the
-  terms are, and terms that start with a heading of their own print under that one. Both print as typed (`components/quotes/quote-terms.tsx`): each line its own line,
+  terms are, and terms that start with a heading of their own print under that one. Both print as typed (`components/quotes/quote-copy.ts`): each line its own line,
   in one column, never split across a page; a blank line starts a paragraph; a line starting
   with its own number or dash keeps it with the text hung after it. They are edited under Setup
   › Quoting rates › Quote terms, which the copy links to (`#quote-terms`) for staff with

@@ -245,16 +245,25 @@ function LoadQuotingContext({
   readonly children: (ctx: QuotingContext) => ReactNode;
 }) {
   const setup = useAtomValue(quotingSetupAtom);
-  const [today] = useState(todayIso);
-  const ctx = useMemo(
-    () => (AsyncResult.isSuccess(setup) ? makeQuotingContext(setup.value, today) : null),
-    [setup, today],
-  );
+  const ctx = useQuotingContext();
   if (AsyncResult.isFailure(setup)) {
     return <Blocked reasons={["Couldn't load the quoting settings. Reload to try again."]} />;
   }
   if (!ctx) return fallback ?? <DocumentSkeleton />;
   return <>{children(ctx)}</>;
+}
+
+/**
+ * The engine's context for today, once the quoting setup has loaded; null until then or when
+ * it fails. Only for users who may print customer copies (`useCanPrintQuotes`).
+ */
+export function useQuotingContext(): QuotingContext | null {
+  const setup = useAtomValue(quotingSetupAtom);
+  const [today] = useState(todayIso);
+  return useMemo(
+    () => (AsyncResult.isSuccess(setup) ? makeQuotingContext(setup.value, today) : null),
+    [setup, today],
+  );
 }
 
 /** Loads all quotes in parallel and keeps a stable array reference across re-renders. */
