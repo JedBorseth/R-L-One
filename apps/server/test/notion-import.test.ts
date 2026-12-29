@@ -330,6 +330,26 @@ layer(testLayer(Layer.mergeAll(CustomerHandlers, NotionImport.layer)), { timeout
         }),
     );
 
+    it.effect("takes the rep from the row contacted last when Notion has a company twice", () =>
+      Effect.gen(function* () {
+        const recent = yield* makeRep;
+        const older = yield* makeRep;
+        const name = `ZZ${zz().slice(2)}`;
+        const report = yield* runImport(
+          writeExport([
+            { id: `t1-${name}`, name, holders: [recent.notionName], lastContact: "2026-06-22" },
+            { id: `t2-${name}`, name, holders: [older.notionName], lastContact: "2025-12-03" },
+          ]),
+        );
+        const [first, second] = report.placements.filter((p) => p.notionName === name);
+        expect(second!.code).toBe(first!.code);
+        expect(report.counts["reps changed to Notion's account holder"]).toBeUndefined();
+        const customers = yield* RpcTest.makeClient(CustomerRpcs);
+        const account = yield* customers.getCustomer({ code: first!.code as never });
+        expect(account.repCode).toBe(recent.code);
+      }),
+    );
+
     it.effect("a dry run reports and leaves nothing behind", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;

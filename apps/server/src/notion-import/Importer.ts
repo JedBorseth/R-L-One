@@ -296,6 +296,15 @@ export class NotionImport extends Context.Service<
           }
           const taken = new Set(accounts.map((a) => a.code));
           const repFor = (name: string) => reps.find((r) => sameRep(name, r.description));
+          // Notion has some companies twice. The rep comes from the row contacted last, so an
+          // account's rep this run is set by the row with the latest Last Contact so far.
+          const repSetOn = new Map<string, string>();
+          const contactedLast = (code: string, on: string) => {
+            const before = repSetOn.get(code);
+            if (before !== undefined && on <= before) return false;
+            repSetOn.set(code, on);
+            return true;
+          };
 
           const newAccounts: Array<Record<string, unknown>> = [];
           const newContacts: Array<Record<string, unknown> & { k: string }> = [];
@@ -454,6 +463,7 @@ export class NotionImport extends Context.Service<
                 created_at: new Date(company.addedAt),
               });
               newKeys.push({ entity: "account", source_key: pageId, customer_code: code });
+              if (rep) repSetOn.set(code, company.lastContactOn);
               bump("accounts created");
             } else {
               const account = byCode.get(code)!;
@@ -471,8 +481,9 @@ export class NotionImport extends Context.Service<
               if (account.email.trim() === "" && company.email) columns.email = company.email;
               else if (company.email && !sameText(account.email, company.email))
                 differs.push(`Email in Notion: ${company.email}`);
-              if (account.rep_code === null && rep) columns.rep_code = rep.code;
-              else if (rep && account.rep_code !== rep.code) {
+              const repWins = rep !== undefined && contactedLast(code, company.lastContactOn);
+              if (account.rep_code === null && rep && repWins) columns.rep_code = rep.code;
+              else if (rep && repWins && account.rep_code !== rep.code) {
                 columns.rep_code = rep.code;
                 bump("reps changed to Notion's account holder");
                 warn(
