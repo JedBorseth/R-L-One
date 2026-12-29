@@ -1,0 +1,12 @@
+import { registerBrowserPdfFonts } from "@/components/pdf/kit/fonts-browser";
+import type { TripPdf } from "./trip-pdf-doc";
+import { tripPdfFile } from "./trip-pdf-file";
+
+/**
+ * The browser's way in to the transport paperwork PDFs, loaded only when a print page asks
+ * for one (use-trip-pdf.ts `import()`s it), so react-pdf stays out of every other page.
+ */
+export const renderTripPdf = async (doc: TripPdf) => {
+  registerBrowserPdfFonts();
+  return tripPdfFile(doc);
+};
