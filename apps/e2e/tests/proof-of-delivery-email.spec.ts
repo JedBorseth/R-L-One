@@ -60,8 +60,8 @@ test("a customer switched on is emailed our driver's proof of delivery, by itsel
 
   try {
     // Off until someone switches it on, on the customer's edit sheet.
-    await page.goto(`/customers/${short.code}`);
-    const details = page.getByRole("complementary");
+    await page.goto(`/customers/${short.code}?tab=details`);
+    const details = page.getByRole("tabpanel", { name: "Details" });
     await expect(details).toContainText("Not emailed");
     await page.getByRole("button", { name: "Edit" }).click();
     const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${short.name}`) });

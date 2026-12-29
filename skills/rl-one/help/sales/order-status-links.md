@@ -13,8 +13,8 @@ order is: what was ordered, what has shipped, and when the rest should ship. No 
 ## Where
 
 - One order: Sales → Sales orders → the order → **Customer status link** panel.
-- Every open order of a customer: Sales → Customers → the account → **Customer status link**
-  panel.
+- Every open order of a customer: Sales → Customers → the account → **Details** tab →
+  **Customer status link** panel.
 
 Seeing links needs `orders.view`; creating, replacing and revoking them needs `orders.edit` (Sales / CSR,
 Manager, Admin).

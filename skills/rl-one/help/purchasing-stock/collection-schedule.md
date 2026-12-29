@@ -21,11 +21,12 @@ Purchasing → Tracking → **Collection schedule**. Needs `purchasing.view`. Se
 Filters: **Due from**, **Due to**, **Supplier code**, **PO type**, a tick box for each collection status
 (On order, Ready, Collected, Late), and **Sort by** (Due date, Customer, Zone or Trip; Zone groups the lines under each zone).
 
-Columns: **Due / PO line** (the due date over the PO line), **Supplier / zone**, **Customer /
-sales order** (the customer, then the sales order, its due date and the customer's PO),
-**PO status**, **Product**, **To come / area** (the quantity over its area), **Pallets**,
-**Collection** (status), **Trip** and **Trip date**. The footer totals lines, pallets and area.
-The CSV keeps each of these in a column of its own.
+Columns: **Due**, **PO line**, **Supplier** (hover for its name), **Zone**; the sales order it is
+for: **Code**, **Customer**, **Sales order**, **Order due** and **Customer PO**; then **PO status**,
+**Part**, **Description**, **To come**, **Area**, **Pallets**, **Collection** (status), **Trip** and
+**Trip date**. **Part collected** is there only while a trip has fetched part of a line. The footer
+totals lines, pallets and area. Click a heading to sort by it (not while sorted by **Zone**, which
+groups the lines). The CSV has every column, whatever the screen leaves out to fit.
 
 ## Set collection statuses
 
@@ -47,8 +48,8 @@ collected and sets it **Collected** once nothing is left.
 
 ## A second collection
 
-If a trip collects only part of a line, the rest shows "Rest not on a trip": put it on another
-trip. Each done trip keeps what it collected. The goods themselves are booked in on
+If a trip collects only part of a line, **Part collected** says which trip and how much is
+left, and its **Trip** box shows "Rest not on a trip": put it on another trip. Each done trip keeps what it collected. The goods themselves are booked in on
 [Receive goods](receive-goods.md) or [Receive by supplier](receive-by-supplier.md), as a
 separate receipt for each collection.
 

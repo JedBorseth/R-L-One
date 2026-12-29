@@ -48,7 +48,8 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Quote | The quote number (`ZZ1001`, a requote `ZZ1001.1`), with "v2 of 3" (its version) or "Replaced by …" when it has requotes. |
 | + | Opens the quote's other prices (see below). Only on a quote with more than one. |
 | Customer | Or "No customer" for a draft without one. |
-| Title | What the quote is for and how many prices it has ("3 prices"), with **Customer ref** under it: what the customer calls the item (BOX32), when the quote has one. |
+| Title | What the quote is for and how many prices it has ("3 prices"). |
+| Customer ref | What the customer calls the item (BOX32), when the quote has one. On a narrower screen it is left out; **View** brings it back. |
 | Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs costs too, and is red under the minimum margin, amber within 5 points of it. |
 | Win | The win chance set on the quote. |
 | Status | Draft, Sent, Won, Lost, and beside a draft or sent one where it stands with the approvers (Needs approval, Awaiting approval, Approved…). |
@@ -63,7 +64,7 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
   them. It does not open the quote.
 - **Show all prices**, at the top right of the list, opens every quote; **Hide all prices**
   closes them. Going into a quote and Back keeps them open.
-- **Low margin at 10,000**, with a red flag under the title, says the price at that quantity is
+- A red flag beside the title, **Low at 10,000**, says the margin at that quantity is
   under the minimum margin (Setup → Quoting rates), so a weak price does not hide while the
   quote is closed. Only staff who see margins get it.
 

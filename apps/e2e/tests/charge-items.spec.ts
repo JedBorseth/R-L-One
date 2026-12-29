@@ -67,5 +67,8 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   });
   await expect(sheet.getByText("ZZ tariff charge")).toBeVisible();
   // Staff see the account the line is charged to; the printed invoice never shows it.
-  await expect(sheet.getByTitle("Income account (not printed)")).toContainText(accountCode);
+  await expect(sheet.getByRole("columnheader", { name: "Account" })).toBeVisible();
+  await expect(sheet.getByRole("row").filter({ hasText: "ZZ tariff charge" })).toContainText(
+    accountCode,
+  );
 });

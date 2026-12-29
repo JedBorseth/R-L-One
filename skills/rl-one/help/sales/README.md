@@ -27,7 +27,7 @@ in the same sidebar section but have their own guide: [Quoting and items](../est
 Screens:
 
 - [Customers](customers.md): the list of accounts and prospects.
-- [A customer's record](customer-record.md): one account, its tabs and side panels.
+- [A customer's record](customer-record.md): one account, its figures and tabs.
 - [CRM tasks](crm-tasks.md): follow-ups due, and your unapproved items.
 - [Customer prices](customer-prices.md): every customer price list and recent price changes.
 - [Price increases](price-increases.md): supplier and customer increases.

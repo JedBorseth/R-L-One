@@ -26,8 +26,8 @@ with no copy of their old quote yet; shown to staff who see prices and contact d
 | Customer | Name and code. |
 | Customer ref | What the customer calls the item (BOX32). |
 | Description | What the item is. |
-| Style | Style number and flute. |
-| Board | The board grade. |
+| Style | The style number. |
+| Board | The flute and the board grade. |
 | Size (L × W × D) | Inside sizes in inches. |
 | Blank (L × W) | Shown when you come from **Items to approve**. |
 | Stock | Finished stock on hand. |

@@ -157,7 +157,8 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await choose(page, dialog, "Tax code", setup.tax.label);
     await dialog.getByRole("button", { name: "Add customer" }).click();
     await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
-    await expect(page.getByRole("complementary")).toContainText(setup.tax.code);
+    await page.getByRole("tab", { name: "Details" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Details" })).toContainText(setup.tax.code);
 
     // The billing address the invoice is sent to.
     await page.getByRole("button", { name: "Edit" }).click();

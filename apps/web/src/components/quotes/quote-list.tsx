@@ -37,6 +37,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { quoteCsvColumns } from "@/components/exports/list-columns";
 import { ItemFlags } from "@/components/item-flags";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -121,30 +122,26 @@ const besideStatus =
 
 const muted = <span className="text-muted-foreground/50">—</span>;
 
+/** The title, how many prices it has and a low margin at one of them, on one line. */
 function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
   const { isOpen, noun, minMarginPct } = useContext(OpenPricesContext);
+  const title = q.title || "Untitled";
   return (
     // In compact view its own width doesn't count (`contain`): it takes the room the other columns
-    // leave, so that they can say everything on one line.
-    <div className="max-w-[260px] min-w-[180px] compact:max-w-none compact:[contain:inline-size]">
+    // leave, so that they can say everything on one line. `data-whole` keeps it from wrapping.
+    <div
+      data-whole=""
+      className="max-w-[320px] min-w-[180px] compact:max-w-none compact:min-w-60 compact:[contain:inline-size]"
+      title={q.description ? `${title} · ${q.description}` : title}
+    >
       <div className="flex items-baseline gap-1.5">
-        <span className="truncate font-medium">{q.title || "Untitled"}</span>
+        <span className="min-w-0 truncate font-medium">{title}</span>
         <PriceCount quote={q} noun={noun} />
+        {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
       </div>
-      {/* Compact rows keep to one line unless there is something to say under the title. */}
-      <div className="text-xs font-normal compact:flex compact:gap-2">
-        {q.yourRef !== "" && (
-          <div className="truncate">
-            <span className="text-muted-foreground">Customer ref</span> {q.yourRef}
-          </div>
-        )}
-        <div className="flex items-baseline gap-2">
-          {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
-          <span className="text-muted-foreground truncate compact:hidden">
-            {quoteTypeTitle(q.quoteType)}
-            {q.description ? ` · ${q.description}` : ""}
-          </span>
-        </div>
+      <div className="text-muted-foreground truncate text-xs font-normal compact:hidden">
+        {quoteTypeTitle(q.quoteType)}
+        {q.description ? ` · ${q.description}` : ""}
       </div>
     </div>
   );
@@ -217,9 +214,14 @@ const columns = columnHelper.columns([
       id: "title",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
       cell: (info) => <TitleCell quote={info.row.original} />,
-      meta: { wrap: true, label: "Title", cellClassName: "compact:w-full" },
+      meta: { label: "Title", cellClassName: "compact:w-full" },
     },
   ),
+  columnHelper.accessor("yourRef", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
+    meta: { priority: 3, label: "Customer ref" },
+  }),
   columnHelper.accessor("quoteType", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
     cell: (info) => (

@@ -32,11 +32,14 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
   await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ shipper");
 
-  // The quotes list shows it under the title and finds the quote by it.
+  // The quotes list shows it in its own column and finds the quote by it.
+  // Wide enough for every column: a narrower screen leaves Customer ref out first.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto("/quotes");
   await page.getByPlaceholder(/^Search quote/).fill(ref.toLowerCase());
   const row = page.getByRole("row").filter({ hasText: reference });
-  await expect(row).toContainText(`Customer ref ${ref}`);
+  await expect(page.getByRole("columnheader", { name: "Customer ref" })).toBeVisible();
+  await expect(row.getByRole("cell", { name: ref, exact: true })).toBeVisible();
 
   // ⌘K finds it too.
   const { menu, input } = await openCommandMenu(page);
