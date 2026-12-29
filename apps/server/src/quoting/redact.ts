@@ -16,6 +16,7 @@ import {
 import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
 import { redactAiConversion } from "../shared/AiConversions.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { redactPriceHistory } from "../specs/priceHistory.ts";
 
 /**
  * What a member of staff may see of quotes and the quoting setup. Repos return everything;
@@ -134,6 +135,7 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     fxUSDCAD: workings ? q.fxUSDCAD : null,
     usdSell: sight.prices ? q.usdSell : null,
     aiConversion: redactAiConversion(q.aiConversion, sight.prices),
+    ...(sight.prices ? {} : redactPriceHistory(q.priceHistory, q.lastPriced)),
     sends: q.sends.map(
       (send) =>
         new QuoteSend({

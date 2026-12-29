@@ -42,7 +42,7 @@ export function AiConversionNotice({
 }: {
   readonly conversion: AiConversion | null;
   readonly what: keyof typeof heldFrom;
-  /** Opens the file it was read from, when RL One keeps a copy (an imported item's). */
+  /** Opens the file it was read from, when RL One keeps a copy (one from the old quotes). */
   readonly original?: ReactNode;
   /** The user may mark it checked. */
   readonly canCheck: boolean;
@@ -52,7 +52,7 @@ export function AiConversionNotice({
   const [open, setOpen] = useState(false);
   if (conversion === null) return null;
   const source = <span className="font-mono break-all">{conversion.sourceFile}</span>;
-  // An item from the old quotes names one file, but was read from its whole folder: size and
+  // A record from the old quotes names one file, but was read from its whole folder: size and
   // board from the docket, prices from the quote letter (docs/quote-import.md).
   const others = conversion.sourceFile.startsWith("04 Quotes/")
     ? " and any other quote letter or docket in its folder"

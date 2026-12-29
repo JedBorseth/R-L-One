@@ -382,7 +382,24 @@ layer(TestLive)("attachments", (it) => {
       );
       expect(salesAdds.originalQuote).toBe(true);
 
-      // Only an item keeps them.
+      // A quote keeps them too, hidden from the same people; nothing else does.
+      const sql = yield* SqlClient.SqlClient;
+      const quoteNo = yield* (yield* Sequences).next("quote");
+      yield* sql`
+        INSERT INTO quotes (quote_no, quote_type, customer_code)
+        VALUES (${quoteNo}, 'custom', ${customerCode})
+      `;
+      const onQuote = yield* upload({
+        kind: "quote",
+        key: String(quoteNo),
+        fileName: "ZZ letter.pdf",
+        originalQuote: "true",
+        data: pdf,
+      });
+      expect(onQuote.originalQuote).toBe(true);
+      expect((yield* open(onQuote.id, withRoles(["shopfloor"])).pipe(Effect.flip))._tag).toBe(
+        "NotFound",
+      );
       const onCustomer = yield* upload({
         kind: "customer",
         key: customerCode,

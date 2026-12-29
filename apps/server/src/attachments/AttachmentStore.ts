@@ -413,9 +413,9 @@ export class AttachmentStore extends Context.Service<
 
       const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
         const originalQuote = input.originalQuote === "true" || input.sourcePath !== undefined;
-        if (originalQuote && input.kind !== "spec") {
+        if (originalQuote && input.kind !== "spec" && input.kind !== "quote") {
           return yield* new ValidationFailed({
-            message: "Only an item keeps original quote files",
+            message: "Only an item or a quote keeps original quote files",
           });
         }
         yield* allowed(input.kind, "upload", originalQuote);

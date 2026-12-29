@@ -745,7 +745,7 @@ export class SpecRepo extends Context.Service<
           return new SpecDetail({
             ...version,
             lastOrder: yield* lastOrderOf(sql, version.specNo),
-            ...(yield* priceHistoryOf(sql, version.specNo)),
+            ...(yield* priceHistoryOf(sql, version.specNo, version.customerCode)),
           });
         });
 

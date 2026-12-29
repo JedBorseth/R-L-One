@@ -17,7 +17,7 @@ staff who can create quotes (`estimating.edit`: Sales / CSR, Quoting, Manager, A
 
 ## The figures across the top
 
-- **Drafts in progress**: quotes not sent yet.
+- **Drafts in progress**: quotes not sent yet, leaving out what an AI read and nobody has checked.
 - **Waiting on customer**: sent quotes, with their value at the top quantity (each quote's
   largest total, not the smallest one the list shows) and how many have expired.
 - **Weighted pipeline** (only with `prices.view`): open sent quotes' value at the top quantity ×
@@ -33,11 +33,11 @@ away.
 
 | Tab | Shows |
 | --- | --- |
-| All | Every quote. |
+| All | Every quote, old ones read by an AI included. |
 | Mine | Quotes you started. |
 | Needs my approval | Quotes submitted to you as an approver. |
-| AI, not checked | Quotes an AI read from an old file that nobody has checked. Only appears while there are some. |
-| Drafts, Sent, Won, Lost | By status. |
+| AI, not checked | Old quotes an AI read from the Excel files that nobody has checked ([how](check-an-ai-conversion.md)). Only appears while there are some. |
+| Drafts, Sent, Won, Lost | By status. Drafts leaves out the AI ones not checked. |
 
 On **Lost**, chips under the tabs count lost quotes by reason; click one to see only those.
 

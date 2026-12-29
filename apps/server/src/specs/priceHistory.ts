@@ -4,36 +4,54 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 
-const HistoryRow = Schema.Struct({
-  customerCode: Schema.String,
-  ...SpecPriceHistoryRow.fields,
-});
-const decodeHistory = Schema.decodeUnknownEffect(Schema.Array(HistoryRow));
+const decodeHistory = Schema.decodeUnknownEffect(Schema.Array(SpecPriceHistoryRow));
+/** The rows `priceHistoryJson` selects. */
+export const decodeJsonPriceHistory = decodeJsonRows(SpecPriceHistoryRow);
 
-/**
- * The prices an item was quoted at (`spec_price_history`), oldest date first then by
- * quantity, and the latest date's prices with the item's customer's increases since
- * (`customerIncreasesSince`, as the last order). Only the latest date's rows get the
- * increases; a USD price stays USD. An empty history and a null summary when it has none.
- */
+const COLUMNS = `h.priced_on::text AS "pricedOn", h.quantity, h.price::float8 AS price,
+  h.price_unit_code AS "priceUnitCode", h.currency_code AS "currencyCode",
+  h.increase_pct::float8 AS "increasePct", h.source`;
+
+/** An old quote's prices as a JSON column, for the statement that reads the quote. */
+export const priceHistoryJson = (quoteId: string) =>
+  jsonRows(
+    `SELECT ${COLUMNS} FROM spec_price_history h WHERE h.quote_id = ${quoteId}`,
+    `x."pricedOn", x.quantity, x."currencyCode"`,
+  );
+
+/** The prices an item was quoted at (`spec_price_history`), with `lastPricedOf` them. */
 export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
   sql: SqlClient.SqlClient,
   specNo: string,
+  customerCode: string,
 ) {
   const rows = yield* sql`
-    SELECT s.customer_code AS "customerCode", h.priced_on::text AS "pricedOn", h.quantity,
-           h.price::float8 AS price, h.price_unit_code AS "priceUnitCode",
-           h.currency_code AS "currencyCode", h.increase_pct::float8 AS "increasePct", h.source
+    SELECT ${sql.literal(COLUMNS)}
     FROM spec_price_history h
     JOIN specs s ON s.id = h.spec_id
     WHERE s.item_no = ${specNo}
     ORDER BY h.priced_on, h.quantity, h.currency_code
   `.pipe(Effect.flatMap(decodeHistory), Effect.orDie);
+  return { priceHistory: rows, lastPriced: yield* lastPricedOf(sql, rows, customerCode) };
+});
+
+/**
+ * The latest date's prices of a history (oldest date first, then by quantity), with the
+ * customer's increases since (`customerIncreasesSince`, as the last order). A USD price stays
+ * USD. Null, asking the database nothing, for an empty history.
+ */
+export const lastPricedOf = Effect.fn("lastPricedOf")(function* (
+  sql: SqlClient.SqlClient,
+  rows: ReadonlyArray<SpecPriceHistoryRow>,
+  customerCode: string | null,
+) {
   const last = rows.at(-1);
-  if (!last) return { priceHistory: [], lastPriced: null };
-  const since = yield* customerIncreasesSince(sql, last.customerCode, last.pricedOn);
-  const lastPriced = new LastPriced({
+  if (!last) return null;
+  const since =
+    customerCode === null ? null : yield* customerIncreasesSince(sql, customerCode, last.pricedOn);
+  return new LastPriced({
     pricedOn: last.pricedOn,
     breaks: rows
       .filter((r) => r.pricedOn === last.pricedOn)
@@ -51,10 +69,6 @@ export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
     increasesSince: since?.increases ?? [],
     increasePct: since?.pct ?? 0,
   });
-  return {
-    priceHistory: rows.map(({ customerCode, ...row }) => new SpecPriceHistoryRow(row)),
-    lastPriced,
-  };
 });
 
 /** Price history without its prices or increases, for callers without `prices.view`. */

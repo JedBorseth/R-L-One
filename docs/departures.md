@@ -3591,7 +3591,12 @@ unchecked too. Once checked, the record still says where it came from, and its h
 who checked it. The notes can quote prices read from the file, so they need `prices.view`.
 
 Why: the owner wants years of quotes and specs in RL One without keying each one, and says
-what the AI read is not approved until a person has checked it (2026-12-16). The importer
+what the AI read is not approved until a person has checked it (2026-12-16). The old won quotes
+are loaded as **quotes**, not items (the owner, 2026-12-29): the item list stays what RL makes
+now, and the history is there to look up and make an item from. Each keeps its old number, and
+so does the item it is converted to, which also takes its price history, its original files and
+the note of where it came from and who checked it (`ConvertQuote.carryOldQuote`). Unchecked ones
+have their own tab on the Quotes list and are not counted among the drafts. The importer
 for the won quotes on the shared drive is [docs/quote-import.md](quote-import.md)
 (`pnpm import:quotes`); this is the flag it sets. `SpecRepo.setStatus`, `QuoteRepo`
 (`refuseUnchecked`), `ConvertQuote`.
@@ -3663,9 +3668,10 @@ house account with full ordering by any customer. Migration `20270108000000_hous
 **The old system** keeps an item's current price breaks and its orders' prices, but no history of
 the prices it was quoted at.
 
-**RL One** keeps one: `spec_price_history` holds a price per item, date and quantity (with its
-unit, currency, the increase the source applied that day, and the source). The item page shows
-it under **Price history**, with the latest date and the customer's approved price increases
+**RL One** keeps one: `spec_price_history` holds a price per item, or per old quote nobody has
+made an item of yet, date and quantity (with its unit, currency, the increase the source applied
+that day, and the source). The item page, and the quote's History tab, show it under
+**Price history**, with the latest date and the customer's approved price increases
 since (`customerIncreasesSince`, the same rules as the last order), compounded and applied to
 the latest date's prices only. A USD price is shown in USD, never converted. Prices are hidden
 without `prices.view`.

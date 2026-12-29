@@ -39,6 +39,7 @@ import {
   PalletSize,
 } from "./PalletCharge.ts";
 import type { Permission } from "./Permissions.ts";
+import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
 /**
  * Quoting (docs/quoting.md). A quote is a costing worksheet for one quote type: the
@@ -928,6 +929,13 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   updatedBy: Schema.NullOr(Schema.String),
   /** The quote was read from an old file by AI; null when a person made it. */
   aiConversion: Schema.NullOr(AiConversion),
+  /**
+   * What an old quote's letter says it was priced at, by date and quantity, oldest first. It
+   * goes on the item when the quote is converted. Empty for a quote made in RL One.
+   */
+  priceHistory: Schema.Array(SpecPriceHistoryRow),
+  /** The latest of `priceHistory`, with the customer's increases since; null without any. */
+  lastPriced: Schema.NullOr(LastPriced),
 }) {}
 
 /** The most quotes `listQuotes` sends, newest first. */
@@ -953,7 +961,7 @@ export const QuoteFilter = Schema.Struct({
   lostReasonCode: Schema.optionalKey(Code),
   /** Only the quote converted to this spec. */
   specNo: Schema.optionalKey(ItemNo),
-  /** Only quotes converted by AI that nobody has checked yet. */
+  /** True: only quotes converted by AI that nobody has checked yet. False: all but those. */
   aiUnreviewed: Schema.optionalKey(Schema.Boolean),
   /**
    * Only drafts that can go to the customer now: priced, checked if converted by AI, and

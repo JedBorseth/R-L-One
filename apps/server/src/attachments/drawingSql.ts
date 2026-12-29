@@ -83,7 +83,7 @@ export const copyFilesSql = (column: string, type: "int" | "text", sourceWhere: 
          a.approved_at, a.approved_by, a.id
   FROM attachments a
   WHERE (${sourceWhere})
-    -- An item's original quote files stay on the item: they can show costs and addresses.
+    -- Original quote files stay on their item or quote: they can show costs and addresses.
     AND NOT a.original_quote
     AND a.${column} IS DISTINCT FROM $1::${type}
     AND NOT EXISTS (

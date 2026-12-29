@@ -37,7 +37,7 @@ can't see the files, and its buttons from staff who can't change them.
 | Supplier | `purchasing.view` | `purchasing.edit` |
 | Despatch | `despatch.view` + `contacts.view` | `despatch.edit` |
 | Die or plate | `production.view` | `production.edit` |
-| Item's original quote files | `estimating.view` + `prices.view` + `contacts.view` | `estimating.edit` |
+| Item's or quote's original quote files | `estimating.view` + `prices.view` + `contacts.view` | `estimating.edit` |
 
 A file from a customer can carry addresses, contacts and prices, and a file can't be blanked
 the way a screen hides a field. So files on customers, quotes, orders and despatches also need
@@ -48,18 +48,18 @@ a job's last-off can be taken at the machine when its stock is booked ([departur
 
 ## Original quote files
 
-An item imported from the old quotes ([quote-import.md](quote-import.md)) keeps copies of the
-files it was read from: the docket, the quote letter, a CAD, from its folder in `04 Quotes` on
-the shared drive (Trello card 115). They are rows in `attachments` on the item with
+A quote imported from the old quotes ([quote-import.md](quote-import.md)) keeps copies of the
+files it was read from, and so does the item it is converted to: the docket, the quote letter, a CAD, from its folder in `04 Quotes` on
+the shared drive (Trello card 115). They are rows in `attachments` on the quote or item with
 `original_quote` set, and `source_path` naming where the bulk run copied them from
 (`pnpm import:quote-files`, [quote-import.md](quote-import.md#attaching-the-original-files)).
-The item's AI conversion names the same path, so **Open original quote** on the item's AI notice
-opens the file it was read from. Staff add a missing one by hand in the **Original quote** panel
-on the item's Documents tab (`originalQuote=true` on the upload), which keeps them apart from the
-item's artwork.
+The AI conversion names the same path, so **Open original quote** on the AI notice opens the
+file it was read from. Staff add a missing one by hand in the **Original quote** panel
+on the Documents tab (`originalQuote=true` on the upload), which keeps them apart from the
+artwork.
 
 The old spreadsheets can show costs, margins, selling prices and the customer's address, so
-they need more than an item's other files: `ORIGINAL_QUOTE_VIEW` (`estimating.view`,
+they need more than the other files: `ORIGINAL_QUOTE_VIEW` (`estimating.view`,
 `prices.view` and `contacts.view`; Sales / CSR, Quoting, Accounts, Manager and Admin). Adding,
 renaming or deleting one also needs `estimating.edit`; the shop floor's upload right never
 reaches them. For anyone else, `listAttachments` and the Documents tab's count leave them out,

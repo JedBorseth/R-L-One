@@ -14,7 +14,9 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AiConversionNotice } from "@/components/app/ai-conversion";
+import { OpenOriginalQuote, OriginalQuoteFiles } from "@/components/app/original-quote";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { PriceHistoryPanel } from "@/components/app/price-history";
 import { RecordTabs } from "@/components/app/record-tabs";
 import {
   DataTable,
@@ -49,7 +51,6 @@ import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
 import { SpecJobs } from "@/components/specs/spec-jobs";
 import { SpecLamination } from "@/components/specs/spec-lamination";
-import { OpenOriginalQuote, SpecOriginalQuoteFiles } from "@/components/specs/spec-original-quote";
 import {
   QtyBreaksDialog,
   SpecChargesDialog,
@@ -57,7 +58,6 @@ import {
 } from "@/components/specs/spec-panel-editors";
 import { SpecPartitionPieces } from "@/components/specs/spec-partition";
 import { SpecPotentialValue } from "@/components/specs/spec-potential";
-import { SpecPriceHistory } from "@/components/specs/spec-price-history";
 import {
   isSpecEditable,
   SpecReadinessPanel,
@@ -345,7 +345,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
             )}
           </Panel>
-          <SpecPriceHistory spec={spec} />
+          <PriceHistoryPanel of={spec} />
           <SpecKitPanel spec={spec} />
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
@@ -425,7 +425,11 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         tabs={[{ value: "details", label: "Details", content: details }]}
         documents={
           <>
-            <SpecOriginalQuoteFiles specNo={spec.specNo} conversion={spec.aiConversion} />
+            <OriginalQuoteFiles
+              kind="spec"
+              recordKey={spec.specNo}
+              conversion={spec.aiConversion}
+            />
             <SpecDocuments specNo={spec.specNo} />
             <SpecToolingFiles specNo={spec.specNo} />
           </>
@@ -464,7 +468,7 @@ function SpecAiConversion({ spec }: { readonly spec: SpecDetail }) {
       what="item"
       original={
         spec.aiConversion && (
-          <OpenOriginalQuote specNo={spec.specNo} conversion={spec.aiConversion} />
+          <OpenOriginalQuote kind="spec" recordKey={spec.specNo} conversion={spec.aiConversion} />
         )
       }
       canCheck={canCall("markSpecAiReviewed")}

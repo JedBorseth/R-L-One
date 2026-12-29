@@ -643,6 +643,42 @@ export class ConvertQuote extends Context.Service<
         });
       });
 
+      /**
+       * What came with an old quote goes on the item it becomes (docs/quote-import.md): where
+       * it was read from and who checked it, the prices of its letter, and its original files.
+       * The quote keeps its own, sharing the files' stored content.
+       */
+      const carryOldQuote = Effect.fn("ConvertQuote.carryOldQuote")(function* (
+        quoteId: number,
+        specId: number,
+      ) {
+        yield* sql`
+          UPDATE specs s
+          SET ai_source_file = q.ai_source_file, ai_converted_at = q.ai_converted_at,
+              ai_confidence = q.ai_confidence, ai_notes = q.ai_notes,
+              ai_reviewed_at = q.ai_reviewed_at, ai_reviewed_by = q.ai_reviewed_by
+          FROM quotes q WHERE q.id = ${quoteId} AND s.id = ${specId}
+        `;
+        yield* sql`
+          INSERT INTO spec_price_history (spec_id, priced_on, quantity, price, price_unit_code,
+                                          currency_code, increase_pct, source, created_by)
+          SELECT ${specId}::int, h.priced_on, h.quantity, h.price, h.price_unit_code,
+                 h.currency_code, h.increase_pct, h.source, h.created_by
+          FROM spec_price_history h WHERE h.quote_id = ${quoteId}
+          ON CONFLICT DO NOTHING
+        `;
+        yield* sql`
+          INSERT INTO attachments (spec_id, file_name, content_type, size_bytes, content,
+                                   storage_key, note, uploaded_by, uploaded_at, original_quote,
+                                   source_path, copied_from_id)
+          SELECT ${specId}::int, a.file_name, a.content_type, a.size_bytes, a.content,
+                 a.storage_key, a.note, a.uploaded_by, a.uploaded_at, true, a.source_path, a.id
+          FROM attachments a WHERE a.quote_id = ${quoteId} AND a.original_quote
+          ORDER BY a.uploaded_at, a.id
+          ON CONFLICT DO NOTHING
+        `;
+      }, Effect.orDie);
+
       const convert = Effect.fn("ConvertQuote.convert")(function* (input: ConvertQuoteInput) {
         const result = yield* Effect.gen(function* () {
           const locked = yield* quotes.lock(input.quoteNo);
@@ -1241,6 +1277,7 @@ export class ConvertQuote extends Context.Service<
             Effect.flatMap(decodeIds),
             Effect.orDie,
           );
+          if (row.aiSourceFile !== null) yield* carryOldQuote(row.id, specRow!.id);
           // New die or plates the quote said it needs go on Tooling to order, with what the
           // customer is charged for them (Trello card 69). Nothing is bought until someone
           // raises the PO.

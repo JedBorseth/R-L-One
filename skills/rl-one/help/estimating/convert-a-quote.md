@@ -67,6 +67,9 @@ layout and scores) goes in the item's **Internal notes**, for the office: it is 
 The job notes stay empty unless a step has no machine, so the job sheet carries no block of
 notes.
 
+An old quote read by an AI also gives its item the old item number, its price history, its
+original quote files and the note of where it was read from and who checked it.
+
 ## Good to know
 
 - With an order, the item is approved with it, and the quote's one-time charges (plates, dies)

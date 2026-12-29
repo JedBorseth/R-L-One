@@ -1,9 +1,9 @@
 /**
  * `pnpm import:quote-files --snapshot <dir> [--customer <code>] [--bucket <name>] [--dry-run]`:
- * attach the old quote files to the items the quote import made (Trello card 115,
- * docs/quote-import.md, "Attaching the original files"). Each imported item gets the file it
- * was read from, and the rest of its folder, as original quote files on its Documents tab:
- * copies kept in RL One, which still open if the folder on the shared drive moves.
+ * attach the old quote files to the quotes the quote import made (Trello card 115,
+ * docs/quote-import.md, "Attaching the original files"). Each imported quote gets the file it
+ * was read from, and the rest of its folder, as original quote files on its Documents tab (and
+ * so does the item, once a quote is converted): copies kept in RL One, which still open if the folder on the shared drive moves.
  *
  * Files come from the snapshot the import read (`~/rl-quote-import/snapshot`, the copy of
  * `04 Quotes`), so every source path matches. A second run attaches nothing twice. Writes
@@ -173,7 +173,8 @@ const listSnapshot = (root: string): ReadonlyArray<SnapshotFile> =>
 
 const ItemRow = Schema.Struct({
   itemNo: Schema.String,
-  customerCode: Schema.String,
+  quoteNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
   sourceFile: Schema.String,
 });
 const AttachedRow = Schema.Struct({ itemNo: Schema.String, sourcePath: Schema.String });
@@ -182,15 +183,26 @@ const KeyRow = Schema.Struct({ storageKey: Schema.String });
 const loadItems = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const items = yield* sql`
-    SELECT item_no AS "itemNo", customer_code AS "customerCode", ai_source_file AS "sourceFile"
-    FROM specs
+    -- The quotes nobody has made an item of yet, and the items: a converted quote's files went
+    -- with it, so the item is where a file still missing belongs.
+    SELECT coalesce(item_no, reference) AS "itemNo", quote_no AS "quoteNo",
+           customer_code AS "customerCode", ai_source_file AS "sourceFile"
+    FROM quotes
+    WHERE ai_source_file LIKE ${`${QUOTES_ROOT}%`} AND spec_id IS NULL
+      -- A copy nobody has checked names the same file; its files are on the original.
+      AND NOT EXISTS (SELECT 1 FROM quotes o WHERE o.ai_source_file = quotes.ai_source_file
+                      AND o.id < quotes.id AND quotes.title LIKE 'Copy of %')
+    UNION ALL
+    SELECT item_no, NULL, customer_code, ai_source_file FROM specs
     WHERE ai_source_file LIKE ${`${QUOTES_ROOT}%`}
-    ORDER BY customer_code, item_no
+    ORDER BY 3, 1
   `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(ItemRow))), Effect.orDie);
   const attached = yield* sql`
-    SELECT s.item_no AS "itemNo", a.source_path AS "sourcePath"
-    FROM attachments a JOIN specs s ON s.id = a.spec_id
-    WHERE a.source_path IS NOT NULL
+    SELECT coalesce(s.item_no, q.item_no, q.reference) AS "itemNo", a.source_path AS "sourcePath"
+    FROM attachments a
+    LEFT JOIN specs s ON s.id = a.spec_id
+    LEFT JOIN quotes q ON q.id = a.quote_id AND q.spec_id IS NULL
+    WHERE a.source_path IS NOT NULL AND num_nonnulls(s.id, q.id) = 1
   `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(AttachedRow))), Effect.orDie);
   return {
     items: items as ReadonlyArray<ImportedItem>,
@@ -246,8 +258,9 @@ const attachAll = (snapshot: string, plans: ReadonlyArray<ItemPlan>, dryRun: boo
                   NodeFs.readFileSync(NodePath.join(snapshot, file.path)),
                 );
                 yield* store.upload({
-                  kind: "spec",
-                  key: plan.item.itemNo,
+                  ...(plan.item.quoteNo === null
+                    ? { kind: "spec", key: plan.item.itemNo }
+                    : { kind: "quote", key: String(plan.item.quoteNo) }),
                   fileName: file.fileName,
                   size: body.byteLength,
                   body,
@@ -368,13 +381,13 @@ const importQuoteFiles = Command.make(
           ON CONFLICT (id) DO NOTHING
         `.pipe(Effect.orDie);
       const { items, attached } = yield* loadItems;
-      yield* Console.log(`${items.length} imported items in ${host}; reading ${root}…`);
+      yield* Console.log(`${items.length} imported quotes and items in ${host}; reading ${root}…`);
       // Every item is planned, so a folder shared with another customer's item is seen.
       const plans = planQuoteFiles(items, listSnapshot(root), attached).filter(
         (p) => only === undefined || p.item.customerCode === only,
       );
       if (only !== undefined && plans.length === 0)
-        return yield* new Refused({ message: `${only} has no items from the quote import` });
+        return yield* new Refused({ message: `${only} has nothing from the quote import` });
       return yield* attachAll(root, plans, dryRun);
     }).pipe(Effect.provideService(CurrentUser, importUser), Effect.provide(services));
 
@@ -399,7 +412,7 @@ const importQuoteFiles = Command.make(
       ].join("\n"),
     );
   }),
-).pipe(Command.withDescription("Attach the old quote files to the items imported from them"));
+).pipe(Command.withDescription("Attach the old quote files to the quotes imported from them"));
 
 importQuoteFiles.pipe(
   Command.run({ version: "1.0.0" }),
