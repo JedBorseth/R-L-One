@@ -1,4 +1,9 @@
-import { type CompanySettings, type InvoiceDetail, PrintedAddress } from "@rl-one/domain";
+import {
+  type CompanySettings,
+  type InvoiceDetail,
+  type IsoDate,
+  PrintedAddress,
+} from "@rl-one/domain";
 
 /**
  * Made-up invoices for looking at the invoice PDF (render-invoice.tsx): ZZ customers and codes,
@@ -308,7 +313,7 @@ export const usdInvoice = base({
   salesOrderNo: null,
   customerPo: "PO-ZZ-77810-A-BLANKET-2026-CALENDAR-YEAR",
   paymentTerms: "2% 10, net 30",
-  dueOn: "2027-01-17",
+  dueOn: "2027-01-17" as IsoDate,
   invoiceAddress: new PrintedAddress({
     name: "ZZ Northwest Berries Inc.",
     lines: ["PO Box 0000"],
