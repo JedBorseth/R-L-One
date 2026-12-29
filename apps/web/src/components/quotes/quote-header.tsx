@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
+import type { CustomerCode, CustomerSummary, DeliveryAddress } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
@@ -25,7 +25,7 @@ import {
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
-import { addDays, formatDate } from "@/lib/format";
+import { addDays, formatAddressLine, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   contactsAtom,
@@ -233,27 +233,62 @@ function CustomerShipToSelect({
 }) {
   const result = useAtomValue(deliveryAddressesAtom(customerCode));
   const addresses = AsyncResult.isSuccess(result) ? result.value : [];
+  // Where "default" ships: the address marked default, as the print and the order use.
+  const fallback =
+    addresses.find((a) => a.isDefault && a.active) ?? addresses.find((a) => a.isDefault);
+  const picked = value === null ? undefined : addresses.find((a) => a.id === value);
   return (
     <Select
       value={value === null ? DEFAULT_ADDRESS : String(value)}
       disabled={readOnly}
       onValueChange={(v) => onChange(v === DEFAULT_ADDRESS ? null : Number(v))}
     >
-      <SelectTrigger id={id} className="h-9 w-full">
-        <SelectValue />
+      <SelectTrigger id={id} className="h-9 w-full min-w-0 [&>span]:truncate">
+        {/* One line in the field; the street shows in the list. */}
+        <SelectValue>
+          {value === null
+            ? "Their default delivery address"
+            : picked
+              ? shipToName(picked)
+              : AsyncResult.isSuccess(result)
+                ? `Address ${value}`
+                : ""}
+        </SelectValue>
       </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={DEFAULT_ADDRESS}>Their default delivery address</SelectItem>
+      <SelectContent className="max-w-[min(32rem,calc(100vw-2rem))]">
+        <SelectItem value={DEFAULT_ADDRESS}>
+          <ShipToOption
+            name="Their default delivery address"
+            where={fallback ? `${shipToName(fallback)}: ${formatAddressLine(fallback)}` : ""}
+          />
+        </SelectItem>
         {addresses.map((a) => (
           <SelectItem key={a.id} value={String(a.id)}>
-            {a.number}. {a.name || a.addressLines[0] || a.city}
+            <ShipToOption
+              name={`${shipToName(a)}${a.active ? "" : " (inactive)"}`}
+              where={formatAddressLine(a)}
+            />
           </SelectItem>
         ))}
-        {value !== null && !addresses.some((a) => a.id === value) && (
+        {value !== null && !picked && (
           <SelectItem value={String(value)}>Address {value}</SelectItem>
         )}
       </SelectContent>
     </Select>
+  );
+}
+
+/** "2. ZZ depot": the address's number and name. */
+const shipToName = (a: DeliveryAddress) =>
+  `${a.number}. ${a.shortName || a.name || a.addressLines.find((l) => l.trim() !== "") || a.city || "Unnamed"}`;
+
+/** An address in the Ship to list: its name, with the street and town under it. */
+function ShipToOption({ name, where }: { readonly name: string; readonly where: string }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span>{name}</span>
+      {where && <span className="text-muted-foreground text-xs whitespace-normal">{where}</span>}
+    </span>
   );
 }
 
