@@ -237,22 +237,32 @@ function CustomerShipToSelect({
   const fallback =
     addresses.find((a) => a.isDefault && a.active) ?? addresses.find((a) => a.isDefault);
   const picked = value === null ? undefined : addresses.find((a) => a.id === value);
+  const shown = value === null ? fallback : picked;
   return (
     <Select
       value={value === null ? DEFAULT_ADDRESS : String(value)}
       disabled={readOnly}
       onValueChange={(v) => onChange(v === DEFAULT_ADDRESS ? null : Number(v))}
     >
-      <SelectTrigger id={id} className="h-9 w-full min-w-0 [&>span]:truncate">
-        {/* One line in the field; the street shows in the list. */}
+      {/* The field shows where it ships: the address's name, and its street and town under it. */}
+      <SelectTrigger
+        id={id}
+        className="w-full min-w-0 py-1 text-left data-[size=default]:h-auto data-[size=default]:min-h-(--control-h) *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:line-clamp-none"
+      >
         <SelectValue>
-          {value === null
-            ? "Their default delivery address"
-            : picked
-              ? shipToName(picked)
-              : AsyncResult.isSuccess(result)
-                ? `Address ${value}`
-                : ""}
+          {shown ? (
+            <ShipToOption
+              name={`${shipToName(shown)}${value === null ? " (default)" : ""}`}
+              where={formatAddressLine(shown)}
+              oneLine
+            />
+          ) : value === null ? (
+            "Their default delivery address"
+          ) : AsyncResult.isSuccess(result) ? (
+            `Address ${value}`
+          ) : (
+            ""
+          )}
         </SelectValue>
       </SelectTrigger>
       <SelectContent className="max-w-[min(32rem,calc(100vw-2rem))]">
@@ -282,12 +292,32 @@ function CustomerShipToSelect({
 const shipToName = (a: DeliveryAddress) =>
   `${a.number}. ${a.shortName || a.name || a.addressLines.find((l) => l.trim() !== "") || a.city || "Unnamed"}`;
 
-/** An address in the Ship to list: its name, with the street and town under it. */
-function ShipToOption({ name, where }: { readonly name: string; readonly where: string }) {
+/**
+ * An address in the Ship to list: its name, with the street and town under it. `oneLine`
+ * (the closed field) cuts each line short instead of wrapping it.
+ */
+function ShipToOption({
+  name,
+  where,
+  oneLine = false,
+}: {
+  readonly name: string;
+  readonly where: string;
+  readonly oneLine?: boolean;
+}) {
   return (
     <span className="flex min-w-0 flex-col">
-      <span>{name}</span>
-      {where && <span className="text-muted-foreground text-xs whitespace-normal">{where}</span>}
+      <span className={oneLine ? "truncate" : undefined}>{name}</span>
+      {where && (
+        <span
+          className={cn(
+            "text-muted-foreground text-xs",
+            oneLine ? "truncate" : "whitespace-normal",
+          )}
+        >
+          {where}
+        </span>
+      )}
     </span>
   );
 }

@@ -47,6 +47,8 @@ test("the customer's copy carries bill to, ship to, refs, and the chosen breaks 
   const warehouse = page.getByRole("option", { name: /ZZ Warehouse/ });
   await expect(warehouse).toContainText("9 ZZ Dock Lane, Zedport");
   await warehouse.click();
+  // The closed field shows the address too, not only its name.
+  await expect(page.getByRole("combobox", { name: "Ship to" })).toContainText("9 ZZ Dock Lane");
   const panel = await openMore(page, "Customer's copy");
   await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
   await panel.getByRole("combobox", { name: "Join" }).click();
