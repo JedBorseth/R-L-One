@@ -3680,7 +3680,7 @@ Why: the stock team works with these types, not with the old system's part kinds
 customer `STOCK`).
 
 **RL One** keeps the same shape: one customer row is the **house account**
-(`customers.house_account`, at most one, set on the customer's edit sheet with `setup.edit`;
+(`customers.house_account`, at most one, set in the customer's Edit window with `setup.edit`;
 the old-system import marks `STOCK`). Its items are ordinary specs, so item numbers, joins
 and reports work unchanged, and are **stock items**:
 

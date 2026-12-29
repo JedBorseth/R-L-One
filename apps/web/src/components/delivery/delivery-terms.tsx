@@ -141,8 +141,9 @@ function Choice<V extends string>({
 /**
  * The delivery method, window, freight terms and call-ahead, bound to a form field holding a
  * `DeliveryTermsDraft`: `<form.AppField name="delivery">{() => <DeliveryTermsField />}`.
+ * `dense` puts the call-ahead tick beside the window, two to a row on a phone too.
  */
-export function DeliveryTermsField() {
+export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean }) {
   const field = useFieldContext<DeliveryTermsDraft>();
   const d = field.state.value;
   const set = (patch: Partial<DeliveryTermsDraft>) => {
@@ -151,9 +152,34 @@ export function DeliveryTermsField() {
   };
   const id = field.name;
   const rangeError = d.windowKind === "range" && windowOf(d) === null;
+  const pair = dense ? "grid grid-cols-2 gap-x-3" : "grid gap-4 sm:grid-cols-2";
+  const windowChoice = (
+    <Choice
+      id={`${id}-window`}
+      label="Delivery window"
+      value={d.windowKind}
+      options={windowOptions}
+      onChange={(windowKind) => set({ windowKind })}
+    />
+  );
+  const callAhead = (
+    <Field orientation="horizontal" className={dense ? "self-end pb-1.5" : undefined}>
+      <Checkbox
+        id={`${id}-call`}
+        checked={d.callAhead}
+        onCheckedChange={(checked) => set({ callAhead: checked === true })}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={`${id}-call`} className="font-normal">
+          Call ahead
+        </FieldLabel>
+        {!dense && <FieldDescription>The driver phones before arriving.</FieldDescription>}
+      </FieldContent>
+    </Field>
+  );
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <div className={dense ? "grid gap-2.5 compact:gap-2" : "grid gap-4"}>
+      <div className={pair}>
         <Choice
           id={`${id}-method`}
           label="Delivery method"
@@ -169,13 +195,14 @@ export function DeliveryTermsField() {
           onChange={(freightTerms) => set({ freightTerms })}
         />
       </div>
-      <Choice
-        id={`${id}-window`}
-        label="Delivery window"
-        value={d.windowKind}
-        options={windowOptions}
-        onChange={(windowKind) => set({ windowKind })}
-      />
+      {dense ? (
+        <div className={pair}>
+          {windowChoice}
+          {callAhead}
+        </div>
+      ) : (
+        windowChoice
+      )}
       {d.windowKind === "range" && (
         <Field data-invalid={rangeError || undefined}>
           <div className="grid grid-cols-2 gap-4">
@@ -201,19 +228,7 @@ export function DeliveryTermsField() {
           {rangeError && <FieldError>Give a start and an end, the end after the start.</FieldError>}
         </Field>
       )}
-      <Field orientation="horizontal">
-        <Checkbox
-          id={`${id}-call`}
-          checked={d.callAhead}
-          onCheckedChange={(checked) => set({ callAhead: checked === true })}
-        />
-        <FieldContent>
-          <FieldLabel htmlFor={`${id}-call`} className="font-normal">
-            Call ahead
-          </FieldLabel>
-          <FieldDescription>The driver phones before arriving.</FieldDescription>
-        </FieldContent>
-      </Field>
+      {!dense && callAhead}
       {d.callAhead && (
         <Field>
           <FieldLabel htmlFor={`${id}-note`}>Call-ahead note</FieldLabel>

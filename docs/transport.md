@@ -20,7 +20,7 @@ Collection trips, which fetch goods from suppliers on the same trucks, followed
 
 ## Delivery terms
 
-Each customer has delivery terms, set on its Edit sheet (Delivery):
+Each customer has delivery terms, set in its Edit window (Delivery):
 
 | Field | Values | Default |
 | --- | --- | --- |

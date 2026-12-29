@@ -17,11 +17,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { HelpTip } from "@/components/help-tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { HelpTip, QUOTE_DENSE, Segmented } from "../fields";
+import { QUOTE_DENSE, Segmented } from "../fields";
 import { marginTone } from "../price-table";
 import { type BreakPlace, type BreakRow, breakRows, type OwnChoices } from "./breaks";
 

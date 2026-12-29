@@ -12,50 +12,47 @@ shows on its documents.
 
 ## Where
 
-Sales → Customers → the account → **Edit** (top right). A side sheet opens. Needs `sales.edit`
-(Sales / CSR, Manager, Admin).
+Sales → Customers → the account → **Edit** (top right). A window opens with the whole account in
+it, its groups side by side. Needs `sales.edit` (Sales / CSR, Manager, Admin).
 
 ## Steps
 
-1. Change what you need. The sheet is in sections:
-   - **Account**: Name, Rep, **Status** (Active or Inactive) and **Alternate code** (another
-     code the account is known by, such as its code in accounting).
-   - **Classification** (shown once Setup → Codes has codes for any of them): **Classification**,
-     **Area**, **Market**, **Sector** and **Enquiry source**. Each can be left at none.
-   - **Sales**: **Stage** (where it stands in the sales pipeline: Lead, Qualified, Quoted,
-     Follow up, Not a fit or Lost; None takes it out), **No further contact** (the account is not to be contacted again) and **Lapsed
-     reason** (why it stopped buying; shown once Setup → Codes has lapsed reasons, and "Not
-     lapsed" takes it off).
-   - **Contact**: Phone, Fax and Email.
-   - **Billing address (bill-to)**: Street address (one line per row, up to 4), City, Province /
-     state (two letters, like ON or WA), Country and Postcode. A US state sets the country to
-     US; a state with the wrong country is refused. Invoices and quotes are addressed here; goods ship
-     here too unless the customer has a default delivery address.
-   - **Credit and terms**: Credit status, Credit limit, Payment terms ("30 days net"), Tax
-     number, and **Email invoices** (the account takes its invoices by email).
-   - **Tax and currency**: Tax code and Currency. A US account is pointed to the zero-rated
-     export code Z. A new currency applies to new orders; orders already entered keep theirs
-     ([Orders in US dollars](orders-in-us-dollars.md)).
-   - **Trading**: Home or export, **Cash account**, **Apply delivery charge**, **PO number
-     required**, and **House account** (Manager and Admin only, see below).
-   - **Item numbers**: **Item letters (2 to 5)**, the start of the customer's item and quote
-     numbers (`ZZA` gives `ZZA1000`).
+1. Change what you need. The **?** beside each group's title says what its fields do. The groups:
+   - **Account and contact**: Name, **Status** (Active or Inactive), Rep, **Alternate code**
+     (another code the account is known by, such as its code in accounting), **Item letters (2 to
+     5)** (the start of the customer's item and quote numbers: `ZZA` gives `ZZA1000`), Phone, Fax
+     and Email.
+   - **Billing address**: Street address (one line per row, up to 4), City, Province / state (two
+     letters, like ON or WA), Postcode, Country and **Billing address on the map** (paste a Google
+     Maps link or coordinates; used to plan trips that deliver there). A US state sets the country
+     to US; a state with the wrong country is refused. Invoices and quotes are addressed here;
+     goods ship here too unless the customer has a default delivery address.
+   - **Credit, tax and trading**: Credit status, Credit limit, Payment terms ("30 days net"), Tax
+     code, Currency, Tax number and Home or export, then the ticks: **Cash account**, **PO number
+     required**, **Email invoices** (the account takes its invoices by email), **Apply delivery
+     charge** and **House account** (Manager and Admin only, see below). A US account is pointed to
+     the zero-rated export code Z. A new currency applies to new orders; orders already entered
+     keep theirs ([Orders in US dollars](orders-in-us-dollars.md)).
+   - **Sales**: **Stage** (where it stands in the sales pipeline: Lead, Qualified, Quoted, Follow
+     up, Not a fit or Lost; None takes it out), **Lapsed reason** (why it stopped buying; "Not
+     lapsed" takes it off), **Classification**, **Area**, **Market**, **Sector** and **Enquiry
+     source** (each can be left at none), and **No further contact** (the account is not to be
+     contacted again). Lapsed reason and each of the codes show once Setup → Codes has some.
    - **Delivery**: Delivery method (Our truck, Carrier, Customer pickup), Freight terms
      (Prepaid, Collect, Third party), Delivery window (Any time, Morning, Afternoon, or Between
-     set times), **Call ahead** with a note for the driver, **Email proof of delivery** (email
-     the customer the signed proof when our driver delivers; see below), **Delivery code** (the area or
+     set times), **Call ahead** with a note for the driver, **Delivery code** (the area or
      carrier the goods go by, from Setup → Codes; freight can be priced by it; a code retired
      since stays on the account until you choose another), **Zone** (shown once Setup → Codes
-     has zones), **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift, Pallet
-     truck, 24h booking) and **Billing address on the map** (paste a Google Maps link or
-     coordinates; used to plan trips that deliver there).
-   - **Standing instructions**: what applies to every order and delivery (see below).
-   - **Notes**: Account notes.
+     has zones), **Email proof of delivery** (email the customer the signed proof when our driver
+     delivers; see below) and **Delivery restrictions** (40ft trailer, Short vehicle, Tail lift,
+     Pallet truck, 24h booking).
+   - **Instructions and notes**: **Standing instructions**, what applies to every order and
+     delivery (see below), and Account notes.
 2. Press **Save**. "Customer saved" confirms it.
 
 ## Good to know
 
-- Only what you changed is saved. If someone else edits the account while your sheet is open,
+- Only what you changed is saved. If someone else edits the account while yours is open,
   their changes stay.
 - **Inactive** greys the account out in the list. Nothing is deleted.
 - **PO number required**: order entry warns when an order is entered without the customer's PO
@@ -100,7 +97,7 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
   uses are refused. `XXX` is kept for quotes with no customer. Left empty, the first item
   suggests letters.
 - **Credit status** is described in [Put an account on stop](put-an-account-on-stop.md).
-- The account code isn't on this sheet. To change it, see below.
+- The account code isn't in this window. To change it, see below.
 - Every change is kept: **History** on the record shows who changed what.
 
 ## Change the account code
@@ -131,7 +128,7 @@ items**: any customer can order them in [order entry](enter-a-sales-order.md), e
 own prices, and their stock is under **Finish stock** on [Stock](../purchasing-stock/stock.md).
 Make an item a stock item by raising it for the house account, or by moving it there.
 
-- Tick **House account** on the account's sheet and press **Save**. Only Manager and Admin
+- Tick **House account** in the account's **Edit** window and press **Save**. Only Manager and Admin
   (`setup.edit`) see the box.
 - Only one account can be the house account. To change it, untick it on the old one first; RL
   One says which account holds it.
@@ -144,7 +141,7 @@ Make an item a stock item by raising it for the house account, or by moving it t
 Replaces amending an account in Customer Details (`SLPm010`). The old system's many flags (FSC,
 consignment, OTIF, GS1 and others) are not kept: only home or export, cash account and apply
 delivery charge, the three RL Packaging uses. Its classification, delivery code, alternate code,
-Email Invoices? tick and the Access button's delivery restrictions are on the same sheet here,
+Email Invoices? tick and the Access button's delivery restrictions are in the same window here,
 and so are the Sales Diary's No Further Contact? tick and Lapsed Reason. The old system can't
 change an account code: staff Delete the account and key it again. RL One never deletes an
 account; **Change code** corrects the code and keeps everything on it. The old system's `STOCK` customer, which owns its
