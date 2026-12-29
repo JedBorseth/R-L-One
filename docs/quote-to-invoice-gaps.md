@@ -239,7 +239,7 @@ The codes are questions in the go-live questionnaire.
 | Conversion (1.1 to 1.5, 2.5) | `apps/server/src/quoting/ConvertQuote.ts` |
 | Machines for quote steps (1.2) | `machineCode` in `packages/domain/src/quoting/types/`, set on Setup > Quoting rates |
 | Spec page (2.1) | `apps/web/src/routes/_staff/specs/$specNo.tsx`; statuses in `apps/server/src/specs/SpecRepo.ts` |
-| Tax on an invoice (2.3) | `InvoiceStore.taxRate`; `apps/web/src/components/customers/edit-customer-sheet.tsx` |
+| Tax on an invoice (2.3) | `InvoiceStore.taxRate`; `apps/web/src/components/customers/edit-customer-dialog.tsx` |
 | What Board to order lists (3.1, 3.3, 3.4) | `apps/server/src/purchasing/BoardPurchasing.ts` |
 | PO line buttons (3.2) | `entersLines` in `apps/web/src/components/purchasing/po-line-dialog.tsx` |
 | Completing a job (4.2, 4.7) | `WorksOrderRepo.ts` and `jobCompletion.ts` in `apps/server/src/production/` |
