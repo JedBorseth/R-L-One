@@ -18,6 +18,7 @@
     "import:quote-files": "pnpm --filter @rl-one/server import-quote-files",
     "import:items-to-quotes": "pnpm --filter @rl-one/server import-items-to-quotes",
     "import:notion": "pnpm --filter @rl-one/server import-notion",
+    "import:inventory": "pnpm --filter @rl-one/server import-inventory",
     "db:up": "tools/db-up.sh",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",

@@ -29,6 +29,7 @@ import {
   NotionImport,
   type NotionImportReport,
 } from "./notion-import/Importer.ts";
+import { insideCheckout } from "./quote-import/cli.ts";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
@@ -46,14 +47,6 @@ const hostOf = (url: string) => {
     return new URL(url).hostname;
   } catch {
     return "";
-  }
-};
-
-/** The export names real companies: it must not sit in a git checkout, where it could be committed. */
-const insideCheckout = (dir: string) => {
-  for (let at = NodePath.resolve(dir); ; at = NodePath.dirname(at)) {
-    if (NodeFs.existsSync(NodePath.join(at, ".git"))) return true;
-    if (NodePath.dirname(at) === at) return false;
   }
 };
 

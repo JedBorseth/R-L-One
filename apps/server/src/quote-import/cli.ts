@@ -1,3 +1,4 @@
+import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
@@ -7,7 +8,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { devDatabaseUrl } from "../../../../infra/dev-database.ts";
 
-/** What the quote import's commands (`import-quotes`, `import-quote-files`) share. */
+/** What the import commands (`import-quotes`, `import-quote-files`, `import-inventory`) share. */
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../../..");
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
@@ -55,6 +56,14 @@ export const fromCwd = Effect.fn("QuoteImportCli.fromCwd")(function* (path: stri
   );
   return NodePath.resolve(cwd, path);
 });
+
+/** Live business data must not sit in a git checkout, where it could be committed. */
+export const insideCheckout = (dir: string) => {
+  for (let at = NodePath.resolve(dir); ; at = NodePath.dirname(at)) {
+    if (NodeFs.existsSync(NodePath.join(at, ".git"))) return true;
+    if (NodePath.dirname(at) === at) return false;
+  }
+};
 
 /** A CSV field, quoted when it needs to be. */
 export const csvField = (value: unknown) => {
