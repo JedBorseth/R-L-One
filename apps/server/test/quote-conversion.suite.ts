@@ -1307,6 +1307,36 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a laminated quote's inner cut from a stock sheet takes that stock board",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C KRAFT`, [mill]);
+          const sheet = yield* fixtures.boardPart(`${grade} C`, 768, 1536);
+          const b = quoteBoard(grade, book);
+          const { quote } = yield* quoteFor("lamination", (d) => {
+            const i = withBoard(d as Record<string, unknown>, b) as Record<string, unknown>;
+            const inner = i.inner as Record<string, unknown>;
+            return { ...i, inner: { ...inner, stockSheet: { w: 48, l: 96 } } };
+          });
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.innerBoard?.suggestedBoard).toEqual({ kind: "stock", id: sheet.partId });
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.innerStockBoardPartId).toBe(sheet.partId);
+          expect(spec.innerSupplierMaterialId).toBeNull();
+          // The outer is still ordered from the mill.
+          expect(spec.stockBoardPartId).toBeNull();
+          expect(spec.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a laminated quote's inner of its own size converts with the sleeve's own blank and panels",
       () =>
         Effect.gen(function* () {

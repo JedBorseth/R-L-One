@@ -913,7 +913,7 @@ card on Board and costing: the full stock sheets with free stock whose
 board matches the quote's, each with its size, free stock (and how much more is allocated), the
 locations of its free pallets, its part number, its number up per piece and its trim, least
 trim first (sheets the pieces don't fit go last, without Use). Laminated has no card: each piece
-orders its own blank there. Chipboard partitions have none: chipboard comes off the roll.
+has its own board, so its stock sheet is chosen in its own section. Chipboard partitions have none: chipboard comes off the roll.
 
 - **Which sheets.** `listStockSheets` (QuoteRpcs, `StockSheetRepo`) returns active board parts
   flagged as stock board (`is_stock_board`) with free stock (open pallets not allocated to a
@@ -963,7 +963,12 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   number up. Only hex takes the sheet's cost.
 - **Converting** picks the stock board part of that size and grade as the item's board
   (`SpecDraft.stockSheet`), for every type above, else the supplier's grade.
-- **Laminated** quotes don't offer it: each piece orders its own blank.
+- **Laminated** pieces and **Custom laminated** layers usually order their blank, and can be cut
+  from stock (owner, 2026-12-29): **Cut from a stock sheet…** on each one keeps the sheet as its
+  `stockSheet` (null = the blank). The piece keeps its direction on the sheet, its board is
+  costed on the sheet ÷ number up, and glue still covers the blank only. Converting gives the
+  outer, the inner sleeve (`SpecDraft.innerBoard.stockSheet`) or the layer's item that stock
+  board, and the job sheet counts the sleeves that fit a stock sheet.
 
 ### Hex board
 

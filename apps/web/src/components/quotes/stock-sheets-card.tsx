@@ -200,9 +200,12 @@ export function StockSheetDialog({
   open,
   onOpenChange,
   onUse,
+  closeLabel = "Type a size instead",
   ...props
 }: StockSheetListProps & {
   readonly open: boolean;
+  /** What closing without a sheet does. */
+  readonly closeLabel?: string;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
@@ -228,7 +231,7 @@ export function StockSheetDialog({
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Type a size instead
+            {closeLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

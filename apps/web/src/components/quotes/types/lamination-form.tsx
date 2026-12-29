@@ -15,6 +15,7 @@ import {
   laminationInnerTyped,
   laminationOuterBlank,
   laminationOuterTyped,
+  laminationPieceBlank,
   laminationPieceBlanks,
   laminationPieceDims,
   mergeRates,
@@ -39,6 +40,7 @@ import { BoardAndPrice } from "./board-and-price.tsx";
 import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine, summary } from "./boxes/shared.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 import { GpField } from "./pricing.tsx";
 
 /**
@@ -283,6 +285,14 @@ function PieceSection({
           readOnly={readOnly}
         />
       </BoardAndPrice>
+      <PieceStockSheetField
+        what={title}
+        board={p.board}
+        blank={laminationPieceBlank(inputs, which, ctx)}
+        value={p.stockSheet}
+        onChange={(stockSheet) => setPiece({ stockSheet })}
+        readOnly={readOnly}
+      />
 
       {which === "outer" && p.machine === "jumboprint" && (
         <div className="space-y-2">

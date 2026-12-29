@@ -1,10 +1,11 @@
 import type { BoardSpec } from "../../Quote.ts";
-import { num } from "../common.ts";
+import { num, numOr } from "../common.ts";
 import type { CalcColumn, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "../types.ts";
 import { type BoxGeometry, calcBoxes } from "./boxes/calc.ts";
 import { allowanceOf, FLAP_STYLES } from "./boxes/geometry.ts";
 import {
   type BoxesInputs,
+  type BoxOrderLine,
   type BoxStyleId,
   boxDefaults,
   type FlapStyle,
@@ -172,6 +173,8 @@ export interface SlottedPiece {
   readonly machine: "aopack" | "jumbo" | "jumboprint";
   readonly print?: BoxesInputs["print"] | undefined;
   readonly msfOverride?: number | null | undefined;
+  /** The stock sheet it is cut from; null = ordered as its blank, one up. */
+  readonly stockSheet?: PieceStockSheet | null | undefined;
 }
 
 /** Board layers under the depth per flap style (RSC 4, HSC 2, FOL 6, sleeve 0). */
@@ -186,6 +189,27 @@ export const FLAP_LAYERS: Readonly<Record<FlapStyle, number>> = {
 export const boxCaliper = (board: BoardSpec, ctx: QuotingContext): number => {
   return num(allowanceOf({ board }, boxesRatesOf(ctx)).cal);
 };
+
+/** The stock sheet one piece of a laminated product is cut from, inches. */
+export interface PieceStockSheet {
+  readonly w: number;
+  readonly l: number;
+}
+
+/** A piece's stock sheet as saved; null when it has none (quotes saved before it could). */
+export const readPieceStockSheet = (raw: unknown): PieceStockSheet | null => {
+  if (typeof raw !== "object" || raw === null) return null;
+  const o = raw as Record<string, unknown>;
+  const w = numOr(o.w, 0);
+  const l = numOr(o.l, 0);
+  return w > 0 && l > 0 ? { w, l } : null;
+};
+
+/** The sheet a piece is ordered on: its stock sheet at the blanks that fit, else its blank. */
+const pieceSheet = (sheet: PieceStockSheet | null | undefined): BoxOrderLine =>
+  sheet
+    ? { auto: false, stock: true, sheetW: sheet.w, sheetL: sheet.l, up: 1, oversPct: null }
+    : { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null };
 
 /** Slotted boxes inputs for one piece: gluing off, no margin, quantity columns = `qtys`. */
 export const slottedPieceInputs = (
@@ -215,6 +239,7 @@ export const slottedPieceInputs = (
       scoreNote: "",
       actualW: null,
       actualL: null,
+      orderSheets: [pieceSheet(piece.stockSheet)],
       print: piece.print ?? d.print,
       machines: {
         gluing: false,
@@ -274,7 +299,8 @@ const pricedPiece = (inputs: BoxesInputs, ctx: QuotingContext): PricedPiece => {
 };
 
 /**
- * A flat piece cut to a typed blank, W (across the flutes) × L, bought one to a sheet: a
+ * A flat piece cut to a typed blank, W (across the flutes) × L, bought one to a sheet
+ * unless it is cut from a stock sheet: a
  * layer of a laminated product quoted by its blank size (an octagon, a laminated sheet).
  */
 export interface FlatPiece {
@@ -286,6 +312,8 @@ export interface FlatPiece {
   readonly machine: "none" | "aopack" | "jumbo" | "jumboprint";
   readonly print?: BoxesInputs["print"] | undefined;
   readonly msfOverride?: number | null | undefined;
+  /** The stock sheet it is cut from; null = ordered as its blank, one up. */
+  readonly stockSheet?: PieceStockSheet | null | undefined;
 }
 
 /**
@@ -320,7 +348,7 @@ export const priceFlatPiece = (
       actualL: null,
       band: false,
       padSheet: { ...d.padSheet, mode: "manual" },
-      orderSheets: [{ auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null }],
+      orderSheets: [pieceSheet(piece.stockSheet)],
       print: piece.print ?? d.print,
       machines: {
         aopack: piece.machine === "aopack",
