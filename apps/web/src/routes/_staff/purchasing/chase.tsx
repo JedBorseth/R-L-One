@@ -4,6 +4,7 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
 import { QueryView } from "@/components/query-view";
 import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
@@ -127,6 +128,7 @@ function ChaseListPage() {
 
   return (
     <Page>
+      <OrderBookTabs current="chase" />
       <PageHeader
         title="PO chase list"
         description="Purchase order lines still to come that are late or due soon: who to chase, and for what."

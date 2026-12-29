@@ -15,6 +15,7 @@ import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
 import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,6 +165,7 @@ function CustomerLocationStockPage() {
 
   return (
     <Page
+      tabs={<FinishedStockTabs current="customers" />}
       title="Customer location inventory"
       description="Customers' finished stock at each location: in RL's own locations and at the customers' own sites."
       actions={

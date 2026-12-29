@@ -11,7 +11,7 @@ Book a whole shift's figures from the floor sheets in one go: many jobs, many ma
 
 ## Where
 
-Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `production.book`.
+Production → **Bookings**, then the **Batch bookings** button. Needs `production.book`.
 
 ## Steps
 

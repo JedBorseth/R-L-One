@@ -16,7 +16,8 @@ a different thing from this list.
 
 ## Where
 
-Inventory → **Finished stock**. Needs `stock.view`.
+Inventory → **Finished stock**. Needs `stock.view`. Tabs at the top open the same stock
+[by location](stock-by-location.md) and at [customer locations](customer-location-stock.md).
 
 ## Board, rolls and bought-in parts
 

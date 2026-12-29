@@ -7,7 +7,8 @@ roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating,
 
 # Inventory by location
 
-Where stock is, added up from its pallets. Inventory → **Inventory by location**. Needs `stock.view`.
+Where stock is, added up from its pallets. Inventory → **Finished stock**, then the
+**By location** tab. Needs `stock.view`.
 
 This one screen replaces the old **Location stock** and **Located stock** screens; links to
 Located stock open the **By warehouse bin** view.

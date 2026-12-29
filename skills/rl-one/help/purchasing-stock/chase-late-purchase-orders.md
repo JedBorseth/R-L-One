@@ -12,7 +12,7 @@ first, so you know whom to call.
 
 ## Where
 
-Purchasing → Tracking → **PO chase list**. Needs `purchasing.view`.
+Purchasing → Tracking → **PO order book**, then the **Chase list** tab. Needs `purchasing.view`.
 
 ## Steps
 

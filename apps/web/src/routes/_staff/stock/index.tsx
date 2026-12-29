@@ -124,6 +124,12 @@ function Header({
               Board inventory
             </Link>
           </Button>
+          <Button variant="outline" asChild>
+            <Link to="/stock/valuation">
+              <CoinsIcon />
+              Valuation and minimums
+            </Link>
+          </Button>
           {canCall("createPart") && (
             <Button variant="outline" onClick={onNewPart} disabled={!onNewPart}>
               <PlusIcon />

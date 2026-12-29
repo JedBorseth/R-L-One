@@ -26,7 +26,7 @@ The old system called this area Estimating.
 | --- | --- |
 | Sales → Quotes | [Quotes list](quotes-list.md), [Quote editor](quote-editor.md), [Customer's copy](quote-customers-copy.md) |
 | Sales → Items | [Items list](items-list.md), [Item page](item-page.md) |
-| Sales → Items by size | [Find an item by size](find-an-item-by-size.md) |
+| Sales → Items, **By size** tab | [Find an item by size](find-an-item-by-size.md) |
 | Sales → Recost items | [Recost items](recost-items.md) |
 | Sales → Samples | [Samples](samples.md) |
 | Setup → Flutes | [Flutes](flutes.md) |

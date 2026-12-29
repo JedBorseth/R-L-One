@@ -189,8 +189,6 @@ describe("reading the typed text", () => {
     ["item ZZP1000", "spec"],
     ["bol 600001", "despatch"],
     ["po 7", "purchase_order"],
-    ["inv 7", "invoice"],
-    ["invoice 7", "invoice"],
     ["d 7", "despatch"],
     ["dn 7", "despatch"],
     ["despatch 7", "despatch"],
@@ -210,6 +208,12 @@ describe("reading the typed text", () => {
       query: "jo",
       kinds: ["contact", "supplier_contact"],
     });
+  });
+
+  it("looks for customers' and suppliers' invoices alike", () => {
+    for (const text of ["inv 7", "invoice 7"]) {
+      expect(parseSearch(text).kinds).toEqual(["invoice", "supplier_invoice"]);
+    }
   });
 
   it("takes a one-letter prefix only before a number", () => {

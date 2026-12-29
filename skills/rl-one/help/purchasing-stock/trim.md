@@ -14,7 +14,7 @@ to bother counting go on the trim rack and are never counted.
 
 ## Where
 
-Inventory → **Trim**. Needs `stock.view` to see it.
+Inventory → Trim, tracing and audit → **Trim**. Needs `stock.view` to see it.
 
 - **Move stock board to trim** needs `stock.adjust` (Purchasing / Stores, Manager, Admin).
 - **Cut-off** needs `setup.edit` (Manager, Admin).

@@ -27,6 +27,7 @@ import {
 } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
+import { OrderBookTabs } from "@/components/purchasing/order-book-tabs";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -324,6 +325,7 @@ function PoLinesPage() {
 
   return (
     <Page
+      tabs={<OrderBookTabs current="book" />}
       title="PO order book"
       description="Every purchase order line: the order book, what is still outstanding and what to chase. Tick Ack when the supplier confirms a line."
     >

@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { openCommandMenu } from "./command-menu.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
@@ -134,6 +135,13 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(page.getByRole("row").filter({ hasText: "ZZ stretch wrap" })).toContainText(
     "$10.40",
   );
+
+  // ⌘K finds it by the supplier's number.
+  const { menu, input } = await openCommandMenu(page);
+  await input.fill(invoiceNo);
+  await expect(
+    menu.getByRole("group", { name: "Supplier invoices" }).getByRole("option"),
+  ).toContainText(`ZZ Supplier ${r.supplierCode}`, { timeout: 30_000 });
 
   // 6 of the receipt are still waiting for an invoice.
   await page.goto(`/reports/unallocated-purchase-receipts?supplier=${r.supplierCode}`);

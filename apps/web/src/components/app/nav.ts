@@ -29,6 +29,7 @@ import {
   ForkliftIcon,
   GaugeIcon,
   HashIcon,
+  HistoryIcon,
   HourglassIcon,
   InboxIcon,
   LandmarkIcon,
@@ -104,8 +105,9 @@ export interface NavItem {
    */
   readonly group?: NavGroup;
   /**
-   * The page this screen is a tab of (`/to-order`): the sidebar lists that page instead and
-   * shows it as the one open, unless the screen is pinned. Search still finds the screen.
+   * The page this screen is a tab of (`/to-order`), or opens from by a button: the sidebar lists
+   * that page instead and shows it as the one open, unless the screen is pinned. Search still
+   * finds the screen. The page must link to it, and open to everyone the screen opens to.
    */
   readonly tabOf?: NavItem["to"];
 }
@@ -158,6 +160,7 @@ const pricing: NavGroup = { label: "Pricing", icon: TagsIcon };
 const tooling: NavGroup = { label: "Dies and plates", icon: ScissorsIcon };
 const boardOrders: NavGroup = { label: "Board orders", icon: LayersIcon };
 const poTracking: NavGroup = { label: "Tracking", icon: PhoneCallIcon };
+const stockHistory: NavGroup = { label: "Trim, tracing and audit", icon: HistoryIcon };
 const shippingLists: NavGroup = { label: "Shipping lists", icon: ListChecksIcon };
 const trucking: NavGroup = { label: "Trucks and drivers", icon: RouteIcon };
 const orderReports: NavGroup = { label: "Order reports", icon: ListTodoIcon };
@@ -223,6 +226,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Items by size",
         to: "/specs/by-size",
+        tabOf: "/specs",
         requires: "estimating.view",
         icon: ShapesIcon,
         keywords: ["dimensions"],
@@ -386,6 +390,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         title: "PO chase list",
         group: poTracking,
         to: "/purchasing/chase",
+        tabOf: "/po-lines",
         requires: "purchasing.view",
         icon: PhoneCallIcon,
         keywords: ["po progress", "overdue purchase orders", "late deliveries", "chase"],
@@ -416,6 +421,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         title: "Delete board orders",
         group: boardOrders,
         to: "/purchasing/delete-board-orders",
+        tabOf: "/purchasing/board-orders",
         requires: "purchasing.view",
         icon: Trash2Icon,
         keywords: ["old board orders", "clear board orders", "cancel board orders"],
@@ -451,6 +457,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Trim",
+        group: stockHistory,
         to: "/stock/trim",
         requires: "stock.view",
         icon: ScissorsIcon,
@@ -467,6 +474,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Trace a board PO",
+        group: stockHistory,
         to: "/stock/board-trace",
         requires: "stock.view",
         icon: SearchCheckIcon,
@@ -535,6 +543,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Inventory by location",
         to: "/stock/locations",
+        tabOf: "/stock/pallets",
         requires: "stock.view",
         icon: MapPinnedIcon,
         keywords: [
@@ -552,6 +561,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Customer location inventory",
         to: "/stock/customer-locations",
+        tabOf: "/stock/pallets",
         requires: "stock.view",
         icon: MapPinnedIcon,
         keywords: [
@@ -564,6 +574,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Inventory audit",
+        group: stockHistory,
         to: "/stock/movements",
         requires: "stock.view",
         icon: BookMarkedIcon,
@@ -573,6 +584,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Valuation and minimums",
         to: "/stock/valuation",
+        tabOf: "/stock",
         requires: "stock.view",
         icon: FileSpreadsheetIcon,
         keywords: ["minimum stock"],
@@ -606,6 +618,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Production plan",
         to: "/production/plan",
+        tabOf: "/production",
         requires: "production.view",
         icon: ListOrderedIcon,
         keywords: ["production planning", "board availability", "material", "board due", "route"],
@@ -657,6 +670,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Batch bookings",
         to: "/bookings/batch",
+        tabOf: "/bookings",
         requires: "production.book",
         icon: ListChecksIcon,
         keywords: ["book many", "multiple bookings"],
@@ -742,6 +756,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         title: "Delivery schedule",
         group: trucking,
         to: "/trips/schedule",
+        tabOf: "/trips",
         requires: "despatch.view",
         icon: CalendarRangeIcon,
         keywords: ["due", "deliveries", "zone", "by day", "trip planning", "pick list"],
@@ -750,6 +765,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         title: "Collection trips",
         group: trucking,
         to: "/trips/collections",
+        tabOf: "/trips",
         requires: "despatch.view",
         icon: TruckIcon,
         keywords: ["collections", "supplier pick up", "collect", "purchase", "pckm031"],

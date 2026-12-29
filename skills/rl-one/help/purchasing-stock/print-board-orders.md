@@ -42,6 +42,9 @@ and the earliest due date. The count on each tab is how many wait to be printed.
 **Recently printed** shows the last orders printed on the tab, newest first, with who printed
 them; **To print** goes back.
 
+**Delete board orders**, at the top, clears out [old board orders](delete-board-orders.md) nothing
+needs any more.
+
 ## What the PO shows
 
 Board lines print the grade and the sheet size in inches, width × length (never millimetres

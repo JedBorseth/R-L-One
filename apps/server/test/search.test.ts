@@ -422,6 +422,40 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds a supplier's invoice by its number, our reference and the PO it bills", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rpc = yield* client;
+      const supplier = yield* fixtures.supplier();
+      const [invoiceNo, internalRef] = [zz("INV"), zz("REF")];
+      const poNo = yield* number("purchase");
+      const grnNo = yield* number("grn");
+      yield* Effect.all([
+        sql`INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code)
+            VALUES (${poNo}, 'sundry', 'sundries', ${supplier}, 'CAD')`,
+        sql`INSERT INTO purchase_order_lines (po_no, line_no, description, quantity, unit_code, price)
+            VALUES (${poNo}, 1, 'Tape', 5, 'EAC', 1)`,
+        sql`INSERT INTO goods_receipts (grn_no, po_no) VALUES (${grnNo}, ${poNo})`,
+        sql`INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity)
+            SELECT ${grnNo}, id, 5 FROM purchase_order_lines WHERE po_no = ${poNo}`,
+        sql`INSERT INTO purchase_invoices (supplier_code, invoice_no, internal_ref, invoice_date,
+                                           currency_code)
+            VALUES (${supplier}, ${invoiceNo}, ${internalRef}, current_date, 'CAD')`,
+        sql`INSERT INTO purchase_invoice_lines (invoice_id, grn_line_id, quantity, value)
+            SELECT pi.id, gl.id, 5, 5 FROM purchase_invoices pi, goods_receipt_lines gl
+            WHERE pi.supplier_code = ${supplier} AND gl.grn_no = ${grnNo}`,
+      ]).pipe(Effect.orDie);
+      const found = (query: string) => rpc.globalSearch({ query, kinds: ["supplier_invoice"] });
+      for (const query of [invoiceNo, internalRef, `${supplier} ${poNo}`]) {
+        expect((yield* found(query)).hits, query).toMatchObject([
+          { number: invoiceNo, accountCode: supplier, status: "entered", isOpen: true },
+        ]);
+      }
+      // Its screen shows costs, which sales can't see.
+      expect((yield* found(invoiceNo).pipe(asRoles(["sales"]))).hits).toEqual([]);
+    }),
+  );
+
   it.effect("leaves out kinds the caller may not open", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -659,6 +693,13 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         sql`INSERT INTO purchase_order_lines (po_no, line_no, description, quantity, unit_code, price)
             VALUES (${poNo}, 1, 'Tape', 5, 'EAC', 1), (${poNo}, 2, 'Glue', 5, 'EAC', 1)`,
         sql`INSERT INTO goods_receipts (grn_no, po_no) VALUES (${grnNo}, ${poNo})`,
+        sql`INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity)
+            SELECT ${grnNo}, id, 5 FROM purchase_order_lines WHERE po_no = ${poNo} AND line_no = 2`,
+        sql`INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
+            VALUES (${supplier}, 'ZZINV-1', current_date, 'CAD')`,
+        sql`INSERT INTO purchase_invoice_lines (invoice_id, grn_line_id, quantity, value)
+            SELECT pi.id, gl.id, 5, 5 FROM purchase_invoices pi, goods_receipt_lines gl
+            WHERE pi.supplier_code = ${supplier} AND gl.grn_no = ${grnNo}`,
         sql`INSERT INTO contacts (customer_code, surname) VALUES (${customer}, 'Zzperson')`,
         sql`INSERT INTO supplier_contacts (supplier_code, surname) VALUES (${supplier}, 'Zzperson')`,
         sql`INSERT INTO tooling (kind, number, condition) VALUES ('die', ${die}, 'good')`,
@@ -682,9 +723,13 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         sql`UPDATE despatch_notes SET haulier = 'ZZ Freight' WHERE despatch_no = ${despatchNo}`,
         sql`UPDATE goods_receipts SET cancelled_at = now() WHERE grn_no = ${grnNo}`,
         sql`DELETE FROM purchase_order_lines WHERE po_no = ${poNo} AND line_no = 1`,
+        sql`UPDATE purchase_invoices SET status = 'posted', internal_ref = 'ZZREF'
+            WHERE supplier_code = ${supplier}`,
         sql`UPDATE customers SET name = 'Test Renamed', inactive = true WHERE code = ${customer}`,
         sql`UPDATE customers SET code = ${newCode}, name = 'Test Moved' WHERE code = ${customer}`,
         sql`UPDATE suppliers SET code = ${newSupplier}, name = 'Test Mill' WHERE code = ${supplier}`,
+        sql`DELETE FROM purchase_invoice_lines WHERE invoice_id IN (
+              SELECT id FROM purchase_invoices WHERE supplier_code = ${newSupplier})`,
         sql`UPDATE sales_orders SET customer_code = ${other} WHERE order_no = ${orderNo}`,
         sql`UPDATE tooling SET condition = 'retired', retired_on = current_date
             WHERE number = ${die}`,

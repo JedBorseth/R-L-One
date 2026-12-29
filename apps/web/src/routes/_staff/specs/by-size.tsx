@@ -9,6 +9,7 @@ import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
+import { ItemTabs } from "@/components/specs/item-tabs";
 import { BoardCell } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
@@ -172,6 +173,7 @@ function BySizePage() {
 
   return (
     <Page
+      tabs={<ItemTabs current="size" />}
       title="Search items by size"
       description="Items and quotes of any customer close to a size. Type inches as decimals, like 18.3125. Fractions, like 18 5/16, work too."
     >

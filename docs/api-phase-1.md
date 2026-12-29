@@ -879,7 +879,7 @@ its numbers, names, references, customer POs and descriptions, never prices or n
 
 | RPC | What |
 | --- | --- |
-| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
+| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, supplier invoices, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
 
 ### Record of changes: `ChangeHistoryRpcs`
 
