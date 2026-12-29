@@ -2,7 +2,8 @@
  * Made-up ZZ quotes for looking at the customer's copy PDF (render-quote.tsx) and for the
  * kit's tests. Never real data: the repository is public.
  */
-import type { CompanySettings, Customer, DeliveryAddress, QuoteBreak } from "@rl-one/domain";
+import type { CompanySettings, Customer, DeliveryAddress } from "@rl-one/domain";
+import { QuoteBreak, QuoteCopy } from "@rl-one/domain";
 import type { OneTimeCharge, QuoteDescription } from "@rl-one/domain/quoting";
 import type {
   PdfDocItem,
@@ -18,7 +19,7 @@ const br = (
   unitPrice: number,
   deliveredUnitPrice: number | null = null,
 ): QuoteBreak =>
-  ({
+  new QuoteBreak({
     seq,
     quantity,
     unitCost: null,
@@ -29,10 +30,10 @@ const br = (
     marginPct: null,
     labourHours: 0,
     deliveredUnitPrice,
-  }) as QuoteBreak;
+  });
 
 const copy = (o: Partial<PdfQuote["copy"]> = {}): PdfQuote["copy"] =>
-  ({
+  new QuoteCopy({
     ourRef: "",
     yourRef: "",
     join: "",
@@ -48,7 +49,7 @@ const copy = (o: Partial<PdfQuote["copy"]> = {}): PdfQuote["copy"] =>
     palletPrice: null,
     palletSize: "",
     ...o,
-  }) as PdfQuote["copy"];
+  });
 
 const quote = (o: Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">): PdfQuote =>
   ({
@@ -378,11 +379,11 @@ Thank you for your business.`;
                 reference: "ZZQ1005",
                 customerNotes: "",
                 breaks: bigItem.quote.breaks.slice(0, 6),
-                copy: {
+                copy: new QuoteCopy({
                   ...bigItem.quote.copy,
                   ourRef: "ZZQ1005",
                   specialInstructions: "Bundles of 25, banded twice.",
-                },
+                }),
               } as PdfQuote,
               oneTime: bigItem.oneTime.slice(0, 3),
             },
@@ -412,7 +413,7 @@ Thank you for your business.`;
                 breaks: Array.from({ length: 30 }, (_, i) =>
                   br(i + 1, (i + 1) * 1000, Math.round((3 - i * 0.05) * 1000) / 1000),
                 ),
-                copy: { ...bigItem.quote.copy, ourRef: "ZZQ1006" },
+                copy: new QuoteCopy({ ...bigItem.quote.copy, ourRef: "ZZQ1006" }),
               } as PdfQuote,
             },
           ],
