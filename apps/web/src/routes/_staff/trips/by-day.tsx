@@ -162,7 +162,10 @@ function DayRow({ row, comments }: { readonly row: ScheduleRow; readonly comment
         <OrderLink orderNo={row.orderNo}>{orderText(row)}</OrderLink>
         <OrderCommentsButton row={row} count={comments} />
       </td>
-      <td className="max-w-48 truncate py-1 pr-2 max-sm:max-w-20" title={row.customerName}>
+      <td
+        className="w-full max-w-0 min-w-20 truncate py-1 pr-2 max-sm:max-w-20"
+        title={row.customerName}
+      >
         {row.customerName}
       </td>
       <td className="py-1 pr-2 max-sm:hidden print:table-cell">{row.zoneCode ?? "—"}</td>

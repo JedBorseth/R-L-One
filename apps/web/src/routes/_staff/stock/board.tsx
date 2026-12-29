@@ -582,16 +582,28 @@ function BoardStockLoaded({
                         </td>
                       )}
                       <td className={cn("py-2 pr-3", !canRaise && "pl-5")}>
-                        <PartLink partId={l.partId}>
-                          <span className="font-medium">{l.grade}</span>
-                        </PartLink>
-                        {l.fluteCode && (
-                          <span className="text-muted-foreground"> · {l.fluteCode} flute</span>
-                        )}
-                        {!l.isStockBoard && (
-                          <span className="text-muted-foreground"> · custom sheet</span>
-                        )}
-                        {!l.active && <span className="text-muted-foreground"> · inactive</span>}
+                        <OneLine
+                          className="max-w-36 2xl:max-w-none"
+                          text={[
+                            l.grade,
+                            l.fluteCode && `${l.fluteCode} flute`,
+                            !l.isStockBoard && "custom sheet",
+                            !l.active && "inactive",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        >
+                          <PartLink partId={l.partId}>
+                            <span className="font-medium">{l.grade}</span>
+                          </PartLink>
+                          {l.fluteCode && (
+                            <span className="text-muted-foreground"> · {l.fluteCode} flute</span>
+                          )}
+                          {!l.isStockBoard && (
+                            <span className="text-muted-foreground"> · custom sheet</span>
+                          )}
+                          {!l.active && <span className="text-muted-foreground"> · inactive</span>}
+                        </OneLine>
                       </td>
                       <td className="text-muted-foreground px-3 py-2 whitespace-nowrap">
                         {boardTestLabel(l) ?? "—"}

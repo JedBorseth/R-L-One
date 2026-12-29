@@ -6,7 +6,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
  * A list that is too wide for the screen drops its least needed columns instead of scrolling
  * sideways. A row stays on one line while it can: the headings wrap onto two lines and the
  * reference columns (`meta.priority` 3) are left out first. Then columns of long text (names,
- * descriptions) wrap onto more lines, and then more columns are left out, 2 before 1. A word is
+ * descriptions) wrap onto more lines (never a date or a size), and then more columns are left out, 2 before 1. A word is
  * split only when all that is not enough. A column without a priority always stays, and so does one holding a
  * control (a button, a tick box, a field, a menu). A table that sets no priorities leaves out
  * columns from the right, except the first and those staff act on (`actedOn`), but not on a
@@ -158,18 +158,26 @@ const holdsControl = (box: HTMLElement, id: string) =>
   box.querySelector(`th[data-col="${CSS.escape(id)}"] :is(input, [role=checkbox])`) !== null ||
   cellsOf(box, id).some((cell) => cell.querySelector(CONTROL) !== null);
 
-/** Whether `cell` holds long text (`LONG_TEXT`) outside any control in it. */
-const longText = (cell: Element) => {
+/** Fewer letters than this, and what is spaced out is a date, a time, a size or a grade. */
+const WORDS = 8;
+
+/**
+ * Whether `cell` holds long text (`LONG_TEXT`) outside any control in it. A date with its time or
+ * a size reads wrong broken over two lines, so it counts only when `anything` does.
+ */
+const longText = (cell: Element, anything = false) => {
   let text = cell.textContent ?? "";
   for (const control of cell.querySelectorAll(CONTROL)) {
     text = text.replace(control.textContent ?? "", " ");
   }
   text = text.trim();
-  return text.length >= LONG_WORD || (text.length >= LONG_TEXT && /\s/.test(text));
+  if (!/\s/.test(text)) return text.length >= LONG_WORD;
+  return text.length >= LONG_TEXT && (anything || text.replace(/[^\p{L}]/gu, "").length >= WORDS);
 };
 
 /** Whether a column holds long text. */
-const holdsLongText = (box: HTMLElement, id: string) => cellsOf(box, id).some(longText);
+const holdsLongText = (box: HTMLElement, id: string, anything: boolean) =>
+  cellsOf(box, id).some((cell) => longText(cell, anything));
 
 /** A button, a badge or a number: broken over two lines it spills out of its box or misreads. */
 const WHOLE = "button,[data-slot=badge],[data-whole]";
@@ -274,16 +282,17 @@ export function useFitToWidth(
       const ids = order();
       const reference = columns.filter((c) => c.priority === 3 && ids.includes(c.id)).length;
       if (wide > room + 1 && level >= reference) {
+        const last = level >= ids.length;
         for (const c of columns) {
           if (state.hidden.has(c.id) || c.numeric || state.wrapped.has(c.id)) continue;
           // A wrapped column stays wrapped: with room to spare it is as wide as its text anyway.
-          if (holdsLongText(box, c.id)) {
+          if (holdsLongText(box, c.id, last)) {
             state.wrapped.add(c.id);
             drawWrapped();
           }
         }
         wide = box.scrollWidth;
-        if (wide > room + 1 && level >= ids.length && !state.splitWords) {
+        if (wide > room + 1 && last && !state.splitWords) {
           state.splitWords = true;
           drawWrapped();
           return;
@@ -391,7 +400,7 @@ export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = tr
       for (const row of box.querySelectorAll<HTMLTableRowElement>("tbody > tr")) {
         if (row.cells.length < 2) continue;
         [...row.cells].forEach((cell, i) => {
-          if (wrapped.has(i + 1) || cell.colSpan > 1 || !longText(cell)) return;
+          if (wrapped.has(i + 1) || cell.colSpan > 1 || !longText(cell, true)) return;
           if (getComputedStyle(cell).textAlign === "right") return;
           wrapped.add(i + 1);
           added = true;

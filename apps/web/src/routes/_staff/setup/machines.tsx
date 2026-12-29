@@ -39,8 +39,7 @@ const baseColumns: ReadonlyArray<Column<Machine>> = [
   { header: "Code", cell: (m) => <span className="font-mono">{m.code}</span>, sort: (m) => m.code },
   {
     header: "Description",
-    wrap: true,
-    cell: (m) => text(m.description),
+    cell: (m) => <OneLine>{m.description}</OneLine>,
     sort: (m) => m.description,
   },
   {

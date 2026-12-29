@@ -191,8 +191,9 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   with two badges, a job and a button stacked in it, and no name under a code when the name can be
   a column. A small note that belongs to the value goes beside it (`cellWithNote` in
   `data-table/condensed.ts`). Give reference columns `priority: 3`; they are left out before
-  any text wraps. A long description is the one column that may wrap or be cut short
-  (`truncate` inside `data-whole`, with the whole text in `title`). Row buttons sit side by side
+  any text wraps. Long text (a name, a description, notes) is cut
+  short with the whole of it in the tooltip: `<OneLine>` from `components/one-line.tsx`, or
+  `<OneLine fill>` in a `fillColumn` for the column that takes the room the others leave. Row buttons sit side by side
   in one last column.
 - **Which table.** A main list with a search box, filters or an export uses the TanStack
   `DataTable`. A short list or a record page's panel may use the plain one

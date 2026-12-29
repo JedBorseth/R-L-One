@@ -103,7 +103,7 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <div className="flex min-w-0 items-center gap-2.5">
         <SupplierMark name={info.getValue()} outworker={info.row.original.kind === "Outworker"} />
-        <span className="truncate font-medium" title={info.getValue()}>
+        <span data-whole="" className="truncate font-medium" title={info.getValue()}>
           {info.getValue()}
         </span>
       </div>

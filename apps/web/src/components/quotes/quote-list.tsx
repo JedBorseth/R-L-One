@@ -196,8 +196,13 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) =>
       info.row.original.customerCode ? (
-        <div className="max-w-[170px]" title={info.row.original.customerCode}>
-          <div className="truncate font-medium">{info.row.original.customerName}</div>
+        <div
+          className="max-w-[170px]"
+          title={`${info.row.original.customerCode} ${info.row.original.customerName ?? ""}`}
+        >
+          <div data-whole="" className="truncate font-medium">
+            {info.row.original.customerName}
+          </div>
           <div className="text-muted-foreground font-mono text-[11.5px] font-normal compact:hidden">
             {info.row.original.customerCode}
           </div>

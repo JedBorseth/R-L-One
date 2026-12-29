@@ -202,7 +202,11 @@ const columns = columnHelper.columns([
   columnHelper.accessor("partNo", {
     id: "part",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
+    cell: (info) => (
+      <span data-whole="">
+        <Code>{info.getValue()}</Code>
+      </span>
+    ),
     enableHiding: false,
     meta: { label: "Part" },
   }),
@@ -226,7 +230,7 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("category", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
-    cell: (info) => categoryLabels[info.getValue()],
+    cell: (info) => <OneLine className="max-w-36">{categoryLabels[info.getValue()]}</OneLine>,
     filterFn: "oneOf",
     meta: { label: "Type", facet: { options: categoryOptions } },
   }),

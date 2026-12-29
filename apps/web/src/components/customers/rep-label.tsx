@@ -23,7 +23,7 @@ export function RepLabel({ code }: { readonly code: string | null }) {
   if (!code) return <span className="text-muted-foreground">—</span>;
   const name = names.get(code) ?? code;
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span data-whole="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <span
         aria-hidden
         className="bg-brand-soft text-foreground flex size-5 items-center justify-center rounded-full text-[9px] font-semibold"

@@ -98,7 +98,7 @@ function CreditOverridesPage() {
       sort: (o) => o.kind,
       cell: (o) => (o.kind === "order" ? "One order" : "One shipment"),
     },
-    { header: "Reason", cell: (o) => o.reason, className: "max-w-sm whitespace-normal" },
+    { header: "Reason", className: "w-1/4", cell: (o) => <OneLine fill>{o.reason}</OneLine> },
     {
       header: "Given by",
       priority: 2,

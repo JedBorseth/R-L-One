@@ -229,7 +229,7 @@ export function DataTable<T>({
     return <p className="text-muted-foreground py-10 text-center text-sm">{empty}</p>;
   }
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2">
       <TableFrame
         scrollerRef={scroller}
         footer={

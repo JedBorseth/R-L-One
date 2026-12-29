@@ -161,9 +161,8 @@ function MaterialsPage() {
     },
     {
       header: "Description",
-      cell: (m) => text(m.description),
+      cell: (m) => <OneLine>{m.description}</OneLine>,
       sort: (m) => m.description,
-      wrap: true,
     },
     {
       header: "Linerboard combination",

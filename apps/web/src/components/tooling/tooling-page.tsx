@@ -202,8 +202,7 @@ export function ToolingPage({
     { header: "Number", cell: (t) => <Code>{t.number}</Code>, sort: (t) => t.number },
     {
       header: "Description",
-      cell: (t) => text(t.description),
-      wrap: true,
+      cell: (t) => <OneLine>{t.description}</OneLine>,
       sort: (t) => t.description,
     },
     isDie

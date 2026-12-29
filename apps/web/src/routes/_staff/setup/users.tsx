@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
@@ -153,7 +154,7 @@ function UsersTable({
       header: "Name",
       cell: (m) => (
         <span className="inline-flex items-center gap-2 font-medium">
-          {m.name || "—"}
+          <OneLine className="max-w-40">{m.name}</OneLine>
           {m.id === user.id && (
             <Badge variant="outline" className="font-normal">
               You
@@ -163,7 +164,11 @@ function UsersTable({
       ),
       sort: (m) => m.name,
     },
-    { header: "Email", cell: (m) => m.email, sort: (m) => m.email },
+    {
+      header: "Email",
+      cell: (m) => <OneLine className="max-w-52">{m.email}</OneLine>,
+      sort: (m) => m.email,
+    },
     {
       header: "Roles",
       cell: (m) =>

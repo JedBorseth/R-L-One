@@ -30,7 +30,11 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   { header: "When", cell: (m) => dateTime(m.occurredAt), sort: (m) => m.occurredAt.toISOString() },
   {
     header: "Part",
-    cell: (m) => <PartLink partId={m.partId}>{m.partNo}</PartLink>,
+    cell: (m) => (
+      <OneLine text={m.partNo}>
+        <PartLink partId={m.partId}>{m.partNo}</PartLink>
+      </OneLine>
+    ),
     sort: (m) => m.partNo,
   },
   {
@@ -39,7 +43,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
     cell: (m) => <span className="font-mono">{m.palletId}</span>,
     sort: (m) => m.palletId,
   },
-  { header: "Type", cell: (m) => label(m.type), sort: (m) => label(m.type) },
+  { header: "Type", cell: (m) => <OneLine>{label(m.type)}</OneLine>, sort: (m) => label(m.type) },
   {
     header: "Unit cost",
     priority: 3,
