@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { downloadPdf } from "./pdf-text.ts";
+import { newJob, rpc } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -75,10 +76,9 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await expect(page.getByText("Customer pickup")).toBeVisible();
 
   // The BOL prints how it goes, the freight terms and the call-ahead.
-  await stubPrint(page);
   await page.goto(`/despatches/${despatch!.despatchNo}/print`);
-  const note = page.getByRole("article", { name: `BOL ${despatch!.despatchNo}` });
-  await expect(note).toContainText("Customer pickup");
-  await expect(note).toContainText("Collect");
-  await expect(note).toContainText("Ring the ZZ dock 30 min out");
+  const { text } = await downloadPdf(page);
+  expect(text).toContain("Delivery Customer pickup");
+  expect(text).toContain("Freight Collect");
+  expect(text).toContain("Call ahead: Ring the ZZ dock 30 min out");
 });

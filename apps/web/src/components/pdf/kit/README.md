@@ -4,7 +4,8 @@ RL One's documents are PDFs that [react-pdf](https://react-pdf.org) (`@react-pdf
 makes in the browser, with no browser print step and no server
 ([docs/departures.md](../../../../../../docs/departures.md), "Documents are PDFs"). This folder
 holds what every document shares. The quote (`components/quotes/pdf/`) is the first document
-built on it. Port the others the same way.
+built on it, and the BOLs (`components/despatch/pdf/`) the second: a print page there uses
+`viewer.tsx`. Port the others the same way.
 
 ## Files
 
@@ -19,6 +20,9 @@ built on it. Port the others the same way.
 | `measure.ts` | `PdfFont`, `measureText`, `widest`, `minContentWidth`, `wrappedLines`, `ColumnContent`, `autoTableWidths` | Text widths from Inter's own advance widths, before rendering. Use them to size table columns the way a browser's auto table layout would, and to count wrapped lines. Kerning is left out, so measures run about 2% wide. |
 | `inter-widths.ts` | `INTER_UPM`, `INTER_CHARS`, `INTER_TNUM_CHARS`, `INTER_WIDTHS` | Generated table of advance widths for 400–700, plain and tabular figures. |
 | `text.ts` | `TNUM`, `timesSigns`, `INLINE_GAP` | Tabular figures; "12 x 10" written as "12 × 10"; a gap that does not break. |
+| `barcode.tsx` | `PdfBarcode` | A Code 128 barcode as vectors, the same bars as the screen's `Barcode`. |
+| `unbranded.tsx` | `UnbrandedPdfDocument` | `PdfDocument` with empty Author, Creator and Producer, for a document that must not name R&L Packaging (a blind BOL). |
+| `viewer.tsx` | `usePdf`, `usePdfPrint`, `PdfFrame`, `DownloadPdfButton`, `printPdfFrame` | The print page's side, in the browser: make the PDF from the page's data (never handing back one made from older data), show it in the browser's viewer, download it, and print it. Print waits for the viewer, or 3 seconds where there is none (a headless browser). |
 
 ## The page rule for customer documents
 

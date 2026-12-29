@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -200,10 +201,7 @@ test("a BOL shows the whole address and exact quantities, and refuses an impossi
   });
 
   await page.goto(`/despatches/${despatchNo}/print`);
-  const note = page.getByRole("article", { name: `BOL ${despatchNo}` });
-  await expect(note.getByRole("row").filter({ hasText: `PO-${code}` })).toContainText("10.5", {
-    timeout: 30_000,
-  });
+  expect(between((await downloadPdf(page)).text, `PO-${code}`, "Total")).toContain("10.5");
 
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByText("Othertown WA 98230")).toBeVisible({ timeout: 30_000 });

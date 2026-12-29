@@ -1,17 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { DraftDespatch } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
 import { toast } from "sonner";
-import { DraftNoteDocument } from "@/components/despatch/draft-note-document";
+import { draftBolFileName } from "@/components/despatch/bol-copy";
 import { draftLabel } from "@/components/despatch/model";
-import {
-  DocumentSkeleton,
-  PrintButton,
-  PrintNotice,
-  PrintShell,
-} from "@/components/print/print-page";
+import { DraftBolPdfView } from "@/components/despatch/pdf/bol-pdf-view";
+import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { planningBack, planningBackLabel } from "@/lib/planning-back";
@@ -20,8 +18,9 @@ import { despatchKey, draftDespatchAtom, markDraftDespatchPrintedAtom } from "@/
 import { tripsKey } from "@/rpc/trips";
 
 /**
- * A draft despatch note ready to print for picking. Print records when it was printed and by
- * whom (the delivery board's Print BOL / Reprint BOL). Opened from a planning view (the board,
+ * A draft despatch note ready to print for picking: the draft BOL PDF on its one page
+ * (components/despatch/pdf/draft-bol-pdf.tsx), shown in the browser's viewer. Print records
+ * when it was printed and by whom (the delivery board's Print BOL / Reprint BOL). Opened from a planning view (the board,
  * or a Ship button's "Save as draft": Trello card 83), `back` is its address: Back, and
  * printing, return there.
  */
@@ -129,25 +128,42 @@ function DraftNotePrint({ draftNo }: { readonly draftNo: number }) {
       </PrintShell>
     );
   }
-  return (
-    <PrintShell title={title} back={back} actions={<DraftPrintButton draftNo={draftNo} />}>
-      <DraftNoteDocument draft={draft} />
-    </PrintShell>
-  );
+  return <DraftPrint draft={draft} title={title} back={back} />;
 }
 
-/** Print: records the print, then goes back to the delivery board if that opened the page. */
-function DraftPrintButton({ draftNo }: { readonly draftNo: number }) {
+/**
+ * The draft's PDF. Print records the print, then goes back to the delivery board if that
+ * opened the page.
+ */
+function DraftPrint({
+  draft,
+  title,
+  back,
+}: {
+  readonly draft: DraftDespatch;
+  readonly title: string;
+  readonly back: ReactNode;
+}) {
   const markPrinted = useAtomSet(markDraftDespatchPrintedAtom, { mode: "promiseExit" });
   const canRecord = useAccess().canCall("markDraftDespatchPrinted");
   const board = boardBack(Route.useSearch().back);
   const navigate = useNavigate();
+  // Printing records when it was printed, which loads the draft again: the PDF prints none of
+  // that, so it isn't made again (and swapped out from under the print dialog).
+  const { printedAt: _, printedBy: __, ...printed } = draft;
+  const content = JSON.stringify(printed);
+  // The same draft object while what it prints is the same.
+  const shown = useMemo(() => draft, [content]);
   return (
-    <PrintButton
+    <DraftBolPdfView
+      draft={shown}
+      title={title}
+      back={back}
+      fileName={draftBolFileName(draft)}
       onPrint={async () => {
         if (!canRecord) return;
         const exit = await markPrinted({
-          payload: { draftNo },
+          payload: { draftNo: draft.draftNo },
           reactivityKeys: [despatchKey, tripsKey],
         });
         if (!Exit.isSuccess(exit))

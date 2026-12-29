@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+import { between, downloadPdf } from "./pdf-text.ts";
+import { newJob, rpc } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -46,41 +47,44 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
   });
   const no = despatch.despatchNo;
 
-  await stubPrint(page);
   await page.goto(`/despatches/${no}`);
   await page.getByRole("link", { name: "Print BOL" }).click();
   await expect(page).toHaveURL(new RegExp(`/despatches/${no}/print$`));
 
-  const note = page.getByRole("article", { name: `BOL ${no}` });
-  await expect(note.getByRole("img", { name: `Barcode ${no}` })).toBeVisible();
+  // The BOL is a PDF (components/despatch/pdf/): what it says is what the customer gets.
+  const { fileName, text, pages } = await downloadPdf(page);
+  expect(fileName).toBe(`BOL ${no}.pdf`);
+  expect(pages).toHaveLength(1);
+  expect(text).toContain("Bill of lading · packing slip");
+  expect(text).toContain(`BOL no. ${no}`);
   // Sold to the account address, shipped to the site.
-  await expect(note).toContainText("1 ZZ Mill Road");
-  await expect(note).toContainText("Testville BC");
-  await expect(note).toContainText("9 ZZ Yard");
-  await expect(note).toContainText("Othertown AB");
+  const soldTo = between(text, "SOLD TO", "SHIP TO");
+  expect(soldTo).toContain("1 ZZ Mill Road");
+  expect(soldTo).toContain("Testville BC");
+  const shipTo = between(text, "SHIP TO", "Delivery");
+  expect(shipTo).toContain("9 ZZ Yard");
+  expect(shipTo).toContain("Othertown AB");
   // Who to ask for at the site, and its phone; never their email.
-  await expect(note).toContainText("Contact: ZZ Dana Dock");
-  await expect(note).toContainText("Tel. 555-0142");
-  await expect(note).not.toContainText("dana@zz-test.example");
-  await expect(note).toContainText("ZZ dock 4, mornings only");
-  await expect(note).toContainText("ZZ gate 2");
-  await expect(note).toContainText("ZZ Haulage");
-  // One line: 1,000 ordered, 400 shipped as a part delivery on two pallets.
-  const row = note.getByRole("row").filter({ hasText: `PO-${code}` });
-  await expect(row).toContainText("1,000");
-  await expect(row).toContainText("400");
-  await expect(row).toContainText("Part");
-  await expect(row.getByRole("cell").last()).toHaveText("2");
-  // The job (works order) the line was made on, next to our order number.
-  await expect(note.getByRole("columnheader", { name: "Job #" })).toBeVisible();
-  await expect(row.getByRole("cell").nth(2)).toHaveText(String(woNo));
-  await expect(note.getByText("Received by")).toBeVisible();
-  await expect(note.getByText("Carrier", { exact: true }).first()).toBeVisible();
+  expect(shipTo).toContain("Contact: ZZ Dana Dock");
+  expect(shipTo).toContain("Tel. 555-0142");
+  expect(text).not.toContain("dana@zz-test.example");
+  expect(text).toContain("ZZ dock 4, mornings only");
+  expect(text).toContain("ZZ gate 2");
+  expect(text).toContain("ZZ Haulage");
+  // One line on the job (works order) it was made on: 1,000 ordered, 400 shipped as a part
+  // delivery on two pallets.
+  expect(text).toContain("JOB #");
+  const row = between(text, `PO-${code}`, "Total");
+  expect(row).toContain(String(woNo));
+  expect(row.trim()).toMatch(/ 1,000 400 Part 2$/);
+  expect(text).toContain("RECEIVED BY");
+  expect(text).toContain("CARRIER");
   // A despatch note carries no prices.
-  await expect(note).not.toContainText("$");
+  expect(text).not.toContain("$");
 
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled({
+    timeout: 30_000,
+  });
 });
 
 test("a cancelled despatch has no note to print", async ({ page, request }) => {
@@ -143,37 +147,36 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
     lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 300 }],
   });
 
-  await stubPrint(page);
   await page.goto(`/despatches/${no}/print`);
-  const note = page.getByRole("article", { name: `BOL ${no}` });
-  await expect(note.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
+  const blind = page.getByRole("checkbox", { name: "Blind (no RL Packaging)" });
+  const before = await downloadPdf(page);
+  expect(before.fileName).toBe(`BOL ${no}.pdf`);
+  expect(before.text).toContain("Bill of lading · packing slip");
 
-  await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
-  await expect(note.getByRole("img", { name: "R&L Packaging" })).toHaveCount(0);
-  await expect(note).toContainText("Packing slip");
-  // No RL Packaging name, barcode, account address or RL's own numbers.
-  await expect(note).not.toContainText(/R&?L Packaging/);
-  await expect(note.getByRole("img", { name: /^Barcode/ })).toHaveCount(0);
-  await expect(note).not.toContainText("1 ZZ Mill Road");
-  await expect(note).not.toContainText("ZZ Print");
-  await expect(note).not.toContainText("Account");
-  await expect(note).not.toContainText(`${line.orderNo}/`);
-  await expect(note.getByRole("columnheader", { name: "Job #" })).toHaveCount(0);
+  await blind.click();
+  await expect(blind).toBeChecked();
+  const { fileName, text } = await downloadPdf(page);
+  expect(fileName).toBe(`Packing slip ${no}.pdf`);
+  expect(text).toContain("PACKING SLIP");
+  // No RL Packaging name, account address or RL's own numbers.
+  expect(text).not.toMatch(/R\s*&?\s*L\s*Packaging|rlpackaging/i);
+  expect(text).not.toContain("1 ZZ Mill Road");
+  expect(text).not.toContain("ZZ Print");
+  expect(text).not.toContain("Account");
+  expect(text).not.toContain(`${line.orderNo}/`);
+  expect(text).not.toContain("JOB #");
   // The goods, the customer's PO, where they go and the signatures stay.
-  await expect(note).toContainText("9 ZZ Yard");
-  await expect(note).toContainText("Contact: ZZ Dana Dock");
-  await expect(note).not.toContainText("Buyerson");
-  await expect(note).not.toContainText("dana@zz-test.example");
-  await expect(note).toContainText(`PO-${code}`);
-  await expect(note.getByRole("row").filter({ hasText: `PO-${code}` })).toContainText("300");
-  await expect(note.getByText("Received by")).toBeVisible();
+  expect(text).toContain("9 ZZ Yard");
+  expect(text).toContain("Contact: ZZ Dana Dock");
+  expect(text).not.toContain("Buyerson");
+  expect(text).not.toContain("dana@zz-test.example");
+  expect(between(text, `PO-${code}`, "Total")).toContain("300");
+  expect(text).toContain("RECEIVED BY");
 
   // Saved on the despatch: a reprint later is blind too.
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: "Blind (no RL Packaging)" })).toBeChecked();
-  await expect(note).toContainText("Packing slip");
-  await page.getByRole("button", { name: "Print", exact: true }).click();
-  expect(await printCount(page)).toBe(1);
+  await expect(blind).toBeChecked();
+  expect((await downloadPdf(page)).text).toContain("PACKING SLIP");
   await page.goto(`/despatches/${no}`);
   await expect(page.getByText("Blind (no RL Packaging details)")).toBeVisible();
 });
@@ -193,7 +196,7 @@ test("never prints blind to the customer's own address", async ({ page, request 
   });
 
   await page.goto(`/despatches/${no}/print`);
-  await expect(page.getByRole("article", { name: `BOL ${no}` })).toBeVisible();
+  expect((await downloadPdf(page)).text).toContain(`BOL no. ${no}`);
   // A blind note names only the consignee; this one went to the account address.
   await expect(page.getByRole("checkbox", { name: "Blind (no RL Packaging)" })).toBeDisabled();
 });
