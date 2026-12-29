@@ -59,7 +59,8 @@ export function QuoteCustomerCopy({
       }
     >
       {children}
-      <CopyControls showUsd={input?.showUsd ?? false} onShowUsd={setUsd} />
+      {/* Off until the quote has loaded: the box shows the customer's currency only then. */}
+      <CopyControls showUsd={input?.showUsd ?? false} loading={input === null} onShowUsd={setUsd} />
       <PdfFrame
         pdf={pdf}
         frame={frame}
@@ -115,9 +116,11 @@ function DownloadPdf({
 /** Edit the terms (for whoever may), and show or hide the US$ prices. */
 function CopyControls({
   showUsd,
+  loading,
   onShowUsd,
 }: {
   readonly showUsd: boolean;
+  readonly loading: boolean;
   readonly onShowUsd: (show: boolean) => void;
 }) {
   const usdId = useId();
@@ -139,7 +142,12 @@ function CopyControls({
         <span />
       )}
       <div className="flex items-center gap-2">
-        <Checkbox id={usdId} checked={showUsd} onCheckedChange={(v) => onShowUsd(v === true)} />
+        <Checkbox
+          id={usdId}
+          checked={showUsd}
+          disabled={loading}
+          onCheckedChange={(v) => onShowUsd(v === true)}
+        />
         <Label htmlFor={usdId} className="text-muted-foreground text-sm font-normal">
           Show US$ prices
         </Label>
