@@ -477,7 +477,7 @@ function StockScreen() {
                     >
                       <TabsList
                         aria-label="Type of stock"
-                        className="h-auto max-w-full flex-wrap justify-start"
+                        className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
                       >
                         {tabs.map((t) => (
                           <TabsTrigger

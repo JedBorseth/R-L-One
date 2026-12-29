@@ -361,7 +361,12 @@ export function useFitToWidth(
     for (const body of box.querySelectorAll("tbody")) {
       rows.observe(body, { childList: true, subtree: true, characterData: true });
     }
-    const sizes = new ResizeObserver(measure);
+    const sizes = new ResizeObserver(() => {
+      measure();
+      // A row's open menu may have placed itself while the table was too wide, its button off the
+      // screen. It follows the scroller, so have it look again at each size the table is drawn.
+      box.dispatchEvent(new Event("scroll"));
+    });
     sizes.observe(box);
     const inner = box.firstElementChild;
     if (inner) sizes.observe(inner);

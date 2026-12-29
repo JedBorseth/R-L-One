@@ -36,8 +36,31 @@ export interface Column<T> {
   sort?: (row: T) => string | number | null | undefined;
 }
 
+/**
+ * A name for each column that stays its own when others come and go (a page adds one once its
+ * rows have something to put in it): the heading, or for one without words the place from the
+ * nearer end. By place alone, a column added before the row's menu would start its cells again
+ * and close the menu under the pointer.
+ */
+export const columnIds = (columns: ReadonlyArray<{ readonly header: ReactNode }>) => {
+  const seen = new Map<string, number>();
+  return columns.map(({ header }, i) => {
+    const fromEnd = columns.length - 1 - i;
+    const name =
+      typeof header === "string" && header !== ""
+        ? header
+        : i < fromEnd
+          ? `start-${i}`
+          : `end-${fromEnd}`;
+    const before = seen.get(name) ?? 0;
+    seen.set(name, before + 1);
+    return before === 0 ? name : `${name} (${before + 1})`;
+  });
+};
+
 interface Sorting {
-  readonly column: number;
+  /** The column's name (`columnIds`). */
+  readonly column: string;
   readonly desc: boolean;
 }
 
@@ -169,20 +192,22 @@ export function DataTable<T>({
 }) {
   const [sorting, setSorting] = useState<Sorting | undefined>(undefined);
   const canSort = !useContext(MoreRowsToCome) && !groupBy;
-  const sortBy = sorting && canSort ? all[sorting.column]?.sort : undefined;
+  const ids = columnIds(all);
+  const idOf = (i: number) => ids[i] ?? String(i);
+  const sortBy = sorting && canSort ? all[ids.indexOf(sorting.column)]?.sort : undefined;
   const rows = useMemo(
     () => (sortBy && sorting ? sortRows(given, sortBy, sorting.desc) : given),
     // The columns are often made anew each render: which one sorts is what counts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [given, sorting, sortBy === undefined],
   );
-  const sortedAs = (column: number) =>
+  const sortedAs = (column: string) =>
     sortBy === undefined || sorting?.column !== column
       ? undefined
       : sorting.desc
         ? ("desc" as const)
         : ("asc" as const);
-  const nextSort = (column: number) =>
+  const nextSort = (column: string) =>
     setSorting((now) =>
       now?.column !== column
         ? { column, desc: false }
@@ -197,7 +222,7 @@ export function DataTable<T>({
     instance.current,
     scroller,
     all.map((column, i) => ({
-      id: String(i),
+      id: idOf(i),
       priority: column.priority,
       numeric: column.numeric,
       keep:
@@ -208,20 +233,21 @@ export function DataTable<T>({
     })),
     rows.length > 0,
   );
-  const leftOutOf = (i: number) => fit.hidden.has(String(i));
-  const shown = all.flatMap((column, i) => (leftOutOf(i) && !printAll ? [] : [{ column, i }]));
-  const columns = shown.map(({ column }) => column);
+  const leftOutOf = (i: number) => fit.hidden.has(idOf(i));
+  const shown = all.flatMap((column, i) =>
+    leftOutOf(i) && !printAll ? [] : [{ column, i, id: idOf(i) }],
+  );
   /** With `printAll` a left-out column stays in the table, hidden until it is printed. */
   const lastOnScreen = all.findLastIndex((_, i) => !leftOutOf(i));
-  const leftOutClass = (i: number | undefined, heading = false) =>
-    printAll && i !== undefined && leftOutOf(i)
+  const leftOutClass = (i: number, heading = false) =>
+    printAll && leftOutOf(i)
       ? "hidden print:table-cell"
       : printAll && i === lastOnScreen && i !== all.length - 1
         ? heading
           ? "rounded-r-md border-r pr-(--row-px-edge) print:rounded-none print:border-r-0"
           : "pr-(--row-px-edge)"
         : undefined;
-  const leftOut = all.flatMap((_, i) => (fit.hidden.has(String(i)) ? [i] : []));
+  const leftOut = all.flatMap((_, i) => (leftOutOf(i) ? [i] : []));
   const { drawn, foot } = useGrowingRows(rows.length, {
     id: all.map((column) => (typeof column.header === "string" ? column.header : "")).join(),
   });
@@ -246,7 +272,7 @@ export function DataTable<T>({
                 variant="link"
                 size="sm"
                 className="h-auto p-0 text-xs"
-                onClick={() => fit.keep(leftOut.map(String))}
+                onClick={() => fit.keep(leftOut.map(idOf))}
               >
                 Show them
               </Button>
@@ -263,34 +289,34 @@ export function DataTable<T>({
         >
           <thead>
             <tr>
-              {columns.map((column, i) => (
+              {shown.map(({ column, i, id }) => (
                 <th
-                  // By the column's own place, so a column that stays keeps its cell (and
-                  // what is typed in it) when others are left out or brought back.
-                  key={shown[i]?.i ?? i}
-                  data-col={shown[i]?.i}
+                  // By the column's own name, so a column that stays keeps its cell (and what
+                  // is typed in it) when others are added, left out or brought back.
+                  key={id}
+                  data-col={id}
                   aria-sort={
                     column.sort && canSort
                       ? {
                           asc: "ascending" as const,
                           desc: "descending" as const,
                           none: "none" as const,
-                        }[sortedAs(shown[i]?.i ?? i) ?? "none"]
+                        }[sortedAs(id) ?? "none"]
                       : undefined
                   }
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     column.numeric && "text-right",
                     column.wrap && "whitespace-normal",
-                    leftOutClass(shown[i]?.i, true),
+                    leftOutClass(i, true),
                     column.className,
                   )}
                 >
                   {column.sort && canSort ? (
                     <SortHeading
-                      sorted={sortedAs(shown[i]?.i ?? i)}
+                      sorted={sortedAs(id)}
                       right={column.numeric}
-                      onSort={() => nextSort(shown[i]?.i ?? i)}
+                      onSort={() => nextSort(id)}
                     >
                       {column.header}
                     </SortHeading>
@@ -308,7 +334,7 @@ export function DataTable<T>({
                   <tr>
                     <th
                       scope="rowgroup"
-                      colSpan={columns.length}
+                      colSpan={shown.length}
                       className="border-border/70 bg-muted/30 h-(--row-h-dense) border-b px-(--row-px) text-left font-semibold first:pl-(--row-px-edge) compact:border-x compact:border-foreground/15"
                     >
                       {groupBy.label(group.rows)}
@@ -333,15 +359,15 @@ export function DataTable<T>({
                         className,
                       )}
                     >
-                      {columns.map((column, i) => (
+                      {shown.map(({ column, i, id }) => (
                         <td
-                          key={shown[i]?.i ?? i}
-                          data-col={shown[i]?.i}
+                          key={id}
+                          data-col={id}
                           className={cn(
                             "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l",
                             column.numeric && "text-right tabular",
                             column.wrap && "min-w-32 whitespace-normal",
-                            leftOutClass(shown[i]?.i),
+                            leftOutClass(i),
                             column.className,
                           )}
                         >

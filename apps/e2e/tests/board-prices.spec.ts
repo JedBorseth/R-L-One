@@ -131,7 +131,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(deactivate).toBeHidden();
   await expect(page.getByRole("button", { name: "Activate" })).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "Price books" }).getByRole("row").filter({ hasText: code }),
+    page.getByRole("table", { name: "Price books" }).getByRole("row").filter({ hasText: code }),
   ).toContainText("Inactive");
   // With other active books the grade shows as not listed; with none (a fresh database) the
   // picker has no books to price from at all.
