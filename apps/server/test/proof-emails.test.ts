@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  type CustomerCode,
   CustomerRpcs,
   DespatchRpcs,
   DriverRpcs,
@@ -92,7 +93,7 @@ const scene = (options: { on: boolean; siteEmail: string; count?: number }) =>
     `;
     if (options.on) {
       const updated = yield* customers.updateCustomer({
-        code: customerCode,
+        code: customerCode as CustomerCode,
         emailProofOfDelivery: true,
       });
       expect(updated.emailProofOfDelivery).toBe(true);
