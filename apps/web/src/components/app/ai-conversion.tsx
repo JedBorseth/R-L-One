@@ -52,6 +52,11 @@ export function AiConversionNotice({
   const [open, setOpen] = useState(false);
   if (conversion === null) return null;
   const source = <span className="font-mono break-all">{conversion.sourceFile}</span>;
+  // An item from the old quotes names one file, but was read from its whole folder: size and
+  // board from the docket, prices from the quote letter (docs/quote-import.md).
+  const others = conversion.sourceFile.startsWith("04 Quotes/")
+    ? " and any other quote letter or docket in its folder"
+    : "";
 
   if (conversion.reviewedAt !== null) {
     return (
@@ -79,8 +84,8 @@ export function AiConversionNotice({
         <p className="font-medium">Converted by AI, not checked yet</p>
         <p>
           Read from {source} on {formatDate(conversion.convertedAt)},{" "}
-          {confidenceLabel[conversion.confidence]}. Check it against the file before relying on it.{" "}
-          {heldFrom[what]} until someone marks it checked.
+          {confidenceLabel[conversion.confidence]}. Check it against that file{others} before
+          relying on it. {heldFrom[what]} until someone marks it checked.
         </p>
         {conversion.notes !== "" && (
           <p className="whitespace-pre-line opacity-90">{conversion.notes}</p>
@@ -107,8 +112,9 @@ export function AiConversionNotice({
         title={`Mark this ${what} checked?`}
         description={
           <>
-            Only once you have compared it with {source} and corrected anything the AI got wrong.
-            The {what} keeps a note of where it came from and that you checked it.
+            Only once you have compared it with {source}
+            {others} and corrected anything the AI got wrong. The {what} keeps a note of where it
+            came from and that you checked it.
           </>
         }
         confirmLabel="Mark checked"

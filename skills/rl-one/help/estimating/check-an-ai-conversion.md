@@ -33,6 +33,10 @@ Marking checked needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
    a new tab, a spreadsheet downloads to open in Excel. If the banner says the original quote
    isn't attached yet, find the file on the shared drive and upload it under **Original quote**
    on the item's Documents tab.
+   An item from the old quotes was usually read from **two** files in the same folder: its size,
+   board and description from the **docket**, its prices from the **quote letter**. The banner
+   names only the docket, so open both from the Documents tab. A note starting "Check: the docket
+   and the quote letter disagree" says where they differ; find out which one is right.
 3. Correct anything wrong and save (on an item, **Edit**; on a quote, the fields, then **Save**).
 4. Click **Mark checked** in the banner, then **Mark checked** in the confirmation.
 

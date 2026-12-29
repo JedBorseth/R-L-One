@@ -38,9 +38,6 @@ PREPARE_VERSION = 1
 
 ITEM_NO = re.compile(r"^(?P<item>[A-Z][A-Z0-9]*?\d+[A-Z]?)(?=$|[\s\-_.,(])")
 PART_NO = re.compile(r"\bP/?N[:#\s-]*([A-Z0-9][A-Z0-9.\-]{2,})", re.IGNORECASE)
-SIZE = re.compile(
-    r"(?<![\d.])(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)(?:\s*[xX×]\s*(\d+(?:\.\d+)?))?"
-)
 BOARD = re.compile(
     r"\bECT?\s*(?P<ect>\d{2})\s*(?P<flute>BC|EB|DW|SW|CC|[ABCEF])?\b\s*(?P<colour>kraft|white)?",
     re.IGNORECASE,
@@ -80,6 +77,8 @@ class Record:
     item_folder: str
     year_tag: int | None
     source_file: str
+    # The quote letter the prices came from, when source_file is the docket.
+    letter_file: str | None
     files: list[str]
     description: str
     customer_ref: str
@@ -119,9 +118,24 @@ def price_unit(header: str) -> str:
     return "EAC"
 
 
+# "10 x 8 x 6", "19+1/2 x 13-1/8\"", "1211mm x 1016": sizes as the letters write them.
+_DIM = r"(?:\d+(?:\.\d+)?(?:\s*[-+ ]\s*\d+/\d+)?|\d+/\d+)"
+_GAP = r"\.?\s*(?:\"|”|''|mm)?\s*[xX×]\s*"
+SIZE = re.compile(rf"(?<![\d./+])(?<!\d-)({_DIM}){_GAP}({_DIM})(?:{_GAP}({_DIM}))?")
+
+
+def inches(text: str) -> float:
+    """A side as a letter writes it: 14.25, 14+1/4, 14-1/4, 14 1/4 or 3/4."""
+    total = 0.0
+    for part in re.split(r"[-+\s]+", text.strip()):
+        top, _, bottom = part.partition("/")
+        total += float(top) / float(bottom) if bottom and float(bottom) else float(top)
+    return total
+
+
 def size_of(text: str) -> list[float]:
     m = SIZE.search(text or "")
-    return [] if not m else [float(g) for g in m.groups() if g is not None]
+    return [] if not m else [inches(g) for g in m.groups() if g is not None]
 
 
 # "32C Kraft", "23B": a grade with its flute written straight after it.
@@ -138,6 +152,84 @@ def board_of(text: str) -> dict[str, str]:
     flute = (m["flute"] or "").upper()
     flute = {"DW": "BC", "SW": ""}.get(flute, flute)
     return {"ect": m["ect"], "flute": flute, "colour": (m["colour"] or "").title()}
+
+
+def docket_item_no(text: str | None) -> str | None:
+    """The item number a docket's "Item #" starts with. A letter after a space is part of the
+    number only when it stands alone: "ZZW138 A" is ZZW138A, but "ZZW59 U-Pad" is ZZW59."""
+    m = re.match(r"\s*([A-Z]+)\s*(\d.*)", (text or "").upper())
+    if not m:
+        return None
+    tail = re.sub(r"^(\d+)\s+([A-Z])(?=$|\s)", r"\1\2", m[2])
+    found = ITEM_NO.match(m[1] + tail)
+    return found["item"] if found else None
+
+
+MEDIUM = re.compile(r"(\d{2,3})\s*#?\s*med", re.IGNORECASE)
+
+
+def sizes_in(text: str) -> list[list[float]]:
+    return [sorted(inches(g) for g in m.groups() if g) for m in SIZE.finditer(text)]
+
+
+def same_size(a: list[float], b: list[float]) -> bool:
+    """The same size, whichever way round it is written; one of them may be in millimetres."""
+
+    def close(x: list[float], y: list[float], tolerance: float) -> bool:
+        return all(abs(p - q) <= tolerance for p, q in zip(x, y, strict=True))
+
+    return (
+        close(a, b, 0.02)
+        or close([v / 25.4 for v in a], b, 0.07)
+        or close(a, [v / 25.4 for v in b], 0.07)
+    )
+
+
+def boards_in(text: str) -> list[dict[str, str]]:
+    # "ZZW25B" is an item number, not 25 B board.
+    short = [m for m in BOARD_SHORT.finditer(text) if not text[: m.start()][-1:].isalnum()]
+    return [board_of(m.group(0)) for m in [*BOARD.finditer(text), *short]]
+
+
+def disagreements(docket_text: str, letter_text: str) -> list[str]:
+    """What the docket and the quote letter both state and state differently. A letter can
+    quote several products, so it disagrees only when nothing on it matches the docket."""
+    out = []
+
+    def differ(what: str, docket: str, letter: list[str]) -> None:
+        out.append(
+            f"the docket and the quote letter disagree on the {what}: docket {docket}, "
+            f"letter {' or '.join(dict.fromkeys(letter))}. The docket's was loaded"
+        )
+
+    def written(size: list[float]) -> str:
+        return " x ".join(f"{v:g}" for v in size)
+
+    # A partition's letter often gives the size of a cell or of the box around it.
+    partition = re.search(r"partition|\bcell\b", docket_text, re.IGNORECASE)
+    docket_sizes = [] if partition else sizes_in(docket_text)[:1]
+    for size in docket_sizes:
+        # A flat size against a box's three is a blank against a box, not a difference.
+        others = [s for s in sizes_in(letter_text) if len(s) == len(size)]
+        if others and not any(same_size(size, s) for s in others):
+            differ("size (smallest side first)", written(size), [written(s) for s in others])
+    docket_board, letter_boards = board_of(docket_text), boards_in(letter_text)
+    if docket_board and letter_boards:
+
+        def fits(b: dict[str, str]) -> bool:
+            flutes = {docket_board["flute"], b["flute"]} - {""}
+            return b["ect"] == docket_board["ect"] and len(flutes) < 2
+
+        if not any(fits(b) for b in letter_boards):
+            differ(
+                "board",
+                f"ECT{docket_board['ect']} {docket_board['flute']}".strip(),
+                [f"ECT{b['ect']} {b['flute']}".strip() for b in letter_boards],
+            )
+    docket_medium, letter_medium = MEDIUM.findall(docket_text), MEDIUM.findall(letter_text)
+    if docket_medium and letter_medium and not set(docket_medium) & set(letter_medium):
+        differ("medium upgrade", f"{docket_medium[0]}med", [f"{m}med" for m in letter_medium])
+    return out
 
 
 def latest(letters: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -231,10 +323,11 @@ def records_for(item: dict[str, Any]) -> list[Record]:
     # One item per docket item number; several dockets for one number: the newest order.
     by_no: dict[str, dict[str, Any]] = {}
     for d in dockets:
-        m = ITEM_NO.match((d.get("item_no") or "").upper().replace(" ", ""))
-        if not m:
-            m = ITEM_NO.match(Path(d["file"]).name)
-        no = m["item"] if m else item["item_no"]
+        # "For ZZW6C": the box another item is packed in, not an item that was quoted.
+        if re.match(r"\s*for\s", d.get("item_no") or "", re.IGNORECASE):
+            continue
+        m = ITEM_NO.match(Path(d["file"]).name)
+        no = docket_item_no(d.get("item_no")) or (m["item"] if m else item["item_no"])
         if not no:
             continue
         if no not in by_no or (d.get("order_date") or "") > (by_no[no].get("order_date") or ""):
@@ -295,7 +388,12 @@ def records_for(item: dict[str, Any]) -> list[Record]:
         if usd:
             problems.append("priced in US dollars: the item's prices are left empty, see history")
         confidence = item["confidence"]
-        if letter and not lines and confidence == "high":
+        # One item: the whole letter is about it, unpriced lines too. Several: its own lines.
+        about = letter["lines"] if letter and len(item_nos) == 1 else lines
+        about_text = " ".join(str(t) for x in about for t in (x["item"] + x["specification"]))
+        differences = disagreements(product, about_text)
+        problems += differences
+        if confidence == "high" and (differences or (letter and not lines)):
             confidence = "medium"
         out.append(
             Record(
@@ -310,6 +408,7 @@ def records_for(item: dict[str, Any]) -> list[Record]:
                 item_folder=item["item_folder"],
                 year_tag=item["year_tag"],
                 source_file=d.get("file") or (letter["file"] if letter else item["files"][0]),
+                letter_file=letter["file"] if letter and d.get("file") else None,
                 files=item["files"],
                 description=description.strip(),
                 customer_ref=pn.group(1) if pn else "",

@@ -47,6 +47,8 @@ export const PreparedItem = Schema.Struct({
   customer_code: NullableString,
   item_folder: Schema.String,
   source_file: Schema.String,
+  /** The quote letter its prices came from, when `source_file` is the docket. */
+  letter_file: Schema.optionalKey(NullableString),
   description: Schema.String,
   customer_ref: Schema.String,
   docket_type: NullableString,
@@ -138,6 +140,11 @@ export const itemLetters = (itemNo: string) => /^[A-Z]+/.exec(itemNo)?.[0] ?? ""
 /** What a person checking the item needs that has no field of its own, for its AI notes. */
 export const aiNotes = (item: PreparedItem, unmatched: ReadonlyArray<string>): string => {
   const lines: Array<string> = [];
+  if (item.letter_file)
+    lines.push(
+      "Read from two files: size, board and description from the docket, prices from the " +
+        `quote letter (${item.letter_file.split("/").at(-1)})`,
+    );
   if (item.quote_no || item.quote_date)
     lines.push(`Quote letter ${item.quote_no ?? ""} dated ${item.quote_date ?? "?"}`.trim());
   lines.push(`Folder: ${item.customer_folder} / ${item.item_folder}`);
