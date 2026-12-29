@@ -164,6 +164,45 @@ test("a sidebar sub-group starts folded, shows the open screen and stays open", 
   await expect(nav.getByRole("link", { name: "OEE by machine" })).toBeVisible();
 });
 
+test("screens that are tabs of a page open from it, and the sidebar lists only the page", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const pages = [
+    ["/specs", "Items", "By size", "Search items by size"],
+    ["/po-lines", "PO order book", "Chase list", "PO chase list"],
+    ["/stock/pallets", "Finished stock", "By location", "Inventory by location"],
+    ["/stock/pallets", "Finished stock", "Customer locations", "Customer location inventory"],
+  ] as const;
+  for (const [path, title, tab, heading] of pages) {
+    await test.step(tab, async () => {
+      await page.goto(path);
+      const tabs = page.getByRole("navigation", { name: title, exact: true });
+      await tabs.getByRole("link", { name: tab, exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+      await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(nav.getByRole("link", { name: title, exact: true })).toBeVisible();
+      await expect(nav.getByRole("link", { name: heading, exact: true })).toHaveCount(0);
+    });
+  }
+  const buttons = [
+    ["/stock", "Valuation and minimums"],
+    ["/purchasing/board-orders", "Delete board orders"],
+  ] as const;
+  for (const [path, name] of buttons) {
+    await test.step(name, async () => {
+      await page.goto(path);
+      await page.locator("main").getByRole("link", { name, exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+      await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
+    });
+  }
+});
+
 test("one button folds every sidebar section and sub-group, then opens them all", async ({
   page,
 }) => {

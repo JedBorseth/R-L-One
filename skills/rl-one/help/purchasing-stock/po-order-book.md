@@ -12,7 +12,8 @@ Every purchase order line: the order book, what is still outstanding and what to
 ## Where
 
 Purchasing → Tracking → **PO order book**. Needs `purchasing.view`. Ticking Ack needs `purchasing.edit`;
-typing an expected value needs `costs.view` too.
+typing an expected value needs `costs.view` too. The **Chase list** tab at the top lists the
+[lines to chase](chase-late-purchase-orders.md).
 
 ## Filters
 

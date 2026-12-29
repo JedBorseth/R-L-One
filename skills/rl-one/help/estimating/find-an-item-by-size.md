@@ -13,7 +13,7 @@ a die, a design or a price.
 
 ## Where
 
-Sales → **Items by size**. Needs `estimating.view`.
+Sales → **Items**, then the **By size** tab. Needs `estimating.view`.
 
 ## Steps
 
@@ -63,6 +63,8 @@ On a narrow screen each table leaves out some columns (Alt ref, Stock and Create
 Your ref, Type and Quote date on quotes); the note under it shows them again.
 
 ## Good to know
+
+- ⌘K finds an item by its exact size too (`18 x 12 x 10`). This screen is for sizes near it.
 
 - "Enter a length, width and depth to search" until all three are filled in.
 - "No items within the tolerance" or "No quotes within the tolerance": widen the tolerance or

@@ -3,7 +3,7 @@ import type { BoardOrderKind, BoardOrderToPrint } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, LockIcon, PrinterIcon } from "lucide-react";
+import { CircleAlertIcon, LockIcon, PrinterIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
@@ -57,6 +57,14 @@ function PrintBoardOrdersPage() {
       <PageHeader
         title="Print board orders"
         description="Board purchase orders raised and not yet printed or sent to the supplier. Print one, or the whole tab in one run; once marked printed (or sent) an order leaves the list and is locked."
+        actions={
+          <Button variant="outline" asChild>
+            <Link to="/purchasing/delete-board-orders">
+              <Trash2Icon />
+              Delete board orders
+            </Link>
+          </Button>
+        }
       />
       <ClientOnly fallback={<Skeleton className="h-64 rounded-xl" />}>
         <Tabs

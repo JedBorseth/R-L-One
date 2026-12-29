@@ -30,8 +30,8 @@ sidebar, or **Jump to…** in the top bar.
   work as "new". The form opens over the page you're on; on a customer's page a new quote,
   order or item starts for that customer. You only see the ones your roles allow.
 - **Records** by number, name or reference: customers, sales orders, jobs, quotes, items,
-  purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received, dies and
-  printing plates. Type at least two characters, or one digit. `#300123` is read as 300123.
+  purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received,
+  supplier invoices, dies and printing plates. Type at least two characters, or one digit. `#300123` is read as 300123.
   Two characters find a code or number typed in full anywhere, but anything else only among
   the newest records of each kind; type a third to search them all. What a customer calls an
   item (its customer ref, "BOX32") finds the item, its quotes and the orders for it. A size is
@@ -56,7 +56,7 @@ Start with a kind's word and a space:
 | `q 55`, `quote 55` | Quotes |
 | `s 1001`, `spec …`, `item …` | Items |
 | `po 70012` | Purchase orders |
-| `inv 500100`, `invoice …` | Invoices |
+| `inv 500100`, `invoice …` | Invoices and supplier invoices |
 | `d …`, `dn …`, `bol …`, `despatch …` | BOLs |
 | `grn …` | Goods received |
 | `c zzacme`, `customer zzacme` | Customers |

@@ -3878,7 +3878,8 @@ Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
 part's stock summed per location, and Located Stock (`PCKp078`), stock per warehouse and bin
 with the oldest pallet.
 
-**RL One** shows both on one screen, Inventory → **Inventory by location** (`/stock/locations`), with
+**RL One** shows both on one screen, Inventory by location (`/stock/locations`, the **By location** tab of
+Inventory → **Finished stock**), with
 a **By part** / **By warehouse bin** switch. Both views take the same filters (stock, location,
 customer, part); the bin view adds the warehouse filter and the **Oldest pallet** column, and
 marks a location at a customer's site. The old `/stock/located` address opens the bin view.
@@ -4130,7 +4131,7 @@ a board receipt (`PCKt016`) is broken into pallets, each with a bin and a locati
   **Sheets by PO**). Issuing takes the oldest PO first; the issue dialog can pick another PO or
   split a line across two. Each issue records the lot it came off, so the job page shows the PO,
   and a return goes back to the same PO.
-- **Trace a board PO** (Inventory › Trace a board PO, or **Trace this PO** on a board PO) lists every
+- **Trace a board PO** (Inventory › Trim, tracing and audit › Trace a board PO, or **Trace this PO** on a board PO) lists every
   job and customer order that used the PO's sheets, as sheets, tracked trim or rack trim, what is
   left in stock and what went to trim: recall tracing from the PO on a load tag.
 - Held for jobs, minimums and re-order levels, the issue overage and Close out job work on the
@@ -4159,9 +4160,9 @@ on a rack nobody counts, and a job that runs on them books nothing.
   Reconcile job) stay costed to the job: they are not a return, so the job's cost does not
   change. The unused sheets they were cut from (as many as the trim, unless staff say
   otherwise) are no longer counted as with the job, so reconciling it, then or later, does not
-  also return them to stock. Stock board excess (Inventory › Trim) is taken out of stock and its cost written off, with
+  also return them to stock. Stock board excess (Inventory › Trim, tracing and audit › Trim) is taken out of stock and its cost written off, with
   a reason, shown on the move.
-- The **trim cut-off** (Inventory › Trim › Settings; default 50 sheets, and an optional minimum
+- The **trim cut-off** (the Trim screen's Settings; default 50 sheets, and an optional minimum
   sheet Width and Length, blank for no check) warns before tracking less: under it, trim
   normally goes to the rack, and moving it anyway needs a tick. A trim lot run down to a few
   sheets is moved to the rack with **Move rest to rack**.

@@ -6,6 +6,7 @@ import {
   ContactIcon,
   DiamondIcon,
   FactoryIcon,
+  FileCheckIcon,
   type LucideIcon,
   PackageCheckIcon,
   PackageOpenIcon,
@@ -119,6 +120,11 @@ export const recordKinds: { readonly [Kind in SearchKind]: RecordKind } = {
     heading: "Goods received",
     icon: PackageOpenIcon,
     open: (navigate, { key }) => navigate({ to: "/goods-in/$grnNo", params: { grnNo: key } }),
+  },
+  supplier_invoice: {
+    heading: "Supplier invoices",
+    icon: FileCheckIcon,
+    open: (navigate, { key }) => navigate({ to: "/supplier-invoices/$id", params: { id: key } }),
   },
   // Tools have no page either: open the register searched for the number, retired ones too.
   die: {

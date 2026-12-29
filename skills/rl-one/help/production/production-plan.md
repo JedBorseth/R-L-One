@@ -13,7 +13,7 @@ and what is waiting for board.
 
 ## Where
 
-Production → **Production plan** (also a button on Production). Needs `production.view`.
+Production → **Production**, then the **Production plan** button. Needs `production.view`.
 
 ## Steps
 

@@ -13,7 +13,7 @@ stock; it is still RL's stock.
 
 ## Where
 
-Inventory → **Customer location inventory**. Needs `stock.view`; transferring needs `stock.edit`.
+Inventory → **Finished stock**, then the **Customer locations** tab. Needs `stock.view`; transferring needs `stock.edit`.
 
 ## The report
 

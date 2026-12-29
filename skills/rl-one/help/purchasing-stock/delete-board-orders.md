@@ -12,7 +12,7 @@ with nothing received, for no live job or sales order, and clears them out toget
 
 ## Where
 
-Purchasing → Board orders → **Delete board orders**. Needs `purchasing.view` to look; deleting needs
+Purchasing → Board orders → **Print board orders**, then the **Delete board orders** button. Needs `purchasing.view` to look; deleting needs
 `purchasing.edit`.
 
 ## Steps
