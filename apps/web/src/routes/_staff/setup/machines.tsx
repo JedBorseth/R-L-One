@@ -7,6 +7,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { CutText } from "@/components/setup/cut-text";
 import { FloorProblemSettings } from "@/components/setup/floor-problem-settings";
 import { MachineDialog, type MachineDialogTarget } from "@/components/setup/machine-dialog";
 import { SheetRequestSettings } from "@/components/setup/sheet-request-settings";
@@ -31,29 +32,80 @@ export const Route = createFileRoute("/_staff/setup/machines")({
 /** The hourly rates, which only staff with `costs.view` get. */
 const rateHeaders = new Set(["Labour /h", "Variable /h", "Fixed /h"]);
 
+const capabilitiesText = (m: Machine) => m.capabilities.map(label).join(", ");
+const plannedOn = (m: Machine) => (m.isPlanningResource ? "Self" : m.planningResourceCode);
+
 const baseColumns: ReadonlyArray<Column<Machine>> = [
-  { header: "Code", cell: (m) => <span className="font-mono">{m.code}</span> },
-  { header: "Description", wrap: true, cell: (m) => text(m.description) },
-  { header: "Operation", priority: 2, cell: (m) => text(m.operationCode) },
-  { header: "Cost centre", priority: 3, cell: (m) => text(m.costCentreCode) },
-  { header: "Crew", cell: (m) => qty(m.operators), numeric: true },
-  { header: "Run speed (/h)", cell: (m) => qty(m.runSpeed), numeric: true },
-  { header: "Setup (min)", cell: (m) => qty(m.setupMinutes), numeric: true },
+  { header: "Code", cell: (m) => <span className="font-mono">{m.code}</span>, sort: (m) => m.code },
+  {
+    header: "Description",
+    wrap: true,
+    cell: (m) => text(m.description),
+    sort: (m) => m.description,
+  },
+  {
+    header: "Operation",
+    priority: 2,
+    cell: (m) => text(m.operationCode),
+    sort: (m) => m.operationCode,
+  },
+  {
+    header: "Cost centre",
+    priority: 3,
+    cell: (m) => text(m.costCentreCode),
+    sort: (m) => m.costCentreCode,
+  },
+  { header: "Crew", cell: (m) => qty(m.operators), numeric: true, sort: (m) => m.operators },
+  {
+    header: "Run speed (/h)",
+    cell: (m) => qty(m.runSpeed),
+    numeric: true,
+    sort: (m) => m.runSpeed,
+  },
+  {
+    header: "Setup (min)",
+    cell: (m) => qty(m.setupMinutes),
+    numeric: true,
+    sort: (m) => m.setupMinutes,
+  },
   { header: "Sheet W × L", priority: 2, cell: (m) => sheetLimitsText(m) },
-  { header: "Labour /h", priority: 2, cell: (m) => money(m.labourRate), numeric: true },
-  { header: "Variable /h", priority: 2, cell: (m) => money(m.variableRate), numeric: true },
-  { header: "Fixed /h", priority: 2, cell: (m) => money(m.fixedRate), numeric: true },
+  {
+    header: "Labour /h",
+    priority: 2,
+    cell: (m) => money(m.labourRate),
+    numeric: true,
+    sort: (m) => m.labourRate,
+  },
+  {
+    header: "Variable /h",
+    priority: 2,
+    cell: (m) => money(m.variableRate),
+    numeric: true,
+    sort: (m) => m.variableRate,
+  },
+  {
+    header: "Fixed /h",
+    priority: 2,
+    cell: (m) => money(m.fixedRate),
+    numeric: true,
+    sort: (m) => m.fixedRate,
+  },
   {
     header: "Capabilities",
-    cell: (m) => (m.capabilities.length ? m.capabilities.map(label).join(", ") : "—"),
-    className: "max-w-48 whitespace-normal",
+    cell: (m) => <CutText>{capabilitiesText(m)}</CutText>,
+    sort: capabilitiesText,
   },
   {
     header: "Planned on",
     priority: 1,
-    cell: (m) => (m.isPlanningResource ? "Self" : text(m.planningResourceCode)),
+    cell: (m) => text(plannedOn(m)),
+    sort: plannedOn,
   },
-  { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },
+  {
+    header: "Status",
+    cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} />,
+    sort: (m) => (m.active ? 0 : 1),
+  },
 ];
 
 function MachinesPage() {

@@ -6,9 +6,9 @@ import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
-import { condensedTable } from "@/components/data-table/condensed";
+import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
 import { ServerError } from "@/components/estimating/dialog-parts";
-import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
+import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,46 +45,19 @@ export const toolName = (tool: { readonly kind: string; readonly number: string 
 export const needsRepairText = (need: ToolingRepairNeed) =>
   `${toolName(need)} need${need.kind === "die" ? "s" : ""} repair${need.repair.note ? `: ${need.repair.note}` : ""}`;
 
-/**
- * The repair flag in the register's Condition column: badge, what is wrong, who and when, and
- * Repaired for staff who may clear it. It sits in that cell, not with the row's buttons, so the
- * list keeps its width (only flagged rows have it, and their note is wider anyway).
- */
-export function RepairFlag({
-  tool,
-  onRepaired,
-}: {
-  readonly tool: Tooling;
-  readonly onRepaired?: (() => void) | undefined;
-}) {
-  if (tool.repair === null) return null;
+/** The register's Repair column: a badge on a flagged tool, with what is wrong beside it. */
+export function RepairFlag({ tool }: { readonly tool: Tooling }) {
+  if (tool.repair === null) return <span className="text-muted-foreground">—</span>;
   return (
-    <div className="space-y-0.5" data-testid="tooling-needs-repair">
+    <span
+      data-whole=""
+      data-testid="tooling-needs-repair"
+      className="inline-flex items-center gap-1.5"
+      title={tool.repair.note || undefined}
+    >
       <StatusBadge tone="critical">Needs repair</StatusBadge>
-      {tool.repair.note && (
-        <div className="text-critical-ink max-w-56 text-xs whitespace-normal">
-          {tool.repair.note}
-        </div>
-      )}
-      <div className="text-muted-foreground text-xs">
-        {formatDate(tool.repair.flaggedAt)}
-        {tool.repair.flaggedBy && ` by ${tool.repair.flaggedBy}`}
-      </div>
-      {onRepaired && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="mt-1 h-6 px-2 text-xs"
-          aria-label={`${tool.number} repaired`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRepaired();
-          }}
-        >
-          Repaired
-        </Button>
-      )}
-    </div>
+      <span className="text-critical-ink max-w-56 truncate text-xs">{tool.repair.note}</span>
+    </span>
   );
 }
 
@@ -272,34 +245,39 @@ export function ToolingRepairHistory({ tool }: { readonly tool: Tooling }) {
             <th className="py-1 text-left font-medium">Flagged</th>
             <th className="py-1 text-left font-medium">What was wrong</th>
             <th className="py-1 text-left font-medium">Repaired</th>
+            <th className="py-1 text-left font-medium">What was done</th>
           </tr>
         </thead>
         <tbody>
           {tool.repairs.map((r) => (
             <tr key={r.id} className="align-top">
               <td className="py-1 whitespace-nowrap">
-                {formatDate(r.flaggedAt)}
-                {r.flaggedBy && <div className="text-muted-foreground text-xs">{r.flaggedBy}</div>}
+                <div className={cellWithNote}>
+                  {formatDate(r.flaggedAt)}
+                  {r.flaggedBy && (
+                    <span className="text-muted-foreground text-xs">{r.flaggedBy}</span>
+                  )}
+                </div>
               </td>
               <td className="py-1">{r.note || "—"}</td>
-              <td className="py-1">
+              <td className="py-1 whitespace-nowrap">
                 {r.repairedAt === null ? (
                   <span className="text-critical-ink">Not yet</span>
                 ) : (
-                  <>
+                  <div className={cellWithNote}>
                     {formatDate(r.repairedAt)}
-                    {r.repairedBy && ` by ${r.repairedBy}`}
-                    {(r.repairedNote || r.poNo !== null) && (
-                      <div className="text-muted-foreground text-xs">
-                        {r.repairedNote}
-                        {r.poNo !== null && seesPos && !r.repairedNote.includes(String(r.poNo)) && (
-                          <>
-                            {" "}
-                            <PurchaseOrderLink poNo={r.poNo}>PO {r.poNo}</PurchaseOrderLink>
-                          </>
-                        )}
-                      </div>
+                    {r.repairedBy && (
+                      <span className="text-muted-foreground text-xs">{r.repairedBy}</span>
                     )}
+                  </div>
+                )}
+              </td>
+              <td className="py-1">
+                {r.repairedNote}
+                {r.poNo !== null && seesPos && !r.repairedNote.includes(String(r.poNo)) && (
+                  <>
+                    {" "}
+                    <PurchaseOrderLink poNo={r.poNo}>PO {r.poNo}</PurchaseOrderLink>
                   </>
                 )}
               </td>
@@ -311,27 +289,17 @@ export function ToolingRepairHistory({ tool }: { readonly tool: Tooling }) {
   );
 }
 
-/** "Order 1234 line 2 · job 5678 · due 03/14/27". */
-export function ToolingRepairUseText({
-  use,
-  showOrder,
-}: {
-  readonly use: ToolingRepairUse;
-  readonly showOrder: boolean;
-}) {
+/** On an order's warning: "Job 5678 · ZZ1234 · due 03/14/27", or the line without a job. */
+function RepairUseText({ use }: { readonly use: ToolingRepairUse }) {
   return (
     <>
-      {showOrder && use.salesOrderNo !== null && (
+      {use.woNo !== null ? (
         <>
-          Order <OrderLink orderNo={use.salesOrderNo} /> line {use.lineNo}
+          Job <JobLink woNo={use.woNo} />
         </>
+      ) : (
+        use.lineNo !== null && <>Line {use.lineNo}</>
       )}
-      {use.woNo !== null && (
-        <>
-          {showOrder && use.salesOrderNo !== null ? " · " : ""}Job <JobLink woNo={use.woNo} />
-        </>
-      )}
-      {!showOrder && use.woNo === null && use.lineNo !== null && <>Line {use.lineNo}</>}
       {" · "}
       {use.specNo}
       {use.dueOn && ` · due ${date(use.dueOn)}`}
@@ -397,7 +365,7 @@ function LoadedNotices({
               <ul className="text-xs">
                 {need.uses.map((use) => (
                   <li key={`${use.lineNo}-${use.woNo}`}>
-                    <ToolingRepairUseText use={use} showOrder={false} />
+                    <RepairUseText use={use} />
                   </li>
                 ))}
               </ul>

@@ -12,10 +12,17 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { condensedTable } from "@/components/data-table/condensed";
+import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
+import {
+  CustomerLink,
+  JobLink,
+  OrderLink,
+  PartLink,
+  PurchaseOrderLink,
+} from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -26,7 +33,6 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatNumber, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
-import { cn } from "@/lib/utils";
 import { outworkKeys } from "@/rpc/outwork";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
@@ -274,6 +280,156 @@ function DeliveryForm({
     );
   }
 
+  const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
+    {
+      header: "PO / line",
+      cell: (row) => (
+        <PurchaseOrderLink poNo={row.poNo}>
+          {row.poNo}/{row.lineNo}
+        </PurchaseOrderLink>
+      ),
+      sort: (row) => `${row.poNo}/${row.lineNo}`,
+    },
+    ...(rows.some((row) => poLineItemCode(row) !== null)
+      ? [
+          {
+            header: "Supplier's PO",
+            priority: 1 as const,
+            cell: (row: PurchaseOrderBookLine) =>
+              poLineItemCode(row) === null ? (
+                "—"
+              ) : (
+                <span
+                  className="text-muted-foreground font-mono"
+                  data-whole=""
+                  title="As on the load tag"
+                >
+                  {supplierPoRef(row.poNo, poLineItemCode(row))}
+                </span>
+              ),
+          },
+        ]
+      : []),
+    ...(closed.length > 0
+      ? [
+          {
+            header: "Status",
+            cell: (row: PurchaseOrderBookLine) =>
+              live.has(row.id) ? (
+                ""
+              ) : (
+                <span className="text-critical-ink" data-whole="">
+                  Closed by somebody else
+                </span>
+              ),
+          },
+        ]
+      : []),
+    { header: "Due", cell: (row) => date(row.dueOn), sort: (row) => row.dueOn },
+    {
+      header: "Part",
+      priority: 1,
+      cell: (row) => (
+        <CutShort text={row.partNo}>
+          {row.partId !== null && <PartLink partId={row.partId}>{row.partNo}</PartLink>}
+        </CutShort>
+      ),
+      sort: (row) => row.partNo,
+    },
+    {
+      header: "Product",
+      className: fillColumn,
+      cell: (row) => <FillText text={row.description} />,
+      sort: (row) => row.description,
+    },
+    {
+      header: "Customer",
+      priority: 2,
+      cell: (row) => (row.customerCode ? <CustomerLink code={row.customerCode} /> : "—"),
+      sort: (row) => row.customerCode,
+    },
+    {
+      header: "Sales order",
+      priority: 1,
+      cell: (row) =>
+        row.linkedOrderNo === null ? (
+          "—"
+        ) : (
+          <OrderLink orderNo={row.linkedOrderNo}>
+            {row.linkedOrderNo}
+            {row.linkedOrderLineNo === null ? "" : `/${row.linkedOrderLineNo}`}
+          </OrderLink>
+        ),
+      sort: (row) => row.linkedOrderNo,
+    },
+    {
+      header: "Customer PO",
+      priority: 2,
+      cell: (row) => <CutShort text={row.customerPo} className="max-w-32" />,
+      sort: (row) => row.customerPo,
+    },
+    {
+      header: "Job",
+      priority: 2,
+      cell: (row) => (row.worksOrderNo === null ? "—" : <JobLink woNo={row.worksOrderNo} />),
+      sort: (row) => row.worksOrderNo,
+    },
+    {
+      header: "Ordered",
+      cell: (row) => (
+        <>
+          {formatNumber(row.quantity)} <span className="text-xs">{row.unitCode}</span>
+        </>
+      ),
+      numeric: true,
+      sort: (row) => row.quantity,
+    },
+    {
+      header: "Received",
+      priority: 1,
+      cell: (row) => formatNumber(row.receivedQty),
+      numeric: true,
+      sort: (row) => row.receivedQty,
+    },
+    {
+      header: "Outstanding",
+      cell: (row) => formatNumber(row.outstandingQty),
+      numeric: true,
+      sort: (row) => row.outstandingQty,
+    },
+    ...(canReceive
+      ? [
+          {
+            header: "Receive",
+            numeric: true,
+            cell: (row: PurchaseOrderBookLine) => (
+              <Input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                aria-label={`Quantity received for PO ${row.poNo} line ${row.lineNo}`}
+                value={entries[row.id]?.quantity ?? ""}
+                onChange={(e) => set(row, { quantity: e.target.value })}
+                className="ml-auto h-8 w-28 text-right tabular"
+              />
+            ),
+          },
+          {
+            header: "Close",
+            className: "text-center",
+            cell: (row: PurchaseOrderBookLine) => (
+              <Checkbox
+                aria-label={`Close PO ${row.poNo} line ${row.lineNo}`}
+                checked={entries[row.id]?.close ?? false}
+                onCheckedChange={(v) => set(row, { close: v === true })}
+              />
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <form
       noValidate
@@ -306,98 +462,7 @@ function DeliveryForm({
           </div>
         </div>
       )}
-      <div className="overflow-x-auto rounded-lg border">
-        <table className={cn("w-full text-sm", condensedTable)}>
-          <thead className="bg-muted/40 text-muted-foreground text-xs">
-            <tr className="border-b text-left">
-              <th className="px-3 py-2 font-medium">PO / line</th>
-              <th className="px-3 py-2 font-medium">Due</th>
-              <th className="px-3 py-2 font-medium">Product</th>
-              <th className="px-3 py-2 font-medium">Customer</th>
-              <th className="px-3 py-2 font-medium">For</th>
-              <th className="px-3 py-2 text-right font-medium">Ordered</th>
-              <th className="px-3 py-2 text-right font-medium">Received</th>
-              <th className="px-3 py-2 text-right font-medium">Outstanding</th>
-              {canReceive && <th className="px-3 py-2 text-right font-medium">Receive</th>}
-              {canReceive && <th className="px-3 py-2 text-center font-medium">Close</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b last:border-b-0">
-                <td className="px-3 py-2 font-mono">
-                  <PurchaseOrderLink poNo={row.poNo}>
-                    {row.poNo}/{row.lineNo}
-                  </PurchaseOrderLink>
-                  {poLineItemCode(row) !== null && (
-                    <div className="text-muted-foreground text-xs" title="As on the load tag">
-                      {supplierPoRef(row.poNo, poLineItemCode(row))}
-                    </div>
-                  )}
-                  {!live.has(row.id) && (
-                    <div className="text-critical-ink font-sans text-xs">
-                      Closed by somebody else
-                    </div>
-                  )}
-                </td>
-                <td className="px-3 py-2">{date(row.dueOn)}</td>
-                <td className="max-w-xs truncate px-3 py-2">
-                  {row.partNo ? (
-                    <span className="font-mono text-[0.93em]">{row.partNo} </span>
-                  ) : null}
-                  <span className="text-muted-foreground">{row.description}</span>
-                </td>
-                <td className="px-3 py-2">
-                  {row.customerCode ? <CustomerLink code={row.customerCode} /> : "—"}
-                </td>
-                <td className="px-3 py-2">
-                  {row.linkedOrderNo !== null ? (
-                    <OrderLink orderNo={row.linkedOrderNo}>
-                      {row.linkedOrderNo}
-                      {row.linkedOrderLineNo === null ? "" : `/${row.linkedOrderLineNo}`}
-                    </OrderLink>
-                  ) : row.worksOrderNo !== null ? (
-                    `Job ${row.worksOrderNo}`
-                  ) : (
-                    "—"
-                  )}
-                  {row.customerPo ? (
-                    <span className="text-muted-foreground"> · PO {row.customerPo}</span>
-                  ) : null}
-                </td>
-                <td className="px-3 py-2 text-right tabular">
-                  {formatNumber(row.quantity)} <span className="text-xs">{row.unitCode}</span>
-                </td>
-                <td className="px-3 py-2 text-right tabular">{formatNumber(row.receivedQty)}</td>
-                <td className="px-3 py-2 text-right tabular">{formatNumber(row.outstandingQty)}</td>
-                {canReceive && (
-                  <td className="px-3 py-1.5 text-right">
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      aria-label={`Quantity received for PO ${row.poNo} line ${row.lineNo}`}
-                      value={entries[row.id]?.quantity ?? ""}
-                      onChange={(e) => set(row, { quantity: e.target.value })}
-                      className="ml-auto h-8 w-28 text-right tabular"
-                    />
-                  </td>
-                )}
-                {canReceive && (
-                  <td className="px-3 py-1.5 text-center">
-                    <Checkbox
-                      aria-label={`Close PO ${row.poNo} line ${row.lineNo}`}
-                      checked={entries[row.id]?.close ?? false}
-                      onCheckedChange={(v) => set(row, { close: v === true })}
-                    />
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable rows={rows} columns={columns} rowKey={(row) => row.id} />
 
       {overs && (
         <div

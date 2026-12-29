@@ -12,8 +12,10 @@ import { CircleAlertIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { describeFailure } from "@/components/production/status";
+import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -24,14 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { date, formatMoney, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
@@ -156,8 +150,206 @@ function BoughtInLinesList() {
     }
   };
 
+  /** A line's name in the labels of its boxes. */
+  const what = (l: BoughtInLineToOrder) => `${l.partNo} on ${orderText(l)}`;
+  const columns: ReadonlyArray<Column<BoughtInLineToOrder>> = [
+    {
+      header: <span className="sr-only">Order</span>,
+      className: "w-8",
+      cell: (l) => (
+        <Checkbox
+          checked={draft(l).ticked}
+          aria-label={`Order ${what(l)}`}
+          onCheckedChange={(v) => setDraft(l, { ticked: v === true })}
+        />
+      ),
+    },
+    {
+      header: "Part",
+      cell: (l) => (
+        <CutShort text={l.partNo} className="max-w-36">
+          <Code>{l.partNo}</Code>
+        </CutShort>
+      ),
+      sort: (l) => l.partNo,
+    },
+    {
+      header: "Description",
+      priority: 1,
+      className: fillColumn,
+      cell: (l) => <FillText text={l.description} />,
+      sort: (l) => l.description,
+    },
+    ...(lines.some((l) => l.boughtInType === "supplier_despatch")
+      ? [
+          {
+            header: "Ships",
+            priority: 1 as const,
+            cell: (l: BoughtInLineToOrder) =>
+              l.boughtInType === "supplier_despatch" ? (
+                <StatusBadge tone="neutral">Supplier ships</StatusBadge>
+              ) : (
+                "To stock"
+              ),
+          },
+        ]
+      : []),
+    {
+      header: "For order",
+      cell: (l) => (
+        <CutShort text={orderText(l)} className="max-w-36 2xl:max-w-48">
+          <OrderRef link customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} />
+        </CutShort>
+      ),
+      sort: (l) => l.orderNo,
+    },
+    {
+      header: "Customer",
+      priority: 1,
+      cell: (l) => (
+        <CutShort text={`${l.customerCode} ${l.customerName}`} className="max-w-40">
+          <CustomerLink code={l.customerCode}>{l.customerName}</CustomerLink>
+        </CutShort>
+      ),
+      sort: (l) => l.customerName,
+    },
+    {
+      header: "Order qty",
+      priority: 2,
+      cell: (l) => qty(l.quantity),
+      numeric: true,
+      sort: (l) => l.quantity,
+    },
+    ...(lines.some((l) => l.orderedQty > 0)
+      ? [
+          {
+            header: "On order",
+            priority: 2 as const,
+            cell: (l: BoughtInLineToOrder) => qty(l.orderedQty),
+            numeric: true,
+          },
+        ]
+      : []),
+    ...(lines.some((l) => l.freeStock > 0)
+      ? [
+          {
+            header: "Free in stock",
+            priority: 2 as const,
+            cell: (l: BoughtInLineToOrder) => qty(l.freeStock),
+            numeric: true,
+          },
+        ]
+      : []),
+    {
+      header: "To order",
+      priority: 1,
+      cell: (l) => qty(l.toOrderQty),
+      numeric: true,
+      sort: (l) => l.toOrderQty,
+    },
+    {
+      header: "Order due",
+      priority: 1,
+      cell: (l) => date(l.dueOn),
+      sort: (l) => l.dueOn,
+    },
+    ...(lines.some((l) => l.suppliers.length === 0)
+      ? [
+          {
+            header: "Price on file",
+            priority: 2 as const,
+            cell: (l: BoughtInLineToOrder) =>
+              l.suppliers.length === 0 ? (
+                <span
+                  className="text-warning-ink"
+                  title="No supplier price on file for this item"
+                >
+                  None
+                </span>
+              ) : (
+                "Yes"
+              ),
+          },
+        ]
+      : []),
+    {
+      header: "Supplier",
+      cell: (l) => {
+        const priced = new Set(l.suppliers.map((s) => s.supplierCode));
+        const others = suppliers.filter((s) => !priced.has(s.code));
+        return (
+          <Select
+            value={draft(l).supplierCode}
+            onValueChange={(code) => setDraft(l, withSupplier(l, code))}
+          >
+            <SelectTrigger aria-label={`Supplier for ${what(l)}`} className="w-40 2xl:w-52">
+              <SelectValue placeholder="Choose a supplier" />
+            </SelectTrigger>
+            <SelectContent>
+              {l.suppliers.map((s) => (
+                <SelectItem key={s.supplierCode} value={s.supplierCode}>
+                  {s.supplierName}
+                  {s.price === null ? "" : ` · ${formatMoney(s.price)} / ${s.unitCode}`}
+                </SelectItem>
+              ))}
+              {others.map((s) => (
+                <SelectItem key={s.code} value={s.code}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        );
+      },
+    },
+    {
+      header: "Quantity",
+      cell: (l) => (
+        <Input
+          type="number"
+          min={0}
+          step="any"
+          aria-label={`Quantity of ${what(l)}`}
+          className="w-24 tabular"
+          value={draft(l).quantity}
+          onChange={(e) => setDraft(l, { quantity: e.target.value })}
+        />
+      ),
+    },
+    {
+      header: "Price",
+      cell: (l) => (
+        <span className="flex items-center gap-1.5">
+          <Input
+            type="number"
+            min={0}
+            step="any"
+            aria-label={`Price of ${what(l)}`}
+            placeholder="No price"
+            className="w-24 tabular"
+            value={draft(l).price}
+            onChange={(e) => setDraft(l, { price: e.target.value })}
+          />
+          <span className="text-muted-foreground text-xs">/ {draft(l).unitCode}</span>
+        </span>
+      ),
+    },
+    {
+      header: "Due",
+      cell: (l) => (
+        <Input
+          type="date"
+          aria-label={`Due date of ${what(l)}`}
+          className="w-36"
+          value={draft(l).dueOn}
+          onChange={(e) => setDraft(l, { dueOn: e.target.value })}
+        />
+      ),
+    },
+  ];
+
   return (
-    <section id="bought-in" className="scroll-mt-20">
+    <section id="bought-in" aria-label="Bought-in order lines" className="scroll-mt-20">
       <Panel
         title="Bought-in order lines"
         description="Order lines for products bought from a supplier, less what is already on order or shipped. Each starts with the cheapest supplier price on file for the item. What arrives goes to stock for the order."
@@ -181,139 +373,12 @@ function BoughtInLinesList() {
         )}
         {lines.length > 0 && (
           <>
-            <div className="overflow-x-auto">
-              <Table aria-label="Bought-in order lines">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-8">
-                      <span className="sr-only">Order</span>
-                    </TableHead>
-                    <TableHead>Part</TableHead>
-                    <TableHead>For order</TableHead>
-                    <TableHead>Supplier</TableHead>
-                    <TableHead>Quantity</TableHead>
-                    <TableHead>Price</TableHead>
-                    <TableHead>Due</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {lines.map((l) => {
-                    const d = draft(l);
-                    const what = `${l.partNo} on ${orderText(l)}`;
-                    const priced = new Set(l.suppliers.map((s) => s.supplierCode));
-                    const others = suppliers.filter((s) => !priced.has(s.code));
-                    return (
-                      <TableRow
-                        key={l.salesOrderLineId}
-                        data-state={d.ticked ? "selected" : undefined}
-                      >
-                        <TableCell>
-                          <Checkbox
-                            checked={d.ticked}
-                            aria-label={`Order ${what}`}
-                            onCheckedChange={(v) => setDraft(l, { ticked: v === true })}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Code>{l.partNo}</Code>
-                          <div className="text-muted-foreground max-w-[16rem] truncate text-xs">
-                            {l.description}
-                          </div>
-                          {l.boughtInType === "supplier_despatch" && (
-                            <StatusBadge tone="neutral" className="mt-1">
-                              Supplier ships
-                            </StatusBadge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap items-baseline gap-x-2">
-                            <OrderRef
-                              customerPo={l.customerPo}
-                              orderNo={l.orderNo}
-                              lineNo={l.lineNo}
-                            />
-                            <CustomerLink code={l.customerCode}>{l.customerName}</CustomerLink>
-                          </div>
-                          <div className="text-muted-foreground text-xs tabular">
-                            {qty(l.toOrderQty)} to order of {qty(l.quantity)}
-                            {l.orderedQty > 0 ? `, ${qty(l.orderedQty)} on order` : ""}
-                            {l.freeStock > 0 ? `, ${qty(l.freeStock)} free in stock` : ""}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Select
-                            value={d.supplierCode}
-                            onValueChange={(code) => setDraft(l, withSupplier(l, code))}
-                          >
-                            <SelectTrigger aria-label={`Supplier for ${what}`} className="w-52">
-                              <SelectValue placeholder="Choose a supplier" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {l.suppliers.map((s) => (
-                                <SelectItem key={s.supplierCode} value={s.supplierCode}>
-                                  {s.supplierName}
-                                  {s.price === null
-                                    ? ""
-                                    : ` · ${formatMoney(s.price)} / ${s.unitCode}`}
-                                </SelectItem>
-                              ))}
-                              {others.map((s) => (
-                                <SelectItem key={s.code} value={s.code}>
-                                  {s.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {l.suppliers.length === 0 && (
-                            <div className="text-muted-foreground mt-1 text-xs">
-                              No supplier price on file for this item
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            min={0}
-                            step="any"
-                            aria-label={`Quantity of ${what}`}
-                            className="w-28 tabular"
-                            value={d.quantity}
-                            onChange={(e) => setDraft(l, { quantity: e.target.value })}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            <Input
-                              type="number"
-                              min={0}
-                              step="any"
-                              aria-label={`Price of ${what}`}
-                              placeholder="No price"
-                              className="w-28 tabular"
-                              value={d.price}
-                              onChange={(e) => setDraft(l, { price: e.target.value })}
-                            />
-                            <span className="text-muted-foreground text-xs">/ {d.unitCode}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="date"
-                            aria-label={`Due date of ${what}`}
-                            className="w-40"
-                            value={d.dueOn}
-                            onChange={(e) => setDraft(l, { dueOn: e.target.value })}
-                          />
-                          <div className="text-muted-foreground mt-1 text-xs">
-                            Order due {date(l.dueOn)}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+            <DataTable
+              rows={lines}
+              columns={columns}
+              rowKey={(l) => l.salesOrderLineId}
+              rowProps={(l) => (draft(l).ticked ? { className: "bg-muted" } : {})}
+            />
             {error && (
               <div
                 role="alert"

@@ -252,7 +252,7 @@ function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean 
   }
   return (
     <div className="overflow-x-auto">
-      <table className={cn("w-full text-sm", condensedTable)} aria-label="Board inventory">
+      <table className={cn("w-full text-sm whitespace-nowrap", condensedTable)} aria-label="Board inventory">
         <thead className="text-muted-foreground text-xs">
           <tr className="border-b text-left">
             <th className="px-5 py-2 font-medium">Board</th>
@@ -267,7 +267,7 @@ function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean 
           {rows.map((r) => (
             <tr key={r.partId} className="border-b last:border-b-0">
               <td className="px-5 py-2">
-                <PartNo partNo={r.partNo}>
+                <PartNo partNo={r.partNo} inline>
                   {r.isStockBoard ? (
                     <span className="text-muted-foreground font-normal"> · stock</span>
                   ) : null}

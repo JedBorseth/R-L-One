@@ -15,16 +15,37 @@ import { flutesAtom } from "@/rpc/setup";
 export const Route = createFileRoute("/_staff/setup/flutes")({ component: FlutesPage });
 
 const baseColumns: ReadonlyArray<Column<Flute>> = [
-  { header: "Code", cell: (f) => <span className="font-mono">{f.code}</span> },
-  { header: "Description", cell: (f) => text(f.description) },
-  { header: "Glue flap", cell: (f) => inches(f.glueFlap16ths), numeric: true },
-  { header: "Thickness", cell: (f) => inches(f.thickness16ths), numeric: true },
-  { header: "Stack height", cell: (f) => qty(f.stackHeight), numeric: true },
+  { header: "Code", cell: (f) => <span className="font-mono">{f.code}</span>, sort: (f) => f.code },
+  { header: "Description", cell: (f) => text(f.description), sort: (f) => f.description },
+  {
+    header: "Glue flap",
+    cell: (f) => inches(f.glueFlap16ths),
+    numeric: true,
+    sort: (f) => f.glueFlap16ths,
+  },
+  {
+    header: "Thickness",
+    cell: (f) => inches(f.thickness16ths),
+    numeric: true,
+    sort: (f) => f.thickness16ths,
+  },
+  {
+    header: "Stack height",
+    cell: (f) => qty(f.stackHeight),
+    numeric: true,
+    sort: (f) => f.stackHeight,
+  },
   {
     header: "Board flutes",
     cell: (f) => (f.boardFlutes.length ? f.boardFlutes.join(" + ") : "—"),
+    sort: (f) => f.boardFlutes.join(" + "),
   },
-  { header: "Take-up", cell: (f) => (f.takeUp > 0 ? formatNumber(f.takeUp) : "—"), numeric: true },
+  {
+    header: "Take-up",
+    cell: (f) => (f.takeUp > 0 ? formatNumber(f.takeUp) : "—"),
+    numeric: true,
+    sort: (f) => f.takeUp || null,
+  },
   {
     header: "End cell",
     cell: (f) =>
@@ -32,7 +53,11 @@ const baseColumns: ReadonlyArray<Column<Flute>> = [
         ? `${inches(f.cellDiffFrom16ths)} – ${inches(f.cellDiffTo16ths)}`
         : "—",
   },
-  { header: "Status", cell: (f) => <StatusBadge status={f.active ? "live" : "inactive"} /> },
+  {
+    header: "Status",
+    cell: (f) => <StatusBadge status={f.active ? "live" : "inactive"} />,
+    sort: (f) => (f.active ? 0 : 1),
+  },
 ];
 
 function FlutesPage() {

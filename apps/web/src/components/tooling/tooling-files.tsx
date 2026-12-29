@@ -151,6 +151,7 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
             <tr className="text-muted-foreground text-xs">
               <th className="py-1 text-left font-medium">Item</th>
               <th className="py-1 text-left font-medium">Customer</th>
+              <th className="py-1 text-left font-medium">Style</th>
               <th className="py-1 text-left font-medium">Board</th>
               {canLink && <th className="py-1" />}
             </tr>
@@ -162,6 +163,7 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
                   <SpecLink specNo={s.specNo} />
                 </td>
                 <td className="py-1">{s.customerName || s.customerCode}</td>
+                <td className="py-1">{s.styleNo ?? "—"}</td>
                 <td className="py-1">{s.grade ?? "—"}</td>
                 {canLink && (
                   <td className="py-1 text-right">

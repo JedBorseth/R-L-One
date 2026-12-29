@@ -53,14 +53,15 @@ found. A quote that was requoted shows once, as its newest version.
 | Difference | As for items. |
 | Quote | The quote number. Click to open it. |
 | Customer, Your ref | Whose it is and what the customer calls it. A quote can have no customer yet. |
-| Description | The quote's title, and under it what the quote worked out: the style, the size and the board. |
+| Title | The quote's title. |
+| Description | What the quote worked out: the style, the size and the board. |
 | Type | The kind of quote: slotted box, pad, die cut, partition and so on. |
 | Size (L × W × D) | The inside size the quote was priced at. A pad, a flat die-cut and a sheet have depth 0; a pad quoted as a partition keeps the height typed on it. |
 | Status | Draft, Sent, Won or Lost. |
 | Quote date | The date on the quote. |
 
-On a narrow screen each table leaves out some columns (Alt ref, Stock and Created on items;
-Your ref, Type and Quote date on quotes); the note under it shows them again.
+On a narrow screen each table leaves out some columns (Customer ref, Alt ref, Stock and
+Created on items; Your ref, Description, Type and Quote date on quotes); the note under it shows them again.
 
 ## Good to know
 

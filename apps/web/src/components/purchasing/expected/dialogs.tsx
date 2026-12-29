@@ -269,7 +269,7 @@ function EtaHistory({ poLineId }: { readonly poLineId: number }) {
     return <p className="text-muted-foreground text-sm">Nobody has changed the ETA yet.</p>;
   }
   return (
-    <table className="w-full text-sm">
+    <table className={cn("w-full text-sm", condensedTable)}>
       <thead>
         <tr className="text-muted-foreground text-left text-xs">
           <th className="py-1 pr-3 font-medium">When</th>

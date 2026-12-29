@@ -6,14 +6,16 @@ import type {
   SpecRecostPreview,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { RefreshCwIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { SelectFilter } from "@/components/filters";
+import { CustomerLink, SpecLink } from "@/components/links";
+import { FillLine, fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -23,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { dateTime, linePrice, qty, text } from "@/lib/format";
+import { dateTime, linePrice, qty } from "@/lib/format";
 import { number, searchParams } from "@/lib/search-params";
 import {
   applySpecRecostMutation,
@@ -66,25 +68,76 @@ function RecostPage() {
   );
 }
 
-const arrow = (from: number | null, to: number | null, per: number) =>
-  from === to ? linePrice(to, per) : `${linePrice(from, per)} → ${linePrice(to, per)}`;
+/** One line of a recost: an item's quantity break (none for an item with no breaks). */
+interface BreakRow {
+  readonly item: SpecRecostItem;
+  readonly at: SpecRecostBreak | null;
+}
 
-function BreakLines({ breaks }: { readonly breaks: ReadonlyArray<SpecRecostBreak> }) {
+const itemKey = (i: SpecRecostItem) => `${i.specNo}.${i.versionNo}`;
+
+const breakRows = (items: ReadonlyArray<SpecRecostItem>): ReadonlyArray<BreakRow> =>
+  items.flatMap(
+    (item): ReadonlyArray<BreakRow> =>
+      item.breaks.length === 0 ? [{ item, at: null }] : item.breaks.map((at) => ({ item, at })),
+  );
+
+const breakColumns: ReadonlyArray<Column<BreakRow>> = [
+  { header: "Qty", cell: (r) => qty(r.at?.quantity), numeric: true },
+  {
+    header: "Old cost per 1000",
+    cell: (r) => linePrice(r.at?.oldCostPer1000, 1000),
+    numeric: true,
+  },
+  {
+    header: "New cost per 1000",
+    cell: (r) => linePrice(r.at?.newCostPer1000, 1000),
+    numeric: true,
+  },
+  { header: "Old price each", cell: (r) => linePrice(r.at?.oldPriceEach, 1), numeric: true },
+  {
+    header: "New price each",
+    cell: (r) =>
+      r.at && r.at.newPriceEach === null ? "dropped" : linePrice(r.at?.newPriceEach, 1),
+    numeric: true,
+  },
+  { header: "Pinned", cell: (r) => (r.at?.priceFixed ? "Pinned" : "—"), className: "w-full" },
+];
+
+/** Items under a heading row each, with a line for every quantity break. */
+function RecostItems({
+  items,
+  pick,
+}: {
+  readonly items: ReadonlyArray<SpecRecostItem>;
+  /** The tick box that picks an item to recost. */
+  readonly pick?: (item: SpecRecostItem) => ReactNode;
+}) {
   return (
-    <div className="grid gap-0.5 py-1 text-[13px]">
-      {breaks.map((b) => (
-        <div key={b.quantity} className="tabular flex gap-3">
-          <span className="w-16 text-right">{qty(b.quantity)}</span>
-          <span className="text-muted-foreground w-44">
-            cost/M {arrow(b.oldCostPer1000, b.newCostPer1000, 1000)}
-          </span>
-          <span className="w-40">
-            each {b.newPriceEach === null ? "dropped" : arrow(b.oldPriceEach, b.newPriceEach, 1)}
-            {b.priceFixed && " (pinned)"}
-          </span>
-        </div>
-      ))}
-    </div>
+    <DataTable
+      rows={breakRows(items)}
+      rowKey={(r) => `${itemKey(r.item)}:${r.at?.quantity ?? ""}`}
+      columns={breakColumns}
+      groupBy={{
+        key: (r) => itemKey(r.item),
+        label: ([first]) =>
+          first && (
+            <span className="flex items-center gap-3">
+              {pick?.(first.item)}
+              <SpecLink specNo={first.item.specNo} versionNo={first.item.versionNo} />
+              <span className="whitespace-nowrap">
+                {first.item.customerName} <CustomerLink code={first.item.customerCode} />
+              </span>
+              <span
+                className="text-muted-foreground min-w-0 flex-1 truncate font-normal [contain:inline-size]"
+                title={first.item.description}
+              >
+                {first.item.description}
+              </span>
+            </span>
+          ),
+      }}
+    />
   );
 }
 
@@ -150,41 +203,20 @@ function RecostForm() {
   const skipped = preview?.items.filter((i) => !i.recostable) ?? [];
   const canApply = access.canCall("applySpecRecost");
 
-  const columns: ReadonlyArray<Column<SpecRecostItem>> = [
-    {
-      header: "",
-      cell: (i) => (
-        <Checkbox
-          aria-label={`Recost ${i.specNo}`}
-          checked={chosen.has(i.specNo)}
-          onCheckedChange={(on) =>
-            setChosen((prev) => {
-              const next = new Set(prev);
-              if (on === true) next.add(i.specNo);
-              else next.delete(i.specNo);
-              return next;
-            })
-          }
-        />
-      ),
-    },
-    {
-      header: "Item",
-      cell: (i) => (
-        <Link
-          to="/specs/$specNo"
-          params={{ specNo: i.specNo }}
-          search={{}}
-          className="text-brand font-mono font-medium hover:underline"
-        >
-          {itemNumber(i.specNo, i.versionNo)}
-        </Link>
-      ),
-    },
-    { header: "Customer", cell: (i) => `${i.customerName} (${i.customerCode})` },
-    { header: "Description", cell: (i) => text(i.description), className: "max-w-56 truncate" },
-    { header: "Qty · cost per 1000 · price each", cell: (i) => <BreakLines breaks={i.breaks} /> },
-  ];
+  const pick = (i: SpecRecostItem) => (
+    <Checkbox
+      aria-label={`Recost ${i.specNo}`}
+      checked={chosen.has(i.specNo)}
+      onCheckedChange={(on) =>
+        setChosen((prev) => {
+          const next = new Set(prev);
+          if (on === true) next.add(i.specNo);
+          else next.delete(i.specNo);
+          return next;
+        })
+      }
+    />
+  );
 
   return (
     <Section title="What to recost">
@@ -250,7 +282,7 @@ function RecostForm() {
             </p>
             {recostable.length > 0 && (
               <section aria-label="Items to recost">
-                <DataTable rows={recostable} columns={columns} rowKey={(i) => i.specNo} />
+                <RecostItems items={recostable} pick={pick} />
               </section>
             )}
             {skipped.length > 0 && (
@@ -312,17 +344,40 @@ function PastRecosts() {
             rowKey={(r) => r.id}
             empty="Nothing recosted yet."
             columns={[
-              { header: "When", cell: (r) => dateTime(r.createdAt) },
-              { header: "Items", cell: (r) => r.scopeLabel },
-              { header: "Recosted", cell: (r) => qty(r.specCount), numeric: true },
-              { header: "Reason", cell: (r) => r.reason, className: "max-w-72 truncate" },
-              { header: "By", cell: (r) => text(r.createdBy) },
               {
-                header: "",
+                header: "When",
+                cell: (r) => dateTime(r.createdAt),
+                sort: (r) => r.createdAt.getTime(),
+              },
+              {
+                header: "Items",
+                cell: (r) => <OneLine className="max-w-80">{r.scopeLabel}</OneLine>,
+                sort: (r) => r.scopeLabel,
+              },
+              {
+                header: "Recosted",
+                cell: (r) => qty(r.specCount),
+                numeric: true,
+                sort: (r) => r.specCount,
+              },
+              {
+                header: "Reason",
+                cell: (r) => <FillLine>{r.reason}</FillLine>,
+                className: fillColumn,
+              },
+              {
+                header: "By",
+                priority: 2,
+                cell: (r) => <OneLine className="max-w-48">{r.createdBy}</OneLine>,
+                sort: (r) => r.createdBy,
+              },
+              {
+                header: <span className="sr-only">Actions</span>,
                 cell: (r) => (
                   <Button
                     variant="outline"
                     size="sm"
+                    className="compact:h-6 compact:px-2 compact:text-xs"
                     onClick={() =>
                       navigate({ search: (prev) => ({ ...prev, recost: r.id }), replace: true })
                     }
@@ -330,6 +385,7 @@ function PastRecosts() {
                     Show
                   </Button>
                 ),
+                className: "w-0 text-right",
               },
             ]}
           />
@@ -348,23 +404,7 @@ function RecostDetail({ id }: { readonly id: number }) {
           description={`${run.scopeLabel} · ${run.reason}${run.createdBy ? ` · ${run.createdBy}` : ""}`}
         >
           <section aria-label="Recosted items">
-            <DataTable
-              rows={run.items}
-              rowKey={(i) => `${i.specNo}.${i.versionNo}`}
-              columns={[
-                {
-                  header: "Item",
-                  cell: (i) => (
-                    <span className="font-mono">{itemNumber(i.specNo, i.versionNo)}</span>
-                  ),
-                },
-                { header: "Customer", cell: (i) => `${i.customerName} (${i.customerCode})` },
-                {
-                  header: "Qty · cost per 1000 · price each",
-                  cell: (i) => <BreakLines breaks={i.breaks} />,
-                },
-              ]}
-            />
+            <RecostItems items={run.items} />
           </section>
         </Section>
       )}

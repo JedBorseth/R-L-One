@@ -35,9 +35,11 @@ import {
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
-import { CustomerLink, OrderLink, SpecLink } from "@/components/links";
+import { type Column, DataTable } from "@/components/data-table";
+import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { AddressBlock } from "@/components/print/print-page";
+import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
@@ -56,8 +58,8 @@ import {
   PoLineActions,
 } from "@/components/purchasing/po-line-dialog";
 import {
-  DueDate,
   displayStatus,
+  dueState,
   errorTag,
   formatAmount,
   PoLineStatusBadge,
@@ -68,11 +70,16 @@ import {
 } from "@/components/purchasing/po-meta";
 import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
 import {
+  needsDrawing,
+  ToolCell,
+  ToolCheck,
+  ToolDrawing,
+  ToolItems,
   ToolingCostPanel,
   ToolingFiles,
-  ToolingLineDetail,
+  toolSpecText,
 } from "@/components/purchasing/tooling-po";
-import { PartNo } from "@/components/stock/part-no";
+import { boardSize } from "@/components/stock/part-no";
 import {
   formatTons,
   isRoll,
@@ -82,7 +89,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import {
+  dateTime,
+  formatDate,
+  formatDue,
+  formatInteger,
+  formatNumber,
+  formatPercent,
+} from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
@@ -116,9 +130,10 @@ function LoadingState() {
           <Skeleton className="h-7 w-64" />
           <Skeleton className="h-4 w-80" />
         </div>
+        <Skeleton className="h-40 rounded-xl" />
         <div className="grid gap-6 lg:grid-cols-3">
-          <Skeleton className="h-80 rounded-xl lg:col-span-2" />
-          <Skeleton className="h-80 rounded-xl" />
+          <Skeleton className="h-60 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-60 rounded-xl" />
         </div>
       </div>
     </Page>
@@ -347,40 +362,40 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     </>
   );
 
+  // Follow-ups and lines take the page's whole width, so a line's facts fit on one row.
   const details = (
-    <>
+    <div className="flex min-w-0 flex-col gap-6 compact:gap-3">
+      {order.followUps.length > 0 && (
+        <Panel
+          title="Supplier follow-ups"
+          description={
+            openFollowUps.length > 0
+              ? `${formatInteger(openFollowUps.length)} to take up with ${order.supplierName}`
+              : "All resolved"
+          }
+          contentClassName="px-0 pb-1"
+        >
+          <FollowUpList followUps={order.followUps} />
+        </Panel>
+      )}
+      <Panel
+        title="Lines"
+        description={`${formatInteger(order.lines.length)} ${
+          order.lines.length === 1 ? "line" : "lines"
+        } · ${formatInteger(outstanding.length)} still to come`}
+      >
+        <LinesTable
+          order={order}
+          canEditLines={canEditLines}
+          lines={order.lines}
+          currency={order.currencyCode}
+          showValues={order.totalValue !== null}
+          openFollowUps={openFollowUps.map((f) => f.poLineId)}
+          onSendOut={canSend ? setSending : null}
+        />
+      </Panel>
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
-          {order.followUps.length > 0 && (
-            <Panel
-              title="Supplier follow-ups"
-              description={
-                openFollowUps.length > 0
-                  ? `${formatInteger(openFollowUps.length)} to take up with ${order.supplierName}`
-                  : "All resolved"
-              }
-              contentClassName="px-0 pb-1"
-            >
-              <FollowUpList followUps={order.followUps} />
-            </Panel>
-          )}
-          <Panel
-            title="Lines"
-            description={`${formatInteger(order.lines.length)} ${
-              order.lines.length === 1 ? "line" : "lines"
-            } · ${formatInteger(outstanding.length)} still to come`}
-            contentClassName="px-0 pb-1"
-          >
-            <LinesTable
-              order={order}
-              canEditLines={canEditLines}
-              lines={order.lines}
-              currency={order.currencyCode}
-              showValues={order.totalValue !== null}
-              openFollowUps={openFollowUps.map((f) => f.poLineId)}
-              onSendOut={canSend ? setSending : null}
-            />
-          </Panel>
           <ToolingFiles order={order} />
           <Panel
             title="Goods received"
@@ -401,7 +416,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           <DetailsPanel order={order} />
         </div>
       </div>
-    </>
+    </div>
   );
 
   return (
@@ -649,30 +664,57 @@ function useLinesFor(poNo: number): ReadonlyMap<number, PurchaseOrderBookLine> {
     : new Map<number, PurchaseOrderBookLine>();
 }
 
-function LineFor({ line }: { readonly line: PurchaseOrderBookLine | undefined }) {
-  if (line === undefined) return null;
+/** A line's part: a sheet by its size, then its part number as far as it fits. */
+function LinePart({ line }: { readonly line: PurchaseOrderLine }) {
+  if (!line.partNo) return "—";
+  const size = boardSize(line.partNo);
+  const text = size === null ? line.partNo : `${size} · ${line.partNo}`;
+  const partNo = (
+    <span
+      className={cn("min-w-0 truncate", size !== null && "text-muted-foreground text-[11.5px]")}
+    >
+      <Code>{line.partNo}</Code>
+    </span>
+  );
   return (
-    <>
-      {line.linkedOrderNo !== null && (
-        <span className="whitespace-nowrap">
-          For{" "}
-          <OrderLink orderNo={line.linkedOrderNo}>
-            {line.linkedOrderLineNo === null
-              ? `order ${line.linkedOrderNo}`
-              : `order ${line.linkedOrderNo}/${line.linkedOrderLineNo}`}
-          </OrderLink>
-        </span>
-      )}
-      {line.customerCode !== null && (
-        <CustomerLink code={line.customerCode}>
-          <span className="font-sans">{line.customerName ?? line.customerCode}</span>
-        </CustomerLink>
-      )}
-      {line.specNo !== null && <SpecLink specNo={line.specNo} versionNo={line.specVersionNo} />}
-    </>
+    <span
+      data-whole=""
+      title={text}
+      className="flex max-w-36 items-baseline gap-2 min-[1400px]:max-w-56"
+    >
+      {size !== null && <span className="shrink-0 font-medium tabular">{size}</span>}
+      {partNo}
+    </span>
   );
 }
 
+const isSettled = (line: PurchaseOrderLine) =>
+  line.status === "complete" || line.status === "cancelled";
+
+/** What a line's price is for. */
+const perText = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_msf"
+    ? "/ MSF"
+    : line.priceBasis === "per_ton"
+      ? "/ t"
+      : `/ ${line.unitCode || "unit"}`;
+
+/** A roll line's price per ton as a price per MSF; null for any other line. */
+const rollPricePerMsf = (line: PurchaseOrderLine) =>
+  line.priceBasis === "per_ton" && line.lbPerMsf && line.price !== null
+    ? perTonToPerMsf(line.price, line.lbPerMsf)
+    : null;
+
+/** The accounting codes a sundry line is charged to: "PROD / — / 5100"; "" with none. */
+const chargeToText = (line: PurchaseOrderLine) => {
+  const codes = [line.expenseDepartment, line.expenseCostCentre, line.expenseNominal];
+  return codes.some((c) => c) ? codes.map((c) => c || "—").join(" / ") : "";
+};
+
+/**
+ * The PO's lines, one to a row. What only some POs have (a job, mill scores, a die's CAD, an
+ * expense code) has a column only when a line on this one does.
+ */
 function LinesTable({
   order,
   canEditLines,
@@ -704,212 +746,316 @@ function LinesTable({
       />
     );
   }
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-separate border-spacing-0 text-sm">
-        <thead>
-          <tr className="text-muted-foreground text-xs">
-            <Th className="w-10 pl-5">#</Th>
-            <Th>Item</Th>
-            <Th>Due</Th>
-            <Th>Received</Th>
-            {showValues && <Th className="text-right">Value</Th>}
-            <Th className={canEditLines ? "" : "pr-5"}>Status</Th>
-            {canEditLines && <Th className="w-10 pr-5" />}
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line) => {
-            const settled = line.status === "complete" || line.status === "cancelled";
-            return (
-              <tr
-                key={line.id}
-                className={cn(
-                  "hover:bg-muted/40 transition-colors",
-                  line.status === "cancelled" && "opacity-60",
-                )}
-              >
-                <Td className="text-muted-foreground pl-5 font-mono text-xs">{line.lineNo}</Td>
-                <Td className="min-w-40 whitespace-normal">
-                  <div className="line-clamp-2 max-w-[16rem] font-medium">
-                    {line.description || "—"}
-                  </div>
-                  <div className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
-                    {line.partNo && (
-                      <PartNo
-                        partNo={line.partNo}
-                        inline
-                        className="text-muted-foreground text-[11.5px]"
-                      />
-                    )}
-                    {line.worksOrderNo !== null && (
-                      <Link
-                        to="/production/$woNo"
-                        params={{ woNo: String(line.worksOrderNo) }}
-                        className="hover:text-foreground whitespace-nowrap underline-offset-4 hover:underline"
-                      >
-                        Job {line.worksOrderNo}
-                        {line.jobOperationSeq !== null && `, step ${line.jobOperationSeq}`}
-                      </Link>
-                    )}
-                    <LineFor line={forWhom.get(line.id)} />
-                    {poLineItemCode(line) !== null && (
-                      <span
-                        className="whitespace-nowrap"
-                        data-testid={`line-supplier-po-${line.lineNo}`}
-                        title="The PO number the supplier puts on the load tag: the item's disguised code after the PO number"
-                      >
-                        Supplier's PO{" "}
-                        <span className="font-mono">
-                          {supplierPoRef(order.poNo, poLineItemCode(line))}
-                        </span>
-                      </span>
-                    )}
-                    {line.discountPct > 0 && <span>{formatNumber(line.discountPct)}% off</span>}
-                    {line.supplierRef && <span>Ref {line.supplierRef}</span>}
-                    {line.packSize !== null && <span>Packs of {formatNumber(line.packSize)}</span>}
-                    {millScoresText(line) !== null && (
-                      <span data-testid={`line-mill-scores-${line.lineNo}`}>
-                        {millScoresText(line)}
-                      </span>
-                    )}
-                  </div>
-                  <ToolingLineDetail line={line} />
-                  {(line.expenseDepartment || line.expenseCostCentre || line.expenseNominal) && (
-                    <div className="text-muted-foreground text-xs">
-                      Charge to{" "}
-                      {[line.expenseDepartment, line.expenseCostCentre, line.expenseNominal]
-                        .map((c) => c || "—")
-                        .join(" / ")}
-                    </div>
-                  )}
-                </Td>
-                <Td>
-                  <DueDate dueOn={line.dueOn} settled={settled} stacked />
-                </Td>
-                <Td>
-                  <div className="flex items-center gap-3">
-                    <ReceiptBar
-                      received={line.receivedQty}
-                      ordered={line.quantity}
-                      cancelled={line.status === "cancelled"}
-                      // The figures beside it say the same: on a laptop it gives way to them.
-                      className="hidden w-14 2xl:block"
-                    />
-                    {isRoll(line) ? (
-                      <span className="flex flex-col text-xs whitespace-nowrap tabular">
-                        <span>
-                          <span className="font-medium">
-                            {formatTons(line.receivedQty / LB_PER_TON)}
-                          </span>
-                          <span className="text-muted-foreground">
-                            {" "}
-                            / {formatTons(line.quantity / LB_PER_TON)}
-                          </span>
-                        </span>
-                        <span className="text-muted-foreground text-[11px]">
-                          {rollDetailText(line.quantity, line)}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="text-xs whitespace-nowrap tabular">
-                        <span className="font-medium">{formatNumber(line.receivedQty)}</span>
-                        <span className="text-muted-foreground">
-                          {" "}
-                          / {formatNumber(line.quantity)} {line.unitCode}
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                  {line.sentQty > 0 && (
-                    <div className="text-muted-foreground mt-0.5 text-[11px] tabular">
-                      {formatNumber(line.sentQty)} sent out
-                    </div>
-                  )}
-                </Td>
-                {showValues && (
-                  <Td className="text-right tabular">
-                    <div className="font-medium">{formatAmount(line.value, currency)}</div>
-                    {line.localValue !== null && (
-                      <div className="text-muted-foreground text-[11px]">
-                        {formatAmount(line.localValue, HOME_CURRENCY)} {HOME_CURRENCY}
-                      </div>
-                    )}
-                    <div className="text-muted-foreground text-[11px]">
-                      {formatAmount(line.price, currency)}{" "}
-                      {line.priceBasis === "per_msf"
-                        ? "/ MSF"
-                        : line.priceBasis === "per_ton"
-                          ? `/ t${
-                              line.lbPerMsf && line.price !== null
-                                ? ` · ${formatAmount(perTonToPerMsf(line.price, line.lbPerMsf), currency)} / MSF`
-                                : ""
-                            }`
-                          : `/ ${line.unitCode || "unit"}`}
-                    </div>
-                  </Td>
-                )}
-                <Td className="pr-5">
-                  <div className="flex flex-col items-start gap-1">
-                    <PoLineStatusBadge status={line.status} />
-                    {onSendOut && !settled && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="-ml-2 h-6 px-2 text-xs"
-                        onClick={() => onSendOut(line)}
-                      >
-                        <SendIcon className="size-3" />
-                        Send out
-                      </Button>
-                    )}
-                    <FollowUpFlag count={openFollowUps.filter((id) => id === line.id).length} />
-                  </div>
-                </Td>
-                {canEditLines && (
-                  <Td className="pr-5">
-                    <PoLineActions order={order} line={line} />
-                  </Td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
+  const followUpsOf = (line: PurchaseOrderLine) =>
+    openFollowUps.filter((id) => id === line.id).length;
+  /** `column`, when any line has something in it. */
+  const when = (
+    has: (line: PurchaseOrderLine) => boolean,
+    column: Column<PurchaseOrderLine>,
+  ): ReadonlyArray<Column<PurchaseOrderLine>> => (lines.some(has) ? [column] : []);
 
-function Th({
-  children,
-  className,
-}: {
-  readonly children?: ReactNode;
-  readonly className?: string;
-}) {
-  return (
-    <th className={cn("border-b px-2 pb-2 text-left font-medium whitespace-nowrap", className)}>
-      {children}
-    </th>
-  );
-}
+  const columns: ReadonlyArray<Column<PurchaseOrderLine>> = [
+    {
+      header: "#",
+      cell: (l) => <span className="text-muted-foreground font-mono text-xs">{l.lineNo}</span>,
+      sort: (l) => l.lineNo,
+    },
+    ...when((l) => l.partNo !== null, {
+      header: "Part",
+      cell: (l) => <LinePart line={l} />,
+      sort: (l) => l.partNo,
+    }),
+    {
+      header: "Description",
+      priority: 1,
+      className: fillColumn,
+      cell: (l) => <FillText text={l.description} className="font-medium" />,
+      sort: (l) => l.description,
+    },
+    ...when((l) => l.tooling !== null, { header: "Tool", cell: (l) => <ToolCell line={l} /> }),
+    ...when((l) => (l.tooling?.specNos.length ?? 0) > 0, {
+      header: "For items",
+      priority: 1,
+      cell: (l) => <ToolItems line={l} />,
+    }),
+    ...when((l) => toolSpecText(l) !== "", {
+      header: "Specification",
+      priority: 2,
+      cell: (l) => <CutShort text={toolSpecText(l)} className="max-w-72" />,
+    }),
+    ...when((l) => l.tooling !== null && (l.tooling.drawing !== null || needsDrawing(l)), {
+      header: "Drawing",
+      cell: (l) => <ToolDrawing line={l} />,
+    }),
+    ...when((l) => l.tooling !== null && l.tooling.matches !== null, {
+      header: "Checked",
+      priority: 1,
+      cell: (l) => <ToolCheck line={l} />,
+    }),
+    ...when((l) => l.worksOrderNo !== null, {
+      header: "Job",
+      priority: 1,
+      cell: (l) =>
+        l.worksOrderNo === null ? (
+          "—"
+        ) : (
+          <span data-whole="">
+            <JobLink woNo={l.worksOrderNo} />
+            {l.jobOperationSeq !== null && (
+              <span className="text-muted-foreground">, step {l.jobOperationSeq}</span>
+            )}
+          </span>
+        ),
+      sort: (l) => l.worksOrderNo,
+    }),
+    ...when((l) => (forWhom.get(l.id)?.linkedOrderNo ?? null) !== null, {
+      header: "For order",
+      priority: 2,
+      cell: (l) => {
+        const line = forWhom.get(l.id);
+        if (!line || line.linkedOrderNo === null) return "—";
+        return (
+          <OrderLink orderNo={line.linkedOrderNo}>
+            {line.linkedOrderNo}
+            {line.linkedOrderLineNo === null ? "" : `/${line.linkedOrderLineNo}`}
+          </OrderLink>
+        );
+      },
+      sort: (l) => forWhom.get(l.id)?.linkedOrderNo,
+    }),
+    ...when((l) => (forWhom.get(l.id)?.customerCode ?? null) !== null, {
+      header: "Customer",
+      priority: 3,
+      cell: (l) => {
+        const line = forWhom.get(l.id);
+        const name = line?.customerName ?? line?.customerCode;
+        return (
+          <CutShort text={name} className="max-w-40">
+            {line?.customerCode && (
+              <CustomerLink code={line.customerCode}>
+                <span className="font-sans">{name}</span>
+              </CustomerLink>
+            )}
+          </CutShort>
+        );
+      },
+      sort: (l) => forWhom.get(l.id)?.customerName,
+    }),
+    ...when((l) => (forWhom.get(l.id)?.specNo ?? null) !== null, {
+      header: "Item",
+      priority: 3,
+      cell: (l) => {
+        const line = forWhom.get(l.id);
+        return line && line.specNo !== null ? (
+          <SpecLink specNo={line.specNo} versionNo={line.specVersionNo} />
+        ) : (
+          "—"
+        );
+      },
+      sort: (l) => forWhom.get(l.id)?.specNo,
+    }),
+    ...when((l) => poLineItemCode(l) !== null, {
+      header: "Supplier's PO",
+      priority: 1,
+      cell: (l) =>
+        poLineItemCode(l) === null ? (
+          "—"
+        ) : (
+          <span
+            className="font-mono text-[0.93em]"
+            data-whole=""
+            data-testid={`line-supplier-po-${l.lineNo}`}
+            title="The PO number the supplier puts on the load tag: the item's disguised code after the PO number"
+          >
+            {supplierPoRef(order.poNo, poLineItemCode(l))}
+          </span>
+        ),
+    }),
+    ...when((l) => millScoresText(l) !== null, {
+      header: "Mill scores",
+      priority: 1,
+      cell: (l) =>
+        millScoresText(l) === null ? (
+          "—"
+        ) : (
+          <span data-whole="" data-testid={`line-mill-scores-${l.lineNo}`}>
+            {millScoresText(l)}
+          </span>
+        ),
+    }),
+    ...when((l) => l.supplierRef !== "", {
+      header: "Supplier ref",
+      priority: 2,
+      cell: (l) => <CutShort text={l.supplierRef} className="max-w-36" />,
+      sort: (l) => l.supplierRef,
+    }),
+    ...when((l) => l.packSize !== null, {
+      header: "Pack",
+      priority: 3,
+      cell: (l) => (l.packSize === null ? "—" : `Packs of ${formatNumber(l.packSize)}`),
+    }),
+    ...when((l) => chargeToText(l) !== "", {
+      header: "Charge to",
+      priority: 2,
+      cell: (l) => <CutShort text={chargeToText(l)} className="max-w-56" />,
+      sort: chargeToText,
+    }),
+    { header: "Due", cell: (l) => formatDate(l.dueOn), sort: (l) => l.dueOn },
+    ...when((l) => l.dueOn !== null && !isSettled(l), {
+      header: "When",
+      priority: 1,
+      cell: (l) => {
+        if (l.dueOn === null || isSettled(l)) return "";
+        const due = dueState(l.dueOn);
+        return (
+          <span
+            className={
+              due === "late"
+                ? "text-critical-ink font-medium"
+                : due === "soon"
+                  ? "text-warning-ink font-medium"
+                  : "text-muted-foreground"
+            }
+          >
+            {formatDue(l.dueOn)}
+          </span>
+        );
+      },
+    }),
+    {
+      header: "Received",
+      numeric: true,
+      cell: (l) => (
+        <span className="inline-flex items-center gap-3">
+          <ReceiptBar
+            received={l.receivedQty}
+            ordered={l.quantity}
+            cancelled={l.status === "cancelled"}
+            // The figures beside it say the same: on a laptop it gives way to them.
+            className="hidden w-14 2xl:block"
+          />
+          <span>
+            <span className="font-medium">
+              {isRoll(l) ? formatTons(l.receivedQty / LB_PER_TON) : formatNumber(l.receivedQty)}
+            </span>
+            <span className="text-muted-foreground">
+              {" "}
+              /{" "}
+              {isRoll(l)
+                ? formatTons(l.quantity / LB_PER_TON)
+                : `${formatNumber(l.quantity)} ${l.unitCode}`}
+            </span>
+          </span>
+        </span>
+      ),
+      sort: (l) => l.receivedQty,
+    },
+    ...when(isRoll, {
+      header: "Weight and length",
+      priority: 2,
+      numeric: true,
+      cell: (l) => (isRoll(l) ? rollDetailText(l.quantity, l) : "—"),
+    }),
+    ...when((l) => l.sentQty > 0, {
+      header: "Sent out",
+      priority: 1,
+      numeric: true,
+      cell: (l) => (l.sentQty > 0 ? formatNumber(l.sentQty) : "—"),
+      sort: (l) => l.sentQty,
+    }),
+    ...(showValues
+      ? [
+          {
+            header: "Price",
+            numeric: true,
+            cell: (l: PurchaseOrderLine) => (
+              <>
+                {formatAmount(l.price, currency)}{" "}
+                <span className="text-muted-foreground">{perText(l)}</span>
+              </>
+            ),
+            sort: (l: PurchaseOrderLine) => l.price,
+          },
+          ...when((l) => rollPricePerMsf(l) !== null, {
+            header: "Per MSF",
+            priority: 3,
+            numeric: true,
+            cell: (l) => formatAmount(rollPricePerMsf(l), currency),
+          }),
+        ]
+      : []),
+    ...when((l) => l.discountPct > 0, {
+      header: "Discount",
+      priority: 2,
+      numeric: true,
+      cell: (l) => (l.discountPct > 0 ? `${formatNumber(l.discountPct)}% off` : "—"),
+    }),
+    ...(showValues
+      ? [
+          {
+            header: "Value",
+            numeric: true,
+            cell: (l: PurchaseOrderLine) => (
+              <span className="font-medium">{formatAmount(l.value, currency)}</span>
+            ),
+            sort: (l: PurchaseOrderLine) => l.value,
+          },
+          ...when((l) => l.localValue !== null, {
+            header: `Value in ${HOME_CURRENCY}`,
+            priority: 2,
+            numeric: true,
+            cell: (l) =>
+              l.localValue === null
+                ? "—"
+                : `${formatAmount(l.localValue, HOME_CURRENCY)} ${HOME_CURRENCY}`,
+            sort: (l) => l.localValue,
+          }),
+        ]
+      : []),
+    {
+      header: "Status",
+      cell: (l) => <PoLineStatusBadge status={l.status} />,
+      sort: (l) => l.status,
+    },
+    ...when((l) => followUpsOf(l) > 0, {
+      header: "Follow-ups",
+      priority: 1,
+      cell: (l) => <FollowUpFlag count={followUpsOf(l)} />,
+      sort: followUpsOf,
+    }),
+    ...(canEditLines || onSendOut
+      ? [
+          {
+            header: "",
+            className: "text-right",
+            cell: (l: PurchaseOrderLine) => (
+              <span className="inline-flex items-center justify-end gap-1">
+                {onSendOut && !isSettled(l) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs"
+                    onClick={() => onSendOut(l)}
+                  >
+                    <SendIcon className="size-3" />
+                    Send out
+                  </Button>
+                )}
+                {canEditLines && <PoLineActions order={order} line={l} />}
+              </span>
+            ),
+          },
+        ]
+      : []),
+  ];
 
-function Td({
-  children,
-  className,
-}: {
-  readonly children?: ReactNode;
-  readonly className?: string;
-}) {
   return (
-    <td
-      className={cn(
-        "border-border/70 border-b px-2 py-2.5 align-middle whitespace-nowrap",
-        className,
-      )}
-    >
-      {children}
-    </td>
+    <DataTable
+      rows={lines}
+      columns={columns}
+      rowKey={(l) => l.id}
+      rowProps={(l) => (l.status === "cancelled" ? { className: "opacity-60" } : {})}
+    />
   );
 }
 

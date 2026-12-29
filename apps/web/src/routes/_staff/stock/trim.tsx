@@ -16,6 +16,7 @@ import {
   MoveToTrimDialog,
   type TrimFrom,
 } from "@/components/stock/move-to-trim-dialog";
+import { OneLine } from "@/components/stock/one-line";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { WarehouseUseDialog, type WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatMoney, formatNumber, qty, text } from "@/lib/format";
+import { dateTime, formatDate, formatMoney, formatNumber, qty } from "@/lib/format";
 import { inchText } from "@/lib/units";
 import {
   boardLotsAtom,
@@ -83,6 +84,8 @@ function TrimPage() {
     }
   };
 
+  const canRack = canCall("moveTrimToRack");
+  const canUse = canCall("recordWarehouseUse");
   const lotColumns: ReadonlyArray<Column<BoardLot>> = [
     {
       header: "Trim",
@@ -91,46 +94,48 @@ function TrimPage() {
           <Code>{l.partNo}</Code>
         </PartLink>
       ),
+      sort: (l) => l.partNo,
     },
-    { header: "PO", cell: (l) => poRefText(l.poRef) },
-    { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true },
+    { header: "PO", cell: (l) => poRefText(l.poRef), sort: (l) => l.poRef },
+    { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true, sort: (l) => l.sheets },
     {
       header: "Held for",
       cell: (l) => (l.worksOrderNo === null ? "Free" : <JobLink woNo={l.worksOrderNo} />),
+      sort: (l) => l.worksOrderNo,
       priority: 2,
     },
-    { header: "Moved", cell: (l) => formatDate(l.receivedAt), priority: 2 },
-    ...(canCall("moveTrimToRack")
-      ? [
-          {
-            header: "",
-            keep: true,
-            cell: (l: BoardLot) =>
-              l.worksOrderNo === null && settings !== null && l.sheets < settings.minSheets ? (
-                <Button size="sm" variant="ghost" onClick={() => void moveRestToRack(l)}>
-                  Move rest to rack
-                </Button>
-              ) : null,
-          },
-        ]
-      : []),
-    ...(canCall("recordWarehouseUse")
+    {
+      header: "Moved",
+      cell: (l) => formatDate(l.receivedAt),
+      sort: (l) => l.receivedAt.toISOString(),
+      priority: 2,
+    },
+    ...(canRack || canUse
       ? [
           {
             header: "",
             keep: true,
             cell: (l: BoardLot) =>
               l.worksOrderNo === null ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    setUsing({ id: l.partId, partNo: l.partNo, free: l.sheets, kind: "board" })
-                  }
-                >
-                  <WarehouseIcon />
-                  Used in warehouse
-                </Button>
+                <div className="flex justify-end gap-1">
+                  {canRack && settings !== null && l.sheets < settings.minSheets && (
+                    <Button size="sm" variant="ghost" onClick={() => void moveRestToRack(l)}>
+                      Move rest to rack
+                    </Button>
+                  )}
+                  {canUse && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setUsing({ id: l.partId, partNo: l.partNo, free: l.sheets, kind: "board" })
+                      }
+                    >
+                      <WarehouseIcon />
+                      Used in warehouse
+                    </Button>
+                  )}
+                </div>
               ) : null,
           },
         ]
@@ -138,7 +143,7 @@ function TrimPage() {
   ];
 
   const moveColumns: ReadonlyArray<Column<TrimMove>> = [
-    { header: "When", cell: (m) => dateTime(m.createdAt) },
+    { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt.toISOString() },
     {
       header: "From",
       cell: (m) =>
@@ -148,14 +153,32 @@ function TrimPage() {
           </span>
         ) : (
           <span>
-            Stock board <Code>{m.fromPartNo ?? ""}</Code> ({qty(m.fromQuantity)})
+            Stock board <Code>{m.fromPartNo ?? ""}</Code>
           </span>
         ),
-      wrap: true,
+      sort: (m) =>
+        m.source === "job" && m.fromWoNo !== null
+          ? `Job ${m.fromWoNo}`
+          : `Stock board ${m.fromPartNo ?? ""}`,
     },
-    { header: "Trim", cell: (m) => <Code>{m.partNo}</Code> },
-    { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true },
-    { header: "PO", cell: (m) => poRefText(m.poRef) },
+    {
+      header: "Board sheets",
+      cell: (m) => (m.source === "job" && m.fromWoNo !== null ? "—" : qty(m.fromQuantity)),
+      numeric: true,
+      sort: (m) => (m.source === "job" && m.fromWoNo !== null ? null : m.fromQuantity),
+      priority: 1,
+    },
+    {
+      header: "Trim",
+      cell: (m) => (
+        <PartLink partId={m.partId}>
+          <Code>{m.partNo}</Code>
+        </PartLink>
+      ),
+      sort: (m) => m.partNo,
+    },
+    { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true, sort: (m) => m.quantity },
+    { header: "PO", cell: (m) => poRefText(m.poRef), sort: (m) => m.poRef },
     ...(seesCosts
       ? [
           {
@@ -163,17 +186,29 @@ function TrimPage() {
             numeric: true,
             cell: (m: TrimMove) =>
               m.source === "stock" && m.writeOffValue !== null ? formatMoney(m.writeOffValue) : "—",
+            sort: (m: TrimMove) => (m.source === "stock" ? m.writeOffValue : null),
           },
         ]
       : []),
     {
       header: "Reason",
-      cell: (m) =>
-        text([m.reason, m.belowCutOff ? "under the cut-off" : ""].filter(Boolean).join(" · ")),
-      wrap: true,
+      cell: (m) => <OneLine fill>{m.reason}</OneLine>,
+      sort: (m) => m.reason,
+      className: "w-full",
       priority: 2,
     },
-    { header: "By", cell: (m) => text(m.createdByName), priority: 3 },
+    {
+      header: "Under cut-off",
+      cell: (m) => (m.belowCutOff ? "Yes" : "—"),
+      sort: (m) => (m.belowCutOff ? "Yes" : null),
+      priority: 3,
+    },
+    {
+      header: "By",
+      cell: (m) => <OneLine>{m.createdByName}</OneLine>,
+      sort: (m) => m.createdByName,
+      priority: 3,
+    },
   ];
 
   return (

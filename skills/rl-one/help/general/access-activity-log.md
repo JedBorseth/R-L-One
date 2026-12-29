@@ -16,7 +16,7 @@ Setup → Company and access → **Users and roles** → **Activity** tab. Admin
 "Every role given or taken away, and every account disabled or enabled", newest first:
 
 - **When** the change was made.
-- **User**: whose access changed (name and email).
+- **User** and **Email**: whose access changed.
 - **Change**: "Given Sales / CSR", "Quoting taken away", "Disabled" or "Enabled".
 - **By**: the admin who made it, or "Configuration (ADMIN_EMAILS)" when RL One gave the Admin
   role to someone listed as an admin by configuration.

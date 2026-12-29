@@ -112,12 +112,21 @@ const ALL: QuoteFilter = {};
 
 const columnHelper = createDataTableColumns<QuoteSummary>();
 
+/**
+ * A second badge in the Status cell: in compact view it goes beside the first as coloured words,
+ * without the pill and dot, so the row stays on one line and the column hardly widens.
+ */
+const besideStatus =
+  "compact:[&>span]:h-auto compact:[&>span]:bg-transparent compact:[&>span]:px-0 compact:[&>span]:text-[11px] compact:[&>span>span]:hidden";
+
 const muted = <span className="text-muted-foreground/50">—</span>;
 
 function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
   const { isOpen, noun, minMarginPct } = useContext(OpenPricesContext);
   return (
-    <div className="max-w-[260px] min-w-[180px]">
+    // In compact view its own width doesn't count (`contain`): it takes the room the other columns
+    // leave, so that they can say everything on one line.
+    <div className="max-w-[260px] min-w-[180px] compact:max-w-none compact:[contain:inline-size]">
       <div className="flex items-baseline gap-1.5">
         <span className="truncate font-medium">{q.title || "Untitled"}</span>
         <PriceCount quote={q} noun={noun} />
@@ -163,7 +172,7 @@ const columns = columnHelper.columns([
     cell: (info) => {
       const q = info.row.original;
       return (
-        <div className="grid gap-0.5">
+        <div className="grid gap-0.5 compact:flex compact:items-baseline compact:gap-1.5">
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <Code>{info.getValue()}</Code>
             <ItemFlags ids={q.flagIds} />
@@ -171,8 +180,13 @@ const columns = columnHelper.columns([
           {q.replacedBy !== null ? (
             <span className="text-muted-foreground text-[11px]">Replaced by {q.replacedBy}</span>
           ) : q.versionCount > 1 ? (
-            <span className="text-muted-foreground text-[11px]">
-              Version {q.versionNo} of {q.versionCount}
+            <span
+              className="text-muted-foreground text-[11px]"
+              title={`Version ${q.versionNo} of ${q.versionCount}`}
+            >
+              <span className="compact:hidden">Version </span>
+              <span className="hidden compact:inline">v</span>
+              {q.versionNo} of {q.versionCount}
             </span>
           ) : null}
         </div>
@@ -203,7 +217,7 @@ const columns = columnHelper.columns([
       id: "title",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
       cell: (info) => <TitleCell quote={info.row.original} />,
-      meta: { wrap: true, label: "Title" },
+      meta: { wrap: true, label: "Title", cellClassName: "compact:w-full" },
     },
   ),
   columnHelper.accessor("quoteType", {
@@ -246,15 +260,21 @@ const columns = columnHelper.columns([
     cell: (info) => {
       const q = info.row.original;
       return (
-        <div className="grid justify-items-start gap-0.5">
+        <div className="grid justify-items-start gap-0.5 compact:flex compact:items-center compact:gap-1.5">
           <QuoteStatusBadge status={info.getValue()} />
           {/* Where it stands with the approvers, while that decides whether it can go out. */}
           {(q.status === "draft" || q.status === "sent") &&
             approvalKey(q) !== null &&
             !info.table.getColumn("approval")?.getIsVisible() && (
-              <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
+              <span className={besideStatus}>
+                <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
+              </span>
             )}
-          {q.aiUnreviewed && <AiUncheckedBadge />}
+          {q.aiUnreviewed && (
+            <span className={besideStatus}>
+              <AiUncheckedBadge />
+            </span>
+          )}
           {q.status === "lost" && q.lostReason && (
             <span className="text-muted-foreground text-[11px]">{q.lostReason}</span>
           )}
@@ -282,7 +302,7 @@ const columns = columnHelper.columns([
       const q = info.row.original;
       const expired = isExpired(q);
       return (
-        <div className="tabular whitespace-nowrap">
+        <div className="tabular whitespace-nowrap compact:flex compact:items-baseline compact:gap-1.5">
           <div className="text-muted-foreground">{formatDate(info.getValue())}</div>
           {(q.status === "draft" || q.status === "sent") && (
             <div
@@ -292,8 +312,10 @@ const columns = columnHelper.columns([
                   ? "text-warning-ink font-medium"
                   : "text-muted-foreground/70 compact:hidden",
               )}
+              title={`Valid to ${formatDate(q.validUntil)}`}
             >
-              {expired ? "expired" : "valid to"} {formatDate(q.validUntil)}
+              {expired ? "expired" : "valid to"}
+              <span className="compact:hidden"> {formatDate(q.validUntil)}</span>
             </div>
           )}
         </div>

@@ -4,6 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { condensedTable } from "@/components/data-table/condensed";
 import { insertSeq } from "@/components/production/route-editor";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
@@ -269,7 +270,7 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
         description="The route has changes that are not saved. Leaving now throws them away."
       />
       <div className="overflow-x-auto rounded-md border">
-        <Table>
+        <Table className={condensedTable}>
           <TableHeader>
             <TableRow>
               <TableHead className="w-24">Seq</TableHead>
@@ -279,7 +280,9 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
               <TableHead className="w-28">Setup (min)</TableHead>
               <TableHead className="w-32">Run speed (/h)</TableHead>
               <TableHead className="w-24">Operators</TableHead>
-              <TableHead className="w-28" />
+              <TableHead className="w-28">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

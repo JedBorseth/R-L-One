@@ -12,9 +12,10 @@ import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
+import { OneLine } from "@/components/stock/one-line";
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
-import { date, label, money, qty, text, todayIso } from "@/lib/format";
+import { date, label, money, qty, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
@@ -28,7 +29,8 @@ export const Route = createFileRoute("/_staff/stock/valuation")({
   component: ValuationPage,
 });
 
-const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
+/** The columns both tables start with. */
+const partColumns: ReadonlyArray<Column<StockValuationLine | MinimumStockLine>> = [
   {
     header: "Part",
     cell: (l) => (
@@ -36,30 +38,37 @@ const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
         <PartNo partNo={l.partNo} inline plain />
       </PartLink>
     ),
+    sort: (l) => l.partNo,
   },
-  { header: "Kind", cell: (l) => label(l.kind) },
-  { header: "Description", cell: (l) => text(l.description), className: "max-w-sm truncate" },
-  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Value", cell: (l) => money(l.value), numeric: true },
+  { header: "Kind", cell: (l) => label(l.kind), sort: (l) => label(l.kind), priority: 3 },
+  {
+    header: "Description",
+    cell: (l) => <OneLine fill>{l.description}</OneLine>,
+    sort: (l) => l.description,
+    className: "w-full",
+  },
+];
+
+const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
+  ...partColumns,
+  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
+  { header: "Value", cell: (l) => money(l.value), numeric: true, sort: (l) => l.value },
 ];
 
 const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
+  ...partColumns,
+  { header: "Minimum", cell: (l) => qty(l.minStock), numeric: true, sort: (l) => l.minStock },
   {
-    header: "Part",
-    cell: (l) => (
-      <PartLink partId={l.partId}>
-        <PartNo partNo={l.partNo} inline plain />
-      </PartLink>
-    ),
+    header: "Re-order",
+    cell: (l) => qty(l.reorderLevel),
+    numeric: true,
+    sort: (l) => l.reorderLevel,
+    priority: 2,
   },
-  { header: "Kind", cell: (l) => label(l.kind) },
-  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
-  { header: "Minimum", cell: (l) => qty(l.minStock), numeric: true },
-  { header: "Re-order", cell: (l) => qty(l.reorderLevel), numeric: true },
-  { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
-  { header: "Free", cell: (l) => qty(l.free), numeric: true },
-  { header: "On order", cell: (l) => qty(l.onOrder), numeric: true },
-  { header: "Shortfall", cell: (l) => qty(l.shortfall), numeric: true },
+  { header: "Physical", cell: (l) => qty(l.physical), numeric: true, sort: (l) => l.physical },
+  { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
+  { header: "On order", cell: (l) => qty(l.onOrder), numeric: true, sort: (l) => l.onOrder },
+  { header: "Shortfall", cell: (l) => qty(l.shortfall), numeric: true, sort: (l) => l.shortfall },
 ];
 
 function ValuationPage() {

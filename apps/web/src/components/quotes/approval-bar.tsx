@@ -7,6 +7,7 @@ import { AlertTriangleIcon, CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
+import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -371,7 +372,7 @@ function SubmitForm({
         </p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
-          <table className="w-full text-sm">
+          <table className={cn("w-full text-sm", condensedTable)}>
             <thead className="text-muted-foreground bg-muted/50 text-xs">
               <tr>
                 <th className="px-3 py-2 text-right font-medium">Quantity</th>
@@ -596,7 +597,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
   return (
     <div className={cn("space-y-2", compact && "mt-3")}>
       <div className="overflow-x-auto rounded-md border">
-        <table className="w-full min-w-[480px] text-sm">
+        <table className={cn("w-full min-w-[480px] text-sm", condensedTable)}>
           <thead className="text-muted-foreground bg-muted/50 text-xs">
             <tr>
               <th className="px-3 py-2 text-right font-medium">Quantity</th>
@@ -616,10 +617,12 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                 <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
                 <td className="px-3 py-1.5 text-right">{unitPrice(b.unitCost)}</td>
                 <td className="px-3 py-1.5 text-right">
-                  {unitPrice(b.unitPrice)}
-                  {b.priceOverride && (
-                    <span className="text-muted-foreground block text-[11px]">typed price</span>
-                  )}
+                  <span className={cn(cellWithNote, "items-end compact:justify-end")}>
+                    {unitPrice(b.unitPrice)}
+                    {b.priceOverride && (
+                      <span className="text-muted-foreground text-xs">typed price</span>
+                    )}
+                  </span>
                 </td>
                 <td className="px-3 py-1.5 text-right">
                   {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}

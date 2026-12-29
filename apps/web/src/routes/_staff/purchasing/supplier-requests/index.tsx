@@ -9,8 +9,9 @@ import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { SpecLink, SupplierLink } from "@/components/links";
+import { SpecLink } from "@/components/links";
 import { PagedView } from "@/components/paged-view";
+import { CutShort, fillColumn, SupplierCell } from "@/components/purchasing/cells";
 import {
   blankItem,
   type ItemDraft,
@@ -69,43 +70,54 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
         {r.requestNo}
       </Link>
     ),
+    sort: (r) => r.requestNo,
   },
-  { header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
+  { header: "Status", cell: (r) => <StatusBadge status={r.status} />, sort: (r) => r.status },
   {
     header: "Supplier",
-    cell: (r) => (
-      <span>
-        <SupplierLink code={r.supplierCode} />{" "}
-        <span className="text-muted-foreground">{r.supplierName}</span>
-      </span>
-    ),
+    cell: (r) => <SupplierCell code={r.supplierCode} name={r.supplierName} />,
+    sort: (r) => r.supplierName,
   },
   {
     header: "Item",
+    cell: (r) => (r.specNo ? <SpecLink specNo={r.specNo} /> : "—"),
+    sort: (r) => r.specNo,
+  },
+  {
+    header: "Description",
+    className: fillColumn,
     cell: (r) => (
-      <span>
-        {r.specNo && (
-          <>
-            <SpecLink specNo={r.specNo} />{" "}
-          </>
-        )}
-        <span className="text-muted-foreground">{r.description}</span>
+      <span
+        data-whole=""
+        title={r.description}
+        className="text-muted-foreground flex min-w-40 [contain:inline-size]"
+      >
+        <span className="min-w-0 truncate">{r.description}</span>
         {r.items.length > 1 && (
-          <span className="text-muted-foreground"> and {r.items.length - 1} more</span>
+          <span className="shrink-0 whitespace-pre"> and {r.items.length - 1} more</span>
         )}
       </span>
     ),
-    className: "max-w-xs truncate",
+    sort: (r) => r.description,
   },
   {
     header: "Quantities",
-    cell: (r) =>
-      r.items.length > 1
-        ? `${r.items.length} items`
-        : r.breaks.map((b) => qty(b.quantity)).join(" / "),
+    cell: (r) => (
+      <CutShort
+        text={
+          r.items.length > 1
+            ? `${r.items.length} items`
+            : r.breaks.map((b) => qty(b.quantity)).join(" / ")
+        }
+      />
+    ),
   },
-  { header: "Reply by", cell: (r) => date(r.replyBy) },
-  { header: "Sent", cell: (r) => (r.sentAt ? date(businessDate(r.sentAt)) : "—") },
+  { header: "Reply by", cell: (r) => date(r.replyBy), sort: (r) => r.replyBy },
+  {
+    header: "Sent",
+    cell: (r) => (r.sentAt ? date(businessDate(r.sentAt)) : "—"),
+    sort: (r) => r.sentAt?.getTime(),
+  },
 ];
 
 function SupplierRequestsPage() {

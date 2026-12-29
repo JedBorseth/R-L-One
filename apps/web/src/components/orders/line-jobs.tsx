@@ -4,7 +4,9 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ExternalLinkIcon, PrinterIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { StatusBadge } from "@/components/app/page";
+import { Code, StatusBadge } from "@/components/app/page";
+import type { SubRow } from "@/components/data-table/data-table";
+import { JobLink } from "@/components/links";
 import { boardStateTone, boardStatusText } from "@/components/production/board-status";
 import { JobSheetDocument } from "@/components/production/job-sheet-document";
 import { Button } from "@/components/ui/button";
@@ -60,70 +62,105 @@ export function OrderLineJobsProvider({
 export const useLineJobs = (lineId: number): ReadonlyArray<OrderLineJob> =>
   useContext(LineJobsContext).get(lineId) ?? [];
 
+/** Every line's jobs by the line's id; empty while loading. */
+export const useOrderLineJobs = (): ReadonlyMap<number, ReadonlyArray<OrderLineJob>> =>
+  useContext(LineJobsContext);
+
+/** The line's own job among its jobs: not one that makes a component of its kit. */
+const ownJob = (jobs: ReadonlyArray<OrderLineJob>) =>
+  jobs.find((job) => job.kitWoNo === null) ?? jobs[0];
+
 /** "Job 30012345", or "Component job 30012346" for a kit component's. */
 export const jobLabel = (job: OrderLineJob) =>
   job.kitWoNo === null ? `Job ${job.woNo}` : `Component job ${job.woNo}`;
 
-/** "On Jumbo · 0 of 550", "At a supplier · 200 of 550", "Complete · 550 of 550". */
-export const jobProgressText = (job: OrderLineJob): string => {
-  const made = `${formatInteger(job.madeQty)} of ${formatInteger(job.quantity)}`;
+/** Where a job has got: "On Jumbo", "At a supplier", "Complete". */
+export const jobStateText = (job: OrderLineJob): string => {
   if (job.status === "cancelled") return "Job cancelled";
-  if (job.status === "complete") {
-    return job.bookedToStockQty > 0
-      ? `Complete · ${made} · ${formatInteger(job.bookedToStockQty)} to stock`
-      : `Complete · ${made}`;
-  }
-  if (!job.hasRoute) return `No route yet · ${made}`;
-  if (job.nextMachineCode === null) return `Every step done · ${made}`;
-  if (job.nextMachineCode === "outwork") return `At a supplier · ${made}`;
-  return `On ${job.nextMachineName ?? job.nextMachineCode} · ${made}`;
+  if (job.status === "complete") return "Complete";
+  if (!job.hasRoute) return "No route yet";
+  if (job.nextMachineCode === null) return "Every step done";
+  if (job.nextMachineCode === "outwork") return "At a supplier";
+  return `On ${job.nextMachineName ?? job.nextMachineCode}`;
 };
 
-/** "Job sheet: To print" or "Job sheet: Printed", as on the job page. */
-export function JobSheetChip({ job }: { readonly job: OrderLineJob }) {
-  return job.jobSheetPrintedAt === null ? (
-    <StatusBadge tone="warning">Job sheet: To print</StatusBadge>
-  ) : (
-    <span title={`Printed ${dateTime(job.jobSheetPrintedAt)}`}>
-      <StatusBadge tone="success">Job sheet: Printed</StatusBadge>
-    </span>
-  );
+/** The order's jobs show where their board is: one of them is open and needs some. */
+export const showsBoard = (job: OrderLineJob) =>
+  (job.status === "open" || job.status === "in_progress") && job.boardState !== "not_needed";
+
+/** The order's jobs show what went into stock: one of them is complete with some. */
+export const showsToStock = (job: OrderLineJob) =>
+  job.status === "complete" && job.bookedToStockQty > 0;
+
+const dash = <span className="text-muted-foreground/50">—</span>;
+
+/**
+ * A job's facts on its order line, by the column each goes in: where it has got to, how many are
+ * made, how many went to stock, whether its sheet has gone to the floor, and its board. Dashes
+ * for a line with no job.
+ */
+export const jobCells = {
+  production: (job: OrderLineJob | undefined) =>
+    job ? <span data-testid={`line-job-${job.woNo}`}>{jobStateText(job)}</span> : dash,
+  made: (job: OrderLineJob | undefined) =>
+    job && job.status !== "cancelled"
+      ? `${formatInteger(job.madeQty)} of ${formatInteger(job.quantity)}`
+      : dash,
+  toStock: (job: OrderLineJob | undefined) =>
+    job && showsToStock(job) ? formatInteger(job.bookedToStockQty) : dash,
+  jobSheet: (job: OrderLineJob | undefined) => {
+    if (!job || job.status === "cancelled") return dash;
+    return job.jobSheetPrintedAt === null ? (
+      <StatusBadge tone="warning">To print</StatusBadge>
+    ) : (
+      <span title={`Printed ${dateTime(job.jobSheetPrintedAt)}`}>
+        <StatusBadge tone="success">Printed</StatusBadge>
+      </span>
+    );
+  },
+  board: (job: OrderLineJob | undefined) =>
+    job && showsBoard(job) ? (
+      <StatusBadge tone={boardStateTone[job.boardState]}>
+        {boardStatusText({ state: job.boardState, dueOn: job.boardDueOn })}
+      </StatusBadge>
+    ) : (
+      dash
+    ),
+} as const;
+
+/** One fact of a line's own job (`jobCells`), for the order's Lines table. */
+export function LineJobCell({
+  lineId,
+  fact,
+}: {
+  readonly lineId: number;
+  readonly fact: keyof typeof jobCells;
+}) {
+  return <>{jobCells[fact](ownJob(useLineJobs(lineId)))}</>;
 }
 
-/** One line's jobs: progress, sheet and board; a dash for a line with no job. */
-export function LineJobProgress({ lineId }: { readonly lineId: number }) {
-  const jobs = useLineJobs(lineId);
-  if (jobs.length === 0) return <span className="text-muted-foreground/50">—</span>;
-  return (
-    <div className="flex min-w-40 flex-col gap-1.5 py-1.5 compact:gap-0.5 compact:py-0.5">
-      {jobs.map((job) => {
-        const open = job.status === "open" || job.status === "in_progress";
-        return (
-          <div
-            key={job.woNo}
-            className="flex flex-col gap-1 leading-tight compact:gap-0.5"
-            data-testid={`line-job-${job.woNo}`}
-          >
-            <span className="max-w-56 text-[13px]">
-              {jobs.length > 1 && <span className="text-muted-foreground">{jobLabel(job)} · </span>}
-              {jobProgressText(job)}
-            </span>
-            {job.status !== "cancelled" && (
-              <span className="flex flex-wrap gap-1">
-                <JobSheetChip job={job} />
-                {open && job.boardState !== "not_needed" && (
-                  <StatusBadge tone={boardStateTone[job.boardState]}>
-                    {boardStatusText({ state: job.boardState, dueOn: job.boardDueOn })}
-                  </StatusBadge>
-                )}
-              </span>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+/**
+ * A kit line's component jobs, each a line of its own under the order line, in the same columns.
+ * None for any other line.
+ */
+export const componentJobRows = (jobs: ReadonlyArray<OrderLineJob>): ReadonlyArray<SubRow> => {
+  const own = ownJob(jobs);
+  return jobs
+    .filter((job) => job !== own)
+    .map((job) => ({
+      key: job.woNo,
+      cells: {
+        partNo: <Code className="text-muted-foreground">{job.partNo}</Code>,
+        description: <span className="text-muted-foreground">Component job</span>,
+        production: jobCells.production(job),
+        made: jobCells.made(job),
+        toStock: jobCells.toStock(job),
+        jobSheet: jobCells.jobSheet(job),
+        board: jobCells.board(job),
+        worksOrderNo: <JobLink woNo={job.woNo} />,
+      },
+    }));
+};
 
 /**
  * A job's sheet in a side panel, opened from its order without leaving it. Viewing records

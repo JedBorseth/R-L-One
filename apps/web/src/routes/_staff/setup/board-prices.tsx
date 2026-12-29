@@ -172,7 +172,7 @@ function Books({
       ) : (
         <>
           <PriceCheck books={active} today={today} />
-          <Panel title="Price books" contentClassName="px-0 pb-2">
+          <Panel title="Price books">
             <BookList
               books={books}
               selected={book?.code ?? null}

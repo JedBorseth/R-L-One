@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import { HistoryIcon, MinusIcon, PencilIcon, PlusIcon, RecycleIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Code, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { Code, Page, PageHeader, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { QueryView } from "@/components/query-view";
@@ -15,6 +15,7 @@ import {
   PalletHistoryDialog,
 } from "@/components/stock/empty-pallet-actions";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
+import { OneLine } from "@/components/stock/one-line";
 import { PalletSizeDialog } from "@/components/stock/pallet-size-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,18 @@ export const Route = createFileRoute("/_staff/stock/empty-pallets")({
   validateSearch: searchParams({ retired: boolean }),
   component: EmptyPalletsPage,
 });
+
+/** A size's one status: retired, short for its minimum or its jobs, or fine; none if not stocked. */
+const palletStatus = (s: EmptyPalletSize): { readonly tone: Tone; readonly label: string } | null =>
+  !s.active
+    ? { tone: "neutral", label: "Retired" }
+    : !s.stocked
+      ? null
+      : s.belowMin
+        ? { tone: "warning", label: "Below minimum" }
+        : Math.max(s.onHand, 0) + s.onOrder < s.demand
+          ? { tone: "critical", label: "Short for jobs" }
+          : { tone: "success", label: "OK" };
 
 /** The on hand of a stocked size, typed over to correct the count. Enter or leaving saves it. */
 function CountCell({
@@ -121,64 +134,67 @@ function EmptyPalletsPage() {
   const columns: ReadonlyArray<Column<EmptyPalletSize>> = [
     {
       header: "Size",
-      cell: (s) => (
-        <div>
-          <div className="font-medium">{s.description}</div>
-          <Code>{s.code}</Code>
-          {!s.active && (
-            <StatusBadge tone="neutral" className="ml-2">
-              Retired
-            </StatusBadge>
-          )}
-        </div>
-      ),
-      wrap: true,
+      cell: (s) => <span className="font-medium">{s.description}</span>,
+      sort: (s) => s.description,
     },
+    { header: "Code", cell: (s) => <Code>{s.code}</Code>, sort: (s) => s.code, priority: 3 },
     {
       header: "On hand",
       cell: (s) => <CountCell size={s} canCount={canCount} />,
       numeric: true,
+      sort: (s) => (s.stocked ? s.onHand : null),
     },
     {
       header: "On order",
       cell: (s) => (s.stocked && s.onOrder > 0 ? formatInteger(s.onOrder) : "—"),
       numeric: true,
+      sort: (s) => (s.stocked ? s.onOrder : null),
     },
     {
       header: "Minimum",
       cell: (s) => (s.stocked && s.minStock > 0 ? formatInteger(s.minStock) : "—"),
       numeric: true,
+      sort: (s) => (s.stocked ? s.minStock : null),
     },
     {
       header: "Jobs need",
-      cell: (s) =>
-        s.jobs === 0
-          ? "—"
-          : `${formatInteger(s.demand)} (${s.jobs} ${s.jobs === 1 ? "job" : "jobs"})`,
+      cell: (s) => (s.jobs === 0 ? "—" : formatInteger(s.demand)),
       numeric: true,
-      priority: 1,
+      sort: (s) => s.demand,
+    },
+    {
+      header: "Jobs",
+      cell: (s) => (s.jobs === 0 ? "—" : formatInteger(s.jobs)),
+      numeric: true,
+      sort: (s) => s.jobs,
+      priority: 2,
     },
     {
       header: "Last count",
       cell: (s) =>
-        s.lastCount === null ? (
-          "—"
-        ) : (
-          <div>
-            {formatInteger(s.lastCount.before)} → {formatInteger(s.lastCount.after)}
-            <div className="text-muted-foreground text-xs">
-              {formatDate(s.lastCount.at)}, {s.lastCount.byName}
-            </div>
-          </div>
-        ),
-      wrap: true,
+        s.lastCount === null
+          ? "—"
+          : `${formatInteger(s.lastCount.before)} → ${formatInteger(s.lastCount.after)}`,
+      numeric: true,
       priority: 1,
     },
     {
+      header: "Counted",
+      cell: (s) => formatDate(s.lastCount?.at),
+      sort: (s) => s.lastCount?.at.toISOString(),
+      priority: 1,
+    },
+    {
+      header: "Counted by",
+      cell: (s) => <OneLine>{s.lastCount?.byName}</OneLine>,
+      sort: (s) => s.lastCount?.byName,
+      priority: 3,
+    },
+    {
       header: "Supplier",
-      cell: (s) => s.supplierName ?? "—",
-      wrap: true,
-      priority: 2,
+      cell: (s) => <OneLine>{s.supplierName}</OneLine>,
+      sort: (s) => s.supplierName,
+      priority: 3,
     },
     ...(seesCosts
       ? [
@@ -186,6 +202,7 @@ function EmptyPalletsPage() {
             header: "Cost",
             cell: (s: EmptyPalletSize) => (s.price === null ? "—" : formatMoney(s.price)),
             numeric: true,
+            sort: (s: EmptyPalletSize) => s.price,
             priority: 2 as const,
           },
         ]
@@ -194,25 +211,23 @@ function EmptyPalletsPage() {
       header: "Usual order",
       cell: (s) => (s.stocked && s.orderQty > 0 ? formatInteger(s.orderQty) : "—"),
       numeric: true,
+      sort: (s) => (s.stocked ? s.orderQty : null),
       priority: 3,
     },
     {
       header: "Items",
       cell: (s) => (s.items > 0 ? formatInteger(s.items) : "—"),
       numeric: true,
+      sort: (s) => s.items,
       priority: 3,
     },
     {
       header: "Status",
-      cell: (s) =>
-        !s.stocked ? null : s.belowMin ? (
-          <StatusBadge tone="warning">Below minimum</StatusBadge>
-        ) : Math.max(s.onHand, 0) + s.onOrder < s.demand ? (
-          <StatusBadge tone="critical">Short for jobs</StatusBadge>
-        ) : (
-          <StatusBadge tone="success">OK</StatusBadge>
-        ),
-      priority: 2,
+      cell: (s) => {
+        const status = palletStatus(s);
+        return status && <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
+      },
+      sort: (s) => palletStatus(s)?.label,
     },
     {
       header: <span className="sr-only">Actions</span>,

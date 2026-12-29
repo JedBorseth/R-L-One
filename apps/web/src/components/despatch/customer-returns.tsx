@@ -13,10 +13,11 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
-import { useId, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
-import { cellWithNote } from "@/components/data-table/condensed";
+import { condensedTable } from "@/components/data-table/condensed";
+import { CutText } from "@/components/despatch/cut-text";
 import {
   CustomerLink,
   CustomerReturnLink,
@@ -50,6 +51,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { date, money, qty, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   creditCustomerReturnAtom,
   customerReturnsKey,
@@ -197,10 +199,12 @@ export function RecordReturnDialog({
         </DialogHeader>
         <div className="grid gap-4">
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
+            <table className={cn("w-full text-sm", condensedTable)}>
               <thead className="bg-muted/40 text-muted-foreground text-left text-xs">
                 <tr>
                   <th className="px-3 py-2 font-medium">Item</th>
+                  <th className="px-3 py-2 font-medium">Order / line</th>
+                  <th className="px-3 py-2 font-medium">Description</th>
                   <th className="px-3 py-2 text-right font-medium">Shipped</th>
                   <th className="px-3 py-2 text-right font-medium">Left to return</th>
                   <th className="px-3 py-2 font-medium">Returned</th>
@@ -214,9 +218,12 @@ export function RecordReturnDialog({
                     <tr key={line.id} className="border-t">
                       <td className="px-3 py-2">
                         <span className="font-mono">{line.partNo}</span>
-                        <span className="text-muted-foreground block max-w-56 truncate text-xs">
-                          Order {line.orderNo}/{line.lineNo} · {line.description}
-                        </span>
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {line.orderNo}/{line.lineNo}
+                      </td>
+                      <td className="text-muted-foreground w-1/4 px-3 py-2">
+                        <CutText className="min-w-28">{line.description}</CutText>
                       </td>
                       <td className="tabular px-3 py-2 text-right">{qty(line.quantity)}</td>
                       <td className="tabular px-3 py-2 text-right">{qty(left)}</td>
@@ -228,7 +235,7 @@ export function RecordReturnDialog({
                           min={0}
                           max={left}
                           step="any"
-                          className="w-28"
+                          className="w-24"
                           disabled={left <= 0}
                           value={draft.quantity}
                           onChange={(e) => setDraft(line.id, { quantity: e.target.value })}
@@ -501,6 +508,15 @@ export function ReturnCredit({ ret }: { readonly ret: CustomerReturn }) {
   );
 }
 
+/** Several links on one line, cut short when there are more than fit; `title` has them all. */
+function Listed({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <span data-whole="" className="block max-w-44 truncate" title={title}>
+      {children}
+    </span>
+  );
+}
+
 /** Returns as a table: on a BOL, an order or a credit note, or all of them. */
 export function CustomerReturnList({
   returns,
@@ -518,61 +534,113 @@ export function CustomerReturnList({
   const columns: ReadonlyArray<Column<CustomerReturn>> = [
     {
       header: "Return",
+      sort: (r) => r.returnNo,
       cell: (r) => <CustomerReturnLink returnNo={r.returnNo} />,
     },
-    { header: "Returned on", cell: (r) => date(r.returnedOn) },
+    { header: "Returned on", sort: (r) => r.returnedOn, cell: (r) => date(r.returnedOn) },
     ...(showCustomer
-      ? [
+      ? ([
+          {
+            header: "Code",
+            priority: 3,
+            sort: (r) => r.customerCode,
+            cell: (r) => <CustomerLink code={r.customerCode} />,
+          },
           {
             header: "Customer",
-            cell: (r: CustomerReturn) => (
-              <span className={cellWithNote}>
-                <CustomerLink code={r.customerCode} />
-                <span className="text-muted-foreground text-xs">{r.customerName}</span>
-              </span>
-            ),
+            className: "w-1/5",
+            sort: (r) => r.customerName,
+            cell: (r) => <CutText className="min-w-32">{r.customerName}</CutText>,
           },
-        ]
+        ] satisfies ReadonlyArray<Column<CustomerReturn>>)
       : []),
     ...(showDespatch
-      ? [
+      ? ([
           {
             header: "BOL",
-            cell: (r: CustomerReturn) => <DespatchLink despatchNo={r.despatchNo} />,
+            priority: 1,
+            sort: (r) => r.despatchNo,
+            cell: (r) => <DespatchLink despatchNo={r.despatchNo} />,
           },
-        ]
+        ] satisfies ReadonlyArray<Column<CustomerReturn>>)
       : []),
     {
       header: "Items",
+      sort: (r) => r.lines[0]?.partNo,
       cell: (r) => (
-        <span className="flex flex-col">
-          {r.lines.map((l) => (
-            <span key={l.id}>
-              <PartLink partId={l.partId}>{l.partNo}</PartLink>{" "}
-              <span className="text-muted-foreground text-xs">
-                <OrderLink orderNo={l.orderNo}>
-                  {l.orderNo}/{l.lineNo}
-                </OrderLink>
-              </span>
-            </span>
+        <Listed title={r.lines.map((l) => l.partNo).join(", ")}>
+          {r.lines.map((l, i) => (
+            <Fragment key={l.id}>
+              {i > 0 && ", "}
+              <PartLink partId={l.partId}>{l.partNo}</PartLink>
+            </Fragment>
           ))}
-        </span>
+        </Listed>
       ),
     },
-    { header: "Quantity", cell: (r) => qty(r.totalQuantity), numeric: true },
-    { header: "Goods", cell: returnHandling },
+    {
+      header: "Order / line",
+      priority: 2,
+      sort: (r) => r.lines[0]?.orderNo,
+      cell: (r) => (
+        <Listed title={r.lines.map((l) => `${l.orderNo}/${l.lineNo}`).join(", ")}>
+          {r.lines.map((l, i) => (
+            <Fragment key={l.id}>
+              {i > 0 && ", "}
+              <OrderLink orderNo={l.orderNo}>
+                {l.orderNo}/{l.lineNo}
+              </OrderLink>
+            </Fragment>
+          ))}
+        </Listed>
+      ),
+    },
+    {
+      header: "Quantity",
+      sort: (r) => r.totalQuantity,
+      cell: (r) => qty(r.totalQuantity),
+      numeric: true,
+    },
+    { header: "Goods", sort: returnHandling, cell: returnHandling },
     ...(showCosts
-      ? [
+      ? ([
           {
             header: "Scrapped value",
-            cell: (r: CustomerReturn) => (r.scrappedValue ? money(r.scrappedValue) : "—"),
+            priority: 2,
+            sort: (r) => r.scrappedValue,
+            cell: (r) => (r.scrappedValue ? money(r.scrappedValue) : "—"),
             numeric: true,
           },
-        ]
+        ] satisfies ReadonlyArray<Column<CustomerReturn>>)
       : []),
-    { header: "Reason", cell: (r) => CUSTOMER_RETURN_REASON_LABELS[r.reason] },
-    { header: "Ships again", cell: (r) => (r.reopenLines ? "Yes" : "No") },
-    { header: "Credit note", cell: (r) => <ReturnCredit ret={r} /> },
+    {
+      header: "Reason",
+      priority: 1,
+      sort: (r) => CUSTOMER_RETURN_REASON_LABELS[r.reason],
+      cell: (r) => CUSTOMER_RETURN_REASON_LABELS[r.reason],
+    },
+    {
+      header: "Ships again",
+      priority: 3,
+      sort: (r) => (r.reopenLines ? "Yes" : "No"),
+      cell: (r) => (r.reopenLines ? "Yes" : "No"),
+    },
+    {
+      header: "Credit note",
+      sort: (r) => r.creditNoteNo,
+      cell: (r) =>
+        r.creditNoteNo === null ? (
+          <span className="text-muted-foreground">None</span>
+        ) : (
+          <InvoiceLink invoiceNo={r.creditNoteNo} />
+        ),
+    },
+    {
+      header: "Credit status",
+      sort: (r) => r.creditNoteStatus,
+      cell: (r) =>
+        r.creditNoteStatus ? <StatusBadge kind="invoice" status={r.creditNoteStatus} /> : "—",
+    },
   ];
   return <DataTable rows={returns} columns={columns} rowKey={(r) => r.returnNo} empty={empty} />;
 }

@@ -155,6 +155,7 @@ function Recipients({
         <TableHeader>
           <TableRow>
             <TableHead>Problem</TableHead>
+            <TableHead>For example</TableHead>
             <TableHead>Who is alerted</TableHead>
             {canEdit && <TableHead className="w-24" />}
           </TableRow>
@@ -162,15 +163,13 @@ function Recipients({
         <TableBody>
           {settings.recipients.map((r) => (
             <TableRow key={r.type}>
-              <TableCell className="align-top whitespace-normal">
-                <span className="font-medium">{FLOOR_PROBLEM_TYPE_LABELS[r.type]}</span>
-                <span className="text-muted-foreground block text-xs">
-                  {FLOOR_PROBLEM_TYPE_HINTS[r.type]}
-                </span>
+              <TableCell className="font-medium">{FLOOR_PROBLEM_TYPE_LABELS[r.type]}</TableCell>
+              <TableCell className="text-muted-foreground">
+                {FLOOR_PROBLEM_TYPE_HINTS[r.type]}
               </TableCell>
-              <TableCell className="align-top whitespace-normal">{whoText(r)}</TableCell>
+              <TableCell>{whoText(r)}</TableCell>
               {canEdit && (
-                <TableCell className="text-right align-top">
+                <TableCell className="text-right">
                   <Button
                     size="sm"
                     variant="outline"

@@ -187,7 +187,7 @@ function PickerLoaded({
         </p>
       ) : (
         <div className="max-h-80 overflow-auto rounded-lg border">
-          <table className="w-full text-sm" aria-label={label}>
+          <table className={cn("w-full text-sm", condensedTable)} aria-label={label}>
             <thead className="text-muted-foreground bg-muted/40 sticky top-0 text-xs">
               <tr className="border-b text-left">
                 <th className="w-8 px-2 py-1.5" aria-label="Choose" />
@@ -240,13 +240,15 @@ function PickerLoaded({
                       )}
                     </td>
                     <td className="px-2 py-1.5">
-                      <div>{s.grade}</div>
-                      {u.differences.length > 0 && (
-                        <div className="text-warning-ink flex items-start gap-1 text-xs">
-                          <TriangleAlertIcon className="mt-0.5 size-3 shrink-0" />
-                          <span>Not the item's board: {u.differences.join("; ")}</span>
-                        </div>
-                      )}
+                      <div className={cellWithNote}>
+                        <span className="whitespace-nowrap">{s.grade}</span>
+                        {u.differences.length > 0 && (
+                          <span className="text-warning-ink inline-flex items-start gap-1 text-xs">
+                            <TriangleAlertIcon className="mt-0.5 size-3 shrink-0" />
+                            <span>Not the item's board: {u.differences.join("; ")}</span>
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td
                       className={cn(

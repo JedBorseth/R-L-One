@@ -15,10 +15,11 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
+import { CutText } from "@/components/despatch/cut-text";
 import { deliverToLabel } from "@/components/despatch/model";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
-import { CustomerLink, OrderRef } from "@/components/links";
+import { CustomerLink, OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
 import { QueryView } from "@/components/query-view";
@@ -90,6 +91,14 @@ const rowKey = (l: DespatchableLine) =>
 
 const orderLine = (l: DespatchableLine) =>
   `${l.orderNo}/${l.lineNo}${l.callOffSeq === null ? "" : ` call-off ${l.callOffSeq}`}`;
+
+/** "2 · ZZREL-B" for a call-off instalment; "" for a line with none. */
+const callOffText = (l: DespatchableLine) =>
+  l.callOffSeq === null
+    ? ""
+    : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`;
+
+const dash = <span className="text-muted-foreground/60">—</span>;
 
 /**
  * The table is laid out for paper only, so it is never measured to fit a screen: its text
@@ -244,6 +253,7 @@ function DeliveryRequirementsPage() {
     },
     {
       header: "Due",
+      sort: (l) => l.dueOn,
       cell: (l) => (
         <span className={cn(l.dueOn < todayIso() && "text-critical-ink font-medium")}>
           {date(l.dueOn)}
@@ -273,71 +283,109 @@ function DeliveryRequirementsPage() {
       ),
     },
     {
-      header: "Customer PO / order",
+      header: "Customer PO",
+      sort: (l) => l.customerPo,
+      cell: (l) =>
+        l.customerPo ? (
+          <span data-whole="" className="block max-w-28 truncate" title={l.customerPo}>
+            {l.customerPo}
+          </span>
+        ) : (
+          dash
+        ),
+    },
+    {
+      header: "Order / line",
+      sort: (l) => l.orderNo + l.lineNo / 1000,
       cell: (l) => (
-        <span className="flex flex-col">
-          <OrderRef link orderNo={l.orderNo} lineNo={l.lineNo} customerPo={l.customerPo} />
-          {l.customerRef && (
-            <span className="text-muted-foreground text-xs">Ref {l.customerRef}</span>
-          )}
-          {l.callOffSeq !== null && (
-            <span className="text-muted-foreground text-xs">
-              Call-off {l.callOffSeq}
-              {l.callOffReference ? ` · ${l.callOffReference}` : ""}
-            </span>
-          )}
-        </span>
+        <OrderLink orderNo={l.orderNo}>
+          {l.orderNo}/{l.lineNo}
+        </OrderLink>
       ),
+    },
+    // Few lines are called off: the column is there only when one is.
+    ...(listed.some((l) => l.callOffSeq !== null)
+      ? [
+          {
+            header: "Call-off",
+            sort: callOffText,
+            cell: (l: DespatchableLine) => <CutText className="min-w-24">{callOffText(l)}</CutText>,
+          },
+        ]
+      : []),
+    {
+      header: "Customer ref",
+      priority: 3,
+      sort: (l) => l.customerRef,
+      cell: (l) => <CutText className="min-w-24">{l.customerRef}</CutText>,
+    },
+    {
+      header: "Code",
+      priority: 3,
+      sort: (l) => l.customerCode,
+      cell: (l) => <CustomerLink code={l.customerCode} />,
     },
     {
       header: "Customer",
-      cell: (l) => (
-        <span className="flex flex-col">
-          <CustomerLink code={l.customerCode} />
-          <span className="text-muted-foreground max-w-40 truncate text-xs">{l.customerName}</span>
-        </span>
-      ),
+      className: "w-1/6",
+      sort: (l) => l.customerName,
+      cell: (l) => <CutText>{l.customerName}</CutText>,
     },
     {
       header: "Deliver to",
       priority: 2,
-      cell: (l) => (
-        <span className="flex flex-col">
-          <span className="block max-w-48 truncate">{deliverToLabel(l)}</span>
-          {l.postcode && <span className="text-muted-foreground text-xs">{l.postcode}</span>}
-        </span>
-      ),
+      className: "w-1/6",
+      sort: deliverToLabel,
+      cell: (l) => <CutText className="min-w-32">{deliverToLabel(l)}</CutText>,
+    },
+    {
+      header: "Post code",
+      priority: 3,
+      sort: (l) => l.postcode,
+      cell: (l) => l.postcode || dash,
     },
     {
       header: "Item",
+      sort: (l) => l.partNo,
       cell: (l) => (
-        <span className="flex flex-col">
-          <span className="flex items-center gap-1.5">
-            <span className="font-mono text-xs">{l.partNo}</span>
-            <ItemFlags ids={l.flagIds} />
-          </span>
-          <span className="text-muted-foreground max-w-56 truncate text-xs">{l.description}</span>
+        <span className="flex items-center gap-1.5">
+          <span className="font-mono text-xs">{l.partNo}</span>
+          <ItemFlags ids={l.flagIds} />
         </span>
       ),
     },
     {
+      header: "Description",
+      priority: 3,
+      className: "w-1/6",
+      sort: (l) => l.description,
+      cell: (l) => <CutText className="text-muted-foreground">{l.description}</CutText>,
+    },
+    {
       header: "Draft note",
+      sort: (l) => l.draftNo,
       cell: (l) =>
         l.draftNo === null ? (
-          <span className="text-muted-foreground/60">—</span>
+          dash
         ) : (
           <Link
             to="/despatches/drafts/$draftNo"
             params={{ draftNo: String(l.draftNo) }}
-            className="font-mono text-xs underline-offset-2 hover:underline"
+            className="text-primary font-mono underline-offset-4 hover:underline"
           >
             D{l.draftNo}
           </Link>
         ),
     },
-    { header: "Quantity", cell: (l) => qty(l.outstanding), numeric: true },
+    {
+      header: "Quantity",
+      sort: (l) => l.outstanding,
+      cell: (l) => qty(l.outstanding),
+      numeric: true,
+    },
     {
       header: "Pallets",
+      sort: (l) => l.palletsRequired,
       cell: (l) => (l.palletsRequired === null ? "—" : l.palletsRequired),
       numeric: true,
     },
@@ -345,6 +393,7 @@ function DeliveryRequirementsPage() {
       ? [
           {
             header: "Value",
+            sort: (l: DespatchableLine) => l.outstandingValue,
             cell: (l: DespatchableLine) => money(l.outstandingValue),
             numeric: true,
           },

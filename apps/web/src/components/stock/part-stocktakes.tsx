@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { dateTime, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partStocktakesAtom } from "@/rpc/stocktakes";
+import { OneLine } from "./one-line";
 
 const LIMIT = 50;
 
@@ -27,11 +28,18 @@ const columns: ReadonlyArray<Column<PartStocktake>> = [
         {s.stocktakeId}
       </Link>
     ),
+    sort: (s) => s.stocktakeId,
   },
-  { header: "Description", priority: 3, cell: (s) => s.description, wrap: true },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
-  { header: "Location", cell: (s) => s.locationCode },
-  { header: "Book", cell: (s) => qty(s.bookQty), numeric: true },
+  {
+    header: "Description",
+    priority: 3,
+    cell: (s) => <OneLine fill>{s.description}</OneLine>,
+    sort: (s) => s.description,
+    className: "w-full",
+  },
+  { header: "Status", cell: (s) => <StatusBadge status={s.status} />, sort: (s) => s.status },
+  { header: "Location", cell: (s) => s.locationCode, sort: (s) => s.locationCode },
+  { header: "Book", cell: (s) => qty(s.bookQty), numeric: true, sort: (s) => s.bookQty },
   {
     header: "Counted",
     cell: (s) =>
@@ -41,6 +49,7 @@ const columns: ReadonlyArray<Column<PartStocktake>> = [
         qty(s.countedQty)
       ),
     numeric: true,
+    sort: (s) => s.countedQty,
   },
   {
     header: "Variance",
@@ -55,20 +64,31 @@ const columns: ReadonlyArray<Column<PartStocktake>> = [
       </span>
     ),
     numeric: true,
+    sort: (s) => s.variance,
   },
   {
     header: "Last counted",
     priority: 2,
-    cell: (s) =>
-      s.lastCountedAt
-        ? `${dateTime(s.lastCountedAt)}${s.lastCountedBy ? ` · ${s.lastCountedBy}` : ""}`
-        : "—",
+    cell: (s) => dateTime(s.lastCountedAt),
+    sort: (s) => s.lastCountedAt?.toISOString(),
+  },
+  {
+    header: "Counted by",
+    priority: 3,
+    cell: (s) => <OneLine>{s.lastCountedBy}</OneLine>,
+    sort: (s) => s.lastCountedBy,
   },
   {
     header: "Posted",
     priority: 2,
-    cell: (s) =>
-      s.postedAt ? `${dateTime(s.postedAt)}${s.postedBy ? ` · ${s.postedBy}` : ""}` : "—",
+    cell: (s) => dateTime(s.postedAt),
+    sort: (s) => s.postedAt?.toISOString(),
+  },
+  {
+    header: "Posted by",
+    priority: 3,
+    cell: (s) => <OneLine>{s.postedBy}</OneLine>,
+    sort: (s) => s.postedBy,
   },
 ];
 

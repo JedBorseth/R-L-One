@@ -8,7 +8,8 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { CutShort, FillText, fillColumn, SupplierCell } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,7 +49,7 @@ export const Route = createFileRoute("/_staff/purchasing/delete-board-orders")({
 });
 
 const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
-  { header: "Ordered", cell: (l) => date(l.orderDate) },
+  { header: "Ordered", cell: (l) => date(l.orderDate), sort: (l) => l.orderDate },
   {
     header: "PO / line",
     cell: (l) => (
@@ -56,32 +57,44 @@ const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
         {l.poNo}/{l.lineNo}
       </PurchaseOrderLink>
     ),
+    sort: (l) => `${l.poNo}/${l.lineNo}`,
   },
-  { header: "Supplier", cell: (l) => <SupplierLink code={l.supplierCode} /> },
+  {
+    header: "Supplier",
+    cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
+    sort: (l) => l.supplierName,
+  },
   {
     header: "Board",
     cell: (l) => (
-      <span>
-        {l.partNo ? <span className="font-mono text-[0.93em]">{l.partNo} </span> : null}
-        <span className="text-muted-foreground">{l.description}</span>
-      </span>
+      <CutShort text={l.partNo}>
+        {l.partId !== null && <PartLink partId={l.partId}>{l.partNo}</PartLink>}
+      </CutShort>
     ),
-    className: "max-w-xs truncate",
+    sort: (l) => l.partNo,
   },
-  { header: "Still to come", cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`, numeric: true },
+  {
+    header: "Description",
+    className: fillColumn,
+    cell: (l) => <FillText text={l.description} />,
+    sort: (l) => l.description,
+  },
+  {
+    header: "Still to come",
+    cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`,
+    numeric: true,
+    sort: (l) => l.outstandingQty,
+  },
   {
     header: "For",
-    cell: (l) =>
-      l.customerCode ? (
-        <span>
-          <CustomerLink code={l.customerCode} />
-          {l.worksOrderNo !== null && (
-            <span className="text-muted-foreground"> · job {l.worksOrderNo}</span>
-          )}
-        </span>
-      ) : (
-        "Stock"
-      ),
+    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "Stock"),
+    sort: (l) => l.customerCode,
+  },
+  {
+    header: "Job",
+    priority: 1,
+    cell: (l) => (l.worksOrderNo === null ? "—" : <JobLink woNo={l.worksOrderNo} />),
+    sort: (l) => l.worksOrderNo,
   },
 ];
 
@@ -205,7 +218,6 @@ function StaleLines({
           </Button>
         )
       }
-      contentClassName="px-0 pb-1"
     >
       <DataTable
         rows={lines}

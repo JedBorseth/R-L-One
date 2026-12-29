@@ -365,7 +365,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       </div>
 
       <div className="-mx-1 overflow-x-auto px-1">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className={cn("w-full min-w-[760px] text-sm", condensedTable)}>
           <thead className="text-muted-foreground text-xs">
             <tr className="text-left">
               <th className="pb-1.5 font-medium">Item no.</th>

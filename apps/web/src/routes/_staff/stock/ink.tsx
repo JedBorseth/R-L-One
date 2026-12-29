@@ -1,14 +1,14 @@
-import type { Ink } from "@rl-one/domain";
+import { type Ink, inkPails } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PlusIcon, ShoppingCartIcon } from "lucide-react";
 import { useState } from "react";
 import { Code, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { cellWithNote } from "@/components/data-table/condensed";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { QueryView } from "@/components/query-view";
 import { InkDialog } from "@/components/stock/ink-dialog";
-import { inkStatus, inkTypeLabels, pailsLabel, pailsText } from "@/components/stock/ink-model";
+import { inkStatus, inkTypeLabels, pailsText } from "@/components/stock/ink-model";
+import { OneLine } from "@/components/stock/one-line";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -39,72 +39,78 @@ function InkPage() {
   const columns: ReadonlyArray<Column<Ink>> = [
     {
       header: "Colour",
-      cell: (i) => (
-        <div className={cellWithNote}>
-          <div className="font-medium">{i.colour}</div>
-          <Code>{i.partNo}</Code>
-        </div>
-      ),
-      wrap: true,
+      cell: (i) => <span className="font-medium">{i.colour}</span>,
+      sort: (i) => i.colour,
     },
+    { header: "Part", cell: (i) => <Code>{i.partNo}</Code>, sort: (i) => i.partNo, priority: 3 },
     {
       header: "Type",
-      cell: (i) => (
-        <div className={cellWithNote}>
-          <span>{inkTypeLabels[i.inkType]}</span>
-          {i.customerName && <div className="text-muted-foreground text-xs">{i.customerName}</div>}
-        </div>
-      ),
-      wrap: true,
+      cell: (i) => inkTypeLabels[i.inkType],
+      sort: (i) => inkTypeLabels[i.inkType],
+      priority: 1,
     },
-    { header: "On hand", cell: (i) => qty(i.physical, i.unitCode), numeric: true },
+    {
+      header: "Customer",
+      cell: (i) => <OneLine>{i.customerName}</OneLine>,
+      sort: (i) => i.customerName,
+      priority: 2,
+    },
+    {
+      header: "On hand",
+      cell: (i) => qty(i.physical, i.unitCode),
+      numeric: true,
+      sort: (i) => i.physical,
+    },
     {
       header: "Pails",
       cell: (i) => pailsText(i.physical, i.pailSize) ?? "—",
       numeric: true,
+      sort: (i) => inkPails(i.physical, i.pailSize),
     },
     {
       header: "On order",
-      cell: (i) => {
-        if (i.onOrder <= 0) return "—";
-        const pails = pailsText(i.onOrder, i.pailSize);
-        return (
-          <div>
-            {qty(i.onOrder, i.unitCode)}
-            {pails !== null && (
-              <div className="text-muted-foreground text-xs">{pailsLabel(pails)}</div>
-            )}
-          </div>
-        );
-      },
+      cell: (i) => (i.onOrder > 0 ? qty(i.onOrder, i.unitCode) : "—"),
       numeric: true,
-      priority: 1,
+      sort: (i) => i.onOrder,
+    },
+    {
+      header: "Pails on order",
+      cell: (i) => (i.onOrder > 0 ? (pailsText(i.onOrder, i.pailSize) ?? "—") : "—"),
+      numeric: true,
+      sort: (i) => inkPails(i.onOrder, i.pailSize),
+      priority: 3,
     },
     {
       header: "Jobs waiting",
-      cell: (i) =>
-        i.jobs === 0
-          ? "—"
-          : `${i.jobs} ${i.jobs === 1 ? "job" : "jobs"}${i.demand > 0 ? `, ${qty(i.demand, i.unitCode)}` : ""}`,
+      cell: (i) => (i.jobs === 0 ? "—" : formatNumber(i.jobs)),
       numeric: true,
+      sort: (i) => i.jobs,
+    },
+    {
+      header: "Jobs need",
+      cell: (i) => (i.jobs > 0 && i.demand > 0 ? qty(i.demand, i.unitCode) : "—"),
+      numeric: true,
+      sort: (i) => i.demand,
     },
     {
       header: "Minimum",
       cell: (i) => (i.inkType === "stock" && i.minStock > 0 ? qty(i.minStock, i.unitCode) : "—"),
       numeric: true,
+      sort: (i) => (i.inkType === "stock" ? i.minStock : null),
       priority: 1,
     },
     {
       header: "Used (90 days)",
       cell: (i) => (i.usedLast90 !== 0 ? qty(i.usedLast90, i.unitCode) : "—"),
       numeric: true,
-      priority: 2,
+      sort: (i) => i.usedLast90,
+      priority: 3,
     },
     {
       header: "Supplier",
-      cell: (i) => i.supplierName ?? "—",
-      wrap: true,
-      priority: 2,
+      cell: (i) => <OneLine>{i.supplierName}</OneLine>,
+      sort: (i) => i.supplierName,
+      priority: 3,
     },
     ...(seesCosts
       ? [
@@ -113,14 +119,15 @@ function InkPage() {
             cell: (i: Ink) =>
               i.price === null ? "—" : `${formatMoney(i.price)}/${i.priceUnitCode ?? i.unitCode}`,
             numeric: true,
+            sort: (i: Ink) => i.price,
             priority: 2 as const,
           },
         ]
       : []),
     {
       header: "Plates",
-      cell: (i) => (i.plates.length > 0 ? i.plates.join(", ") : "—"),
-      wrap: true,
+      cell: (i) => <OneLine>{i.plates.join(", ")}</OneLine>,
+      sort: (i) => i.plates.join(", "),
       priority: 3,
     },
     {
@@ -129,6 +136,7 @@ function InkPage() {
         const s = inkStatus(i);
         return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
       },
+      sort: (i) => inkStatus(i).label,
     },
   ];
 

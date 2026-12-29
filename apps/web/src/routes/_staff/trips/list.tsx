@@ -30,13 +30,15 @@ export const Route = createFileRoute("/_staff/trips/list")({
 });
 
 const columns: ReadonlyArray<Column<Trip>> = [
-  { header: "Date", cell: (t) => formatDate(t.tripDate) },
+  { header: "Date", sort: (t) => t.tripDate, cell: (t) => formatDate(t.tripDate) },
   {
     header: "Leaves",
+    sort: (t) => t.estimate?.leavesAt ?? t.departAt,
     cell: (t) => <span className="tabular">{t.estimate?.leavesAt ?? t.departAt ?? "—"}</span>,
   },
   {
     header: "Trip",
+    sort: (t) => t.tripNo,
     cell: (t) => (
       <Link
         to="/trips"
@@ -48,11 +50,16 @@ const columns: ReadonlyArray<Column<Trip>> = [
       </Link>
     ),
   },
-  { header: "Status", cell: (t) => <StatusBadge status={t.status} kind="trip" /> },
-  { header: "Truck", cell: (t) => t.truckName },
-  { header: "Driver", cell: (t) => t.driverName ?? "—" },
+  {
+    header: "Status",
+    sort: (t) => t.status,
+    cell: (t) => <StatusBadge status={t.status} kind="trip" />,
+  },
+  { header: "Truck", sort: (t) => t.truckName, cell: (t) => t.truckName },
+  { header: "Driver", sort: (t) => t.driverName, cell: (t) => t.driverName ?? "—" },
   {
     header: "Pallets",
+    sort: (t) => t.spotsUsed,
     numeric: true,
     cell: (t) => (
       <span className={cn(t.spotsUsed > truckPallets(t) && "text-destructive font-medium")}>
@@ -60,9 +67,10 @@ const columns: ReadonlyArray<Column<Trip>> = [
       </span>
     ),
   },
-  { header: "Drops", numeric: true, cell: (t) => t.stops.length },
+  { header: "Drops", numeric: true, sort: (t) => t.stops.length, cell: (t) => t.stops.length },
   {
     header: "Weight (lb)",
+    sort: (t) => t.weightLb,
     numeric: true,
     cell: (t) => (
       <span className={cn(t.weightLb > t.maxWeightLb && "text-destructive font-medium")}>

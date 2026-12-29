@@ -9,6 +9,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -41,8 +42,9 @@ const lineColumns: ReadonlyArray<Column<PurchaseInvoiceLine>> = [
   {
     header: "GRN",
     cell: (l) => (l.grnNo === null ? "Charge" : <GoodsReceiptLink grnNo={l.grnNo} />),
+    sort: (l) => l.grnNo,
   },
-  { header: "Received", cell: (l) => date(l.receivedOn) },
+  { header: "Received", cell: (l) => date(l.receivedOn), sort: (l) => l.receivedOn },
   {
     header: "PO / line",
     cell: (l) =>
@@ -53,30 +55,49 @@ const lineColumns: ReadonlyArray<Column<PurchaseInvoiceLine>> = [
           {l.poNo}/{l.lineNo}
         </PurchaseOrderLink>
       ),
+    sort: (l) => (l.poNo === null ? null : `${l.poNo}/${l.lineNo}`),
   },
-  { header: "Advice no.", cell: (l) => text(l.supplierAdviceNo) },
+  {
+    header: "Advice no.",
+    priority: 2,
+    cell: (l) => <CutShort text={l.supplierAdviceNo} className="max-w-36" />,
+  },
   {
     header: "Part",
-    cell: (l) => (l.partId ? <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink> : "—"),
+    priority: 1,
+    cell: (l) => (
+      <CutShort text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
+        {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
+      </CutShort>
+    ),
+    sort: (l) => l.partNo,
   },
-  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
+  {
+    header: "Description",
+    className: fillColumn,
+    cell: (l) => <FillText text={l.description} />,
+    sort: (l) => l.description,
+  },
   {
     header: "Quantity",
     cell: (l) => (l.grnLineId === null ? "" : `${qty(l.quantity)} ${l.unitCode ?? ""}`),
     numeric: true,
+    sort: (l) => (l.grnLineId === null ? null : l.quantity),
   },
   {
     header: "PO value",
     cell: (l) => (l.grnLineId === null ? "" : money(l.receiptValue)),
     numeric: true,
+    sort: (l) => (l.grnLineId === null ? null : l.receiptValue),
   },
-  { header: "Invoiced", cell: (l) => money(l.value), numeric: true },
+  { header: "Invoiced", cell: (l) => money(l.value), numeric: true, sort: (l) => l.value },
   {
     header: "Variance",
     cell: (l) => (Math.abs(l.variance) >= 0.005 ? money(l.variance) : ""),
     numeric: true,
+    sort: (l) => l.variance,
   },
-  { header: "Nominal", cell: (l) => l.nominal || "—" },
+  { header: "Nominal", priority: 2, cell: (l) => l.nominal || "—", sort: (l) => l.nominal },
 ];
 
 /** Clears a receipt or charge off an entered invoice ("Clear Receipt From Allocation List?"). */

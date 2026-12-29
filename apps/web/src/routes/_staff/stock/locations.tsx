@@ -13,9 +13,10 @@ import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
 import { accountCode, CustomerCodeFilter, LocationFilter } from "@/components/report/stock-filters";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
+import { OneLine } from "@/components/stock/one-line";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { formatDate, label, qty, text } from "@/lib/format";
+import { formatDate, label, qty } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { stockKey, warehouseCodesAtom } from "@/rpc/stock";
@@ -41,11 +42,9 @@ export const Route = createFileRoute("/_staff/stock/locations")({
 
 const descriptionColumn = {
   header: "Description",
-  cell: (l: { readonly description: string }) => (
-    <span className="block max-w-xs truncate" title={l.description}>
-      {text(l.description)}
-    </span>
-  ),
+  cell: (l: { readonly description: string }) => <OneLine fill>{l.description}</OneLine>,
+  sort: (l: { readonly description: string }) => l.description,
+  className: "w-full",
 };
 
 /** The location, linking to its pallets of the part. */
@@ -59,24 +58,44 @@ const locationCell = (l: { readonly partId: number; readonly locationCode: strin
   </Link>
 );
 
-const byPartColumns: ReadonlyArray<Column<LocationStockLine>> = [
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
-  descriptionColumn,
-  { header: "Kind", priority: 2, cell: (l) => label(l.kind) },
+/** Columns both views have. */
+const kindAndCustomer: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
+  { header: "Kind", priority: 3, cell: (l) => label(l.kind), sort: (l) => label(l.kind) },
   {
     header: "Customer",
     cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+    sort: (l) => l.customerCode,
   },
-  { header: "Location", cell: locationCell },
-  { header: "Pallets", priority: 2, cell: (l) => qty(l.pallets), numeric: true },
-  { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
-  { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true },
-  { header: "Free", cell: (l) => qty(l.free), numeric: true },
-  { header: "Unit", priority: 3, cell: (l) => l.unitCode },
+];
+const figures: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
+  {
+    header: "Pallets",
+    priority: 2,
+    cell: (l) => qty(l.pallets),
+    numeric: true,
+    sort: (l) => l.pallets,
+  },
+  { header: "Physical", cell: (l) => qty(l.physical), numeric: true, sort: (l) => l.physical },
+  { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true, sort: (l) => l.allocated },
+  { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
+  { header: "Unit", priority: 3, cell: (l) => l.unitCode, sort: (l) => l.unitCode },
+];
+const partColumn: Column<LocationStockLine | LocatedStockLine> = {
+  header: "Part",
+  cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
+  sort: (l) => l.partNo,
+};
+
+const byPartColumns: ReadonlyArray<Column<LocationStockLine>> = [
+  partColumn,
+  descriptionColumn,
+  ...kindAndCustomer,
+  { header: "Location", cell: locationCell, sort: (l) => l.locationCode },
+  ...figures,
 ];
 
 const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
-  { header: "Warehouse", cell: (l) => l.warehouseCode ?? "—" },
+  { header: "Warehouse", cell: (l) => l.warehouseCode ?? "—", sort: (l) => l.warehouseCode },
   {
     header: "Location",
     cell: (l) => (
@@ -87,20 +106,17 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
         )}
       </span>
     ),
+    sort: (l) => l.locationCode,
   },
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  partColumn,
   descriptionColumn,
-  { header: "Kind", priority: 2, cell: (l) => label(l.kind) },
+  ...kindAndCustomer,
+  ...figures,
   {
-    header: "Customer",
-    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+    header: "Oldest pallet",
+    cell: (l) => formatDate(l.oldestPalletAt),
+    sort: (l) => l.oldestPalletAt.toISOString(),
   },
-  { header: "Pallets", priority: 2, cell: (l) => qty(l.pallets), numeric: true },
-  { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
-  { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true },
-  { header: "Free", cell: (l) => qty(l.free), numeric: true },
-  { header: "Unit", priority: 3, cell: (l) => l.unitCode },
-  { header: "Oldest pallet", cell: (l) => formatDate(l.oldestPalletAt) },
 ];
 
 /** The By part view as a CSV: the columns on screen, as plain values. */

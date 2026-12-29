@@ -8,7 +8,8 @@ import { rpc, testCode } from "./quotes-helpers.ts";
  * retires its grades afterwards.
  */
 
-test.use({ storageState: STAFF_STATE });
+// Wide enough for every column: a narrower list leaves out its reference columns.
+test.use({ storageState: STAFF_STATE, viewport: { width: 1920, height: 900 } });
 
 const gradesToRetire: Array<number> = [];
 

@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { CutShort, FillText, fillColumn, SupplierCell } from "@/components/purchasing/cells";
 import { QueryView } from "@/components/query-view";
 import { addDays, date, daysBetween, formatDate, formatDue, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
@@ -40,7 +41,7 @@ const windowLabels: ReadonlyArray<readonly [Window, string]> = [
 
 function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
   return [
-    { header: "Due", cell: (l) => date(l.dueOn) },
+    { header: "Due", cell: (l) => date(l.dueOn), sort: (l) => l.dueOn },
     {
       header: "When",
       cell: (l) => {
@@ -59,47 +60,52 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
           {l.poNo}/{l.lineNo}
         </PurchaseOrderLink>
       ),
+      sort: (l) => `${l.poNo}/${l.lineNo}`,
     },
     {
       header: "Supplier",
-      wrap: true,
+      cell: (l) => <SupplierCell code={l.supplierCode} name={l.supplierName} />,
+      sort: (l) => l.supplierName,
+    },
+    {
+      header: "Part",
+      priority: 1,
       cell: (l) => (
-        <span>
-          <SupplierLink code={l.supplierCode} />{" "}
-          <span className="text-muted-foreground">{l.supplierName}</span>
-        </span>
+        <CutShort text={l.partNo}>
+          {l.partId !== null && <PartLink partId={l.partId}>{l.partNo}</PartLink>}
+        </CutShort>
       ),
+      sort: (l) => l.partNo,
     },
     {
       header: "Product",
-      cell: (l) => (
-        <span>
-          {l.partNo ? <span className="font-mono text-[0.93em]">{l.partNo} </span> : null}
-          <span className="text-muted-foreground">{l.description}</span>
-        </span>
-      ),
-      className: "max-w-xs truncate",
+      className: fillColumn,
+      cell: (l) => <FillText text={l.description} />,
+      sort: (l) => l.description,
     },
-    { header: "To come", cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`, numeric: true },
     {
-      header: "For",
+      header: "To come",
+      cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`,
+      numeric: true,
+      sort: (l) => l.outstandingQty,
+    },
+    {
+      header: "Customer",
       priority: 2,
-      cell: (l) =>
-        l.customerCode ? (
-          <span>
-            <CustomerLink code={l.customerCode} />
-            {l.worksOrderNo !== null && (
-              <span className="text-muted-foreground"> · job {l.worksOrderNo}</span>
-            )}
-          </span>
-        ) : (
-          "—"
-        ),
+      cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+      sort: (l) => l.customerCode,
+    },
+    {
+      header: "Job",
+      priority: 2,
+      cell: (l) => (l.worksOrderNo === null ? "—" : <JobLink woNo={l.worksOrderNo} />),
+      sort: (l) => l.worksOrderNo,
     },
     {
       header: "Acknowledged",
       priority: 1,
       cell: (l) => (l.acknowledgedAt ? formatDate(l.acknowledgedAt) : "No"),
+      sort: (l) => l.acknowledgedAt?.getTime(),
     },
   ];
 }

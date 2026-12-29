@@ -3,18 +3,15 @@ import { portalRequestKinds, portalRequestStatuses } from "@rl-one/domain/litera
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
-import {
-  kindLabel,
-  RequestStatusBadge,
-  requestSummary,
-} from "@/components/customer-requests/model";
+import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, OrderLink, QuoteLink } from "@/components/links";
+import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
+import { FillLine, fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { dateTime, text } from "@/lib/format";
+import { date, dateTime, qty } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { customerRequestsList } from "@/rpc/portal-requests";
 
@@ -40,19 +37,69 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
       </Link>
     ),
     numeric: true,
+    sort: (r) => r.id,
   },
-  { header: "Received", cell: (r) => dateTime(r.createdAt), className: "whitespace-nowrap" },
-  { header: "Kind", cell: (r) => kindLabel[r.kind] },
+  {
+    header: "Received",
+    cell: (r) => dateTime(r.createdAt),
+    sort: (r) => r.createdAt.getTime(),
+  },
+  { header: "Kind", cell: (r) => kindLabel[r.kind], sort: (r) => kindLabel[r.kind] },
   {
     header: "Customer",
-    cell: (r) => <CustomerLink code={r.customerCode}>{r.customerName}</CustomerLink>,
+    cell: (r) => (
+      <span data-whole="" className="block max-w-48 truncate" title={r.customerName}>
+        <CustomerLink code={r.customerCode}>{r.customerName}</CustomerLink>
+      </span>
+    ),
+    sort: (r) => r.customerName,
   },
-  { header: "From", cell: (r) => r.contactName },
-  { header: "What", cell: (r) => requestSummary(r), className: "max-w-sm whitespace-normal" },
-  { header: "Their PO", cell: (r) => text(r.customerPo) },
-  { header: "Status", cell: (r) => <RequestStatusBadge status={r.status} /> },
+  {
+    header: "From",
+    priority: 2,
+    cell: (r) => <OneLine className="max-w-32">{r.contactName}</OneLine>,
+    sort: (r) => r.contactName,
+  },
+  // What was asked for: something new in the customer's words, or an item to order again.
+  {
+    header: "Item",
+    cell: (r) => (r.specNo ? <SpecLink specNo={r.specNo} /> : "—"),
+    sort: (r) => r.specNo,
+  },
+  {
+    header: "What",
+    cell: (r) => <FillLine>{r.kind === "quote" ? r.description : r.itemDescription}</FillLine>,
+    className: fillColumn,
+  },
+  {
+    header: "Quantity",
+    cell: (r) => (
+      <OneLine className="max-w-44">
+        {r.kind === "quote" ? r.quantities.map(qty).join(" / ") : qty(r.quantities[0])}
+      </OneLine>
+    ),
+    sort: (r) => r.quantities[0],
+  },
+  {
+    header: "Wanted by",
+    priority: 2,
+    cell: (r) => date(r.wantedOn),
+    sort: (r) => r.wantedOn,
+  },
+  {
+    header: "Their PO",
+    priority: 2,
+    cell: (r) => <OneLine>{r.customerPo}</OneLine>,
+    sort: (r) => r.customerPo,
+  },
+  {
+    header: "Status",
+    cell: (r) => <RequestStatusBadge status={r.status} />,
+    sort: (r) => r.status,
+  },
   {
     header: "Became",
+    priority: 1,
     cell: (r) =>
       r.quoteNo !== null ? (
         <QuoteLink quoteNo={r.quoteNo}>Quote {r.quoteNo}</QuoteLink>

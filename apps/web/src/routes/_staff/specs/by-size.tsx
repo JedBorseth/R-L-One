@@ -6,6 +6,7 @@ import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
+import { FillLine, fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
@@ -62,60 +63,128 @@ function parseInches(input: string | number | undefined): number | null {
 }
 
 const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
-  { header: "Difference", cell: (m) => inches(m.difference16ths), numeric: true },
-  { header: "Item", cell: (m) => <SpecLink specNo={m.spec.specNo} /> },
-  { header: "Customer", cell: (m) => <CustomerLink code={m.spec.customerCode} /> },
-  { header: "Customer ref", cell: (m) => text(m.spec.customerRef) },
-  { header: "Description", cell: (m) => text(m.spec.description), className: "max-w-xs truncate" },
-  { header: "Style", cell: (m) => text(m.spec.styleNo) },
+  {
+    header: "Difference",
+    cell: (m) => inches(m.difference16ths),
+    numeric: true,
+    sort: (m) => m.difference16ths,
+  },
+  {
+    header: "Item",
+    cell: (m) => <SpecLink specNo={m.spec.specNo} />,
+    sort: (m) => m.spec.specNo,
+  },
+  {
+    header: "Customer",
+    cell: (m) => <CustomerLink code={m.spec.customerCode} />,
+    sort: (m) => m.spec.customerCode,
+  },
+  {
+    header: "Customer ref",
+    priority: 1,
+    cell: (m) => <OneLine>{m.spec.customerRef}</OneLine>,
+    sort: (m) => m.spec.customerRef,
+  },
+  {
+    header: "Description",
+    cell: (m) => <FillLine>{m.spec.description}</FillLine>,
+    className: fillColumn,
+    sort: (m) => m.spec.description,
+  },
+  { header: "Style", cell: (m) => text(m.spec.styleNo), sort: (m) => m.spec.styleNo },
   {
     header: "Board",
-    cell: (m) => <BoardCell grade={m.spec.grade} flute={m.spec.fluteCode} />,
+    cell: (m) => (
+      <span data-whole="">
+        <BoardCell grade={m.spec.grade} flute={m.spec.fluteCode} />
+      </span>
+    ),
+    sort: (m) => `${m.spec.fluteCode ?? ""} ${m.spec.grade ?? ""}`.trim(),
   },
   {
     header: "Size (L × W × D)",
-    cell: (m) => size(m.spec.length16ths, m.spec.width16ths, m.spec.depth16ths),
+    cell: (m) => (
+      <span data-whole="">{size(m.spec.length16ths, m.spec.width16ths, m.spec.depth16ths)}</span>
+    ),
   },
-  { header: "Status", cell: (m) => <StatusBadge kind="spec" status={m.spec.status} /> },
-  { header: "Alt ref", cell: (m) => text(m.spec.altRef), priority: 2 },
+  {
+    header: "Status",
+    cell: (m) => <StatusBadge kind="spec" status={m.spec.status} />,
+    sort: (m) => m.spec.status,
+  },
+  {
+    header: "Alt ref",
+    cell: (m) => <OneLine>{m.spec.altRef}</OneLine>,
+    priority: 2,
+    sort: (m) => m.spec.altRef,
+  },
   {
     header: "Stock",
     cell: (m) => (m.spec.stock > 0 ? qty(m.spec.stock) : text(null)),
     numeric: true,
     priority: 2,
+    sort: (m) => m.spec.stock,
   },
-  { header: "Created", cell: (m) => formatDate(m.spec.createdAt), priority: 3 },
+  {
+    header: "Created",
+    cell: (m) => formatDate(m.spec.createdAt),
+    priority: 3,
+    sort: (m) => m.spec.createdAt.getTime(),
+  },
 ];
 
 const quoteColumns: ReadonlyArray<Column<QuoteSizeMatch>> = [
-  { header: "Difference", cell: (m) => inches(m.difference16ths), numeric: true },
-  { header: "Quote", cell: (m) => <QuoteLink quoteNo={m.quoteNo}>{m.reference}</QuoteLink> },
+  {
+    header: "Difference",
+    cell: (m) => inches(m.difference16ths),
+    numeric: true,
+    sort: (m) => m.difference16ths,
+  },
+  {
+    header: "Quote",
+    cell: (m) => <QuoteLink quoteNo={m.quoteNo}>{m.reference}</QuoteLink>,
+    sort: (m) => m.reference,
+  },
   {
     header: "Customer",
     cell: (m) => (m.customerCode ? <CustomerLink code={m.customerCode} /> : text(null)),
+    sort: (m) => m.customerCode,
   },
-  { header: "Your ref", cell: (m) => text(m.yourRef), priority: 2 },
+  {
+    header: "Your ref",
+    cell: (m) => <OneLine>{m.yourRef}</OneLine>,
+    priority: 2,
+    sort: (m) => m.yourRef,
+  },
+  // The title staff gave it, then what the quote worked out: the style and the board.
+  {
+    header: "Title",
+    cell: (m) => <FillLine>{m.title}</FillLine>,
+    className: fillColumn,
+    sort: (m) => m.title,
+  },
   {
     header: "Description",
-    // The title staff gave it, then what the quote worked out: the style and the board.
-    cell: (m) =>
-      m.title && m.description ? (
-        <div className="grid gap-0.5">
-          <span className="truncate">{m.title}</span>
-          <span className="truncate text-muted-foreground text-xs">{m.description}</span>
-        </div>
-      ) : (
-        text(m.title || m.description)
-      ),
-    className: "max-w-xs truncate",
+    cell: (m) => <OneLine className="max-w-56">{m.description}</OneLine>,
+    priority: 1,
+    sort: (m) => m.description,
   },
-  { header: "Type", cell: (m) => quoteTypeTitle(m.quoteType), priority: 3 },
+  {
+    header: "Type",
+    cell: (m) => quoteTypeTitle(m.quoteType),
+    priority: 3,
+    sort: (m) => quoteTypeTitle(m.quoteType),
+  },
   {
     header: "Size (L × W × D)",
-    cell: (m) => size(m.length16ths, m.width16ths, m.depth16ths),
+    cell: (m) => <span data-whole="">{size(m.length16ths, m.width16ths, m.depth16ths)}</span>,
   },
-  { header: "Status", cell: (m) => <StatusBadge kind="quote" status={m.status} /> },
-  { header: "Quote date", cell: (m) => date(m.quoteDate), priority: 3 },
+  {
+    header: "Status",
+    cell: (m) => <StatusBadge kind="quote" status={m.status} />,
+    sort: (m) => m.status,
+  },
+  { header: "Quote date", cell: (m) => date(m.quoteDate), priority: 3, sort: (m) => m.quoteDate },
 ];
 
 /** One of the two lists of matches, named so each can be found on its own. */

@@ -168,29 +168,24 @@ export function BoardStatusLine({
   );
 }
 
-/** The dies, plates and inks a job waits for, as small lines (the jobs list); nothing when none. */
-export function JobToolingLines({
-  woNo,
-  className,
-}: {
-  readonly woNo: number;
-  readonly className?: string;
-}) {
+/** The dies, plates and inks a job waits for, on one line (the jobs list); a dash when none. */
+export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
   const status = useBoardStatus(woNo);
-  const lines = status ? waitsFor(status) : [];
-  if (lines.length === 0) return null;
+  const waits = status ? waitsFor(status) : [];
+  if (waits.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className="mt-0.5 block text-xs" data-testid="job-tooling">
-      {lines.map((w) => (
-        <span
-          key={w.key}
-          className={cn(
-            "block truncate",
-            w.tone === "critical" ? "text-critical-ink" : "text-info-ink",
-            className,
-          )}
-        >
-          {w.text}
+    <span
+      data-whole=""
+      data-testid="job-tooling"
+      className="block max-w-56 truncate text-xs"
+      title={waits.map((w) => w.text).join("; ")}
+    >
+      {waits.map((w, i) => (
+        <span key={w.key}>
+          {i > 0 && "; "}
+          <span className={w.tone === "critical" ? "text-critical-ink" : "text-info-ink"}>
+            {w.text}
+          </span>
         </span>
       ))}
     </span>
@@ -272,4 +267,13 @@ export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
   return status?.state === "not_needed" && status.tooling.length === 0 && status.ink.length === 0
     ? undefined
     : status;
+};
+
+/** Whether any of these jobs waits for a die, plates or an ink, from the nearest provider. */
+export const useAnyWaits = (jobs: ReadonlyArray<{ readonly woNo: number }>): boolean => {
+  const statuses = useContext(BoardStatusContext);
+  return jobs.some((job) => {
+    const status = statuses.get(job.woNo);
+    return status !== undefined && waitsFor(status).length > 0;
+  });
 };

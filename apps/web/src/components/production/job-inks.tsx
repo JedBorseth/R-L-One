@@ -95,6 +95,7 @@ function LoadedJobInks({
   if (!AsyncResult.isSuccess(result)) return null;
   const job = result.value;
   if (!job.plateFound) return null;
+  const onPo = seesPos && job.inks.some((ink) => ink.poNo !== null);
   const bookButton = canBook && (
     <Button
       variant="outline"
@@ -113,22 +114,27 @@ function LoadedJobInks({
           No colour of this plate is linked to an ink yet (Tooling, Printing plates, Inks).
         </p>
       ) : (
-        <table className={cn("w-full", floor ? "text-lg" : "text-sm")} aria-label="Job inks">
+        <table
+          className={cn("w-full", floor ? "text-lg" : cn("text-sm", condensedTable))}
+          aria-label="Job inks"
+        >
           <tbody className="tabular">
             {job.inks.map((ink) => (
               <tr key={ink.partId} className="border-b last:border-0">
                 <td className="py-1.5 pr-3 font-medium">{ink.colour}</td>
-                <td className="text-muted-foreground hidden py-1.5 pr-3 sm:table-cell">
+                <td className="text-muted-foreground hidden py-1.5 pr-3 whitespace-nowrap sm:table-cell">
                   {formatNumber(ink.free)} {ink.unitCode} free
                 </td>
-                <td className="py-1.5 text-right">
+                <td className="py-1.5 text-right whitespace-nowrap">
                   <StatusBadge tone={jobInkTone[ink.state]}>{jobInkText(ink)}</StatusBadge>
-                  {seesPos && ink.poNo !== null && (
-                    <span className="ml-2 text-xs">
-                      <PurchaseOrderLink poNo={ink.poNo}>PO {ink.poNo}</PurchaseOrderLink>
-                    </span>
-                  )}
                 </td>
+                {onPo && (
+                  <td className="py-1.5 pl-2 text-right text-xs whitespace-nowrap">
+                    {ink.poNo !== null && (
+                      <PurchaseOrderLink poNo={ink.poNo}>PO {ink.poNo}</PurchaseOrderLink>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

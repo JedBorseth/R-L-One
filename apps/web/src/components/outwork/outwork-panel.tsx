@@ -4,17 +4,10 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
-import { OrderRef } from "@/components/links";
+import { type Column, DataTable } from "@/components/data-table";
+import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { DueDate } from "@/components/purchasing/po-meta";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
@@ -34,6 +27,19 @@ export function OutworkStatusBadge({ status }: { readonly status: OutworkStatus 
   const { label, tone } = statusLabel[status];
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
+
+/** The order the work goes through its states in, for sorting. */
+const STATUS_ORDER: ReadonlyArray<OutworkStatus> = ["to_order", "ordered", "out", "part_back", "back"];
+
+/** Text cut short to one line, with the whole of it in the tooltip. */
+const cutShort = (text: string) =>
+  text ? (
+    <span data-whole="" className="block max-w-44 truncate" title={text}>
+      {text}
+    </span>
+  ) : (
+    "—"
+  );
 
 /** What to raise a purchase order for, from a step that has none. */
 export const targetOf = (item: OutworkItem): OutworkTarget | null =>
@@ -73,134 +79,155 @@ export function OutworkPanel({
   const canRaise = canCall("raiseOutworkOrder");
   const canSend = canCall("recordOutworkSend");
   const canOpenPo = canCall("getPurchaseOrder");
+  const canOpenOrder = canCall("getSalesOrder");
+  const canReceive = canCall("receiveGoods");
+  const columns: ReadonlyArray<Column<OutworkItem>> = [
+    ...(showJob
+      ? [
+          {
+            header: "Job",
+            sort: (item: OutworkItem) => item.woNo ?? item.orderNo,
+            cell: (item: OutworkItem) =>
+              item.woNo !== null ? (
+                <JobLink woNo={item.woNo} />
+              ) : item.orderNo !== null ? (
+                <span data-whole="">
+                  <OrderRef
+                    customerPo={item.customerPo}
+                    orderNo={item.orderNo}
+                    lineNo={item.lineNo}
+                    link={canOpenOrder}
+                  />
+                </span>
+              ) : (
+                "—"
+              ),
+          },
+          {
+            header: "Customer",
+            priority: 1 as const,
+            sort: (item: OutworkItem) => item.customerName ?? "Stock job",
+            cell: (item: OutworkItem) => cutShort(item.customerName ?? "Stock job"),
+          },
+        ]
+      : []),
+    {
+      header: "Work",
+      sort: (item) => item.seq,
+      cell: (item) => (
+        <span data-whole="" className="font-medium">
+          {item.kind === "whole_item"
+            ? "Whole item"
+            : `Step ${item.seq} · ${item.process ?? item.processCode}`}
+        </span>
+      ),
+    },
+    {
+      header: "Item",
+      priority: 2,
+      sort: (item) => item.partNo,
+      cell: (item) => <Code>{item.partNo}</Code>,
+    },
+    {
+      header: "Description",
+      priority: 3,
+      sort: (item) => item.description,
+      cell: (item) => cutShort(item.description),
+    },
+    {
+      header: "Supplier",
+      sort: (item) => item.supplierName,
+      cell: (item) => cutShort(item.supplierName ?? ""),
+    },
+    {
+      header: "PO",
+      sort: (item) => item.poNo,
+      cell: (item) =>
+        item.poNo === null ? (
+          "—"
+        ) : canOpenPo ? (
+          <PurchaseOrderLink poNo={item.poNo} />
+        ) : (
+          <Code>{item.poNo}</Code>
+        ),
+    },
+    {
+      header: "Status",
+      sort: (item) => STATUS_ORDER.indexOf(item.status),
+      cell: (item) => <OutworkStatusBadge status={item.status} />,
+    },
+    {
+      header: "Sent",
+      numeric: true,
+      priority: 2,
+      sort: (item) => item.sentQty,
+      cell: (item) => (item.sentQty > 0 ? formatNumber(item.sentQty) : "—"),
+    },
+    {
+      header: "Last sent",
+      priority: 3,
+      sort: (item) => item.sends[item.sends.length - 1]?.sentOn,
+      cell: (item) => {
+        const last = item.sends[item.sends.length - 1];
+        return last ? formatDate(last.sentOn) : "—";
+      },
+    },
+    {
+      header: "Back",
+      numeric: true,
+      priority: 1,
+      sort: (item) => item.receivedQty,
+      cell: (item) =>
+        item.poNo === null
+          ? "—"
+          : `${formatNumber(item.receivedQty)} of ${formatNumber(item.quantity)}`,
+    },
+    {
+      header: "Due back",
+      sort: (item) => item.dueBackOn,
+      cell: (item) => (
+        <span data-whole="">
+          <DueDate dueOn={item.dueBackOn} settled={item.status === "back"} />
+        </span>
+      ),
+    },
+    {
+      header: <span className="sr-only">Actions</span>,
+      cell: (item) => {
+        const live =
+          item.status === "ordered" || item.status === "out" || item.status === "part_back";
+        const target = item.status === "to_order" ? targetOf(item) : null;
+        return (
+          <span className="flex justify-end gap-1.5">
+            {target && canRaise && (
+              <Button size="sm" variant="outline" onClick={() => setRaising(target)}>
+                Raise PO
+              </Button>
+            )}
+            {live && canSend && (
+              <Button size="sm" variant="outline" onClick={() => setSending(item)}>
+                Send out
+              </Button>
+            )}
+            {live && item.poNo !== null && canReceive && (
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/purchasing/$poNo" params={{ poNo: String(item.poNo) }}>
+                  Receive
+                </Link>
+              </Button>
+            )}
+          </span>
+        );
+      },
+    },
+  ];
   return (
-    <Panel title="Outwork" description={description} contentClassName="px-0 pb-1">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {showJob && <TableHead className="pl-5">Job</TableHead>}
-            <TableHead className={showJob ? undefined : "pl-5"}>Work</TableHead>
-            <TableHead>Supplier</TableHead>
-            <TableHead>Progress</TableHead>
-            <TableHead>Due back</TableHead>
-            <TableHead className="pr-5">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {items.map((item) => {
-            const live =
-              item.status === "ordered" || item.status === "out" || item.status === "part_back";
-            const target = item.status === "to_order" ? targetOf(item) : null;
-            const lastSend = item.sends[item.sends.length - 1];
-            return (
-              <TableRow key={`${item.operationId ?? "item"}-${item.poLineId ?? "none"}`}>
-                {showJob && (
-                  <TableCell className="pl-5">
-                    <div className="flex flex-col leading-tight">
-                      {item.woNo !== null ? (
-                        <Link
-                          to="/production/$woNo"
-                          params={{ woNo: String(item.woNo) }}
-                          className="hover:text-brand underline-offset-4 hover:underline"
-                        >
-                          <Code>{item.woNo}</Code>
-                        </Link>
-                      ) : (
-                        item.orderNo !== null && (
-                          <OrderRef
-                            customerPo={item.customerPo}
-                            orderNo={item.orderNo}
-                            lineNo={item.lineNo}
-                          />
-                        )
-                      )}
-                      <span className="text-muted-foreground text-xs">
-                        {item.customerName ?? "Stock job"}
-                      </span>
-                    </div>
-                  </TableCell>
-                )}
-                <TableCell className={showJob ? "max-w-44" : "max-w-72 pl-5"}>
-                  <div className="flex flex-col leading-tight">
-                    <span className="font-medium">
-                      {item.kind === "whole_item"
-                        ? "Whole item"
-                        : `Step ${item.seq} · ${item.process ?? item.processCode}`}
-                    </span>
-                    <span className="text-muted-foreground truncate text-xs">
-                      {item.partNo} {item.description}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {item.poNo === null ? (
-                    <span className="text-muted-foreground">—</span>
-                  ) : (
-                    <div className="flex flex-col leading-tight">
-                      <span className="max-w-44 truncate">{item.supplierName}</span>
-                      <span className="text-muted-foreground text-xs">
-                        {canOpenPo ? (
-                          <Link
-                            to="/purchasing/$poNo"
-                            params={{ poNo: String(item.poNo) }}
-                            className="hover:text-brand underline-offset-4 hover:underline"
-                          >
-                            PO <Code>{item.poNo}</Code>
-                          </Link>
-                        ) : (
-                          <>
-                            PO <Code>{item.poNo}</Code>
-                          </>
-                        )}
-                      </span>
-                    </div>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-col items-start gap-1 leading-tight">
-                    <OutworkStatusBadge status={item.status} />
-                    {item.poNo !== null && (
-                      <span
-                        className="text-muted-foreground text-xs tabular"
-                        title={lastSend && `Last sent ${formatDate(lastSend.sentOn)}`}
-                      >
-                        {item.sentQty > 0 && `${formatNumber(item.sentQty)} sent · `}
-                        {formatNumber(item.receivedQty)} of {formatNumber(item.quantity)} back
-                      </span>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <DueDate dueOn={item.dueBackOn} settled={item.status === "back"} stacked />
-                </TableCell>
-                <TableCell className="pr-5">
-                  <div className="flex justify-end gap-2">
-                    {target && canRaise && (
-                      <Button size="sm" variant="outline" onClick={() => setRaising(target)}>
-                        Raise PO
-                      </Button>
-                    )}
-                    {live && canSend && (
-                      <Button size="sm" variant="outline" onClick={() => setSending(item)}>
-                        Send out
-                      </Button>
-                    )}
-                    {live && item.poNo !== null && canCall("receiveGoods") && (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link to="/purchasing/$poNo" params={{ poNo: String(item.poNo) }}>
-                          Receive
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+    <Panel title="Outwork" description={description}>
+      <DataTable
+        rows={items}
+        columns={columns}
+        rowKey={(item) => `${item.operationId ?? "item"}-${item.poLineId ?? "none"}`}
+      />
       <RaiseOutworkDialog target={raising} onClose={() => setRaising(null)} />
       <SendOutDialog
         line={

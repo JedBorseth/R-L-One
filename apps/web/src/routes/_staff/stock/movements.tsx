@@ -7,6 +7,7 @@ import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
+import { OneLine } from "@/components/stock/one-line";
 import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, price, qty, text } from "@/lib/format";
@@ -26,24 +27,62 @@ export const Route = createFileRoute("/_staff/stock/movements")({
 });
 
 const columns: ReadonlyArray<Column<StockMovement>> = [
-  { header: "When", cell: (m) => dateTime(m.occurredAt) },
-  { header: "Part", cell: (m) => <PartLink partId={m.partId}>{m.partNo}</PartLink> },
-  { header: "Pallet", priority: 2, cell: (m) => <span className="font-mono">{m.palletId}</span> },
-  { header: "Type", cell: (m) => label(m.type) },
-  { header: "Unit cost", priority: 3, cell: (m) => price(m.unitCost), numeric: true },
-  { header: "Reference", cell: (m) => text(m.reference) },
+  { header: "When", cell: (m) => dateTime(m.occurredAt), sort: (m) => m.occurredAt.toISOString() },
+  {
+    header: "Part",
+    cell: (m) => <PartLink partId={m.partId}>{m.partNo}</PartLink>,
+    sort: (m) => m.partNo,
+  },
+  {
+    header: "Pallet",
+    priority: 3,
+    cell: (m) => <span className="font-mono">{m.palletId}</span>,
+    sort: (m) => m.palletId,
+  },
+  { header: "Type", cell: (m) => label(m.type), sort: (m) => label(m.type) },
+  {
+    header: "Unit cost",
+    priority: 3,
+    cell: (m) => price(m.unitCost),
+    numeric: true,
+    sort: (m) => m.unitCost,
+  },
+  {
+    header: "Reference",
+    cell: (m) => <OneLine>{m.reference}</OneLine>,
+    sort: (m) => m.reference,
+    priority: 2,
+  },
+  {
+    header: "Reason code",
+    cell: (m) => text(m.reasonCode),
+    sort: (m) => m.reasonCode,
+    priority: 3,
+  },
   {
     header: "Reason",
-    cell: (m) => text([m.reasonCode, m.reasonText].filter(Boolean).join(" — ")),
-    className: "max-w-xs whitespace-normal",
+    cell: (m) => <OneLine fill>{m.reasonText}</OneLine>,
+    sort: (m) => m.reasonText,
+    className: "w-full",
   },
-  { header: "By", priority: 2, cell: (m) => text(m.createdByName) },
+  {
+    header: "By",
+    priority: 2,
+    cell: (m) => <OneLine>{m.createdByName}</OneLine>,
+    sort: (m) => m.createdByName,
+  },
   {
     header: "Adjustment",
     cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
     numeric: true,
+    sort: (m) => m.quantityDelta,
   },
-  { header: "Stock on hand", cell: (m) => qty(m.stockAfter), numeric: true },
+  {
+    header: "Stock on hand",
+    cell: (m) => qty(m.stockAfter),
+    numeric: true,
+    sort: (m) => m.stockAfter,
+  },
 ];
 
 /** Columns for staff who can't see costs. */

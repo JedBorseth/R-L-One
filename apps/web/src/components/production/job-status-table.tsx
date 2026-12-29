@@ -33,9 +33,21 @@ import {
   TriangleAlertIcon,
   TruckIcon,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
+import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
+import { TableFrame } from "@/components/data-table/frozen";
+import { PurchaseOrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -43,14 +55,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
@@ -62,9 +67,9 @@ import {
   productionKey,
 } from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
-import { BoardRequirement } from "./issue-material-dialog";
+import { BoardRequirement, boardRequirement } from "./issue-material-dialog";
 import { StepLine } from "./job-step";
-import { stepSentence } from "./job-step-text";
+import { shownStep, stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { PlannedDateCell } from "./planned-date-picker";
 import { firstMovable, isOperationEditable, isRouteEditable, useStepOrder } from "./route-editor";
@@ -90,8 +95,124 @@ const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
   outside: { label: "Outwork", tone: "info" },
 };
 
-/** The table's columns, for rows that span them. */
-const COLUMNS = 11;
+interface StatusColumn {
+  readonly id: string;
+  readonly label: string;
+  /** How readily it is left out when the table is too wide, 3 first (`useFitToWidth`). */
+  readonly priority?: 1 | 2 | 3;
+  readonly align?: "right" | "center";
+}
+
+/** What the table has to say about this job: a column nothing would fill in is left out. */
+interface StatusFacts {
+  /** A supplier does one of the steps. */
+  readonly outside: boolean;
+  readonly suggested: boolean;
+  /** A step should have started before today to be done in time. */
+  readonly startLate: boolean;
+  readonly late: boolean;
+  /** Which step is the one to run. */
+  readonly turns: boolean;
+  readonly completed: boolean;
+}
+
+/** One fact a column, in order, so each step is one line. */
+const statusColumns = (facts: StatusFacts): ReadonlyArray<StatusColumn> => [
+  { id: "seq", label: "Seq" },
+  { id: "machine", label: "Machine" },
+  { id: "step", label: "Step", priority: 1 },
+  ...(facts.outside
+    ? ([
+        { id: "supplier", label: "Supplier", priority: 1 },
+        { id: "po", label: "PO", priority: 1 },
+        { id: "dueBack", label: "Due back", priority: 1 },
+        { id: "sent", label: "Sent", priority: 3, align: "right" },
+      ] as const)
+    : []),
+  { id: "operation", label: "Op", priority: 3 },
+  { id: "speed", label: "Speed", priority: 3, align: "right" },
+  { id: "setup", label: "Setup", priority: 3, align: "right" },
+  { id: "crew", label: "Crew", priority: 3, align: "right" },
+  { id: "toGo", label: "To go", priority: 3, align: "right" },
+  { id: "planned", label: "Planned" },
+  ...(facts.suggested ? ([{ id: "suggested", label: "Suggested", priority: 2 }] as const) : []),
+  ...(facts.startLate ? ([{ id: "startBy", label: "Start by", priority: 2 }] as const) : []),
+  { id: "plannedQty", label: "Planned qty", align: "right" },
+  { id: "loaded", label: "Issued / loaded", align: "right" },
+  { id: "bookable", label: "Bookable", priority: 2 },
+  { id: "good", label: "Good booked", align: "right" },
+  { id: "scrap", label: "Scrap", align: "right" },
+  { id: "status", label: "Status" },
+  ...(facts.late ? ([{ id: "late", label: "Late", priority: 1 }] as const) : []),
+  ...(facts.turns ? ([{ id: "turn", label: "Turn" }] as const) : []),
+  ...(facts.completed ? ([{ id: "completed", label: "Completed", priority: 3 }] as const) : []),
+  { id: "done", label: "Done", align: "center" },
+  { id: "actions", label: "Actions", align: "right" },
+];
+
+/** The columns shown now: all of the job's, less those left out to fit the screen. */
+const ShownColumns = createContext<ReadonlyArray<string>>([]);
+
+const alignClass = { right: "text-right", center: "text-center" } as const;
+
+/** A cell of column `col`; nothing while that column is left out. */
+function Cell({ col, ...props }: { readonly col: string } & ComponentProps<"td">) {
+  if (!useContext(ShownColumns).includes(col)) return null;
+  return <TableCell data-col={col} {...props} />;
+}
+
+const dash = <span className="text-muted-foreground">—</span>;
+
+/**
+ * What a row is, and a note on it, cut short to the room the other columns leave (its own width
+ * doesn't count: `contain`) with the whole of it in the tooltip.
+ */
+function StepName({
+  name,
+  note,
+  title,
+}: {
+  readonly name: ReactNode;
+  readonly note?: ReactNode;
+  readonly title: string;
+}) {
+  return (
+    <div
+      data-whole=""
+      className="flex min-w-24 items-baseline gap-2 [contain:inline-size]"
+      title={title}
+    >
+      <span className={cn("truncate font-medium", note ? "shrink-0" : "min-w-0")}>{name}</span>
+      {note && <span className="text-muted-foreground min-w-0 truncate text-xs">{note}</span>}
+    </div>
+  );
+}
+
+/** Material in and Book to stock have no operation or day: their name takes those columns too. */
+const NAME_COLUMNS: ReadonlyArray<string> = [
+  "step",
+  "supplier",
+  "po",
+  "dueBack",
+  "sent",
+  "operation",
+  "speed",
+  "setup",
+  "crew",
+  "toGo",
+  "planned",
+  "suggested",
+  "startBy",
+];
+
+function NameCell(props: ComponentProps<typeof StepName>) {
+  const span = useContext(ShownColumns).filter((id) => NAME_COLUMNS.includes(id)).length;
+  return (
+    <TableCell colSpan={span}>
+      <StepName {...props} />
+    </TableCell>
+  );
+}
 
 const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));
 
@@ -100,7 +221,8 @@ const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));
  * then book to stock, each with its planned, loaded and booked quantities and whether it is
  * done. Material and stock are not routing steps (they are `issueMaterial` and `bookToStock`),
  * so the first and last rows are drawn from the job's totals. A step a supplier does shows its
- * process and purchase order in place of its machine and plan.
+ * process in place of its machine, with its supplier, purchase order and when it is due back.
+ * Each row is one line: what doesn't fit the screen is left out by column, and shown on request.
  */
 export function JobStatusTable({
   job,
@@ -145,6 +267,7 @@ export function JobStatusTable({
   const canChangeMachine = canCall("updateJobOperation");
   const canRemove = canCall("deleteJobOperation");
   const canRaisePo = canCall("raiseOutworkOrder");
+  const canOpenPo = canCall("getPurchaseOrder");
   /** Suggested days are only offered to staff who can plan on them. */
   const canPlan = open && canCall("acceptPlanSuggestions");
   /** Staff who can plan pick each step's day from its Planned cell. */
@@ -173,310 +296,403 @@ export function JobStatusTable({
   const suggestions: ReadonlyArray<PlanSuggestion> =
     canPlan && AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : [];
   const suggestionOf = new Map(suggestions.map((s) => [s.operationId, s]));
+  /** Planned for a day already gone, or after the job is due. */
+  const lateOf = (op: JobOperation) =>
+    op.plannedOn === null || op.completedAt !== null
+      ? null
+      : op.plannedOn < today
+        ? "Behind plan"
+        : op.plannedOn > job.dueOn
+          ? "After due date"
+          : null;
+  const columns = statusColumns({
+    outside: ops.some((op) => op.outsideProcessCode !== null),
+    suggested: suggestions.length > 0,
+    startLate: suggestions.some((s) => s.late),
+    late: ops.some((op) => lateOf(op) !== null),
+    turns: open && ops.some((op) => op.completedAt === null && shownStep(op.step) !== null),
+    completed: ops.some((op) => op.completedAt !== null),
+  });
+  const instance = useRef({});
+  const scroller = useRef<HTMLDivElement>(null);
+  const fitted = useFitColumns(instance.current);
+  useFitToWidth(
+    instance.current,
+    scroller,
+    columns.map((c) => ({ id: c.id, priority: c.priority, numeric: c.align === "right" })),
+  );
+  const shown = columns.filter((c) => !fitted.hidden.has(c.id));
+  const leftOut = columns.filter((c) => fitted.hidden.has(c.id));
   return (
     <div className="flex flex-col gap-3" aria-busy={saving}>
       {suggestions.length > 0 && <SuggestionsBar suggestions={suggestions} />}
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-        <Table aria-label="Job status" className="text-[13px]">
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40 text-muted-foreground text-xs">
-              <TableHead className="text-muted-foreground w-14">Seq</TableHead>
-              <TableHead className="text-muted-foreground">Machine</TableHead>
-              <TableHead className="text-muted-foreground">Step</TableHead>
-              <TableHead className="text-muted-foreground">Planned</TableHead>
-              <TableHead className="text-muted-foreground text-right">Planned qty</TableHead>
-              <TableHead className="text-muted-foreground text-right">Issued / loaded</TableHead>
-              <TableHead className="text-muted-foreground text-right">Good booked</TableHead>
-              <TableHead className="text-muted-foreground text-right">Scrap</TableHead>
-              <TableHead className="text-muted-foreground">Status</TableHead>
-              <TableHead className="text-muted-foreground text-center">Done</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <MaterialRow job={job} canIssue={canIssue} onIssue={onIssue} />
-            {ops.map((op, index) => {
-              const state = opState(op);
-              const done = state === "done";
-              const latePlan = op.plannedOn !== null && op.plannedOn > job.dueOn && !done;
-              const behind = op.plannedOn !== null && op.plannedOn < today && !done;
-              const { label, tone } = stateLabel[state];
-              const machine = machines.find((m) => m.code === op.machineCode);
-              const check =
-                !done && op.outsideProcessCode === null
-                  ? machineCheck(machine, op.operationCode, fit, machines)
-                  : { misfits: [], fitsOn: [] };
-              const misfits = check.misfits;
-              const fitsOn = check.fitsOn.map((m) => m.code);
-              const suggestion = suggestionOf.get(op.id);
-              const outside = op.outsideProcessCode !== null;
-              const items = outwork.filter((i) => i.operationId === op.id);
-              // The purchase order the step is on now, else the last one it was on.
-              const order =
-                items.find((i) => i.poNo !== null && i.status !== "back") ??
-                items.findLast((i) => i.poNo !== null);
-              const onOrder = order !== undefined && order.status !== "back";
-              // A step on order stays put; the others can be moved past it.
-              const movable = index >= movableFrom && !onOrder && ops.length - movableFrom > 1;
-              const menu = canEdit && isOperationEditable(op) && !onOrder;
-              return (
-                <StepRows
-                  key={op.id}
-                  op={op}
-                  index={index}
-                  movable={movable && !saving}
-                  target={index >= movableFrom}
-                  alert={
-                    misfits.length > 0 && (
-                      <div
-                        role="alert"
-                        className="bg-critical-soft text-critical-ink flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-xs whitespace-normal"
-                      >
-                        <TriangleAlertIcon className="size-3.5 shrink-0" />
-                        <span>
-                          Step {op.seq}: {misfitSentence(op.machineCode, fit, misfits, machine)}{" "}
-                          {fitsOn.length > 0
-                            ? `It fits ${fitsOn.join(", ")}.`
-                            : "No other machine for this work takes it."}
-                        </span>
-                        {menu && fitsOn.length > 0 && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="ml-auto h-6 text-xs"
-                            onClick={() => onChangeMachine(op)}
-                          >
-                            Change machine
-                          </Button>
-                        )}
-                      </div>
-                    )
-                  }
+        <TableFrame
+          scrollerRef={scroller}
+          footer={
+            leftOut.length > 0 && (
+              <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+                <span>Left out to fit the screen: {leftOut.map((c) => c.label).join(", ")}</span>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0 text-xs"
+                  onClick={() => fitted.keep(leftOut.map((c) => c.id))}
                 >
-                  <TableCell>
-                    <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
-                      {outside ? op.outsideProcessCode : op.machineCode}
-                    </span>
-                  </TableCell>
-                  <TableCell className="min-w-48 whitespace-normal">
-                    <div className="font-medium">
-                      {outside
-                        ? op.outsideProcess
-                        : (machineNames.get(op.machineCode) ??
-                          op.operationCode ??
-                          "Machine operation")}
-                    </div>
-                    {outside ? (
-                      <OutsideStepFacts op={op} order={order} />
-                    ) : (
-                      <div className="text-muted-foreground text-xs tabular">
-                        {/* The heading is the operation's code when the machine has no name. */}
-                        {op.operationCode !== null &&
-                          machineNames.has(op.machineCode) &&
-                          `${op.operationCode} · `}
-                        {formatInteger(op.runSpeed)}/h · {op.setupMinutes} min setup ·{" "}
-                        {op.operators} crew
-                        {!done &&
-                          ` · ~${formatNumber(Math.round(op.estimatedHours * 10) / 10)}h to go`}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {outside ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      <PlannedDateCell
-                        job={job}
-                        op={op}
-                        ops={ops}
-                        canPlan={canPlanDates && !done}
-                      />
-                    )}
-                    {suggestion && (
-                      <div
-                        className={cn(
-                          "text-muted-foreground text-xs",
-                          suggestion.late && "text-critical-ink font-medium",
-                        )}
-                      >
-                        Suggested {formatDate(suggestion.suggestedOn)}
-                        {suggestion.late && (
-                          <span className="block">
-                            should have started {formatDate(suggestion.latestStart)}
+                  Show them
+                </Button>
+              </p>
+            )
+          }
+        >
+          <ShownColumns.Provider value={shown.map((c) => c.id)}>
+            <table
+              aria-label="Job status"
+              className={cn("w-full caption-bottom text-[13px]", condensedTable)}
+            >
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40 text-muted-foreground text-xs">
+                  {shown.map((c) => (
+                    <TableHead
+                      key={c.id}
+                      data-col={c.id}
+                      className={cn("text-muted-foreground", c.align && alignClass[c.align])}
+                    >
+                      {c.id === "actions" ? <span className="sr-only">{c.label}</span> : c.label}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <MaterialRow job={job} canIssue={canIssue} onIssue={onIssue} />
+                {ops.map((op, index) => {
+                  const state = opState(op);
+                  const done = state === "done";
+                  const late = lateOf(op);
+                  const { label, tone } = stateLabel[state];
+                  const machine = machines.find((m) => m.code === op.machineCode);
+                  const check =
+                    !done && op.outsideProcessCode === null
+                      ? machineCheck(machine, op.operationCode, fit, machines)
+                      : { misfits: [], fitsOn: [] };
+                  const misfits = check.misfits;
+                  const fitsOn = check.fitsOn.map((m) => m.code);
+                  const suggestion = suggestionOf.get(op.id);
+                  const outside = op.outsideProcessCode !== null;
+                  const items = outwork.filter((i) => i.operationId === op.id);
+                  // The purchase order the step is on now, else the last one it was on.
+                  const order =
+                    items.find((i) => i.poNo !== null && i.status !== "back") ??
+                    items.findLast((i) => i.poNo !== null);
+                  const onOrder = order !== undefined && order.status !== "back";
+                  const backLate =
+                    !done && onOrder && order.dueBackOn !== null && order.dueBackOn < today;
+                  const name = outside
+                    ? op.outsideProcess
+                    : (machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation");
+                  const inHouse = (text: ReactNode) => (outside ? dash : text);
+                  // A step on order stays put; the others can be moved past it.
+                  const movable = index >= movableFrom && !onOrder && ops.length - movableFrom > 1;
+                  const menu = canEdit && isOperationEditable(op) && !onOrder;
+                  return (
+                    <StepRows
+                      key={op.id}
+                      op={op}
+                      index={index}
+                      movable={movable && !saving}
+                      target={index >= movableFrom}
+                      alert={
+                        misfits.length > 0 && (
+                          <div
+                            role="alert"
+                            className="bg-critical-soft text-critical-ink flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-xs whitespace-normal"
+                          >
+                            <TriangleAlertIcon className="size-3.5 shrink-0" />
+                            <span>
+                              Step {op.seq}: {misfitSentence(op.machineCode, fit, misfits, machine)}{" "}
+                              {fitsOn.length > 0
+                                ? `It fits ${fitsOn.join(", ")}.`
+                                : "No other machine for this work takes it."}
+                            </span>
+                            {menu && fitsOn.length > 0 && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="ml-auto h-6 text-xs"
+                                onClick={() => onChangeMachine(op)}
+                              >
+                                Change machine
+                              </Button>
+                            )}
+                          </div>
+                        )
+                      }
+                    >
+                      <Cell col="machine">
+                        <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
+                          {outside ? op.outsideProcessCode : op.machineCode}
+                        </span>
+                      </Cell>
+                      <Cell col="step" className="w-full">
+                        <StepName name={name} title={name ?? ""} />
+                      </Cell>
+                      <Cell col="supplier">
+                        {!outside ? (
+                          dash
+                        ) : order === undefined ? (
+                          done ? (
+                            dash
+                          ) : (
+                            <span className="text-muted-foreground">No purchase order yet</span>
+                          )
+                        ) : (
+                          <span
+                            data-whole=""
+                            className="block max-w-40 truncate"
+                            title={order.supplierName ?? undefined}
+                          >
+                            {order.supplierName}
                           </span>
                         )}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular">
-                    {formatInteger(op.plannedQty)}
-                  </TableCell>
-                  <TableCell className="text-right tabular">
-                    {/* OrderlineBOX's loading: printing the sheet loads the first step, each
+                      </Cell>
+                      <Cell col="po">
+                        {order === undefined || order.poNo === null ? (
+                          dash
+                        ) : canOpenPo ? (
+                          <PurchaseOrderLink poNo={order.poNo} />
+                        ) : (
+                          <span className="font-mono">{order.poNo}</span>
+                        )}
+                      </Cell>
+                      <Cell
+                        col="dueBack"
+                        className={cn("tabular", backLate && "text-critical-ink font-medium")}
+                      >
+                        {done || !order?.dueBackOn ? dash : formatDate(order.dueBackOn)}
+                      </Cell>
+                      <Cell col="sent" className="text-right tabular">
+                        {order !== undefined && order.sentQty > 0
+                          ? formatNumber(order.sentQty)
+                          : dash}
+                      </Cell>
+                      <Cell col="operation" className="font-mono text-xs">
+                        {inHouse(op.operationCode ?? dash)}
+                      </Cell>
+                      <Cell col="speed" className="text-right tabular">
+                        {inHouse(`${formatInteger(op.runSpeed)}/h`)}
+                      </Cell>
+                      <Cell col="setup" className="text-right tabular">
+                        {inHouse(`${op.setupMinutes} min`)}
+                      </Cell>
+                      <Cell col="crew" className="text-right tabular">
+                        {inHouse(op.operators)}
+                      </Cell>
+                      <Cell col="toGo" className="text-right tabular">
+                        {inHouse(
+                          done
+                            ? dash
+                            : `~${formatNumber(Math.round(op.estimatedHours * 10) / 10)}h`,
+                        )}
+                      </Cell>
+                      <Cell
+                        col="planned"
+                        className={cn(late && "text-critical-ink font-medium")}
+                        title={late ?? undefined}
+                      >
+                        {inHouse(
+                          <PlannedDateCell
+                            job={job}
+                            op={op}
+                            ops={ops}
+                            canPlan={canPlanDates && !done}
+                          />,
+                        )}
+                      </Cell>
+                      <Cell
+                        col="suggested"
+                        className={cn(
+                          "text-muted-foreground tabular",
+                          suggestion?.late && "text-critical-ink font-medium",
+                        )}
+                      >
+                        {suggestion ? formatDate(suggestion.suggestedOn) : "—"}
+                      </Cell>
+                      <Cell
+                        col="startBy"
+                        className={cn(
+                          "text-muted-foreground tabular",
+                          suggestion?.late && "text-critical-ink font-medium",
+                        )}
+                      >
+                        {suggestion?.late ? (
+                          <span title={`Should have started ${formatDate(suggestion.latestStart)}`}>
+                            {formatDate(suggestion.latestStart)}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </Cell>
+                      <Cell col="plannedQty" className="text-right tabular">
+                        {formatInteger(op.plannedQty)}
+                      </Cell>
+                      {/* OrderlineBOX's loading: printing the sheet loads the first step, each
                       booking the next. Shown, not enforced (docs/departures.md). */}
-                    {outside ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      <>
-                        {formatInteger(op.loadedQty)}
-                        {!done && (
-                          <div
-                            className={cn(
-                              "text-xs",
-                              op.bookable ? "text-muted-foreground" : "text-warning-ink",
-                            )}
-                          >
-                            {op.bookable ? "Bookable" : "Not bookable"}
+                      <Cell col="loaded" className="text-right tabular">
+                        {inHouse(formatInteger(op.loadedQty))}
+                      </Cell>
+                      <Cell col="bookable">
+                        {inHouse(
+                          done ? (
+                            dash
+                          ) : op.bookable ? (
+                            <span className="text-muted-foreground">Yes</span>
+                          ) : (
+                            <span className="text-warning-ink">No</span>
+                          ),
+                        )}
+                      </Cell>
+                      <Cell col="good" className="text-right font-medium tabular">
+                        {qty(op.bookedQty)}
+                      </Cell>
+                      <Cell
+                        col="scrap"
+                        className={cn(
+                          "text-right tabular",
+                          op.scrappedQty > 0 && "text-serious-ink",
+                        )}
+                      >
+                        {qty(op.scrappedQty)}
+                      </Cell>
+                      <Cell col="status">
+                        <StatusBadge tone={tone}>{label}</StatusBadge>
+                      </Cell>
+                      <Cell col="late">
+                        {late ? <StatusBadge tone="critical">{late}</StatusBadge> : dash}
+                      </Cell>
+                      <Cell col="turn">
+                        {done || shownStep(op.step) === null ? (
+                          dash
+                        ) : (
+                          <div data-whole="" className="max-w-36">
+                            <StepLine
+                              step={op.step}
+                              title={stepSentence(op.step)}
+                              className="text-[11px]"
+                            />
                           </div>
                         )}
-                      </>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right font-medium tabular">
-                    {qty(op.bookedQty)}
-                  </TableCell>
-                  <TableCell
-                    className={cn("text-right tabular", op.scrappedQty > 0 && "text-serious-ink")}
-                  >
-                    {qty(op.scrappedQty)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge tone={tone}>{label}</StatusBadge>
-                      {(latePlan || behind) && (
-                        <StatusBadge tone="critical">
-                          {behind ? "Behind plan" : "After due date"}
-                        </StatusBadge>
-                      )}
-                    </div>
-                    {open && !done && (
-                      <StepLine
-                        step={op.step}
-                        title={stepSentence(op.step)}
-                        className="mt-1 text-[11px]"
-                      />
-                    )}
-                    {op.completedAt && (
-                      <div className="text-muted-foreground mt-0.5 text-xs">
-                        {formatDate(op.completedAt)}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {onToggleComplete && !outside ? (
-                      <DoneToggle
-                        done={done}
-                        onClick={() => onToggleComplete(op)}
-                        label={`${done ? "Reopen" : "Complete"} step ${op.seq} (${op.machineCode})`}
-                      />
-                    ) : (
-                      <DoneMark done={done} />
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <span className="inline-flex items-center justify-end gap-1">
-                      {canBook && isBookable(op) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7"
-                          onClick={() => onBook(op)}
-                        >
-                          Book
-                        </Button>
-                      )}
-                      {canRaisePo && open && outside && !done && !onOrder && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7"
-                          onClick={() => onSendOutside(op)}
-                        >
-                          Raise PO
-                        </Button>
-                      )}
-                      {menu && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-7"
-                              aria-label={`Change step ${op.seq} (${op.machineCode})`}
-                            >
-                              <MoreHorizontalIcon />
+                      </Cell>
+                      <Cell col="completed" className="tabular">
+                        {op.completedAt ? formatDate(op.completedAt) : dash}
+                      </Cell>
+                      <Cell col="done" className="text-center">
+                        {onToggleComplete && !outside ? (
+                          <DoneToggle
+                            done={done}
+                            onClick={() => onToggleComplete(op)}
+                            label={`${done ? "Reopen" : "Complete"} step ${op.seq} (${op.machineCode})`}
+                          />
+                        ) : (
+                          <DoneMark done={done} />
+                        )}
+                      </Cell>
+                      <Cell col="actions" className="text-right">
+                        <span className="inline-flex items-center justify-end gap-1">
+                          {canBook && isBookable(op) && (
+                            <Button variant="outline" size="sm" onClick={() => onBook(op)}>
+                              Book
                             </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {canRaisePo && !outside && (
-                              <DropdownMenuItem onSelect={() => onSendOutside(op)}>
-                                <TruckIcon />
-                                Send to a supplier
-                              </DropdownMenuItem>
-                            )}
-                            {canChangeMachine && outside && (
-                              <DropdownMenuItem onSelect={() => onBringInHouse(op)}>
-                                <FactoryIcon />
-                                Do it in-house on {op.machineCode}
-                              </DropdownMenuItem>
-                            )}
-                            {canChangeMachine && !outside && (
-                              <DropdownMenuItem onSelect={() => onEditStep(op)}>
-                                <PencilIcon />
-                                Edit step
-                              </DropdownMenuItem>
-                            )}
-                            {canChangeMachine && !outside && (
-                              <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
-                                <ArrowRightLeftIcon />
-                                Change machine
-                              </DropdownMenuItem>
-                            )}
-                            {movable && (
-                              <>
-                                <DropdownMenuItem
-                                  disabled={saving || index === movableFrom}
-                                  onSelect={() => void move(index, index - 1)}
+                          )}
+                          {canRaisePo && open && outside && !done && !onOrder && (
+                            <Button variant="outline" size="sm" onClick={() => onSendOutside(op)}>
+                              Raise PO
+                            </Button>
+                          )}
+                          {menu && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-7 compact:size-6"
+                                  aria-label={`Change step ${op.seq} (${op.machineCode})`}
                                 >
-                                  <ArrowUpIcon />
-                                  Move up
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  disabled={saving || index === ops.length - 1}
-                                  onSelect={() => void move(index, index + 1)}
-                                >
-                                  <ArrowDownIcon />
-                                  Move down
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                            {canRemove && (
-                              <DropdownMenuItem variant="destructive" onSelect={() => onRemove(op)}>
-                                <Trash2Icon />
-                                Remove step
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </span>
-                  </TableCell>
-                </StepRows>
-              );
-            })}
-            {/* A sample's boxes never go into stock. */}
-            {job.sample === null && (
-              <StockRow
-                job={job}
-                canBook={canBookToStock}
-                label={stockLabel}
-                onBookToStock={onBookToStock}
-              />
-            )}
-          </TableBody>
-        </Table>
+                                  <MoreHorizontalIcon />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {canRaisePo && !outside && (
+                                  <DropdownMenuItem onSelect={() => onSendOutside(op)}>
+                                    <TruckIcon />
+                                    Send to a supplier
+                                  </DropdownMenuItem>
+                                )}
+                                {canChangeMachine && outside && (
+                                  <DropdownMenuItem onSelect={() => onBringInHouse(op)}>
+                                    <FactoryIcon />
+                                    Do it in-house on {op.machineCode}
+                                  </DropdownMenuItem>
+                                )}
+                                {canChangeMachine && !outside && (
+                                  <DropdownMenuItem onSelect={() => onEditStep(op)}>
+                                    <PencilIcon />
+                                    Edit step
+                                  </DropdownMenuItem>
+                                )}
+                                {canChangeMachine && !outside && (
+                                  <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
+                                    <ArrowRightLeftIcon />
+                                    Change machine
+                                  </DropdownMenuItem>
+                                )}
+                                {movable && (
+                                  <>
+                                    <DropdownMenuItem
+                                      disabled={saving || index === movableFrom}
+                                      onSelect={() => void move(index, index - 1)}
+                                    >
+                                      <ArrowUpIcon />
+                                      Move up
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      disabled={saving || index === ops.length - 1}
+                                      onSelect={() => void move(index, index + 1)}
+                                    >
+                                      <ArrowDownIcon />
+                                      Move down
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                                {canRemove && (
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onSelect={() => onRemove(op)}
+                                  >
+                                    <Trash2Icon />
+                                    Remove step
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </span>
+                      </Cell>
+                    </StepRows>
+                  );
+                })}
+                {/* A sample's boxes never go into stock. */}
+                {job.sample === null && (
+                  <StockRow
+                    job={job}
+                    canBook={canBookToStock}
+                    label={stockLabel}
+                    onBookToStock={onBookToStock}
+                  />
+                )}
+              </TableBody>
+            </table>
+          </ShownColumns.Provider>
+        </TableFrame>
       </DndContext>
     </div>
   );
@@ -508,6 +724,7 @@ function StepRows({
   const drop = useDroppable({ id: op.id, disabled: !target });
   const over = drop.isOver && drop.active?.id !== op.id;
   const down = Number(drop.active?.data.current?.index) < index;
+  const columns = useContext(ShownColumns).length;
   return (
     <>
       <TableRow
@@ -517,7 +734,7 @@ function StepRows({
         }}
         data-row="step"
         className={cn(
-          "relative align-top [&>td]:py-2",
+          "relative",
           op.completedAt !== null && "bg-success-soft/30",
           drag.isDragging && "bg-card relative z-20 opacity-80 shadow-md",
           over &&
@@ -529,7 +746,7 @@ function StepRows({
           drag.transform ? { transform: `translate3d(0, ${drag.transform.y}px, 0)` } : undefined
         }
       >
-        <TableCell>
+        <Cell col="seq">
           <span className="inline-flex items-center gap-1">
             {movable && (
               <span
@@ -544,14 +761,12 @@ function StepRows({
             )}
             <span className="font-mono tabular">{op.seq}</span>
           </span>
-        </TableCell>
+        </Cell>
         {children}
       </TableRow>
       {alert && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={COLUMNS} className="pt-0">
-            {alert}
-          </TableCell>
+          <TableCell colSpan={columns}>{alert}</TableCell>
         </TableRow>
       )}
     </>
@@ -592,41 +807,6 @@ function DoneMark({ done }: { readonly done: boolean }) {
     <CheckIcon className="text-success-ink mx-auto size-4" strokeWidth={2.5} aria-label="Done" />
   ) : (
     <span className="text-muted-foreground">—</span>
-  );
-}
-
-/** Where a step done by a supplier stands: its purchase order and when it is due back. */
-function OutsideStepFacts({
-  op,
-  order,
-}: {
-  readonly op: JobOperation;
-  readonly order: OutworkItem | undefined;
-}) {
-  const late =
-    op.completedAt === null &&
-    order !== undefined &&
-    order.status !== "back" &&
-    order.dueBackOn !== null &&
-    order.dueBackOn < todayIso();
-  return (
-    <div className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
-      {order === undefined ? (
-        op.completedAt === null && <span>No purchase order yet</span>
-      ) : (
-        <>
-          <span>
-            {order.supplierName} · PO <span className="font-mono">{order.poNo}</span>
-          </span>
-          {op.completedAt === null && order.dueBackOn !== null && (
-            <span className={cn(late && "text-critical-ink font-medium")}>
-              Due back {formatDate(order.dueBackOn)}
-            </span>
-          )}
-          {order.sentQty > 0 && <span className="tabular">{formatNumber(order.sentQty)} sent</span>}
-        </>
-      )}
-    </div>
   );
 }
 
@@ -692,56 +872,65 @@ function MaterialRow({
   const waiting = job.needsBoard && job.boardIssuedQty <= 0;
   const allIssued =
     issued && (job.boardRequiredQty === null || job.boardIssuedQty >= job.boardRequiredQty);
+  const need = boardRequirement(job);
+  const movements =
+    job.materialIssues.length > 0
+      ? `${job.materialIssues.length} material movement${job.materialIssues.length === 1 ? "" : "s"}`
+      : "Board is issued before the first machine runs.";
   return (
-    <TableRow data-row="material" className="align-top [&>td]:py-2">
-      <TableCell>
+    <TableRow data-row="material">
+      <Cell col="seq">
         <PackageOpenIcon className="text-muted-foreground size-4" aria-hidden />
-      </TableCell>
-      <TableCell>
+      </Cell>
+      <Cell col="machine">
         <span className="text-muted-foreground font-mono text-[11px]">Material</span>
-      </TableCell>
-      <TableCell className="min-w-48 whitespace-normal">
-        <div className="font-medium">Material in</div>
-        <BoardRequirement job={job} className="text-muted-foreground text-xs" />
-        {job.boardRequiredQty === null && (
-          <div className="text-muted-foreground text-xs">
-            {job.materialIssues.length > 0
-              ? `${job.materialIssues.length} material movement${job.materialIssues.length === 1 ? "" : "s"}`
-              : "Board is issued before the first machine runs."}
-          </div>
-        )}
-      </TableCell>
-      <TableCell>
-        <span className="text-muted-foreground">—</span>
-      </TableCell>
-      <TableCell className="text-right tabular">
+      </Cell>
+      <NameCell
+        name="Material in"
+        note={job.boardRequiredQty === null ? movements : <BoardRequirement job={job} inline />}
+        title={
+          need === null
+            ? `Material in: ${movements}`
+            : `Material in: ${formatInteger(need.required)} sheets needed, ${formatInteger(need.issued)} issued${need.toIssue > 0 ? `, ${formatInteger(need.toIssue)} to issue` : need.over > 0 ? `, ${formatInteger(need.over)} over` : ""}`
+        }
+      />
+      <Cell col="plannedQty" className="text-right tabular">
         {job.boardTargetQty === null ? (
-          <span className="text-muted-foreground">—</span>
+          dash
         ) : (
-          <>
+          <span title={`${formatInteger(job.boardTargetQty)} sheets`}>
             {formatInteger(job.boardTargetQty)}
-            <div className="text-muted-foreground text-xs">sheets</div>
-          </>
+          </span>
         )}
-      </TableCell>
-      <TableCell className="text-right font-medium tabular">{qty(job.issuedQty)}</TableCell>
-      <TableCell className="text-muted-foreground text-right">—</TableCell>
-      <TableCell className="text-muted-foreground text-right">—</TableCell>
-      <TableCell>
+      </Cell>
+      <Cell col="loaded" className="text-right font-medium tabular">
+        {qty(job.issuedQty)}
+      </Cell>
+      <Cell col="bookable">{dash}</Cell>
+      <Cell col="good" className="text-right">
+        {dash}
+      </Cell>
+      <Cell col="scrap" className="text-right">
+        {dash}
+      </Cell>
+      <Cell col="status">
         <StatusBadge tone={issued ? "success" : waiting && canIssue ? "warning" : "neutral"}>
           {issued ? "Issued" : "Nothing yet"}
         </StatusBadge>
-      </TableCell>
-      <TableCell className="text-center">
+      </Cell>
+      <Cell col="late">{dash}</Cell>
+      <Cell col="turn">{dash}</Cell>
+      <Cell col="completed">{dash}</Cell>
+      <Cell col="done" className="text-center">
         <DoneMark done={allIssued} />
-      </TableCell>
-      <TableCell className="text-right">
+      </Cell>
+      <Cell col="actions" className="text-right">
         {canIssue && (
-          <Button variant="outline" size="sm" className="h-7" onClick={onIssue}>
+          <Button variant="outline" size="sm" onClick={onIssue}>
             Issue
           </Button>
         )}
-      </TableCell>
+      </Cell>
     </TableRow>
   );
 }
@@ -760,44 +949,50 @@ function StockRow({
 }) {
   const received = job.bookedToStockQty;
   const done = received >= job.quantity && job.quantity > 0;
+  const receipts =
+    job.receipts.length > 0
+      ? `${job.receipts.length} receipt${job.receipts.length === 1 ? "" : "s"} on ${job.pallets.length} pallet${job.pallets.length === 1 ? "" : "s"}`
+      : "Finished goods go to stock on pallets";
   return (
-    <TableRow data-row="stock" className="align-top [&>td]:py-2">
-      <TableCell>
+    <TableRow data-row="stock">
+      <Cell col="seq">
         <PackageCheckIcon className="text-muted-foreground size-4" aria-hidden />
-      </TableCell>
-      <TableCell>
+      </Cell>
+      <Cell col="machine">
         <span className="text-muted-foreground font-mono text-[11px]">Stock</span>
-      </TableCell>
-      <TableCell className="min-w-48 whitespace-normal">
-        <div className="font-medium">{label}</div>
-        <div className="text-muted-foreground text-xs">
-          {job.receipts.length > 0
-            ? `${job.receipts.length} receipt${job.receipts.length === 1 ? "" : "s"} on ${job.pallets.length} pallet${job.pallets.length === 1 ? "" : "s"}`
-            : "Finished goods go to stock on pallets"}
-        </div>
-      </TableCell>
-      <TableCell>
-        <span className="text-muted-foreground">—</span>
-      </TableCell>
-      <TableCell className="text-right tabular">{formatInteger(job.quantity)}</TableCell>
-      <TableCell className="text-muted-foreground text-right">—</TableCell>
-      <TableCell className="text-right font-medium tabular">{qty(received)}</TableCell>
-      <TableCell className="text-muted-foreground text-right">—</TableCell>
-      <TableCell>
+      </Cell>
+      <NameCell name={label} note={receipts} title={`${label}: ${receipts}`} />
+      <Cell col="plannedQty" className="text-right tabular">
+        {formatInteger(job.quantity)}
+      </Cell>
+      <Cell col="loaded" className="text-right">
+        {dash}
+      </Cell>
+      <Cell col="bookable">{dash}</Cell>
+      <Cell col="good" className="text-right font-medium tabular">
+        {qty(received)}
+      </Cell>
+      <Cell col="scrap" className="text-right">
+        {dash}
+      </Cell>
+      <Cell col="status">
         <StatusBadge tone={done ? "success" : received > 0 ? "info" : "neutral"}>
           {done ? "Received" : received > 0 ? "Part received" : "Not yet"}
         </StatusBadge>
-      </TableCell>
-      <TableCell className="text-center">
+      </Cell>
+      <Cell col="late">{dash}</Cell>
+      <Cell col="turn">{dash}</Cell>
+      <Cell col="completed">{dash}</Cell>
+      <Cell col="done" className="text-center">
         <DoneMark done={done} />
-      </TableCell>
-      <TableCell className="text-right">
+      </Cell>
+      <Cell col="actions" className="text-right">
         {canBook && (
-          <Button variant="outline" size="sm" className="h-7" onClick={onBookToStock}>
+          <Button variant="outline" size="sm" onClick={onBookToStock}>
             {label}
           </Button>
         )}
-      </TableCell>
+      </Cell>
     </TableRow>
   );
 }

@@ -17,7 +17,8 @@ import { CircleAlertIcon, CylinderIcon, Loader2Icon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
-import { condensedTable } from "@/components/data-table/condensed";
+import { type Column, DataTable } from "@/components/data-table";
+import { CutShort } from "@/components/purchasing/cells";
 import {
   formatLinFt,
   formatMsf,
@@ -38,7 +39,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger, moneyUnit, todayIso } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
@@ -84,6 +84,77 @@ export function RollNeedsPanel({ source }: { readonly source: Source }) {
     .render();
 }
 
+const rollColumns: ReadonlyArray<Column<RollNeeds["rolls"][number]>> = [
+  {
+    header: "Roll",
+    cell: (r) => (
+      <span className="font-medium" data-whole="">
+        {r.grade} · {formatRollWidth(r.rollWidthIn)} wide
+      </span>
+    ),
+    sort: (r) => `${r.grade} ${r.rollWidthIn}`,
+  },
+  {
+    header: "Pieces",
+    priority: 2,
+    cell: (r) => <CutShort text={r.pieces.join(", ")} />,
+  },
+  { header: "lb/MSF", priority: 3, cell: (r) => r.lbPerMsf, numeric: true },
+  {
+    header: "Roll part",
+    priority: 2,
+    cell: (r) =>
+      r.partNo ? (
+        <CutShort text={r.partNo}>
+          <Code>{r.partNo}</Code>
+        </CutShort>
+      ) : (
+        "New"
+      ),
+  },
+  {
+    header: "The job takes",
+    cell: (r) => formatMsf(r.msf),
+    numeric: true,
+    sort: (r) => r.msf,
+  },
+  { header: "Length", cell: (r) => formatLinFt(r.linFt), numeric: true, sort: (r) => r.linFt },
+  {
+    header: "Sheets",
+    priority: 1,
+    cell: (r) => formatInteger(r.sheets),
+    numeric: true,
+    sort: (r) => r.sheets,
+  },
+  {
+    header: "To order",
+    cell: (r) => <span className="font-medium">{formatTons(r.tons)}</span>,
+    numeric: true,
+    sort: (r) => r.tons,
+  },
+  {
+    header: "Weight",
+    priority: 1,
+    cell: (r) => `${formatInteger(r.lbs)} lb`,
+    numeric: true,
+    sort: (r) => r.lbs,
+  },
+  {
+    header: "Free stock",
+    priority: 1,
+    cell: (r) => (r.freeLbs > 0 ? formatTons(r.freeLbs / LB_PER_TON) : "—"),
+    numeric: true,
+    sort: (r) => r.freeLbs,
+  },
+  {
+    header: "On order",
+    priority: 1,
+    cell: (r) => (r.onOrderLbs > 0 ? formatTons(r.onOrderLbs / LB_PER_TON) : "—"),
+    numeric: true,
+    sort: (r) => r.onOrderLbs,
+  },
+];
+
 function RollNeedsView({
   source,
   needs,
@@ -117,54 +188,11 @@ function RollNeedsView({
       }
       contentClassName="space-y-5"
     >
-      <div className="-mx-1 overflow-x-auto px-1">
-        <table className={cn("w-full min-w-[560px] text-sm", condensedTable)}>
-          <thead className="text-muted-foreground text-xs">
-            <tr className="[&>th]:border-b [&>th]:pb-2 [&>th]:font-medium">
-              <th className="text-left">Roll</th>
-              <th className="text-right">The job takes</th>
-              <th className="text-right">To order</th>
-              <th className="text-right">Free stock</th>
-              <th className="text-right">On order</th>
-            </tr>
-          </thead>
-          <tbody>
-            {needs.rolls.map((r) => (
-              <tr
-                key={`${r.grade}|${r.rollWidthIn}`}
-                className="[&>td]:border-b [&>td]:py-2.5 [&>td]:align-top"
-                aria-label={`${r.grade} ${formatRollWidth(r.rollWidthIn)} roll`}
-              >
-                <td>
-                  <div className="font-medium">
-                    {r.grade} · {formatRollWidth(r.rollWidthIn)} wide
-                  </div>
-                  <div className="text-muted-foreground text-xs">
-                    {r.pieces.join(", ")} · {r.lbPerMsf} lb/MSF ·{" "}
-                    {r.partNo ? <Code>{r.partNo}</Code> : "new roll part"}
-                  </div>
-                </td>
-                <td className="text-right tabular">
-                  <div>{formatMsf(r.msf)}</div>
-                  <div className="text-muted-foreground text-xs">
-                    {formatLinFt(r.linFt)} · {formatInteger(r.sheets)} sheets
-                  </div>
-                </td>
-                <td className="text-right tabular">
-                  <div className="font-medium">{formatTons(r.tons)}</div>
-                  <div className="text-muted-foreground text-xs">{formatInteger(r.lbs)} lb</div>
-                </td>
-                <td className="text-muted-foreground text-right tabular">
-                  {r.freeLbs > 0 ? formatTons(r.freeLbs / LB_PER_TON) : "—"}
-                </td>
-                <td className="text-muted-foreground text-right tabular">
-                  {r.onOrderLbs > 0 ? formatTons(r.onOrderLbs / LB_PER_TON) : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={needs.rolls}
+        columns={rollColumns}
+        rowKey={(r) => `${r.grade}|${r.rollWidthIn}`}
+      />
       {canRaise && <RaiseRollPo source={source} needs={needs} totalLbs={totalLbs} />}
     </Panel>
   );

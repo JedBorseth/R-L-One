@@ -19,7 +19,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { cellWithNote } from "@/components/data-table/condensed";
+import { MoreRowsToCome } from "@/components/data-table/growing";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
@@ -41,7 +41,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setPreviewRole, useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import {
   accessAuditAtom,
   expectedStaffAtom,
@@ -65,6 +64,9 @@ const RoleBadges = ({ roles }: { readonly roles: ReadonlyArray<Role> }) => (
     ))}
   </div>
 );
+
+/** The roles by name, as a list sorts them. */
+const rolesText = (roles: ReadonlyArray<Role>) => roles.map(roleLabel).join(", ");
 
 const ErrorNote = ({ message }: { readonly message: string | null }) =>
   message && (
@@ -150,19 +152,18 @@ function UsersTable({
     {
       header: "Name",
       cell: (m) => (
-        <div className={cn(cellWithNote, "min-w-0")}>
-          <div className="flex items-center gap-2 font-medium">
-            {m.name || m.email}
-            {m.id === user.id && (
-              <Badge variant="outline" className="font-normal">
-                You
-              </Badge>
-            )}
-          </div>
-          <div className="text-muted-foreground text-xs">{m.email}</div>
-        </div>
+        <span className="inline-flex items-center gap-2 font-medium">
+          {m.name || "—"}
+          {m.id === user.id && (
+            <Badge variant="outline" className="font-normal">
+              You
+            </Badge>
+          )}
+        </span>
       ),
+      sort: (m) => m.name,
     },
+    { header: "Email", cell: (m) => m.email, sort: (m) => m.email },
     {
       header: "Roles",
       cell: (m) =>
@@ -171,10 +172,12 @@ function UsersTable({
         ) : (
           <RoleBadges roles={m.roles} />
         ),
+      sort: (m) => rolesText(m.roles),
     },
     {
       header: "Status",
       cell: (m) => <StatusBadge status={m.status === "active" ? "live" : m.status} />,
+      sort: (m) => (m.status === "active" ? "live" : m.status),
     },
     {
       header: "Last seen",
@@ -183,6 +186,8 @@ function UsersTable({
           {m.lastSeenAt === null ? "Never" : dateTime(m.lastSeenAt)}
         </span>
       ),
+      sort: (m) => m.lastSeenAt?.getTime(),
+      priority: 3,
     },
     {
       header: "",
@@ -372,8 +377,16 @@ function ExpectedStaffSection() {
   // `null`: closed; "new": adding someone; else the person being changed.
   const [editing, setEditing] = useState<ExpectedStaff | "new" | null>(null);
   const columns: ReadonlyArray<Column<ExpectedStaff>> = [
-    { header: "Email", cell: (e) => <span className="font-medium">{e.email}</span> },
-    { header: "Roles", cell: (e) => <RoleBadges roles={e.roles} /> },
+    {
+      header: "Email",
+      cell: (e) => <span className="font-medium">{e.email}</span>,
+      sort: (e) => e.email,
+    },
+    {
+      header: "Roles",
+      cell: (e) => <RoleBadges roles={e.roles} />,
+      sort: (e) => rolesText(e.roles),
+    },
     {
       header: "",
       className: "text-right",
@@ -627,27 +640,25 @@ const describeChange = (e: AccessAuditEntry) => {
 
 function AuditTable({ entries }: { readonly entries: ReadonlyArray<AccessAuditEntry> }) {
   const columns: ReadonlyArray<Column<AccessAuditEntry>> = [
-    {
-      header: "When",
-      cell: (e) => <span className="whitespace-nowrap">{dateTime(e.at)}</span>,
-    },
+    { header: "When", cell: (e) => dateTime(e.at), sort: (e) => e.at.getTime() },
     {
       header: "User",
-      cell: (e) => (
-        <div className={cellWithNote}>
-          <div className="font-medium">{e.userName || e.userEmail}</div>
-          <div className="text-muted-foreground text-xs">{e.userEmail}</div>
-        </div>
-      ),
+      cell: (e) => <span className="font-medium">{e.userName || "—"}</span>,
+      sort: (e) => e.userName,
     },
-    { header: "Change", cell: describeChange },
+    { header: "Email", cell: (e) => e.userEmail, sort: (e) => e.userEmail },
+    { header: "Change", cell: describeChange, sort: describeChange },
     {
       header: "By",
       cell: (e) =>
         e.actorName ?? <span className="text-muted-foreground">Configuration (ADMIN_EMAILS)</span>,
+      sort: (e) => e.actorName ?? "Configuration (ADMIN_EMAILS)",
     },
   ];
   return (
-    <DataTable rows={entries} columns={columns} rowKey={(e) => e.id} empty="No changes yet." />
+    // The last 200 changes come: with more there may be, a sort would leave some out.
+    <MoreRowsToCome value={entries.length >= 200}>
+      <DataTable rows={entries} columns={columns} rowKey={(e) => e.id} empty="No changes yet." />
+    </MoreRowsToCome>
   );
 }

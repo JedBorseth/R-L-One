@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -236,15 +237,20 @@ export function SupplierReturnList({
   readonly empty: string;
 }) {
   const columns: ReadonlyArray<Column<SupplierReturn>> = [
-    { header: "Return", cell: (r) => r.id, numeric: true },
-    { header: "Returned on", cell: (r) => date(r.returnedOn) },
+    { header: "Return", cell: (r) => r.id, numeric: true, sort: (r) => r.id },
+    { header: "Returned on", cell: (r) => date(r.returnedOn), sort: (r) => r.returnedOn },
     ...(showReceipt
       ? [
           {
             header: "Supplier",
             cell: (r: SupplierReturn) => <SupplierLink code={r.supplierCode} />,
+            sort: (r: SupplierReturn) => r.supplierCode,
           },
-          { header: "GRN", cell: (r: SupplierReturn) => <GoodsReceiptLink grnNo={r.grnNo} /> },
+          {
+            header: "GRN",
+            cell: (r: SupplierReturn) => <GoodsReceiptLink grnNo={r.grnNo} />,
+            sort: (r: SupplierReturn) => r.grnNo,
+          },
           {
             header: "PO / line",
             cell: (r: SupplierReturn) => (
@@ -252,21 +258,56 @@ export function SupplierReturnList({
                 {r.poNo}/{r.lineNo}
               </PurchaseOrderLink>
             ),
+            sort: (r: SupplierReturn) => `${r.poNo}/${r.lineNo}`,
           },
         ]
-      : [{ header: "PO line", cell: (r: SupplierReturn) => r.lineNo, numeric: true }]),
+      : [
+          {
+            header: "PO line",
+            cell: (r: SupplierReturn) => r.lineNo,
+            numeric: true,
+            sort: (r: SupplierReturn) => r.lineNo,
+          },
+        ]),
     {
       header: "Part",
-      cell: (r) => (r.partId ? <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink> : "—"),
+      cell: (r) => (
+        <CutShort text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
+          {r.partId !== null && <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink>}
+        </CutShort>
+      ),
+      sort: (r) => r.partNo,
     },
-    { header: "Quantity", cell: (r) => `${qty(r.quantity)} ${r.unitCode}`, numeric: true },
+    {
+      header: "Quantity",
+      cell: (r) => `${qty(r.quantity)} ${r.unitCode}`,
+      numeric: true,
+      sort: (r) => r.quantity,
+    },
     ...(showCosts
-      ? [{ header: "Value", cell: (r: SupplierReturn) => money(r.value), numeric: true }]
+      ? [
+          {
+            header: "Value",
+            cell: (r: SupplierReturn) => money(r.value),
+            numeric: true,
+            sort: (r: SupplierReturn) => r.value,
+          },
+        ]
       : []),
-    { header: "How", cell: returnKind },
-    { header: "Reason", cell: (r) => r.reason, className: "max-w-xs truncate" },
-    { header: "By", cell: (r) => r.createdByName ?? "—" },
-    { header: "", cell: (r) => <ReturnsNoteLink returnId={r.id} /> },
+    { header: "How", cell: (r) => <span data-whole="">{returnKind(r)}</span>, sort: returnKind },
+    {
+      header: "Reason",
+      className: fillColumn,
+      cell: (r) => <FillText text={r.reason} />,
+      sort: (r) => r.reason,
+    },
+    {
+      header: "By",
+      priority: 2,
+      cell: (r) => <CutShort text={r.createdByName} className="max-w-36" />,
+      sort: (r) => r.createdByName,
+    },
+    { header: "", cell: (r) => <ReturnsNoteLink returnId={r.id} />, className: "text-right" },
   ];
   return <DataTable rows={returns} columns={columns} rowKey={(r) => r.id} empty={empty} />;
 }

@@ -13,9 +13,17 @@ import * as Schema from "effect/Schema";
 import { CircleAlertIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Code, Panel } from "@/components/app/page";
-import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import { Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import {
+  CustomerLink,
+  JobLink,
+  OrderRef,
+  PartLink,
+  PurchaseOrderLink,
+} from "@/components/links";
 import { describeFailure } from "@/components/production/status";
+import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -26,16 +34,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { date, formatMoney, formatMoneyIn, moneyUnit, qty } from "@/lib/format";
+import { orderText } from "@/lib/order-ref";
 import { kitsKey } from "@/rpc/kits";
 import {
   kitPartProposalsAtom,
@@ -161,6 +162,171 @@ export function KitPartsToOrder() {
     }
   };
 
+  /** A line's name in the labels of its boxes. */
+  const what = (p: KitPartProposal) => `${p.partNo} on job ${p.kitWoNo}`;
+  const columns: ReadonlyArray<Column<KitPartProposal>> = [
+    {
+      header: <span className="sr-only">Order</span>,
+      className: "w-8",
+      cell: (p) => (
+        <Checkbox
+          checked={draft(p).ticked}
+          aria-label={`Order ${what(p)}`}
+          onCheckedChange={(v) => setDraft(p, { ticked: v === true })}
+        />
+      ),
+    },
+    {
+      header: "Part",
+      cell: (p) => (
+        <CutShort text={p.partNo} className="max-w-36">
+          <PartLink partId={p.partId}>{p.partNo}</PartLink>
+        </CutShort>
+      ),
+      sort: (p) => p.partNo,
+    },
+    {
+      header: "Description",
+      priority: 1,
+      className: fillColumn,
+      cell: (p) => <FillText text={p.description} />,
+      sort: (p) => p.description,
+    },
+    {
+      header: "Kit job",
+      cell: (p) => <JobLink woNo={p.kitWoNo}>{p.kitWoNo}</JobLink>,
+      sort: (p) => p.kitWoNo,
+    },
+    {
+      header: "For order",
+      priority: 1,
+      cell: (p) =>
+        p.salesOrderNo === null ? (
+          "—"
+        ) : (
+          <CutShort text={orderText({ ...p, orderNo: p.salesOrderNo })}>
+            <OrderRef
+              link
+              customerPo={p.customerPo}
+              orderNo={p.salesOrderNo}
+              lineNo={p.lineNo}
+            />
+          </CutShort>
+        ),
+      sort: (p) => p.salesOrderNo,
+    },
+    {
+      header: "Customer",
+      priority: 2,
+      cell: (p) => (
+        <CutShort
+          text={p.customerCode && `${p.customerCode} ${p.customerName ?? ""}`}
+          className="max-w-40"
+        >
+          {p.customerCode && (
+            <CustomerLink code={p.customerCode}>{p.customerName ?? p.customerCode}</CustomerLink>
+          )}
+        </CutShort>
+      ),
+      sort: (p) => p.customerName ?? p.customerCode,
+    },
+    { header: "Kits", priority: 3, cell: (p) => qty(p.kitQuantity), numeric: true },
+    {
+      header: "Needs",
+      priority: 1,
+      cell: (p) => qty(p.requiredQty),
+      numeric: true,
+      sort: (p) => p.requiredQty,
+    },
+    {
+      header: "Wanted",
+      priority: 1,
+      cell: (p) => date(p.requiredBy),
+      sort: (p) => p.requiredBy,
+    },
+    ...(proposals.some((p) => termsOf(p))
+      ? [
+          {
+            header: "Buying terms",
+            priority: 2 as const,
+            cell: (p: KitPartProposal) => <CutShort text={termsOf(p)} className="max-w-xs" />,
+          },
+        ]
+      : []),
+    {
+      header: "Supplier",
+      cell: (p) => (
+        <Select
+          value={draft(p).supplierCode}
+          onValueChange={(supplierCode) => setDraft(p, { supplierCode })}
+        >
+          <SelectTrigger aria-label={`Supplier for ${what(p)}`} className="w-40 2xl:w-52">
+            <SelectValue placeholder="Choose a supplier" />
+          </SelectTrigger>
+          <SelectContent>
+            {suppliers.map((s) => (
+              <SelectItem key={s.code} value={s.code}>
+                {s.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ),
+    },
+    {
+      header: "Quantity",
+      cell: (p) => (
+        <Input
+          type="number"
+          min={0}
+          step="any"
+          aria-label={`Quantity of ${what(p)}`}
+          className="w-24 tabular"
+          value={draft(p).quantity}
+          onChange={(e) => setDraft(p, { quantity: e.target.value })}
+        />
+      ),
+    },
+    {
+      header: "$ each",
+      cell: (p) => {
+        const d = draft(p);
+        const currency = currencyOf(p, d.supplierCode);
+        return (
+          <span className="flex items-center gap-1.5">
+            <Input
+              type="number"
+              min={0}
+              step="any"
+              aria-label={`Price of ${what(p)}`}
+              placeholder="No price"
+              className="w-24 tabular"
+              value={d.price ?? priceFor(p, d, currency)}
+              onChange={(e) => setDraft(p, { price: e.target.value })}
+            />
+            {currency.currencyCode !== HOME_CURRENCY && (
+              <span className="text-muted-foreground text-xs">
+                {moneyUnit(currency.currencyCode)}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+    {
+      header: "Due",
+      cell: (p) => (
+        <Input
+          type="date"
+          aria-label={`Due date of ${what(p)}`}
+          className="w-36"
+          value={draft(p).dueOn}
+          onChange={(e) => setDraft(p, { dueOn: e.target.value })}
+        />
+      ),
+    },
+  ];
+
   return (
     <Panel
       title="Bought-in parts for kits"
@@ -187,123 +353,12 @@ export function KitPartsToOrder() {
       )}
       {proposals.length > 0 && (
         <>
-          <div className="overflow-x-auto">
-            <Table aria-label="Bought-in parts for kits">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-8">
-                    <span className="sr-only">Order</span>
-                  </TableHead>
-                  <TableHead>Part</TableHead>
-                  <TableHead>For kit</TableHead>
-                  <TableHead>Supplier</TableHead>
-                  <TableHead>Quantity</TableHead>
-                  <TableHead>$ each</TableHead>
-                  <TableHead>Due</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {proposals.map((p) => {
-                  const d = draft(p);
-                  const what = `${p.partNo} on job ${p.kitWoNo}`;
-                  const currency = currencyOf(p, d.supplierCode);
-                  return (
-                    <TableRow key={keyOf(p)} data-state={d.ticked ? "selected" : undefined}>
-                      <TableCell>
-                        <Checkbox
-                          checked={d.ticked}
-                          aria-label={`Order ${what}`}
-                          onCheckedChange={(v) => setDraft(p, { ticked: v === true })}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Code>{p.partNo}</Code>
-                        <div className="text-muted-foreground text-xs">{p.description}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-baseline gap-x-2">
-                          <JobLink woNo={p.kitWoNo}>{p.kitWoNo}</JobLink>
-                          {p.salesOrderNo !== null && (
-                            <OrderRef
-                              customerPo={p.customerPo}
-                              orderNo={p.salesOrderNo}
-                              lineNo={p.lineNo}
-                            />
-                          )}
-                          {p.customerCode !== null && (
-                            <CustomerLink code={p.customerCode}>
-                              {p.customerName ?? p.customerCode}
-                            </CustomerLink>
-                          )}
-                        </div>
-                        <div className="text-muted-foreground text-xs tabular">
-                          Needs {qty(p.requiredQty)} for {qty(p.kitQuantity)} kits, wanted{" "}
-                          {date(p.requiredBy)}
-                        </div>
-                        {termsOf(p) && (
-                          <div className="text-muted-foreground text-xs tabular">{termsOf(p)}</div>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          value={d.supplierCode}
-                          onValueChange={(supplierCode) => setDraft(p, { supplierCode })}
-                        >
-                          <SelectTrigger aria-label={`Supplier for ${what}`} className="w-48">
-                            <SelectValue placeholder="Choose a supplier" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {suppliers.map((s) => (
-                              <SelectItem key={s.code} value={s.code}>
-                                {s.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          min={0}
-                          step="any"
-                          aria-label={`Quantity of ${what}`}
-                          className="w-28 tabular"
-                          value={d.quantity}
-                          onChange={(e) => setDraft(p, { quantity: e.target.value })}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          min={0}
-                          step="any"
-                          aria-label={`Price of ${what}`}
-                          placeholder="No price"
-                          className="w-28 tabular"
-                          value={d.price ?? priceFor(p, d, currency)}
-                          onChange={(e) => setDraft(p, { price: e.target.value })}
-                        />
-                        {currency.currencyCode !== HOME_CURRENCY && (
-                          <div className="text-muted-foreground mt-1 text-xs">
-                            {moneyUnit(currency.currencyCode)}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="date"
-                          aria-label={`Due date of ${what}`}
-                          className="w-40"
-                          value={d.dueOn}
-                          onChange={(e) => setDraft(p, { dueOn: e.target.value })}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable
+            rows={proposals}
+            columns={columns}
+            rowKey={keyOf}
+            rowProps={(p) => (draft(p).ticked ? { className: "bg-muted" } : {})}
+          />
           {error && (
             <div
               role="alert"

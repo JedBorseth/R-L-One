@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -177,57 +178,73 @@ const columnsFor = (
   printed: boolean,
   canMark: boolean,
 ): ReadonlyArray<Column<BoardOrderToPrint>> => [
-  { header: "PO", cell: (o) => <PurchaseOrderLink poNo={o.poNo} /> },
   {
-    header: "Supplier",
-    cell: (o) => <SupplierLink code={o.supplierCode}>{o.supplierName}</SupplierLink>,
-    wrap: true,
+    header: "PO",
+    cell: (o) => <PurchaseOrderLink poNo={o.poNo} />,
+    sort: (o) => o.poNo,
   },
   {
-    header: "Raised",
+    header: "Supplier",
+    className: fillColumn,
     cell: (o) => (
-      <span>
-        {date(o.orderDate)}
-        {o.createdByName && (
-          <span className="text-muted-foreground block text-xs">{o.createdByName}</span>
-        )}
-      </span>
+      <FillText text={`${o.supplierName} (${o.supplierCode})`}>
+        <SupplierLink code={o.supplierCode}>{o.supplierName}</SupplierLink>
+      </FillText>
     ),
+    sort: (o) => o.supplierName,
+  },
+  { header: "Raised", cell: (o) => date(o.orderDate), sort: (o) => o.orderDate },
+  {
+    header: "Raised by",
+    priority: 3,
+    cell: (o) => <CutShort text={o.createdByName} className="max-w-36" />,
+    sort: (o) => o.createdByName,
   },
   ...(kind === "job"
     ? [
         {
           header: "Jobs",
-          cell: (o: BoardOrderToPrint) =>
-            o.jobNos.length === 0 ? (
-              <span className="text-muted-foreground">—</span>
-            ) : (
-              <span className="flex flex-wrap gap-x-2">
+          cell: (o: BoardOrderToPrint) => (
+            <CutShort text={o.jobNos.join(", ")} className="max-w-56">
+              <span className="space-x-2">
                 {o.jobNos.map((no) => (
                   <JobLink key={no} woNo={no} />
                 ))}
               </span>
-            ),
+            </CutShort>
+          ),
           priority: 2 as const,
         },
       ]
     : []),
-  { header: "Lines", cell: (o) => formatInteger(o.lineCount), numeric: true, priority: 3 },
-  { header: "Sheets", cell: (o) => formatInteger(o.sheets), numeric: true, priority: 2 },
-  { header: "MSF", cell: (o) => formatNumber(o.msf), numeric: true },
-  { header: "Due", cell: (o) => date(o.dueOn) },
+  {
+    header: "Lines",
+    cell: (o) => formatInteger(o.lineCount),
+    numeric: true,
+    priority: 3,
+    sort: (o) => o.lineCount,
+  },
+  {
+    header: "Sheets",
+    cell: (o) => formatInteger(o.sheets),
+    numeric: true,
+    priority: 2,
+    sort: (o) => o.sheets,
+  },
+  { header: "MSF", cell: (o) => formatNumber(o.msf), numeric: true, sort: (o) => o.msf },
+  { header: "Due", cell: (o) => date(o.dueOn), sort: (o) => o.dueOn },
   ...(printed
     ? [
         {
           header: "Printed",
-          cell: (o: BoardOrderToPrint) => (
-            <span>
-              {dateTime(o.printedAt)}
-              {o.printedByName && (
-                <span className="text-muted-foreground block text-xs">{o.printedByName}</span>
-              )}
-            </span>
-          ),
+          cell: (o: BoardOrderToPrint) => <span data-whole="">{dateTime(o.printedAt)}</span>,
+          sort: (o: BoardOrderToPrint) => o.printedAt?.getTime(),
+        },
+        {
+          header: "Printed by",
+          priority: 3 as const,
+          cell: (o: BoardOrderToPrint) => <CutShort text={o.printedByName} className="max-w-36" />,
+          sort: (o: BoardOrderToPrint) => o.printedByName,
         },
       ]
     : []),

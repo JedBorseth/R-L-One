@@ -1,15 +1,16 @@
 import { type CrmTask, CrmTaskStatus, type IsoDate, type SpecSummary } from "@rl-one/domain";
-import { crmTaskStatuses } from "@rl-one/domain/literals";
+import { crmTaskStatuses, itemNumber } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CrmTaskActions, NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter, StaffFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
+import { FillLine, fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
-import { date, formatDate, money, text } from "@/lib/format";
+import { date, formatDate, money } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
@@ -27,56 +28,102 @@ export const Route = createFileRoute("/_staff/crm")({
 });
 
 const columns: ReadonlyArray<Column<CrmTask>> = [
-  { header: "Due", cell: (t) => date(t.dueOn) },
+  { header: "Due", cell: (t) => date(t.dueOn), sort: (t) => t.dueOn },
   {
     header: "Customer",
-    cell: (t) => (
-      <span className="flex flex-col">
-        <CustomerLink code={t.customerCode} />
-        <span className="text-muted-foreground text-xs">{t.customerName}</span>
-      </span>
-    ),
+    cell: (t) => <CustomerLink code={t.customerCode} />,
+    sort: (t) => t.customerCode,
   },
   {
-    header: "Item or quote",
-    cell: (t) =>
-      t.specNo ? (
-        <SpecLink specNo={t.specNo} />
-      ) : t.quoteNo ? (
-        <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink>
-      ) : (
-        "—"
-      ),
+    header: "Name",
+    priority: 2,
+    cell: (t) => <OneLine className="max-w-44">{t.customerName}</OneLine>,
+    sort: (t) => t.customerName,
   },
-  { header: "Type", cell: (t) => t.taskTypeCode },
-  { header: "Assigned to", cell: (t) => text(t.assignedTo) },
-  { header: "Notes", cell: (t) => text(t.notes), className: "max-w-sm whitespace-normal" },
-  { header: "Rating", cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`), numeric: true },
-  { header: "Potential / yr", cell: (t) => money(t.potentialValue), numeric: true },
+  {
+    header: "Item",
+    cell: (t) => (t.specNo ? <SpecLink specNo={t.specNo} /> : "—"),
+    sort: (t) => t.specNo,
+  },
+  {
+    header: "Quote",
+    cell: (t) =>
+      t.quoteNo ? <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink> : "—",
+    sort: (t) => (t.quoteNo ? (t.quoteReference ?? String(t.quoteNo)) : null),
+  },
+  { header: "Type", cell: (t) => t.taskTypeCode, sort: (t) => t.taskTypeCode },
+  {
+    header: "Assigned to",
+    priority: 1,
+    cell: (t) => <OneLine className="max-w-48">{t.assignedTo}</OneLine>,
+    sort: (t) => t.assignedTo,
+  },
+  { header: "Notes", cell: (t) => <FillLine>{t.notes}</FillLine>, className: fillColumn },
+  {
+    header: "Rating",
+    cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`),
+    numeric: true,
+    sort: (t) => t.ratingPct,
+  },
+  {
+    header: "Potential / yr",
+    priority: 2,
+    cell: (t) => money(t.potentialValue),
+    numeric: true,
+    sort: (t) => t.potentialValue,
+  },
   {
     header: "Status",
     cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
+    sort: (t) => (t.completedAt ? "completed" : "open"),
+  },
+];
+
+/** When a completed task was done and how it went, on a list that has any. */
+const completedColumns: ReadonlyArray<Column<CrmTask>> = [
+  {
+    header: "Completed",
+    priority: 1,
+    cell: (t) => (t.completedAt ? formatDate(t.completedAt) : "—"),
+    sort: (t) => t.completedAt?.getTime(),
+  },
+  {
+    header: "Outcome",
+    priority: 1,
+    cell: (t) => <OneLine className="max-w-56">{t.completionNote}</OneLine>,
   },
 ];
 
 const specColumns: ReadonlyArray<Column<SpecSummary>> = [
-  { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
+  {
+    header: "Item",
+    cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} />,
+    sort: (s) => itemNumber(s.specNo, s.versionNo),
+  },
   {
     header: "Customer",
-    cell: (s) => (
-      <span className="flex flex-col">
-        <CustomerLink code={s.customerCode} />
-        <span className="text-muted-foreground text-xs">{s.customerName}</span>
-      </span>
-    ),
+    cell: (s) => <CustomerLink code={s.customerCode} />,
+    sort: (s) => s.customerCode,
+  },
+  {
+    header: "Name",
+    priority: 2,
+    cell: (s) => <OneLine className="max-w-56">{s.customerName}</OneLine>,
+    sort: (s) => s.customerName,
   },
   {
     header: "Description",
-    cell: (s) => text(s.description || s.customerRef),
-    className: "max-w-sm truncate",
+    cell: (s) => <FillLine>{s.description || s.customerRef}</FillLine>,
+    className: fillColumn,
+    sort: (s) => s.description || s.customerRef,
   },
-  { header: "Created", cell: (s) => formatDate(s.createdAt) },
-  { header: "Potential / yr", cell: (s) => money(s.potentialValue), numeric: true },
+  { header: "Created", cell: (s) => formatDate(s.createdAt), sort: (s) => s.createdAt.getTime() },
+  {
+    header: "Potential / yr",
+    cell: (s) => money(s.potentialValue),
+    numeric: true,
+    sort: (s) => s.potentialValue,
+  },
 ];
 
 /**
@@ -118,6 +165,10 @@ function CrmPage() {
   const { can, canCall, user } = useAccess();
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const shown = can("prices.view") ? columns : columns.filter((c) => c.header !== "Potential / yr");
+  const listed = [
+    ...shown,
+    ...(search.status === "completed" || search.status === "all" ? completedColumns : []),
+  ];
   const canChange = canCall("updateCrmTask") || canCall("completeCrmTask");
   // The unapproved items sit under the tasks, for staff who may see items.
   const seeItems = canCall("pageSpecs");
@@ -165,7 +216,7 @@ function CrmPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={canChange ? [...shown, actionsColumn] : shown}
+                columns={canChange ? [...listed, actionsColumn] : listed}
                 rowKey={(t) => t.id}
                 empty="No CRM tasks match."
               />

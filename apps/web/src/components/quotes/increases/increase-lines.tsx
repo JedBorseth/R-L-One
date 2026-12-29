@@ -4,27 +4,69 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { LinePrice } from "@/components/app/line-price";
-import { Code, Panel } from "@/components/app/page";
-import { OrderRef } from "@/components/links";
+import { Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
+import { FillLine, fillColumn } from "@/components/one-line";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { priceIncreaseLinesQuery } from "@/rpc/price-increases";
 
 const canRollBack = (l: SalesOrderLine) =>
   l.status === "open" && l.priceIncreaseId !== null && l.preIncreasePrice !== null;
+
+const lineColumns: ReadonlyArray<Column<SalesOrderLine>> = [
+  {
+    header: "Order",
+    cell: (l) => (
+      <span data-whole="">
+        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
+      </span>
+    ),
+    sort: (l) => l.customerPo || String(l.orderNo),
+  },
+  {
+    header: "Customer",
+    cell: (l) => <CustomerLink code={l.customerCode} />,
+    sort: (l) => l.customerCode,
+  },
+  {
+    header: "Item",
+    cell: (l) =>
+      l.specNo !== null ? (
+        <SpecLink specNo={l.specNo} versionNo={l.versionNo} />
+      ) : (
+        <PartLink partId={l.partId}>{l.partNo}</PartLink>
+      ),
+    sort: (l) => l.partNo,
+  },
+  {
+    header: "Description",
+    priority: 2,
+    cell: (l) => <FillLine>{l.description}</FillLine>,
+    className: fillColumn,
+    sort: (l) => l.description,
+  },
+  { header: "Ordered", cell: (l) => formatDate(l.orderDate), sort: (l) => l.orderDate },
+  {
+    header: "Quantity",
+    cell: (l) => formatInteger(l.quantity),
+    numeric: true,
+    sort: (l) => l.quantity,
+  },
+  {
+    header: "Price",
+    cell: (l) => <LinePrice price={l.price} unitCode={l.priceUnitCode} />,
+    numeric: true,
+  },
+  // New price or Rolled back, and Below minimum: what each means shows on hover.
+  { header: "Price note", cell: (l) => <LinePriceNotes line={l} /> },
+];
 
 /**
  * The order lines priced at an approved customer increase, and those rolled back from it.
@@ -71,52 +113,25 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
           No order has been priced at this increase yet.
         </p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-8">
-                <span className="sr-only">Select</span>
-              </TableHead>
-              <TableHead>Order</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead>Item</TableHead>
-              <TableHead>Ordered</TableHead>
-              <TableHead className="text-right">Quantity</TableHead>
-              <TableHead className="text-right">Price</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {lines.map((l) => (
-              <TableRow key={l.id}>
-                <TableCell>
-                  <Checkbox
-                    aria-label={`Select order ${l.orderNo} line ${l.lineNo}`}
-                    disabled={!mayRollBack || !canRollBack(l)}
-                    checked={selected.has(l.id) && canRollBack(l)}
-                    onCheckedChange={(v) => toggle(l.id, v === true)}
-                  />
-                </TableCell>
-                <TableCell>
-                  <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
-                </TableCell>
-                <TableCell>
-                  <Code>{l.customerCode}</Code>
-                </TableCell>
-                <TableCell>
-                  <Code>{l.partNo}</Code>
-                </TableCell>
-                <TableCell>{formatDate(l.orderDate)}</TableCell>
-                <TableCell className="text-right tabular">{formatInteger(l.quantity)}</TableCell>
-                <TableCell className="text-right tabular">
-                  <span className="inline-flex flex-col items-end leading-tight">
-                    <LinePrice price={l.price} unitCode={l.priceUnitCode} />
-                    <LinePriceNotes line={l} />
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable
+          rows={lines}
+          rowKey={(l) => l.id}
+          columns={[
+            {
+              header: <span className="sr-only">Select</span>,
+              cell: (l) => (
+                <Checkbox
+                  aria-label={`Select order ${l.orderNo} line ${l.lineNo}`}
+                  disabled={!mayRollBack || !canRollBack(l)}
+                  checked={selected.has(l.id) && canRollBack(l)}
+                  onCheckedChange={(v) => toggle(l.id, v === true)}
+                />
+              ),
+              className: "w-9 pr-0",
+            },
+            ...lineColumns,
+          ]}
+        />
       )}
       <RollBackDialog
         lines={chosen}

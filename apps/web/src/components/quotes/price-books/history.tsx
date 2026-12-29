@@ -6,6 +6,7 @@ import { HistoryIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
@@ -13,18 +14,66 @@ import { dateTime, formatDate } from "@/lib/format";
 import { priceBookHistoryAtom, priceBookKeys, restorePriceBookAtom } from "@/rpc/price-books";
 import { SaveDialog } from "./dialogs";
 
-/** Earlier versions of a book, newest first, each restorable. */
+/** Earlier versions of a book, newest first, each restorable by staff who may change the book. */
 export function HistoryPanel({
   book,
   onRestored,
+  readOnly,
 }: {
   readonly book: PriceBook;
   readonly onRestored: (book: PriceBook) => void;
+  readonly readOnly: boolean;
 }) {
   const result = useAtomValue(priceBookHistoryAtom(book.code));
   const restore = useAtomSet(restorePriceBookAtom, { mode: "promiseExit" });
   const [pick, setPick] = useState<PriceBookVersion | null>(null);
   const [saving, setSaving] = useState(false);
+  const columns: ReadonlyArray<Column<PriceBookVersion>> = [
+    {
+      header: "Version",
+      cell: (v) => `#${v.id}`,
+      sort: (v) => v.id,
+      priority: 3,
+    },
+    {
+      header: "Replaced",
+      cell: (v) => dateTime(v.createdAt),
+      sort: (v) => v.createdAt.getTime(),
+    },
+    { header: "Reason", cell: (v) => v.reason || "Updated", sort: (v) => v.reason, wrap: true },
+    {
+      header: "Prices effective",
+      cell: (v) => formatDate(v.effectiveDate),
+      sort: (v) => v.effectiveDate,
+    },
+    {
+      header: "Grades",
+      cell: (v) => v.body.grades.length,
+      sort: (v) => v.body.grades.length,
+      numeric: true,
+      priority: 2,
+    },
+    {
+      header: "Adders",
+      cell: (v) => v.body.adders.length,
+      sort: (v) => v.body.adders.length,
+      numeric: true,
+      priority: 2,
+    },
+    ...(readOnly
+      ? []
+      : [
+          {
+            header: "",
+            cell: (v: PriceBookVersion) => (
+              <Button type="button" variant="outline" size="sm" onClick={() => setPick(v)}>
+                Restore
+              </Button>
+            ),
+            className: "text-right",
+          },
+        ]),
+  ];
 
   return (
     <>
@@ -44,23 +93,7 @@ export function HistoryPanel({
               description="Each save keeps the version it replaces here, so it can be restored."
             />
           ) : (
-            <ul className="divide-y">
-              {versions.map((v) => (
-                <li key={v.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{v.reason || "Updated"}</p>
-                    <p className="text-muted-foreground text-xs">
-                      Replaced {dateTime(v.createdAt)} · prices effective{" "}
-                      {formatDate(v.effectiveDate)} · {v.body.grades.length} grades,{" "}
-                      {v.body.adders.length} adders · #{v.id}
-                    </p>
-                  </div>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setPick(v)}>
-                    Restore
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            <DataTable rows={versions} columns={columns} rowKey={(v) => v.id} />
           ),
         )
         .render()}

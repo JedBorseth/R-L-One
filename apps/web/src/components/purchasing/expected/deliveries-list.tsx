@@ -8,7 +8,14 @@ import {
 import { useMemo, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { CustomerLink, JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { JobLink, PurchaseOrderLink } from "@/components/links";
+import {
+  CustomerCell,
+  CutShort,
+  FillText,
+  fillColumn,
+  SupplierCell,
+} from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -106,41 +113,52 @@ export function DeliveriesList({
     },
     {
       header: "Supplier",
-      wrap: true,
-      cell: (d) => (
-        <span>
-          <SupplierLink code={d.supplierCode} />{" "}
-          <span className="text-muted-foreground">{d.supplierName}</span>
-          {d.ourPickup && (
-            <StatusBadge tone="brand" className="ml-1">
-              Our pickup
-            </StatusBadge>
-          )}
-        </span>
-      ),
+      cell: (d) => <SupplierCell code={d.supplierCode} name={d.supplierName} />,
     },
+    ...(rows.some((d) => d.ourPickup)
+      ? [
+          {
+            header: "Pickup",
+            priority: 1 as const,
+            cell: (d: ExpectedDelivery) =>
+              d.ourPickup ? <StatusBadge tone="brand">Our pickup</StatusBadge> : "",
+          },
+        ]
+      : []),
     {
       header: "PO",
       cell: (d) => (
-        <span>
-          <PurchaseOrderLink poNo={d.poNo}>
-            {d.poNo}/{d.lineNo}
-          </PurchaseOrderLink>
-          {/* As the load tag shows it (Trello card 120). */}
-          {poLineItemCode(d) !== null && (
-            <span className="text-muted-foreground block text-xs" title="As on the load tag">
-              {supplierPoRef(d.poNo, poLineItemCode(d))}
-            </span>
-          )}
-        </span>
+        <PurchaseOrderLink poNo={d.poNo}>
+          {d.poNo}/{d.lineNo}
+        </PurchaseOrderLink>
       ),
     },
+    // As the load tag shows it (Trello card 120).
+    ...(rows.some((d) => poLineItemCode(d) !== null)
+      ? [
+          {
+            header: "Supplier's PO",
+            priority: 2 as const,
+            cell: (d: ExpectedDelivery) =>
+              poLineItemCode(d) === null ? (
+                "—"
+              ) : (
+                <span className="text-muted-foreground" data-whole="" title="As on the load tag">
+                  {supplierPoRef(d.poNo, poLineItemCode(d))}
+                </span>
+              ),
+          },
+        ]
+      : []),
     {
       // Board: the sheet's width × length in inches and the grade; else the line's description.
       header: "Size / grade or item",
-      wrap: true,
-      className: "max-w-xs",
-      cell: (d) => <span title={d.description}>{whatText(d) || d.partNo || "—"}</span>,
+      className: fillColumn,
+      cell: (d) => (
+        <FillText text={d.description || d.partNo} className="min-w-40">
+          {whatText(d) || d.partNo}
+        </FillText>
+      ),
     },
     {
       header: "To come",
@@ -166,29 +184,17 @@ export function DeliveriesList({
     },
     {
       header: "Customer",
-      priority: 1,
-      wrap: true,
-      cell: (d) =>
-        d.customerCode ? (
-          <span>
-            <CustomerLink code={d.customerCode} />{" "}
-            <span className="text-muted-foreground">{d.customerName}</span>
-          </span>
-        ) : (
-          "—"
-        ),
+      priority: 2,
+      cell: (d) => <CustomerCell code={d.customerCode} name={d.customerName} />,
     },
     {
-      header: "Job / runs",
+      header: "Job",
       cell: (d) =>
         d.worksOrderNo === null ? (
           "—"
         ) : (
           <span className="inline-flex items-center gap-1">
             <JobLink woNo={d.worksOrderNo} />
-            <span className="text-muted-foreground">
-              {d.jobRunOn ? date(d.jobRunOn) : "not planned"}
-            </span>
             {d.afterJobRun && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -204,10 +210,22 @@ export function DeliveriesList({
         ),
     },
     {
+      header: "Job runs",
+      priority: 1,
+      cell: (d) =>
+        d.worksOrderNo === null ? (
+          "—"
+        ) : (
+          <span className="text-muted-foreground">
+            {d.jobRunOn ? date(d.jobRunOn) : "not planned"}
+          </span>
+        ),
+    },
+    {
       header: "Due",
       priority: 2,
       cell: (d) => (
-        <span>
+        <span data-whole="">
           {date(d.dueOn)}
           {d.daysLate !== null && d.daysLate !== 0 && (
             <span
@@ -236,16 +254,16 @@ export function DeliveriesList({
     {
       header: "Last change",
       priority: 3,
-      wrap: true,
-      cell: (d) =>
-        d.changedAt === null ? (
-          "—"
-        ) : (
-          <span className="text-muted-foreground text-xs">
-            {d.lastNote ? `"${d.lastNote}" · ` : ""}
-            {d.changedByName ?? "System"}, {date(businessDate(d.changedAt))}
-          </span>
-        ),
+      cell: (d) => (
+        <CutShort
+          className="text-muted-foreground max-w-56"
+          text={
+            d.changedAt === null
+              ? null
+              : `${d.lastNote ? `"${d.lastNote}" · ` : ""}${d.changedByName ?? "System"}, ${date(businessDate(d.changedAt))}`
+          }
+        />
+      ),
     },
     {
       header: "",

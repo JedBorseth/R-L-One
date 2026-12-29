@@ -7,8 +7,8 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { CornerDownLeftIcon, MailIcon } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { MailIcon } from "lucide-react";
+import { useMemo } from "react";
 import { Code } from "@/components/app/page";
 import {
   DataTableColumnHeader,
@@ -16,6 +16,7 @@ import {
   useRowsAtATime,
 } from "@/components/data-table/data-table";
 import { dataTableFeatures } from "@/components/data-table/features";
+import { CutText } from "@/components/despatch/cut-text";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import {
@@ -69,6 +70,12 @@ const ColumnMoney = ({
     {...(className === undefined ? {} : { className })}
   />
 );
+
+const dash = <span className="text-muted-foreground/60">—</span>;
+
+/** Another record's number. Not a link: a click anywhere on the row opens the invoice. */
+const RecordNo = ({ value }: { readonly value: number | null }) =>
+  value === null ? dash : <Code className="text-muted-foreground">{value}</Code>;
 
 const columns = helper.columns([
   helper.display({
@@ -124,44 +131,35 @@ const columns = helper.columns([
     filterFn: "oneOf",
     meta: { priority: 3, label: "Type", facet: { options: typeOptions } },
   }),
+  helper.accessor("customerCode", {
+    header: header("Code"),
+    cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
+    meta: { priority: 3, label: "Code" },
+  }),
   helper.accessor("customerName", {
     id: "customer",
     header: header("Customer"),
     cell: (info) => (
-      <div className="flex max-w-64 items-baseline gap-2">
-        <span className="truncate font-medium">{info.getValue()}</span>
-        <span className="text-muted-foreground font-mono text-[11.5px]">
-          {info.row.original.customerCode}
-        </span>
+      <span className="flex items-center gap-2">
+        <CutText className="min-w-32 flex-1 font-medium">{info.getValue()}</CutText>
         {info.row.original.emailInvoices && info.row.original.customerEmail && (
           <MailIcon
-            className="text-muted-foreground size-3 shrink-0 self-center"
+            className="text-muted-foreground size-3 shrink-0"
             aria-label={`Invoices emailed to ${info.row.original.customerEmail}`}
           />
         )}
-      </div>
+      </span>
     ),
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
-  }),
-  helper.accessor((row) => row.despatchNo ?? -1, {
-    id: "despatchNo",
-    header: header("BOL"),
-    cell: (info) =>
-      info.row.original.despatchNo === null ? (
-        <span className="text-muted-foreground/60">—</span>
-      ) : (
-        <Code className="text-muted-foreground">{info.row.original.despatchNo}</Code>
-      ),
-    meta: { priority: 2, label: "BOL" },
+    meta: { label: "Customer", facet: {}, cellClassName: "w-1/4" },
   }),
   helper.accessor("customerEmail", {
     header: header("Email"),
     cell: (info) =>
       info.getValue() ? (
-        <span className="text-muted-foreground max-w-48 truncate text-xs">{info.getValue()}</span>
+        <CutText className="text-muted-foreground">{info.getValue()}</CutText>
       ) : (
-        <span className="text-muted-foreground/60">—</span>
+        dash
       ),
     meta: { priority: 3, label: "Email" },
   }),
@@ -170,11 +168,35 @@ const columns = helper.columns([
     cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
     meta: { label: "Date" },
   }),
-  helper.display({
-    id: "refs",
-    header: "References",
-    cell: ({ row }) => <InvoiceRefs invoice={row.original} />,
-    meta: { priority: 2, label: "References" },
+  helper.accessor("customerPo", {
+    header: header("Customer PO"),
+    cell: (info) =>
+      info.getValue() ? (
+        <span data-whole="" className="block max-w-28 truncate font-medium" title={info.getValue()}>
+          {info.getValue()}
+        </span>
+      ) : (
+        dash
+      ),
+    meta: { priority: 1, label: "Customer PO" },
+  }),
+  helper.accessor((row) => row.salesOrderNo ?? -1, {
+    id: "salesOrderNo",
+    header: header("Order"),
+    cell: (info) => <RecordNo value={info.row.original.salesOrderNo} />,
+    meta: { priority: 2, label: "Order" },
+  }),
+  helper.accessor((row) => row.despatchNo ?? -1, {
+    id: "despatchNo",
+    header: header("BOL"),
+    cell: (info) => <RecordNo value={info.row.original.despatchNo} />,
+    meta: { priority: 2, label: "BOL" },
+  }),
+  helper.accessor((row) => row.creditedInvoiceNo ?? -1, {
+    id: "creditedInvoiceNo",
+    header: header("Credits"),
+    cell: (info) => <RecordNo value={info.row.original.creditedInvoiceNo} />,
+    meta: { priority: 2, label: "Credits invoice" },
   }),
   helper.accessor("itemCount", {
     header: header("Items"),
@@ -257,43 +279,6 @@ const columns = helper.columns([
   ),
 ]);
 
-function InvoiceRefs({ invoice }: { readonly invoice: InvoiceSummary }) {
-  const parts: Array<ReactNode> = [];
-  if (invoice.creditedInvoiceNo !== null) {
-    parts.push(
-      <span key="credits" className="inline-flex items-center gap-1">
-        <CornerDownLeftIcon className="size-3" aria-label="Credits" />
-        <Code className="text-muted-foreground">{invoice.creditedInvoiceNo}</Code>
-      </span>,
-    );
-  }
-  if (invoice.customerPo) {
-    parts.push(
-      <span key="po" className="max-w-28 truncate text-xs font-medium">
-        PO {invoice.customerPo}
-      </span>,
-    );
-  }
-  if (invoice.salesOrderNo !== null) {
-    parts.push(
-      <span key="order">
-        <span className="text-muted-foreground/80 mr-1 text-[11px]">Order</span>
-        <Code className="text-muted-foreground">{invoice.salesOrderNo}</Code>
-      </span>,
-    );
-  }
-  if (invoice.despatchNo !== null && invoice.despatchNo !== invoice.invoiceNo) {
-    parts.push(
-      <span key="despatch">
-        <span className="text-muted-foreground/80 mr-1 text-[11px]">BOL</span>
-        <Code className="text-muted-foreground">{invoice.despatchNo}</Code>
-      </span>,
-    );
-  }
-  if (parts.length === 0) return <span className="text-muted-foreground/60">—</span>;
-  return <div className="flex items-center gap-3">{parts}</div>;
-}
-
 const emptyRows: Array<InvoiceSummary> = [];
 
 export function useInvoiceTable(
@@ -315,7 +300,6 @@ export function useInvoiceTable(
         search: false,
         goodsTotal: false,
         taxTotal: false,
-        despatchNo: false,
         customerEmail: false,
         itemCount: false,
         goodsOnly: false,

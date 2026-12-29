@@ -9,13 +9,14 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { AlertCircleIcon, SettingsIcon, TruckIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
-import { StatusBadge } from "@/components/app/page";
+import { StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { OneLine } from "@/components/stock/one-line";
 import { formatLinFt, formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,46 +46,59 @@ export const Route = createFileRoute("/_staff/stock/rolls")({ component: RollSto
 const sqFt = (v: number) => `${formatInteger(v)} sq ft`;
 const lb = (v: number) => `${formatInteger(v)} lb`;
 
+/** Where a stocked width stands: too little for its jobs, below its minimum, or fine. */
+const widthStatus = (w: RollWidthStock): { readonly tone: Tone; readonly label: string } =>
+  w.demandOverStock
+    ? { tone: "critical", label: "Demand over stock" }
+    : w.belowMin
+      ? { tone: "warning", label: "Below min" }
+      : { tone: "success", label: "OK" };
+
 const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
-  { header: "Grade", cell: (w) => <span className="font-mono">{w.grade}</span> },
-  { header: "Width", cell: (w) => formatRollWidth(w.widthIn), numeric: true },
-  { header: "Rolls", cell: (w) => formatInteger(w.rolls), numeric: true },
-  { header: "Tons", cell: (w) => formatTons(w.tons), numeric: true },
-  { header: "Pounds", cell: (w) => lb(w.lbs), numeric: true, priority: 2 },
-  { header: "Linear ft", cell: (w) => formatLinFt(w.linFt), numeric: true },
-  { header: "Square ft", cell: (w) => sqFt(w.sqFt), numeric: true, priority: 1 },
+  {
+    header: "Grade",
+    cell: (w) => <span className="font-mono">{w.grade}</span>,
+    sort: (w) => w.grade,
+  },
+  { header: "Width", cell: (w) => formatRollWidth(w.widthIn), numeric: true, sort: (w) => w.widthIn },
+  { header: "Rolls", cell: (w) => formatInteger(w.rolls), numeric: true, sort: (w) => w.rolls },
+  { header: "Tons", cell: (w) => formatTons(w.tons), numeric: true, sort: (w) => w.tons },
+  { header: "Pounds", cell: (w) => lb(w.lbs), numeric: true, sort: (w) => w.lbs, priority: 3 },
+  { header: "Linear ft", cell: (w) => formatLinFt(w.linFt), numeric: true, sort: (w) => w.linFt },
+  { header: "Square ft", cell: (w) => sqFt(w.sqFt), numeric: true, sort: (w) => w.sqFt, priority: 3 },
   {
     header: "On order",
     cell: (w) => (w.onOrderLbs > 0 ? formatTons(w.onOrderLbs / LB_PER_TON) : "—"),
     numeric: true,
+    sort: (w) => w.onOrderLbs,
   },
   {
     header: "Held for jobs",
     cell: (w) => (w.heldLinFt > 0 ? formatLinFt(w.heldLinFt) : "—"),
     numeric: true,
+    sort: (w) => w.heldLinFt,
     priority: 1,
   },
   {
     header: "Job demand",
     cell: (w) => (w.demandLinFt > 0 ? formatLinFt(w.demandLinFt) : "—"),
     numeric: true,
+    sort: (w) => w.demandLinFt,
   },
   {
     header: "Min (rolls)",
     cell: (w) => (w.rollLbs === null ? "Not set up" : formatInteger(w.minRolls)),
     numeric: true,
+    sort: (w) => (w.rollLbs === null ? null : w.minRolls),
     priority: 2,
   },
   {
     header: "Status",
-    cell: (w) =>
-      w.demandOverStock ? (
-        <StatusBadge tone="critical">Demand over stock</StatusBadge>
-      ) : w.belowMin ? (
-        <StatusBadge tone="warning">Below min</StatusBadge>
-      ) : (
-        <StatusBadge tone="success">OK</StatusBadge>
-      ),
+    cell: (w) => {
+      const s = widthStatus(w);
+      return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
+    },
+    sort: (w) => widthStatus(w).label,
   },
 ];
 
@@ -95,58 +109,89 @@ const problemText: Record<NonNullable<RollJobDemand["problem"]>, string> = {
 };
 
 const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
-  { header: "Job", cell: (d) => <JobLink woNo={d.woNo} /> },
-  { header: "Customer", cell: (d) => text(d.customerName), wrap: true, priority: 2 },
-  { header: "Item", cell: (d) => text(d.description || d.partNo), wrap: true, priority: 3 },
-  { header: "Due", cell: (d) => date(d.dueOn), priority: 2 },
-  { header: "Grade", cell: (d) => <span className="font-mono">{d.grade}</span> },
+  { header: "Job", cell: (d) => <JobLink woNo={d.woNo} />, sort: (d) => d.woNo },
+  {
+    header: "Customer",
+    cell: (d) => <OneLine>{d.customerName}</OneLine>,
+    sort: (d) => d.customerName,
+    priority: 2,
+  },
+  {
+    header: "Item",
+    cell: (d) => <OneLine fill>{d.description || d.partNo}</OneLine>,
+    sort: (d) => d.description || d.partNo,
+    className: "w-full",
+    priority: 3,
+  },
+  { header: "Due", cell: (d) => date(d.dueOn), sort: (d) => d.dueOn },
+  {
+    header: "Grade",
+    cell: (d) => <span className="font-mono">{d.grade}</span>,
+    sort: (d) => d.grade,
+  },
   {
     header: "Sheet (W × L)",
     cell: (d) =>
       d.sheetWidthIn && d.sheetLengthIn
         ? `${formatRollWidth(d.sheetWidthIn)} × ${formatRollWidth(d.sheetLengthIn)}`
         : "—",
+    sort: (d) => d.sheetWidthIn,
+    priority: 2,
   },
-  { header: "Sheets", cell: (d) => formatInteger(d.sheets), numeric: true },
+  { header: "Sheets", cell: (d) => formatInteger(d.sheets), numeric: true, sort: (d) => d.sheets },
   {
     header: "Best roll",
     cell: (d) =>
       d.problem !== null ? (
         <span className="text-warning-ink">{problemText[d.problem]}</span>
       ) : (
+        formatRollWidth(d.widthIn ?? 0)
+      ),
+    sort: (d) => (d.problem !== null ? null : d.widthIn),
+  },
+  {
+    header: "Across",
+    cell: (d) =>
+      d.problem !== null ? (
+        "—"
+      ) : (
         <span>
-          {formatRollWidth(d.widthIn ?? 0)}, {d.across} across
+          {d.across}
           {d.turned && <span className="text-muted-foreground"> (turned)</span>}
         </span>
       ),
-    wrap: true,
+    sort: (d) => (d.problem !== null ? null : d.across),
+    priority: 2,
   },
   {
     header: "Linear ft",
     cell: (d) => (d.linFt === null ? "—" : formatLinFt(d.linFt)),
     numeric: true,
+    sort: (d) => d.linFt,
   },
   {
     header: "Waste",
     cell: (d) => (d.wastePct === null ? "—" : formatPercent(d.wastePct)),
     numeric: true,
-    priority: 1,
+    sort: (d) => d.wastePct,
+    priority: 3,
   },
   {
     header: "Roll planned",
     cell: (d) =>
       d.plannedRolls.length > 0 ? (
-        d.plannedRolls.join(", ")
+        <OneLine>{d.plannedRolls.join(", ")}</OneLine>
       ) : (
         <span className="text-muted-foreground">Not yet</span>
       ),
-    wrap: true,
+    sort: (d) => d.plannedRolls.join(", "),
     priority: 1,
   },
   {
     header: "Still to use",
     cell: (d) => (d.problem !== null ? "—" : formatLinFt(d.remainingLinFt)),
     numeric: true,
+    sort: (d) => (d.problem !== null ? null : d.remainingLinFt),
   },
 ];
 
@@ -159,35 +204,62 @@ function RollStockPage() {
     {
       header: "Roll",
       cell: (r) => <PartLink partId={r.partId}>{`${r.partNo} #${r.palletId}`}</PartLink>,
+      sort: (r) => `${r.partNo} #${r.palletId}`,
     },
-    { header: "Grade", cell: (r) => <span className="font-mono">{r.grade}</span> },
-    { header: "Width", cell: (r) => formatRollWidth(r.widthIn), numeric: true },
-    { header: "Tons", cell: (r) => formatTons(r.tons), numeric: true },
-    { header: "Pounds", cell: (r) => lb(r.lbs), numeric: true, priority: 2 },
-    { header: "Linear ft", cell: (r) => formatLinFt(r.linFt), numeric: true },
+    {
+      header: "Grade",
+      cell: (r) => <span className="font-mono">{r.grade}</span>,
+      sort: (r) => r.grade,
+      priority: 2,
+    },
+    {
+      header: "Width",
+      cell: (r) => formatRollWidth(r.widthIn),
+      numeric: true,
+      sort: (r) => r.widthIn,
+    },
+    { header: "Tons", cell: (r) => formatTons(r.tons), numeric: true, sort: (r) => r.tons },
+    { header: "Pounds", cell: (r) => lb(r.lbs), numeric: true, sort: (r) => r.lbs, priority: 3 },
+    { header: "Linear ft", cell: (r) => formatLinFt(r.linFt), numeric: true, sort: (r) => r.linFt },
     {
       header: "Held",
-      cell: (r) =>
-        r.heldLinFt > 0 ? (
-          <span title={`Planned for job ${r.heldFor.join(", ")}`}>
-            {formatLinFt(r.heldLinFt)}{" "}
-            <span className="text-muted-foreground">
-              ({r.heldFor.map((woNo) => `job ${woNo}`).join(", ")})
-            </span>
-          </span>
-        ) : (
-          "—"
-        ),
+      cell: (r) => (r.heldLinFt > 0 ? formatLinFt(r.heldLinFt) : "—"),
       numeric: true,
-      wrap: true,
+      sort: (r) => r.heldLinFt,
       priority: 1,
     },
-    { header: "Square ft", cell: (r) => sqFt(r.sqFt), numeric: true, priority: 1 },
-    { header: "Location", cell: (r) => text(r.locationCode), priority: 2 },
-    { header: "Received", cell: (r) => date(r.receivedOn), priority: 3 },
+    {
+      header: "Held for",
+      cell: (r) =>
+        r.heldFor.length === 0
+          ? "—"
+          : r.heldFor.map((woNo, i) => (
+              <Fragment key={woNo}>
+                {i > 0 && ", "}
+                <JobLink woNo={woNo} />
+              </Fragment>
+            )),
+      sort: (r) => r.heldFor[0],
+      priority: 1,
+    },
+    {
+      header: "Square ft",
+      cell: (r) => sqFt(r.sqFt),
+      numeric: true,
+      sort: (r) => r.sqFt,
+      priority: 3,
+    },
+    {
+      header: "Location",
+      cell: (r) => text(r.locationCode),
+      sort: (r) => r.locationCode,
+      priority: 2,
+    },
+    { header: "Received", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn, priority: 3 },
     {
       header: "Job",
       cell: (r) => (r.worksOrderNo === null ? "Free" : <JobLink woNo={r.worksOrderNo} />),
+      sort: (r) => r.worksOrderNo,
       priority: 3,
     },
     ...(canIssue
