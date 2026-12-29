@@ -5,7 +5,8 @@ import { CrmTaskActions, NewCrmTaskButton } from "@/components/crm/crm-task-dial
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter, StaffFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
-import { FillLine, fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -58,7 +59,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     cell: (t) => <OneLine className="max-w-48">{t.assignedTo}</OneLine>,
     sort: (t) => t.assignedTo,
   },
-  { header: "Notes", cell: (t) => <FillLine>{t.notes}</FillLine>, className: fillColumn },
+  { header: "Notes", cell: (t) => <OneLine fill>{t.notes}</OneLine>, className: fillColumn },
   {
     header: "Rating",
     cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`),
@@ -113,7 +114,7 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   },
   {
     header: "Description",
-    cell: (s) => <FillLine>{s.description || s.customerRef}</FillLine>,
+    cell: (s) => <OneLine fill>{s.description || s.customerRef}</OneLine>,
     className: fillColumn,
     sort: (s) => s.description || s.customerRef,
   },

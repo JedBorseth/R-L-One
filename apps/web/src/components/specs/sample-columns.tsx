@@ -1,7 +1,8 @@
 import type { SpecSample } from "@rl-one/domain";
 import type { Column } from "@/components/data-table";
 import { JobLink } from "@/components/links";
-import { FillLine, fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { StatusBadge } from "@/components/status-badge";
 import { date } from "@/lib/format";
 import { PendingSampleActions } from "./sample-dialogs";
@@ -73,7 +74,7 @@ export const sampleRequestedColumns = (priority: 2 | 3): ReadonlyArray<SampleCol
 
 export const sampleNotesColumn: SampleColumn = {
   header: "Notes",
-  cell: (s) => <FillLine>{s.notes}</FillLine>,
+  cell: (s) => <OneLine fill>{s.notes}</OneLine>,
   className: fillColumn,
 };
 

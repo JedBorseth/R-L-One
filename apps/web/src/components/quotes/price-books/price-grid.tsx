@@ -2,7 +2,8 @@ import type { IsoDate } from "@rl-one/domain";
 import { XIcon } from "lucide-react";
 import { Fragment, memo } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
-import { CutText } from "@/components/setup/cut-text";
+import { OneLine } from "@/components/one-line";
+
 import { cn } from "@/lib/utils";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
 import { type DraftBody, type DraftGrade, parseList } from "./draft";
@@ -185,10 +186,10 @@ const GradeRow = memo(function GradeRow({
         </td>
       )}
       <td className="text-muted-foreground py-1 text-xs">
-        <CutText className="max-w-28">{g.code}</CutText>
+        <OneLine className="max-w-28">{g.code}</OneLine>
       </td>
       <td className="text-muted-foreground py-1 text-xs">
-        <CutText className="max-w-44">{g.combo}</CutText>
+        <OneLine className="max-w-44">{g.combo}</OneLine>
       </td>
       {quoted && (
         <td className="py-1 whitespace-nowrap">
@@ -215,7 +216,7 @@ const GradeRow = memo(function GradeRow({
       )}
       {noted && (
         <td className="text-muted-foreground py-1 text-xs">
-          <CutText>{g.note}</CutText>
+          <OneLine>{g.note}</OneLine>
         </td>
       )}
       <td className="py-1">

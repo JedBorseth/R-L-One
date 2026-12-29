@@ -15,15 +15,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import {
-  CustomerLink,
-  JobLink,
-  OrderRef,
-  PartLink,
-  PurchaseOrderLink,
-} from "@/components/links";
+import { CustomerLink, JobLink, OrderRef, PartLink, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -179,9 +174,9 @@ export function KitPartsToOrder() {
     {
       header: "Part",
       cell: (p) => (
-        <CutShort text={p.partNo} className="max-w-36">
+        <OneLine text={p.partNo} className="max-w-36">
           <PartLink partId={p.partId}>{p.partNo}</PartLink>
-        </CutShort>
+        </OneLine>
       ),
       sort: (p) => p.partNo,
     },
@@ -189,7 +184,7 @@ export function KitPartsToOrder() {
       header: "Description",
       priority: 1,
       className: fillColumn,
-      cell: (p) => <FillText text={p.description} />,
+      cell: (p) => <OneLine fill text={p.description} />,
       sort: (p) => p.description,
     },
     {
@@ -204,14 +199,9 @@ export function KitPartsToOrder() {
         p.salesOrderNo === null ? (
           "—"
         ) : (
-          <CutShort text={orderText({ ...p, orderNo: p.salesOrderNo })}>
-            <OrderRef
-              link
-              customerPo={p.customerPo}
-              orderNo={p.salesOrderNo}
-              lineNo={p.lineNo}
-            />
-          </CutShort>
+          <OneLine text={orderText({ ...p, orderNo: p.salesOrderNo })}>
+            <OrderRef link customerPo={p.customerPo} orderNo={p.salesOrderNo} lineNo={p.lineNo} />
+          </OneLine>
         ),
       sort: (p) => p.salesOrderNo,
     },
@@ -219,14 +209,14 @@ export function KitPartsToOrder() {
       header: "Customer",
       priority: 2,
       cell: (p) => (
-        <CutShort
+        <OneLine
           text={p.customerCode && `${p.customerCode} ${p.customerName ?? ""}`}
           className="max-w-40"
         >
           {p.customerCode && (
             <CustomerLink code={p.customerCode}>{p.customerName ?? p.customerCode}</CustomerLink>
           )}
-        </CutShort>
+        </OneLine>
       ),
       sort: (p) => p.customerName ?? p.customerCode,
     },
@@ -249,7 +239,7 @@ export function KitPartsToOrder() {
           {
             header: "Buying terms",
             priority: 2 as const,
-            cell: (p: KitPartProposal) => <CutShort text={termsOf(p)} className="max-w-xs" />,
+            cell: (p: KitPartProposal) => <OneLine text={termsOf(p)} className="max-w-xs" />,
           },
         ]
       : []),

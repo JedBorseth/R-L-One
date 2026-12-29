@@ -8,8 +8,9 @@ import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -60,22 +61,22 @@ const lineColumns: ReadonlyArray<Column<PurchaseInvoiceLine>> = [
   {
     header: "Advice no.",
     priority: 2,
-    cell: (l) => <CutShort text={l.supplierAdviceNo} className="max-w-36" />,
+    cell: (l) => <OneLine text={l.supplierAdviceNo} className="max-w-36" />,
   },
   {
     header: "Part",
     priority: 1,
     cell: (l) => (
-      <CutShort text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
+      <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
         {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
-      </CutShort>
+      </OneLine>
     ),
     sort: (l) => l.partNo,
   },
   {
     header: "Description",
     className: fillColumn,
-    cell: (l) => <FillText text={l.description} />,
+    cell: (l) => <OneLine fill text={l.description} />,
     sort: (l) => l.description,
   },
   {

@@ -17,7 +17,6 @@ import { Fragment, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
-import { CutText } from "@/components/despatch/cut-text";
 import {
   CustomerLink,
   CustomerReturnLink,
@@ -26,6 +25,7 @@ import {
   OrderLink,
   PartLink,
 } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -223,7 +223,9 @@ export function RecordReturnDialog({
                         {line.orderNo}/{line.lineNo}
                       </td>
                       <td className="text-muted-foreground w-1/4 px-3 py-2">
-                        <CutText className="min-w-28">{line.description}</CutText>
+                        <OneLine fill className="min-w-28">
+                          {line.description}
+                        </OneLine>
                       </td>
                       <td className="tabular px-3 py-2 text-right">{qty(line.quantity)}</td>
                       <td className="tabular px-3 py-2 text-right">{qty(left)}</td>
@@ -550,7 +552,11 @@ export function CustomerReturnList({
             header: "Customer",
             className: "w-1/5",
             sort: (r) => r.customerName,
-            cell: (r) => <CutText className="min-w-32">{r.customerName}</CutText>,
+            cell: (r) => (
+              <OneLine fill className="min-w-32">
+                {r.customerName}
+              </OneLine>
+            ),
           },
         ] satisfies ReadonlyArray<Column<CustomerReturn>>)
       : []),

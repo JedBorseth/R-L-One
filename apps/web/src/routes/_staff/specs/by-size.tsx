@@ -6,7 +6,8 @@ import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
-import { FillLine, fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
@@ -87,7 +88,7 @@ const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
   },
   {
     header: "Description",
-    cell: (m) => <FillLine>{m.spec.description}</FillLine>,
+    cell: (m) => <OneLine fill>{m.spec.description}</OneLine>,
     className: fillColumn,
     sort: (m) => m.spec.description,
   },
@@ -159,7 +160,7 @@ const quoteColumns: ReadonlyArray<Column<QuoteSizeMatch>> = [
   // The title staff gave it, then what the quote worked out: the style and the board.
   {
     header: "Title",
-    cell: (m) => <FillLine>{m.title}</FillLine>,
+    cell: (m) => <OneLine fill>{m.title}</OneLine>,
     className: fillColumn,
     sort: (m) => m.title,
   },

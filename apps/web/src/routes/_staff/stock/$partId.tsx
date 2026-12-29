@@ -23,6 +23,7 @@ import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, JobLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -30,7 +31,7 @@ import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { categoryLabels } from "@/components/stock/model";
-import { OneLine } from "@/components/stock/one-line";
+
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
 import { PartStocktakes } from "@/components/stock/part-stocktakes";

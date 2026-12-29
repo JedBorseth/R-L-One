@@ -15,11 +15,11 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
-import { CutText } from "@/components/despatch/cut-text";
 import { deliverToLabel } from "@/components/despatch/model";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
 import { QueryView } from "@/components/query-view";
@@ -309,7 +309,11 @@ function DeliveryRequirementsPage() {
           {
             header: "Call-off",
             sort: callOffText,
-            cell: (l: DespatchableLine) => <CutText className="min-w-24">{callOffText(l)}</CutText>,
+            cell: (l: DespatchableLine) => (
+              <OneLine fill className="min-w-24">
+                {callOffText(l)}
+              </OneLine>
+            ),
           },
         ]
       : []),
@@ -317,7 +321,11 @@ function DeliveryRequirementsPage() {
       header: "Customer ref",
       priority: 3,
       sort: (l) => l.customerRef,
-      cell: (l) => <CutText className="min-w-24">{l.customerRef}</CutText>,
+      cell: (l) => (
+        <OneLine fill className="min-w-24">
+          {l.customerRef}
+        </OneLine>
+      ),
     },
     {
       header: "Code",
@@ -329,14 +337,18 @@ function DeliveryRequirementsPage() {
       header: "Customer",
       className: "w-1/6",
       sort: (l) => l.customerName,
-      cell: (l) => <CutText>{l.customerName}</CutText>,
+      cell: (l) => <OneLine fill>{l.customerName}</OneLine>,
     },
     {
       header: "Deliver to",
       priority: 2,
       className: "w-1/6",
       sort: deliverToLabel,
-      cell: (l) => <CutText className="min-w-32">{deliverToLabel(l)}</CutText>,
+      cell: (l) => (
+        <OneLine fill className="min-w-32">
+          {deliverToLabel(l)}
+        </OneLine>
+      ),
     },
     {
       header: "Post code",
@@ -359,7 +371,11 @@ function DeliveryRequirementsPage() {
       priority: 3,
       className: "w-1/6",
       sort: (l) => l.description,
-      cell: (l) => <CutText className="text-muted-foreground">{l.description}</CutText>,
+      cell: (l) => (
+        <OneLine fill className="text-muted-foreground">
+          {l.description}
+        </OneLine>
+      ),
     },
     {
       header: "Draft note",

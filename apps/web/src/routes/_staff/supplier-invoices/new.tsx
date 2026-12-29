@@ -8,8 +8,9 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+
 import { ErrorNote } from "@/components/purchasing/supplier-returns";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -217,16 +218,16 @@ function AllocateInvoicePage() {
     {
       header: "Advice no.",
       priority: 1,
-      cell: (r) => <CutShort text={r.supplierAdviceNo} className="max-w-36" />,
+      cell: (r) => <OneLine text={r.supplierAdviceNo} className="max-w-36" />,
       sort: (r) => r.supplierAdviceNo,
     },
     {
       header: "Part",
       priority: 2,
       cell: (r) => (
-        <CutShort text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
+        <OneLine text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
           {r.partId !== null && <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink>}
-        </CutShort>
+        </OneLine>
       ),
       sort: (r) => r.partNo,
     },
@@ -234,7 +235,7 @@ function AllocateInvoicePage() {
       header: "Description",
       priority: 1,
       className: fillColumn,
-      cell: (r) => <FillText text={r.description} />,
+      cell: (r) => <OneLine fill text={r.description} />,
       sort: (r) => r.description,
     },
     {

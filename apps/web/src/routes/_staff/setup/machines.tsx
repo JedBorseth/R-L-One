@@ -5,9 +5,10 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { CutText } from "@/components/setup/cut-text";
+
 import { FloorProblemSettings } from "@/components/setup/floor-problem-settings";
 import { MachineDialog, type MachineDialogTarget } from "@/components/setup/machine-dialog";
 import { SheetRequestSettings } from "@/components/setup/sheet-request-settings";
@@ -92,7 +93,7 @@ const baseColumns: ReadonlyArray<Column<Machine>> = [
   },
   {
     header: "Capabilities",
-    cell: (m) => <CutText>{capabilitiesText(m)}</CutText>,
+    cell: (m) => <OneLine>{capabilitiesText(m)}</OneLine>,
     sort: capabilitiesText,
   },
   {

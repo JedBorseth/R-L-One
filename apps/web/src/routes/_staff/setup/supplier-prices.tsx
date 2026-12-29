@@ -16,9 +16,10 @@ import { DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
 import { SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { CutText } from "@/components/setup/cut-text";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -362,7 +363,7 @@ function PastChanges() {
                 },
                 {
                   header: "Reason",
-                  cell: (c) => <CutText className="max-w-64">{c.reason}</CutText>,
+                  cell: (c) => <OneLine className="max-w-64">{c.reason}</OneLine>,
                   sort: (c) => c.reason,
                 },
                 {
@@ -453,7 +454,7 @@ function PriceHistory() {
                   { header: "After", cell: (e) => bandText(e.newBands) },
                   {
                     header: "Reason",
-                    cell: (e) => <CutText className="max-w-64">{e.reason}</CutText>,
+                    cell: (e) => <OneLine className="max-w-64">{e.reason}</OneLine>,
                     sort: (e) => e.reason,
                   },
                   {

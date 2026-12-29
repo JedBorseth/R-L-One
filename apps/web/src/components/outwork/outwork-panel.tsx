@@ -29,7 +29,13 @@ export function OutworkStatusBadge({ status }: { readonly status: OutworkStatus 
 }
 
 /** The order the work goes through its states in, for sorting. */
-const STATUS_ORDER: ReadonlyArray<OutworkStatus> = ["to_order", "ordered", "out", "part_back", "back"];
+const STATUS_ORDER: ReadonlyArray<OutworkStatus> = [
+  "to_order",
+  "ordered",
+  "out",
+  "part_back",
+  "back",
+];
 
 /** Text cut short to one line, with the whole of it in the tooltip. */
 const cutShort = (text: string) =>

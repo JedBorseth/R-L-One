@@ -34,7 +34,6 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { CreateDespatchDialog } from "@/components/despatch/create-despatch-dialog";
-import { CutText } from "@/components/despatch/cut-text";
 import { DespatchSheet } from "@/components/despatch/despatch-sheet";
 import {
   buildReadyRows,
@@ -45,6 +44,7 @@ import {
 } from "@/components/despatch/model";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink, PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -250,7 +250,9 @@ const readyColumns = readyHelper.columns([
       const credit = info.row.original.line.creditStatus;
       return (
         <span className="flex items-center gap-2">
-          <CutText className="min-w-24 flex-1 font-medium">{info.getValue()}</CutText>
+          <OneLine fill className="min-w-24 flex-1 font-medium">
+            {info.getValue()}
+          </OneLine>
           {/* Null for staff without contacts.view (the shop floor). */}
           {credit !== null && credit !== "clear" && (
             <span className="shrink-0" title={creditStatusMeta[credit].hint}>
@@ -287,7 +289,11 @@ const readyColumns = readyHelper.columns([
   readyHelper.accessor((r) => (r.callOffLabel ?? "").replace(/^Call-off /, ""), {
     id: "callOff",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Call-off" />,
-    cell: (info) => <CutText className="min-w-20">{info.getValue()}</CutText>,
+    cell: (info) => (
+      <OneLine fill className="min-w-20">
+        {info.getValue()}
+      </OneLine>
+    ),
     meta: { label: "Call-off" },
   }),
   readyHelper.accessor((r) => (r.line.draftNo === null ? "" : draftLabel(r.line.draftNo)), {
@@ -322,20 +328,25 @@ const readyColumns = readyHelper.columns([
   }),
   readyHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
-    cell: (info) => <CutText className="text-muted-foreground">{info.getValue()}</CutText>,
+    cell: (info) => (
+      <OneLine fill className="text-muted-foreground">
+        {info.getValue()}
+      </OneLine>
+    ),
     meta: { label: "Description", priority: 3, cellClassName: "w-1/5" },
   }),
   readyHelper.accessor("deliverTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
     cell: (info) => (
-      <CutText
+      <OneLine
+        fill
         className={cn(
           "min-w-32",
           info.row.original.line.deliveryAddressId === null && "text-muted-foreground",
         )}
       >
         {info.getValue()}
-      </CutText>
+      </OneLine>
     ),
     filterFn: "oneOf",
     meta: { label: "Deliver to", priority: 2, facet: {}, cellClassName: "w-1/6" },
@@ -458,7 +469,11 @@ const draftColumns = draftHelper.columns([
   }),
   draftHelper.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
-    cell: (info) => <CutText className="font-medium">{info.getValue()}</CutText>,
+    cell: (info) => (
+      <OneLine fill className="font-medium">
+        {info.getValue()}
+      </OneLine>
+    ),
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {}, cellClassName: "w-1/4" },
   }),
@@ -466,7 +481,7 @@ const draftColumns = draftHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
     cell: (info) =>
       info.getValue() ? (
-        <CutText>{info.getValue()}</CutText>
+        <OneLine fill>{info.getValue()}</OneLine>
       ) : (
         <span className="text-muted-foreground">Account address</span>
       ),

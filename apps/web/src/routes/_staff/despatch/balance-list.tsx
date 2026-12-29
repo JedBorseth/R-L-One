@@ -7,11 +7,11 @@ import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead, TableFrame } from "@/components/data-table/frozen";
-import { CutText } from "@/components/despatch/cut-text";
 import { deliverToLabel } from "@/components/despatch/model";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import {
   FactList,
   Letterhead,
@@ -282,7 +282,9 @@ function BalanceLines({
                     </span>
                   </td>
                   <td>
-                    <CutText className="min-w-24">{deliverToLabel(l)}</CutText>
+                    <OneLine fill className="min-w-24">
+                      {deliverToLabel(l)}
+                    </OneLine>
                   </td>
                   <td>
                     <span className="flex items-center gap-1.5">
@@ -296,7 +298,9 @@ function BalanceLines({
                     </span>
                   </td>
                   <td className="text-muted-foreground">
-                    <CutText className="min-w-24">{l.description}</CutText>
+                    <OneLine fill className="min-w-24">
+                      {l.description}
+                    </OneLine>
                   </td>
                   <td className="text-right tabular">{qty(l.outstanding)}</td>
                   <td className="text-right">

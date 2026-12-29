@@ -12,8 +12,9 @@ import {
   PurchaseOrderLink,
   SpecLink,
 } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
-import { OneLine } from "@/components/stock/one-line";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatDate, qty, text } from "@/lib/format";

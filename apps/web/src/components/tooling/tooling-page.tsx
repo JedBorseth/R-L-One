@@ -7,9 +7,10 @@ import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { PurchaseOrderLink, SpecLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Difference } from "@/components/purchasing/tooling-po";
 import { QueryView } from "@/components/query-view";
-import { CutText } from "@/components/setup/cut-text";
+
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -215,7 +216,7 @@ export function ToolingPage({
         }
       : {
           header: "Colours",
-          cell: (t) => <CutText>{t.colours.join(", ")}</CutText>,
+          cell: (t) => <OneLine>{t.colours.join(", ")}</OneLine>,
           sort: (t) => t.colours.join(", "),
         },
     isDie
@@ -261,7 +262,7 @@ export function ToolingPage({
       : []),
     {
       header: "Condition note",
-      cell: (t) => <CutText className="max-w-56">{t.conditionNote}</CutText>,
+      cell: (t) => <OneLine className="max-w-56">{t.conditionNote}</OneLine>,
       sort: (t) => t.conditionNote,
       priority: 2,
     },

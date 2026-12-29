@@ -25,7 +25,8 @@ import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/i
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { CheckboxFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
-import { FillLine, fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
   QtyBreaks,
@@ -160,7 +161,7 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("description", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
-    cell: (info) => <FillLine>{info.getValue()}</FillLine>,
+    cell: (info) => <OneLine fill>{info.getValue()}</OneLine>,
     meta: { label: "Description", cellClassName: fillColumn },
   }),
   columnHelper.accessor((row) => row.styleNo ?? "", {

@@ -81,11 +81,7 @@ const columns = helper.columns([
   helper.accessor("supplierName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
     cell: (info) => (
-      <span
-        data-whole=""
-        className="block max-w-36 truncate 2xl:max-w-56"
-        title={info.getValue()}
-      >
+      <span data-whole="" className="block max-w-36 truncate 2xl:max-w-56" title={info.getValue()}>
         {info.getValue()}
       </span>
     ),

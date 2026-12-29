@@ -25,8 +25,9 @@ import {
   PurchaseOrderLink,
   SpecLink,
 } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { CutShort, FillText, fillColumn, SupplierCell } from "@/components/purchasing/cells";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -95,9 +96,9 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     header: "Part",
     priority: 2,
     cell: (l) => (
-      <CutShort text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
+      <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
         {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
-      </CutShort>
+      </OneLine>
     ),
     sort: (l) => l.partNo,
   },
@@ -105,7 +106,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     header: "Description",
     priority: 1,
     className: fillColumn,
-    cell: (l) => <FillText text={l.description} />,
+    cell: (l) => <OneLine fill text={l.description} />,
     sort: (l) => l.description,
   },
   {
@@ -138,7 +139,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   {
     header: "Customer PO",
     priority: 3,
-    cell: (l) => <CutShort text={l.customerPo} className="max-w-32" />,
+    cell: (l) => <OneLine text={l.customerPo} className="max-w-32" />,
     sort: (l) => l.customerPo,
   },
   { header: "Ordered", priority: 2, cell: (l) => date(l.orderDate), sort: (l) => l.orderDate },
@@ -237,7 +238,7 @@ const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderB
     priority: 1,
     sort: (l) => l.invoices[0]?.invoiceNo,
     cell: (l) => (
-      <CutShort text={l.invoices.map((invoice) => invoice.invoiceNo).join(", ")}>
+      <OneLine text={l.invoices.map((invoice) => invoice.invoiceNo).join(", ")}>
         <span className="space-x-1">
           {l.invoices.map((invoice) =>
             showCosts ? (
@@ -254,7 +255,7 @@ const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderB
             ),
           )}
         </span>
-      </CutShort>
+      </OneLine>
     ),
   },
   { header: "Inv comp", priority: 3, cell: (l) => (l.invoiceComplete ? "Yes" : "") },

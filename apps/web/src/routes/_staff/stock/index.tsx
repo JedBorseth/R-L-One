@@ -37,6 +37,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { stockCsvColumns } from "@/components/exports/list-columns";
+import { OneLine } from "@/components/one-line";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
@@ -51,7 +52,7 @@ import {
   type StockRow,
 } from "@/components/stock/model";
 import { PartFormDialog, type PartFormMode } from "@/components/stock/part-form-dialog";
-import { OneLine } from "@/components/stock/one-line";
+
 import { boardSize } from "@/components/stock/part-no";
 import { PartSheet } from "@/components/stock/part-sheet";
 import { isRoll, RollTons } from "@/components/stock/roll-figures";
@@ -182,8 +183,7 @@ const quantityCell = (value: number, muteZero = true) =>
   );
 
 /** A board part's sheet size, "48 × 80 in". */
-const sizeOf = (row: StockRow) =>
-  boardSize(row.partNo, row.part.deckle16ths, row.part.chop16ths);
+const sizeOf = (row: StockRow) => boardSize(row.partNo, row.part.deckle16ths, row.part.chop16ths);
 
 /** A stock figure of a row: a roll's in tons, with its pounds, MSF and linear feet in the title. */
 const stockCell = (row: StockRow, value: number) =>
@@ -338,7 +338,6 @@ const costColumns = columnHelper.columns([
 const columnsWithCosts = [...columns, ...costColumns];
 
 const rollColumnIds = ["onHandLb", "onHandMsf", "onHandLinFt"];
-
 
 /* -------------------------------------------------------------------------------------------- */
 

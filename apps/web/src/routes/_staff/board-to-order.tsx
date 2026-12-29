@@ -252,7 +252,10 @@ function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean 
   }
   return (
     <div className="overflow-x-auto">
-      <table className={cn("w-full text-sm whitespace-nowrap", condensedTable)} aria-label="Board inventory">
+      <table
+        className={cn("w-full text-sm whitespace-nowrap", condensedTable)}
+        aria-label="Board inventory"
+      >
         <thead className="text-muted-foreground text-xs">
           <tr className="border-b text-left">
             <th className="px-5 py-2 font-medium">Board</th>

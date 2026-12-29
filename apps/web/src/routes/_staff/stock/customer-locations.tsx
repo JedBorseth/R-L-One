@@ -10,12 +10,13 @@ import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
 import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
-import { OneLine } from "@/components/stock/one-line";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

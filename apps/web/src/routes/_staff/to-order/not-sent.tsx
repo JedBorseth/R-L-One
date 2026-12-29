@@ -10,7 +10,8 @@ import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { PurchaseOrderLink, SupplierLink } from "@/components/links";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { MarkSentDialog } from "@/components/purchasing/po-actions";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { Button } from "@/components/ui/button";
@@ -149,16 +150,16 @@ function NotSentLoaded({ orders }: { readonly orders: ReadonlyArray<PurchaseOrde
       header: "Supplier",
       className: fillColumn,
       cell: (o) => (
-        <FillText text={`${o.supplierName} (${o.supplierCode})`}>
+        <OneLine fill text={`${o.supplierName} (${o.supplierCode})`}>
           <SupplierLink code={o.supplierCode}>{o.supplierName}</SupplierLink>
-        </FillText>
+        </OneLine>
       ),
       sort: (o) => o.supplierName,
     },
     { header: "Raised", cell: (o) => date(o.orderDate), sort: (o) => o.orderDate },
     {
       header: "Raised by",
-      cell: (o) => <CutShort text={o.createdByName} className="max-w-36" />,
+      cell: (o) => <OneLine text={o.createdByName} className="max-w-36" />,
       priority: 2,
       sort: (o) => o.createdByName,
     },

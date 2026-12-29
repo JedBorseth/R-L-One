@@ -6,11 +6,12 @@ import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { NewStocktakeDialog } from "@/components/stock/new-stocktake-dialog";
-import { OneLine } from "@/components/stock/one-line";
+
 import { scopeLabels } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";

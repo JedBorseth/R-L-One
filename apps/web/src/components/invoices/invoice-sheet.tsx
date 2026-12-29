@@ -16,8 +16,8 @@ import { type ReactNode, useState } from "react";
 import { LinePrice } from "@/components/app/line-price";
 import { Code, EmptyMessage } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
-import { CutText } from "@/components/despatch/cut-text";
 import { DespatchLink, ItemLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -370,9 +370,9 @@ function Lines({
                 </td>
                 {accounts && (
                   <td className="px-3 py-2.5">
-                    <CutText className="min-w-24">
+                    <OneLine fill className="min-w-24">
                       {[line.incomeAccount, line.incomeAccountName].filter(Boolean).join(" ")}
-                    </CutText>
+                    </OneLine>
                   </td>
                 )}
               </tr>

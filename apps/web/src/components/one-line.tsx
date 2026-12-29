@@ -1,32 +1,51 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Text that keeps a table row on one line: cut short to its room, with all of it in the tooltip
- * (docs/ui.md, "One record, one line"). `data-whole` keeps the table from wrapping it to fit.
+ * Text that keeps its table row on one line: cut short to its room, with all of it in the tooltip
+ * (docs/ui.md, "One record, one line"). It takes what its words need, up to 12rem unless
+ * `className` says otherwise.
+ *
+ * With `fill` it takes the room the other columns leave instead, and its own length doesn't widen
+ * the table (`contain`): for the one long column of a table, whose `className` is `fillColumn`.
+ *
+ * `data-whole` keeps a tight table from wrapping it (`data-table/fit.ts`). On paper, where nothing
+ * can be hovered, it is written out whole.
  */
 export function OneLine({
   children,
-  className = "max-w-40",
+  text = typeof children === "string" ? children : undefined,
+  fill = false,
+  className,
 }: {
-  readonly children: string | null | undefined;
-  /** How wide it may get. */
-  readonly className?: string;
+  /** What to show: the text itself, or a link when `text` has the words. Nothing is a dash. */
+  readonly children?: ReactNode;
+  /** The whole text, when `children` is not simply that. */
+  readonly text?: string | null | undefined;
+  readonly fill?: boolean;
+  readonly className?: string | undefined;
 }) {
-  if (!children?.trim()) return <>—</>;
+  const shown = typeof children === "string" ? children.trim() : children;
+  if (!shown && !text?.trim()) return <span className="text-muted-foreground/60">—</span>;
   return (
-    <span data-whole="" className={cn("block truncate", className)} title={children}>
-      {children}
+    <span
+      data-whole=""
+      title={text || undefined}
+      className={cn(
+        "block",
+        fill ? "min-w-32 [contain:inline-size] print:min-w-0" : "max-w-48",
+        cutShort,
+        className,
+      )}
+    >
+      {shown || text}
     </span>
   );
 }
 
-/**
- * The same for the one long column of a table (notes, a description), which takes whatever room
- * the others leave: its text doesn't count towards the width. Give the column `fillColumn`.
- */
-export function FillLine({ children }: { readonly children: string | null | undefined }) {
-  return <OneLine className="min-w-24 [contain:inline-size]">{children}</OneLine>;
-}
+/** Cut short on screen, written out on paper. */
+export const cutShort =
+  "truncate print:max-w-none print:overflow-visible print:whitespace-normal! print:[contain:none]";
 
-/** The `className` of the column that holds a `FillLine`. */
+/** The `className` of the column that holds a `OneLine fill`. */
 export const fillColumn = "w-full";

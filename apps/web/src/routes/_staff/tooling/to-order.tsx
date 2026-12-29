@@ -41,11 +41,12 @@ import {
   SpecLink,
   ToolingLink,
 } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
-import { CutText } from "@/components/setup/cut-text";
+
 import { RepairedDialog, type RepairTarget, toolName } from "@/components/tooling/tooling-repair";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -174,7 +175,7 @@ function ToolingToOrderPage() {
     { header: "Item", cell: (n) => <SpecLink specNo={n.specNo} />, sort: (n) => n.specNo },
     {
       header: "Description",
-      cell: (n) => <CutText className="max-w-64">{n.itemDescription}</CutText>,
+      cell: (n) => <OneLine className="max-w-64">{n.itemDescription}</OneLine>,
       sort: (n) => n.itemDescription,
       priority: 2,
     },
@@ -575,7 +576,7 @@ function RaiseBody({
               <td>{whatOf(n)}</td>
               <td>{n.specNo}</td>
               <td>
-                <CutText className="max-w-52">{n.itemDescription}</CutText>
+                <OneLine className="max-w-52">{n.itemDescription}</OneLine>
               </td>
               {showCharge && (
                 <td className="text-right tabular">
@@ -736,7 +737,7 @@ const useColumns: ReadonlyArray<
   },
   {
     header: "Customer",
-    cell: (u) => <CutText>{u.customerName || u.customerCode}</CutText>,
+    cell: (u) => <OneLine>{u.customerName || u.customerCode}</OneLine>,
     sort: (u) => u.customerName || u.customerCode,
     priority: 2,
   },
@@ -799,7 +800,7 @@ function RepairsPanel() {
     },
     {
       header: "Description",
-      cell: (n) => <CutText>{n.description}</CutText>,
+      cell: (n) => <OneLine>{n.description}</OneLine>,
       sort: (n) => n.description,
       priority: 3,
     },

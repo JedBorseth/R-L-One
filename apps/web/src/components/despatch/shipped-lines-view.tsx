@@ -16,6 +16,7 @@ import {
 } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
 import { PrintStyles } from "@/components/print/print-page";
 import {
@@ -34,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
-import { CutText } from "./cut-text";
+
 import { PrintBolsButton } from "./despatch-notes-print";
 
 const shippedLineKeys = { reactivityKeys: [despatchKey] };
@@ -69,7 +70,11 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         header: "Customer PO",
         priority: 1,
         value: (l) => l.customerPo,
-        cell: (l) => <CutText className="min-w-24">{l.customerPo}</CutText>,
+        cell: (l) => (
+          <OneLine fill className="min-w-24">
+            {l.customerPo}
+          </OneLine>
+        ),
       },
       {
         header: "Order",
@@ -86,13 +91,17 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         header: "Customer",
         className: "w-1/6",
         value: (l) => l.customerName,
-        cell: (l) => <CutText>{l.customerName}</CutText>,
+        cell: (l) => <OneLine fill>{l.customerName}</OneLine>,
       },
       {
         header: "Customer ref",
         priority: 3,
         value: (l) => l.customerRef,
-        cell: (l) => <CutText className="min-w-24">{l.customerRef}</CutText>,
+        cell: (l) => (
+          <OneLine fill className="min-w-24">
+            {l.customerRef}
+          </OneLine>
+        ),
       },
       {
         header: "Item",
@@ -109,7 +118,11 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         priority: 3,
         className: "w-1/6",
         value: (l) => l.description,
-        cell: (l) => <CutText className="text-muted-foreground">{l.description}</CutText>,
+        cell: (l) => (
+          <OneLine fill className="text-muted-foreground">
+            {l.description}
+          </OneLine>
+        ),
       },
       { header: "Quantity", numeric: true, value: (l) => l.quantity, cell: (l) => qty(l.quantity) },
       show === "weight"

@@ -4,9 +4,10 @@ import { PackageOpenIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { CutShort } from "@/components/purchasing/cells";
+
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ const columns: ReadonlyArray<Column<GoodsReceiptSummary>> = [
     sort: (r) => r.supplierCode,
   },
   { header: "Received on", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn },
-  { header: "Advice no.", cell: (r) => <CutShort text={r.supplierAdviceNo} /> },
+  { header: "Advice no.", cell: (r) => <OneLine text={r.supplierAdviceNo} /> },
   { header: "Lines", cell: (r) => r.lineCount, numeric: true, sort: (r) => r.lineCount },
   {
     header: "Quantity",

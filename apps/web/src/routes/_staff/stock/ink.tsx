@@ -5,10 +5,11 @@ import { useState } from "react";
 import { Code, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { InkDialog } from "@/components/stock/ink-dialog";
 import { inkStatus, inkTypeLabels, pailsText } from "@/components/stock/ink-model";
-import { OneLine } from "@/components/stock/one-line";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber } from "@/lib/format";

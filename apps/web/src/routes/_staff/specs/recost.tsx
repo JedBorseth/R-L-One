@@ -15,7 +15,8 @@ import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
-import { FillLine, fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -362,7 +363,7 @@ function PastRecosts() {
               },
               {
                 header: "Reason",
-                cell: (r) => <FillLine>{r.reason}</FillLine>,
+                cell: (r) => <OneLine fill>{r.reason}</OneLine>,
                 className: fillColumn,
               },
               {

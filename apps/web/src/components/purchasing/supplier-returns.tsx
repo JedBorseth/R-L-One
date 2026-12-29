@@ -7,7 +7,8 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -272,9 +273,9 @@ export function SupplierReturnList({
     {
       header: "Part",
       cell: (r) => (
-        <CutShort text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
+        <OneLine text={r.partNo ?? (r.partId === null ? null : String(r.partId))}>
           {r.partId !== null && <PartLink partId={r.partId}>{r.partNo ?? r.partId}</PartLink>}
-        </CutShort>
+        </OneLine>
       ),
       sort: (r) => r.partNo,
     },
@@ -298,13 +299,13 @@ export function SupplierReturnList({
     {
       header: "Reason",
       className: fillColumn,
-      cell: (r) => <FillText text={r.reason} />,
+      cell: (r) => <OneLine fill text={r.reason} />,
       sort: (r) => r.reason,
     },
     {
       header: "By",
       priority: 2,
-      cell: (r) => <CutShort text={r.createdByName} className="max-w-36" />,
+      cell: (r) => <OneLine text={r.createdByName} className="max-w-36" />,
       sort: (r) => r.createdByName,
     },
     { header: "", cell: (r) => <ReturnsNoteLink returnId={r.id} />, className: "text-right" },

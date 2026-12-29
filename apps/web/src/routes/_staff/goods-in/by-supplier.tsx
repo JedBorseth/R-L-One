@@ -14,15 +14,10 @@ import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
-import {
-  CustomerLink,
-  JobLink,
-  OrderLink,
-  PartLink,
-  PurchaseOrderLink,
-} from "@/components/links";
+import { CustomerLink, JobLink, OrderLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -330,16 +325,16 @@ function DeliveryForm({
       header: "Part",
       priority: 1,
       cell: (row) => (
-        <CutShort text={row.partNo}>
+        <OneLine text={row.partNo}>
           {row.partId !== null && <PartLink partId={row.partId}>{row.partNo}</PartLink>}
-        </CutShort>
+        </OneLine>
       ),
       sort: (row) => row.partNo,
     },
     {
       header: "Product",
       className: fillColumn,
-      cell: (row) => <FillText text={row.description} />,
+      cell: (row) => <OneLine fill text={row.description} />,
       sort: (row) => row.description,
     },
     {
@@ -365,7 +360,7 @@ function DeliveryForm({
     {
       header: "Customer PO",
       priority: 2,
-      cell: (row) => <CutShort text={row.customerPo} className="max-w-32" />,
+      cell: (row) => <OneLine text={row.customerPo} className="max-w-32" />,
       sort: (row) => row.customerPo,
     },
     {

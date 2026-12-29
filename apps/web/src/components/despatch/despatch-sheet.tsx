@@ -14,6 +14,7 @@ import { Code, StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { ItemFlags } from "@/components/item-flags";
 import { InvoiceLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -30,7 +31,7 @@ import { orderNumber } from "@/lib/order-ref";
 import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
 import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
-import { CutText } from "./cut-text";
+
 import { palletBreakdown } from "./despatch-note-document";
 import {
   despatchStatusLabels,
@@ -288,11 +289,11 @@ function DespatchDetailView({
                       </td>
                       {calledOff && (
                         <td>
-                          <CutText className="min-w-16">
+                          <OneLine fill className="min-w-16">
                             {l.callOff
                               ? `${l.callOff.seq}${l.callOff.reference ? ` · ${l.callOff.reference}` : ""}`
                               : ""}
-                          </CutText>
+                          </OneLine>
                         </td>
                       )}
                       <td>
@@ -302,7 +303,9 @@ function DespatchDetailView({
                         </span>
                       </td>
                       <td className="text-muted-foreground">
-                        <CutText className="min-w-24">{l.description}</CutText>
+                        <OneLine fill className="min-w-24">
+                          {l.description}
+                        </OneLine>
                       </td>
                       <td className="text-right font-medium tabular">{formatNumber(l.quantity)}</td>
                       <td className="text-muted-foreground">{l.completeLine ? "Complete" : "—"}</td>

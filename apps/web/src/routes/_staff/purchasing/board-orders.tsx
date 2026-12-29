@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -187,9 +188,9 @@ const columnsFor = (
     header: "Supplier",
     className: fillColumn,
     cell: (o) => (
-      <FillText text={`${o.supplierName} (${o.supplierCode})`}>
+      <OneLine fill text={`${o.supplierName} (${o.supplierCode})`}>
         <SupplierLink code={o.supplierCode}>{o.supplierName}</SupplierLink>
-      </FillText>
+      </OneLine>
     ),
     sort: (o) => o.supplierName,
   },
@@ -197,7 +198,7 @@ const columnsFor = (
   {
     header: "Raised by",
     priority: 3,
-    cell: (o) => <CutShort text={o.createdByName} className="max-w-36" />,
+    cell: (o) => <OneLine text={o.createdByName} className="max-w-36" />,
     sort: (o) => o.createdByName,
   },
   ...(kind === "job"
@@ -205,13 +206,13 @@ const columnsFor = (
         {
           header: "Jobs",
           cell: (o: BoardOrderToPrint) => (
-            <CutShort text={o.jobNos.join(", ")} className="max-w-56">
+            <OneLine text={o.jobNos.join(", ")} className="max-w-56">
               <span className="space-x-2">
                 {o.jobNos.map((no) => (
                   <JobLink key={no} woNo={no} />
                 ))}
               </span>
-            </CutShort>
+            </OneLine>
           ),
           priority: 2 as const,
         },
@@ -243,7 +244,7 @@ const columnsFor = (
         {
           header: "Printed by",
           priority: 3 as const,
-          cell: (o: BoardOrderToPrint) => <CutShort text={o.printedByName} className="max-w-36" />,
+          cell: (o: BoardOrderToPrint) => <OneLine text={o.printedByName} className="max-w-36" />,
           sort: (o: BoardOrderToPrint) => o.printedByName,
         },
       ]

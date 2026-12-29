@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Code, Page, PageHeader, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import {
   type PalletAction,
@@ -15,7 +16,7 @@ import {
   PalletHistoryDialog,
 } from "@/components/stock/empty-pallet-actions";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
-import { OneLine } from "@/components/stock/one-line";
+
 import { PalletSizeDialog } from "@/components/stock/pallet-size-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +41,9 @@ export const Route = createFileRoute("/_staff/stock/empty-pallets")({
 });
 
 /** A size's one status: retired, short for its minimum or its jobs, or fine; none if not stocked. */
-const palletStatus = (s: EmptyPalletSize): { readonly tone: Tone; readonly label: string } | null =>
+const palletStatus = (
+  s: EmptyPalletSize,
+): { readonly tone: Tone; readonly label: string } | null =>
   !s.active
     ? { tone: "neutral", label: "Retired" }
     : !s.stocked

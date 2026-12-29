@@ -37,9 +37,10 @@ import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/pa
 import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { AddressBlock } from "@/components/print/print-page";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { millScoresText } from "@/components/purchasing/mill-scores";
@@ -769,7 +770,7 @@ function LinesTable({
       header: "Description",
       priority: 1,
       className: fillColumn,
-      cell: (l) => <FillText text={l.description} className="font-medium" />,
+      cell: (l) => <OneLine fill text={l.description} className="font-medium" />,
       sort: (l) => l.description,
     },
     ...when((l) => l.tooling !== null, { header: "Tool", cell: (l) => <ToolCell line={l} /> }),
@@ -781,7 +782,7 @@ function LinesTable({
     ...when((l) => toolSpecText(l) !== "", {
       header: "Specification",
       priority: 2,
-      cell: (l) => <CutShort text={toolSpecText(l)} className="max-w-72" />,
+      cell: (l) => <OneLine text={toolSpecText(l)} className="max-w-72" />,
     }),
     ...when((l) => l.tooling !== null && (l.tooling.drawing !== null || needsDrawing(l)), {
       header: "Drawing",
@@ -830,13 +831,13 @@ function LinesTable({
         const line = forWhom.get(l.id);
         const name = line?.customerName ?? line?.customerCode;
         return (
-          <CutShort text={name} className="max-w-40">
+          <OneLine text={name} className="max-w-40">
             {line?.customerCode && (
               <CustomerLink code={line.customerCode}>
                 <span className="font-sans">{name}</span>
               </CustomerLink>
             )}
-          </CutShort>
+          </OneLine>
         );
       },
       sort: (l) => forWhom.get(l.id)?.customerName,
@@ -886,7 +887,7 @@ function LinesTable({
     ...when((l) => l.supplierRef !== "", {
       header: "Supplier ref",
       priority: 2,
-      cell: (l) => <CutShort text={l.supplierRef} className="max-w-36" />,
+      cell: (l) => <OneLine text={l.supplierRef} className="max-w-36" />,
       sort: (l) => l.supplierRef,
     }),
     ...when((l) => l.packSize !== null, {
@@ -897,7 +898,7 @@ function LinesTable({
     ...when((l) => chargeToText(l) !== "", {
       header: "Charge to",
       priority: 2,
-      cell: (l) => <CutShort text={chargeToText(l)} className="max-w-56" />,
+      cell: (l) => <OneLine text={chargeToText(l)} className="max-w-56" />,
       sort: chargeToText,
     }),
     { header: "Due", cell: (l) => formatDate(l.dueOn), sort: (l) => l.dueOn },

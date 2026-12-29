@@ -14,9 +14,10 @@ import { StandardGradesDialog } from "@/components/estimating/standard-grades-di
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { CutText } from "@/components/setup/cut-text";
+
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -89,7 +90,7 @@ const supplierColumns = (
         {
           header: "Price per MSF by area",
           cell: (m: SupplierMaterial) => (
-            <CutText className="max-w-sm text-xs">{bandsText(m.bands)}</CutText>
+            <OneLine className="max-w-sm text-xs">{bandsText(m.bands)}</OneLine>
           ),
           sort: (m: SupplierMaterial) => m.bands[0]?.pricePerMsf,
         },
@@ -167,7 +168,7 @@ function MaterialsPage() {
     },
     {
       header: "Linerboard combination",
-      cell: (m) => <CutText className="max-w-80">{combinationLine(m.boardCombination)}</CutText>,
+      cell: (m) => <OneLine className="max-w-80">{combinationLine(m.boardCombination)}</OneLine>,
       sort: (m) => combinationLine(m.boardCombination),
       priority: 3,
     },

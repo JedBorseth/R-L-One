@@ -8,8 +8,8 @@ import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { CutText } from "@/components/despatch/cut-text";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -86,7 +86,7 @@ function CreditOverridesPage() {
       header: "Customer",
       className: "w-1/6",
       sort: (o) => o.customerName,
-      cell: (o) => <CutText>{o.customerName}</CutText>,
+      cell: (o) => <OneLine fill>{o.customerName}</OneLine>,
     },
     {
       header: "Credit",

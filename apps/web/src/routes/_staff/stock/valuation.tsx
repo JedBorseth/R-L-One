@@ -9,10 +9,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
-import { OneLine } from "@/components/stock/one-line";
+
 import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { date, label, money, qty, todayIso } from "@/lib/format";

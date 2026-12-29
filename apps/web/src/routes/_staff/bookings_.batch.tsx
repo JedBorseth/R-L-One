@@ -34,13 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty, todayIso } from "@/lib/format";
@@ -435,59 +429,58 @@ function BatchBookingsPage() {
               </TableRow>
             </TableHeader>
             {lines.map((l) => {
-                const name = `job ${l.woNo} step ${l.seq}`;
-                const good = numberOf(l.good) ?? 0;
-                const complete = isComplete(l.complete, good);
-                const short =
-                  isFilled(l) && !badNumber(l) && complete ? shortOfPlan(l, good) : null;
-                const doubt = badNumber(l)
-                  ? null
-                  : countDoubt({ ...l, goodQty: good, scrapQty: numberOf(l.scrap) ?? 0 });
-                const cell = (field: "good" | "scrap" | "setup" | "run" | "down", what: string) => (
-                  <TableCell>
-                    <Input
-                      aria-label={`${what}, ${name}`}
-                      className="h-8 w-18 compact:w-14"
-                      aria-invalid={
-                        isBad(l[field], field === "good" || field === "scrap") || undefined
-                      }
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={l[field]}
-                      onChange={(e) => change(l.operationId, { [field]: e.target.value })}
-                    />
-                  </TableCell>
-                );
-                const messages = [
-                  l.error && (
-                    <span key="error" role="alert" className="text-critical-ink">
-                      {l.error}
-                    </span>
-                  ),
-                  l.warning && (
-                    <span
-                      key="warning"
-                      role="status"
-                      data-testid="booking-warning"
-                      className="text-warning-ink font-medium"
-                    >
-                      {bookingWarningText(l.warning)}
-                    </span>
-                  ),
-                  short && (
-                    <span key="short" role="status" className="text-warning-ink">
-                      {short}
-                    </span>
-                  ),
-                  doubt && (
-                    <span key="doubt" role="status" className="text-warning-ink">
-                      {doubt} Check it before you book.
-                    </span>
-                  ),
-                ].filter(Boolean);
-                return (
-                  // A body a line: what there is to say about it goes on a row of its own under it.
-                  <tbody key={l.operationId} data-slot="table-body" data-line={l.operationId}>
+              const name = `job ${l.woNo} step ${l.seq}`;
+              const good = numberOf(l.good) ?? 0;
+              const complete = isComplete(l.complete, good);
+              const short = isFilled(l) && !badNumber(l) && complete ? shortOfPlan(l, good) : null;
+              const doubt = badNumber(l)
+                ? null
+                : countDoubt({ ...l, goodQty: good, scrapQty: numberOf(l.scrap) ?? 0 });
+              const cell = (field: "good" | "scrap" | "setup" | "run" | "down", what: string) => (
+                <TableCell>
+                  <Input
+                    aria-label={`${what}, ${name}`}
+                    className="h-8 w-18 compact:w-14"
+                    aria-invalid={
+                      isBad(l[field], field === "good" || field === "scrap") || undefined
+                    }
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={l[field]}
+                    onChange={(e) => change(l.operationId, { [field]: e.target.value })}
+                  />
+                </TableCell>
+              );
+              const messages = [
+                l.error && (
+                  <span key="error" role="alert" className="text-critical-ink">
+                    {l.error}
+                  </span>
+                ),
+                l.warning && (
+                  <span
+                    key="warning"
+                    role="status"
+                    data-testid="booking-warning"
+                    className="text-warning-ink font-medium"
+                  >
+                    {bookingWarningText(l.warning)}
+                  </span>
+                ),
+                short && (
+                  <span key="short" role="status" className="text-warning-ink">
+                    {short}
+                  </span>
+                ),
+                doubt && (
+                  <span key="doubt" role="status" className="text-warning-ink">
+                    {doubt} Check it before you book.
+                  </span>
+                ),
+              ].filter(Boolean);
+              return (
+                // A body a line: what there is to say about it goes on a row of its own under it.
+                <tbody key={l.operationId} data-slot="table-body" data-line={l.operationId}>
                   <TableRow className={cn(messages.length > 0 && "border-b-0")}>
                     <TableCell>
                       <JobLink woNo={l.woNo} />
@@ -520,7 +513,10 @@ function BatchBookingsPage() {
                           change(l.operationId, { operatorCode: v === DEFAULT ? "" : v })
                         }
                       >
-                        <SelectTrigger aria-label={`Operator, ${name}`} className="h-8 w-32 compact:h-6">
+                        <SelectTrigger
+                          aria-label={`Operator, ${name}`}
+                          className="h-8 w-32 compact:h-6"
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -552,9 +548,9 @@ function BatchBookingsPage() {
                       </TableCell>
                     </TableRow>
                   )}
-                  </tbody>
-                );
-              })}
+                </tbody>
+              );
+            })}
           </Table>
         )}
       </Panel>

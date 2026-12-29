@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
-import { CutShort } from "@/components/purchasing/cells";
+import { OneLine } from "@/components/one-line";
+
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ const priceColumns = (
   onEdit: ((price: SupplierMaterial) => void) | undefined,
 ): ReadonlyArray<Column<SupplierMaterial>> => [
   { header: "Grade", cell: (m) => m.grade, sort: (m) => m.grade },
-  { header: "Supplier ref", priority: 2, cell: (m) => <CutShort text={m.supplierRef} /> },
+  { header: "Supplier ref", priority: 2, cell: (m) => <OneLine text={m.supplierRef} /> },
   { header: "Currency", priority: 3, cell: (m) => m.currencyCode, sort: (m) => m.currencyCode },
   { header: "Contract", priority: 2, cell: (m) => (m.contractPrices ? "Contract prices" : "—") },
   {

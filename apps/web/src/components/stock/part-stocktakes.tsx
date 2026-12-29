@@ -3,13 +3,13 @@ import type { PartStocktake } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type Column, DataTable } from "@/components/data-table";
+import { OneLine } from "@/components/one-line";
 import { Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { dateTime, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partStocktakesAtom } from "@/rpc/stocktakes";
-import { OneLine } from "./one-line";
 
 const LIMIT = 50;
 

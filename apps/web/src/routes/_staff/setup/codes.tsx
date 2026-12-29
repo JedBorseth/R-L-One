@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import { type FormEvent, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import {
@@ -17,7 +18,7 @@ import {
   describeAttributes,
   emptyAttributes,
 } from "@/components/setup/code-attributes";
-import { CutText } from "@/components/setup/cut-text";
+
 import { OperatorAccounts } from "@/components/setup/operator-accounts";
 import { OutsideProcessContracts } from "@/components/setup/outside-process-contracts";
 import { StaffInput } from "@/components/staff-input";
@@ -166,9 +167,9 @@ function CodesPage() {
     {
       header: "Details",
       cell: (c) => (
-        <CutText className="text-muted-foreground max-w-md text-xs">
+        <OneLine className="text-muted-foreground max-w-md text-xs">
           {describeAttributes(c.kind, c.attributes)}
-        </CutText>
+        </OneLine>
       ),
       sort: (c) => describeAttributes(c.kind, c.attributes),
     },

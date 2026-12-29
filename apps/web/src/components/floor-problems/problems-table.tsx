@@ -135,9 +135,7 @@ const columns = (
     priority: 2,
     sort: (p) => p.toolingNumber,
     cell: (p) =>
-      p.toolingNumber !== null
-        ? `${p.type === "die" ? "Die" : "Plate"} ${p.toolingNumber}`
-        : dash,
+      p.toolingNumber !== null ? `${p.type === "die" ? "Die" : "Plate"} ${p.toolingNumber}` : dash,
   },
   { header: "Note", cell: (p) => oneLine(p.note) },
   {

@@ -6,6 +6,7 @@ import { AlertCircleIcon, DropletIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { condensedTable } from "@/components/data-table/condensed";
 import { bigButton, card } from "@/components/floor/touch";
 import { PurchaseOrderLink } from "@/components/links";
 import { isOutstanding } from "@/components/production/status";

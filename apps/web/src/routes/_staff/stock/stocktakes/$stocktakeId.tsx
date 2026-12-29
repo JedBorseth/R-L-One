@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PrintStyles } from "@/components/print/print-page";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";

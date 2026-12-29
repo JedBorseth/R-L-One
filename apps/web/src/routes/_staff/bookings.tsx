@@ -137,7 +137,12 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
     cell: (j) => qty(j.orderQty),
     numeric: true,
   },
-  { header: "Planned qty", sort: (j) => j.plannedQty, cell: (j) => qty(j.plannedQty), numeric: true },
+  {
+    header: "Planned qty",
+    sort: (j) => j.plannedQty,
+    cell: (j) => qty(j.plannedQty),
+    numeric: true,
+  },
   {
     header: "Loaded",
     priority: 2,

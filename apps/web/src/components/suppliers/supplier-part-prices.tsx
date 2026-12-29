@@ -15,7 +15,8 @@ import { toast } from "sonner";
 import { EmptyMessage, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { PartLink } from "@/components/links";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { PartPicker } from "@/components/purchasing/po-line-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,22 +64,22 @@ const priceColumns = (
   {
     header: "Part",
     cell: (p) => (
-      <CutShort text={p.partNo}>
+      <OneLine text={p.partNo}>
         <PartLink partId={p.partId}>{p.partNo}</PartLink>
-      </CutShort>
+      </OneLine>
     ),
     sort: (p) => p.partNo,
   },
   {
     header: "Description",
     className: fillColumn,
-    cell: (p) => <FillText text={p.description} />,
+    cell: (p) => <OneLine fill text={p.description} />,
     sort: (p) => p.description,
   },
   {
     header: "Supplier ref",
     priority: 1,
-    cell: (p) => <CutShort text={p.supplierRef} />,
+    cell: (p) => <OneLine text={p.supplierRef} />,
     sort: (p) => p.supplierRef,
   },
   {

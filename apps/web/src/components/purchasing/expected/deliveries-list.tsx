@@ -9,13 +9,8 @@ import { useMemo, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
-import {
-  CustomerCell,
-  CutShort,
-  FillText,
-  fillColumn,
-  SupplierCell,
-} from "@/components/purchasing/cells";
+import { fillColumn, OneLine } from "@/components/one-line";
+import { CustomerCell, SupplierCell } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -155,9 +150,9 @@ export function DeliveriesList({
       header: "Size / grade or item",
       className: fillColumn,
       cell: (d) => (
-        <FillText text={d.description || d.partNo} className="min-w-40">
+        <OneLine fill text={d.description || d.partNo} className="min-w-40">
           {whatText(d) || d.partNo}
-        </FillText>
+        </OneLine>
       ),
     },
     {
@@ -255,7 +250,7 @@ export function DeliveriesList({
       header: "Last change",
       priority: 3,
       cell: (d) => (
-        <CutShort
+        <OneLine
           className="text-muted-foreground max-w-56"
           text={
             d.changedAt === null

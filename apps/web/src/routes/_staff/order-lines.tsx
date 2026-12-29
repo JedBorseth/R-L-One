@@ -12,7 +12,8 @@ import {
 } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { FillLine, fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -78,7 +79,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   },
   {
     header: "Description",
-    cell: (l) => <FillLine>{l.description}</FillLine>,
+    cell: (l) => <OneLine fill>{l.description}</OneLine>,
     className: fillColumn,
     sort: (l) => l.description,
   },

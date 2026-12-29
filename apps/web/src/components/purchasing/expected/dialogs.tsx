@@ -4,6 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { condensedTable } from "@/components/data-table/condensed";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -26,6 +27,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   expectedDeliveryChangesAtom,
   expectedDeliveryKeys,

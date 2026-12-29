@@ -18,7 +18,8 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { CutShort } from "@/components/purchasing/cells";
+import { OneLine } from "@/components/one-line";
+
 import {
   formatLinFt,
   formatMsf,
@@ -97,7 +98,7 @@ const rollColumns: ReadonlyArray<Column<RollNeeds["rolls"][number]>> = [
   {
     header: "Pieces",
     priority: 2,
-    cell: (r) => <CutShort text={r.pieces.join(", ")} />,
+    cell: (r) => <OneLine text={r.pieces.join(", ")} />,
   },
   { header: "lb/MSF", priority: 3, cell: (r) => r.lbPerMsf, numeric: true },
   {
@@ -105,9 +106,9 @@ const rollColumns: ReadonlyArray<Column<RollNeeds["rolls"][number]>> = [
     priority: 2,
     cell: (r) =>
       r.partNo ? (
-        <CutShort text={r.partNo}>
+        <OneLine text={r.partNo}>
           <Code>{r.partNo}</Code>
-        </CutShort>
+        </OneLine>
       ) : (
         "New"
       ),

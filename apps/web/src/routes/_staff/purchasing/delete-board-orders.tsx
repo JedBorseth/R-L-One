@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
-import { CutShort, FillText, fillColumn, SupplierCell } from "@/components/purchasing/cells";
+import { fillColumn, OneLine } from "@/components/one-line";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -67,16 +68,16 @@ const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   {
     header: "Board",
     cell: (l) => (
-      <CutShort text={l.partNo}>
+      <OneLine text={l.partNo}>
         {l.partId !== null && <PartLink partId={l.partId}>{l.partNo}</PartLink>}
-      </CutShort>
+      </OneLine>
     ),
     sort: (l) => l.partNo,
   },
   {
     header: "Description",
     className: fillColumn,
-    cell: (l) => <FillText text={l.description} />,
+    cell: (l) => <OneLine fill text={l.description} />,
     sort: (l) => l.description,
   },
   {

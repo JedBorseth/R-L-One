@@ -14,9 +14,10 @@ import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PartLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { OneLine } from "@/components/stock/one-line";
+
 import { formatLinFt, formatRollWidth, formatTons } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,12 +61,23 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
     cell: (w) => <span className="font-mono">{w.grade}</span>,
     sort: (w) => w.grade,
   },
-  { header: "Width", cell: (w) => formatRollWidth(w.widthIn), numeric: true, sort: (w) => w.widthIn },
+  {
+    header: "Width",
+    cell: (w) => formatRollWidth(w.widthIn),
+    numeric: true,
+    sort: (w) => w.widthIn,
+  },
   { header: "Rolls", cell: (w) => formatInteger(w.rolls), numeric: true, sort: (w) => w.rolls },
   { header: "Tons", cell: (w) => formatTons(w.tons), numeric: true, sort: (w) => w.tons },
   { header: "Pounds", cell: (w) => lb(w.lbs), numeric: true, sort: (w) => w.lbs, priority: 3 },
   { header: "Linear ft", cell: (w) => formatLinFt(w.linFt), numeric: true, sort: (w) => w.linFt },
-  { header: "Square ft", cell: (w) => sqFt(w.sqFt), numeric: true, sort: (w) => w.sqFt, priority: 3 },
+  {
+    header: "Square ft",
+    cell: (w) => sqFt(w.sqFt),
+    numeric: true,
+    sort: (w) => w.sqFt,
+    priority: 3,
+  },
   {
     header: "On order",
     cell: (w) => (w.onOrderLbs > 0 ? formatTons(w.onOrderLbs / LB_PER_TON) : "—"),

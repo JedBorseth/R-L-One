@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { JobLink, PartLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { FormAlert } from "@/components/stock/form-alert";
 import {
@@ -16,7 +17,7 @@ import {
   MoveToTrimDialog,
   type TrimFrom,
 } from "@/components/stock/move-to-trim-dialog";
-import { OneLine } from "@/components/stock/one-line";
+
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { WarehouseUseDialog, type WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";

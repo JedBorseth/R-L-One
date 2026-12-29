@@ -9,6 +9,7 @@ import { gradeLabel } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
+import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
 import { CheckboxFilter, SelectFilter } from "@/components/filters";
 import { PartNo } from "@/components/stock/part-no";
 import { Badge } from "@/components/ui/badge";

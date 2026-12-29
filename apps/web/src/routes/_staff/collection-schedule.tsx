@@ -14,9 +14,9 @@ import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
-import { CutText } from "@/components/despatch/cut-text";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -110,7 +110,11 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     priority: 3,
     className: "w-1/6",
     sort: (l) => l.customerName,
-    cell: (l) => <CutText className="min-w-32">{l.customerName ?? ""}</CutText>,
+    cell: (l) => (
+      <OneLine fill className="min-w-32">
+        {l.customerName ?? ""}
+      </OneLine>
+    ),
   },
   {
     header: "Sales order",
@@ -161,7 +165,11 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     header: "Description",
     className: "w-1/4",
     sort: (l) => l.description,
-    cell: (l) => <CutText className="text-muted-foreground min-w-32">{l.description}</CutText>,
+    cell: (l) => (
+      <OneLine fill className="text-muted-foreground min-w-32">
+        {l.description}
+      </OneLine>
+    ),
   },
   {
     header: "To come",

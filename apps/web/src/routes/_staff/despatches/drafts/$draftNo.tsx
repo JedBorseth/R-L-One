@@ -7,11 +7,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { ConfirmDraftDialog } from "@/components/despatch/confirm-draft-dialog";
-import { CutText } from "@/components/despatch/cut-text";
 import { draftLabel } from "@/components/despatch/model";
 import { DetailList } from "@/components/detail-list";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -72,7 +72,7 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
     header: "Description",
     priority: 2,
     className: "w-1/3",
-    cell: (l) => <CutText>{l.description}</CutText>,
+    cell: (l) => <OneLine fill>{l.description}</OneLine>,
   },
   { header: "Due", sort: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
   { header: "Quantity", sort: (l) => l.quantity, cell: (l) => qty(l.quantity), numeric: true },

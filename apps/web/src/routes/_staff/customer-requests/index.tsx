@@ -7,7 +7,8 @@ import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/mo
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
-import { FillLine, fillColumn, OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -68,7 +69,7 @@ const columns: ReadonlyArray<Column<CustomerRequest>> = [
   },
   {
     header: "What",
-    cell: (r) => <FillLine>{r.kind === "quote" ? r.description : r.itemDescription}</FillLine>,
+    cell: (r) => <OneLine fill>{r.kind === "quote" ? r.description : r.itemDescription}</OneLine>,
     className: fillColumn,
   },
   {

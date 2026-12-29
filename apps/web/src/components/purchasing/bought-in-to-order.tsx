@@ -14,8 +14,9 @@ import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -167,9 +168,9 @@ function BoughtInLinesList() {
     {
       header: "Part",
       cell: (l) => (
-        <CutShort text={l.partNo} className="max-w-36">
+        <OneLine text={l.partNo} className="max-w-36">
           <Code>{l.partNo}</Code>
-        </CutShort>
+        </OneLine>
       ),
       sort: (l) => l.partNo,
     },
@@ -177,7 +178,7 @@ function BoughtInLinesList() {
       header: "Description",
       priority: 1,
       className: fillColumn,
-      cell: (l) => <FillText text={l.description} />,
+      cell: (l) => <OneLine fill text={l.description} />,
       sort: (l) => l.description,
     },
     ...(lines.some((l) => l.boughtInType === "supplier_despatch")
@@ -197,9 +198,9 @@ function BoughtInLinesList() {
     {
       header: "For order",
       cell: (l) => (
-        <CutShort text={orderText(l)} className="max-w-36 2xl:max-w-48">
+        <OneLine text={orderText(l)} className="max-w-36 2xl:max-w-48">
           <OrderRef link customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} />
-        </CutShort>
+        </OneLine>
       ),
       sort: (l) => l.orderNo,
     },
@@ -207,9 +208,9 @@ function BoughtInLinesList() {
       header: "Customer",
       priority: 1,
       cell: (l) => (
-        <CutShort text={`${l.customerCode} ${l.customerName}`} className="max-w-40">
+        <OneLine text={`${l.customerCode} ${l.customerName}`} className="max-w-40">
           <CustomerLink code={l.customerCode}>{l.customerName}</CustomerLink>
-        </CutShort>
+        </OneLine>
       ),
       sort: (l) => l.customerName,
     },
@@ -260,10 +261,7 @@ function BoughtInLinesList() {
             priority: 2 as const,
             cell: (l: BoughtInLineToOrder) =>
               l.suppliers.length === 0 ? (
-                <span
-                  className="text-warning-ink"
-                  title="No supplier price on file for this item"
-                >
+                <span className="text-warning-ink" title="No supplier price on file for this item">
                   None
                 </span>
               ) : (

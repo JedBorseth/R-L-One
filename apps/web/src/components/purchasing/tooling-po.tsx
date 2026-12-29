@@ -12,8 +12,9 @@ import { Panel } from "@/components/app/page";
 import { type PoLineChoice, RecordFiles } from "@/components/app/record-files";
 import { condensedTable } from "@/components/data-table/condensed";
 import { SpecLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { SectionHeading } from "@/components/print/print-page";
-import { CutShort } from "@/components/purchasing/cells";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -53,14 +54,14 @@ export function ToolCell({ line }: { readonly line: PurchaseOrderLine }) {
 export function ToolItems({ line }: { readonly line: PurchaseOrderLine }) {
   const items = line.tooling?.specNos ?? [];
   return (
-    <CutShort text={items.join(", ")} className="max-w-40">
+    <OneLine text={items.join(", ")} className="max-w-40">
       {items.map((no, i) => (
         <span key={no}>
           {i > 0 && ", "}
           <SpecLink specNo={no} />
         </span>
       ))}
-    </CutShort>
+    </OneLine>
   );
 }
 
@@ -100,7 +101,7 @@ export function ToolCheck({ line }: { readonly line: PurchaseOrderLine }) {
   if (!t || t.matches === null) return "—";
   const drawing = t.kind === "die" ? "CAD" : "artwork";
   return (
-    <CutShort
+    <OneLine
       className={cn("max-w-64", t.matches ? "text-success-ink" : "text-critical-ink")}
       text={
         t.matches

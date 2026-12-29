@@ -5,8 +5,9 @@ import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { CutShort, FillText, fillColumn } from "@/components/purchasing/cells";
+
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
 import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
@@ -28,16 +29,16 @@ const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   {
     header: "Part",
     cell: (l) => (
-      <CutShort text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
+      <OneLine text={l.partNo ?? (l.partId === null ? null : String(l.partId))}>
         {l.partId !== null && <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink>}
-      </CutShort>
+      </OneLine>
     ),
     sort: (l) => l.partNo,
   },
   {
     header: "Description",
     className: fillColumn,
-    cell: (l) => <FillText text={l.description} />,
+    cell: (l) => <OneLine fill text={l.description} />,
     sort: (l) => l.description,
   },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
@@ -50,12 +51,12 @@ const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   {
     header: "Damage note",
     priority: 1,
-    cell: (l) => l.damageNote && <CutShort text={l.damageNote} className="max-w-56" />,
+    cell: (l) => l.damageNote && <OneLine text={l.damageNote} className="max-w-56" />,
   },
   { header: "Closed the line", priority: 2, cell: (l) => (l.markComplete ? "Yes" : "") },
   {
     header: "Pallets",
-    cell: (l) => <CutShort text={l.palletIds.map((id) => `#${id}`).join(", ")} />,
+    cell: (l) => <OneLine text={l.palletIds.map((id) => `#${id}`).join(", ")} />,
   },
 ];
 

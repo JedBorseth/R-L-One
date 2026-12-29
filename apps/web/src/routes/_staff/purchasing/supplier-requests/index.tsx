@@ -10,8 +10,9 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { SpecLink } from "@/components/links";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
-import { CutShort, fillColumn, SupplierCell } from "@/components/purchasing/cells";
+import { SupplierCell } from "@/components/purchasing/cells";
 import {
   blankItem,
   type ItemDraft,
@@ -103,7 +104,7 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
   {
     header: "Quantities",
     cell: (r) => (
-      <CutShort
+      <OneLine
         text={
           r.items.length > 1
             ? `${r.items.length} items`

@@ -10,6 +10,7 @@ import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
@@ -17,7 +18,6 @@ import { date, dateTime, money, qty } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { despatchHistoryPaging } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
-import { CutText } from "./cut-text";
 
 const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
@@ -35,7 +35,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
     header: "Customer",
     className: "w-1/4",
     sort: (d) => d.customerName,
-    cell: (d) => <CutText>{d.customerName}</CutText>,
+    cell: (d) => <OneLine fill>{d.customerName}</OneLine>,
   },
   {
     header: "Lines",

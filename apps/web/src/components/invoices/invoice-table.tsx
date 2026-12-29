@@ -16,7 +16,8 @@ import {
   useRowsAtATime,
 } from "@/components/data-table/data-table";
 import { dataTableFeatures } from "@/components/data-table/features";
-import { CutText } from "@/components/despatch/cut-text";
+import { OneLine } from "@/components/one-line";
+
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import {
@@ -141,7 +142,9 @@ const columns = helper.columns([
     header: header("Customer"),
     cell: (info) => (
       <span className="flex items-center gap-2">
-        <CutText className="min-w-32 flex-1 font-medium">{info.getValue()}</CutText>
+        <OneLine fill className="min-w-32 flex-1 font-medium">
+          {info.getValue()}
+        </OneLine>
         {info.row.original.emailInvoices && info.row.original.customerEmail && (
           <MailIcon
             className="text-muted-foreground size-3 shrink-0"
@@ -157,7 +160,9 @@ const columns = helper.columns([
     header: header("Email"),
     cell: (info) =>
       info.getValue() ? (
-        <CutText className="text-muted-foreground">{info.getValue()}</CutText>
+        <OneLine fill className="text-muted-foreground">
+          {info.getValue()}
+        </OneLine>
       ) : (
         dash
       ),

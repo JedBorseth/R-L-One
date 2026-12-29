@@ -7,7 +7,8 @@ import { LinePrice } from "@/components/app/line-price";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, OrderRef, PartLink, SpecLink } from "@/components/links";
-import { FillLine, fillColumn } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
+
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ const lineColumns: ReadonlyArray<Column<SalesOrderLine>> = [
   {
     header: "Description",
     priority: 2,
-    cell: (l) => <FillLine>{l.description}</FillLine>,
+    cell: (l) => <OneLine fill>{l.description}</OneLine>,
     className: fillColumn,
     sort: (l) => l.description,
   },

@@ -4,9 +4,10 @@ import { FilePlus2Icon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { PurchaseOrderLink } from "@/components/links";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { CutShort, SupplierCell } from "@/components/purchasing/cells";
+import { SupplierCell } from "@/components/purchasing/cells";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -51,20 +52,20 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
   {
     header: "Internal ref",
     priority: 2,
-    cell: (i) => <CutShort text={i.internalRef} className="max-w-36" />,
+    cell: (i) => <OneLine text={i.internalRef} className="max-w-36" />,
     sort: (i) => i.internalRef,
   },
   {
     header: "POs",
     priority: 1,
     cell: (i) => (
-      <CutShort text={i.poNos.join(", ")}>
+      <OneLine text={i.poNos.join(", ")}>
         <span className="space-x-1">
           {i.poNos.map((poNo) => (
             <PurchaseOrderLink key={poNo} poNo={poNo} />
           ))}
         </span>
-      </CutShort>
+      </OneLine>
     ),
   },
   {
