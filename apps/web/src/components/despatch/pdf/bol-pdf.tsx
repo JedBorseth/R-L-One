@@ -550,7 +550,7 @@ function LinesTable({
         <View
           key={c.header}
           style={{
-            width: widths[i],
+            width: widths[i] ?? 0,
             paddingVertical: v(6),
             paddingRight: pad(i),
             alignItems: c.align === "right" ? "flex-end" : "flex-start",
@@ -578,7 +578,7 @@ function LinesTable({
           <Text
             key={c.header}
             style={{
-              width: widths[i],
+              width: widths[i] ?? 0,
               paddingVertical: v(4),
               paddingRight: pad(i),
               textAlign: c.align ?? "left",
@@ -614,7 +614,7 @@ function LinesTable({
             <View
               key={c.header}
               style={{
-                width: widths[firstFooter + n],
+                width: widths[firstFooter + n] ?? 0,
                 paddingVertical: v(6),
                 paddingRight: pad(firstFooter + n),
                 alignItems: "flex-end",

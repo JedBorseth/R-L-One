@@ -228,7 +228,7 @@ function DraftLines({
     LETTER.contentWidth,
   );
   const cellBox = (i: number, rule: string) => ({
-    width: widths[i],
+    width: widths[i] ?? 0,
     paddingHorizontal: pad,
     paddingVertical: pad * (tight ? 0.4 : 1),
     borderBottomWidth: z(1, k),
