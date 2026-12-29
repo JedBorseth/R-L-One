@@ -119,24 +119,30 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 
 ## The design form (Edit)
 
-Sections: **Product** (Description, **Customer's name for it**: the customer ref, what the
-customer calls it (BOX32), printed as "Your ref" on their acknowledgement, BOL and invoice; Alt
-ref, Classification, Selling price unit),
-**Customer** (Deliver to, Contact), **Style and size** (Style and flute, Length, Width, Depth,
-Joint, Closure, Glue flap), **Blank** (Blank width and length, a drawing of the blank with its
-scores, Mill scores, Cross scores, Reverse scores), **Sheet sizes** (Die cut: Not die cut, Full die cut,
-Partial die cut or Box with die-cut features; Die number; Die size width and length; Number out
-across and along; Trim on; Width and Length trim; Press sheet width and length; Custom sheet
-size; Press sheets across and along and Cut-down trim for the order sheet, with suggested
-layouts, the supplier check and the order sheets needed: see
-[Die-cut sheet sizes](die-cut-sheet-sizes.md)), further components' blanks and scores,
-**Board** (Board from: No board yet, A mill, or Stock sheets; **Linerboard combination**: the
-board grade's, or the item's own for a special board, see
-[Linerboard combination](linerboard-combination.md)), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Hand
-holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
-quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
-allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
-type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
+**Edit** opens the whole design in one wide window, its groups side by side. The **?** beside a
+group's title says what its fields do. The groups:
+
+- **Product**: Description, **Customer's name for it** (the customer ref, what the customer calls
+  it (BOX32), printed as "Your ref" on their acknowledgement, BOL and invoice), Alt ref,
+  Classification, Selling price unit, Deliver to and Contact.
+- **Style and size**: Style and flute, Length, Width, Depth, Joint, Closure, Glue flap.
+- **Board**: Board from (No board yet, A mill, or Stock sheets) and **Linerboard combination**
+  (the board grade's, or the item's own for a special board, see
+  [Linerboard combination](linerboard-combination.md)).
+- **Supply**: Bought in, and then Delivered.
+- **Print**: Printed, Print method, Plate / artwork ref, Colours (up to 6), Hand holes.
+- **Blank**: a drawing of the blank with its scores, Blank width and length, Mill scores, Cross
+  scores, Reverse scores; then the blanks and scores of any further components.
+- **Sheet sizes**: Die cut (Not die cut, Full die cut, Partial die cut or Box with die-cut
+  features); Die number; Die size width and length; Number out across and along; Trim on; Width
+  and Length trim; Press sheet width and length; Production sheet; Custom sheet size; Press sheets
+  across and along and Cut-down trim for the order sheet, with suggested layouts, the supplier
+  check and the order sheets needed: see [Die-cut sheet sizes](die-cut-sheet-sizes.md).
+- **Packing**: Pallet type, Quantity per pallet, Quantity per bundle, Labels per pallet, Straps,
+  Max pallet height, Shroud, Fixed pallet quantity, Bundled, Overhang allowed, Shrink wrap.
+- **Notes**: Job notes, Special requirements, Internal notes, Notes for the customer.
+
+Sizes are inches; type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
 
 ### The blank, scores and sheet follow the box
 

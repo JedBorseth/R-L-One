@@ -25,7 +25,7 @@ Sales → Items → **New item**. Needs `estimating.edit` (Sales / CSR, Quoting,
 4. Type the **Length (in)**, **Width (in)** and **Depth (in)**: the box's inside sizes.
 5. Click **Create item**. The item opens, **Pending**, with the next item number for that customer.
 6. Click **Edit** and fill in what the factory needs: board (**Board from** a mill grade or a
-   stock sheet), print and die, packing (quantity per pallet), notes.
+   stock sheet), print, packing (quantity per pallet), notes.
 7. Set its prices: **Cost it** on the Costing panel to price it like a quote
    ([Cost an item](cost-an-item.md)), or type the breaks yourself ([Set
    prices](set-item-prices.md)).

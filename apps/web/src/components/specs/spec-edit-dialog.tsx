@@ -32,14 +32,19 @@ import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  FormColumn,
+  type FormHelp,
+  FormSection,
+  PAIRS,
+  THIRDS,
+  WIDE_FORM,
+  WideFormBody,
+  WideFormContent,
+  WideFormFooter,
+  WideFormHeader,
+} from "@/components/wide-form";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
@@ -230,10 +235,10 @@ function TrimSidesPicker({
 }
 
 /**
- * "Edit" on a spec: the design of a pending or unapproved latest version, in a side sheet.
- * Price breaks, route and charges have their own editors on their panels.
+ * "Edit" on a spec: the design of a pending or unapproved latest version, in one
+ * wide window: three columns, four on a big screen, fewer on a tablet or phone. Price breaks, route and charges have their own editors on their panels.
  */
-export function SpecEditSheet({ spec }: { readonly spec: SpecDetail }) {
+export function SpecEditDialog({ spec }: { readonly spec: SpecDetail }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -241,31 +246,53 @@ export function SpecEditSheet({ spec }: { readonly spec: SpecDetail }) {
         <PencilIcon />
         Edit
       </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="w-full gap-0 sm:max-w-2xl">
-          <SheetHeader className="border-b px-6 py-5">
-            <SheetTitle>Edit item {itemNumber(spec.specNo, spec.versionNo)}</SheetTitle>
-            <SheetDescription>
-              {spec.customerName} · the design, board and packing of this version
-            </SheetDescription>
-          </SheetHeader>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <WideFormContent className="sm:max-w-[min(115rem,calc(100%-2rem))]">
+          <WideFormHeader title={`Edit item ${itemNumber(spec.specNo, spec.versionNo)}`}>
+            {spec.customerName} · the design, board and packing of this version
+          </WideFormHeader>
           {open && <SpecDesignFields spec={spec} onDone={() => setOpen(false)} />}
-        </SheetContent>
-      </Sheet>
+        </WideFormContent>
+      </Dialog>
     </>
   );
 }
 
-function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <fieldset className="grid gap-4">
-      <legend className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
-        {title}
-      </legend>
-      {children}
-    </fieldset>
-  );
-}
+/** What each group's fields do, for the "?" by its title. */
+const HELP = {
+  product: [
+    [CUSTOMER_REF_LABEL, CUSTOMER_REF_HINT],
+    ["Selling price unit", "what the price breaks are per."],
+    ["Deliver to", "where orders go unless the order says otherwise."],
+  ],
+  size: [["Style and flute", "the flute comes with the style."]],
+  blank: [
+    ["The drawing", "the blank to scale. Dashed lines are the scores: cross down, mill along."],
+    ["Mill scores", "across the blank width, in order."],
+    ["Cross scores", "along the blank length, glue flap first."],
+  ],
+  sheets: [
+    ["Blank", "one flat piece."],
+    [
+      "Die size",
+      "the die's overall cut size, every piece included, never the blank times the number up.",
+    ],
+    ["Press sheet", "the die size plus trim, the sheet the machine runs."],
+    ["Order sheet", "what is bought, one or more press sheets."],
+    [
+      "Production sheet",
+      "the press sheet and its number up, as the job sheet, Board to order and board decisions use them.",
+    ],
+    [
+      "Custom sheet size",
+      "the sheet bought for the job is cut to fit, not a stock size. Leave its sizes blank to use the stock board's.",
+    ],
+  ],
+  supply: [["Bought in", "bought from a supplier rather than made: no board or route of ours."]],
+  packing: [
+    ["Fixed pallet quantity", "the customer's quantity per pallet: the floor must not change it."],
+  ],
+} as const satisfies Record<string, FormHelp>;
 
 function SpecDesignFields({
   spec,
@@ -782,843 +809,808 @@ function SpecDesignFields({
         e.preventDefault();
         form.handleSubmit();
       }}
-      className="flex min-h-0 flex-1 flex-col"
+      className={WIDE_FORM}
     >
-      <div className="grid flex-1 gap-8 overflow-y-auto px-6 py-6">
-        <Section title="Product">
-          <form.AppField name="description">
-            {(f) => <f.TextField label="Description" />}
-          </form.AppField>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="customerRef">
-              {(f) => (
-                <f.TextField
-                  label={CUSTOMER_REF_LABEL}
-                  description={CUSTOMER_REF_HINT}
-                  placeholder="e.g. BOX32"
-                />
-              )}
+      <WideFormBody className="min-[106rem]:grid-cols-4">
+        <FormColumn>
+          <FormSection title="Product" help={HELP.product}>
+            <form.AppField name="description">
+              {(f) => <f.TextField label="Description" />}
             </form.AppField>
-            <form.AppField name="altRef">{(f) => <f.TextField label="Alt ref" />}</form.AppField>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="classificationCode">
-              {(f) => (
-                <f.SelectField
-                  label="Classification"
-                  options={[
-                    { value: NONE, label: "None" },
-                    ...codeOptions(classifications, spec.classificationCode),
-                  ]}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="priceUnitCode">
-              {(f) => (
-                <f.SelectField
-                  label="Selling price unit"
-                  description="What the price breaks are per."
-                  options={codeOptions(units, spec.priceUnitCode)}
-                />
-              )}
-            </form.AppField>
-          </div>
-        </Section>
-
-        <Section title="Customer">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="deliveryAddressId">
-              {(f) => (
-                <f.SelectField
-                  label="Deliver to"
-                  description="Where orders go unless the order says otherwise."
-                  options={addressOptions}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="contactId">
-              {(f) => <f.SelectField label="Contact" options={contactOptions} />}
-            </form.AppField>
-          </div>
-        </Section>
-
-        <Section title="Style and size">
-          <form.AppField name="styleId">
-            {(f) => (
-              <f.SelectField
-                label="Style and flute"
-                description="The flute comes with the style."
-                options={styleOptions}
-              />
-            )}
-          </form.AppField>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="length">
-              {(f) => <f.TextField label="Length (in)" placeholder="18.3125" />}
-            </form.AppField>
-            <form.AppField name="width">
-              {(f) => <f.TextField label="Width (in)" placeholder="12.5" />}
-            </form.AppField>
-            <form.AppField name="depth">
-              {(f) => <f.TextField label="Depth (in)" placeholder="10.5" />}
-            </form.AppField>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="joint">
-              {(f) => (
-                <f.SelectField
-                  label="Joint"
-                  options={Object.entries(jointLabel).map(([value, label]) => ({ value, label }))}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="closure">
-              {(f) => (
-                <f.SelectField
-                  label="Closure"
-                  options={Object.entries(closureLabel).map(([value, label]) => ({
-                    value,
-                    label,
-                  }))}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="glueFlap">
-              {(f) => <f.TextField label="Glue flap (in)" />}
-            </form.AppField>
-          </div>
-        </Section>
-
-        <Section title="Blank">
-          <form.Subscribe selector={(st) => st.values}>
-            {(values) => (
-              <BlankSync
-                values={values}
-                calc={calcOf(values)}
-                set={(name, value) =>
-                  form.setFieldValue(name, value as never, { dontRunListeners: true })
-                }
-              />
-            )}
-          </form.Subscribe>
-          <form.Subscribe
-            selector={(st) =>
-              [
-                st.values.blankManual === true,
-                calcOf(st.values)?.blank?.width16ths ?? null,
-                calcOf(st.values)?.blank?.length16ths ?? null,
-                st.values.blankWidth,
-                st.values.blankLength,
-                st.values.millScores,
-                st.values.crossScores,
-              ] as const
-            }
-          >
-            {([manual, calcWidth, calcLength, width, length, mill, cross]) => (
-              <>
-                <CalcState
-                  what="Blank"
-                  manual={manual}
-                  available={calcWidth !== null && calcLength !== null}
-                  note="Keyed: the style does not work the blank out from the sizes."
-                  manualNote={
-                    calcWidth !== null && calcLength !== null
-                      ? manualSheetSizeNote(calcWidth, calcLength)
-                      : undefined
-                  }
-                  resetLabel="Reset to calculated"
-                  onRecalculate={() => {
-                    form.setFieldValue("blankManual", false, { dontRunListeners: true });
-                    setSizeLocked(true);
-                  }}
-                />
-                <BlankDrawing
-                  width16ths={sixteenths(width)}
-                  length16ths={sixteenths(length)}
-                  mill={partsOf(mill)}
-                  cross={partsOf(cross)}
-                />
-                {manual && (
-                  <ScoresOffBlank
-                    mill={mill}
-                    cross={cross}
-                    width16ths={sixteenths(width)}
-                    length16ths={sixteenths(length)}
+            <div className={PAIRS}>
+              <form.AppField name="customerRef">
+                {(f) => <f.TextField label={CUSTOMER_REF_LABEL} placeholder="e.g. BOX32" />}
+              </form.AppField>
+              <form.AppField name="altRef">{(f) => <f.TextField label="Alt ref" />}</form.AppField>
+            </div>
+            <div className={PAIRS}>
+              <form.AppField name="classificationCode">
+                {(f) => (
+                  <f.SelectField
+                    label="Classification"
+                    options={[
+                      { value: NONE, label: "None" },
+                      ...codeOptions(classifications, spec.classificationCode),
+                    ]}
                   />
                 )}
-              </>
-            )}
-          </form.Subscribe>
-          <SheetSizeLock
-            locked={sizeLocked}
-            onUnlock={() => setSizeLocked(false)}
-            onLock={() => setSizeLocked(true)}
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField
-              name="blankWidth"
-              listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
-            >
-              {(f) => <f.TextField label="Blank width (in)" readOnly={sizeLocked} />}
-            </form.AppField>
-            <form.AppField
-              name="blankLength"
-              listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
-            >
-              {(f) => <f.TextField label="Blank length (in)" readOnly={sizeLocked} />}
-            </form.AppField>
-          </div>
-          <form.Subscribe
-            selector={(st) =>
-              [
-                st.values.scoresManual === true || st.values.blankManual === true,
-                st.values.blankManual === true,
-                calcOf(st.values)?.scores != null,
-              ] as const
-            }
-          >
-            {([manual, blankManual, available]) => (
-              <CalcState
-                what="Scores"
-                manual={manual}
-                available={available}
-                note="Keyed: the style does not work the scores out."
-                onRecalculate={() => {
-                  if (blankManual) {
-                    form.setFieldValue("blankManual", false, { dontRunListeners: true });
-                  }
-                  form.setFieldValue("scoresManual", false, { dontRunListeners: true });
-                }}
-              />
-            )}
-          </form.Subscribe>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <form.Field
-              name="millScores"
-              listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
-            >
-              {(f) => (
-                <form.Subscribe selector={(st) => st.values.blankWidth}>
-                  {(width) => (
-                    <ScoreListEditor
-                      id="mill-scores"
-                      label="Mill scores"
-                      description="Across the blank width, in order."
-                      rows={f.state.value}
-                      onChange={f.handleChange}
-                      blank16ths={sixteenths(width)}
-                      blankLabel="blank width"
-                      error={fieldError(f.state.meta.errors)}
-                    />
-                  )}
-                </form.Subscribe>
-              )}
-            </form.Field>
-            <form.Field
-              name="crossScores"
-              listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
-            >
-              {(f) => (
-                <form.Subscribe selector={(st) => st.values.blankLength}>
-                  {(length) => (
-                    <ScoreListEditor
-                      id="cross-scores"
-                      label="Cross scores"
-                      description="Along the blank length, glue flap first."
-                      rows={f.state.value}
-                      onChange={f.handleChange}
-                      blank16ths={sixteenths(length)}
-                      blankLabel="blank length"
-                      error={fieldError(f.state.meta.errors)}
-                    />
-                  )}
-                </form.Subscribe>
-              )}
-            </form.Field>
-            <form.Field name="crossReverseScores">
-              {(f) => (
-                <form.Subscribe selector={(st) => st.values.crossScores}>
-                  {(cross) => (
-                    <div className="sm:col-span-2">
-                      <ReverseScorePicker
-                        id="reverse-scores"
-                        rows={cross}
-                        lines={f.state.value}
-                        onChange={f.handleChange}
-                      />
-                    </div>
-                  )}
-                </form.Subscribe>
-              )}
-            </form.Field>
-          </div>
-        </Section>
+              </form.AppField>
+              <form.AppField name="priceUnitCode">
+                {(f) => (
+                  <f.SelectField
+                    label="Selling price unit"
+                    options={codeOptions(units, spec.priceUnitCode)}
+                  />
+                )}
+              </form.AppField>
+            </div>
+            <div className={PAIRS}>
+              <form.AppField name="deliveryAddressId">
+                {(f) => <f.SelectField label="Deliver to" options={addressOptions} />}
+              </form.AppField>
+              <form.AppField name="contactId">
+                {(f) => <f.SelectField label="Contact" options={contactOptions} />}
+              </form.AppField>
+            </div>
+          </FormSection>
 
-        <Section title="Sheet sizes">
-          <p className="text-muted-foreground -mt-2 text-xs">
-            Blank: one flat piece. Die size: the die's overall cut size, every piece included. Press
-            sheet: the die size plus trim, the sheet the machine runs. Order sheet: what is bought,
-            one or more press sheets.
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField
-              name="dieCutType"
-              listeners={{ onChange: ({ value }) => applyDieCutType(value) }}
-            >
-              {(f) => (
-                <f.SelectField
-                  label="Die cut"
-                  options={[
-                    { value: NOT_DIE_CUT, label: "Not die cut" },
-                    ...Object.entries(dieCutTypeLabel).map(([value, label]) => ({
+          <FormSection title="Style and size" help={HELP.size}>
+            <form.AppField name="styleId">
+              {(f) => <f.SelectField label="Style and flute" options={styleOptions} />}
+            </form.AppField>
+            <div className={THIRDS}>
+              <form.AppField name="length">
+                {(f) => <f.TextField label="Length (in)" placeholder="18.3125" />}
+              </form.AppField>
+              <form.AppField name="width">
+                {(f) => <f.TextField label="Width (in)" placeholder="12.5" />}
+              </form.AppField>
+              <form.AppField name="depth">
+                {(f) => <f.TextField label="Depth (in)" placeholder="10.5" />}
+              </form.AppField>
+            </div>
+            <div className={THIRDS}>
+              <form.AppField name="joint">
+                {(f) => (
+                  <f.SelectField
+                    label="Joint"
+                    options={Object.entries(jointLabel).map(([value, label]) => ({ value, label }))}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="closure">
+                {(f) => (
+                  <f.SelectField
+                    label="Closure"
+                    options={Object.entries(closureLabel).map(([value, label]) => ({
                       value,
                       label,
-                    })),
-                  ]}
-                />
-              )}
-            </form.AppField>
-            <form.AppField
-              name="dieRef"
-              listeners={{ onChange: ({ value }) => fillFromDie(value) }}
+                    }))}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="glueFlap">
+                {(f) => <f.TextField label="Glue flap (in)" />}
+              </form.AppField>
+            </div>
+          </FormSection>
+
+          <FormSection title="Board">
+            <form.Subscribe
+              selector={(s) =>
+                [
+                  s.values.boardSource,
+                  s.values.supplierMaterialId,
+                  s.values.stockBoardPartId,
+                ] as const
+              }
             >
-              {(f) => <f.TextField label="Die number" />}
+              {([source, supplierMaterialId, stockBoardPartId]) => (
+                <>
+                  <SpecBoardPicker
+                    value={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
+                    onChange={(next) => {
+                      form.setFieldValue("boardSource", next.source);
+                      form.setFieldValue("supplierMaterialId", next.supplierMaterialId);
+                      form.setFieldValue("stockBoardPartId", next.stockBoardPartId);
+                    }}
+                  />
+                  <SpecBoardCombination
+                    board={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
+                    savedBoard={{
+                      source:
+                        spec.stockBoardPartId !== null
+                          ? "stock"
+                          : spec.supplierMaterialId !== null
+                            ? "mill"
+                            : "none",
+                      supplierMaterialId: spec.supplierMaterialId,
+                      stockBoardPartId: spec.stockBoardPartId,
+                    }}
+                    savedGradeCombination={spec.gradeBoardCombination}
+                    value={combination}
+                    onChange={setCombination}
+                  />
+                </>
+              )}
+            </form.Subscribe>
+          </FormSection>
+          <FormSection title="Supply" help={HELP.supply}>
+            <form.AppField name="boughtIn">
+              {(f) => <f.CheckboxField label="Bought in" />}
             </form.AppField>
-          </div>
-          <form.Subscribe selector={(st) => st.values.dieCutType}>
-            {(type) =>
-              cutsFromDie(type) && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <form.AppField
-                    name="dieWidth"
-                    listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
-                  >
+            <form.Subscribe selector={(s) => s.values.boughtIn}>
+              {(boughtIn) =>
+                boughtIn && (
+                  <form.AppField name="boughtInType">
                     {(f) => (
-                      <f.TextField
-                        label="Die size width (in)"
-                        description="The die's overall cut size, never the blank times the number up."
+                      <f.SelectField
+                        label="Delivered"
+                        options={[
+                          { value: "receive_to_stock", label: "To us, into stock" },
+                          {
+                            value: "supplier_despatch",
+                            label: "By the supplier, to the customer",
+                          },
+                        ]}
                       />
                     )}
                   </form.AppField>
-                  <form.AppField
-                    name="dieLength"
-                    listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
-                  >
-                    {(f) => <f.TextField label="Die size length (in)" />}
-                  </form.AppField>
-                </div>
-              )
-            }
-          </form.Subscribe>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="numberOutDeckle">
-              {(f) => <f.NumberField label="Number out across" min={1} step={1} />}
+                )
+              }
+            </form.Subscribe>
+          </FormSection>
+          <FormSection title="Print">
+            <form.AppField name="printed">
+              {(f) => <f.CheckboxField label="Printed" />}
             </form.AppField>
-            <form.AppField name="numberOutChop">
-              {(f) => <f.NumberField label="Number out along" min={1} step={1} />}
-            </form.AppField>
-          </div>
-          <form.Subscribe
-            selector={(st) =>
-              [st.values.dieCutType, st.values.trimDeckle, st.values.trimChop] as const
-            }
-          >
-            {([type, width, length]) =>
-              cutsFromDie(type) && (
-                <TrimSidesPicker
-                  value={trimSidesOf({
-                    width16ths: sixteenths(width),
-                    length16ths: sixteenths(length),
-                  })}
-                  onChange={applyTrimSides}
-                />
-              )
-            }
-          </form.Subscribe>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="trimDeckle">
-              {(f) => <f.TextField label="Width trim (in)" />}
-            </form.AppField>
-            <form.AppField name="trimChop">
-              {(f) => <f.TextField label="Length trim (in)" />}
-            </form.AppField>
-          </div>
-          <form.Subscribe selector={(st) => st.values}>
-            {(values) => {
-              const calc = sheetCalcOf(values);
-              return (
-                <CalcState
-                  what="Press sheet"
-                  manual={values.sheetManual === true}
-                  available={calc.kind !== "none"}
-                  note="Worked out once the blank or the die has a size."
-                  onRecalculate={() =>
-                    form.setFieldValue("sheetManual", false, { dontRunListeners: true })
+            <div className={PAIRS}>
+              <form.AppField name="printMethod">
+                {(f) => (
+                  <f.SelectField
+                    label="Print method"
+                    options={[
+                      { value: NONE, label: "Not set" },
+                      ...Object.entries(printLabel).map(([value, label]) => ({ value, label })),
+                    ]}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="printRef">
+                {(f) => <f.TextField label="Plate / artwork ref" />}
+              </form.AppField>
+              <form.AppField name="colours">
+                {(f) => <f.TextField label="Colours" placeholder="Up to 6: Black, PMS 186" />}
+              </form.AppField>
+              <form.AppField name="handHoles">
+                {(f) => (
+                  <f.SelectField
+                    label="Hand holes"
+                    options={Object.entries(handHolesLabel).map(([value, label]) => ({
+                      value,
+                      label,
+                    }))}
+                  />
+                )}
+              </form.AppField>
+            </div>
+          </FormSection>
+        </FormColumn>
+        <FormColumn>
+          <FormSection title="Blank" help={HELP.blank}>
+            <form.Subscribe selector={(st) => st.values}>
+              {(values) => (
+                <BlankSync
+                  values={values}
+                  calc={calcOf(values)}
+                  set={(name, value) =>
+                    form.setFieldValue(name, value as never, { dontRunListeners: true })
                   }
                 />
-              );
-            }}
-          </form.Subscribe>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="sheetDeckle" listeners={{ onChange: () => pressSheetTyped() }}>
-              {(f) => <f.TextField label="Press sheet width (in)" />}
-            </form.AppField>
-            <form.AppField name="sheetChop" listeners={{ onChange: () => pressSheetTyped() }}>
-              {(f) => <f.TextField label="Press sheet length (in)" />}
-            </form.AppField>
-          </div>
-          <form.Subscribe selector={(st) => st.values}>
-            {(values) => <SheetFollows values={values} />}
-          </form.Subscribe>
-          <form.Subscribe selector={(st) => st.values}>
-            {(values) => {
-              const typed = {
-                deckle: sixteenths(values.sheetDeckle),
-                chop: sixteenths(values.sheetChop),
-              };
-              const calc = sheetCalcOf(values);
-              const recorded = typed.deckle > 0 && typed.chop > 0;
-              return (
-                <ProductionSheetPlanner
-                  quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
-                  sheet={{
-                    blankWidth16ths: sixteenths(values.blankWidth),
-                    blankLength16ths: sixteenths(values.blankLength),
-                    sheetDeckle16ths: recorded
-                      ? typed.deckle
-                      : calc.kind === "blank"
-                        ? calc.deckle16ths
-                        : 0,
-                    sheetChop16ths: recorded
-                      ? typed.chop
-                      : calc.kind === "blank"
-                        ? calc.chop16ths
-                        : 0,
-                    numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
-                    numberOutChop: Math.max(1, values.numberOutChop ?? 1),
-                    onStockBoard: calc.kind === "stock",
-                  }}
-                  onApply={(layout) => {
-                    const quiet = { dontRunListeners: true } as const;
-                    form.setFieldValue("sheetManual", true, quiet);
-                    form.setFieldValue(
-                      "sheetDeckle",
-                      sixteenthsText(layout.sheetDeckle16ths),
-                      quiet,
-                    );
-                    form.setFieldValue("sheetChop", sixteenthsText(layout.sheetChop16ths), quiet);
-                    form.setFieldValue("numberOutDeckle", layout.numberOutDeckle, quiet);
-                    form.setFieldValue("numberOutChop", layout.numberOutChop, quiet);
-                    form.setFieldValue("trimDeckle", sixteenthsText(layout.trimDeckle16ths), quiet);
-                    form.setFieldValue("trimChop", sixteenthsText(layout.trimChop16ths), quiet);
-                    if (layout.stockSize !== null) {
-                      form.setFieldValue("sheetCustom", !layout.stockSize, quiet);
+              )}
+            </form.Subscribe>
+            <form.Subscribe
+              selector={(st) =>
+                [
+                  st.values.blankManual === true,
+                  calcOf(st.values)?.blank?.width16ths ?? null,
+                  calcOf(st.values)?.blank?.length16ths ?? null,
+                  st.values.blankWidth,
+                  st.values.blankLength,
+                  st.values.millScores,
+                  st.values.crossScores,
+                ] as const
+              }
+            >
+              {([manual, calcWidth, calcLength, width, length, mill, cross]) => (
+                <>
+                  <CalcState
+                    what="Blank"
+                    manual={manual}
+                    available={calcWidth !== null && calcLength !== null}
+                    note="Keyed: the style does not work the blank out from the sizes."
+                    manualNote={
+                      calcWidth !== null && calcLength !== null
+                        ? manualSheetSizeNote(calcWidth, calcLength)
+                        : undefined
                     }
+                    resetLabel="Reset to calculated"
+                    onRecalculate={() => {
+                      form.setFieldValue("blankManual", false, { dontRunListeners: true });
+                      setSizeLocked(true);
+                    }}
+                  />
+                  <BlankDrawing
+                    dense
+                    width16ths={sixteenths(width)}
+                    length16ths={sixteenths(length)}
+                    mill={partsOf(mill)}
+                    cross={partsOf(cross)}
+                  />
+                  {manual && (
+                    <ScoresOffBlank
+                      mill={mill}
+                      cross={cross}
+                      width16ths={sixteenths(width)}
+                      length16ths={sixteenths(length)}
+                    />
+                  )}
+                </>
+              )}
+            </form.Subscribe>
+            <SheetSizeLock
+              locked={sizeLocked}
+              onUnlock={() => setSizeLocked(false)}
+              onLock={() => setSizeLocked(true)}
+            />
+            <div className={PAIRS}>
+              <form.AppField
+                name="blankWidth"
+                listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
+              >
+                {(f) => <f.TextField label="Blank width (in)" readOnly={sizeLocked} />}
+              </form.AppField>
+              <form.AppField
+                name="blankLength"
+                listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
+              >
+                {(f) => <f.TextField label="Blank length (in)" readOnly={sizeLocked} />}
+              </form.AppField>
+            </div>
+            <form.Subscribe
+              selector={(st) =>
+                [
+                  st.values.scoresManual === true || st.values.blankManual === true,
+                  st.values.blankManual === true,
+                  calcOf(st.values)?.scores != null,
+                ] as const
+              }
+            >
+              {([manual, blankManual, available]) => (
+                <CalcState
+                  what="Scores"
+                  manual={manual}
+                  available={available}
+                  note="Keyed: the style does not work the scores out."
+                  onRecalculate={() => {
+                    if (blankManual) {
+                      form.setFieldValue("blankManual", false, { dontRunListeners: true });
+                    }
+                    form.setFieldValue("scoresManual", false, { dontRunListeners: true });
                   }}
                 />
-              );
-            }}
-          </form.Subscribe>
-          <form.AppField name="sheetCustom">
-            {(f) => (
-              <f.CheckboxField
-                label="Custom sheet size"
-                description="The sheet bought for the job is cut to fit, not a stock size. Leave its sizes blank to use the stock board's."
-              />
+              )}
+            </form.Subscribe>
+            <div className="grid gap-3 @[24rem]:grid-cols-2">
+              <form.Field
+                name="millScores"
+                listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
+              >
+                {(f) => (
+                  <form.Subscribe selector={(st) => st.values.blankWidth}>
+                    {(width) => (
+                      <ScoreListEditor
+                        dense
+                        id="mill-scores"
+                        label="Mill scores"
+                        rows={f.state.value}
+                        onChange={f.handleChange}
+                        blank16ths={sixteenths(width)}
+                        blankLabel="blank width"
+                        error={fieldError(f.state.meta.errors)}
+                      />
+                    )}
+                  </form.Subscribe>
+                )}
+              </form.Field>
+              <form.Field
+                name="crossScores"
+                listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
+              >
+                {(f) => (
+                  <form.Subscribe selector={(st) => st.values.blankLength}>
+                    {(length) => (
+                      <ScoreListEditor
+                        dense
+                        id="cross-scores"
+                        label="Cross scores"
+                        rows={f.state.value}
+                        onChange={f.handleChange}
+                        blank16ths={sixteenths(length)}
+                        blankLabel="blank length"
+                        error={fieldError(f.state.meta.errors)}
+                      />
+                    )}
+                  </form.Subscribe>
+                )}
+              </form.Field>
+              <form.Field name="crossReverseScores">
+                {(f) => (
+                  <form.Subscribe selector={(st) => st.values.crossScores}>
+                    {(cross) => (
+                      <div className="@[24rem]:col-span-2">
+                        <ReverseScorePicker
+                          id="reverse-scores"
+                          rows={cross}
+                          lines={f.state.value}
+                          onChange={f.handleChange}
+                        />
+                      </div>
+                    )}
+                  </form.Subscribe>
+                )}
+              </form.Field>
+            </div>
+          </FormSection>
+
+          <form.Subscribe selector={(s) => s.values.styleId}>
+            {(styleId) => (
+              <StyleComponentFields
+                styleId={styleId === NONE ? null : Number(styleId)}
+                onCount={(n) => {
+                  componentCount.current = n;
+                }}
+              >
+                {(components) =>
+                  components.slice(1, 3).map((component) => {
+                    const n = component.componentNo;
+                    const title = `Component ${n}${component.description ? ` · ${component.description}` : ""}`;
+                    return n === 2 ? (
+                      <FormSection key={n} title={title}>
+                        <div className={PAIRS}>
+                          <form.AppField name="blank2Width">
+                            {(f) => <f.TextField label="Component 2 blank width (in)" />}
+                          </form.AppField>
+                          <form.AppField name="blank2Length">
+                            {(f) => <f.TextField label="Component 2 blank length (in)" />}
+                          </form.AppField>
+                          <form.AppField name="numberOutDeckle2">
+                            {(f) => (
+                              <f.NumberField
+                                label="Component 2 number out across"
+                                min={1}
+                                step={1}
+                              />
+                            )}
+                          </form.AppField>
+                          <form.AppField name="numberOutChop2">
+                            {(f) => (
+                              <f.NumberField
+                                label="Component 2 number out along"
+                                min={1}
+                                step={1}
+                              />
+                            )}
+                          </form.AppField>
+                        </div>
+                        <form.Field name="component2MillScores">
+                          {(f) => (
+                            <form.Subscribe selector={(st) => st.values.blank2Width}>
+                              {(blank) => (
+                                <ScoreListEditor
+                                  dense
+                                  id="component2MillScores"
+                                  label="Component 2 mill scores"
+                                  rows={f.state.value}
+                                  onChange={f.handleChange}
+                                  blank16ths={sixteenths(blank)}
+                                  blankLabel="blank width"
+                                  error={fieldError(f.state.meta.errors)}
+                                />
+                              )}
+                            </form.Subscribe>
+                          )}
+                        </form.Field>
+                        <form.Field name="component2CrossScores">
+                          {(f) => (
+                            <form.Subscribe selector={(st) => st.values.blank2Length}>
+                              {(blank) => (
+                                <ScoreListEditor
+                                  dense
+                                  id="component2CrossScores"
+                                  label="Component 2 cross scores"
+                                  rows={f.state.value}
+                                  onChange={f.handleChange}
+                                  blank16ths={sixteenths(blank)}
+                                  blankLabel="blank length"
+                                  error={fieldError(f.state.meta.errors)}
+                                />
+                              )}
+                            </form.Subscribe>
+                          )}
+                        </form.Field>
+                      </FormSection>
+                    ) : (
+                      <FormSection key={n} title={title}>
+                        <form.Field name="component3MillScores">
+                          {(f) => (
+                            <ScoreListEditor
+                              dense
+                              id="component3MillScores"
+                              label="Component 3 mill scores"
+                              rows={f.state.value}
+                              onChange={f.handleChange}
+                              blank16ths={0}
+                              blankLabel="blank"
+                              error={fieldError(f.state.meta.errors)}
+                            />
+                          )}
+                        </form.Field>
+                        <form.Field name="component3CrossScores">
+                          {(f) => (
+                            <ScoreListEditor
+                              dense
+                              id="component3CrossScores"
+                              label="Component 3 cross scores"
+                              rows={f.state.value}
+                              onChange={f.handleChange}
+                              blank16ths={0}
+                              blankLabel="blank"
+                              error={fieldError(f.state.meta.errors)}
+                            />
+                          )}
+                        </form.Field>
+                      </FormSection>
+                    );
+                  })
+                }
+              </StyleComponentFields>
             )}
-          </form.AppField>
-          <form.Subscribe selector={(st) => st.values}>
-            {(values) => {
-              if (values.boardSource === "stock") return null;
-              const typed = {
-                width16ths: sixteenths(values.sheetDeckle),
-                length16ths: sixteenths(values.sheetChop),
-              };
-              const calc = sheetCalcOf(values);
-              const press =
-                typed.width16ths > 0 && typed.length16ths > 0
-                  ? typed
-                  : calc.kind === "blank"
-                    ? { width16ths: calc.deckle16ths, length16ths: calc.chop16ths }
-                    : null;
-              return (
-                <div className="grid gap-3">
-                  <div className="grid gap-4 sm:grid-cols-4">
-                    <form.AppField name="orderAcross">
-                      {(f) => (
-                        <f.NumberField label="Press sheets across" min={1} max={20} step={1} />
-                      )}
+          </form.Subscribe>
+        </FormColumn>
+        <FormColumn>
+          <FormSection title="Sheet sizes" help={HELP.sheets}>
+            <div className={PAIRS}>
+              <form.AppField
+                name="dieCutType"
+                listeners={{ onChange: ({ value }) => applyDieCutType(value) }}
+              >
+                {(f) => (
+                  <f.SelectField
+                    label="Die cut"
+                    options={[
+                      { value: NOT_DIE_CUT, label: "Not die cut" },
+                      ...Object.entries(dieCutTypeLabel).map(([value, label]) => ({
+                        value,
+                        label,
+                      })),
+                    ]}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField
+                name="dieRef"
+                listeners={{ onChange: ({ value }) => fillFromDie(value) }}
+              >
+                {(f) => <f.TextField label="Die number" />}
+              </form.AppField>
+            </div>
+            <form.Subscribe selector={(st) => st.values.dieCutType}>
+              {(type) =>
+                cutsFromDie(type) && (
+                  <div className={PAIRS}>
+                    <form.AppField
+                      name="dieWidth"
+                      listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
+                    >
+                      {(f) => <f.TextField label="Die size width (in)" />}
                     </form.AppField>
-                    <form.AppField name="orderAlong">
-                      {(f) => (
-                        <f.NumberField label="Press sheets along" min={1} max={20} step={1} />
-                      )}
-                    </form.AppField>
-                    <form.AppField name="orderTrimWidth">
-                      {(f) => <f.TextField label="Cut-down trim, width (in)" />}
-                    </form.AppField>
-                    <form.AppField name="orderTrimLength">
-                      {(f) => <f.TextField label="Cut-down trim, length (in)" />}
+                    <form.AppField
+                      name="dieLength"
+                      listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
+                    >
+                      {(f) => <f.TextField label="Die size length (in)" />}
                     </form.AppField>
                   </div>
-                  <OrderSheetPanel
-                    press={press}
-                    layout={{
-                      across: Math.max(1, values.orderAcross ?? 1),
-                      along: Math.max(1, values.orderAlong ?? 1),
-                      trimWidth16ths: sixteenths(values.orderTrimWidth),
-                      trimLength16ths: sixteenths(values.orderTrimLength),
-                    }}
-                    onLayout={({ across, along }) => {
-                      form.setFieldValue("orderAcross", across);
-                      form.setFieldValue("orderAlong", along);
-                    }}
-                    numberUp={Math.max(
-                      1,
-                      (values.numberOutDeckle ?? 1) * (values.numberOutChop ?? 1),
-                    )}
-                    quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
-                    supplierCode={
-                      values.boardSource === "mill"
-                        ? (supplierOf(values.supplierMaterialId) ?? null)
-                        : null
+                )
+              }
+            </form.Subscribe>
+            <div className={PAIRS}>
+              <form.AppField name="numberOutDeckle">
+                {(f) => <f.NumberField label="Number out across" min={1} step={1} />}
+              </form.AppField>
+              <form.AppField name="numberOutChop">
+                {(f) => <f.NumberField label="Number out along" min={1} step={1} />}
+              </form.AppField>
+            </div>
+            <form.Subscribe
+              selector={(st) =>
+                [st.values.dieCutType, st.values.trimDeckle, st.values.trimChop] as const
+              }
+            >
+              {([type, width, length]) =>
+                cutsFromDie(type) && (
+                  <TrimSidesPicker
+                    value={trimSidesOf({
+                      width16ths: sixteenths(width),
+                      length16ths: sixteenths(length),
+                    })}
+                    onChange={applyTrimSides}
+                  />
+                )
+              }
+            </form.Subscribe>
+            <div className={PAIRS}>
+              <form.AppField name="trimDeckle">
+                {(f) => <f.TextField label="Width trim (in)" />}
+              </form.AppField>
+              <form.AppField name="trimChop">
+                {(f) => <f.TextField label="Length trim (in)" />}
+              </form.AppField>
+            </div>
+            <form.Subscribe selector={(st) => st.values}>
+              {(values) => {
+                const calc = sheetCalcOf(values);
+                return (
+                  <CalcState
+                    what="Press sheet"
+                    manual={values.sheetManual === true}
+                    available={calc.kind !== "none"}
+                    note="Worked out once the blank or the die has a size."
+                    onRecalculate={() =>
+                      form.setFieldValue("sheetManual", false, { dontRunListeners: true })
                     }
                   />
-                </div>
-              );
-            }}
-          </form.Subscribe>
-        </Section>
-
-        <form.Subscribe selector={(s) => s.values.styleId}>
-          {(styleId) => (
-            <StyleComponentFields
-              styleId={styleId === NONE ? null : Number(styleId)}
-              onCount={(n) => {
-                componentCount.current = n;
+                );
               }}
-            >
-              {(components) =>
-                components.slice(1, 3).map((component) => {
-                  const n = component.componentNo;
-                  const title = `Component ${n}${component.description ? ` · ${component.description}` : ""}`;
-                  return n === 2 ? (
-                    <Section key={n} title={title}>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <form.AppField name="blank2Width">
-                          {(f) => <f.TextField label="Component 2 blank width (in)" />}
-                        </form.AppField>
-                        <form.AppField name="blank2Length">
-                          {(f) => <f.TextField label="Component 2 blank length (in)" />}
-                        </form.AppField>
-                        <form.AppField name="numberOutDeckle2">
-                          {(f) => (
-                            <f.NumberField label="Component 2 number out across" min={1} step={1} />
-                          )}
-                        </form.AppField>
-                        <form.AppField name="numberOutChop2">
-                          {(f) => (
-                            <f.NumberField label="Component 2 number out along" min={1} step={1} />
-                          )}
-                        </form.AppField>
-                      </div>
-                      <form.Field name="component2MillScores">
+            </form.Subscribe>
+            <div className={PAIRS}>
+              <form.AppField name="sheetDeckle" listeners={{ onChange: () => pressSheetTyped() }}>
+                {(f) => <f.TextField label="Press sheet width (in)" />}
+              </form.AppField>
+              <form.AppField name="sheetChop" listeners={{ onChange: () => pressSheetTyped() }}>
+                {(f) => <f.TextField label="Press sheet length (in)" />}
+              </form.AppField>
+            </div>
+            <form.Subscribe selector={(st) => st.values}>
+              {(values) => <SheetFollows values={values} />}
+            </form.Subscribe>
+            <form.Subscribe selector={(st) => st.values}>
+              {(values) => {
+                const typed = {
+                  deckle: sixteenths(values.sheetDeckle),
+                  chop: sixteenths(values.sheetChop),
+                };
+                const calc = sheetCalcOf(values);
+                const recorded = typed.deckle > 0 && typed.chop > 0;
+                return (
+                  <ProductionSheetPlanner
+                    quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
+                    sheet={{
+                      blankWidth16ths: sixteenths(values.blankWidth),
+                      blankLength16ths: sixteenths(values.blankLength),
+                      sheetDeckle16ths: recorded
+                        ? typed.deckle
+                        : calc.kind === "blank"
+                          ? calc.deckle16ths
+                          : 0,
+                      sheetChop16ths: recorded
+                        ? typed.chop
+                        : calc.kind === "blank"
+                          ? calc.chop16ths
+                          : 0,
+                      numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
+                      numberOutChop: Math.max(1, values.numberOutChop ?? 1),
+                      onStockBoard: calc.kind === "stock",
+                    }}
+                    onApply={(layout) => {
+                      const quiet = { dontRunListeners: true } as const;
+                      form.setFieldValue("sheetManual", true, quiet);
+                      form.setFieldValue(
+                        "sheetDeckle",
+                        sixteenthsText(layout.sheetDeckle16ths),
+                        quiet,
+                      );
+                      form.setFieldValue("sheetChop", sixteenthsText(layout.sheetChop16ths), quiet);
+                      form.setFieldValue("numberOutDeckle", layout.numberOutDeckle, quiet);
+                      form.setFieldValue("numberOutChop", layout.numberOutChop, quiet);
+                      form.setFieldValue(
+                        "trimDeckle",
+                        sixteenthsText(layout.trimDeckle16ths),
+                        quiet,
+                      );
+                      form.setFieldValue("trimChop", sixteenthsText(layout.trimChop16ths), quiet);
+                      if (layout.stockSize !== null) {
+                        form.setFieldValue("sheetCustom", !layout.stockSize, quiet);
+                      }
+                    }}
+                  />
+                );
+              }}
+            </form.Subscribe>
+            <form.AppField name="sheetCustom">
+              {(f) => <f.CheckboxField label="Custom sheet size" />}
+            </form.AppField>
+            <form.Subscribe selector={(st) => st.values}>
+              {(values) => {
+                if (values.boardSource === "stock") return null;
+                const typed = {
+                  width16ths: sixteenths(values.sheetDeckle),
+                  length16ths: sixteenths(values.sheetChop),
+                };
+                const calc = sheetCalcOf(values);
+                const press =
+                  typed.width16ths > 0 && typed.length16ths > 0
+                    ? typed
+                    : calc.kind === "blank"
+                      ? { width16ths: calc.deckle16ths, length16ths: calc.chop16ths }
+                      : null;
+                return (
+                  <div className="grid gap-3">
+                    <div className={PAIRS}>
+                      <form.AppField name="orderAcross">
                         {(f) => (
-                          <form.Subscribe selector={(st) => st.values.blank2Width}>
-                            {(blank) => (
-                              <ScoreListEditor
-                                id="component2MillScores"
-                                label="Component 2 mill scores"
-                                description="Across its blank width."
-                                rows={f.state.value}
-                                onChange={f.handleChange}
-                                blank16ths={sixteenths(blank)}
-                                blankLabel="blank width"
-                                error={fieldError(f.state.meta.errors)}
-                              />
-                            )}
-                          </form.Subscribe>
+                          <f.NumberField label="Press sheets across" min={1} max={20} step={1} />
                         )}
-                      </form.Field>
-                      <form.Field name="component2CrossScores">
+                      </form.AppField>
+                      <form.AppField name="orderAlong">
                         {(f) => (
-                          <form.Subscribe selector={(st) => st.values.blank2Length}>
-                            {(blank) => (
-                              <ScoreListEditor
-                                id="component2CrossScores"
-                                label="Component 2 cross scores"
-                                description="Along its blank length."
-                                rows={f.state.value}
-                                onChange={f.handleChange}
-                                blank16ths={sixteenths(blank)}
-                                blankLabel="blank length"
-                                error={fieldError(f.state.meta.errors)}
-                              />
-                            )}
-                          </form.Subscribe>
+                          <f.NumberField label="Press sheets along" min={1} max={20} step={1} />
                         )}
-                      </form.Field>
-                    </Section>
-                  ) : (
-                    <Section key={n} title={title}>
-                      <form.Field name="component3MillScores">
-                        {(f) => (
-                          <ScoreListEditor
-                            id="component3MillScores"
-                            label="Component 3 mill scores"
-                            description="In order."
-                            rows={f.state.value}
-                            onChange={f.handleChange}
-                            blank16ths={0}
-                            blankLabel="blank"
-                            error={fieldError(f.state.meta.errors)}
-                          />
-                        )}
-                      </form.Field>
-                      <form.Field name="component3CrossScores">
-                        {(f) => (
-                          <ScoreListEditor
-                            id="component3CrossScores"
-                            label="Component 3 cross scores"
-                            description="In order."
-                            rows={f.state.value}
-                            onChange={f.handleChange}
-                            blank16ths={0}
-                            blankLabel="blank"
-                            error={fieldError(f.state.meta.errors)}
-                          />
-                        )}
-                      </form.Field>
-                    </Section>
-                  );
-                })
-              }
-            </StyleComponentFields>
-          )}
-        </form.Subscribe>
+                      </form.AppField>
+                      <form.AppField name="orderTrimWidth">
+                        {(f) => <f.TextField label="Cut-down trim, width (in)" />}
+                      </form.AppField>
+                      <form.AppField name="orderTrimLength">
+                        {(f) => <f.TextField label="Cut-down trim, length (in)" />}
+                      </form.AppField>
+                    </div>
+                    <OrderSheetPanel
+                      press={press}
+                      layout={{
+                        across: Math.max(1, values.orderAcross ?? 1),
+                        along: Math.max(1, values.orderAlong ?? 1),
+                        trimWidth16ths: sixteenths(values.orderTrimWidth),
+                        trimLength16ths: sixteenths(values.orderTrimLength),
+                      }}
+                      onLayout={({ across, along }) => {
+                        form.setFieldValue("orderAcross", across);
+                        form.setFieldValue("orderAlong", along);
+                      }}
+                      numberUp={Math.max(
+                        1,
+                        (values.numberOutDeckle ?? 1) * (values.numberOutChop ?? 1),
+                      )}
+                      quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
+                      supplierCode={
+                        values.boardSource === "mill"
+                          ? (supplierOf(values.supplierMaterialId) ?? null)
+                          : null
+                      }
+                    />
+                  </div>
+                );
+              }}
+            </form.Subscribe>
+          </FormSection>
+        </FormColumn>
+        <FormColumn className="xl:col-span-3 xl:grid-cols-3 min-[106rem]:col-span-1 min-[106rem]:grid-cols-1">
+          <FormSection title="Packing" help={HELP.packing}>
+            <div className={PAIRS}>
+              <form.AppField name="palletTypeCode">
+                {(f) => <f.SelectField label="Pallet type" options={palletOptions} />}
+              </form.AppField>
+              <form.AppField name="palletQty">
+                {(f) => <f.NumberField label="Quantity per pallet" min={0} step={1} />}
+              </form.AppField>
+            </div>
+            <div className={THIRDS}>
+              <form.AppField name="bundleQty">
+                {(f) => <f.NumberField label="Quantity per bundle" min={0} step={1} />}
+              </form.AppField>
+              <form.AppField name="labelsPerPallet">
+                {(f) => <f.NumberField label="Labels per pallet" min={0} step={1} />}
+              </form.AppField>
+              <form.AppField name="straps">
+                {(f) => <f.NumberField label="Straps" min={0} step={1} />}
+              </form.AppField>
+            </div>
+            <div className={PAIRS}>
+              <form.AppField name="maxPalletHeight">
+                {(f) => <f.TextField label="Max pallet height (in)" placeholder="48" />}
+              </form.AppField>
+              <form.AppField name="shroud">
+                {(f) => (
+                  <f.SelectField
+                    label="Shroud"
+                    options={Object.entries(shroudLabel).map(([value, label]) => ({
+                      value,
+                      label,
+                    }))}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="palletQtyFixed">
+                {(f) => <f.CheckboxField label="Fixed pallet quantity" />}
+              </form.AppField>
+              <form.AppField name="bundled">
+                {(f) => <f.CheckboxField label="Bundled" />}
+              </form.AppField>
+              <form.AppField name="overhang">
+                {(f) => <f.CheckboxField label="Overhang allowed" />}
+              </form.AppField>
+              <form.AppField name="shrinkWrap">
+                {(f) => <f.CheckboxField label="Shrink wrap" />}
+              </form.AppField>
+            </div>
+          </FormSection>
 
-        <Section title="Board">
-          <form.Subscribe
-            selector={(s) =>
-              [
-                s.values.boardSource,
-                s.values.supplierMaterialId,
-                s.values.stockBoardPartId,
-              ] as const
-            }
-          >
-            {([source, supplierMaterialId, stockBoardPartId]) => (
-              <>
-                <SpecBoardPicker
-                  value={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
-                  onChange={(next) => {
-                    form.setFieldValue("boardSource", next.source);
-                    form.setFieldValue("supplierMaterialId", next.supplierMaterialId);
-                    form.setFieldValue("stockBoardPartId", next.stockBoardPartId);
-                  }}
-                />
-                <SpecBoardCombination
-                  board={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
-                  savedBoard={{
-                    source:
-                      spec.stockBoardPartId !== null
-                        ? "stock"
-                        : spec.supplierMaterialId !== null
-                          ? "mill"
-                          : "none",
-                    supplierMaterialId: spec.supplierMaterialId,
-                    stockBoardPartId: spec.stockBoardPartId,
-                  }}
-                  savedGradeCombination={spec.gradeBoardCombination}
-                  value={combination}
-                  onChange={setCombination}
-                />
-              </>
-            )}
-          </form.Subscribe>
-        </Section>
-
-        <Section title="Print and die">
-          <form.AppField name="printed">{(f) => <f.CheckboxField label="Printed" />}</form.AppField>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="printMethod">
-              {(f) => (
-                <f.SelectField
-                  label="Print method"
-                  options={[
-                    { value: NONE, label: "Not set" },
-                    ...Object.entries(printLabel).map(([value, label]) => ({ value, label })),
-                  ]}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="printRef">
-              {(f) => <f.TextField label="Plate / artwork ref" />}
-            </form.AppField>
-          </div>
-          <form.AppField name="colours">
-            {(f) => (
-              <f.TextField
-                label="Colours"
-                description="Up to 6, separated by commas."
-                placeholder="Black, PMS 186"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="handHoles">
-            {(f) => (
-              <f.SelectField
-                label="Hand holes"
-                className="sm:max-w-72"
-                options={Object.entries(handHolesLabel).map(([value, label]) => ({
-                  value,
-                  label,
-                }))}
-              />
-            )}
-          </form.AppField>
-        </Section>
-
-        <Section title="Packing">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="palletTypeCode">
-              {(f) => <f.SelectField label="Pallet type" options={palletOptions} />}
-            </form.AppField>
-            <form.AppField name="palletQty">
-              {(f) => <f.NumberField label="Quantity per pallet" min={0} step={1} />}
-            </form.AppField>
-          </div>
-          <form.AppField name="palletQtyFixed">
-            {(f) => (
-              <f.CheckboxField
-                label="Fixed pallet quantity"
-                description="The customer's quantity per pallet: the floor must not change it."
-              />
-            )}
-          </form.AppField>
-          <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-end">
-            <form.AppField name="bundled">
-              {(f) => <f.CheckboxField label="Bundled" className="sm:mb-2.5" />}
-            </form.AppField>
-            <form.AppField name="bundleQty">
-              {(f) => <f.NumberField label="Quantity per bundle" min={0} step={1} />}
-            </form.AppField>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="labelsPerPallet">
-              {(f) => <f.NumberField label="Labels per pallet" min={0} step={1} />}
-            </form.AppField>
-            <form.AppField name="straps">
-              {(f) => <f.NumberField label="Straps" min={0} step={1} />}
-            </form.AppField>
-            <form.AppField name="maxPalletHeight">
-              {(f) => <f.TextField label="Max pallet height (in)" placeholder="48" />}
-            </form.AppField>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3 sm:items-end">
-            <form.AppField name="overhang">
-              {(f) => <f.CheckboxField label="Overhang allowed" className="sm:mb-2.5" />}
-            </form.AppField>
-            <form.AppField name="shrinkWrap">
-              {(f) => <f.CheckboxField label="Shrink wrap" className="sm:mb-2.5" />}
-            </form.AppField>
-            <form.AppField name="shroud">
-              {(f) => (
-                <f.SelectField
-                  label="Shroud"
-                  options={Object.entries(shroudLabel).map(([value, label]) => ({
-                    value,
-                    label,
-                  }))}
-                />
-              )}
-            </form.AppField>
-          </div>
-        </Section>
-
-        <Section title="Supply">
-          <form.AppField name="boughtIn">
-            {(f) => (
-              <f.CheckboxField
-                label="Bought in"
-                description="Bought from a supplier rather than made: no board or route of ours."
-              />
-            )}
-          </form.AppField>
-          <form.Subscribe selector={(s) => s.values.boughtIn}>
-            {(boughtIn) =>
-              boughtIn && (
-                <form.AppField name="boughtInType">
+          <div className="min-w-0 xl:col-span-2 min-[106rem]:col-span-1">
+            <FormSection title="Notes">
+              <div className="grid gap-x-7 gap-y-2.5 compact:gap-y-2 @[40rem]:grid-cols-2">
+                <form.AppField name="jobNotes">
                   {(f) => (
-                    <f.SelectField
-                      label="Delivered"
-                      className="sm:max-w-72"
-                      options={[
-                        { value: "receive_to_stock", label: "To us, into stock" },
-                        { value: "supplier_despatch", label: "By the supplier, to the customer" },
-                      ]}
+                    <f.TextareaField
+                      label="Job notes"
+                      description="Printed on every job sheet: keep them short, for the floor."
                     />
                   )}
                 </form.AppField>
-              )
-            }
-          </form.Subscribe>
-        </Section>
-
-        <Section title="Notes">
-          <form.AppField name="jobNotes">
-            {(f) => (
-              <f.TextareaField
-                label="Job notes"
-                description="Printed on every job sheet: keep them short, for the floor."
-                rows={3}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="specialRequirements">
-            {(f) => (
-              <f.TextareaField
-                label="Special requirements"
-                description="Printed on the job sheet."
-                rows={2}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="internalNotes">
-            {(f) => (
-              <f.TextareaField
-                label="Internal notes"
-                description="For the office, never printed. A converted quote's details go here."
-                rows={3}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="externalNotes">
-            {(f) => (
-              <f.TextareaField
-                label="Notes for the customer"
-                description="Shown on the quotation."
-                rows={2}
-              />
-            )}
-          </form.AppField>
-        </Section>
-      </div>
-      <SheetFooter className="bg-muted/30 border-t px-6 py-4">
-        {formError && (
-          <p role="alert" className="text-destructive mr-auto text-sm">
-            {formError}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onDone}>
-            Cancel
-          </Button>
-          <form.AppForm>
-            <form.SubmitButton>Save</form.SubmitButton>
-          </form.AppForm>
-        </div>
-      </SheetFooter>
+                <form.AppField name="specialRequirements">
+                  {(f) => (
+                    <f.TextareaField
+                      label="Special requirements"
+                      description="Printed on the job sheet."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="internalNotes">
+                  {(f) => (
+                    <f.TextareaField
+                      label="Internal notes"
+                      description="For the office, never printed. A converted quote's details go here."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="externalNotes">
+                  {(f) => (
+                    <f.TextareaField
+                      label="Notes for the customer"
+                      description="Shown on the quotation."
+                    />
+                  )}
+                </form.AppField>
+              </div>
+            </FormSection>
+          </div>
+        </FormColumn>
+      </WideFormBody>
+      <WideFormFooter
+        error={
+          formError && (
+            <p role="alert" className="text-destructive">
+              {formError}
+            </p>
+          )
+        }
+      >
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>Save</form.SubmitButton>
+        </form.AppForm>
+      </WideFormFooter>
     </form>
   );
 }
