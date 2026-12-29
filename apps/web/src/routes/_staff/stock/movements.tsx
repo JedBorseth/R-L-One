@@ -32,11 +32,6 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   { header: "Part", cell: (m) => <PartLink partId={m.partId}>{m.partNo}</PartLink> },
   { header: "Pallet", priority: 2, cell: (m) => <span className="font-mono">{m.palletId}</span> },
   { header: "Type", cell: (m) => label(m.type) },
-  {
-    header: "Quantity",
-    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
-    numeric: true,
-  },
   { header: "Unit cost", priority: 3, cell: (m) => price(m.unitCost), numeric: true },
   { header: "Reference", cell: (m) => text(m.reference) },
   {
@@ -45,7 +40,12 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
     className: "max-w-xs whitespace-normal",
   },
   { header: "By", priority: 2, cell: (m) => text(m.createdByName) },
-  { header: "Stock after", cell: (m) => qty(m.stockAfter), numeric: true },
+  {
+    header: "Adjustment",
+    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
+    numeric: true,
+  },
+  { header: "Stock on hand", cell: (m) => qty(m.stockAfter), numeric: true },
 ];
 
 /** Columns for staff who can't see costs. */
