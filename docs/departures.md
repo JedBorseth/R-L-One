@@ -4247,3 +4247,24 @@ to meet a corrugator's minimum (Mike's request, Trello card 101, Dec 23, 2026). 
 `20270207145000_die_cut_sheet_sizes.sql`; `packages/domain/src/SheetSize.ts`,
 `SheetSizeRepo`, `apps/web/src/components/specs/spec-order-sheet.tsx`,
 `apps/web/src/routes/_staff/setup/sheet-limits.tsx`.
+
+## Quotes are emailed from orders@, and only from there
+
+**The old system** prints quotations to PDF (`PCKp004`, `PCKp031` in a batch) and has a
+right-click email (`PCKz002`) that sends the document from the person's own setup; it keeps no
+record of who a quote went to (docs/functional/01-sales-estimating.md, 2.10).
+
+**RL One** sends a quote itself: in the send dialog, **Email from orders@** mails the quote text
+(editable, no PDF attached) through Microsoft Graph and, once Microsoft has taken it, records the
+send exactly as **Mark sent** does (`emailQuote`). It always sends as the shared mailbox
+orders@rlpackaging.ca: the sender is a constant in the backend, never read from a request, a
+setting or the signed-in user, and the Entra app may send as no other mailbox. Every attempt is
+kept (`email_sends`), with its outcome: sent, logged only (no mail keys on the site, or staging
+held back every recipient) or failed; one that did not go out records nothing on the quote.
+Staging emails only @rlpackaging.ca addresses, and a site without the keys (local, CI) sends
+nothing. Staff can still send from their own mailbox and record it (**I sent it myself**).
+
+Why: the owner's rule, "Everything sends as orders@rlpackaging.ca, never anything else", so
+replies reach the shared inbox and nobody's own mailbox speaks for the company; and functional
+question 15 asked for email from the app with a log. Migration
+`20270209213433_email_sends.sql`; `apps/server/src/mail/Mailer.ts`, [email.md](email.md).

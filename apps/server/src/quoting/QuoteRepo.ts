@@ -7,6 +7,7 @@ import {
   CurrentUser,
   defaultPalletPrice,
   defaultPalletSize,
+  EmailOutcome,
   InvalidState,
   ItemNo,
   NO_CUSTOMER_PREFIX,
@@ -62,6 +63,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern, containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { pageOf } from "../estimating/sqlSupport.ts";
+import { MAIL_FROM, Mailer, type MailResult } from "../mail/Mailer.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import type { OldQuoteShape } from "../quote-import/OldQuote.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
@@ -72,6 +74,7 @@ import {
   aiSelect,
   aiUnreviewedSql,
 } from "../shared/AiConversions.ts";
+import { afterCommit, holdAfterCommit } from "../shared/afterCommit.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
@@ -339,6 +342,42 @@ const SENDS_JSON = jsonRows(
    WHERE qs.quote_id = q.id`,
   "x.id",
 );
+const EmailRow = Schema.Struct({
+  id: Schema.Int,
+  sendId: Schema.NullOr(Schema.Int),
+  recipients: Schema.Array(Schema.String),
+  withheld: Schema.Array(Schema.String),
+  subject: Schema.String,
+  outcome: EmailOutcome,
+  detail: Schema.String,
+  sentAt: Schema.Date,
+  sentByName: Schema.NullOr(Schema.String),
+});
+const decodeJsonEmails = decodeJsonRows(EmailRow);
+/** Every email of quote `q` from orders@, sent or tried, as a JSON column. */
+const EMAILS_JSON = jsonRows(
+  `SELECT es.id, es.send_id AS "sendId", es.recipients, es.withheld, es.subject, es.outcome,
+          es.detail, es.sent_at AS "sentAt", eu.name AS "sentByName"
+   FROM email_sends es LEFT JOIN auth_user eu ON eu.id = es.sent_by
+   WHERE es.document_type = 'quote' AND es.document_id = q.id`,
+  "x.id",
+);
+
+/**
+ * Why an email of a quote did not go out (email isn't set up here, or staging held back every
+ * recipient): the send it was about to record is undone.
+ */
+class NotDelivered extends Schema.TaggedError<NotDelivered>()("NotDelivered", {
+  detail: Schema.String,
+  withheld: Schema.Array(Schema.String),
+}) {}
+
+/** The longest subject and body an email of a quote may have. */
+const MAX_SUBJECT = 255;
+const MAX_BODY = 100_000;
+/** The most addresses one email of a quote goes to. */
+const MAX_RECIPIENTS = 50;
+
 const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ reference: Schema.String })),
 );
@@ -837,6 +876,21 @@ export class QuoteRepo extends Context.Service<
       readonly note?: string;
     }) => Effect.Effect<Quote, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     /**
+     * Emails the quote from orders@ and, once it has gone out, logs the send as `send` does.
+     * Every attempt is kept; when it did not go out nothing else is saved.
+     */
+    readonly email: (input: {
+      readonly quoteNo: number;
+      readonly recipients: ReadonlyArray<string>;
+      readonly subject: string;
+      readonly body: string;
+      readonly note?: string;
+    }) => Effect.Effect<
+      { readonly quote: Quote; readonly emailId: number },
+      NotFound | InvalidState | ValidationFailed,
+      CurrentUser
+    >;
+    /**
      * A new version of a sent, won or lost quote under its own number. It takes Setup's
      * exchange rates unless `keepRates` keeps the quote's.
      */
@@ -1006,6 +1060,7 @@ export class QuoteRepo extends Context.Service<
                  )} AS events,
                  ${sql.literal(VERSIONS_JSON)} AS versions,
                  ${sql.literal(SENDS_JSON)} AS sends,
+                 ${sql.literal(EMAILS_JSON)} AS emails,
                  ${sql.literal(NEXT_FOLLOW_UP_JSON)} AS "nextFollowUp",
                  ${sql.literal(priceHistoryJson("q.id"))} AS "priceHistory"
           FROM ${from} WHERE q.quote_no = ${quoteNo}
@@ -1017,6 +1072,7 @@ export class QuoteRepo extends Context.Service<
         const events = yield* decodeJsonEvents(found.events);
         const versions = yield* decodeJsonVersions(found.versions);
         const sends = yield* decodeJsonSends(found.sends);
+        const emails = yield* decodeJsonEmails(found.emails);
         const [followUp] = yield* decodeJsonFollowUps(found.nextFollowUp);
         const summary = summaryFields(row!, breaks, rules);
         const priceHistory = yield* decodeJsonPriceHistory(found.priceHistory);
@@ -1045,6 +1101,7 @@ export class QuoteRepo extends Context.Service<
             prices: breaksSent(priced, hiddenQuantities).map(sentPrice),
           })),
           sends,
+          emails,
           priceIncreaseSince,
           followUp: followUp
             ? {
@@ -2104,15 +2161,14 @@ export class QuoteRepo extends Context.Service<
         );
       });
 
-      const send = Effect.fn("QuoteRepo.send")(function* (input: {
-        readonly quoteNo: number;
-        readonly recipients: ReadonlyArray<string>;
-        readonly note?: string;
-      }) {
+      /** The addresses as typed, trimmed and without repeats; one that isn't an email refuses. */
+      const cleanRecipients = Effect.fn("QuoteRepo.cleanRecipients")(function* (
+        raw: ReadonlyArray<string>,
+      ) {
         const seen = new Set<string>();
         const recipients: Array<string> = [];
-        for (const raw of input.recipients) {
-          const r = raw.trim();
+        for (const typed of raw) {
+          const r = typed.trim();
           if (r === "" || seen.has(r.toLowerCase())) continue;
           if (!EMAIL.test(r)) {
             return yield* new ValidationFailed({ message: `Not an email address: ${r}` });
@@ -2120,44 +2176,55 @@ export class QuoteRepo extends Context.Service<
           seen.add(r.toLowerCase());
           recipients.push(r);
         }
-        const note = input.note?.trim() ?? "";
+        return recipients;
+      });
+
+      /**
+       * Logs a send of the quote (and marks a draft sent), after every check a send makes, in
+       * the caller's transaction. Returns the quote's id and the `quote_sends` row.
+       */
+      const recordSend = (input: {
+        readonly quoteNo: number;
+        readonly recipients: ReadonlyArray<string>;
+        readonly note: string;
+      }) => {
+        const { recipients, note } = input;
         const said = [recipients.length > 0 ? `To ${recipients.join(", ")}` : "", note]
           .filter(Boolean)
           .join(": ");
-        yield* transaction(
-          Effect.gen(function* () {
-            const user = yield* CurrentUser;
-            const locked = yield* lock(input.quoteNo);
-            const { row } = locked;
-            if (row.status === "won" || row.status === "lost") {
-              return yield* new InvalidState({
-                entity: "Quote",
-                key: quoteKey(row),
-                message: `The quote is ${row.status}; requote it to send new prices`,
-              });
-            }
-            const sent = breaksSent(locked.breaks, row.hiddenQuantities);
-            if (locked.breaks.length > 0 && sent.length === 0) {
-              return yield* new InvalidState({
-                entity: "Quote",
-                key: quoteKey(row),
-                message: "No quantity is ticked to send; tick at least one",
-              });
-            }
-            if (row.status === "draft") {
-              yield* setStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
-                Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
-              );
-            } else {
-              yield* refuseUnchecked(row, "sent");
-              yield* refuseUnsized(row);
-              yield* refuseUnpriced(locked, "sent");
-              yield* refuseWhileSubmitted(locked, user, "send");
-              yield* touch(row.id);
-              yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
-              yield* raiseFollowUp(row);
-            }
-            yield* sql`
+        return Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const locked = yield* lock(input.quoteNo);
+          const { row } = locked;
+          if (row.status === "won" || row.status === "lost") {
+            return yield* new InvalidState({
+              entity: "Quote",
+              key: quoteKey(row),
+              message: `The quote is ${row.status}; requote it to send new prices`,
+            });
+          }
+          const sent = breaksSent(locked.breaks, row.hiddenQuantities);
+          if (locked.breaks.length > 0 && sent.length === 0) {
+            return yield* new InvalidState({
+              entity: "Quote",
+              key: quoteKey(row),
+              message: "No quantity is ticked to send; tick at least one",
+            });
+          }
+          if (row.status === "draft") {
+            yield* setStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
+              Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
+            );
+          } else {
+            yield* refuseUnchecked(row, "sent");
+            yield* refuseUnsized(row);
+            yield* refuseUnpriced(locked, "sent");
+            yield* refuseWhileSubmitted(locked, user, "send");
+            yield* touch(row.id);
+            yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
+            yield* raiseFollowUp(row);
+          }
+          const [inserted] = yield* sql<{ readonly id: number }>`
               INSERT INTO quote_sends ${sql.insert({
                 quote_id: row.id,
                 recipients,
@@ -2165,10 +2232,165 @@ export class QuoteRepo extends Context.Service<
                 prices: JSON.stringify(sent.map(sentPrice)),
                 sent_by: user.id,
               })}
+              RETURNING id
             `.pipe(Effect.orDie);
-          }),
+          return { quoteId: row.id, sendId: inserted!.id };
+        });
+      };
+
+      const send = Effect.fn("QuoteRepo.send")(function* (input: {
+        readonly quoteNo: number;
+        readonly recipients: ReadonlyArray<string>;
+        readonly note?: string;
+      }) {
+        const recipients = yield* cleanRecipients(input.recipients);
+        yield* transaction(
+          recordSend({ quoteNo: input.quoteNo, recipients, note: input.note?.trim() ?? "" }),
         );
         return yield* get(input.quoteNo);
+      });
+
+      /** The id of quote `quoteNo`. */
+      const quoteIdOf = (quoteNo: number) =>
+        Effect.gen(function* () {
+          const [row] = yield* sql<{ readonly id: number }>`
+            SELECT id FROM quotes WHERE quote_no = ${quoteNo}
+          `.pipe(Effect.orDie);
+          if (!row) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
+          return row.id;
+        });
+
+      /** Keeps a record of an email of quote `quoteId` (docs/email.md). */
+      const logEmail = (row: {
+        readonly quoteId: number;
+        readonly sendId: number | null;
+        readonly recipients: ReadonlyArray<string>;
+        readonly withheld: ReadonlyArray<string>;
+        readonly subject: string;
+        readonly body: string;
+        readonly outcome: EmailOutcome;
+        readonly detail: string;
+      }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const [inserted] = yield* sql<{ readonly id: number }>`
+            INSERT INTO email_sends ${sql.insert({
+              document_type: "quote",
+              document_id: row.quoteId,
+              send_id: row.sendId,
+              from_address: MAIL_FROM,
+              recipients: [...row.recipients],
+              withheld: [...row.withheld],
+              subject: row.subject,
+              body: row.body,
+              outcome: row.outcome,
+              detail: row.detail,
+              sent_by: user.id,
+            })}
+            RETURNING id
+          `.pipe(Effect.orDie);
+          return inserted!.id;
+        });
+
+      /**
+       * Every check and write of a send runs first, in a savepoint, with its notifications held
+       * back; then the email goes out. Only once Microsoft has taken it is the send kept and
+       * its notifications released. When it does not go out (no mail keys here, staging held
+       * back every recipient, Microsoft refused) the savepoint is undone and only the attempt
+       * is recorded. A refusal of the send itself (won, unpriced, needs approval…) stops it
+       * before anything is emailed.
+       */
+      const email = Effect.fn("QuoteRepo.email")(function* (input: {
+        readonly quoteNo: number;
+        readonly recipients: ReadonlyArray<string>;
+        readonly subject: string;
+        readonly body: string;
+        readonly note?: string;
+      }) {
+        const recipients = yield* cleanRecipients(input.recipients);
+        const subject = input.subject.replace(/\s+/g, " ").trim();
+        const body = input.body.trim();
+        if (recipients.length === 0) {
+          return yield* new ValidationFailed({ message: "Add who to email the quote to" });
+        }
+        if (recipients.length > MAX_RECIPIENTS) {
+          return yield* new ValidationFailed({
+            message: `An email goes to at most ${MAX_RECIPIENTS} addresses`,
+          });
+        }
+        if (subject === "" || subject.length > MAX_SUBJECT) {
+          return yield* new ValidationFailed({
+            message:
+              subject === ""
+                ? "Give the email a subject"
+                : `Keep the subject under ${MAX_SUBJECT} characters`,
+          });
+        }
+        if (body === "" || body.length > MAX_BODY) {
+          return yield* new ValidationFailed({
+            message: body === "" ? "The email has no text" : "The email is too long",
+          });
+        }
+        const mailer = yield* Mailer;
+        const note = input.note?.trim() ?? "";
+        const attempt = { recipients, subject, body };
+
+        const emailId = yield* transaction(
+          Effect.gen(function* () {
+            const [{ quoteId, sendId }, jobs] = yield* holdAfterCommit(
+              recordSend({ quoteNo: input.quoteNo, recipients, note }),
+            );
+            const result: MailResult = yield* mailer.send({ to: recipients, subject, text: body });
+            if (result.outcome !== "sent") {
+              return yield* new NotDelivered({ detail: result.detail, withheld: result.withheld });
+            }
+            // Staging held some back: the send names only who got it.
+            if (result.withheld.length > 0) {
+              yield* sql`
+                UPDATE quote_sends SET recipients = ${[...result.sentTo]} WHERE id = ${sendId}
+              `.pipe(Effect.orDie);
+            }
+            yield* Effect.forEach(jobs, afterCommit, { discard: true });
+            return yield* logEmail({
+              ...attempt,
+              quoteId,
+              sendId,
+              withheld: result.withheld,
+              outcome: "sent",
+              detail: result.detail,
+            });
+          }),
+        ).pipe(
+          Effect.catchTags({
+            NotDelivered: (e) =>
+              quoteIdOf(input.quoteNo).pipe(
+                Effect.flatMap((quoteId) =>
+                  logEmail({
+                    ...attempt,
+                    quoteId,
+                    sendId: null,
+                    withheld: e.withheld,
+                    outcome: "logged",
+                    detail: e.detail,
+                  }),
+                ),
+              ),
+            MailFailed: (e) =>
+              Effect.gen(function* () {
+                yield* Effect.logWarning(`Quote email failed: ${e.message}`);
+                const quoteId = yield* quoteIdOf(input.quoteNo);
+                return yield* logEmail({
+                  ...attempt,
+                  quoteId,
+                  sendId: null,
+                  withheld: [],
+                  outcome: "failed",
+                  detail: `Couldn't send: ${e.message}`,
+                });
+              }),
+          }),
+        );
+        return { quote: yield* get(input.quoteNo), emailId };
       });
 
       /** What the item a quote became charges for a pallet now; null with no item or charge. */
@@ -2586,6 +2808,7 @@ export class QuoteRepo extends Context.Service<
         duplicate,
         remove,
         send,
+        email,
         requote,
         setStatus,
         submit,

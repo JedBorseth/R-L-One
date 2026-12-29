@@ -1,6 +1,6 @@
-import type { Quote, SentPrice } from "@rl-one/domain";
+import type { Quote, QuoteEmail, QuoteSend, SentPrice } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import { BadgeCheckIcon, MailIcon } from "lucide-react";
+import { BadgeCheckIcon, MailIcon, MailWarningIcon } from "lucide-react";
 import { Code } from "@/components/app/page";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -89,28 +89,88 @@ export function QuoteVersions({ quote }: { readonly quote: Quote }) {
   );
 }
 
-/** Each send recorded on the quote, newest first: who, when, by whom and the prices sent. */
+/** A send, with the email from orders@ that made it; or an email that did not go out. */
+type LogEntry =
+  | { readonly kind: "send"; readonly send: QuoteSend; readonly email: QuoteEmail | undefined }
+  | { readonly kind: "unsent"; readonly email: QuoteEmail };
+
+/**
+ * Each send recorded on the quote, newest first: who, when, by whom and the prices sent. A send
+ * RL One emailed from orders@ says so; an email that did not go out (email isn't set up here,
+ * staging held it back, Microsoft refused it) shows why, and recorded nothing else.
+ */
 export function SentLog({ quote }: { readonly quote: Quote }) {
-  if (quote.sends.length === 0) {
+  const entries: Array<LogEntry & { readonly at: number }> = [
+    ...quote.sends.map((send) => ({
+      kind: "send" as const,
+      send,
+      email: quote.emails.find((e) => e.sendId === send.id),
+      at: send.sentAt.getTime(),
+    })),
+    ...quote.emails
+      .filter((e) => e.sendId === null)
+      .map((email) => ({ kind: "unsent" as const, email, at: email.sentAt.getTime() })),
+  ].sort((a, b) => b.at - a.at);
+  if (entries.length === 0) {
     return <p className="text-muted-foreground text-sm">Not sent yet.</p>;
   }
   return (
     <ul className="grid gap-2" aria-label="Sent log">
-      {[...quote.sends].reverse().map((s) => (
-        <li key={s.id} className="grid gap-1 rounded-lg border px-3 py-2 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <MailIcon className="text-muted-foreground size-3.5" />
-            {/* Recipients are customer emails: empty for staff without contacts.view. */}
-            <span className="font-medium break-all">{s.recipients.join(", ") || "Sent"}</span>
-            <span className="text-muted-foreground ml-auto text-xs">
-              {formatDate(s.sentAt)}
-              {s.sentByName ? ` · ${s.sentByName}` : ""}
-            </span>
-          </div>
-          {s.note && <p className="text-muted-foreground text-xs">{s.note}</p>}
-          {s.prices.length > 0 && <p className="text-xs tabular-nums">{pricesLine(s.prices)}</p>}
-        </li>
-      ))}
+      {entries.map((entry) =>
+        entry.kind === "send" ? (
+          <SendEntry key={`s${entry.send.id}`} send={entry.send} email={entry.email} />
+        ) : (
+          <UnsentEntry key={`e${entry.email.id}`} email={entry.email} />
+        ),
+      )}
     </ul>
+  );
+}
+
+function SendEntry({
+  send: s,
+  email,
+}: {
+  readonly send: QuoteSend;
+  readonly email: QuoteEmail | undefined;
+}) {
+  return (
+    <li className="grid gap-1 rounded-lg border px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <MailIcon className="text-muted-foreground size-3.5" />
+        {/* Recipients are customer emails: empty for staff without contacts.view. */}
+        <span className="font-medium break-all">{s.recipients.join(", ") || "Sent"}</span>
+        {email && <span className="text-muted-foreground text-xs">Emailed from orders@</span>}
+        <span className="text-muted-foreground ml-auto text-xs">
+          {formatDate(s.sentAt)}
+          {s.sentByName ? ` · ${s.sentByName}` : ""}
+        </span>
+      </div>
+      {email && <p className="text-muted-foreground text-xs">Subject: {email.subject}</p>}
+      {email?.detail && <p className="text-muted-foreground text-xs">{email.detail}</p>}
+      {s.note && <p className="text-muted-foreground text-xs">{s.note}</p>}
+      {s.prices.length > 0 && <p className="text-xs tabular-nums">{pricesLine(s.prices)}</p>}
+    </li>
+  );
+}
+
+function UnsentEntry({ email }: { readonly email: QuoteEmail }) {
+  return (
+    <li className="text-muted-foreground grid gap-1 rounded-lg border border-dashed px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <MailWarningIcon
+          className={cn("size-3.5", email.outcome === "failed" && "text-destructive")}
+        />
+        <span className="break-all">
+          {email.outcome === "failed" ? "Email failed" : "Email not sent"}
+          {email.recipients.length > 0 && <>: {email.recipients.join(", ")}</>}
+        </span>
+        <span className="ml-auto text-xs">
+          {formatDate(email.sentAt)}
+          {email.sentByName ? ` · ${email.sentByName}` : ""}
+        </span>
+      </div>
+      <p className="text-xs">{email.detail}</p>
+    </li>
   );
 }

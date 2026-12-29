@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import {
+  newCustomer,
+  newQuote,
+  openQuote,
+  openQuoteTab,
+  rpc,
+  sendButton,
+} from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+interface QuoteRead {
+  readonly status: string;
+  readonly sends: ReadonlyArray<unknown>;
+  readonly emails: ReadonlyArray<{
+    readonly outcome: string;
+    readonly subject: string;
+    readonly recipients: ReadonlyArray<string>;
+  }>;
+}
+
+// The browser tests run without the mail keys (docs/email.md), as `alchemy dev` does: the email
+// path is all there, but nothing goes out and nothing is recorded on the quote.
+test("emails a quote from orders@, and says so when email isn't set up here", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
+  await openQuote(page, quote);
+
+  await sendButton(page).click();
+  const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
+  // Recording a send you made yourself stays the first choice, with Copy quote text.
+  await expect(send.getByRole("tab", { name: "I sent it myself" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(send.getByRole("button", { name: "Copy quote text" })).toBeVisible();
+
+  await send.getByRole("tab", { name: "Email from orders@" }).click();
+  await expect(send.getByRole("button", { name: "Copy quote text" })).toHaveCount(0);
+  await expect(send).toContainText("It goes from orders@rlpackaging.ca");
+  await send.getByRole("textbox", { name: "To", exact: true }).fill("zz.buyer@example.com");
+  await expect(send.getByRole("textbox", { name: "Subject" })).toHaveValue(
+    `Quote ${quote.reference}`,
+  );
+  // The message is the quote text, ready to change.
+  const message = send.getByRole("textbox", { name: "Message" });
+  await expect(message).toHaveValue(new RegExp(`^Quote ${quote.reference}`));
+  await expect(message).toHaveValue(/Prices in CAD, valid until/);
+  await message.fill(`${await message.inputValue()}\n\nZZ thanks for asking`);
+  await send.getByRole("button", { name: "Send email" }).click();
+
+  const notSent = send.getByRole("alert");
+  await expect(notSent).toContainText("Not sent: email isn't set up here");
+  await expect(notSent).toContainText("Nothing was recorded on the quote");
+  await send.getByRole("button", { name: "Cancel" }).click();
+  await expect(send).toHaveCount(0);
+
+  // Still a draft, still to send; the attempt is in the sent log.
+  await expect(sendButton(page)).toBeVisible();
+  await openQuoteTab(page, "History");
+  const log = page.getByRole("list", { name: "Sent log" });
+  await expect(log).toContainText("Email not sent: zz.buyer@example.com");
+  await expect(log).toContainText("Not sent: email isn't set up here");
+
+  const read = await rpc<QuoteRead>(request, "getQuote", { quoteNo: quote.quoteNo });
+  expect(read.status).toBe("draft");
+  expect(read.sends).toEqual([]);
+  expect(read.emails).toEqual([
+    expect.objectContaining({
+      outcome: "logged",
+      subject: `Quote ${quote.reference}`,
+      recipients: ["zz.buyer@example.com"],
+    }),
+  ]);
+});

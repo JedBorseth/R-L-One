@@ -42,3 +42,18 @@ export const runAfterCommit = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.
     }
     return result;
   });
+
+/**
+ * Runs `effect` with the jobs it leaves `afterCommit` held back, and returns them beside its
+ * result. For work in a savepoint that may yet be rolled back (an email Microsoft may refuse):
+ * pass the jobs to `afterCommit` once it is kept, and drop them if it is undone, so nobody is
+ * told about a change that never happened.
+ */
+export const holdAfterCommit = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<readonly [A, ReadonlyArray<Job>], E, R> =>
+  Effect.gen(function* () {
+    const jobs: Array<Job> = [];
+    const result = yield* Effect.provideService(effect, PendingJobs, jobs);
+    return [result, jobs] as const;
+  });

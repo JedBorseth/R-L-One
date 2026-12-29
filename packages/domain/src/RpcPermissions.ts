@@ -866,6 +866,7 @@ export const RPC_PERMISSIONS = {
   deleteQuote: "estimating.edit",
   setQuoteStatus: "estimating.edit",
   sendQuote: "estimating.edit",
+  emailQuote: "estimating.edit",
   requoteQuote: "estimating.edit",
   submitQuote: "estimating.edit",
   markQuoteAiReviewed: "estimating.edit",

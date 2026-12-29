@@ -1,11 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, Quote } from "@rl-one/domain";
+import type { CustomerCode, Quote, QuoteEmail } from "@rl-one/domain";
 import { quoteEngine } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ClipboardCopyIcon } from "lucide-react";
+import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,17 +18,22 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { contactsAtom } from "@/rpc/customers";
-import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
+import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { formatQuotedUnitPrice } from "./price-table";
 import { copyBreaks } from "./quote-document";
 
+/** The one address RL One emails from (the server's rule; shown here only). */
+const ORDERS_MAILBOX = "orders@rlpackaging.ca";
+
 /**
- * Record a send: who the quote went to, a note, and (kept by the server) the prices as they
- * went. Staff send the email themselves from their own mailbox; this is the log of it. A draft
+ * Send the quote and record the send: who it went to, a note, and (kept by the server) the
+ * prices as they went. Either RL One emails the quote text from orders@ and records the send
+ * once it has gone, or staff send it from their own mailbox and record it here. A draft
  * becomes sent; a sent quote gets another entry.
  */
 export function SendQuoteDialog({
@@ -50,8 +56,9 @@ export function SendQuoteDialog({
             {first ? "Send" : "Log another send of"} quote {quote.reference}
           </DialogTitle>
           <DialogDescription>
-            Email the quote from your own mailbox (print it to PDF, or paste the quote text), then
-            record who it went to. The prices as sent are kept with the record.
+            Email it from {ORDERS_MAILBOX} here, or send it from your own mailbox (print it to PDF,
+            or paste the quote text) and record who it went to. The prices as sent are kept with the
+            record.
           </DialogDescription>
         </DialogHeader>
         {open && <SendForm quote={quote} onCancel={() => onOpenChange(false)} onDone={onDone} />}
@@ -91,6 +98,13 @@ export function quoteText(quote: Quote): string {
   return lines.join("\n");
 }
 
+/** Splits typed addresses on commas, semicolons and spaces. */
+const addressList = (typed: string) =>
+  typed
+    .split(/[,;\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => s !== "");
+
 function SendForm({
   quote,
   onCancel,
@@ -101,13 +115,21 @@ function SendForm({
   readonly onDone: (quote: Quote) => void;
 }) {
   const send = useAtomSet(sendQuoteMutation, { mode: "promiseExit" });
+  const emailQuote = useAtomSet(emailQuoteMutation, { mode: "promiseExit" });
+  const [mode, setMode] = useState<"record" | "email">("record");
   const [recipients, setRecipients] = useState("");
   const [touched, setTouched] = useState(false);
   const [note, setNote] = useState("");
+  const [subject, setSubject] = useState(`Quote ${quote.reference}`);
+  const [body, setBody] = useState(() => quoteText(quote));
+  const [notSent, setNotSent] = useState<QuoteEmail | null>(null);
   const [pending, setPending] = useState(false);
   const toId = useId();
   const noteId = useId();
+  const subjectId = useId();
+  const bodyId = useId();
   const first = quote.status === "draft";
+  const emailing = mode === "email";
 
   const copy = async () => {
     try {
@@ -118,15 +140,7 @@ function SendForm({
     }
   };
 
-  const submit = async () => {
-    const list = recipients
-      .split(/[,;\s]+/)
-      .map((s) => s.trim())
-      .filter((s) => s !== "");
-    if (list.length === 0) {
-      toast.error("Add who the quote went to");
-      return;
-    }
+  const record = async (list: ReadonlyArray<string>) => {
     setPending(true);
     const exit = await send({
       payload: {
@@ -146,12 +160,56 @@ function SendForm({
     toast.error("Couldn't record the send", { description: describeExit(exit) ?? undefined });
   };
 
+  const email = async (list: ReadonlyArray<string>) => {
+    if (subject.trim() === "" || body.trim() === "") {
+      toast.error(subject.trim() === "" ? "Give the email a subject" : "The email has no text");
+      return;
+    }
+    setPending(true);
+    setNotSent(null);
+    const exit = await emailQuote({
+      payload: {
+        quoteNo: quote.quoteNo,
+        recipients: list,
+        subject: subject.trim(),
+        body,
+        ...(note.trim() === "" ? {} : { note: note.trim() }),
+      },
+      reactivityKeys: quoteKeys(quote.quoteNo),
+    });
+    setPending(false);
+    if (Exit.isFailure(exit)) {
+      toast.error("Couldn't send the quote", { description: describeExit(exit) ?? undefined });
+      return;
+    }
+    const { quote: updated, email: sent } = exit.value;
+    if (sent.outcome !== "sent") {
+      // Nothing went out, so nothing was recorded on the quote: say why and stay open.
+      setNotSent(sent);
+      return;
+    }
+    toast.success(`Quote ${quote.reference} emailed`, {
+      description: sent.detail || undefined,
+    });
+    onDone(updated);
+    onCancel();
+  };
+
+  const submit = () => {
+    const list = addressList(recipients);
+    if (list.length === 0) {
+      toast.error(emailing ? "Add who to email the quote to" : "Add who the quote went to");
+      return;
+    }
+    void (emailing ? email(list) : record(list));
+  };
+
   return (
     <form
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        submit();
       }}
     >
       {quote.customerCode !== null && quote.contactId !== null && !touched && (
@@ -161,9 +219,21 @@ function SendForm({
           onEmail={setRecipients}
         />
       )}
+      <Tabs
+        value={mode}
+        onValueChange={(v) => {
+          setMode(v === "email" ? "email" : "record");
+          setNotSent(null);
+        }}
+      >
+        <TabsList aria-label="How the quote goes">
+          <TabsTrigger value="record">I sent it myself</TabsTrigger>
+          <TabsTrigger value="email">Email from orders@</TabsTrigger>
+        </TabsList>
+      </Tabs>
       <SentPrices quote={quote} />
       <div className="grid gap-2">
-        <Label htmlFor={toId}>Sent to</Label>
+        <Label htmlFor={toId}>{emailing ? "To" : "Sent to"}</Label>
         <Input
           id={toId}
           value={recipients}
@@ -174,32 +244,84 @@ function SendForm({
           placeholder="buyer@example.com, another@example.com"
           autoComplete="off"
         />
-        <p className="text-muted-foreground text-xs">Email addresses, separated by commas.</p>
+        <p className="text-muted-foreground text-xs">
+          Email addresses, separated by commas.
+          {emailing && <> It goes from {ORDERS_MAILBOX}, and replies come back there.</>}
+        </p>
       </div>
+      {emailing && (
+        <>
+          <div className="grid gap-2">
+            <Label htmlFor={subjectId}>Subject</Label>
+            <Input
+              id={subjectId}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={bodyId}>Message</Label>
+            <Textarea
+              id={bodyId}
+              rows={10}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              className="font-mono text-xs"
+            />
+            <p className="text-muted-foreground text-xs">
+              The quote text, as Copy quote text gives it. Change anything before you send. No PDF
+              is attached.
+            </p>
+          </div>
+        </>
+      )}
       <div className="grid gap-2">
         <Label htmlFor={noteId}>
           Note <span className="text-muted-foreground font-normal">(optional)</span>
         </Label>
         <Textarea
           id={noteId}
-          rows={3}
+          rows={emailing ? 2 : 3}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="What you told them, follow-up date…"
+          placeholder={
+            emailing ? "For the sent log, not the email" : "What you told them, follow-up date…"
+          }
         />
       </div>
+      {notSent !== null && (
+        <Alert variant={notSent.outcome === "failed" ? "destructive" : "default"}>
+          <MailWarningIcon />
+          <AlertTitle>{notSent.outcome === "failed" ? "Couldn't send" : "Not sent"}</AlertTitle>
+          <AlertDescription>
+            {notSent.detail || "The email didn't go out."} Nothing was recorded on the quote.
+          </AlertDescription>
+        </Alert>
+      )}
       <DialogFooter className="gap-2 sm:justify-between">
-        <Button type="button" variant="ghost" onClick={copy}>
-          <ClipboardCopyIcon />
-          Copy quote text
-        </Button>
+        {emailing ? (
+          <span />
+        ) : (
+          <Button type="button" variant="ghost" onClick={copy}>
+            <ClipboardCopyIcon />
+            Copy quote text
+          </Button>
+        )}
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
             Cancel
           </Button>
-          <Button type="submit" disabled={pending}>
-            {pending ? "Saving…" : first ? "Mark sent" : "Record send"}
-          </Button>
+          {emailing ? (
+            <Button type="submit" disabled={pending}>
+              <SendIcon />
+              {pending ? "Sending…" : "Send email"}
+            </Button>
+          ) : (
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving…" : first ? "Mark sent" : "Record send"}
+            </Button>
+          )}
         </div>
       </DialogFooter>
     </form>

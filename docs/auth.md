@@ -66,7 +66,8 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
 (`packages/domain/src/StatusLink.ts`, `apps/server/src/status-links/`).
 
 - **Who makes them.** Staff create a link from a sales order (one order) or from a customer
-  (every open order of that customer), copy it and send it themselves; RL One sends no email.
+  (every open order of that customer), copy it and send it themselves; RL One does not email
+  links (the only email it sends is a quote, always from orders@rlpackaging.ca, [email.md](email.md)).
   Staff see who created each link, when it expires, when it was last opened and how often,
   and who revoked it. Making, listing, replacing and revoking links are staff RPCs (`StatusLinkRpcs`,
   behind the middleware).
@@ -324,6 +325,10 @@ Then set, in GitHub (Settings → Secrets and variables → Actions):
 
 Until all three are set, the sign-in page says Microsoft sign-in isn't configured. To try it
 locally, put the same three in `.env` before `pnpm dev`.
+
+Email from orders@rlpackaging.ca uses a second Entra app, "RL-One Emails", in the same tenant
+(`MAIL_CLIENT_ID`, `MAIL_CLIENT_SECRET`): it can only send as that shared mailbox and plays no
+part in sign-in. Never reuse one app's keys for the other ([email.md](email.md)).
 
 ## Local dev and tests
 
