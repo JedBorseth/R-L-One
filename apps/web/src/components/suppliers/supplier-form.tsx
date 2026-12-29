@@ -411,12 +411,10 @@ const SupplierFields = withForm({
                 </>
               )}
             </div>
-          </FormSection>
-          {mode === "edit" && (
-            <FormSection title="Notes">
+            {mode === "edit" && (
               <AppField name="notes">{(f) => <f.TextareaField label="Notes" />}</AppField>
-            </FormSection>
-          )}
+            )}
+          </FormSection>
         </FormColumn>
         <FormColumn>
           <FormSection title="Contact and address" help={HELP_CONTACT}>
