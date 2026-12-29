@@ -35,8 +35,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatNumber, text } from "@/lib/format";
+import { palletTypesAtom } from "@/rpc/specs";
 import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
+import { NO_PALLET_TYPE, newPalletCostPlaceholder, palletTypeOptions } from "./model";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** A number typed in a field, or `undefined` when it is blank or not a number. */
@@ -49,8 +51,8 @@ const numberOf = (value: string) => {
 
 /**
  * Adjust Pallet Stock (`PCKt010`): a new quantity for each of the part's pallets (0 empties
- * one) and new pallets to add (number of pallets × quantity, with location, reference, job and
- * cost), saved with one reason, all or nothing.
+ * one) and new pallets to add (number of pallets × quantity, with location, pallet type,
+ * reference, job and cost), saved with one reason, all or nothing.
  */
 export function AdjustPalletsDialog({
   part,
@@ -80,11 +82,18 @@ function AdjustPalletsBody({
   const adjust = useAtomSet(adjustPalletStockAtom, { mode: "promiseExit" });
   const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
   const reasons = AsyncResult.getOrElse(useAtomValue(reasonCodesAtom), () => []);
+  const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
+  // The pallets' types are listed once any pallet has one or there are types to give.
+  const showTypes = palletTypes.length > 0 || part.pallets.some((p) => p.palletTypeCode !== null);
   const shared = isSharedStock(part.kind);
 
-  const [quantities, setQuantities] = useState<Record<number, string>>(() =>
-    Object.fromEntries(part.pallets.map((p) => [p.id, String(p.quantity)])),
-  );
+  /**
+   * The quantities typed, each with what the pallet held at the time. The others follow the
+   * pallet, so stock somebody else moves while this is open is not put back.
+   */
+  const [quantities, setQuantities] = useState<
+    Record<number, { readonly text: string; readonly was: number }>
+  >({});
   const [addCount, setAddCount] = useState("");
   const [addQty, setAddQty] = useState("");
   // New pallets start at the user's default location, else the default cost centre's.
@@ -92,6 +101,7 @@ function AdjustPalletsBody({
   const [chosenLocation, setAddLocation] = useState<string | null>(null);
   const addLocation = chosenLocation ?? defaultLocation ?? "";
   const [addReference, setAddReference] = useState("");
+  const [addPalletType, setAddPalletType] = useState(NO_PALLET_TYPE);
   const [addJob, setAddJob] = useState("");
   const [addCost, setAddCost] = useState("");
   const [reasonCode, setReasonCode] = useState("");
@@ -102,14 +112,25 @@ function AdjustPalletsBody({
 
   const save = async () => {
     setError(null);
+    const gone = Object.keys(quantities).find((id) => !part.pallets.some((p) => p.id === +id));
+    if (gone !== undefined) {
+      setError(
+        `Pallet #${gone} has been emptied by somebody else. Check the stock and start again.`,
+      );
+      return;
+    }
     const changes = [];
     for (const pallet of part.pallets) {
-      const quantity = numberOf(quantities[pallet.id] ?? "");
+      const typed = quantities[pallet.id];
+      if (typed === undefined) continue;
+      const quantity = numberOf(typed.text);
       if (quantity === undefined || quantity < 0) {
         setError(`Enter a quantity of 0 or more for pallet #${pallet.id}.`);
         return;
       }
-      if (quantity !== pallet.quantity) changes.push({ palletId: pallet.id, quantity });
+      if (quantity !== typed.was) {
+        changes.push({ palletId: pallet.id, quantity, was: typed.was });
+      }
     }
     const count = numberOf(addCount);
     const each = numberOf(addQty);
@@ -159,6 +180,9 @@ function AdjustPalletsBody({
                 pallets: count,
                 quantity: each,
                 ...(addLocation ? { locationCode: addLocation } : {}),
+                ...(palletTypes.length > 0 && addPalletType !== NO_PALLET_TYPE
+                  ? { palletTypeCode: addPalletType }
+                  : {}),
                 ...(reference ? { reference } : {}),
                 ...(job ? { worksOrderNo: Number(job) } : {}),
                 ...(cost !== undefined ? { unitCost: cost } : {}),
@@ -202,6 +226,7 @@ function AdjustPalletsBody({
               <TableRow>
                 <TableHead>Pallet</TableHead>
                 <TableHead>Location</TableHead>
+                {showTypes && <TableHead>Type</TableHead>}
                 <TableHead>Reference</TableHead>
                 <TableHead>Job</TableHead>
                 <TableHead className="text-right">Now</TableHead>
@@ -213,6 +238,7 @@ function AdjustPalletsBody({
                 <TableRow key={p.id}>
                   <TableCell className="font-mono">{p.id}</TableCell>
                   <TableCell>{p.locationCode}</TableCell>
+                  {showTypes && <TableCell>{text(p.palletTypeCode)}</TableCell>}
                   <TableCell>{text(p.reference)}</TableCell>
                   <TableCell>{p.worksOrderNo ?? "Free"}</TableCell>
                   <TableCell className="text-right tabular-nums">
@@ -223,8 +249,13 @@ function AdjustPalletsBody({
                       aria-label={`New quantity for pallet ${p.id}`}
                       inputMode="decimal"
                       className="text-right"
-                      value={quantities[p.id] ?? ""}
-                      onChange={(e) => setQuantities((q) => ({ ...q, [p.id]: e.target.value }))}
+                      value={quantities[p.id]?.text ?? String(p.quantity)}
+                      onChange={(e) =>
+                        setQuantities((q) => ({
+                          ...q,
+                          [p.id]: { text: e.target.value, was: p.quantity },
+                        }))
+                      }
                     />
                   </TableCell>
                 </TableRow>
@@ -296,13 +327,30 @@ function AdjustPalletsBody({
                 onChange={(e) => setAddJob(e.target.value)}
               />
             </Field>
+            {palletTypes.length > 0 && (
+              <Field>
+                <FieldLabel htmlFor="add-pallet-type">Pallet type</FieldLabel>
+                <Select value={addPalletType} onValueChange={setAddPalletType}>
+                  <SelectTrigger id="add-pallet-type" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {palletTypeOptions(palletTypes).map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             {showCosts && (
               <Field>
                 <FieldLabel htmlFor="add-cost">Cost per unit</FieldLabel>
                 <Input
                   id="add-cost"
                   inputMode="decimal"
-                  placeholder={part.sheetCost === null ? "0" : String(part.sheetCost)}
+                  placeholder={newPalletCostPlaceholder(part)}
                   value={addCost}
                   onChange={(e) => setAddCost(e.target.value)}
                 />

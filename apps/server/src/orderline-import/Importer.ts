@@ -37,6 +37,7 @@ import {
   importSuppliers,
   loadMasterIds,
   loadReferenceCodes,
+  mergePalletSizes,
   REFERENCE_NOT_IMPORTED,
 } from "./master.ts";
 import {
@@ -44,6 +45,7 @@ import {
   ITEM_NUMBER_WARNINGS,
   loadKeys,
   newRun,
+  RENAMED_WARNING,
   type Run,
   SPEC_SIZE_WARNING,
 } from "./Run.ts";
@@ -128,7 +130,11 @@ export const NOT_IMPORTED: ReadonlyArray<string> = [
   "CRM task assignees (kept as a note; assign them to RL One users)",
 ];
 
-const LISTED_IN_FULL = new Set<string>([...Object.values(ITEM_NUMBER_WARNINGS), SPEC_SIZE_WARNING]);
+const LISTED_IN_FULL = new Set<string>([
+  ...Object.values(ITEM_NUMBER_WARNINGS),
+  SPEC_SIZE_WARNING,
+  RENAMED_WARNING,
+]);
 
 /** Rolls a dry run back with its report. */
 class DryRun extends Schema.TaggedError<DryRun>()("DryRun", {}) {}
@@ -153,6 +159,7 @@ const steps: ReadonlyArray<(run: Run) => Effect.Effect<unknown, SqlError>> = [
   importInvoices,
   importCrmTasks,
   markHouseAccount,
+  mergePalletSizes,
 ];
 
 export class OrderlineImport extends Context.Service<

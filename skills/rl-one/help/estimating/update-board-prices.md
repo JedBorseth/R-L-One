@@ -19,6 +19,8 @@ costing use it. Needs `setup.edit` (Manager, Admin).
 4. Check the preview: each grade and tier, old and new price and the change. Rows it can't match
    to a grade are flagged "not matched"; tick **Add unmatched rows as new grades** to add them.
    Blank cells become "price on request".
+   A price below zero, or one that can't be read (12,50), is listed by grade and tier, and
+   nothing can be applied until it is put right in the box.
 5. Click **Apply and save**. The book is saved with the new prices; the old version goes to
    its **History**.
 6. Check the **Adders** and **Tiers & rules** tabs for anything else on the list that changed,

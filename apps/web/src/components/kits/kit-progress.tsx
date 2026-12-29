@@ -68,7 +68,9 @@ export function KitProgressPanel({
           {formatInteger(kit.assembledQty)} of {formatInteger(kit.quantity)} kits assembled ·{" "}
           {formatInteger(kit.readyQty)} ready to assemble ·{" "}
           {kit.assemblySteps > 0
-            ? `assembly labour ${formatMoney(kit.labourEach)} a kit`
+            ? kit.labourEach === null
+              ? "hand assembled"
+              : `assembly labour ${formatMoney(kit.labourEach)} a kit`
             : "packed together, no assembly step"}
           {!kit.useComponentStock && " · every component made new, none from stock"}
         </>

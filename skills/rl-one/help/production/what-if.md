@@ -19,7 +19,11 @@ Production → **Planning** → **What if**. Anyone who can see production can t
 
 1. Press **What if**. A bar says "What-if." and nothing is saved.
 2. Drag cards as usual. The board shows the hours and flags the moves would give.
-3. Press **Save moves** to keep them all, or **Discard** to throw them away.
+3. Press **Save moves** to keep them all, or **Discard** to throw them away. If somebody else has
+   moved one of those jobs meanwhile, nothing is saved and the jobs are named: press **Save
+   anyway** to put them where you have them, or **Discard**.
+
+Leaving Planning with moves not saved asks first.
 
 ## Good to know
 

@@ -49,6 +49,7 @@ export const PANEL_IDS = [
   "orderStages",
   "supplierOnTime",
   "printBoardOrders",
+  "boardDecisionsSentBack",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
@@ -90,9 +91,10 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
   overview: {
     label: "Overview",
     description: "Here's how the plant and the order book look today.",
-    queues: HAND_OFFS,
+    queues: ["floorProblemsOpen", ...HAND_OFFS],
     panels: [
       "queues",
+      "boardDecisionsSentBack",
       "printBoardOrders",
       "morning",
       "orderStages",
@@ -122,6 +124,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     ],
     panels: [
       "queues",
+      "boardDecisionsSentBack",
       "myOrders",
       "followedOrders",
       "quoteFollowUps",
@@ -151,6 +154,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     label: "Production",
     description: "What's behind, what's coming up and how the machines did this week.",
     queues: [
+      "floorProblemsOpen",
       "planArrears",
       "jobsWithoutRoute",
       "boardDecisionsAwaiting",
@@ -165,13 +169,14 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
   shopfloor: {
     label: "Shop floor",
     description: "The jobs behind, the board to issue and the work booked to stock.",
-    queues: ["boardToIssue", "jobsToBookToStock"],
+    queues: ["floorProblemsOpen", "boardToIssue", "jobsToBookToStock"],
     panels: ["shortcuts", "queues", "late", "productionLoad", "morning"],
   },
   purchasing: {
     label: "Purchasing",
     description: "Board and parts to order, goods due in and what's ready to go out.",
     queues: [
+      "floorProblemsOpen",
       "boardDecisionsAwaiting",
       "boardDecisionsToProcess",
       "boardDecisionsReturned",
@@ -196,6 +201,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     ],
     panels: [
       "queues",
+      "boardDecisionsSentBack",
       "printBoardOrders",
       "supplierOnTime",
       "lowStock",

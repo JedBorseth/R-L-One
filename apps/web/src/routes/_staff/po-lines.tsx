@@ -1,10 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type IsoDate, type PurchaseOrderBookLine, PurchaseOrderType } from "@rl-one/domain";
 import { purchaseOrderCategories, purchaseOrderTypes } from "@rl-one/domain/literals";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { DownloadIcon } from "lucide-react";
+import { CircleAlertIcon, DownloadIcon, Loader2Icon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { EmptyMessage } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DataTableLoadMore } from "@/components/data-table/infinite";
 import {
   CheckboxFilter,
   DateFilter,
@@ -23,18 +27,22 @@ import {
 } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
-import { QueryView } from "@/components/query-view";
+import { LoadingRows } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { date, label, money, qty, text } from "@/lib/format";
+import { date, label, money, price, qty, text } from "@/lib/format";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
 import { buyersAtom } from "@/rpc/suppliers";
-import { RlOneClient } from "@/rpc-client";
 
-const LIMIT = 200;
+/** The order book loads a page of lines at a time as it is scrolled, however long it is. */
+const orderBookPaging = {
+  reactivityKeys: [purchasingKey],
+  rowKey: (line: PurchaseOrderBookLine) => line.id,
+};
 
 const poLinesSearch = searchParams({
   supplier: string,
@@ -133,7 +141,33 @@ const statusColumn: Column<PurchaseOrderBookLine> = {
   cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
 };
 
+/** What a line's price is for: "/ MSF" (board), "/ ton" (rolls), else its unit ("/ EAC"). */
+const priceBasisText = (l: PurchaseOrderBookLine) =>
+  l.priceBasis === "per_msf"
+    ? "/ MSF"
+    : l.priceBasis === "per_ton"
+      ? "/ ton"
+      : `/ ${l.unitCode || "unit"}`;
+
 const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
+  {
+    // OrderlineBOX's PO lines by supplier (`PCKe007`) list each line's price and unit. The
+    // price is before the line's discount; Value beside it is after.
+    header: "Price",
+    priority: 2,
+    cell: (l) =>
+      l.price === null ? (
+        "—"
+      ) : (
+        <span className="whitespace-nowrap">
+          {price(l.price)} <span className="text-muted-foreground">{priceBasisText(l)}</span>
+          {l.discountPct > 0 && (
+            <span className="text-muted-foreground"> less {qty(l.discountPct)}%</span>
+          )}
+        </span>
+      ),
+    numeric: true,
+  },
   { header: "Value", priority: 2, cell: (l) => money(l.value), numeric: true },
   {
     header: "Expected",
@@ -214,7 +248,17 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
       "Unit",
       "Received",
       "Outstanding",
-      ...(showCosts ? ["Value", "Expected value", "Received value", "Invoiced value"] : []),
+      ...(showCosts
+        ? [
+            "Price",
+            "Price per",
+            "Discount %",
+            "Value",
+            "Expected value",
+            "Received value",
+            "Invoiced value",
+          ]
+        : []),
       "Supplier invoices",
       "Invoiced quantity",
       "Invoice complete",
@@ -243,7 +287,17 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
       l.unitCode,
       l.receivedQty,
       l.outstandingQty,
-      ...(showCosts ? [l.value, l.expectedValue, l.receivedValue, l.invoicedValue] : []),
+      ...(showCosts
+        ? [
+            l.price,
+            priceBasisText(l).slice(2),
+            l.discountPct,
+            l.value,
+            l.expectedValue,
+            l.receivedValue,
+            l.invoicedValue,
+          ]
+        : []),
       l.invoices.map((invoice) => invoice.invoiceNo).join(" "),
       l.invoicedQty,
       l.invoiceComplete ? "Yes" : "No",
@@ -267,27 +321,6 @@ function PoLinesPage() {
         (b) => [b.code, b.description ? `${b.code} · ${b.description}` : b.code] as const,
       )
     : [];
-
-  const job = Number(search.job);
-  const atom = RlOneClient.query(
-    "listPurchaseOrderLines",
-    {
-      ...(search.supplier ? { supplierCode: search.supplier } : {}),
-      ...(search.buyer ? { buyerCode: search.buyer } : {}),
-      ...(search.type ? { type: search.type } : {}),
-      ...(search.all ? {} : { outstandingOnly: true }),
-      ...(search.category ? { category: search.category } : {}),
-      ...(search.orderedFrom ? { orderedFrom: search.orderedFrom as IsoDate } : {}),
-      ...(search.orderedTo ? { orderedTo: search.orderedTo as IsoDate } : {}),
-      ...(search.dueFrom ? { dueFrom: search.dueFrom as IsoDate } : {}),
-      ...(search.dueTo ? { dueTo: search.dueTo as IsoDate } : {}),
-      ...(Number.isInteger(job) && job > 0 ? { worksOrderNo: job } : {}),
-      ...(search.unacked ? { unacknowledgedOnly: true } : {}),
-      ...(search.sort ? { sortBy: search.sort } : {}),
-      limit: LIMIT,
-    },
-    { reactivityKeys: [purchasingKey] },
-  );
 
   return (
     <Page
@@ -365,32 +398,87 @@ function PoLinesPage() {
               onChange={(sort) => setSearch({ sort })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <div className="space-y-3">
-                <div className="flex justify-end">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={rows.length === 0}
-                    onClick={() => downloadCsv("po-order-book.csv", orderBookCsv(rows, showCosts))}
-                  >
-                    <DownloadIcon />
-                    Download CSV
-                  </Button>
-                </div>
-                <DataTable
-                  rows={rows}
-                  columns={columnsFor(showCosts, canEdit)}
-                  rowKey={(l) => l.id}
-                  limit={LIMIT}
-                  empty="No purchase order lines match."
-                />
-              </div>
-            )}
-          </QueryView>
+          <ClientOnly fallback={<LoadingRows />}>
+            <OrderBookLines search={search} showCosts={showCosts} canEdit={canEdit} />
+          </ClientOnly>
         </div>
       </Section>
     </Page>
   );
+}
+
+/**
+ * The lines that match, a page at a time as the list is scrolled (queries run in the browser
+ * only, so this sits in `ClientOnly`).
+ */
+function OrderBookLines({
+  search,
+  showCosts,
+  canEdit,
+}: {
+  readonly search: ReturnType<typeof Route.useSearch>;
+  readonly showCosts: boolean;
+  readonly canEdit: boolean;
+}) {
+  const job = Number(search.job);
+  const payload: PagedPayload<"pagePurchaseOrderLines"> = {
+    ...(search.supplier ? { supplierCode: search.supplier } : {}),
+    ...(search.buyer ? { buyerCode: search.buyer } : {}),
+    ...(search.type ? { type: search.type } : {}),
+    ...(search.all ? {} : { outstandingOnly: true }),
+    ...(search.category ? { category: search.category } : {}),
+    ...(search.orderedFrom ? { orderedFrom: search.orderedFrom as IsoDate } : {}),
+    ...(search.orderedTo ? { orderedTo: search.orderedTo as IsoDate } : {}),
+    ...(search.dueFrom ? { dueFrom: search.dueFrom as IsoDate } : {}),
+    ...(search.dueTo ? { dueTo: search.dueTo as IsoDate } : {}),
+    ...(Number.isInteger(job) && job > 0 ? { worksOrderNo: job } : {}),
+    ...(search.unacked ? { unacknowledgedOnly: true } : {}),
+    ...(search.sort ? { sortBy: search.sort } : {}),
+  };
+  const list = useInfiniteList("pagePurchaseOrderLines", payload, orderBookPaging);
+  // The file holds every line that matches, not only the ones scrolled to.
+  const [exporting, setExporting] = useState(false);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      downloadCsv("po-order-book.csv", orderBookCsv(await list.fetchAll(), showCosts));
+    } catch {
+      toast.error("Couldn't export the order book. Try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return AsyncResult.builder(list.result)
+    .onInitial(() => <LoadingRows />)
+    .onFailure(() => (
+      <EmptyMessage
+        icon={CircleAlertIcon}
+        title="Couldn't load the order book"
+        description="The server did not answer. Check your connection and reload the page."
+      />
+    ))
+    .onSuccess(({ rows }) => (
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={rows.length === 0 || exporting}
+            onClick={() => void exportCsv()}
+          >
+            {exporting ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+            Download CSV
+          </Button>
+        </div>
+        <DataTable
+          rows={rows}
+          columns={columnsFor(showCosts, canEdit)}
+          rowKey={(l) => l.id}
+          empty="No purchase order lines match."
+        />
+        {rows.length > 0 && <DataTableLoadMore list={list} noun="lines" />}
+      </div>
+    ))
+    .render();
 }

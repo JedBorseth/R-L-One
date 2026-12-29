@@ -27,14 +27,14 @@ Up to 200 lines:
 | Description | What it is. |
 | Customer ref | What the customer calls the item (BOX32), from the item. |
 | Qty, Shipped, Outstanding | Ordered, shipped so far, still to ship. |
-| Value | Hidden without `prices.view`. |
+| Value | In the order's currency: US dollars are marked USD. Hidden without `prices.view`. |
 | Due | The next date to ship (the next call-off's, for a line with call-offs). |
 | Job | Its works order. |
 | Status | Open, Complete or Cancelled. |
 
 ## Filters
 
-- **Customer code**.
+- **Customer code**: the code, like ZZACME, not the name.
 - **Status**: Open, Complete, Cancelled.
 - **Due from** / **Due to**.
 - **Ordered from** / **Ordered to**.

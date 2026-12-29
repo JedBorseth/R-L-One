@@ -196,6 +196,18 @@ export type PurchaseLineChange = typeof PurchaseLineChange.Type;
 // ---------------------------------------------------------------------------------------
 // Outputs
 
+/**
+ * The delivery trip an order line is planned on before it ships (`planOrderLines`,
+ * docs/transport.md): `planned` while the trip is being built, `dispatched` once its truck
+ * has left. A trip marked done gives its lines back, so it never shows here.
+ */
+export const OrderLineTrip = Schema.Struct({
+  tripNo: RowId,
+  tripDate: IsoDate,
+  status: Schema.Literals(["planned", "dispatched"]),
+});
+export type OrderLineTrip = typeof OrderLineTrip.Type;
+
 export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine")({
   id: RowId,
   orderNo: Schema.Int,
@@ -218,6 +230,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   quantity: Schema.Number,
   /** The order's currency: the line's price and value are in it. */
   currencyCode: Code,
+  /** The order's rate, which brings them to Canadian dollars to add up. */
+  exchangeRate: ExchangeRate,
   /**
    * Selling price per `priceUnitCode` (EAC = each, THO = per thousand, LOT = the line);
    * null for staff without `prices.view`.
@@ -247,6 +261,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   outstandingQty: Schema.Number,
   status: SalesOrderStatus,
   worksOrderNo: Schema.NullOr(Schema.Int),
+  /** The trip an open line with something left to ship is planned on; null for none. */
+  plannedTrip: Schema.NullOr(OrderLineTrip),
   priceSource: Schema.NullOr(PriceSource),
   /** The latest customer price increase the price includes; null for none. */
   priceIncreaseId: Schema.NullOr(RowId),
@@ -296,6 +312,8 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   status: SalesOrderStatus,
   /** The order's currency: its values are in it. */
   currencyCode: Code,
+  /** C$ for 1 of the order's currency when it was entered; null in Canadian dollars. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   lineCount: Schema.Int,
   /** Value of the lines not cancelled; null for staff without `prices.view`. */
   orderValue: Schema.NullOr(Schema.Number),
@@ -445,6 +463,11 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   kitChanges: Schema.Array(KitComponentChange),
   /** PO lines bought for the line or its job's board, still to come. */
   purchaseLines: Schema.Array(LinkedPurchaseLine),
+  /**
+   * The trip the line is planned on. A new due date leaves it there unless the amendment asks
+   * for `removeFromTrip`, which only a trip still `planned` allows.
+   */
+  plannedTrip: Schema.NullOr(OrderLineTrip),
 }) {}
 
 /**
@@ -492,7 +515,16 @@ export class OrderLineItemChangePreview extends Schema.Class<OrderLineItemChange
   newPrice: Schema.NullOr(Schema.Number),
   /** Where the new price comes from, or why there is none. */
   newPriceNote: Schema.String,
-  /** The new item's price differs from the line's: "Use new price" is offered. */
+  /**
+   * What each pallet costs the customer, on the line and on the new item, in the order's
+   * currency; null for no pallet charge, and without `prices.view`.
+   */
+  palletPrice: PalletPrice,
+  newPalletPrice: PalletPrice,
+  /**
+   * The new item's price, or its price per pallet, differs from the line's: "Use new price" is
+   * offered, and takes both.
+   */
   priceDiffers: Schema.Boolean,
   /** The line's cost each, and the new item's; null without `costs.view`. */
   costPrice: Schema.NullOr(Schema.Number),
@@ -516,6 +548,9 @@ export class OrderLinePriceChange extends Schema.Class<OrderLinePriceChange>(
   /** Null without `prices.view`. */
   oldPrice: Schema.NullOr(Schema.Number),
   newPrice: Schema.NullOr(Schema.Number),
+  /** The line's price per pallet and the new item's, which approving takes too. */
+  oldPalletPrice: PalletPrice,
+  newPalletPrice: PalletPrice,
   requestedAt: Schema.Date,
   /** Their name, else email; null when nobody was signed in. */
   requestedBy: Schema.NullOr(Schema.String),
@@ -756,7 +791,7 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
   /** Add the line to this open order of the ordering customer; omit for a new order. */
   orderNo: Schema.optionalKey(PositiveInt),
-  quantity: Positive,
+  quantity: PositiveInt,
   /**
    * Defaults to the spec break for this quantity, then the customer's price bands, as they
    * stood on the order date (a price increase takes effect on its effective date).
@@ -794,7 +829,7 @@ export const AddOrderLineInput = Schema.Struct({
   orderNo: PositiveInt,
   /** A finished part of the order's customer, or of the house account (a stock item). */
   partId: RowId,
-  quantity: Positive,
+  quantity: PositiveInt,
   /** Defaults to the spec's break for exactly this quantity, then the customer's price bands. */
   price: Schema.optionalKey(NonNegative),
   /** Take the line although its value is below the break's minimum order value. */
@@ -828,7 +863,7 @@ export type UpdateSalesOrderInput = typeof UpdateSalesOrderInput.Type;
 export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; flows to an unstarted works order. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   /**
    * A price keyed by hand (needs `prices.edit`); never changes the customer's price bands or
    * the spec's breaks.
@@ -903,7 +938,7 @@ export type RollBackOrderLinePricesInput = typeof RollBackOrderLinePricesInput.T
 export const PreviewOrderLineAmendmentInput = Schema.Struct({
   lineId: RowId,
   /** Defaults to the line's quantity. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   /** Defaults to the line's due date. */
   dueOn: Schema.optionalKey(IsoDate),
 });
@@ -917,7 +952,7 @@ export type PreviewOrderLineAmendmentInput = typeof PreviewOrderLineAmendmentInp
 export const AmendOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; down to it closes the line. */
-  quantity: Schema.optionalKey(Positive),
+  quantity: Schema.optionalKey(PositiveInt),
   dueOn: Schema.optionalKey(IsoDate),
   /**
    * Change the works order's quantity to the new line quantity (default true). Refused when
@@ -928,6 +963,13 @@ export const AmendOrderLineInput = Schema.Struct({
   adjustJobQuantity: Schema.optionalKey(Schema.Boolean),
   /** Move the works order's due date, and a kit's component jobs', with the line's (default true). */
   moveJobDue: Schema.optionalKey(Schema.Boolean),
+  /**
+   * With a new due date, take the line off the planned trip it is on
+   * (`OrderLineAmendmentPreview.plannedTrip`), as OrderlineBOX's "ORDER PLANNED - AMEND AND
+   * DELETE FROM TRIP?" does; default false, the line stays on its trip. A trip that has left
+   * keeps its lines either way. Kept on the line's history.
+   */
+  removeFromTrip: Schema.optionalKey(Schema.Boolean),
   /** Default `keep`. `set` needs `price`. */
   priceOption: Schema.optionalKey(AmendPriceOption),
   price: Schema.optionalKey(NonNegative),

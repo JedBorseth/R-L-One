@@ -1,5 +1,5 @@
 import {
-  BUSINESS_TIME_ZONE,
+  businessFormat,
   type CsvColumn,
   CsvFile,
   CurrentUser,
@@ -21,7 +21,7 @@ import {
 } from "./columns.ts";
 import { SpecialExportRepo } from "./SpecialExportRepo.ts";
 
-const today = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TIME_ZONE });
+const today = businessFormat("en-CA");
 
 /** `rows` as a CSV file named `<name>-<today>.csv`. */
 const fileOf = <T>(name: string, columns: ReadonlyArray<CsvColumn<T>>, rows: ReadonlyArray<T>) =>

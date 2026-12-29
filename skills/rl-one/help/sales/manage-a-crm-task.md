@@ -1,11 +1,11 @@
 ---
-title: Add, edit and complete a CRM task
-summary: Raise a follow-up on an account or item, change it, and close it with an outcome and the next step.
+title: Add, edit, complete or delete a CRM task
+summary: Raise a follow-up on an account or item, change it, close it with an outcome and the next step, or delete one raised by mistake.
 screens: ["/crm", "/customers/$code"]
 roles: [sales, manager, admin]
 ---
 
-# Add, edit and complete a CRM task
+# Add, edit, complete or delete a CRM task
 
 A CRM task is something someone has to do for a customer by a date. Close it with what happened,
 and raise the next one in the same step.
@@ -44,6 +44,15 @@ assignee, chance or notes, and press **Save task**. Its customer and item stay a
    task's.
 5. Press **Complete task**.
 
+## Delete a task
+
+For a task raised by mistake, such as on the wrong customer or item (which Edit can't change).
+On the open task's **…** menu, choose **Delete**, then **Delete task**. It leaves the customer's
+record altogether, so for a task that was done, complete it instead.
+
+A completed task can't be deleted, and neither can a quote's follow-up: that closes when the
+quote is followed up, won or lost.
+
 ## Good to know
 
 - A completed task can't be changed or reopened. Raise a new one instead.
@@ -54,7 +63,7 @@ assignee, chance or notes, and press **Save task**. Its customer and item stay a
 ## Coming from the old system
 
 Replaces CRM tasks on Customer Details (`SLPm010`) and My CRM (`PCKe008d`), including its
-completion actions (set the spec live or dead, or enter an order).
+completion actions (set the spec live or dead, or enter an order) and the task screen's Delete.
 
 ## Related
 

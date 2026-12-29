@@ -53,6 +53,7 @@ const answers: Record<string, unknown> = {
     varianceLines: 0,
     varianceValue: 0,
     bookValue: 0,
+    countedValue: 0,
     counters: 0,
     sheets: 0,
     linesPerSheet: null,
@@ -296,6 +297,7 @@ describe.each(screens)("the %s screen left open", (name) => {
 describe("a stocktake", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-24T18:00:00Z")); // no midnight in the hours that pass
   });
   afterEach(() => {
     vi.useRealTimers();

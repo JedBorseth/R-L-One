@@ -1,5 +1,11 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { JobOperation, Machine, OutworkItem, WorksOrder } from "@rl-one/domain";
+import {
+  type JobOperation,
+  type Machine,
+  type OutworkItem,
+  standardCrew,
+  type WorksOrder,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -16,6 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatInteger } from "@/lib/format";
+import { operationCodesAtom } from "@/rpc/estimating";
 import { outsideProcessesAtom } from "@/rpc/outwork";
 import {
   addJobOperationAtom,
@@ -31,8 +39,9 @@ import { describeFailure } from "./status";
 
 /**
  * Changing a job's route: add an operation (ours or a supplier's), move one to another machine or
- * another place in the order, or remove one. The server holds the rules (open job, no bookings on the step, nothing booked after
- * an insert); the screen only offers what those rules allow.
+ * another place in the order, change its operation, setup, speed and crew, or remove one. The
+ * server holds the rules (open job, no bookings on the step, nothing booked after an insert);
+ * the screen only offers what those rules allow.
  */
 
 /** The route can change while the job is open or running. */
@@ -549,6 +558,191 @@ function ChangeMachineForm({
             <form.SubmitButton>Change machine</form.SubmitButton>
           </form.AppForm>
         )}
+      </DialogFooter>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Change a step's operation, setup, speed and crew
+
+/** The select's value for a step with no operation code. */
+const NO_OPERATION = "__none";
+
+const whole = (what: string) =>
+  Schema.Number.annotate({ message: `Enter ${what}` }).check(
+    Schema.isInt({ message: "Use a whole number" }),
+    Schema.isGreaterThanOrEqualTo(0, { message: "Can't be below 0" }),
+  );
+
+const EditStepSchema = Schema.Struct({
+  operationCode: Schema.String,
+  setupMinutes: whole("the setup minutes"),
+  runSpeed: Schema.Number.annotate({ message: "Enter the run speed" }).check(
+    Schema.isGreaterThanOrEqualTo(0, { message: "Can't be below 0" }),
+  ),
+  operators: whole("the crew"),
+});
+
+interface EditStepValues {
+  operationCode: string;
+  setupMinutes: number | undefined;
+  runSpeed: number | undefined;
+  operators: number | undefined;
+}
+
+/**
+ * A step's own operation code, setup, run speed and crew (OrderlineBOX's Maintain Works
+ * Operation, PCKt001ejx). Planned days stay where they are; the hours follow the new figures.
+ */
+export function EditStepDialog({
+  job,
+  operation,
+  onOpenChange,
+}: {
+  readonly job: WorksOrder;
+  /** The step to change; null closes the dialog. */
+  readonly operation: JobOperation | null;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={operation !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[480px]">
+        {operation && (
+          <EditStepForm job={job} operation={operation} onDone={() => onOpenChange(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditStepForm({
+  job,
+  operation,
+  onDone,
+}: {
+  readonly job: WorksOrder;
+  readonly operation: JobOperation;
+  readonly onDone: () => void;
+}) {
+  const update = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
+  const { machines } = useMachines();
+  const codes = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const machine = machines.find((m) => m.code === operation.machineCode);
+  const current = operation.operationCode ?? NO_OPERATION;
+  // A supplier's operation is set with "Send to a supplier": choosing one here would send the
+  // step out. The step's own code stays in the list whatever it is.
+  const operationOptions = [
+    { value: NO_OPERATION, label: "None" },
+    ...(operation.operationCode !== null && !codes.some((c) => c.code === operation.operationCode)
+      ? [{ value: operation.operationCode, label: operation.operationCode }]
+      : []),
+    ...codes
+      .filter(
+        (c) =>
+          c.code === operation.operationCode || (c.active && c.attributes.outsideProcess !== true),
+      )
+      .map((c) => ({
+        value: c.code,
+        label: c.description ? `${c.code} · ${c.description}` : c.code,
+      })),
+  ];
+
+  const initial: EditStepValues = {
+    operationCode: current,
+    setupMinutes: operation.setupMinutes,
+    runSpeed: operation.runSpeed,
+    operators: operation.operators,
+  };
+  const form = useAppForm({
+    defaultValues: initial,
+    validators: { onChange: Schema.toStandardSchemaV1(EditStepSchema) },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      const operationChanged = value.operationCode !== current;
+      // Only what changed is sent, so a save never undoes someone else's change to the rest.
+      const changes = {
+        ...(operationChanged
+          ? { operationCode: value.operationCode === NO_OPERATION ? null : value.operationCode }
+          : {}),
+        ...(value.setupMinutes !== undefined && value.setupMinutes !== operation.setupMinutes
+          ? { setupMinutes: value.setupMinutes }
+          : {}),
+        ...(value.runSpeed !== undefined && value.runSpeed !== operation.runSpeed
+          ? { runSpeed: value.runSpeed }
+          : {}),
+        ...(value.operators !== undefined && value.operators !== operation.operators
+          ? { operators: value.operators }
+          : {}),
+      };
+      if (Object.keys(changes).length === 0) return onDone();
+      const exit = await update({
+        payload: { operationId: operation.id, ...changes },
+        reactivityKeys: [productionKey],
+      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(`Step ${operation.seq} updated`, {
+          description:
+            operationChanged && job.jobSheetPrintedAt !== null
+              ? "The printed job sheet has the old operation: reprint it."
+              : `Job ${job.woNo}`,
+        });
+        onDone();
+      } else {
+        setServerError(describeFailure(exit));
+      }
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        form.handleSubmit();
+      }}
+      className="grid gap-5"
+    >
+      <DialogHeader>
+        <DialogTitle>Edit step {operation.seq}</DialogTitle>
+        <DialogDescription>
+          {operation.machineCode} on job {job.woNo}. Planned days stay as they are; the hours on the
+          plan follow the new figures.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-4">
+        <form.AppField name="operationCode">
+          {(f) => <f.SelectField label="Operation" options={operationOptions} />}
+        </form.AppField>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <form.AppField name="setupMinutes">
+            {(f) => <f.NumberField label="Setup (min)" min={0} step={1} />}
+          </form.AppField>
+          <form.AppField name="runSpeed">
+            {(f) => <f.NumberField label="Run speed (/h)" min={0} step="any" />}
+          </form.AppField>
+          <form.AppField name="operators">
+            {(f) => <f.NumberField label="Crew" min={0} step={1} />}
+          </form.AppField>
+        </div>
+        {machine && (
+          <p className="text-muted-foreground text-xs">
+            {machine.code}'s standard: {machine.setupMinutes} min setup ·{" "}
+            {formatInteger(machine.runSpeed)}/h · {standardCrew(machine, jobFitOf(job).sheet)} crew.
+          </p>
+        )}
+      </div>
+
+      <ServerError message={serverError} />
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>Save step</form.SubmitButton>
+        </form.AppForm>
       </DialogFooter>
     </form>
   );

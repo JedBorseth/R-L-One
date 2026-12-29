@@ -18,7 +18,7 @@ job stays open and says "Finished on this machine."
 
 - **Issue board**: give this job its board from stock. See [Issue board](issue-board.md).
 - **Book ink used** (on the **Ink** card of a printed job, under the board and stock buttons):
-  pick the ink, type how much was used (in its unit, pounds unless set otherwise) and press
+  pick the ink, type how much was used (in its unit, usually litres) and press
   **Book ink**. The ink comes out of stock and is costed to the job. The card also shows each
   ink the plate prints with and whether it is in, on order or to order.
 - **Book to stock**: put the finished boxes into stock on pallets. The last of the job asks

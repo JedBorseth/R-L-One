@@ -299,9 +299,12 @@ function PriceForm({
     setError(describeExit(exit));
   };
 
-  const unitOptions = units.some((u) => u.code === unitCode)
+  // A unit the list no longer has still shows, by its code alone.
+  const unitOptions: ReadonlyArray<Pick<ReferenceCode, "code" | "description">> = units.some(
+    (u) => u.code === unitCode,
+  )
     ? units
-    : [...units, { code: unitCode, description: "" } as ReferenceCode];
+    : [...units, { code: unitCode, description: "" }];
 
   return (
     <div className="grid min-w-0 gap-5">

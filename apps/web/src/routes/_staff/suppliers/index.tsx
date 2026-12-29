@@ -26,7 +26,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { supplierCsvColumns } from "@/components/exports/list-columns";
-import { outstandingValue, sumValues } from "@/components/purchasing/po-meta";
+import { homeOutstanding, noRateNote, sumValues } from "@/components/purchasing/po-meta";
 import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ interface SupplierRow {
   readonly status: "Active" | "Inactive";
   readonly postcode: string;
   readonly openPos: number;
-  /** `null` when the user can't see costs. */
+  /** In Canadian dollars, whatever the supplier's currency; `null` when the user can't see costs. */
   readonly onOrder: number | null;
 }
 
@@ -70,7 +70,10 @@ const buildRows = (
   for (const line of lines) {
     onOrder.set(
       line.supplierCode,
-      sumValues([onOrder.get(line.supplierCode) ?? 0, outstandingValue(line)]),
+      sumValues([
+        onOrder.get(line.supplierCode) ?? 0,
+        line.value === null ? null : homeOutstanding([line]),
+      ]),
     );
   }
   return suppliers.map((s) => ({
@@ -140,14 +143,14 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor((r) => r.onOrder ?? 0, {
     id: "onOrder",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="On order" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="On order (C$)" />,
     cell: (info) =>
       info.getValue() > 0 ? (
         <span className="font-medium">{formatMoney(info.getValue())}</span>
       ) : (
         <Dash />
       ),
-    meta: { label: "On order", align: "right" },
+    meta: { label: "On order (C$)", align: "right" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -294,7 +297,7 @@ function SuppliersLoaded({
               label="Value on order"
               icon={WalletIcon}
               value={formatMoneyCompact(onOrder)}
-              footer={<span>still to be received</span>}
+              footer={<span>still to be received, in C${noRateNote(lines)}</span>}
             />
           )}
         </div>

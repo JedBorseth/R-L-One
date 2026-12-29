@@ -2,6 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useContext } from "react";
 import { resetAnalytics } from "@/lib/analytics";
+import { clearCommentDrafts } from "@/lib/comment-drafts";
 import { clearCachedSessionUser } from "@/lib/session-cache";
 
 /**
@@ -14,6 +15,7 @@ export function useSignOut(redirect?: string) {
   return useCallback(async () => {
     const { authClient } = await import("@/lib/auth-client");
     clearCachedSessionUser();
+    clearCommentDrafts();
     registry.reset();
     await resetAnalytics();
     await authClient.signOut();

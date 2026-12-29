@@ -16,7 +16,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import {
   createMaterialAtom,
@@ -84,6 +86,12 @@ export function MaterialDialog({
   );
 }
 
+/** A grade as the form would send it unchanged. */
+const openedFields = (material: Material) => ({
+  ...material,
+  boardCombination: cleanCombination(material.boardCombination),
+});
+
 function MaterialFormBody({
   material,
   onDone,
@@ -127,7 +135,7 @@ function MaterialFormBody({
       };
       const exit = material
         ? await update({
-            payload: { id: material.id, ...fields },
+            payload: { id: material.id, ...changedFields(fields, openedFields(material)) },
             reactivityKeys: [estimatingKey],
           })
         : await create({ payload: fields, reactivityKeys: [estimatingKey] });
@@ -139,6 +147,9 @@ function MaterialFormBody({
       }
     },
   });
+
+  const dirty = useFormDirty(form);
+  useDirtyDialog(dirty || combination !== (material?.boardCombination ?? null));
 
   return (
     <form

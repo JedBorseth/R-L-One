@@ -1,5 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { IsoDate, LB_PER_TON, type RollNeeds } from "@rl-one/domain";
+import {
+  convertPrice,
+  HOME_PRICE_CURRENCY,
+  IsoDate,
+  LB_PER_TON,
+  type RollNeeds,
+  roundPrice,
+} from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -29,10 +36,11 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatInteger, todayIso } from "@/lib/format";
+import { formatInteger, moneyUnit, todayIso } from "@/lib/format";
 import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
+import { useBuyingRates } from "./new-po-dialog";
 
 type Source = { readonly quoteNo: number } | { readonly specNo: string };
 
@@ -182,7 +190,14 @@ function RaiseRollPo({
   );
   const quotedPerTon = needs.rolls[0]?.quotedPerTon ?? 0;
   const [supplierCode, setSupplierCode] = useState("");
-  const [perTon, setPerTon] = useState<number | undefined>(quotedPerTon);
+  /** The price as typed: null when the box was cleared, undefined until it is touched. */
+  const [typedPerTon, setTypedPerTon] = useState<number | null | undefined>(undefined);
+  const buyingRates = useBuyingRates();
+  const currency = buyingRates(suppliers.find((s) => s.code === supplierCode)?.currencyCode);
+  // The quote's price is in Canadian dollars, the PO in the supplier's currency.
+  const quoted = convertPrice(quotedPerTon, HOME_PRICE_CURRENCY, currency);
+  const perTon =
+    typedPerTon === undefined ? (quoted === null ? null : roundPrice(quoted)) : typedPerTon;
   const [dueOn, setDueOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,14 +206,16 @@ function RaiseRollPo({
   const submit = async () => {
     setError(null);
     if (!supplierCode) return setError("Choose the supplier.");
-    if (perTon === undefined || !(perTon >= 0)) return setError("Enter the price per ton.");
+    if (typedPerTon === null || (typedPerTon !== undefined && !(typedPerTon >= 0)))
+      return setError("Enter the price per ton.");
     setBusy(true);
     const exit = await raise({
       payload: {
         ...source,
         breakSeq: needs.breakSeq,
         supplierCode,
-        pricePerTon: perTon,
+        // An untouched price is left to the server, which converts it at the PO's own rate.
+        ...(typedPerTon == null ? {} : { pricePerTon: typedPerTon }),
         ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
       },
       reactivityKeys: [purchasingKey, stockKey],
@@ -232,7 +249,9 @@ function RaiseRollPo({
         </Select>
       </Field>
       <Field>
-        <FieldLabel htmlFor={ids.price}>Price per ton</FieldLabel>
+        <FieldLabel htmlFor={ids.price}>
+          Price per ton ({moneyUnit(currency.currencyCode)})
+        </FieldLabel>
         <Input
           id={ids.price}
           type="number"
@@ -241,7 +260,7 @@ function RaiseRollPo({
           step="any"
           className="bg-background tabular"
           value={perTon ?? ""}
-          onChange={(e) => setPerTon(e.target.value === "" ? undefined : e.target.valueAsNumber)}
+          onChange={(e) => setTypedPerTon(e.target.value === "" ? null : e.target.valueAsNumber)}
         />
       </Field>
       <Field>
@@ -262,8 +281,10 @@ function RaiseRollPo({
       <FieldDescription className="sm:col-span-4">
         {formatTons(totalLbs / LB_PER_TON)} ({formatInteger(totalLbs)} lb) for{" "}
         {formatInteger(needs.quantity)} off
-        {perTon !== undefined && perTon >= 0 && ` at ${rollPriceText(perTon, lbPerMsf)}`}. Roll
-        parts not yet in stock are added.
+        {perTon !== null &&
+          perTon >= 0 &&
+          ` at ${rollPriceText(perTon, lbPerMsf, currency.currencyCode)}`}
+        . Roll parts not yet in stock are added.
       </FieldDescription>
       {error && (
         <div

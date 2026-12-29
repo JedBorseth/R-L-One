@@ -7,7 +7,7 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 container (`.github/actions/postgres`), and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
+| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 container (`.github/actions/postgres`), and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute). A push to `main` skips Postgres and all of these when the pull request already ran them on the same files ("Not checking the same files twice", below) |
 | Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, builds the website, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the job's Postgres, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 20 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 25-minute job limit; a shard's tests take about 10 minutes on a quick runner and have passed 15 on a slow one, which used to fail the shard with tests left unrun. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Deploy staging | pushes to `main`, after the check job passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
@@ -52,6 +52,12 @@ running. Each run therefore uses few jobs:
   across shards by test count, so 79 three-second tests used to land in one or two shards.
 - `playwright install-deps` runs only when Chromium is missing a library (`ldd`), not on
   every job.
+- Playwright records a trace only for the retry of a failed test (`on-first-retry`), not for every
+  test. In two local comparisons against Vite's dev server, recording all of them made the run
+  19% and 36% slower, and nearly every recording was thrown away. Against a build, which makes
+  far fewer requests, the difference is probably smaller; it has not been measured. The cost: a test that fails and then passes on its
+  retry leaves no trace of the failure itself. To chase one, set `trace` back to
+  `retain-on-failure` on a branch.
 
 Each shard keeps Playwright's default of 2 workers. 4 was tried (PR #189): the dev stack then
 answered too slowly and tests across the suite failed on their 15-second waits. With the built
@@ -73,6 +79,27 @@ one image address, and both Docker Hub and AWS's public mirror limit anonymous p
 addresses hosted runners share ("toomanyrequests"), which failed 52 jobs in two weeks. The action
 tries AWS, Google's mirror, then Docker Hub, and turns off crash safety, which a throwaway
 database does not need.
+
+### Not checking the same files twice
+
+A pull request's checks run on its merge with `main`. When the pull request was up to date
+with `main` as it merged, the commit the squash merge puts on `main` holds exactly the files
+those checks passed on. On a push to `main`, the check job's "Has the pull request already
+checked these files?" step (`.github/scripts/already-checked.sh`) looks for that case, and
+the job then skips Postgres, lint, typecheck, the migrations, the tests and the demo-data seed
+and goes straight to the deploy: about half a minute instead of four. It skips only when all of these
+hold, and says which one did not in the step's log otherwise:
+
+- the commit is the squash merge of exactly one pull request into `main`;
+- `main`'s previous commit is an ancestor of the pull request's head, so no run of its
+  checks merged in anything the head did not already have;
+- the commit and the pull request's head have the same tree (the same files);
+- `Lint, typecheck, test` passed on the pull request's head.
+
+About 4 merges in 10 were up to date when this was added (79 of the 200 before it). A pull
+request merged while behind `main` is a combination nothing has tested, so it is checked in
+full, as before. If the GitHub API does not answer, every check runs. The parity tracker and
+the Claude skill steps always run.
 
 ### Migration file names
 
@@ -260,6 +287,11 @@ run it locally before pushing. Use `pnpm e2e` with spec file names to write or d
 Every worktree's `pnpm e2e` boots its own stack, and several agents on one machine ran it out
 of memory, so locally Playwright uses 6 workers (`E2E_WORKERS`) and at most 2 runs go at once
 (`E2E_MAX_RUNS`); a third waits for a slot. CI keeps Playwright's defaults.
+
+`pnpm typecheck` is incremental: `tsc` keeps what it learned in each package's
+`node_modules/.cache/tsc.tsbuildinfo` and the next run rechecks only what an edit can affect. It
+still reports every error. If a result ever looks wrong, delete those files and run it again. CI
+starts without them, so it always checks everything.
 
 The first `pnpm e2e` on a machine needs Chromium:
 `pnpm --filter @rl-one/e2e exec playwright install chromium`.

@@ -28,9 +28,12 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/production", "Production"],
   ["/planning", "Planning"],
   ["/floor", "Shop floor"],
+  ["/floor-problems", "Shop floor problems"],
   ["/bookings", "Production bookings"],
   ["/tooling/dies", "Dies"],
   ["/tooling/plates", "Printing plates"],
+  ["/to-order/not-sent", "POs not sent"],
+  ["/to-order/empty-pallets", "Pallets to order"],
   ["/suppliers", "Suppliers"],
   ["/purchasing", "Purchase orders"],
   ["/board-to-order", "Board to order"],
@@ -44,7 +47,8 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/goods-in", "Goods received"],
   ["/supplier-invoices", "Supplier invoices"],
   ["/stock", "Inventory"],
-  ["/stock/pallets", "Pallets"],
+  ["/stock/pallets", "Finished stock"],
+  ["/stock/empty-pallets", "Empty pallets"],
   ["/stock/locations", "Inventory by location"],
   ["/stock/movements", "Inventory audit"],
   ["/stock/valuation", "Valuation and minimums"],
@@ -97,6 +101,8 @@ const moved: ReadonlyArray<readonly [from: string, to: RegExp]> = [
   ["/production?view=schedule", /\/planning$/],
   ["/purchase-orders", /\/purchasing$/],
   ["/stock/located", /\/stock\/locations\?view=bin$/],
+  // The To order page opens on its first tab the user may open.
+  ["/to-order", /\/board-to-order$/],
 ];
 
 /**
@@ -226,7 +232,7 @@ test("a sidebar group folds, keeps the open screen in view and stays folded", as
     await expect(stock).toHaveAttribute("aria-expanded", "false", { timeout: 1000 });
   }).toPass();
   await expect(stocktakes).toBeHidden();
-  await expect(nav.getByRole("link", { name: "Pallets" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Finished stock", exact: true })).toBeVisible();
 
   await page.reload();
   await expect(nav.getByRole("link", { name: "Suppliers" })).toBeVisible();

@@ -6,6 +6,7 @@ import {
   AlreadyExists,
   InvalidState,
   IsoDate,
+  NonNegativeInt,
   NotFound,
   RowId,
   Sixteenths,
@@ -23,8 +24,6 @@ import { toolingConditions } from "./literals.ts";
  * what the customer was charged for it. A won quote that needs a new die or plate proposes it
  * on Tooling to order (`ToolingNeed`).
  */
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 export const ToolingKind = Schema.Literals(["die", "plate"]);
 export type ToolingKind = typeof ToolingKind.Type;
@@ -116,6 +115,17 @@ export class ToolingPurchase extends Schema.Class<ToolingPurchase>("ToolingPurch
   cost: Schema.NullOr(Schema.Number),
   /** What customers were charged for it (`PurchaseOrderLineTooling.charge`). */
   charge: Schema.NullOr(Schema.Number),
+  /** A repair of the tool, not a new one or a replacement. */
+  repair: Schema.Boolean,
+  /**
+   * What the receiver found (Trello card 114): whether it matched the CAD or artwork; null until
+   * it was received, and for lines received before this was asked.
+   */
+  matches: Schema.NullOr(Schema.Boolean),
+  /** What did not match, as the receiver wrote it. */
+  checkNote: Schema.String,
+  checkedAt: Schema.NullOr(Schema.Date),
+  checkedBy: Schema.NullOr(Schema.String),
 }) {}
 
 export class Tooling extends Schema.Class<Tooling>("Tooling")({
@@ -141,6 +151,8 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
   condition: ToolingCondition,
   conditionNote: Schema.String,
   retiredOn: Schema.NullOr(IsoDate),
+  /** When its own details last changed; sent back as `seenUpdatedAt` when saving it. */
+  updatedAt: Schema.Date,
   /** Specs whose current version names this tool (`dieRef` or `printRef`), newest first. */
   specNos: Schema.Array(ItemNo),
   /** The same specs with their customer, style and board grade. */
@@ -300,6 +312,11 @@ export const UpdateToolingInput = Schema.Struct({
   ...ToolingPatchFields,
   /** Setting a condition on a retired tool puts it back in use. */
   condition: Schema.optionalKey(InUseCondition),
+  /**
+   * `updatedAt` on the screen this change was made from. Given, the save is refused
+   * (`InvalidState`) when the tool has changed since: a colleague may have retired it.
+   */
+  seenUpdatedAt: Schema.optionalKey(Schema.Date),
 });
 export type UpdateToolingInput = typeof UpdateToolingInput.Type;
 
@@ -335,7 +352,7 @@ export class ToolingRpcs extends RpcGroup.make(
   Rpc.make("updateTooling", {
     payload: UpdateToolingInput,
     success: Tooling,
-    error: Schema.Union([NotFound, AlreadyExists, ValidationFailed]),
+    error: Schema.Union([NotFound, AlreadyExists, InvalidState, ValidationFailed]),
   }),
   Rpc.make("retireTooling", {
     payload: {

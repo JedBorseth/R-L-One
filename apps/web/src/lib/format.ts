@@ -51,6 +51,9 @@ export const formatMoneyIn = (value: number | null | undefined, currencyCode: st
   value == null || currencyCode === "CAD"
     ? formatMoney(value)
     : `${currency.format(value)} ${currencyCode}`;
+/** What a price box is in: "$", or "$ USD" for a supplier or customer not on Canadian dollars. */
+export const moneyUnit = (currencyCode: string | undefined) =>
+  currencyCode === undefined || currencyCode === "CAD" ? "$" : `$ ${currencyCode}`;
 /**
  * The rate a foreign-currency order was priced at, as staff set it on Setup (the US$ selling
  * divisor): "C$1.32 = US$1". Null for Canadian dollars or an unknown rate.
@@ -59,6 +62,11 @@ export const formatExchangeRate = (currencyCode: string, rate: number | null | u
   currencyCode === "CAD" || rate == null
     ? null
     : `C$${decimal4.format(rate)} = ${currencyCode === "USD" ? "US$" : `${currencyCode} `}1`;
+/** An order's or invoice's figure in Canadian dollars, at the rate the order was entered at. */
+export const inCad = (
+  value: number | null | undefined,
+  { exchangeRate }: { readonly exchangeRate: number | null },
+) => (value ?? 0) * (exchangeRate ?? 1);
 /**
  * Said under figures that add orders or invoices up: they are in Canadian dollars, a US
  * dollar one counted at the rate its order was entered at (docs/sales.md).
@@ -84,9 +92,6 @@ const parseIso = (iso: string) => {
   return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
 };
 
-/** "2026-12-11" from a Date, on the UTC calendar (dates parsed from ISO strings). */
-const utcIso = (value: Date) => value.toISOString().slice(0, 10);
-
 const longDate = new Intl.DateTimeFormat("en-CA", {
   month: "short",
   day: "numeric",
@@ -100,12 +105,15 @@ const monthYear = new Intl.DateTimeFormat("en-CA", {
   timeZone: "UTC",
 });
 
-/** "12/11/26" from an ISO date or a Date, the way every screen shows a date. */
+/**
+ * "12/11/26" from an ISO date, or from an instant by the business calendar (Vancouver): what is
+ * done at 5 p.m. is done today, though it is tomorrow in UTC.
+ */
 export const formatDate = (value: string | Date | null | undefined) =>
-  value == null ? "—" : dateText(typeof value === "string" ? value : utcIso(value));
+  value == null ? "—" : dateText(typeof value === "string" ? value : businessDate(value));
 /** "Dec 11, 2026", spelled out for headings and letters; everywhere else use `formatDate`. */
 export const formatLongDate = (value: string | Date) =>
-  longDate.format(typeof value === "string" ? parseIso(value) : value);
+  longDate.format(parseIso(typeof value === "string" ? value : businessDate(value)));
 /** "Dec" from "2026-12" or an ISO date. */
 export const formatMonth = (yearMonth: string) =>
   monthName.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
@@ -217,6 +225,14 @@ export const amount = (value: number | null | undefined) =>
 export const price = (value: number | null | undefined) =>
   value == null ? dash : priceFormat.format(value);
 
+const priceEachFormat = new Intl.NumberFormat("en-CA", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 5,
+});
+/** A price list's price per piece, as `shownPriceEach` rounds it ("0.08765"). */
+export const priceEach = (value: number | null | undefined) =>
+  value == null ? dash : priceEachFormat.format(value);
+
 /** A quantity with thousands separators. */
 export const qty = (value: number | null | undefined) =>
   value == null ? dash : qtyFormat.format(value);
@@ -294,3 +310,14 @@ export const formatPlace = (a: {
   [[a.city, a.region, a.postcode].filter(Boolean).join(" "), a.country === "CA" ? "" : a.country]
     .map((line) => line.trim())
     .filter(Boolean);
+
+/**
+ * A number as staff type or paste it: "$1,234.50", "12 %", "-3". Null when it isn't one. A comma
+ * counts only between thousands: "1,35" is not read as 135.
+ */
+export const readNumber = (text: string): number | null => {
+  const t = text.replace(/[$\s%]/g, "");
+  if (t === "" || (t.includes(",") && !/^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(t))) return null;
+  const n = Number(t.replaceAll(",", ""));
+  return Number.isFinite(n) ? n : null;
+};

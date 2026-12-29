@@ -300,6 +300,11 @@ export const SetTripStopsPayload = Schema.Struct({
       }),
     ),
   ),
+  /**
+   * The BOLs that were on the trip, in order, when the change was made on screen. Given, a trip
+   * someone else has changed since is refused, not put back as it was.
+   */
+  seen: Schema.optionalKey(Schema.Array(RowId)),
 });
 export type SetTripStopsPayload = typeof SetTripStopsPayload.Type;
 

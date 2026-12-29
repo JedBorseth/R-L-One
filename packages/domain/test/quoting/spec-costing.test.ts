@@ -230,4 +230,12 @@ describe("specBlankOf", () => {
     expect(specBlankOf({ ...box, blankLayout: "die_cut" }, QUOTE_ENGINES, ctx).blank).toBeNull();
     expect(specBlankOf({ ...box, depthIn: 0 }, QUOTE_ENGINES, ctx).blank).toBeNull();
   });
+
+  it("works out a pad, which has no depth and no scores", () => {
+    const pad = { ...box, blankLayout: "pad" as const, glueFlapIn: 0 };
+    const flat = specBlankOf({ ...pad, depthIn: 0 }, QUOTE_ENGINES, ctx);
+    expect([flat.blank?.width16ths, flat.blank?.length16ths].sort()).toEqual([12 * 16, 18 * 16]);
+    expect(flat.scores).toBeNull();
+    expect(specBlankOf({ ...pad, widthIn: 0 }, QUOTE_ENGINES, ctx).blank).toBeNull();
+  });
 });

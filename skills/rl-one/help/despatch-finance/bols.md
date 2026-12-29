@@ -1,6 +1,6 @@
 ---
 title: BOLs
-summary: Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late.
+summary: Every shipment, by BOL or line by line, filtered by customer, status, order, dates, missing proof of delivery, or late; print or export the list, or reprint its BOLs in one run.
 screens: ["/despatches"]
 roles: [purchasing, manager, admin, sales, accounts, production, shopfloor, readonly]
 ---
@@ -33,18 +33,34 @@ or Late, with how many days). Above the table: "… lines: … early, … on tim
 before the due date". Also filters by **BOL**, **Style** (e.g. 0201), **Late only** and
 **Bought-in only**; **Order by** sorts by date, BOL or order, and **Show** picks value or weight.
 
+Three buttons sit above the shipped lines:
+
+- **Print … BOLs** opens every BOL in the list in one print run, lowest number first, a page
+  each ([print a BOL](print-a-bol.md)). Filter first: a day's shipments, one customer, one order.
+- **Export CSV** saves every shipped line that matches the filters as a file Excel opens, with
+  each line's dates, BOL, order, customer PO, customer, item, style, quantity, value, weight
+  and whether it went early, on time or late.
+- **Print list** prints every shipped line that matches the filters, landscape, with the
+  filters and the on-time count above it. Every column prints, including any the screen left
+  out to fit.
+
 ## Good to know
 
 - Due is the call-off instalment's date when there is one, else the order line's.
 - Weight is the line's share of the BOL's net weight (gross if no net was keyed), by quantity;
   a BOL with no weight shows none.
-- Without `prices.view` the shipped lines show weight only.
+- Without `prices.view` the shipped lines show weight only, and the export has no Value column.
+- The screen lists the first 500 lines that match and says so under the table; Print list and
+  Export CSV take all of them.
+- One print run takes 100 BOLs at most. **Print BOLs** is greyed out when the list holds more,
+  or is cut off at 500 lines: narrow the list down.
 - This screen took over from Shipping history and the Shipping screen's History tab. Old links
   to Shipping history open the By shipped line view.
 
 ## Coming from the old system
 
-Replaces Despatch History (`SOPe018`).
+Replaces Despatch History (`SOPe018`). Its Print, Export and Batch Reprint are Print list,
+Export CSV and Print … BOLs; to reprint one BOL, open it and click **Print BOL**.
 
 ## Related
 

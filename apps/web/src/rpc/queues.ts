@@ -3,14 +3,18 @@ import { boardDecisionsKey } from "@/rpc/board-decisions";
 import { collectionTripsKey } from "@/rpc/collection-trips";
 import { crmTasksKey } from "@/rpc/customers";
 import { despatchKey } from "@/rpc/despatch";
+import { emptyPalletKey } from "@/rpc/empty-pallets";
+import { inkKey } from "@/rpc/ink";
 import { invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { customerRequestsKey } from "@/rpc/portal-requests";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { quotesKey } from "@/rpc/quotes";
+import { rollStockKey } from "@/rpc/roll-stock";
 import { specSamplesKey, specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
+import { toolingKey } from "@/rpc/tooling";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 
@@ -83,3 +87,28 @@ export const boughtInLinesToOrderAtom = RlOneClient.query(
 );
 
 export const raiseBoughtInPurchaseOrdersAtom = RlOneClient.mutation("raiseBoughtInPurchaseOrders");
+
+/** The "To order" page's tab counts (Trello card 117): anything raised or received moves them. */
+export const toOrderCountsAtom = RlOneClient.query(
+  "toOrderCounts",
+  {},
+  {
+    reactivityKeys: [
+      purchasingKey,
+      stockKey,
+      productionKey,
+      salesOrdersKey,
+      toolingKey,
+      inkKey,
+      rollStockKey,
+      emptyPalletKey,
+    ],
+  },
+);
+
+/** Open POs of every type not yet printed or marked as sent. */
+export const purchaseOrdersNotSentAtom = RlOneClient.query(
+  "listPurchaseOrdersNotSent",
+  {},
+  { reactivityKeys: [purchasingKey] },
+);

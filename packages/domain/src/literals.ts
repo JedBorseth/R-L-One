@@ -83,6 +83,54 @@ export const purchaseOrderTypes = [
   "tooling",
 ] as const;
 
+/**
+ * What a PO buys, as the "POs not sent" list names it, from its type and its lines: a board PO
+ * is `rolls` when it buys rolls, `board` when it is for a job or a sales order, else
+ * `stock_sheets`; a sundry PO is `ink` when it buys ink; stocked-product and back-to-back POs
+ * are `bought_in`.
+ */
+export const purchaseOrderKinds = [
+  "board",
+  "stock_sheets",
+  "rolls",
+  "ink",
+  "tooling",
+  "sundry",
+  "bought_in",
+] as const;
+
+/**
+ * The tabs of the "To order" page (Trello card 117), each the screen that already did the job:
+ * Board (Board to order), Stock sheets (Board inventory's re-order view), Rolls (Roll stock to
+ * order), Ink (Ink to order), Tooling (Tooling to order), Empty pallets (Pallets to order),
+ * and POs not sent.
+ */
+export const toOrderTabs = [
+  "board",
+  "stockSheets",
+  "rolls",
+  "ink",
+  "tooling",
+  "emptyPallets",
+  "notSent",
+] as const;
+
+/**
+ * Who may open each "To order" tab, as the screen it shows needed before the page brought them
+ * together: Board to order shows supplier prices (`costs.view`), the stock screens
+ * `stock.view`, tooling and the PO list `purchasing.view`. Each is a `Permission`: the server
+ * and the page pass them where one is required.
+ */
+export const TO_ORDER_TAB_PERMISSIONS = {
+  board: "costs.view",
+  stockSheets: "stock.view",
+  rolls: "stock.view",
+  ink: "stock.view",
+  tooling: "purchasing.view",
+  emptyPallets: "stock.view",
+  notSent: "purchasing.view",
+} as const;
+
 export const purchaseOrderCategories = [
   "raw_material",
   "out_work",
@@ -163,6 +211,13 @@ export const stockMovementTypes = [
    * its cost written off. Never a material return.
    */
   "trim",
+  /**
+   * Empty pallets (docs/empty-pallets.md) used under finished goods booked to stock, or put back
+   * when the booking is reversed.
+   */
+  "pallet_use",
+  /** Empty pallets kept from deliveries and added to stock at no cost. */
+  "pallet_reuse",
 ] as const;
 
 /**

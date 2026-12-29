@@ -518,9 +518,12 @@ layer(
 
       // A step being timed stays here.
       const onStep = yield* start(m2);
+      // Nor does its operation change: the timer started under the old operation's rules.
+      const otherOperation = yield* fixtures.referenceCode("operation_code", zz("OP"));
       for (const refused of [
         sendOut,
         production.updateJobOperation({ operationId: op(m2), outsideProcessCode: "PRINT" }),
+        production.updateJobOperation({ operationId: op(m2), operationCode: otherOperation }),
       ]) {
         expect(yield* Effect.flip(refused as Effect.Effect<unknown, unknown>)).toHaveProperty(
           "message",

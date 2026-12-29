@@ -4,7 +4,11 @@ import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import type pg from "pg";
 import { devDatabaseUrl } from "../../../../infra/dev-database.ts";
-import { authOptions, mcpResourceUrl } from "../../src/server/auth-options.ts";
+import {
+  authOptions,
+  type MicrosoftConfig,
+  mcpResourceUrl,
+} from "../../src/server/auth-options.ts";
 
 /*
  * Drives RL One's OAuth server (Better Auth's OAuth provider, `authOptions` with a `baseURL`)
@@ -22,12 +26,12 @@ export const TEST_RESOURCE = mcpResourceUrl(TEST_BASE_URL);
 export const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 
 /** Better Auth as the website builds it, plus `testUtils` to sign users in without Microsoft. */
-export const makeTestAuth = (pool: pg.Pool) => {
+export const makeTestAuth = (pool: pg.Pool, microsoft?: MicrosoftConfig) => {
   const options = authOptions({
     pool,
     secret: "test-secret-test-secret-test-secret",
     baseURL: TEST_BASE_URL,
-    microsoft: undefined,
+    microsoft,
   });
   return betterAuth({
     ...options,

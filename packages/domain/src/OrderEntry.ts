@@ -10,7 +10,6 @@ import {
   NonNegative,
   NotFound,
   Paging,
-  Positive,
   PositiveInt,
   RowId,
   Sixteenths,
@@ -37,7 +36,10 @@ import {
 // ---------------------------------------------------------------------------------------
 // What can be ordered
 
-/** A quantity break of an orderable spec, at today's price per piece (not per price unit). */
+/**
+ * A quantity break of an orderable spec, at today's price per piece (not per price unit). In
+ * Canadian dollars, as breaks are.
+ */
 export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak")({
   quantity: PositiveInt,
   price: Schema.NullOr(NonNegative),
@@ -48,7 +50,8 @@ export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak
  * A one-time charge from the won quote the spec came from, not yet billed on any order.
  * `value` is its price below the first of `amounts`, which give it per quantity break
  * (OrderlineBOX `PCKt001dcp`): order entry offers the amount of the break the line's
- * quantity falls in (`specChargeAt`).
+ * quantity falls in (`specChargeAt`). In the currency the customer would be ordered in, at
+ * today's rate, or in that of the order named in `ListOrderItemsInput`.
  */
 export class OrderItemCharge extends Schema.Class<OrderItemCharge>("OrderItemCharge")({
   description: Schema.String,
@@ -97,6 +100,8 @@ export const ListOrderItemsInput = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
   /** Only this spec. */
   specNo: Schema.optionalKey(ItemNo),
+  /** The saved order the item is for: its quoted charges come in that order's currency. */
+  orderNo: Schema.optionalKey(PositiveInt),
   ...Paging,
 });
 export type ListOrderItemsInput = typeof ListOrderItemsInput.Type;
@@ -160,7 +165,7 @@ export const PreviewOrderLineInput = Schema.Struct({
   versionNo: PositiveInt,
   /** Whose prices and last order: defaults to the spec's customer; give it for a stock item. */
   customerCode: Schema.optionalKey(AccountCode),
-  quantity: Positive,
+  quantity: PositiveInt,
   /** Value the line at this price instead of the proposed one. */
   price: Schema.optionalKey(NonNegative),
   /** The order's delivery address; null or omitted for the account's own address. */
@@ -177,7 +182,7 @@ export type PreviewOrderLineInput = typeof PreviewOrderLineInput.Type;
 
 export const NewCallOffInput = Schema.Struct({
   dueOn: IsoDate,
-  quantity: Positive,
+  quantity: PositiveInt,
   reference: Schema.optionalKey(Schema.String),
 });
 export type NewCallOffInput = typeof NewCallOffInput.Type;
@@ -186,7 +191,7 @@ export const NewOrderLineInput = Schema.Struct({
   specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
-  quantity: Positive,
+  quantity: PositiveInt,
   /**
    * The price staff saw and accepted. One that is on file for the line keeps its source and
    * any price increase it carries; any other is the line's own. Omit to take the proposed

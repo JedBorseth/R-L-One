@@ -132,12 +132,27 @@ without undoing the save. The importer, the seed and SQL run by hand tell nobody
 To add a change: note it in the trigger, and put it in words in `RECORD_CHANGES`
 (`apps/server/src/watching/ChangeNotices.ts`) and the table above.
 
+### Board decisions sent back
+
+A board decision is handed between two people, so each is told when it comes back to them,
+without watching anything (Trello card 113). They come as an "updated" (`change`) notification
+on the job, so the **Changes** setting turns them off:
+
+- **Sent back.** When the decider sends a decision back with a question, whoever sent the job
+  for the decision is told ("Board decision sent back to the office: …"), opening Board
+  decisions on **Sent back**.
+- **Sent again.** When the office answers and sends it again, whoever sent it back is told the
+  answer, opening Board decisions on **Awaiting decision**.
+
+Never whoever did it, never a disabled account, and never anyone who can't open Board decisions
+(`purchasing.view`). `BoardDecisions.tell`, `apps/server/src/purchasing/BoardDecisions.ts`.
+
 ## Settings
 
 Each person sets what they are told about, for themselves: **Notification settings**, from the
 gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
 notification (mentions, replies, comments on records you watch, changes to records you watch,
-follow-ups given, follow-ups due), each with two switches: the **bell**, and **push** to their
+follow-ups given, follow-ups due, problems on the shop floor), each with two switches: the **bell**, and **push** to their
 devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
 their push turns off, so nobody misses being asked something directly.
 
@@ -173,6 +188,15 @@ Each notification says what the task is, when it is due and its notes, and opens
 follows up, or the person's follow-ups on the CRM tasks screen. Completing a task takes back its
 unread notifications, and handing it to someone else takes back the previous person's. As with
 comments, someone disabled, or whose roles can't open the quote (or CRM tasks), isn't told.
+
+## Problems from the shop floor
+
+When a shop floor tablet reports a problem ([floor-problems.md](floor-problems.md)), the people
+set for that kind of problem on Setup › Machines are told ("Problem reported on Job 1234 · AOL"),
+with the kind, whether the machine is stopped, the operator, the board's supplier and PO or the
+die's or plate's number, whether there is a photo, and the note. It opens the problem on Shop
+floor problems, ready to answer. With nobody set for a kind, the managers are told. Someone who
+can't open jobs isn't. **Problems on the shop floor** is its own row in the settings.
 
 ## The bell
 

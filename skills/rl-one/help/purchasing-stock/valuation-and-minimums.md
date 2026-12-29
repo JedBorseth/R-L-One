@@ -24,7 +24,7 @@ pallet's own unit cost (what it was received, booked or adjusted at).
 
 ## Below minimum
 
-Parts whose free stock plus stock on order is below their minimum: **Part**, **Kind**,
+Parts whose free stock plus what is on order for stock is below their minimum: **Part**, **Kind**,
 **Minimum**, **Re-order**, **Physical**, **Free**, **On order** and **Shortfall**.
 
 ## Good to know

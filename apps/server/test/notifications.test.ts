@@ -384,6 +384,23 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     }),
   );
 
+  it.effect("posts a comment once when it is sent again after a lost answer", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const code = zz("AG");
+      yield* client.createCustomer({ code: code as never, name: "ZZ Again" });
+      const comment = { kind: "customer", key: code, body: "ZZ once", mentions: [] } as const;
+      const first = yield* client.addComment(comment);
+      const again = yield* client.addComment({ ...comment, again: true });
+      expect(again.comment.id).toBe(first.comment.id);
+      // Typed twice on purpose, or with other words, it is another comment.
+      yield* client.addComment(comment);
+      yield* client.addComment({ ...comment, body: "ZZ other", again: true });
+      const comments = yield* client.listComments({ kind: "customer", key: code });
+      expect(comments.map((c) => c.body)).toEqual(["ZZ once", "ZZ once", "ZZ other"]);
+    }),
+  );
+
   it.effect("keeps a customer's comments when its code changes", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);

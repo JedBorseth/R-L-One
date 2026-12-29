@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { createStyleAtom, estimatingKey, flutesAtom, updateStyleAtom } from "@/rpc/estimating";
 import { fluteOptions, NONE, ServerError } from "./dialog-parts";
@@ -122,12 +124,15 @@ export function StyleDialog({
 }
 
 function StyleFormBody({
-  style,
+  style: live,
   onDone,
 }: {
   readonly style: (Style & { readonly components?: ReadonlyArray<StyleComponent> }) | null;
   readonly onDone: () => void;
 }) {
+  // The style page reads its style live: keep what this form opened with, to save only what
+  // changed in it.
+  const [style] = useState(live);
   const [components, setComponents] = useState<Array<ComponentRow>>(() =>
     (style?.components ?? []).map((c) => ({
       key: nextComponentKey++,
@@ -135,6 +140,7 @@ function StyleFormBody({
       quantity: String(c.quantity),
     })),
   );
+  const [openedComponents] = useState(components);
   const componentError = components.some(
     (c) => !/^\d+$/.test(c.quantity) || Number(c.quantity) < 1 || Number(c.quantity) > 99,
   )
@@ -202,7 +208,17 @@ function StyleFormBody({
       };
       if (style) {
         const exit = await update({
-          payload: { id: style.id, ...fields },
+          payload: {
+            id: style.id,
+            ...changedFields(fields, {
+              ...style,
+              minJobValue: style.minJobValue ?? 0,
+              components: (style.components ?? []).map(({ description, quantity }) => ({
+                description,
+                quantity,
+              })),
+            }),
+          },
           reactivityKeys: [estimatingKey],
         });
         if (Exit.isSuccess(exit)) {
@@ -231,6 +247,9 @@ function StyleFormBody({
       }
     },
   });
+
+  const dirty = useFormDirty(form);
+  useDirtyDialog(dirty || components !== openedComponents);
 
   return (
     <form

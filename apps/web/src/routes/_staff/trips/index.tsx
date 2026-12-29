@@ -175,6 +175,7 @@ function BoardView({
       payload: {
         tripNo: trip.tripNo,
         stops: [...trip.stops.map((s) => ({ despatchNo: s.despatchNo })), { despatchNo }],
+        seen: trip.stops.map((s) => s.despatchNo),
       },
       reactivityKeys: [tripsKey],
     });

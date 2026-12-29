@@ -41,7 +41,7 @@ export const Route = createFileRoute("/_staff/reports/minimum-stock")({
 const modeLabels: Record<MinimumStockMode, string> = {
   available: "Free + on order below minimum",
   physical: "Physical stock below minimum",
-  availableLessOrders: "Free + on order − required below minimum",
+  availableLessOrders: "Free + on order less what orders still need below minimum",
   all: "Every part with a minimum",
 };
 
@@ -95,7 +95,7 @@ function MinimumStockPage() {
   return (
     <StockReportPage
       title="Minimum stock list"
-      description="Stocked parts against their minimum and re-order levels: the re-order list. A part is flagged to re-order when it is below its minimum, or at or below its re-order level. Required is open order lines for finished parts and open jobs' sheets for board."
+      description="Stocked parts against their minimum and re-order levels: the re-order list. A part is flagged to re-order when it is below its minimum, or at or below its re-order level. On order is for stock, not for a job. Required is open order lines for finished parts and open jobs' sheets for board, whether or not stock is held for them."
       filters={
         <FilterBar>
           <SelectFilter

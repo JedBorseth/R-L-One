@@ -107,6 +107,9 @@ export default Alchemy.Stack(
   // names come from `infra/names.ts` (`rl-one-…`), so this id appears nowhere users see.
   "Orderline",
   {
+    // Both get their HttpClient from the stack, not from each other, so building them side by
+    // side is right.
+    // @effect-diagnostics-next-line layerMergeAllWithDependencies:off
     providers: Layer.mergeAll(Cloudflare.providers(), Neon.providers()),
     state,
   },

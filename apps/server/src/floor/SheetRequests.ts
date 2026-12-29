@@ -168,7 +168,12 @@ const withSheetsNeeded = (row: typeof RawJob.Type): ForkliftJob => {
       : plannedQty > 0
         ? Math.ceil((board.sheetsRequired * Math.min(remainingQty, plannedQty)) / plannedQty)
         : board.sheetsRequired;
-  return new ForkliftJob({ ...row, sheetsNeeded });
+  // Sheets come to the machine as they were bought; a later step's work is on press sheets.
+  const size =
+    sheetsNeeded !== null && board?.sheetWidth16ths && board.sheetLength16ths
+      ? { sheetWidth16ths: board.sheetWidth16ths, sheetLength16ths: board.sheetLength16ths }
+      : {};
+  return new ForkliftJob({ ...row, ...size, sheetsNeeded });
 };
 
 /**
@@ -444,7 +449,11 @@ export class SheetRequests extends Context.Service<
             `.pipe(Effect.flatMap(decodeNext), Effect.orDie),
             requests(
               sql.and([
-                sql`(r.status IN ('requested', 'on_the_way')
+                // Board or work for a step that is done, or a job that was cancelled, is not
+                // wanted any more; its pallets and scrap still have to go.
+                sql`((r.status IN ('requested', 'on_the_way')
+                      AND (r.kind NOT IN ('sheets', 'work') OR r.wo_no IS NULL
+                           OR (w.status IN ('open', 'in_progress') AND o.completed_at IS NULL)))
                      OR coalesce(r.delivered_at, r.cancelled_at) > now() - interval '2 hours')`,
               ]),
             ),

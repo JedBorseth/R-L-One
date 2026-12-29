@@ -25,10 +25,11 @@ import {
 } from "./Common.ts";
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
-import { ItemNo } from "./ItemNumber.ts";
+import { ItemNo, ItemPrefixTaken } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { specSampleMakings, specSampleStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
+import { SpecPartition } from "./PartitionPieces.ts";
 import { DieCutType } from "./SheetSize.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
@@ -224,6 +225,21 @@ const SpecDesignFields = {
   component2CrossScores16ths: Scores,
   component3MillScores16ths: Scores,
   component3CrossScores16ths: Scores,
+  /**
+   * Pieces of component 1's blank, and of component 2's, one unit takes, when the item says (a
+   * partition's 2 long and 3 short pieces, Trello card 121); 0 = the style's component
+   * quantity. Board to order and the job sheet count sheets with them.
+   */
+  piecesPerUnit: NonNegativeInt,
+  pieces2PerUnit: NonNegativeInt,
+  /**
+   * Component 2's own sheet, sixteenths (a partition's short pieces on their die's sheet or a
+   * stock sheet); 0 = its blank times its number out.
+   */
+  sheet2Deckle16ths: Sixteenths,
+  sheet2Chop16ths: Sixteenths,
+  /** A partition's pieces and how they are cut (Trello card 121); null for anything else. */
+  partitionPieces: Schema.NullOr(SpecPartition),
   printed: Schema.Boolean,
   printMethod: Schema.NullOr(SpecPrintMethod),
   printRef: Schema.String,
@@ -390,6 +406,12 @@ export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVe
   status: SpecStatus,
   versionReason: Schema.String,
   createdAt: Schema.Date,
+  /** The version's finished part, made with its first order or stock; null before either. */
+  partId: Schema.NullOr(RowId),
+  /** Finished stock of this version: what is on its part's open pallets. */
+  stock: Schema.Number,
+  /** Of `stock`, what is not held for a job: the stock `moveSpecVersionStock` moves. */
+  freeStock: Schema.Number,
 }) {}
 
 const SpecVersionFields = {
@@ -405,6 +427,8 @@ const SpecVersionFields = {
   potentialValue: Schema.NullOr(NonNegative),
   /** What the old system called it (200247); null for an item made in RL One. */
   legacySpecNo: Schema.NullOr(PositiveInt),
+  /** The numbers the item had before it was renumbered (`renumberSpec`), newest first. */
+  formerItemNos: Schema.Array(ItemNo),
   /**
    * The item was read from an old file by AI (the item's, not the version's); null when a
    * person made it. Until it is marked checked, no version can be approved.
@@ -437,6 +461,18 @@ export class ToolLocation extends Schema.Class<ToolLocation>("ToolLocation")({
   location: Schema.NullOr(Schema.String),
 }) {}
 
+/**
+ * A fingerprint of each part of a version that is edited on its own. It changes when what the
+ * part holds does, whoever changed it.
+ */
+export const SpecRevisions = Schema.Struct({
+  design: Schema.String,
+  breaks: Schema.String,
+  route: Schema.String,
+  charges: Schema.String,
+});
+export type SpecRevisions = typeof SpecRevisions.Type;
+
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
@@ -460,6 +496,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   qtyBreaks: Schema.Array(SpecQtyBreak),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
+  /** What each part holds now, to send back as `seen` when saving it. */
+  revisions: SpecRevisions,
   versions: Schema.Array(SpecVersionSummary),
   /** The customer's last order of the item (any version), with the increases since. */
   lastOrder: Schema.NullOr(LastOrder),
@@ -523,6 +561,11 @@ export const PageSpecsInput = Schema.Struct({
   stockedOnly: Schema.optionalKey(Schema.Boolean),
   /** Only items converted by AI that nobody has checked yet. */
   aiUnreviewed: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Only items converted by AI that have none of their original quote files (Trello card 115):
+   * the ones still to be attached by hand.
+   */
+  noOriginalQuote: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(specSorts)),
   ...PageRequest,
 });
@@ -544,12 +587,13 @@ export const SpecEventKind = Schema.Literals([
   "archived",
   "restored",
   "ai_reviewed",
+  "renumbered",
 ]);
 export type SpecEventKind = typeof SpecEventKind.Type;
 
 /**
  * One entry of a spec's history: copied from or to another spec, moved to another customer,
- * archived or restored, or its AI conversion checked. Design and price changes are kept by its versions instead.
+ * renumbered, archived or restored, or its AI conversion checked. Design and price changes are kept by its versions instead.
  */
 export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   id: RowId,
@@ -560,6 +604,9 @@ export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   /** A move: the customer before and after. */
   fromCustomerCode: Schema.NullOr(AccountCode),
   toCustomerCode: Schema.NullOr(AccountCode),
+  /** A renumbering: the item number before and after. */
+  fromItemNo: Schema.NullOr(ItemNo),
+  toItemNo: Schema.NullOr(ItemNo),
   /** The reason given, or what a bulk archive ran on. */
   note: Schema.String,
   /** Who did it (staff name), when known. */
@@ -707,6 +754,20 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
 // ---------------------------------------------------------------------------------------
 // Customer prices
 
+/**
+ * A price list's price per piece as staff read and type it: to 5 decimals, exact for a price
+ * per 1,000 in cents. The list keeps 8, so that a lot's price shared over its pieces comes
+ * back to the cent.
+ */
+export const shownPriceEach = (price: number) => Math.round(price * 100_000) / 100_000;
+
+/**
+ * The price to save for one in a form that shows `kept` prices by `shownPriceEach`: the kept
+ * one when it still reads the same, so saving a form nobody changed changes no price.
+ */
+export const keptPriceEach = (typed: number, kept: ReadonlyArray<number>) =>
+  kept.find((price) => shownPriceEach(price) === typed) ?? typed;
+
 export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("CustomerPriceBand")({
   fromQty: NonNegativeInt,
   priceEach: NonNegative,
@@ -757,6 +818,12 @@ const SpecRef = {
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
 };
+
+/**
+ * The part's fingerprint (`SpecDetail.revisions`) on the screen a save was made from. Given, the
+ * save is refused (`InvalidState`) when the part has changed since, so nobody's work is undone.
+ */
+const Seen = { seen: Schema.optionalKey(Schema.String) };
 
 const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]);
 
@@ -812,7 +879,7 @@ export class SpecRpcs extends RpcGroup.make(
     error: SpecWriteError,
   }),
   Rpc.make("updateSpecVersion", {
-    payload: Schema.Struct({ ...SpecRef, ...SpecDesignPatch.fields }),
+    payload: Schema.Struct({ ...SpecRef, ...Seen, ...SpecDesignPatch.fields }),
     success: SpecDetail,
     error: SpecWriteError,
   }),
@@ -851,9 +918,29 @@ export class SpecRpcs extends RpcGroup.make(
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
+  /**
+   * Gives an item a new number (CPP1000 to ABC1000), every version with it: its finished
+   * parts, quotes, recosts, comments and watches take the new number, and orders, jobs, stock,
+   * purchase orders, despatches and invoices follow, as they name the item's part by id. The
+   * new number must be free: no other item, part or quote has it, no other item had it, and
+   * its letters are no other customer's. The old number stays findable in search and opens
+   * the item; the item's history records the change. Sent again after it went through
+   * (the old number, the same new one), it changes nothing and answers the item.
+   */
+  Rpc.make("renumberSpec", {
+    payload: {
+      specNo: ItemNo,
+      newSpecNo: ItemNo,
+      /** Why; kept in the item's history. */
+      reason: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(200)))),
+    },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, ValidationFailed, ItemPrefixTaken]),
+  }),
   Rpc.make("setSpecQtyBreaks", {
     payload: {
       ...SpecRef,
+      ...Seen,
       breaks: Schema.Array(SpecQtyBreakInput).pipe(Schema.check(Schema.isMaxLength(10))),
     },
     success: SpecDetail,
@@ -884,12 +971,12 @@ export class SpecRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("setSpecRoute", {
-    payload: { ...SpecRef, route: Schema.Array(SpecRouteOpInput) },
+    payload: { ...SpecRef, ...Seen, route: Schema.Array(SpecRouteOpInput) },
     success: SpecDetail,
     error: SpecWriteError,
   }),
   Rpc.make("setSpecCharges", {
-    payload: { ...SpecRef, charges: Schema.Array(SpecChargeInput) },
+    payload: { ...SpecRef, ...Seen, charges: Schema.Array(SpecChargeInput) },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
@@ -917,10 +1004,28 @@ export class SpecRpcs extends RpcGroup.make(
       status: SpecStatus,
       /** Only with `dead`. */
       lostReasonCode: Schema.optionalKey(Code),
+      /**
+       * Only with `approved`: also move the free stock of the version before this one to it,
+       * as `moveSpecVersionStock` does (the old system's Transfer Stock on saving a new
+       * version). Nothing to move is not an error.
+       */
+      transferStock: Schema.optionalKey(Schema.Boolean),
     },
     success: SpecDetail,
     /** `Forbidden` when approving without `quotes.approve` (OrderlineBOX's PCKs026). */
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed, Forbidden]),
+  }),
+  /**
+   * Moves the free finished stock of one version of an item to another version, pallet by
+   * pallet: each pallet keeps its location, pallet type and cost, and the stock history of
+   * both parts shows the move ("TO"/"FROM" the other part). Stock held for a job stays. The
+   * version it moves to must be approved or live, and is from then on one that has been
+   * used: it cannot be reopened. Refused when there is no free stock to move.
+   */
+  Rpc.make("moveSpecVersionStock", {
+    payload: { specNo: ItemNo, fromVersionNo: PositiveInt, toVersionNo: PositiveInt },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
    * Record where a die or print plate is kept, by its reference, in the tooling register;
@@ -1011,7 +1116,7 @@ export class SpecRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: SpecSample,
-    error: NotFound,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
    * Change a sample request still waiting for the customer's reply. Its job follows a new

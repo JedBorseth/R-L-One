@@ -3,6 +3,8 @@ import {
   EstimatingRpcs,
   QueueRpcs,
   StockBoardRpcs,
+  StockReportRpcs,
+  StockRpcs,
   stockBoardLevel,
   stockBoardReorderSheets,
   stockBoardSheetsForMsf,
@@ -13,11 +15,25 @@ import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { EstimatingHandlers } from "../src/estimating/handlers.ts";
+import {
+  HAS_SECOND_COMPONENT,
+  SECOND_SHEET_CHOP,
+  SECOND_SHEET_DECKLE,
+} from "../src/production/pieces.ts";
 import { StockBoardHandlers } from "../src/purchasing/stockBoardHandlers.ts";
 import { QueueHandlers } from "../src/queues/handlers.ts";
+import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
 import { asRoles, fixtures, freeEct, rolledBack, testLayer, zz } from "./support.ts";
 
-const TestLive = testLayer(Layer.mergeAll(StockBoardHandlers, QueueHandlers, EstimatingHandlers));
+const TestLive = testLayer(
+  Layer.mergeAll(
+    StockBoardHandlers,
+    StockHandlers,
+    StockReportHandlers,
+    QueueHandlers,
+    EstimatingHandlers,
+  ),
+);
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
@@ -104,6 +120,92 @@ layer(TestLive)("board stock", (it) => {
       const b = line!.suppliers.find((s) => s.supplierCode === supplierB);
       // 70 sheets of 26.667 ft² = 1.867 MSF at $90.
       expect(b?.value).toBeCloseTo(168, 2);
+    }),
+  );
+
+  it.effect("lists the board a two-piece item's second sheet needs", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const reports = yield* RpcTest.makeClient(StockReportRpcs);
+      const boards = yield* RpcTest.makeClient(StockBoardRpcs);
+      const grade = zz("TP");
+      const first = yield* fixtures.boardPart(grade, 768, 1280);
+      const sheet = (deckle: number, chop: number) =>
+        sql<{ id: number }>`
+          INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths,
+                             is_stock_board, min_stock)
+          VALUES (${zz("S2")}, 'board', ${first.materialId}, ${deckle}, ${chop}, true, 50)
+          RETURNING id
+        `.pipe(
+          Effect.orDie,
+          Effect.map((rows) => rows[0]!.id),
+        );
+      const second = yield* sheet(600, 900);
+      // The same sheet turned round, and the same size in another grade, are other boards.
+      const turned = yield* sheet(900, 600);
+      const otherGrade = yield* fixtures.boardPart(zz("OG"), 600, 900);
+
+      const customer = yield* fixtures.customer();
+      /** An open job for 1,000 of an item cut from the first board, 2 out. */
+      const job = (blank2: readonly [number, number], out2: readonly [number, number]) =>
+        Effect.gen(function* () {
+          const { specVersionId } = yield* fixtures.spec(customer);
+          yield* sql`
+            UPDATE spec_versions
+            SET stock_board_part_id = ${first.partId}, number_out_chop = 2,
+                blank2_width_16ths = ${blank2[0]}, blank2_length_16ths = ${blank2[1]},
+                number_out_deckle2 = ${out2[0]}, number_out_chop2 = ${out2[1]}
+            WHERE id = ${specVersionId}
+          `.pipe(Effect.orDie);
+          const partId = yield* fixtures.finishedPart(specVersionId, customer);
+          yield* sql`
+            INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+            VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+          `.pipe(Effect.orDie);
+        });
+      yield* job([200, 450], [3, 2]); // second sheet 600 x 900, 6 out: 167 sheets
+      yield* job([600, 900], [1, 1]); // the same sheet, 1 out: 1,000 sheets
+      yield* job([768, 1280], [1, 1]); // cut from the first board too: 1,000 more of it
+      yield* job([0, 0], [1, 1]); // one piece
+
+      const expected = new Map([
+        [first.partId, 4 * 500 + 1000],
+        [second, 167 + 1000],
+        [turned, 0],
+        [otherGrade.partId, 0],
+      ]);
+      const required = (lines: ReadonlyArray<{ partId: number; required: number }>) =>
+        new Map(lines.filter((l) => expected.has(l.partId)).map((l) => [l.partId, l.required]));
+      const byPart = (a: readonly [number, number], b: readonly [number, number]) => a[0] - b[0];
+      const all = required(yield* reports.materialStockList({ show: "all", kind: "board" }));
+      expect([...all].sort(byPart)).toEqual([...expected].sort(byPart));
+      const listed = required(yield* boards.listStockBoard({}));
+      expect([...listed].sort(byPart)).toEqual([...expected].sort(byPart));
+      const minimum = yield* stock.minimumStockList({ mode: "availableLessOrders" });
+      expect(minimum.find((l) => l.partId === second)).toMatchObject({
+        required: 1167,
+        shortfall: 1217,
+      });
+    }),
+  );
+
+  // Postgres uses an expression index only while the query's expressions match it.
+  it.effect("finds a second sheet by its index", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const plan = yield* Effect.gen(function* () {
+        yield* sql`SET LOCAL enable_seqscan = off`;
+        return yield* sql<Record<string, string>>`
+          EXPLAIN SELECT v.id FROM spec_versions v
+          WHERE ${sql.literal(HAS_SECOND_COMPONENT)}
+            AND ${sql.literal(SECOND_SHEET_DECKLE)} = 600
+            AND ${sql.literal(SECOND_SHEET_CHOP)} = 900
+        `;
+      }).pipe(sql.withTransaction, Effect.orDie);
+      expect(plan.map((r) => r["QUERY PLAN"]).join("\n")).toContain(
+        "spec_versions_second_sheet_idx",
+      );
     }),
   );
 

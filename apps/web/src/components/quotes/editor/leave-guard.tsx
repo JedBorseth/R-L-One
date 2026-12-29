@@ -21,6 +21,8 @@ export function LeaveGuard({
   shouldBlock,
   onSave,
   withinPage = false,
+  title = "Leave without saving?",
+  leaveLabel = "Leave without saving",
   description = "This quote has changes that are not saved. Leaving now throws them away.",
 }: {
   readonly shouldBlock: () => boolean;
@@ -28,6 +30,8 @@ export function LeaveGuard({
   readonly onSave?: (() => Promise<boolean>) | undefined;
   /** Let a navigation to the same address path through: the page stays, and so do its changes. */
   readonly withinPage?: boolean | undefined;
+  readonly title?: string | undefined;
+  readonly leaveLabel?: string | undefined;
   readonly description?: string | undefined;
 }) {
   const blocker = useBlocker({
@@ -42,7 +46,7 @@ export function LeaveGuard({
     <Dialog open={open} onOpenChange={(o) => !o && blocker.reset?.()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Leave without saving?</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
@@ -50,7 +54,7 @@ export function LeaveGuard({
             Stay
           </Button>
           <Button variant="outline" onClick={() => blocker.proceed?.()}>
-            Leave without saving
+            {leaveLabel}
           </Button>
           {onSave && (
             <Button

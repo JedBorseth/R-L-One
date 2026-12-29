@@ -2,7 +2,14 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AccountCode, FollowFilters, IsoDate, Paging, ValidationFailed } from "./Common.ts";
+import {
+  AccountCode,
+  FollowFilters,
+  IsoDate,
+  Paging,
+  PositiveInt,
+  ValidationFailed,
+} from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { CurrentMachineFilter, WorksOrderStatus } from "./Production.ts";
@@ -25,6 +32,8 @@ export const ProductionPlanInput = Schema.Struct({
   /** Jobs due on or before this day. */
   dueTo: IsoDate,
   customerCode: Schema.optionalKey(AccountCode),
+  /** Jobs made for this sales order, a kit's component jobs with it (`FindOrder`). */
+  orderNo: Schema.optionalKey(PositiveInt),
   /** Jobs whose current machine (`nextMachineCode`) is this one. */
   currentMachineCode: Schema.optionalKey(CurrentMachineFilter),
   /** Default `all`. Jobs whose spec names no board count as in stock. */

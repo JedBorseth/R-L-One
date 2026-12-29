@@ -17,6 +17,7 @@ export function NumCell({
   label,
   blank = "—",
   allowBlank = true,
+  min,
   className,
   title,
 }: {
@@ -26,6 +27,8 @@ export function NumCell({
   /** Placeholder when blank. */
   readonly blank?: string | undefined;
   readonly allowBlank?: boolean | undefined;
+  /** The smallest number it takes: a price can't be a minus. */
+  readonly min?: number | undefined;
   readonly className?: string | undefined;
   readonly title?: string | undefined;
 }) {
@@ -50,7 +53,9 @@ export function NumCell({
       aria-invalid={bad || undefined}
       title={
         bad
-          ? "Enter a number"
+          ? min === undefined
+            ? "Enter a number"
+            : `Enter a number, ${min} or more`
           : (title ?? (shown !== String(value ?? "") ? `Exact: ${value}` : undefined))
       }
       placeholder={blank}
@@ -59,7 +64,11 @@ export function NumCell({
         const t = e.target.value;
         setText(t);
         const n = parsePrice(t);
-        if (Number.isNaN(n) || (n === null && !allowBlank)) {
+        if (
+          Number.isNaN(n) ||
+          (n === null && !allowBlank) ||
+          (n !== null && min != null && n < min)
+        ) {
           setBad(true);
           return;
         }

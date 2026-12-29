@@ -26,10 +26,12 @@ Reports → Order reports → **Orders due**. Needs `orders.view`. Value needs `
 
 ## Deliveries due
 
-Order, Customer, Customer name, Customer PO, Item, Description, Job, Machine, Due qty and Value.
+Order, Customer, Customer name, Customer PO, Item, Description, Job, Machine, Due qty and
+Value (C$).
 
 ## Good to know
 
+- Values are in Canadian dollars; a US dollar order counts at its own exchange rate.
 - Late means due before today.
 - A week runs Monday to Sunday.
 - "Nothing is due on open orders." when the order book is clear.

@@ -34,7 +34,10 @@ Delivery and invoicing → Trucks and drivers → **Trips** (Day board). Needs `
   BOL, else the stock pallets it was taken from.
 - A BOL with no gross weight counts as none; the trip says how many stops have no weight.
 - To change a trip's truck, driver, time or notes, click its edit button (Planned only).
-- Delete a trip with its delete button; only a Planned trip can be deleted.
+- Delete a trip with its delete button (it asks first); only a Planned trip can be deleted, and
+  its BOLs go back to Waiting for a trip.
+- "Someone else has just changed its stops": the trip changed while you had it open. Look at it
+  again, then make your change.
 
 ## Related
 

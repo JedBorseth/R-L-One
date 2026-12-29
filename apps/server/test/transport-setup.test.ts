@@ -41,6 +41,15 @@ layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers)))(
           email,
         });
 
+        // New never replaces a driver who has the code.
+        const again = yield* rpc
+          .saveDriver({ code, name: "ZZ Someone else", create: true })
+          .pipe(Effect.flip);
+        expect(again._tag).toBe("AlreadyExists");
+        expect((yield* rpc.listDrivers({})).find((d) => d.code === code)?.name).toBe(
+          "ZZ Driver Two",
+        );
+
         const truckCode = zz("T");
         const truck = yield* rpc.saveTruck({
           code: truckCode,
@@ -57,6 +66,13 @@ layer(testLayer(Layer.mergeAll(TransportSetupHandlers, CustomerHandlers)))(
           active: true,
         });
         expect((yield* rpc.listTrucks({})).map((t) => t.code)).toContain(truckCode);
+        const second = { code: truckCode, name: "ZZ Van", floorSpots: 3, maxWeightLb: 300 };
+        expect((yield* rpc.saveTruck({ ...second, create: true }).pipe(Effect.flip))._tag).toBe(
+          "AlreadyExists",
+        );
+        expect((yield* rpc.listTrucks({})).find((t) => t.code === truckCode)?.maxWeightLb).toBe(
+          10000,
+        );
 
         // The usual driver of an active truck stays active until the truck has another.
         const busy = yield* rpc.setDriverActive({ code, active: false }).pipe(Effect.flip);

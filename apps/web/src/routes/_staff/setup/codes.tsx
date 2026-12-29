@@ -2,6 +2,7 @@ import { useAtomSet } from "@effect/atom-react";
 import { invoicingCodeKinds, type ReferenceCode, ReferenceCodeKind } from "@rl-one/domain";
 import { referenceCodeKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
 import { type FormEvent, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
@@ -30,7 +31,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { boolean, literal, searchParams } from "@/lib/search-params";
 import { keys, RlOneClient } from "@/rpc-client";
@@ -88,6 +91,9 @@ export const Route = createFileRoute("/_staff/setup/codes")({
 /** Code tables whose codes stand for one of our own people, named in the description. */
 const PERSON_KINDS: ReadonlySet<Kind> = new Set(["rep", "operator", "buyer"]);
 
+/** The code table whose description is a block of text: the note put on a purchase order. */
+const NOTE_KIND: Kind = "standard_po_note";
+
 const CODE_PATTERN = /^[A-Za-z0-9 _./-]{1,20}$/;
 
 const upsertAtom = RlOneClient.mutation("upsertReferenceCode");
@@ -98,6 +104,8 @@ interface Draft {
   description: string;
   sortOrder: string;
   attributes: AttributeDraft;
+  /** The code Edit opened: only what differs from it is saved. */
+  opened?: ReferenceCode;
 }
 
 const FORM_ID = "code-form";
@@ -124,6 +132,7 @@ function CodesPage() {
       description: c.description,
       sortOrder: String(c.sortOrder),
       attributes: attributeDraftOf(c.attributes),
+      opened: c,
     });
     document.getElementById(FORM_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -136,7 +145,13 @@ function CodesPage() {
 
   const columns: ReadonlyArray<Column<ReferenceCode>> = [
     { header: "Code", cell: (c) => <span className="font-mono">{c.code}</span> },
-    { header: "Description", cell: (c) => c.description || "—" },
+    kind === NOTE_KIND
+      ? {
+          header: "Note text",
+          cell: (c) => <span className="whitespace-pre-line">{c.description || "—"}</span>,
+          wrap: true,
+        }
+      : { header: "Description", cell: (c) => c.description || "—" },
     {
       header: "Details",
       cell: (c) => describeAttributes(c.kind, c.attributes),
@@ -221,7 +236,13 @@ function CodesPage() {
   );
 }
 
-function ActiveButton({ code }: { code: ReferenceCode }) {
+function ActiveButton({
+  code,
+  onDone,
+}: {
+  code: ReferenceCode;
+  onDone?: (() => void) | undefined;
+}) {
   const setActive = useAtomSet(setActiveAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -234,6 +255,7 @@ function ActiveButton({ code }: { code: ReferenceCode }) {
     });
     setPending(false);
     setError(describeExit(exit));
+    if (Exit.isSuccess(exit)) onDone?.();
   };
   return (
     <span className="flex items-center gap-2">
@@ -257,6 +279,7 @@ function CodeForm({
   const upsert = useAtomSet(upsertAtom, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [retired, setRetired] = useState<ReferenceCode | null>(null);
   const [pending, setPending] = useState(false);
 
   const submit = async (event: FormEvent) => {
@@ -278,15 +301,25 @@ function CodeForm({
       setError(built.error);
       return;
     }
+    // Typing another code over the one opened adds that code, with everything on the form.
+    const opened = draft.opened?.code === code ? draft.opened : undefined;
+    const seen = opened && buildAttributes(kind, attributeDraftOf(opened.attributes));
     setError(null);
+    setRetired(null);
     setPending(true);
+    const fields = {
+      description: draft.description.trim(),
+      ...(sortOrder !== undefined ? { sortOrder } : {}),
+    };
     const exit = await upsert({
       payload: {
         kind,
         code,
-        description: draft.description.trim(),
-        ...(sortOrder !== undefined ? { sortOrder } : {}),
+        ...(opened ? changedFields(fields, opened) : fields),
         ...(built.attributes ? { attributes: built.attributes } : {}),
+        ...(built.attributes && seen && "attributes" in seen && seen.attributes
+          ? { seenAttributes: seen.attributes }
+          : {}),
       },
       reactivityKeys: [keys.referenceCodes],
     });
@@ -296,7 +329,8 @@ function CodeForm({
       setError(message);
       return;
     }
-    setSaved(`Saved ${code}.`);
+    if (Exit.isSuccess(exit) && !exit.value.active) setRetired(exit.value);
+    else setSaved(`Saved ${code}.`);
     setDraft(emptyDraft);
   };
 
@@ -305,9 +339,11 @@ function CodeForm({
     <Section
       title="Add or change a code"
       description={
-        hasAttributes
-          ? "Saving an existing code changes its description, sort order and details."
-          : "Saving an existing code changes its description and sort order."
+        kind === NOTE_KIND
+          ? "Saving an existing code changes its note text and sort order."
+          : hasAttributes
+            ? "Saving an existing code changes its description, sort order and details."
+            : "Saving an existing code changes its description and sort order."
       }
     >
       <form onSubmit={submit} className="grid gap-4">
@@ -321,8 +357,17 @@ function CodeForm({
             />
           </div>
           <div className="grid flex-1 gap-2">
-            <Label htmlFor="code-description">Description</Label>
-            {PERSON_KINDS.has(kind) ? (
+            <Label htmlFor="code-description">
+              {kind === NOTE_KIND ? "Note text" : "Description"}
+            </Label>
+            {kind === NOTE_KIND ? (
+              <Textarea
+                id="code-description"
+                rows={4}
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+              />
+            ) : PERSON_KINDS.has(kind) ? (
               <StaffInput
                 id="code-description"
                 fill="name"
@@ -364,6 +409,21 @@ function CodeForm({
       {error && (
         <div className="mt-3">
           <ErrorMessage message={error} />
+        </div>
+      )}
+      {retired && (
+        <div role="status" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <span>
+            Saved {retired.code}, but it is retired, so no list offers it. Restore it to use it
+            again.
+          </span>
+          <ActiveButton
+            code={retired}
+            onDone={() => {
+              setRetired(null);
+              setSaved(`Restored ${retired.code}.`);
+            }}
+          />
         </div>
       )}
       {saved && <p className="text-muted-foreground mt-3 text-sm">{saved}</p>}

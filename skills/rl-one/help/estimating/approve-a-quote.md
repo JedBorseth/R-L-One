@@ -17,7 +17,8 @@ Set on Setup → Quoting rates → **Approval** ([Quoting rates](quoting-rates.m
 **Approval required** on "Every quote" and at least one approver named, a quote needs approval
 unless:
 
-- its author is one of the approvers, or
+- its author is one of the approvers, and nobody who isn't an approver has changed its customer,
+  inputs or prices since, or
 - its largest quantity's total is under **Auto-approve under**.
 
 With nobody named, nothing needs approval. An approver must be named there **and** hold
@@ -51,6 +52,11 @@ update the quote, save it, and click **Submit again**.
 - Approving saves the quote first, so what you approve is what is on screen.
 - If someone who is not an approver changes an approved quote's prices or inputs, it goes back
   to needing approval (the screen warns before saving). Notes and requirements don't count.
+- The same goes for a quote an approver made: once someone who is not an approver changes its
+  prices or inputs, it needs approval, and the Approval panel shows after they save. They can
+  submit it, or withdraw it.
+- Saving a draft also brings its prices up to today's rates. If that moves them, it counts as
+  changing the prices.
 - A quote converted by AI must be marked checked before it can be submitted or approved.
 - Each step is recorded in the quote's History with who and when.
 

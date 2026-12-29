@@ -7,6 +7,7 @@ import type {
   UpsertPriceBookInput,
 } from "@rl-one/domain";
 import { boardAgeDays, gradeLabel } from "@rl-one/domain/quoting";
+import { readNumber } from "@/lib/format";
 
 /**
  * The Board prices screen's editing model (a port of rl-erp's legacy/js/modules/pricebook.js):
@@ -45,7 +46,11 @@ export const toDraft = (b: PriceBook): DraftBook => ({
   body: JSON.parse(JSON.stringify(b.body)) as DraftBody,
 });
 
-export const toUpsert = (d: DraftBook, reason: string): UpsertPriceBookInput => ({
+export const toUpsert = (
+  d: DraftBook,
+  reason: string,
+  seenUpdatedAt?: Date,
+): UpsertPriceBookInput => ({
   code: d.code,
   name: d.name.trim(),
   supplierCode: d.supplierCode,
@@ -56,6 +61,7 @@ export const toUpsert = (d: DraftBook, reason: string): UpsertPriceBookInput => 
   active: d.active,
   body: d.body,
   reason,
+  ...(seenUpdatedAt ? { seenUpdatedAt } : {}),
 });
 
 export const emptyBody = (): DraftBody => ({
@@ -78,12 +84,9 @@ export const newId = (prefix: string, taken: ReadonlyArray<string>) => {
 /** "$1,234.50", "US 12", "—" → number, null (blank = price on request) or NaN. */
 export const parsePrice = (v: string | null | undefined): number | null => {
   if (v == null) return null;
-  const s = String(v)
-    .replace(/[$,\s]/g, "")
-    .replace(/^US/i, "");
+  const s = String(v).replace(/[$\s]/g, "").replace(/^US/i, "");
   if (s === "" || s === "-" || s === "—") return null;
-  const n = Number(s);
-  return Number.isFinite(n) ? n : Number.NaN;
+  return readNumber(s) ?? Number.NaN;
 };
 
 /** Up to 4 decimals (a supplier's sheet can carry 13); the exact value stays unless edited. */
@@ -166,6 +169,8 @@ export interface PastedRow {
 export interface PastedGrid {
   readonly rows: ReadonlyArray<PastedRow>;
   readonly problems: ReadonlyArray<string>;
+  /** Prices that can't be right: nothing is applied until they are fixed. */
+  readonly refused: ReadonlyArray<string>;
   /** No labels: matched row by row. */
   readonly byPosition: boolean;
 }
@@ -189,6 +194,7 @@ export const parseGrid = (
   const nT = body.tiers.length;
   const rows: Array<PastedRow> = [];
   const problems: Array<string> = [];
+  const refused: Array<string> = [];
   const used = new Set<number>();
   const isText = (c: string) => Number.isNaN(parsePrice(c));
   lines.forEach((cells, ri) => {
@@ -213,6 +219,15 @@ export const parseGrid = (
     });
     const label = lead[0] ?? "";
     const extra = lead.slice(1).join(" ");
+    rest.slice(0, nT).forEach((c, i) => {
+      const n = parsePrice(c);
+      const tier = body.tiers[i]?.label ?? `price ${i + 1}`;
+      if (n !== null && n < 0) {
+        refused.push(`${label || `Row ${ri + 1}`}, ${tier}: ${c} is below zero.`);
+      } else if (Number.isNaN(n) && /^[$\d.,\s-]*\d[$\d.,\s-]*$/.test(c)) {
+        refused.push(`${label || `Row ${ri + 1}`}, ${tier}: “${c}” can't be read as a price.`);
+      }
+    });
     if (nums.length > nT) {
       problems.push(
         `Row ${ri + 1} (“${label}”) has ${nums.length} prices but ${name} has ${nT} tiers — extra columns ignored.`,
@@ -253,6 +268,7 @@ export const parseGrid = (
   return {
     rows: byPosition ? rows.map((r, i) => ({ ...r, gi: i })) : rows,
     problems,
+    refused,
     byPosition,
   };
 };

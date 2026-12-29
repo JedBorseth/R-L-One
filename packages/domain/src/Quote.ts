@@ -14,12 +14,15 @@ import {
   ListPage,
   ListSort,
   NonNegative,
+  NonNegativeInt,
   NotFound,
   PageRequest,
+  Paging,
   Positive,
   PositiveInt,
   PrintedAddress,
   RowId,
+  Sixteenths,
   StaffEmail,
   UnknownReference,
   ValidationFailed,
@@ -27,7 +30,14 @@ import {
 import { EctValue } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { SpecComponentInput } from "./Kit.ts";
-import { PalletPrice, PalletPriceOption, PalletSize } from "./PalletCharge.ts";
+import {
+  AppliedItemPalletCharge,
+  ItemPalletChargeCounts,
+  ItemPalletChargeScope,
+  PalletPrice,
+  PalletPriceOption,
+  PalletSize,
+} from "./PalletCharge.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
@@ -36,8 +46,6 @@ import type { Permission } from "./Permissions.ts";
  * the quoting rate tables, with a selling price per quantity break. An approved, accepted
  * quote becomes a spec (and optionally a sales order).
  */
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /** The largest cushion on the Bank of Canada's rate Setup takes, %. */
 export const MAX_FX_BUFFER_PCT = 20;
@@ -248,6 +256,11 @@ export const UpsertPriceBookInput = Schema.Struct({
   effectiveDate: Schema.optionalKey(IsoDate),
   body: PriceBookBody,
   active: Schema.optionalKey(Schema.Boolean),
+  /**
+   * `updatedAt` of the book this was edited from. Given, the save is refused (`InvalidState`)
+   * when someone has saved the book since: a save writes the whole book.
+   */
+  seenUpdatedAt: Schema.optionalKey(Schema.Date),
   /** Kept with the previous version in the history. */
   reason: Schema.optionalKey(Schema.String),
 });
@@ -809,6 +822,29 @@ const QuoteSummaryFields = {
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
 
 /**
+ * A quote close to a size (`searchQuotesBySize`): one not yet made into an item, with the
+ * size its engine describes. It carries no price or cost.
+ */
+export class QuoteSizeMatch extends Schema.Class<QuoteSizeMatch>("QuoteSizeMatch")({
+  quoteNo: QuoteNo,
+  reference: Schema.String,
+  quoteType: QuoteTypeId,
+  customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  yourRef: Schema.String,
+  description: Schema.String,
+  quoteDate: IsoDate,
+  status: QuoteStatus,
+  /** The size the quote's engine describes (inside dimensions), sixteenths; depth 0 for a pad, a flat die-cut or a sheet. */
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
+  /** The three differences from the size searched for, added up. */
+  difference16ths: Sixteenths,
+}) {}
+
+/**
  * A quote's prices from its smallest quantity up, as the quotes list shows them: the first is
  * the one a closed row shows.
  */
@@ -884,6 +920,11 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   followUp: Schema.NullOr(QuoteFollowUp),
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
+  /**
+   * Whose prices it carries: who last changed its customer, inputs or prices, other than an
+   * approver; its author until then. Approval goes by them, and they may withdraw it.
+   */
+  pricedBy: Schema.NullOr(Schema.String),
   updatedBy: Schema.NullOr(Schema.String),
   /** The quote was read from an old file by AI; null when a person made it. */
   aiConversion: Schema.NullOr(AiConversion),
@@ -1351,9 +1392,7 @@ export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")(
   createdAt: Schema.Date,
 }) {}
 
-export const SavePriceIncreaseInput = Schema.Struct({
-  /** Omit to create. */
-  id: Schema.optionalKey(RowId),
+const PriceIncreaseDraftFields = {
   kind: PriceIncreaseKind,
   name: Schema.NonEmptyString,
   effectiveDate: IsoDate,
@@ -1373,6 +1412,18 @@ export const SavePriceIncreaseInput = Schema.Struct({
   stockedOnly: Schema.optionalKey(Schema.Boolean),
   raisedBefore: Schema.optionalKey(Schema.NullOr(IsoDate)),
   includeProspects: Schema.optionalKey(Schema.Boolean),
+};
+
+/** What a draft increase says; a saved `PriceIncrease` is one too. */
+export const PriceIncreaseDraft = Schema.Struct(PriceIncreaseDraftFields);
+export type PriceIncreaseDraft = typeof PriceIncreaseDraft.Type;
+
+export const SavePriceIncreaseInput = Schema.Struct({
+  /** Omit to create. */
+  id: Schema.optionalKey(RowId),
+  ...PriceIncreaseDraftFields,
+  /** The draft as the form opened with it: refused when somebody else has changed it since. */
+  seen: Schema.optionalKey(PriceIncreaseDraft),
 });
 export type SavePriceIncreaseInput = typeof SavePriceIncreaseInput.Type;
 
@@ -1383,7 +1434,10 @@ export class PriceIncreaseImpactRow extends Schema.Class<PriceIncreaseImpactRow>
   customerCode: AccountCode,
   customerName: Schema.String,
   pct: Schema.Number,
-  /** Sales in the last 12 months. */
+  /**
+   * Sales in the last 12 months, C$: all of them, or only of the items it raises when it is
+   * limited to some.
+   */
   annualSales: Schema.Number,
   revenueIncrease: Schema.Number,
   /** Live specs whose prices it raises. */
@@ -1432,6 +1486,7 @@ export class PriceIncreaseLetterItem extends Schema.Class<PriceIncreaseLetterIte
   basis: Schema.Literals(["band", "break"]),
   /** The band's starting quantity, or the break's quantity. */
   quantity: Schema.Number,
+  /** Per piece, whatever the price unit, in the letter's currency. */
   oldPrice: Schema.Number,
   newPrice: Schema.Number,
   /** EAC, THO or LOT: how the price reads. */
@@ -1514,10 +1569,37 @@ export class QuoteRpcs extends RpcGroup.make(
     success: QuotingSetup,
     error: ValidationFailed,
   }),
+  /**
+   * Existing items by their pallet charge against the default pallet price, for "Apply to
+   * items" to say how many each choice changes (Trello card 123).
+   */
+  Rpc.make("countItemPalletCharges", {
+    success: ItemPalletChargeCounts,
+  }),
+  /**
+   * Gives existing items the default pallet price, in place on every version that is not dead
+   * of each item that is not archived: those with no pallet charge, or all of each. `price` is
+   * the default the caller was shown; it is refused (`InvalidState`) when the default has no
+   * price or has changed since. Order lines and invoices keep what they took. Each item's
+   * History records the change. Needs `prices.edit` as well as `setup.edit` (`Forbidden`).
+   */
+  Rpc.make("applyItemPalletCharge", {
+    payload: { scope: ItemPalletChargeScope, price: NonNegative },
+    success: AppliedItemPalletCharge,
+    error: Schema.Union([InvalidState, Forbidden]),
+  }),
+  /**
+   * Replaces a rate table. With `seen` (the table saved when the edit started, null for none)
+   * it is refused (`InvalidState`) when someone has saved it since.
+   */
   Rpc.make("setQuotingRates", {
-    payload: { ratesKey: Schema.String, value: Json },
+    payload: {
+      ratesKey: Schema.String,
+      value: Json,
+      seen: Schema.optionalKey(Schema.NullOr(Json)),
+    },
     success: QuotingSetup,
-    error: ValidationFailed,
+    error: Schema.Union([InvalidState, ValidationFailed]),
   }),
 
   Rpc.make("listPriceBooks", {
@@ -1527,7 +1609,7 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("upsertPriceBook", {
     payload: UpsertPriceBookInput,
     success: PriceBook,
-    error: Schema.Union([UnknownReference, ValidationFailed]),
+    error: Schema.Union([InvalidState, UnknownReference, ValidationFailed]),
   }),
   /**
    * Puts a board on the board list for everyone, all or nothing: its grade (material), the
@@ -1562,6 +1644,24 @@ export class QuoteRpcs extends RpcGroup.make(
   }),
   Rpc.make("listQuoteFilterOptions", {
     success: QuoteFilterOptions,
+  }),
+  /**
+   * Quotes not yet made into items whose length, width and depth are each within a tolerance
+   * of a size, closest first (OrderlineBOX PCKe027, where a quote is a spec). A quote that
+   * was requoted is left out for the requote; a converted one is found as its item
+   * (`searchSpecsBySize`).
+   */
+  Rpc.make("searchQuotesBySize", {
+    payload: {
+      length16ths: Sixteenths,
+      width16ths: Sixteenths,
+      depth16ths: Sixteenths,
+      /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
+      tolerance16ths: Schema.optionalKey(Sixteenths),
+      customerCode: Schema.optionalKey(AccountCode),
+      ...Paging,
+    },
+    success: Schema.Array(QuoteSizeMatch),
   }),
   Rpc.make("summarizeQuotes", {
     payload: QuoteFilter,

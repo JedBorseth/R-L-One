@@ -14,9 +14,10 @@ and the screen itself in the middle.
 
 - **RL One** at the top takes you to your [dashboard](dashboard.md).
 - **Search…** (⌘K) opens the [command menu](command-menu.md).
-- The screens come in sections: Overview, Sales, Production, Purchasing, Stock, Delivery and
-  invoicing, Finance, Reports and Setup. You only see the screens your roles open; a section
-  with none of them is left out.
+- The screens come in sections, in the order a job moves: Overview, Sales, Purchasing,
+  Inventory, Production, Delivery and invoicing, Finance, Reports and Setup. Board is ordered and
+  received before a job runs, so Purchasing and Inventory come before Production. You only see
+  the screens your roles open; a section with none of them is left out.
 - **Fold a section** by clicking its heading; click again to open it. Your browser remembers
   which you folded. **Setup** starts folded, because it is opened rarely. A folded section still
   shows the screen you are on. Overview never folds.

@@ -198,6 +198,89 @@ export const palletChargeSuite = () =>
       }).pipe(rolledBack),
     );
 
+    it.effect("applies the default pallet price to existing items (Trello card 123)", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { quotes } = yield* clients;
+        const customerCode = yield* customer;
+        yield* settings([STANDARD, OVERSIZE]);
+
+        // None, with a dead older version; free; another price, with a newer version with none;
+        // and an archived item with none.
+        const none = yield* item(customerCode, null);
+        const free = yield* item(customerCode, 0);
+        const other = yield* item(customerCode, 30);
+        const archived = yield* item(customerCode, null);
+        yield* sql`UPDATE specs SET archived = true WHERE id = ${archived.specId}`;
+        const version = (specId: number, versionNo: number, status: string) =>
+          sql<{ id: number }>`
+            INSERT INTO spec_versions (spec_id, version_no, status, description)
+            VALUES (${specId}, ${versionNo}, ${status}, 'ZZ version')
+            RETURNING id
+          `.pipe(Effect.map((rows) => rows[0]!.id));
+        const dead = yield* version(none.specId, 2, "dead");
+        const newer = yield* version(other.specId, 2, "pending");
+        const priceOf = (versionId: number) =>
+          sql<{ price: number | null }>`
+            SELECT pallet_price::float8 AS price FROM spec_versions WHERE id = ${versionId}
+          `.pipe(Effect.map((rows) => rows[0]!.price));
+
+        // Other test files make items meanwhile: the counts include at least these.
+        const counts = yield* quotes.countItemPalletCharges();
+        expect([counts.price, counts.size]).toEqual([11, ""]);
+        expect(counts.noCharge).toBeGreaterThanOrEqual(2);
+        expect(counts.other).toBeGreaterThanOrEqual(1);
+
+        // A price that is not the default's is refused, changing nothing.
+        const stale = yield* Effect.flip(
+          quotes.applyItemPalletCharge({ scope: "no_charge", price: 12 }),
+        );
+        expect(stale._tag).toBe("InvalidState");
+        expect(yield* priceOf(none.specVersionId)).toBeNull();
+
+        // Only items with no pallet charge: free and other prices stay.
+        const some = yield* quotes.applyItemPalletCharge({ scope: "no_charge", price: 11 });
+        expect(some.price).toBe(11);
+        expect(some.items).toBeGreaterThanOrEqual(2);
+        expect(some.versions).toBeGreaterThanOrEqual(2);
+        expect(yield* priceOf(none.specVersionId)).toBe(11);
+        expect(yield* priceOf(newer)).toBe(11);
+        expect(yield* priceOf(free.specVersionId)).toBe(0);
+        expect(yield* priceOf(other.specVersionId)).toBe(30);
+        expect(yield* priceOf(dead)).toBeNull();
+        expect(yield* priceOf(archived.specVersionId)).toBeNull();
+        // The item's History records it.
+        const [history] = yield* sql<{ changes: unknown }>`
+          SELECT changes FROM change_history
+          WHERE table_name = 'spec_versions' AND record_id = ${String(none.specVersionId)}
+            AND action = 'update'
+          ORDER BY id DESC LIMIT 1
+        `;
+        expect(history?.changes).toMatchObject({ pallet_price: [null, 11] });
+
+        // All items: free and other prices take it too.
+        yield* quotes.applyItemPalletCharge({ scope: "all", price: 11 });
+        expect(yield* priceOf(free.specVersionId)).toBe(11);
+        expect(yield* priceOf(other.specVersionId)).toBe(11);
+        expect(yield* priceOf(dead)).toBeNull();
+        expect(yield* priceOf(archived.specVersionId)).toBeNull();
+        const after = yield* quotes.countItemPalletCharges();
+        expect(after.standard).toBeGreaterThanOrEqual(3);
+
+        // A default with no price has nothing to apply.
+        yield* settings([{ ...STANDARD, price: null }]);
+        const unpriced = yield* Effect.flip(
+          quotes.applyItemPalletCharge({ scope: "all", price: 11 }),
+        );
+        expect(unpriced._tag).toBe("InvalidState");
+        // Changing items is for managers and admins.
+        const refused = yield* Effect.flip(
+          quotes.applyItemPalletCharge({ scope: "all", price: 11 }).pipe(asRoles(["estimating"])),
+        );
+        expect(refused._tag).toBe("Forbidden");
+      }).pipe(rolledBack),
+    );
+
     it.effect(
       "goes from the quote to the item, the order and each despatch's invoice",
       () =>
@@ -462,6 +545,47 @@ export const palletChargeSuite = () =>
         ]);
         // The charges stand apart from the goods, with one gap above the first.
         expect(pallets.map((l) => l.spaceBefore)).toEqual([true, false]);
+      }),
+    );
+
+    it.effect("counts a line's stock pallets where the shipper typed only the others'", () =>
+      Effect.gen(function* () {
+        const { orders, despatches, invoices } = yield* clients;
+        const customerCode = yield* customer;
+        const small = yield* item(customerCode, 12);
+        const large = yield* item(customerCode, 30);
+        const one = yield* orders.createOrderFromSpec({
+          specNo: small.specNo,
+          quantity: 1000,
+          dueOn,
+        });
+        const two = yield* orders.createOrderFromSpec({
+          specNo: large.specNo,
+          quantity: 1000,
+          dueOn,
+          orderNo: one.order.orderNo,
+        });
+        const lines = [one.line, two.line];
+        // Each shipment takes two stock pallets of each item; one line's count is left blank.
+        for (const typed of [0, 1]) {
+          for (const line of lines) yield* stock(line.partId, [250, 250]);
+          const despatch = yield* despatches.createDespatch({
+            customerCode: customerCode as never,
+            lines: lines.map((line, i) => ({
+              salesOrderLineId: line.id,
+              quantity: 500,
+              ...(i === typed ? { palletCount: 3 } : {}),
+            })),
+          });
+          expect(despatch.palletCount).toBe(5);
+          const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.invoiceNo! });
+          expect(invoice.lines.filter((l) => l.isCharge).map((l) => [l.quantity, l.price])).toEqual(
+            [
+              [typed === 0 ? 3 : 2, 12],
+              [typed === 1 ? 3 : 2, 30],
+            ],
+          );
+        }
       }),
     );
 

@@ -30,6 +30,17 @@ them on their Documents tab.
 4. **Delete**: click the bin button beside the file, then **Delete file**. It's gone for good;
    upload it again to get it back.
 
+## CAD and artwork
+
+On items, quotes, jobs, purchase orders and dies and plates, a file can be marked as a die's
+**CAD** or a plate's **Artwork** with its **Revision**: the pencil opens **Change file**, with
+**What it is**, **Revision** and **Approved**. A DXF, DWG, ArtiosCAD or CFF2 file uploaded there is
+marked as a CAD by itself, not yet approved. **Approve** on a file approves it (your name and the
+date are kept). The latest approved is **Current**; ones approved before it, or added before it
+was approved, are **Old revision: don't use**. A file copied from another record says where from
+("From item ZZ0001"). See
+[CAD and artwork revisions](../purchasing-stock/tooling-to-order.md#cad-and-artwork-revisions).
+
 ## Good to know
 
 - Each file shows its name, size, who uploaded it and when, and its note.
@@ -38,6 +49,11 @@ them on their Documents tab.
 - Who sees files: items and jobs need only the area's view, so operators can read artwork at
   the machine. Files on customers, quotes, orders and BOLs can carry addresses and prices, so
   they also need the right to see contact details: Shop floor users don't see them.
+- An item imported from the old quotes has an **Original quote** panel above its files: the old
+  docket, letter and CAD it was read from. They can show costs and margins, so only staff who see
+  prices and contact details see, open or add them; Shop floor, Production and Purchasing users
+  don't, and they never appear on the shop floor's job screen
+  ([Check an AI-converted item or quote](../estimating/check-an-ai-conversion.md)).
 - Who changes them: whoever can edit that kind of record (sales for customers, quoting for
   quotes and items, orders for orders, production for jobs, dies and plates, purchasing for POs
   and suppliers, shipping for BOLs). Files on dies and plates need only `production.view` to

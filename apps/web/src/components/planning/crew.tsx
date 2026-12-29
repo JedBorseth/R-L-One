@@ -1,6 +1,6 @@
 import type { CrewAssignment, ReferenceCode } from "@rl-one/domain";
 import { CheckIcon, UserPlusIcon, UsersIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Command,
   CommandEmpty,
@@ -38,12 +38,24 @@ export function CrewSummary({
   readonly week: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   /** Null when the user can't change the crew: the count shows without the picker. */
-  readonly onChange: ((operatorCodes: ReadonlyArray<string>) => void) | null;
+  readonly onChange: ((operatorCodes: ReadonlyArray<string>) => Promise<boolean>) | null;
   readonly busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const short = crewNeeded > 0 && crew.length < crewNeeded;
-  const chosen = new Set(crew.map((c) => c.operatorCode));
+  // What was just picked, until the crew comes back with it: the next pick adds to it.
+  const [picked, setPicked] = useState<ReadonlyArray<string> | null>(null);
+  const wanted = useRef<ReadonlyArray<string> | null>(null);
+  const saves = useRef<Promise<boolean>>(Promise.resolve(true));
+  const kept = crew.map((c) => c.operatorCode);
+  const chosen = new Set(picked ?? kept);
+  const settled =
+    picked !== null && picked.length === kept.length && kept.every((c) => chosen.has(c));
+  useEffect(() => {
+    if (!settled) return;
+    wanted.current = null;
+    setPicked(null);
+  }, [settled]);
   const elsewhere = new Map<string, Array<string>>();
   for (const a of week) {
     if (a.machineCode === machineCode) continue;
@@ -57,10 +69,19 @@ export function CrewSummary({
 
   const toggle = (code: string) => {
     if (onChange === null) return;
-    const next = chosen.has(code)
-      ? crew.map((c) => c.operatorCode).filter((c) => c !== code)
-      : [...crew.map((c) => c.operatorCode), code];
-    onChange(next);
+    const now = wanted.current ?? kept;
+    const next = now.includes(code) ? now.filter((c) => c !== code) : [...now, code];
+    wanted.current = next;
+    setPicked(next);
+    // One after the other: each sends the whole crew, so the last one picked must land last.
+    saves.current = saves.current.then(async () => {
+      const saved = await onChange(next);
+      if (!saved) {
+        wanted.current = null;
+        setPicked(null);
+      }
+      return saved;
+    });
   };
 
   return (
@@ -105,7 +126,7 @@ export function CrewSummary({
             <button
               type="button"
               aria-label={`Crew for ${machineCode}`}
-              disabled={busy}
+              disabled={busy && !open}
               className={cn(
                 "inline-flex h-5 items-center gap-1 rounded-full border border-dashed px-1.5 text-[10.5px] font-medium transition-colors",
                 short

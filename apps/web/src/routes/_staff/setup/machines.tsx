@@ -7,6 +7,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { FloorProblemSettings } from "@/components/setup/floor-problem-settings";
 import { MachineDialog, type MachineDialogTarget } from "@/components/setup/machine-dialog";
 import { SheetRequestSettings } from "@/components/setup/sheet-request-settings";
 import { StatusBadge } from "@/components/status-badge";
@@ -157,6 +158,7 @@ function MachinesPage() {
         </div>
       </Section>
       <SheetRequestSettings />
+      <FloorProblemSettings />
     </Page>
   );
 }

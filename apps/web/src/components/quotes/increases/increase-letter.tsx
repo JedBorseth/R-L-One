@@ -17,7 +17,12 @@ import { longDate, pctText } from "./increase-meta";
 
 const COMPANY = "RL Packaging";
 
-const unitText = (code: string) => (code === "THO" ? "per 1,000" : code === "LOT" ? "lot" : "each");
+/** A quoted lot is a price for that quantity; a price list has no one quantity, so it is each. */
+const isLot = (item: PriceIncreaseLetterItem) =>
+  item.priceUnitCode === "LOT" && item.basis === "break";
+
+const unitText = (item: PriceIncreaseLetterItem) =>
+  item.priceUnitCode === "THO" ? "per 1,000" : isLot(item) ? "lot" : "each";
 
 /** "From 0" reads as "Any quantity"; a band starts at its quantity, a break is that quantity. */
 const quantityText = (item: PriceIncreaseLetterItem) =>
@@ -27,9 +32,9 @@ const quantityText = (item: PriceIncreaseLetterItem) =>
       : `${qty(item.quantity)} and over`
     : qty(item.quantity);
 
-/** Prices are per each in the database; a per-1,000 price reads as such. */
+/** Prices are per each in the database; a per-1,000 or a lot price reads as such. */
 const shown = (item: PriceIncreaseLetterItem, value: number) =>
-  price(item.priceUnitCode === "THO" ? value * 1000 : value);
+  price(item.priceUnitCode === "THO" ? value * 1000 : isLot(item) ? value * item.quantity : value);
 
 const paragraphs = (letter: PriceIncreaseLetter) => {
   const starts = longDate(letter.effectiveDate);
@@ -64,7 +69,7 @@ export const letterText = (letter: PriceIncreaseLetter, signedBy: string): strin
       ? [
           ...letter.items.map(
             (i) =>
-              `${i.partNo}${i.customerRef ? ` (${i.customerRef})` : ""} ${i.description}, ${quantityText(i)}: ${shown(i, i.oldPrice)} -> ${shown(i, i.newPrice)} ${unitText(i.priceUnitCode)} (${letter.currencyCode})`,
+              `${i.partNo}${i.customerRef ? ` (${i.customerRef})` : ""} ${i.description}, ${quantityText(i)}: ${shown(i, i.oldPrice)} -> ${shown(i, i.newPrice)} ${unitText(i)} (${letter.currencyCode})`,
           ),
           "",
         ]
@@ -143,10 +148,10 @@ export function IncreaseLetterDocument({
                 <td className="py-1 pr-2">{i.description}</td>
                 <td className="py-1 pr-2">{quantityText(i)}</td>
                 <td className="py-1 pr-2 text-right">
-                  {shown(i, i.oldPrice)} {unitText(i.priceUnitCode)}
+                  {shown(i, i.oldPrice)} {unitText(i)}
                 </td>
                 <td className="py-1 text-right font-semibold">
-                  {shown(i, i.newPrice)} {unitText(i.priceUnitCode)}
+                  {shown(i, i.newPrice)} {unitText(i)}
                 </td>
               </tr>
             ))}

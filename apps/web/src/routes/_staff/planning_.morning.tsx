@@ -13,9 +13,10 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { DailyTasks, IsoDate, Machine, ReferenceCode, UpcomingJob } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -31,6 +32,9 @@ import {
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmButton } from "@/components/confirm";
+import { DateInput } from "@/components/date-input";
 import { mondayOf } from "@/components/planning/model";
 import {
   addJob,
@@ -76,6 +80,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
 import { addDays, dateTime, formatDate, formatInteger, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
@@ -179,14 +185,12 @@ function DayPicker({ day }: { readonly day: string }) {
       >
         <ChevronLeftIcon />
       </Button>
-      <Input
-        type="date"
+      <DateInput
         aria-label="Day"
         className="h-9 w-40"
         value={day}
-        onChange={(e) => {
-          if (isIsoDate(e.target.value)) goTo(e.target.value);
-        }}
+        wait={900}
+        onChange={(next) => next !== undefined && goTo(next)}
       />
       <Button
         variant="outline"
@@ -279,6 +283,19 @@ function DailyTasksLoader({ day, title }: { readonly day: string; readonly title
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
 
+/** Nothing can be dragged on a sheet that may only be read. */
+const noSensors: ReturnType<typeof useSensors> = [];
+
+const isStale = (exit: Exit.Failure<unknown, unknown>) => {
+  const failure = Cause.squash(exit.cause);
+  return (
+    typeof failure === "object" &&
+    failure !== null &&
+    "_tag" in failure &&
+    failure._tag === "InvalidState"
+  );
+};
+
 /** What is being dragged: a line's machine, or a job due soon. */
 type DragData = { readonly kind: "machine" } | { readonly kind: "job"; readonly job: UpcomingJob };
 
@@ -319,22 +336,78 @@ function DailyTasksEditor({
   const clear = useAtomSet(clearDailyTasksAtom, { mode: "promiseExit" });
   const latest = useRef(sheet);
   latest.current = sheet;
+  const canEdit = useAccess().canCall("saveDailyTasks");
+  const refresh = useAtomRefresh(dailyTasksQuery(day as IsoDate));
+  const [failure, setFailure] = useState<{
+    readonly message: string;
+    /** Somebody else changed the sheet: theirs or this one, the planner says which. */
+    readonly stale: boolean;
+  } | null>(null);
+  /** The kept sheet these changes are made on, by its time; null for none kept. */
+  const version = useRef(kept.updatedAt);
+  /** The newest kept sheet this screen knows of: a slow answer with an older one is ignored. */
+  const newest = useRef(kept.updatedAt?.getTime() ?? 0);
+  const takeKept = () => {
+    version.current = kept.updatedAt;
+    newest.current = Math.max(newest.current, kept.updatedAt?.getTime() ?? 0);
+    setSheet(kept.sheet === null ? fromPlan() : withTempRows(kept.sheet));
+    setChanged(kept.sheet !== null);
+    setDirty(false);
+    setFailure(null);
+    setSaveState("idle");
+  };
+  const takingTheirs = useRef(false);
+  // Another planner's change shows here while nothing typed here is waiting to be saved.
+  useEffect(() => {
+    if (takingTheirs.current) {
+      takingTheirs.current = false;
+      takeKept();
+      return;
+    }
+    if (dirty || saveState === "saving" || saveState === "failed") return;
+    if (kept.updatedAt !== null && kept.updatedAt.getTime() > newest.current) takeKept();
+  }, [kept]);
   /** Changes made so far: a save says Saved only when nothing changed while it was on its way. */
   const edits = useRef(0);
 
-  const saveNow = async () => {
+  /** Saves go one after the other, each on top of the one before. */
+  const saves = useRef<Promise<void>>(Promise.resolve());
+  const saveNow = ({ over = false }: { readonly over?: boolean } = {}) => {
     setDirty(false);
     setChanged(true);
     setSaveState("saving");
-    const sent = edits.current;
-    const exit = await save({ payload: { day: day as IsoDate, sheet: latest.current } });
-    if (Exit.isFailure(exit)) setSaveState("failed");
-    else if (edits.current === sent) setSaveState("saved");
+    saves.current = saves.current.then(async () => {
+      const sent = edits.current;
+      const exit = await save({
+        payload: {
+          day: day as IsoDate,
+          sheet: latest.current,
+          ...(over ? {} : { was: version.current }),
+        },
+      });
+      if (Exit.isFailure(exit)) {
+        setFailure({ message: describeExit(exit) ?? "Couldn't save", stale: isStale(exit) });
+        setSaveState("failed");
+        return;
+      }
+      version.current = exit.value.updatedAt;
+      newest.current = Math.max(newest.current, exit.value.updatedAt.getTime());
+      setFailure(null);
+      if (edits.current === sent) setSaveState("saved");
+    });
+    return saves.current;
+  };
+  /** A sheet that is printed is kept, unless it already is as it stands. */
+  const keepPrinted = () => {
+    if (!canEdit || (version.current !== null && !dirty && saveState !== "failed")) {
+      return saves.current;
+    }
+    return saveNow();
   };
   // Kept a moment after the last change, so typing is not a save a key.
   useEffect(() => {
     if (!dirty) return;
-    const timer = window.setTimeout(saveNow, 700);
+    const timer = window.setTimeout(() => void saveNow(), 700);
     return () => window.clearTimeout(timer);
   }, [dirty, sheet]);
   // Leaving for another day or screen keeps a change still waiting to be saved. The editor is
@@ -346,7 +419,16 @@ function DailyTasksEditor({
   useEffect(
     () => () => {
       if (!unsaved.current) return;
-      void saveRef.current({ payload: { day: day as IsoDate, sheet: latest.current } });
+      void saves.current.then(async () => {
+        const exit = await saveRef.current({
+          payload: { day: day as IsoDate, sheet: latest.current, was: version.current },
+        });
+        if (Exit.isFailure(exit)) {
+          toast.error(`The last change to the sheet for ${formatDate(day)} was not saved`, {
+            description: describeExit(exit) ?? undefined,
+          });
+        }
+      });
     },
     [day],
   );
@@ -371,10 +453,16 @@ function DailyTasksEditor({
     setPeople((people) => addJob(people, lineId, sheetJob(job)));
   const startAgain = async () => {
     setDirty(false);
-    await clear({ payload: { day: day as IsoDate } });
+    await saves.current;
+    const exit = await clear({ payload: { day: day as IsoDate } });
+    if (Exit.isFailure(exit)) return exit;
+    newest.current = Math.max(newest.current, kept.updatedAt?.getTime() ?? 0);
+    version.current = null;
     setSheet(fromPlan());
     setChanged(false);
+    setFailure(null);
     setSaveState("idle");
+    return exit;
   };
 
   const sensors = useSensors(
@@ -411,29 +499,77 @@ function DailyTasksEditor({
       actions={
         <>
           <DayPicker day={day} />
-          <Button variant="outline" disabled={!changed} onClick={startAgain}>
-            <RotateCcwIcon />
-            Start again
-          </Button>
-          <PrintButton disabled={sheet.people.length === 0} printOnOpen={false} onPrint={saveNow} />
+          {canEdit && (
+            <ConfirmButton
+              variant="outline"
+              disabled={!changed}
+              title={`Start the sheet for ${formatDate(day)} again?`}
+              description="Everything changed on it, by anyone, is thrown away and it is filled in again from the plan."
+              confirmLabel="Start again"
+              onConfirm={startAgain}
+            >
+              <RotateCcwIcon />
+              Start again
+            </ConfirmButton>
+          )}
+          <PrintButton
+            disabled={sheet.people.length === 0}
+            printOnOpen={false}
+            onPrint={keepPrinted}
+          />
         </>
       }
     >
       <div className="text-muted-foreground flex flex-wrap items-baseline justify-between gap-2 text-sm print:hidden">
         <p>
           Starts from the last sheet you kept, this week's crew, each person's usual machine and the
-          day's run order. Change anything: it never changes the plan or the crew.
+          day's run order.{" "}
+          {canEdit
+            ? "Change anything: it never changes the plan or the crew."
+            : "You can read and print it. Changing it needs the right to edit production."}
         </p>
-        <SaveStatus state={saveState} kept={kept} />
+        {saveState === "failed" && failure !== null ? (
+          <div role="alert" className="text-critical-ink flex flex-wrap items-center gap-2">
+            <span>
+              {failure.message}
+              {failure.stale && ". Your last change is not saved."}
+            </span>
+            {failure.stale && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setDirty(false);
+                  takingTheirs.current = true;
+                  refresh();
+                }}
+              >
+                Show theirs
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void saveNow({ over: failure.stale })}
+            >
+              {failure.stale ? "Keep mine" : "Try again"}
+            </Button>
+          </div>
+        ) : (
+          <SaveStatus state={saveState} kept={kept} />
+        )}
       </div>
       <DndContext
-        sensors={sensors}
+        sensors={canEdit ? sensors : noSensors}
         collisionDetection={sheetCollisions}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragged(null)}
       >
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem] print:block">
+        <fieldset
+          disabled={!canEdit}
+          className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem] print:block [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100"
+        >
           <article
             aria-label="Daily tasks"
             className="print-document bg-card text-card-foreground shadow-card w-full min-w-0 space-y-5 rounded-xl p-4 text-sm leading-snug sm:p-6 print:max-w-none print:space-y-3 print:rounded-none print:p-0 print:text-[11px] print:shadow-none"
@@ -458,8 +594,11 @@ function DailyTasksEditor({
               <SectionTitle id="who-does-what" rule="from-sky-500 via-indigo-500 to-violet-500">
                 Who does what
               </SectionTitle>
-              <table className="w-full border-collapse" aria-label="Who does what">
-                <thead>
+              <table
+                className={cn("w-full border-collapse", "max-md:not-print:block")}
+                aria-label="Who does what"
+              >
+                <thead className="max-md:not-print:hidden">
                   <tr className="bg-muted/70 text-muted-foreground text-left text-xs font-semibold print:text-[10px]">
                     <th className="w-[8rem] rounded-l-md px-2 py-1.5 print:w-[7rem]">Employee</th>
                     <th className="w-[6.5rem] px-2 py-1.5 print:w-[6rem]">Machine</th>
@@ -566,7 +705,7 @@ function DailyTasksEditor({
           </article>
 
           <DueSoon day={day} orders={orders} people={sheet.people} onAdd={putJob} />
-        </div>
+        </fieldset>
         <DragOverlay dropAnimation={null}>
           {dragged !== null ? (
             <UpcomingCardBody job={dragged} day={day} className="w-64 rotate-1 shadow-lg" />
@@ -596,9 +735,6 @@ function DailyTasksEditor({
 function SaveStatus({ state, kept }: { readonly state: SaveState; readonly kept: DailyTasks }) {
   if (state === "saving") return <span>Saving…</span>;
   if (state === "saved") return <span className="text-success-ink">Saved</span>;
-  if (state === "failed") {
-    return <span className="text-critical-ink">Couldn't save: check the connection</span>;
-  }
   if (kept.updatedAt !== null) {
     return (
       <span>
@@ -660,7 +796,7 @@ const cellInput =
 
 /** The columns of a job on a line, header and rows alike: job, item, due, routing, qty, tick. */
 const jobGrid =
-  "grid grid-cols-[3.25rem_minmax(3rem,1fr)_4rem_minmax(3.5rem,1.3fr)_3.25rem_1rem] items-baseline gap-x-1.5";
+  "grid grid-cols-[3.25rem_minmax(3rem,1fr)_4rem_minmax(3.5rem,1.3fr)_3.25rem_1rem] items-baseline gap-x-1.5 max-md:not-print:grid-cols-[3.25rem_minmax(0,1fr)_4rem_3.25rem_1rem]";
 
 /** An input on screen, its text in print. */
 function SheetField({
@@ -723,17 +859,23 @@ function PersonRows({
   return (
     <tbody
       aria-label={who || "Nobody yet"}
-      className="border-border/80 border-t-2 break-inside-avoid first-of-type:border-t-0"
+      className="border-border/80 border-t-2 break-inside-avoid first-of-type:border-t-0 max-md:not-print:block max-md:not-print:py-2"
     >
       {person.lines.map((line, i) => {
         const run = runJobs(line, machines, orders);
         return (
-          <tr key={line.id} className={cn("align-top", i > 0 && "border-border/50 border-t")}>
+          <tr
+            key={line.id}
+            className={cn(
+              "align-top max-md:not-print:grid max-md:not-print:grid-cols-[minmax(0,1fr)_auto]",
+              i > 0 && "border-border/50 border-t",
+            )}
+          >
             {i === 0 && (
               <th
                 rowSpan={person.lines.length}
                 scope="rowgroup"
-                className="px-0.5 py-0.5 text-left font-semibold"
+                className="px-0.5 py-0.5 text-left font-semibold max-md:not-print:col-span-2"
               >
                 <div className="flex items-center gap-0.5">
                   <div className="min-w-0 flex-1">
@@ -781,7 +923,7 @@ function PersonRows({
               onOrder={(order) => onLine(line.id, { order })}
               onRemoveJob={(jobId) => onRemoveJob(line.id, jobId)}
             />
-            <td className="py-0.5 pr-1">
+            <td className="py-0.5 pr-1 max-md:not-print:col-span-2">
               <SheetField
                 label="Note"
                 value={line.note}
@@ -791,7 +933,7 @@ function PersonRows({
                 onChange={(note) => onLine(line.id, { note })}
               />
             </td>
-            <td className="py-0.5 print:hidden">
+            <td className="py-0.5 max-md:not-print:col-start-2 max-md:not-print:row-start-2 print:hidden">
               <div className="flex items-center">
                 {line.order === null && (
                   <Button
@@ -939,7 +1081,9 @@ function JobRow({
       <span className={cn(overdue && "text-critical-ink font-semibold print:font-bold")}>
         {formatDate(job.dueOn)}
       </span>
-      <RouteText route={job.route} machine={machine} />
+      <span className="min-w-0 max-md:not-print:hidden">
+        <RouteText route={job.route} machine={machine} />
+      </span>
       <span className="text-right">{formatInteger(job.quantity)}</span>
       <span className="flex justify-center">
         {onRemove ? (
@@ -987,7 +1131,7 @@ function JobsCell({
       ref={drop.setNodeRef}
       aria-label={`Jobs for ${who}${line.machine.trim() ? ` on ${line.machine.trim()}` : ""}`}
       className={cn(
-        "py-0.5 pr-1",
+        "py-0.5 pr-1 max-md:not-print:col-span-2",
         dragging && "bg-muted/40 print:bg-transparent",
         drop.isOver && "bg-brand/10 ring-brand/40 ring-1 ring-inset print:bg-transparent",
       )}

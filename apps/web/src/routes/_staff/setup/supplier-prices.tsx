@@ -6,7 +6,9 @@ import type {
   SupplierPriceChangePreview,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -127,6 +129,20 @@ function ChangeForm() {
     setPreview(exit.value);
   };
 
+  /** The prices moved since the preview: shows them as they are now, for the person to judge. */
+  const previewAgain = async (payload: Exclude<ReturnType<typeof input>, string>) => {
+    const fresh = await previewCall({ payload });
+    if (Exit.isFailure(fresh)) {
+      setPreview(null);
+      setError(describeExit(fresh));
+      return;
+    }
+    setPreview(fresh.value);
+    setError(
+      "These prices have changed since your preview, so nothing was changed now. Your change may already have gone on, or a colleague made one: look at Past changes. The preview now starts from today's prices.",
+    );
+  };
+
   const runApply = async () => {
     const payload = input();
     if (typeof payload === "string") {
@@ -140,9 +156,24 @@ function ChangeForm() {
     setPending(true);
     setError(null);
     const exit = await applyCall({
-      payload: { ...payload, reason: reason.trim() },
+      payload: {
+        ...payload,
+        reason: reason.trim(),
+        seen: (preview?.lines ?? []).map(({ supplierMaterialId, oldBands }) => ({
+          supplierMaterialId,
+          oldBands,
+        })),
+      },
       reactivityKeys: supplierPriceKeys,
     });
+    const refused = Exit.isFailure(exit)
+      ? Option.getOrUndefined(Cause.findErrorOption(exit.cause))
+      : undefined;
+    if (refused?._tag === "InvalidState") {
+      await previewAgain(payload);
+      setPending(false);
+      return;
+    }
     setPending(false);
     if (Exit.isFailure(exit)) {
       setError(describeExit(exit) ?? "The server did not answer.");

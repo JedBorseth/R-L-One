@@ -222,7 +222,12 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
     <List
       items={[
         `Raises the selling prices of ${formatInteger(covered.length)} ${covered.length === 1 ? "customer" : "customers"}: ${pctText(increase.defaultPct)} by default, ${formatInteger(exceptions.length)} at a different %.`,
-        `Sets the new quantity-break prices of the latest version of each of their ${limitsText(increase) ? `items that are ${limitsText(increase)}${increase.specStatus === "current" ? " (live or approved)" : ""}` : "live or approved items"}${specs === null ? "" : ` (${formatInteger(specs)} items)`}, and ${limitsText(increase) ? "the price bands of those items" : "their customer price bands"}. Prices are rounded to 3 decimals under $10, else to the cent; markups follow the cost on file.`,
+        `Sets the new quantity-break prices of each of their ${limitsText(increase) ? `items that are ${limitsText(increase)}${increase.specStatus === "current" ? " (live or approved)" : ""}` : "live or approved items"}${specs === null ? "" : ` (${formatInteger(specs)} items)`}, and ${limitsText(increase) ? "the price bands of those items" : "their customer price bands"}. Prices are rounded per the unit each item is priced in (each, per 1,000), to 3 decimals under $10, else to the cent, and lots to the cent; markups follow the cost on file.`,
+        ...(increase.specStatus === "pending"
+          ? []
+          : [
+              "A newer version of an item that is still being worked on goes up too, where its price is still the one on sale. A price already changed on it stays.",
+            ]),
         `Takes effect ${longDate(increase.effectiveDate)}: orders dated before then are priced at the old prices, orders dated on or after it at the new ones.`,
         "Orders already entered, quotes and invoices are not changed. A line can be rolled back to its old price afterwards as an exception.",
         "Every changed price is kept, so you can undo it as long as none of those prices has changed since.",
@@ -251,7 +256,7 @@ function UndoText({ increase }: { readonly increase: PriceIncrease }) {
     <List
       items={[
         "Every item break price, markup and customer price band it raised goes back to what it was.",
-        "Refused if any of those prices has changed since (a later increase, a price edit or a new item version).",
+        "Refused if any of those prices has changed since (a later increase, a price edit, or a new item version from a won quote).",
         "The increase goes back to a draft.",
       ]}
     />

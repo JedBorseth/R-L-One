@@ -6,6 +6,7 @@ import { Layers2Icon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
+import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -169,6 +170,11 @@ function LaminationForm({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The item as it was when this opened: the server refuses to save over a newer one.
+  const [opened] = useState(spec);
+  const [picks] = useState({ own, board, inner });
+  useDirtyDialog(!on || own !== picks.own || board !== picks.board || inner !== picks.inner);
+  useSavingDialog(saving);
 
   const save = async () => {
     setSaving(true);
@@ -187,6 +193,7 @@ function LaminationForm({
     const updated = await update({
       payload: {
         specNo: spec.specNo,
+        seen: opened.revisions.design,
         innerSleeve: on,
         innerSupplierMaterialId: on && kind === "material" ? Number(id) : null,
         innerStockBoardPartId: on && kind === "part" ? Number(id) : null,
@@ -202,11 +209,12 @@ function LaminationForm({
       return;
     }
     const piece = (seq: number) => (on && inner.has(seq) ? "inner" : "outer");
-    if (spec.route.some((op) => op.piece !== piece(op.seq))) {
+    if (opened.route.some((op) => op.piece !== piece(op.seq))) {
       const routed = await setRoute({
         payload: {
           specNo: spec.specNo,
-          route: spec.route.map((op) => ({
+          seen: opened.revisions.route,
+          route: opened.route.map((op) => ({
             seq: op.seq,
             machineCode: op.machineCode,
             operationCode: op.operationCode,

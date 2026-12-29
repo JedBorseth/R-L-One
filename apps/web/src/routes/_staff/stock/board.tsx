@@ -40,8 +40,10 @@ import {
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { TableFrame } from "@/components/data-table/frozen";
+import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
+import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import {
@@ -67,7 +69,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { formatInteger, formatMoneyIn, formatNumber, moneyUnit } from "@/lib/format";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -149,6 +151,8 @@ function BoardStockPage() {
   const [newSize, setNewSize] = useState(false);
   return (
     <Page>
+      {/* Due a re-order only, it is the "To order" page's Stock sheets tab. */}
+      {search.reorder && <ToOrderTabs current="stockSheets" />}
       <PageHeader
         title="Board inventory"
         description="Stock sheet sizes kept for any job, by grade, with sheets on hand, held for jobs and on order against each size's minimum. Tick the sizes that are short and raise the board POs."
@@ -292,6 +296,12 @@ function BoardStockLoaded({
         (found(l.grade) || found(l.partNo) || found(l.description) || found(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
+  // With sizes ticked, Re-order is under the table: more rows then wait for Load more.
+  const { drawn, foot } = useGrowingRows(shown.length, {
+    id: "board",
+    auto: drafts.size === 0,
+    className: "px-5 py-2",
+  });
   const byId = useMemo(() => new Map(lines.map((l) => [l.partId, l])), [lines]);
   const orderable = (l: StockBoardLine) => l.isStockBoard && l.active;
   const due = lines.filter((l) => l.level !== "ok" && orderable(l));
@@ -335,12 +345,13 @@ function BoardStockLoaded({
   const pos = useMemo(() => {
     const bySupplier = new Map<
       string,
-      { name: string; lines: number; msf: number; value: number }
+      { name: string; currencyCode: string; lines: number; msf: number; value: number }
     >();
     for (const t of ticked) {
       if (!t.option) continue;
       const po = bySupplier.get(t.option.supplierCode) ?? {
         name: t.option.supplierName,
+        currencyCode: t.option.currencyCode,
         lines: 0,
         msf: 0,
         value: 0,
@@ -451,7 +462,7 @@ function BoardStockLoaded({
           {raised.map((po) => (
             <span key={po.poNo}>
               <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {formatMoney(po.totalValue)})
+              {formatMoneyIn(po.totalValue, po.currencyCode)})
             </span>
           ))}
         </div>
@@ -491,7 +502,7 @@ function BoardStockLoaded({
             }
           />
         ) : (
-          <TableFrame>
+          <TableFrame footer={foot}>
             <table className="w-full text-sm" aria-label="Board inventory">
               <thead data-slot="table-header" className="text-muted-foreground text-xs">
                 <tr className="border-b text-left">
@@ -521,7 +532,7 @@ function BoardStockLoaded({
                 </tr>
               </thead>
               <tbody>
-                {shown.map((l) => {
+                {shown.slice(0, drawn).map((l) => {
                   const label = `${l.grade} ${sizeText(l)}`;
                   const standard = standardOrderOf(l);
                   return (
@@ -598,7 +609,11 @@ function BoardStockLoaded({
                         {l.usage.weeksOfCover === null ? "—" : formatNumber(l.usage.weeksOfCover)}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
-                        <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
+                        {l.level === "ok" && l.onHand <= 0 ? (
+                          <StatusBadge tone="neutral">No stock</StatusBadge>
+                        ) : (
+                          <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
+                        )}
                       </td>
                       <td className="py-1.5 pr-5 pl-3" data-testid={`standard-${l.partId}`}>
                         <div className="flex items-center justify-between gap-1">
@@ -613,12 +628,13 @@ function BoardStockLoaded({
                                   (standard.pricePerMsf === null ? (
                                     <span className="text-critical-ink">No price on file</span>
                                   ) : (
-                                    formatMoney(
+                                    formatMoneyIn(
                                       boardLineValue(
                                         standard.sheets,
                                         l.sheetFt2,
                                         standard.pricePerMsf,
                                       ),
+                                      standard.option?.currencyCode ?? "CAD",
                                     )
                                   ))}
                                 {showMoney && " · "}
@@ -664,6 +680,7 @@ function BoardStockLoaded({
                 line={t.line}
                 draft={t.draft}
                 price={t.price}
+                currencyCode={t.option?.currencyCode}
                 priceBook={t.draft.price === undefined ? t.option?.priceBook : undefined}
                 review={reviewOf(t.line.partId)}
                 onChange={(patch) => setDraft(t.line.partId, patch)}
@@ -690,7 +707,7 @@ function BoardStockLoaded({
                   <li key={code}>
                     <span className="font-medium">{po.name}</span>: {po.lines}{" "}
                     {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF in all,{" "}
-                    {formatMoney(po.value)}
+                    {formatMoneyIn(po.value, po.currencyCode)}
                   </li>
                 ))}
               </ul>
@@ -714,6 +731,7 @@ function ReorderRow({
   line: l,
   draft: d,
   price,
+  currencyCode,
   priceBook,
   review,
   onChange,
@@ -723,6 +741,8 @@ function ReorderRow({
   readonly line: StockBoardLine;
   readonly draft: Draft;
   readonly price: number | null;
+  /** The chosen supplier's currency, which the price is in. */
+  readonly currencyCode: string | undefined;
   readonly priceBook: string | undefined;
   readonly review: StockBoardOrderReviewLine | undefined;
   readonly onChange: (patch: Partial<Draft>) => void;
@@ -798,7 +818,7 @@ function ReorderRow({
           />
         </label>
         <label className="grid gap-1.5" htmlFor={`${id}-price`}>
-          <span className="text-muted-foreground text-xs">$ / MSF</span>
+          <span className="text-muted-foreground text-xs">{moneyUnit(currencyCode)} / MSF</span>
           <Input
             id={`${id}-price`}
             type="number"
@@ -830,6 +850,7 @@ function ReorderRow({
               sheets={d.sheets ?? 0}
               sheetFt2={l.sheetFt2}
               pricePerMsf={price}
+              currencyCode={currencyCode}
               priceBook={priceBook}
             />
           </div>

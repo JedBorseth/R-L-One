@@ -338,6 +338,32 @@ const layOut = (b: {
   };
 };
 
+/**
+ * A second blank on sheets of its own (`SpecDraft.second`, a partition's short pieces) as the
+ * item's component 2: its blank, number out, sheet and pieces a unit.
+ */
+const secondComponentOf = (second: SpecDraft["second"]) => {
+  if (!second) return {};
+  const laid = layOut({
+    blankW: second.blankWidthIn,
+    blankL: second.blankLengthIn,
+    numberUp: Math.max(1, Math.round(second.numberUp)),
+    layout: second.layout,
+    orderedSheet: second.orderedSheet,
+    scores: undefined,
+  });
+  return {
+    blank2Width16ths: laid.blankWidth16ths,
+    blank2Length16ths: laid.blankLength16ths,
+    numberOutDeckle2: Math.max(1, laid.numberOutDeckle),
+    numberOutChop2: Math.max(1, laid.numberOutChop),
+    ...(laid.sheetDeckle16ths !== undefined && laid.sheetChop16ths !== undefined
+      ? { sheet2Deckle16ths: laid.sheetDeckle16ths, sheet2Chop16ths: laid.sheetChop16ths }
+      : {}),
+    pieces2PerUnit: Math.max(1, Math.round(second.piecesPerUnit)),
+  };
+};
+
 /** What the engine says the job is, with its route checked against RL One's machines. */
 interface Analysis {
   readonly draft: SpecDraft | null;
@@ -375,9 +401,10 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  *
  * Kits and pieces (docs/quoting.md, "Kits and pieces"): a kitted quote's spec becomes a kit of
  * the components the dialog names; a product of pieces that each need their own blank
- * (`toSpec().kit`: a partition's long and short pieces, a custom quote's board lines) becomes a
- * kit of an item per piece, each with its blank, sheet, board and cutting steps; a laminated
- * box's inner sleeve gets the board the quote priced it on.
+ * (`toSpec().kit`: a custom quote's board lines) becomes a kit of an item per piece, each with
+ * its blank, sheet, board and cutting steps; a laminated box's inner sleeve gets the board the
+ * quote priced it on. A partition is one item (Trello card 121): its long pieces the blank, its
+ * short pieces component 2 when cut separately, and its pieces listed (`partitionPieces`).
  */
 export class ConvertQuote extends Context.Service<
   ConvertQuote,
@@ -1033,6 +1060,14 @@ export class ConvertQuote extends Context.Service<
             width16ths: sixteenths(draft?.widthIn ?? run.description.dims?.width ?? 0),
             depth16ths: sixteenths(draft?.depthIn ?? run.description.dims?.depth ?? 0),
             ...(blank ?? { blankWidth16ths: 0, blankLength16ths: 0 }),
+            // A partition is one item, its pieces underneath (Trello card 121): the long pieces
+            // a partition takes, the short pieces as component 2 on their own sheet when they
+            // are cut separately, and the pieces and how they are cut.
+            ...(!kitPieces && draft?.piecesPerUnit && draft.piecesPerUnit > 0
+              ? { piecesPerUnit: Math.round(draft.piecesPerUnit) }
+              : {}),
+            ...(kitPieces ? {} : secondComponentOf(draft?.second)),
+            ...(!kitPieces && draft?.partition ? { partitionPieces: draft.partition } : {}),
             ...(glueFlap16ths > 0 ? { glueFlap16ths } : {}),
             dieCut: kitPieces ? false : (draft?.dieCut ?? false),
             dieRef: kitPieces ? "" : dieRef,
@@ -1164,28 +1199,25 @@ export class ConvertQuote extends Context.Service<
                 ? { ...todays, rate: ctx.settings.usdSell }
                 : todays;
             const created = yield* orders
-              .createFromSpec({
-                ...specRef,
-                quantity: orderQty,
-                price: r4(
-                  piecePriceIn(Math.max(0, (priceBreak ?? orderBreak).unitPrice), currency),
-                ),
-                dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
-                ...(input.order.customerOrderRef === undefined
-                  ? {}
-                  : { customerPo: input.order.customerOrderRef }),
-              })
+              .createFromSpec(
+                {
+                  ...specRef,
+                  quantity: orderQty,
+                  price: r4(
+                    piecePriceIn(Math.max(0, (priceBreak ?? orderBreak).unitPrice), currency),
+                  ),
+                  dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
+                  ...(input.order.customerOrderRef === undefined
+                    ? {}
+                    : { customerPo: input.order.customerOrderRef }),
+                },
+                currency.rate ?? undefined,
+              )
               .pipe(
                 // A new spec's breaks carry no minimum order value, so this cannot happen.
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
-            if (isForeign(currency)) {
-              yield* sql`
-                UPDATE sales_orders SET exchange_rate = ${currency.rate}
-                WHERE order_no = ${orderNo} AND currency_code = ${currency.code}
-              `.pipe(Effect.orDie);
-            }
             const inOrderCurrency = yield* orderCurrency(sql, orderNo);
             // Plates, dies and tooling are billed once, on the order's first invoice
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on

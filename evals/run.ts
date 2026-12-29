@@ -364,7 +364,14 @@ const runAll = async (kind: AgentOptions["kind"]): Promise<Array<RunResult>> => 
     let result: RunResult;
     const release = await takeSlot(`${scenario.id}#${rep}`);
     try {
-      const sandbox = await createSandbox(plan, seed, template, scenario, runDir);
+      // Again for each run: another checkout's `pnpm db:migrate` may have dropped the template.
+      const sandbox = await createSandbox(
+        plan,
+        seed,
+        template === null ? null : buildTemplate(plan, seed),
+        scenario,
+        runDir,
+      );
       const outcome = await runAgent(
         sandbox,
         scenario,

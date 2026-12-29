@@ -42,6 +42,7 @@ import {
 } from "../production/kitRows.ts";
 import { receiptReference } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
+import { useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -718,18 +719,21 @@ export class KitRepo extends Context.Service<
             })}
             RETURNING id
           `.pipe(Effect.flatMap(decodeIds));
-          for (const pallet of pallets) {
-            yield* ledger.receive({
-              type: "production_receipt",
+          const reference = receiptReference(kit.woNo, receipt!.id);
+          const palletIds = yield* ledger.receiveMany(
+            pallets.map((pallet) => ({
+              type: "production_receipt" as const,
               partId: kit.partId,
               quantity: pallet.quantity,
               unitCost,
               worksOrderNo: kit.woNo,
               palletTypeCode: pallet.palletTypeCode ?? null,
               sourceJobReceiptId: receipt!.id,
-              reference: receiptReference(kit.woNo, receipt!.id),
-            });
-          }
+              reference,
+            })),
+          );
+          // The empty pallets the kits went on come off stock (docs/empty-pallets.md).
+          yield* useEmptyPallets(sql, ledger, palletIds, reference);
           if (assembledQty + input.quantity < kit.quantity - EPSILON) {
             yield* sql`
               UPDATE works_orders SET status = 'in_progress'

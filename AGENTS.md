@@ -82,7 +82,8 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
   page goes under `apps/web/src/routes/_staff/`. Customer pages (order-status links) live
   under `/s/` and use their own RPC group without the middleware.
 - `apps/web` calls the backend only through the AtomRpc client in `src/rpc-client.ts`, except
-  for file content, which is streamed over `/files/…` ([docs/attachments.md](docs/attachments.md)). Use
+  for file content, which is streamed over `/files/…` ([docs/attachments.md](docs/attachments.md)), and
+  customer pages, which must not load the staff contract ([docs/auth.md](docs/auth.md)). Use
   shadcn components (`pnpm --filter @rl-one/web exec shadcn add <name>`) before writing
   your own.
 - `apps/e2e` holds the Playwright tests. A user-facing change gets a browser test there.
@@ -101,6 +102,17 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
 - Model every input and output with `Schema`; never parse by hand.
 - Expected failures are tagged errors in the RPC contract. Unexpected ones (database outages,
   decode bugs) become defects with `Effect.orDie`, so error channels match the contract.
+- `pnpm typecheck` runs TypeScript through Effect's own checker (`@effect/tsgo`, set up in
+  `tsconfig.base.json`). It fails on an Effect that is made but never run (a save missing its
+  `yield*` does nothing) and on a plain object passed off as a `Schema.Class`, which encodes
+  only as a real instance (`new X({ ...x, field })`, not `{ ...x, field }`). Server tests don't
+  catch that one: `RpcTest` hands answers over without encoding them.
+
+## Saves that add something
+
+An RPC that would add a second record if it ran twice (an order, a line, a stock movement) goes in
+`SAVES_ONCE` (`packages/domain/src/SavesOnce.ts`), so pressing the button again after a lost
+connection doesn't save twice ([docs/saves-once.md](docs/saves-once.md)). A domain test checks.
 
 ## The shared dev database
 

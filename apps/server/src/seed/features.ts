@@ -654,6 +654,21 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     yield* Effect.logWarning("No open order line carries the price increase to roll back");
   }
 
+  // ---- empty pallets (docs/empty-pallets.md) ---------------------------------------------
+  // The standard pallet is stocked, bought from the pallet maker, counted and topped up with
+  // pallets reused from board deliveries. Bookings from here on take pallets off it.
+  yield* client.upsertPalletSize({
+    code: "STD",
+    description: "48 x 40 standard pallet",
+    stocked: true,
+    supplierCode: "ZZCEDARPL",
+    price: 14,
+    minStock: 150,
+    orderQty: 100,
+  });
+  yield* client.countEmptyPallets({ code: "STD", count: 120 });
+  yield* client.addReusedPallets({ code: "STD", quantity: 12, note: "Board delivery" });
+
   // ---- order status links for customers -------------------------------------------------------
 
   const open = yield* sql`
@@ -670,7 +685,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     links.push({ id: created.link.id, daysAgo: 2 + i * 3 });
     // The customer opened the first two.
     for (let view = 0; view < (i < 2 ? 3 - i : 0); view++) {
-      yield* client.getOrderStatus({ token: created.token });
+      yield* client.countOrderStatusView({ token: created.token });
     }
     if (i === 3) yield* client.revokeStatusLink({ id: created.link.id });
   }
@@ -679,7 +694,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     const created = yield* client.createStatusLink({
       customerCode: account(wholeAccount.customerCode),
     });
-    yield* client.getOrderStatus({ token: created.token });
+    yield* client.countOrderStatusView({ token: created.token });
     links.push({ id: created.link.id, daysAgo: 20 });
   }
   for (const link of links) {

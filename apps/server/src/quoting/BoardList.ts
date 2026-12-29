@@ -131,6 +131,10 @@ export class BoardList extends Context.Service<
         }
       });
 
+      /** The books are locked and read here, so there is no older copy to refuse. */
+      const saveBook = (...args: Parameters<typeof books.upsert>) =>
+        books.upsert(...args).pipe(Effect.catchTag("InvalidState", Effect.die));
+
       const ensureBook = Effect.fn("BoardList.ensureBook")(function* (
         input: AddBoardInput,
         supplierName: string,
@@ -153,7 +157,7 @@ export class BoardList extends Context.Service<
         }
         const book = own.find((b) => b.currency === currency && b.body.tiers.length > 0);
         if (book) {
-          return yield* books.upsert(
+          return yield* saveBook(
             {
               code: book.code,
               name: book.name,
@@ -169,7 +173,7 @@ export class BoardList extends Context.Service<
             message: `${own[0].name} is a ${text} price list: type the price in ${text}`,
           });
         }
-        return yield* books.upsert(
+        return yield* saveBook(
           {
             code: yield* freeBookCode(input.supplierCode),
             name: supplierName,

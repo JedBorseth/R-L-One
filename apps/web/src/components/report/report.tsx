@@ -2,6 +2,7 @@ import { DownloadIcon } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useRef } from "react";
 import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
+import { useGrowingRows } from "@/components/data-table/growing";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { type CsvValue, downloadCsv, toCsv } from "@/lib/csv";
+import { firstRows } from "@/lib/first-rows";
 import { cn } from "@/lib/utils";
 
 /**
@@ -120,7 +122,11 @@ function TotalsRow<T>({
   );
 }
 
-/** A report's rows, optionally grouped with a subtotal under each group, and a grand total. */
+/**
+ * A report's rows, optionally grouped with a subtotal under each group, and a grand total. A long
+ * report draws its first rows, and more as the user scrolls; totals are always of every row, and
+ * it prints whole.
+ */
 export function ReportTable<T>({
   rows,
   columns,
@@ -175,6 +181,7 @@ export function ReportTable<T>({
       .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }))
       .map(([key, groupRows]) => ({ key, rows: groupRows }));
   }, [rows, groupBy]);
+  const { drawn, foot } = useGrowingRows(rows.length, { id: label, className: "mt-2" });
   const hasTotals = columns.some((c) => c.total !== undefined);
 
   if (rows.length === 0) {
@@ -185,22 +192,25 @@ export function ReportTable<T>({
       scrollerRef={scroller}
       scrollX={scrollX}
       footer={
-        leftOut.length > 0 && (
-          <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
-            <span>
-              Left out to fit the screen (printed and in the CSV):{" "}
-              {leftOut.map((column) => column.header).join(", ")}
-            </span>
-            <Button
-              variant="link"
-              size="sm"
-              className="h-auto p-0 text-xs"
-              onClick={() => fit.keep(leftOut.map((column) => column.header))}
-            >
-              Show them
-            </Button>
-          </p>
-        )
+        <>
+          {foot}
+          {leftOut.length > 0 && (
+            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
+              <span>
+                Left out to fit the screen (printed and in the CSV):{" "}
+                {leftOut.map((column) => column.header).join(", ")}
+              </span>
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs"
+                onClick={() => fit.keep(leftOut.map((column) => column.header))}
+              >
+                Show them
+              </Button>
+            </p>
+          )}
+        </>
       }
     >
       <table aria-label={label} className="w-full caption-bottom text-sm print:text-[10px]">
@@ -222,7 +232,7 @@ export function ReportTable<T>({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {groups.map((group) => (
+          {firstRows(groups, drawn).map((group) => (
             <Fragment key={group.key}>
               {groupBy && (
                 <TableRow className="bg-muted/40 hover:bg-muted/40 break-inside-avoid">
@@ -231,7 +241,7 @@ export function ReportTable<T>({
                   </TableCell>
                 </TableRow>
               )}
-              {group.rows.map((row) => {
+              {group.drawn.map((row) => {
                 const { className, ...props } = rowProps?.(row) ?? {};
                 return (
                   <TableRow
@@ -255,15 +265,18 @@ export function ReportTable<T>({
                   </TableRow>
                 );
               })}
-              {groupBy && hasTotals && groups.length > 1 && (
-                <TotalsRow
-                  columns={columns}
-                  rows={group.rows}
-                  label="Subtotal"
-                  hidden={hidden}
-                  className="text-muted-foreground"
-                />
-              )}
+              {groupBy &&
+                hasTotals &&
+                groups.length > 1 &&
+                group.drawn.length === group.rows.length && (
+                  <TotalsRow
+                    columns={columns}
+                    rows={group.rows}
+                    label="Subtotal"
+                    hidden={hidden}
+                    className="text-muted-foreground"
+                  />
+                )}
             </Fragment>
           ))}
         </TableBody>

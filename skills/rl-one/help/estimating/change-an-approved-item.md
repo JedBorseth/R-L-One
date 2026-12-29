@@ -1,8 +1,8 @@
 ---
 title: Change an approved item (new version)
-summary: Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered.
+summary: Raise a new version of an approved or live item to change its design, route or prices, leaving the old version as it was ordered, and bring the old version's stock across.
 screens: ["/specs/$specNo"]
-roles: [estimating, sales, manager, admin]
+roles: [estimating, sales, production, purchasing, manager, admin]
 ---
 
 # Change an approved item (new version)
@@ -24,6 +24,26 @@ Needs `estimating.edit`.
 4. Make the changes: **Edit** the design, the route, the price breaks, or **Recost**.
 5. [Approve](approve-an-item.md) it.
 
+## Stock of the old version
+
+Stock stays on the version it was made to: a new version starts with none, and the **New
+version** dialog says how much stays behind. When the old stock is good as the new version (the
+change was a price, a note, a pallet quantity), bring it across:
+
+- **When you approve the new version**: the approval dialog offers **Move the … in stock on
+  `ZZ1001` to `ZZ1001.1`**. Tick it and approve.
+- **Later**: on the new version's page, the **Stock** panel lists the older versions that have
+  stock. **Move here**, then **Move stock**.
+
+Either way only free stock moves; stock held for a job stays on the old version. Each pallet
+keeps its location and cost, and the stock history of both versions shows the move ("TO
+`ZZ1001.1`", "FROM `ZZ1001`"). Moving needs `estimating.edit` or `stock.edit` (Sales / CSR,
+Quoting, Production / Planning, Purchasing / Stores, Manager, Admin).
+
+Stock moves only to an approved or live version, and a version that has taken stock can no longer
+go **Back to unapproved**. To move part of a pallet, or to another item, use
+[Transfer stock](../purchasing-stock/transfer-and-allocate-stock.md).
+
 ## Good to know
 
 - **Versions** on the item page lists every version; click one to view it. An older version
@@ -41,7 +61,9 @@ Needs `estimating.edit`.
 ## Coming from the old system
 
 The old system let staff save over a version a customer approved or that orders were made to. RL
-One never does: a version is changed only while pending or unapproved and never ordered.
+One never does: a version is changed only while pending or unapproved and never ordered. Its
+**Transfer Stock** tick on saving a new version is the tick on approving one here, because a new
+version here is not in use until it is approved.
 
 ## Related
 

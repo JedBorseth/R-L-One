@@ -26,6 +26,7 @@ Needs `estimating.edit`, on the latest version while pending or unapproved.
    - **Done by**: **Us**, or **Supplier: …** (an outside process, outwork). A step a supplier does keeps
      the machine it would run on in-house.
    - Set-up minutes, run speed and **Operators**: leave blank to use the machine's standard.
+     Set-up and operators are whole numbers; the run speed is above 0.
 3. **Add step** for more; use the arrows to move a step up or down, the bin to remove it.
 4. Click **Save route**.
 
@@ -38,7 +39,7 @@ Needs `estimating.edit`, on the latest version while pending or unapproved.
 - The route also decides what [Cost it](cost-an-item.md) charges for labour, through the quoting
   rates' machine rows.
 - A laminated item's route marks which steps make the inner sleeve
-  ([Add an inner sleeve](add-an-inner-sleeve.md)).
+  ([Add an inner sleeve](add-an-inner-sleeve.md)). A step keeps its mark when you move it.
 - To change the route of an approved item, raise a [new version](change-an-approved-item.md).
 
 ## Related

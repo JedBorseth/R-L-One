@@ -10,6 +10,7 @@ import {
   boardQuote,
   type ConfirmedBoardLine,
   type CurrentUser,
+  cheapestInCad,
   INNER_SLEEVE_COMPONENT,
   InvalidState,
   type IsoDate,
@@ -38,10 +39,17 @@ import {
   PIECES2_PER_BOX,
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
+  secondSheetOf,
 } from "../production/pieces.ts";
 import { RACK_TRIM } from "../production/rows.ts";
-import { DECIDED_STOCK_PART } from "../queues/boardSql.ts";
+import {
+  BOARD_NEEDED_BY,
+  BOARD_NEEDED_ESTIMATED,
+  CUSTOMER_DUE_ON,
+  DECIDED_STOCK_PART,
+} from "../queues/boardSql.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
+import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
 
 /** Jobs due in a range: either end may be left open. */
@@ -69,6 +77,8 @@ const JobRow = Schema.Struct({
   jobQuantity: Schema.Number,
   jobDueOn: Schema.String,
   requiredBy: Schema.String,
+  requiredByEstimated: Schema.Boolean,
+  customerDueOn: Schema.String,
   /** The outer's board is mill board to propose: the item names its grade, not a stock sheet. */
   outerOnMill: Schema.Boolean,
   materialId: Schema.NullOr(Schema.Int),
@@ -119,6 +129,8 @@ const JobRow = Schema.Struct({
   numberOutDeckle2: Schema.Int,
   numberOutChop2: Schema.Int,
   pieces2PerBox: Schema.Int,
+  sheet2Deckle16ths: Schema.Int,
+  sheet2Chop16ths: Schema.Int,
   orderedSheets: Schema.Number,
   heldSheets: Schema.Number,
   issuedSheets: Schema.Number,
@@ -147,6 +159,8 @@ const SupplierRow = Schema.Struct({
   supplierName: Schema.String,
   supplierRef: Schema.String,
   currencyCode: Schema.String,
+  /** The currency its prices for the grade are kept in, usually its own. */
+  priceCurrencyCode: Schema.String,
   minMsf: Schema.Number,
   smallOrderPremium: Schema.NullOr(Schema.Number),
   tolerancePct: Schema.Number,
@@ -383,8 +397,8 @@ const outerOf = (
     return [{ ...first, cover: all }];
   }
   const numberUp2 = Math.max(1, job.numberOutDeckle2 * job.numberOutChop2);
-  const deckle2 = job.blank2Width16ths * job.numberOutDeckle2;
-  const chop2 = job.blank2Length16ths * job.numberOutChop2;
+  // Its own sheet when the item has one (a partition's short pieces, Trello card 121).
+  const { deckle16ths: deckle2, chop16ths: chop2 } = secondSheetOf(job);
   const sameSheet = deckle2 === deckle && chop2 === chop;
   const cover2 = coverLess(
     { ordered: job.orderedSheets2, held: job.heldSheets2, issued: job.issuedSheets2 },
@@ -559,10 +573,9 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
                  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
-                 coalesce(w.board_required_on,
-                          (SELECT min(o.planned_on) FROM job_operations o
-                           WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
-                          w.due_on)::text AS "requiredBy",
+                 ${sql.literal(BOARD_NEEDED_BY)}::text AS "requiredBy",
+                 ${sql.literal(BOARD_NEEDED_ESTIMATED)} AS "requiredByEstimated",
+                 ${sql.literal(CUSTOMER_DUE_ON)}::text AS "customerDueOn",
                  ${outerOnMill} AS "outerOnMill",
                  m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
                  sm.supplier_code AS "preferredSupplierCode",
@@ -591,6 +604,8 @@ export class BoardPurchasing extends Context.Service<
                  v.number_out_deckle2 AS "numberOutDeckle2",
                  v.number_out_chop2 AS "numberOutChop2",
                  ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
+                 v.sheet2_deckle_16ths AS "sheet2Deckle16ths",
+                 v.sheet2_chop_16ths AS "sheet2Chop16ths",
                  ${coverColumns}, ${coverOf("2")}
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
@@ -628,10 +643,11 @@ export class BoardPurchasing extends Context.Service<
           ),
         ];
 
-        const suppliers = yield* sql`
+        const supplierRows = yield* sql`
           SELECT sm.material_id AS "materialId", su.code AS "supplierCode",
                  su.name AS "supplierName", sm.supplier_ref AS "supplierRef",
-                 sm.currency_code AS "currencyCode", su.board_min_msf::float8 AS "minMsf",
+                 su.currency_code AS "currencyCode", sm.currency_code AS "priceCurrencyCode",
+                 su.board_min_msf::float8 AS "minMsf",
                  su.board_small_order_premium::float8 AS "smallOrderPremium",
                  su.board_tolerance_pct::float8 AS "tolerancePct",
                  coalesce((SELECT json_agg(json_build_object(
@@ -643,6 +659,13 @@ export class BoardPurchasing extends Context.Service<
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        // The PO is in the supplier's currency, so its prices are read in it.
+        const rates = yield* buyingRates(sql);
+        const suppliers = supplierRows.map((s) => {
+          const { exchangeRate } = rates(s.currencyCode);
+          const bands = bandsIn(s.bands, rates(s.priceCurrencyCode), rates(s.currencyCode));
+          return { ...s, exchangeRate, bands };
+        });
 
         const boardParts = yield* sql`
           SELECT id, part_no AS "partNo", material_id AS "materialId",
@@ -707,10 +730,7 @@ export class BoardPurchasing extends Context.Service<
             const terms = suppliers.filter((s) => s.materialId === c.materialId);
             const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
             const preferred = priced.find((p) => p.terms.supplierCode === c.preferredSupplierCode);
-            const cheapest = priced
-              .filter((p) => p.value !== null)
-              .sort((a, b) => a.value! - b.value!)[0];
-            const chosen = preferred ?? cheapest ?? priced[0];
+            const chosen = preferred ?? cheapestInCad(priced) ?? priced[0];
             const stockSheets = stockRows
               .filter((r) => sameBoard(r, c))
               .map(
@@ -763,6 +783,8 @@ export class BoardPurchasing extends Context.Service<
               jobQuantity: job.jobQuantity,
               jobDueOn: job.jobDueOn as IsoDate,
               requiredBy: job.requiredBy as IsoDate,
+              requiredByEstimated: job.requiredByEstimated,
+              customerDueOn: job.customerDueOn as IsoDate,
               materialId: c.materialId,
               grade: c.grade,
               fluteCode: c.fluteCode,
@@ -773,10 +795,12 @@ export class BoardPurchasing extends Context.Service<
               numberUp,
               sheetDeckle16ths: deckle,
               sheetChop16ths: chop,
-              sheetFt2: r4(sheetFt2),
+              // Unrounded: an order exactly on a price break must reach it.
+              sheetFt2,
               boardPartId: part?.id ?? null,
               boardPartNo: part?.partNo ?? null,
               sheets,
+              shortBlanks: shortQuantity,
               msf: r3(boardMsf(sheets, sheetFt2)),
               supplierCode: chosen?.terms.supplierCode ?? null,
               pricePerMsf: chosen?.pricePerMsf ?? null,
@@ -789,6 +813,7 @@ export class BoardPurchasing extends Context.Service<
                     preferred: p.terms.supplierCode === c.preferredSupplierCode,
                     supplierRef: p.terms.supplierRef,
                     currencyCode: p.terms.currencyCode,
+                    exchangeRate: p.terms.exchangeRate,
                     bands: p.terms.bands,
                     minMsf: p.terms.minMsf,
                     smallOrderPremium: p.terms.smallOrderPremium,

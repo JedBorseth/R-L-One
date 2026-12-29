@@ -13,12 +13,17 @@ const extension = (fileName: string) => fileName.split(".").pop()?.toUpperCase()
 const CAD_EXTENSIONS = new Set(["DXF", "DWG", "ARD", "CF2"]);
 
 /**
- * A CAD drawing: a CAD file type, or a file whose name or note says CAD (a PDF of the CAD,
- * "ZZ100 CAD.pdf"), or dieline.
+ * A CAD drawing: one marked as a CAD (Trello card 114), or, for a file not marked as a drawing,
+ * a CAD file type or a file whose name or note says CAD (a PDF of the CAD, "ZZ100 CAD.pdf"), or
+ * dieline. Artwork is not a CAD.
  */
-export const isCad = (file: Pick<Attachment, "fileName" | "note">) =>
-  CAD_EXTENSIONS.has(extension(file.fileName)) ||
-  /\b(cad|dieline)\b/i.test(`${file.fileName} ${file.note}`.replace(/[_.-]/g, " "));
+export const isCad = (
+  file: Pick<Attachment, "fileName" | "note"> & Partial<Pick<Attachment, "drawing">>,
+) =>
+  file.drawing === "cad" ||
+  ((file.drawing ?? null) === null &&
+    (CAD_EXTENSIONS.has(extension(file.fileName)) ||
+      /\b(cad|dieline)\b/i.test(`${file.fileName} ${file.note}`.replace(/[_.-]/g, " "))));
 
 /** The revision a file names ("rev 3", "v3", "version 3"); null when it names none. */
 export const namedRevision = (file: Pick<Attachment, "fileName" | "note">): number | null => {

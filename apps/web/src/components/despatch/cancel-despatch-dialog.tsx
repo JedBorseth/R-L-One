@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Loader2Icon, ReceiptTextIcon } from "lucide-react";
+import { AlertCircleIcon, Loader2Icon, ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -89,7 +89,7 @@ export function CancelDespatchDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" dirty={reason.trim() !== ""}>
         <DialogHeader>
           <DialogTitle>Cancel BOL {d.despatchNo}?</DialogTitle>
           <DialogDescription>
@@ -107,6 +107,20 @@ export function CancelDespatchDialog({
 
         {allowed ? (
           <>
+            {d.delivery !== null && (
+              <div
+                role="alert"
+                className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
+              >
+                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+                <p>
+                  <span className="font-medium">
+                    {d.delivery.receiverName || "The customer"} signed for this shipment.
+                  </span>{" "}
+                  If the goods did go and some came back, record a return instead.
+                </p>
+              </div>
+            )}
             <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
               <li>
                 The stock goes back on {pallets === 1 ? "the pallet" : `the ${pallets} pallets`} it

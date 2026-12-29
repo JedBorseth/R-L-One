@@ -44,9 +44,9 @@ A **customer increase** page has:
   from the default.
 - **Items it raises**: any limits (style, products, item status, raised before, only items with
   stock, include prospects).
-- **Impact**: the revenue increase a year on last year's sales, against the board cost increase
-  (with `costs.view`) and the net; and **Impact by customer** (sales over 12 months, revenue
-  increase, items raised).
+- **Impact**: the revenue increase a year on last year's sales (of the items it raises, when it is
+  limited), against the board cost increase (with `costs.view`) and the net; and **Impact by
+  customer** (sales over 12 months, revenue increase, items raised).
 - **Orders at the new prices** (once approved): order lines dated on or after the effective
   date, to roll back any that keep the old price.
 
@@ -62,7 +62,7 @@ customer letters ([Print price increase letters](price-increase-letters.md)).
 - An approved customer increase takes effect on its date: orders dated before it keep the old
   prices, orders dated on or after it get the new ones. Nothing has to run on the day.
 - Undo puts every price back, and is refused if any of them has changed since (a later
-  increase, a price edit or a new item version).
+  increase, a price edit, or a new item version from a won quote).
 - Record-only increases change no price and send no letter, but count when a reorder shows the
   increases since the last order.
 

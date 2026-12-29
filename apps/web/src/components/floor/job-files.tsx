@@ -11,6 +11,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { drawingLabel } from "@/components/app/drawing-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,23 +86,38 @@ export function JobFiles({
   const tagged = (files: ReadonlyArray<Attachment>, source: Source) =>
     files.map((file) => ({ file, source }));
   // CADs first, then drawings the browser shows, then the rest.
+  // The approved CAD first, old revisions last.
   const rank = (file: Attachment) =>
-    (isCad(file) ? 2 : 0) + (attachmentPreview(file.contentType) !== null ? 1 : 0);
+    file.drawingStatus === "old"
+      ? -1
+      : (file.drawingStatus === "current" && isCad(file) ? 4 : 0) +
+        (isCad(file) ? 2 : 0) +
+        (attachmentPreview(file.contentType) !== null ? 1 : 0);
   const files = [
-    ...tagged(specFiles, "item"),
+    // An item's original quote files are for the office, not the machine (Trello card 115).
+    ...tagged(
+      specFiles.filter((f) => !f.originalQuote),
+      "item",
+    ),
     ...tagged(jobFiles, "job"),
     ...tagged(dieFiles, "die"),
     ...tagged(plateFiles, "plate"),
   ].sort((a, b) => rank(b.file) - rank(a.file));
   if (files.length === 0) return null;
   const item = { versionNo, versionCreatedAt };
-  const cads = files.filter((f) => isCad(f.file));
-  // Only the item's CAD follows its versions; a die's or a plate's is the tool's own.
+  // An old revision is never the one to follow (Trello card 114): it is listed, marked old.
+  const cads = files.filter((f) => isCad(f.file) && f.file.drawingStatus !== "old");
+  // Only the item's CAD follows its versions; a die's or a plate's is the tool's own. One
+  // approved as the current revision was checked by the office.
   const mismatched = cads
-    .filter((f) => f.source === "item")
+    .filter((f) => f.source === "item" && f.file.drawingStatus !== "current")
     .map((f) => ({ ...f, why: cadMismatch(f.file, item) }))
     .filter((f) => f.why !== null);
-  const openable = cads.find((f) => attachmentPreview(f.file.contentType) !== null);
+  // The banner opens the current, approved CAD: the die's first, then the item's.
+  const approved = [...cads]
+    .filter((f) => f.file.drawingStatus === "current")
+    .sort((a, b) => (a.source === "die" ? 0 : 1) - (b.source === "die" ? 0 : 1))[0];
+  const openable = approved ?? cads.find((f) => attachmentPreview(f.file.contentType) !== null);
   return (
     <section aria-label="CAD and drawings" className={cn(card, "space-y-4 p-5")}>
       {cads.length > 0 && (
@@ -131,6 +147,14 @@ export function JobFiles({
                   {f.why}
                 </p>
               ))
+            ) : approved ? (
+              <p className="text-lg" data-testid="cad-banner-approved">
+                Approved {drawingLabel(approved.file)}: {approved.file.fileName} (
+                {SOURCE_LABEL[approved.source].toLowerCase()}
+                {approved.file.approvedBy ? `, approved by ${approved.file.approvedBy}` : ""}
+                {approved.file.approvedAt ? ` ${formatDate(approved.file.approvedAt)}` : ""})
+                {versionNo !== null && ` · Item version ${versionNo}`}
+              </p>
             ) : (
               <p className="text-lg">
                 {cads.length === 1
@@ -140,15 +164,24 @@ export function JobFiles({
               </p>
             )}
           </div>
-          {openable && (
-            <button
-              type="button"
-              onClick={() => setViewing(openable.file)}
-              className="bg-card text-foreground h-14 shrink-0 rounded-xl border px-5 text-lg font-semibold active:scale-[0.98]"
-            >
-              Open the CAD
-            </button>
-          )}
+          {openable &&
+            (attachmentPreview(openable.file.contentType) !== null ? (
+              <button
+                type="button"
+                onClick={() => setViewing(openable.file)}
+                className="bg-card text-foreground h-14 shrink-0 rounded-xl border px-5 text-lg font-semibold active:scale-[0.98]"
+              >
+                Open the CAD
+              </button>
+            ) : (
+              <a
+                href={attachmentUrl(openable.file.id, { download: true })}
+                download={openable.file.fileName}
+                className="bg-card text-foreground inline-flex h-14 shrink-0 items-center rounded-xl border px-5 text-lg font-semibold active:scale-[0.98]"
+              >
+                Download the CAD
+              </a>
+            ))}
         </div>
       )}
       <div>
@@ -156,11 +189,16 @@ export function JobFiles({
         <ul className="grid gap-2 sm:grid-cols-2">
           {files.map(({ file, source }) => {
             const preview = attachmentPreview(file.contentType);
-            const cad = isCad(file);
+            const old = file.drawingStatus === "old";
+            const cad = isCad(file) && !old;
             const Icon =
               preview === "image" ? FileImageIcon : preview === "pdf" ? FileTextIcon : FileIcon;
             const detail = [
-              cad ? `CAD · ${SOURCE_LABEL[source].toLowerCase()}` : SOURCE_LABEL[source],
+              old
+                ? `Old revision, don't use · ${SOURCE_LABEL[source].toLowerCase()}`
+                : cad
+                  ? `${drawingLabel(file) ?? "CAD"} · ${SOURCE_LABEL[source].toLowerCase()}`
+                  : SOURCE_LABEL[source],
               file.note,
               `added ${formatDate(file.uploadedAt)}`,
             ]
@@ -180,7 +218,14 @@ export function JobFiles({
                   >
                     <Icon className="text-info-ink size-8 shrink-0" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-lg font-semibold">{file.fileName}</span>
+                      <span
+                        className={cn(
+                          "block truncate text-lg font-semibold",
+                          old && "text-muted-foreground line-through",
+                        )}
+                      >
+                        {file.fileName}
+                      </span>
                       <span className="text-muted-foreground block truncate text-base">
                         {detail} · press to open
                       </span>
@@ -194,7 +239,14 @@ export function JobFiles({
                   >
                     <Icon className="text-muted-foreground size-8 shrink-0" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-lg font-semibold">{file.fileName}</span>
+                      <span
+                        className={cn(
+                          "block truncate text-lg font-semibold",
+                          old && "text-muted-foreground line-through",
+                        )}
+                      >
+                        {file.fileName}
+                      </span>
                       <span className="text-muted-foreground block text-base">
                         {detail}. {extension(file.fileName)} can't be shown here: download, or open
                         on a PC

@@ -12,6 +12,24 @@ export const timerRunsOn = (job: string) => `EXISTS (
   SELECT 1 FROM production_timers rt JOIN job_operations rto ON rto.id = rt.job_operation_id
   WHERE rto.wo_no = ${job}.wo_no AND rt.stopped_at IS NULL)`;
 
+/** A timer running on a step: `t`, joined to its step `o` and its operator `r`. */
+export const RUNNING_TIMERS = `
+  production_timers t
+  JOIN job_operations o ON o.id = t.job_operation_id
+  JOIN reference_codes r ON r.kind = 'operator' AND r.code = t.operator_code
+  WHERE t.stopped_at IS NULL`;
+export const TIMER_OPERATOR = `coalesce(nullif(r.description, ''), t.operator_code)`;
+
+export const timerIsRunning = (
+  woNo: number,
+  running: { readonly machineCode: string; readonly operatorName: string },
+) =>
+  new InvalidState({
+    entity: "WorksOrder",
+    key: String(woNo),
+    message: `a timer is running on ${running.machineCode} for this job (${running.operatorName}); stop it first`,
+  });
+
 /**
  * Fails while a shop-floor timer runs on the job (or on just one of its operations):
  * completing, cancelling or re-routing it would leave the timer with nothing to book
@@ -25,19 +43,10 @@ export const requireNoTimer = (
   Effect.gen(function* () {
     const [running] = yield* sql`
       SELECT t.machine_code AS "machineCode",
-             coalesce(nullif(r.description, ''), t.operator_code) AS "operatorName"
-      FROM production_timers t
-      JOIN job_operations o ON o.id = t.job_operation_id
-      JOIN reference_codes r ON r.kind = 'operator' AND r.code = t.operator_code
-      WHERE t.stopped_at IS NULL AND o.wo_no = ${on.woNo}
+             ${sql.literal(TIMER_OPERATOR)} AS "operatorName"
+      FROM ${sql.literal(RUNNING_TIMERS)} AND o.wo_no = ${on.woNo}
         AND ${on.operationId === undefined ? sql`true` : sql`o.id = ${on.operationId}`}
       ORDER BY t.started_at LIMIT 1
     `.pipe(Effect.flatMap(decodeTimers), Effect.orDie);
-    if (running) {
-      return yield* new InvalidState({
-        entity: "WorksOrder",
-        key: String(on.woNo),
-        message: `a timer is running on ${running.machineCode} for this job (${running.operatorName}); stop it first`,
-      });
-    }
+    if (running) return yield* timerIsRunning(on.woNo, running);
   });

@@ -7,8 +7,10 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
+import { dayPassedText } from "@/components/purchasing/order-checks";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -237,6 +239,7 @@ function RaiseOutworkForm({
       .map((code) => ({ value: code, label: code })),
   ];
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {
@@ -355,6 +358,15 @@ function RaiseOutworkForm({
         <form.AppField name="dueOn">
           {(f) => <f.TextField label="Due back" type="date" className="max-w-48" />}
         </form.AppField>
+        <form.Subscribe selector={(s) => dayPassedText(s.values.dueOn)}>
+          {(text) =>
+            text !== null && (
+              <p role="status" className="text-warning-ink -mt-2 text-sm">
+                {text}
+              </p>
+            )
+          }
+        </form.Subscribe>
         <form.AppField name="notes">
           {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
         </form.AppField>

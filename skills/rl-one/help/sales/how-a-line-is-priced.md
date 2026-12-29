@@ -28,7 +28,8 @@ A break or price-list band of **$0** counts as no price: it is never proposed or
 price nobody filled in is not billed as free. To sell at $0 (a free sample), type 0.
 
 Between two quoted breaks, the break below is offered as a button ("Use quoted break of 500:
-$…") but never proposed. If you typed over the proposed price, **Back to $…** puts it back.
+$…") but never proposed. If you typed over the proposed price, **Back to $…** puts it back, and so
+does clearing the price box.
 
 ## Good to know
 
@@ -39,7 +40,7 @@ $…") but never proposed. If you typed over the proposed price, **Back to $…*
   ([Roll an order back to the old price](roll-back-a-price-increase.md)).
 - **Units**: an item may be priced each, per 100, per 1,000 or for the lot. The **Price** box says
   which ("Price per 1,000"). Breaks and price lists hold a price per piece and are converted.
-- **Typed prices** are the line's alone. "Typed price: the price list is not changed."
+- **Typed prices** are kept to four decimals; more are rounded as you type. They are the line's alone. "Typed price: the price list is not changed."
 - **First order**: the item's first order starts the customer's price list at its price,
   unless that price is $0.
 - **Changing a saved line's price** needs `prices.edit`, as an amendment does.

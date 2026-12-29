@@ -7,12 +7,12 @@ import { cn } from "@/lib/utils";
  * What a spec still lacks before it is approved. OrderlineBOX approves a spec as a price
  * decision only (docs/functional/01-sales-estimating.md 2.9), and the server refuses
  * approval only without a price at every break, or while an item AI read from a file is not
- * checked yet. Board, route and pallet quantity are
+ * checked yet. Description, size, board, route and pallet quantity are
  * warnings: a spec without them approves, but its jobs cannot be bought for, planned or
  * palletised. A bought-in spec has no board or route of ours.
  */
 export interface Readiness {
-  readonly key: "ai" | "price" | "board" | "route" | "pallet";
+  readonly key: "ai" | "description" | "price" | "size" | "board" | "route" | "pallet";
   readonly label: string;
   readonly ok: boolean;
   /** True when the server refuses approval without it. */
@@ -39,6 +39,13 @@ export const specReadiness = (
     });
   }
   checks.push({
+    key: "description",
+    label: "Description",
+    ok: spec.description.trim() !== "",
+    blocks: false,
+    why: "No description: orders, the job sheet and the invoice name the item without one.",
+  });
+  checks.push({
     key: "price",
     label: "A price at every quantity break",
     ok: priced,
@@ -50,6 +57,14 @@ export const specReadiness = (
   });
   if (!spec.boughtIn) {
     checks.push(
+      {
+        key: "size",
+        label: "Size",
+        // A flat piece has no depth.
+        ok: spec.length16ths > 0 && spec.width16ths > 0,
+        blocks: false,
+        why: "No length or width: the job sheet has no box size to make it to.",
+      },
       {
         key: "board",
         label: "Board",

@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { AlertCircleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useSavingDialog } from "@/components/confirm";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -117,6 +118,7 @@ export function ConfirmDraftBody({
   const [despatchDate, setDespatchDate] = useState<string>(draft.despatchDate);
   const [dateConfirmed, setDateConfirmed] = useState(false);
   const [busy, setBusyState] = useState(false);
+  useSavingDialog(busy);
   const setBusy = (next: boolean) => {
     setBusyState(next);
     onBusyChange?.(next);
@@ -145,6 +147,15 @@ export function ConfirmDraftBody({
     }
     if (picked.some(({ entry }) => entry.quantity === undefined || entry.quantity <= 0)) {
       setError("Enter a quantity above 0 on every line ticked.");
+      return;
+    }
+    if (
+      picked.some(
+        ({ entry }) =>
+          entry.pallets !== undefined && !(Number.isInteger(entry.pallets) && entry.pallets >= 0),
+      )
+    ) {
+      setError("Pallets must be a whole number, 0 or more.");
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(despatchDate)) {

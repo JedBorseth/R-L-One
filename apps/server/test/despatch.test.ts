@@ -338,6 +338,35 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("ships whole and part quantities from several pallets, oldest first", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 1000, price: 1 }]);
+      const pallets = [
+        yield* pallet(partId, 312),
+        yield* pallet(partId, 0.56),
+        yield* pallet(partId, 90),
+      ];
+      const despatch = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 350 }],
+      });
+      const taken = yield* sql`
+        SELECT dp.pallet_id AS id, dp.quantity::float8 AS quantity
+        FROM despatch_pallets dp JOIN despatch_lines dl ON dl.id = dp.despatch_line_id
+        WHERE dl.despatch_no = ${despatch.despatchNo} ORDER BY dp.pallet_id
+      `.pipe(Effect.flatMap(Rows(Schema.Struct({ id: Schema.Int, quantity: Schema.Number }))));
+      expect(taken).toEqual([
+        { id: pallets[0], quantity: 312 },
+        { id: pallets[1], quantity: 0.56 },
+        { id: pallets[2], quantity: 37.44 },
+      ]);
+      expect(yield* palletQty(pallets[2]!)).toBe(52.56);
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("refuses foreign lines and short stock", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);
@@ -729,7 +758,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
-  it.effect("bills a lot again once its whole value is credited for returned goods", () =>
+  it.effect("bills a lot again once its goods have all come back and been credited", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);
       const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
@@ -737,40 +766,46 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       const order = yield* salesOrder(customerCode, [
         { partId, quantity: 100, price: 250, priceUnitCode: "LOT" },
         { partId, quantity: 100, price: 300, priceUnitCode: "LOT" },
+        { partId, quantity: 100, price: 500, priceUnitCode: "LOT" },
+        { partId, quantity: 100, price: 600, priceUnitCode: "LOT" },
       ]);
-      const [returned, discounted] = order.lines.map((l) => l.lineId);
       yield* pallet(partId, 400);
-      const first = yield* client.createDespatch({
-        customerCode,
-        lines: [
-          { salesOrderLineId: returned!, quantity: 40 },
-          { salesOrderLineId: discounted!, quantity: 40 },
-        ],
-      });
+      const ship = (quantity: number) =>
+        client.createDespatch({
+          customerCode,
+          lines: order.lines.map((l) => ({ salesOrderLineId: l.lineId, quantity })),
+        });
+      const first = yield* ship(40);
       yield* invoices.issueInvoices({ invoiceNos: [first.invoiceNo!] });
       const billed = yield* invoices.getInvoice({ invoiceNo: first.invoiceNo! });
-      expect(billed.lines.map((l) => l.goodsValue)).toEqual([250, 300]);
-      // The first line's 40 all come back and are credited in full; the second has its lot
-      // price credited (a price credit), with the goods kept.
+      expect(billed.lines.map((l) => l.goodsValue)).toEqual([250, 300, 500, 600]);
+      // $50 off the third and fourth lines, before their goods come back.
       yield* invoices.createCreditNote({
+        invoiceNo: first.invoiceNo!,
+        narrative: "ZZ discount",
+        lines: [
+          { invoiceLineId: billed.lines[2]!.id, quantity: 1, price: 50 },
+          { invoiceLineId: billed.lines[3]!.id, quantity: 1, price: 50 },
+        ],
+      });
+      // The first and third lines' 40 all come back and are credited in full; the second has
+      // its lot price credited (a price credit), with the goods kept; half the fourth's return.
+      const credit = yield* invoices.createCreditNote({
         invoiceNo: first.invoiceNo!,
         narrative: "ZZ returned",
         lines: [
           { invoiceLineId: billed.lines[0]!.id, quantity: 40 },
           { invoiceLineId: billed.lines[1]!.id, quantity: 1, price: 300 },
+          { invoiceLineId: billed.lines[2]!.id, quantity: 40 },
+          { invoiceLineId: billed.lines[3]!.id, quantity: 20 },
         ],
       });
+      expect(credit.lines.map((l) => l.goodsValue)).toEqual([250, 300, 450, 300]);
 
-      const next = yield* client.createDespatch({
-        customerCode,
-        lines: [
-          { salesOrderLineId: returned!, quantity: 60 },
-          { salesOrderLineId: discounted!, quantity: 60 },
-        ],
-      });
+      const next = yield* ship(60);
       const rebilled = yield* invoices.getInvoice({ invoiceNo: next.invoiceNo! });
-      // The returned lot goes out for its price again; the price credit stays given.
-      expect(rebilled.lines.map((l) => l.goodsValue)).toEqual([250, 0]);
+      // The returned lots go out for their price again; the price credits stay given.
+      expect(rebilled.lines.map((l) => l.goodsValue)).toEqual([250, 0, 500, 0]);
     }),
   );
 

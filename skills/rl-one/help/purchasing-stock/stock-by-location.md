@@ -1,6 +1,6 @@
 ---
 title: Inventory by location
-summary: Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
+summary: Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet. Downloads as CSV and prints.
 screens: ["/stock/locations"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
@@ -32,11 +32,27 @@ work in both views. **Warehouse** is in the warehouse bin view.
 **Allocated**, **Free**, **Unit**. The warehouse bin view adds **Warehouse** first and **Oldest
 pallet** last.
 
-Click a location to see its [pallets](pallets.md) of that part.
+Click a location to see its pallets of that part on [Finished stock](finished-stock.md).
+
+Every row that matches is listed, however many there are. A long list arrives a page at a
+time: the line over the table says how many rows have come so far, then the total.
+
+## Download and print
+
+The line over the table says which view and filters the list is for, and how many rows it has.
+
+- **Download CSV** saves the view you are on as a file for Excel: the columns on screen, every
+  row. The warehouse bin file has an **At customer** column with the customer whose site the
+  location is. The file is named for the view and today's date.
+- **Print** prints the table, landscape, with that line and the date above it; the filters and
+  buttons are left off, and a column the screen left out to fit is still printed. To keep a
+  PDF, choose Save as PDF in the print window.
+
+Both wait until the whole list has loaded.
 
 ## Buttons
 
-- **Every pallet** opens [Pallets](pallets.md).
+- **Finished stock** opens [Finished stock](finished-stock.md).
 - **Customer location inventory** opens [Customer location inventory](customer-location-stock.md).
 - **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)). Without `stock.adjust`
   the page says who can instead.
@@ -54,6 +70,6 @@ Click a location to see its [pallets](pallets.md) of that part.
 
 ## Related
 
-- [Pallets](pallets.md)
+- [Finished stock](finished-stock.md)
 - [Inventory](stock.md)
 - [Adjust stock](adjust-stock.md)

@@ -16,7 +16,7 @@ import {
 import { formatInteger, formatMoneyWhole } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { priceIncreaseImpactAtom } from "@/rpc/price-increases";
-import { pctText } from "./increase-meta";
+import { limitsText, pctText } from "./increase-meta";
 
 /**
  * The impact check (docs/quoting.md, "Price increases"): what a customer increase brings in
@@ -44,7 +44,11 @@ export function ImpactPanel({
       increase.kind === "supplier" ? (
         <SupplierImpact impact={impact} increase={increase} />
       ) : (
-        <CustomerImpact impact={impact} stale={stale ?? false} />
+        <CustomerImpact
+          impact={impact}
+          limited={limitsText(increase) !== ""}
+          stale={stale ?? false}
+        />
       ),
     )
     .render();
@@ -131,9 +135,12 @@ const priceText = (v: number) =>
 
 function CustomerImpact({
   impact,
+  limited,
   stale,
 }: {
   readonly impact: PriceIncreaseImpact;
+  /** It raises only some items, and the sales are those items' alone. */
+  readonly limited: boolean;
   readonly stale: boolean;
 }) {
   const sales = impact.rows.reduce((t, r) => t + r.annualSales, 0);
@@ -150,7 +157,8 @@ function CustomerImpact({
           value={formatMoneyWhole(impact.totalRevenueIncrease)}
           footer={
             <span>
-              a year on {formatMoneyWhole(sales)} of sales (last 12 months)
+              a year on {formatMoneyWhole(sales)} of sales{limited ? " of these items" : ""} (last
+              12 months)
               {sales > 0 ? `, ${pctText(blended)} blended` : ""}
             </span>
           }
@@ -186,7 +194,7 @@ function CustomerImpact({
         description={
           stale
             ? "Of the saved draft: save your changes to update it."
-            : "Based on last year's invoiced sales. If customers buy less after the increase, these shrink."
+            : `Based on last year's invoiced sales${limited ? " of the items it raises" : ""}. If customers buy less after the increase, these shrink.`
         }
       >
         {impact.rows.length === 0 ? (

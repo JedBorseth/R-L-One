@@ -65,7 +65,9 @@ The newest accounts come first until you sort.
 - Prospects live in the same list as customers. Filter **Type** to Prospect to see only them.
 - The **Credit attention** figure is the quickest way to find accounts on stop: filter **Credit**
   to On stop. See [Put an account on stop, or lift it](put-an-account-on-stop.md).
-- Accounts are never deleted. One you no longer trade with is set inactive on its record.
+- Accounts are never deleted. One you no longer trade with is set inactive on its record, and
+  one keyed under the wrong code has its
+  [code changed](edit-a-customer.md#change-the-account-code).
 
 ## Coming from the old system
 

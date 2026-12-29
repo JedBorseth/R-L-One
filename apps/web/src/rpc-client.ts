@@ -1,4 +1,4 @@
-import { RlOneRpcs } from "@rl-one/domain";
+import { RlOneRpcs, SAVE_KEY_HEADER } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -11,6 +11,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
+import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
 import {
   clearCachedSessionUser,
   handleForbidden,
@@ -118,7 +119,16 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
   Effect.map(
     (client) =>
       ((tag, payload, options) => {
-        const result = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
+        const saveCall = mutationTags.has(tag) ? callKey(tag, payload) : undefined;
+        const saveKey = saveKeyFor(tag, saveCall);
+        const sent = client(tag, payload, options) as Effect.Effect<unknown, unknown, unknown>;
+        const result =
+          saveKey === undefined
+            ? sent
+            : sent.pipe(
+                RpcClient.withHeaders({ [SAVE_KEY_HEADER]: saveKey }),
+                Effect.tap(() => Effect.sync(() => saveAnswered(saveCall))),
+              );
         const quietOn =
           quietCalls.size > 0 ? quietCalls.get(callKey(tag, payload) ?? "")?.path : undefined;
         const call = Effect.tapError(result, (error) =>
@@ -175,8 +185,8 @@ const MIN_LIVE_GAP_MS = 1_000;
  * While mounted it is also live (`lib/live-queries.ts`): when the database changes it is
  * fetched again without showing as `waiting`, at most every tenth of its stale time (3 seconds;
  * 30 for setup tables) and never spending more than a fifth of the time fetching, so a slow
- * report is not run over and over. An answer equal to the one shown keeps the same value, so
- * nothing that depends on it runs again.
+ * report is not run over and over. An answer equal to the one shown changes nothing, so no
+ * screen renders again (`keepingValue`).
  */
 const revalidating = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>>(
   source: A,
@@ -254,16 +264,27 @@ const revalidating = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, unkno
     { initialValueTarget: source },
   ) as unknown as A;
 
-/** `next`, with the value already shown when they are equal. */
+/**
+ * What to show once `next` has come. An answer equal to the one shown is the very same result,
+ * so no reader renders again; its `timestamp` then stays that of the first equal answer, and
+ * the query's real age is on the source atom (`isStale`).
+ *
+ * It is a new result, holding the value already shown, when it also ends a wait or an error, or
+ * when it is the first since a write from this browser: a screen may be holding its buttons
+ * until it shows an answer newer than its own write (the shop floor's `locked`).
+ */
 const keepingValue = (
   shown: AsyncResult.AsyncResult<unknown, unknown>,
   next: AsyncResult.AsyncResult<unknown, unknown>,
 ) => {
   if (next._tag !== "Success") return next;
   const previous = AsyncResult.value(shown);
-  return Option.isSome(previous) && Equal.equals(previous.value, next.value)
-    ? AsyncResult.success(previous.value, { timestamp: next.timestamp, waiting: next.waiting })
-    : next;
+  if (Option.isNone(previous) || !Equal.equals(previous.value, next.value)) return next;
+  return AsyncResult.isSuccess(shown) &&
+    shown.waiting === next.waiting &&
+    shown.timestamp >= lastWriteAt
+    ? shown
+    : AsyncResult.success(previous.value, { timestamp: next.timestamp, waiting: next.waiting });
 };
 
 /** One wrapper per retained query atom and stale time, so equal queries share an atom. */

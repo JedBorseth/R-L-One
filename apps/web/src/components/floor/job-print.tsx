@@ -2,7 +2,7 @@ import type { FloorJob } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import { MinusIcon, PlusIcon, PrinterIcon, TagIcon } from "lucide-react";
 import { useState } from "react";
-import { MAX_TAGS } from "@/components/production/production-tag";
+import { MAX_TAGS } from "@/components/production/tag-limit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

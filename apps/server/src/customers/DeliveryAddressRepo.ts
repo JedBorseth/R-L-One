@@ -2,10 +2,13 @@ import {
   type CreateDeliveryAddressInput,
   type CustomerCode,
   type CustomerNotFound,
+  countryOfRegion,
   DeliveryAddress,
   NotFound,
+  regionCountryMismatch,
   type UnknownReference,
   type UpdateDeliveryAddressInput,
+  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -40,10 +43,10 @@ export class DeliveryAddressRepo extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<DeliveryAddress>, CustomerNotFound>;
     readonly create: (
       input: CreateDeliveryAddressInput,
-    ) => Effect.Effect<DeliveryAddress, CustomerNotFound | UnknownReference>;
+    ) => Effect.Effect<DeliveryAddress, CustomerNotFound | UnknownReference | ValidationFailed>;
     readonly update: (
       input: UpdateDeliveryAddressInput,
-    ) => Effect.Effect<DeliveryAddress, NotFound | UnknownReference>;
+    ) => Effect.Effect<DeliveryAddress, NotFound | UnknownReference | ValidationFailed>;
   }
 >()("rl-one/DeliveryAddressRepo") {
   static readonly layer = Layer.effect(
@@ -82,6 +85,24 @@ export class DeliveryAddressRepo extends Context.Service<
         yield* references.check("taxCode", "tax_code", fields.taxCode);
       });
 
+      /**
+       * A province or state and the country it is in go together, as on the account's own
+       * address. Saved without a country, an address takes its province's or state's: a US
+       * state is in the US, not the CA every address starts as, so its BOL prints the
+       * country. A state given with the other country is refused. `region` is the one given,
+       * or the one on file when only the country changes.
+       */
+      const placeCountry = (region: string | undefined, country: string | undefined) => {
+        if (country === undefined) {
+          const within = region === undefined ? null : countryOfRegion(region);
+          return Effect.succeed(within === null ? {} : { country: within });
+        }
+        const mismatch = regionCountryMismatch(region ?? "", country);
+        return mismatch === null
+          ? Effect.succeed({})
+          : Effect.fail(new ValidationFailed({ message: mismatch }));
+      };
+
       /** Only one default address per customer. */
       const clearOtherDefaults = (customerCode: string, id: number) =>
         sql`
@@ -105,6 +126,7 @@ export class DeliveryAddressRepo extends Context.Service<
       const create = Effect.fn("DeliveryAddressRepo.create")(
         function* (input: CreateDeliveryAddressInput) {
           yield* checkCodes(input);
+          const place = yield* placeCountry(input.region, input.country);
           // Locking the account serialises numbering of its addresses.
           yield* customers.ensureExists(input.customerCode, true);
           const [next] = yield* sql`
@@ -112,7 +134,7 @@ export class DeliveryAddressRepo extends Context.Service<
             WHERE customer_code = ${input.customerCode}
           `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
           const id = yield* firstId(sql`
-            INSERT INTO delivery_addresses ${sql.insert({ ...columnsOf(input), number: next!.number })}
+            INSERT INTO delivery_addresses ${sql.insert({ ...columnsOf(input), ...place, number: next!.number })}
             RETURNING id
           `).pipe(Effect.orDie);
           if (input.isDefault) yield* clearOtherDefaults(input.customerCode, id);
@@ -125,7 +147,14 @@ export class DeliveryAddressRepo extends Context.Service<
       const update = Effect.fn("DeliveryAddressRepo.update")(
         function* (input: UpdateDeliveryAddressInput) {
           yield* checkCodes(input);
-          const columns = columnsOf(input, ["id"]);
+          // A country sent on its own is checked against the province or state on file.
+          const region =
+            input.region ??
+            (input.country === undefined ? undefined : (yield* find(input.id))?.region);
+          const columns: Record<string, unknown> = {
+            ...columnsOf(input, ["id"]),
+            ...(yield* placeCountry(region, input.country)),
+          };
           if (Object.keys(columns).length > 0) {
             yield* sql`
               UPDATE delivery_addresses SET ${sql.update(columns)} WHERE id = ${input.id}

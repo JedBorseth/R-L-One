@@ -3,6 +3,7 @@ import { specSampleMakings, specSampleStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { CustomerCodeQuery, typedCustomerCode } from "@/components/customer-code-query";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
@@ -95,7 +96,7 @@ function SamplesPage() {
   const atom = specSamplesQuery({
     ...(search.status ? { status: search.status } : {}),
     ...(search.making ? { making: search.making } : {}),
-    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
+    ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
     limit: LIMIT,
   });
 
@@ -137,17 +138,19 @@ function SamplesPage() {
               onChange={(customer) => setSearch({ customer: customer || undefined })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(s) => s.id}
-                limit={LIMIT}
-                empty="No samples match."
-              />
-            )}
-          </QueryView>
+          <CustomerCodeQuery customer={search.customer}>
+            <QueryView atom={atom}>
+              {(rows) => (
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={(s) => s.id}
+                  limit={LIMIT}
+                  empty="No samples match."
+                />
+              )}
+            </QueryView>
+          </CustomerCodeQuery>
         </div>
       </Section>
     </Page>

@@ -35,6 +35,27 @@ test("adds, renames, retires and restores a code", async ({ page }) => {
   await expect(row.getByRole("button", { name: "Retire" })).toBeVisible();
 });
 
+test("keeps a standard PO note of several lines", async ({ page }) => {
+  const code = testCode();
+  await page.goto("/setup/codes?kind=standard_po_note");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+  await page.getByLabel("Code", { exact: true }).fill(code);
+  await page.getByLabel("Note text").fill("ZZ deliver on pallets\nZZ call before delivery");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  const row = page.getByRole("row").filter({ hasText: code });
+  await expect(row).toContainText("ZZ deliver on pallets");
+  await expect(row).toContainText("ZZ call before delivery");
+  // Edit brings both lines back.
+  await row.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Note text")).toHaveValue(
+    "ZZ deliver on pallets\nZZ call before delivery",
+  );
+  await row.getByRole("button", { name: "Retire" }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test("refuses a malformed code", async ({ page }) => {
   await page.goto("/setup/codes?kind=area");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

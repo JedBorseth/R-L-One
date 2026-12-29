@@ -43,10 +43,13 @@ export function StockItemBadge() {
  */
 export function ItemPicker({
   customerCode,
+  orderNo,
   taken,
   onPick,
 }: {
   readonly customerCode: string;
+  /** The saved order the line is for; none on a new one. */
+  readonly orderNo?: number | undefined;
   /** Part numbers already on the order. */
   readonly taken: ReadonlySet<string>;
   readonly onPick: (item: OrderItem) => void;
@@ -64,6 +67,7 @@ export function ItemPicker({
         {open && (
           <ItemSearch
             customerCode={customerCode}
+            orderNo={orderNo}
             taken={taken}
             onPick={(item) => {
               onPick(item);
@@ -78,17 +82,24 @@ export function ItemPicker({
 
 function ItemSearch({
   customerCode,
+  orderNo,
   taken,
   onPick,
 }: {
   readonly customerCode: string;
+  readonly orderNo: number | undefined;
   readonly taken: ReadonlySet<string>;
   readonly onPick: (item: OrderItem) => void;
 }) {
   const [search, setSearch] = useState("");
   const settled = useSettled(search.trim());
   const result = useAtomValue(
-    orderItemsQuery({ customerCode, limit: PAGE, ...(settled ? { search: settled } : {}) }),
+    orderItemsQuery({
+      customerCode,
+      limit: PAGE,
+      ...(settled ? { search: settled } : {}),
+      ...(orderNo === undefined ? {} : { orderNo }),
+    }),
   );
   const items = AsyncResult.isSuccess(result) ? result.value : [];
   const canSeeItems = useAccess().canCall("pageSpecs");

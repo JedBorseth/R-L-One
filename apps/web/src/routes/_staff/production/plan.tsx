@@ -2,9 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, ProductionPlanRow } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useId } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
-import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { positive } from "@/components/despatch/bols-search";
+import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import {
   currentMachineText,
@@ -13,21 +15,27 @@ import {
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { sampleText } from "@/components/production/job-sample";
 import { QueryView } from "@/components/query-view";
+import { CustomerPicker } from "@/components/quotes/quote-header";
+import { codeOf } from "@/components/report/order-report";
 import {
   ReportActions,
   type ReportColumn,
   ReportParameters,
   ReportTable,
 } from "@/components/report/report";
+import { CustomerCodeFilter } from "@/components/report/stock-filters";
+import { Label } from "@/components/ui/label";
 import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
+import { useAccess } from "@/lib/access";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
-import { code, followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { code, followSearch, literal, number, searchParams, string } from "@/lib/search-params";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
  * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due
  * by a date with its order line, route and board. "Board in stock" and "Board short" are the
- * material availability view: the jobs that can run now, and those waiting for board.
+ * material availability view: the jobs that can run now, and those waiting for board. Customer
+ * and Sales order narrow it to one account or one order (its `custcode` and `FindOrder`).
  */
 
 const boardFilters = ["in_stock", "short"] as const;
@@ -38,6 +46,10 @@ const planSearch = searchParams({
   /** Due on or before; omitted, two weeks from today. */
   to: string,
   board: literal(boardFilters),
+  /** Only this customer's jobs; an account code that is all digits arrives as a number. */
+  customer: code,
+  /** Only the jobs made for this sales order. */
+  order: number,
   /** Only jobs whose current machine is this one ("outwork": at a supplier); may be all digits. */
   machine: code,
   ...followSearch,
@@ -164,9 +176,14 @@ function ProductionPlanPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const to = (search.to ?? addDays(todayIso(), 14)) as IsoDate;
+  // A value typed into the address that can't be a code or an order number is left out.
+  const customerCode = codeOf(search.customer);
+  const orderNo = search.order === undefined ? undefined : positive(String(search.order));
   const atom = productionPlanQuery({
     dueTo: to,
     ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
+    ...(customerCode ? { customerCode } : {}),
+    ...(orderNo ? { orderNo } : {}),
     ...(search.board ? { board: search.board } : {}),
     ...(search.machine ? { currentMachineCode: search.machine } : {}),
     ...followPayload(search),
@@ -187,6 +204,8 @@ function ProductionPlanPage() {
       <ReportParameters
         facts={[
           ["Due", search.from ? `${date(search.from)} to ${date(to)}` : `by ${date(to)}`],
+          ["Customer", customerCode ?? "All"],
+          ...(orderNo ? ([["Sales order", String(orderNo)]] as const) : []),
           ["Board", search.board ? boardLabel[search.board] : "All"],
           ...(search.machine
             ? ([["Current machine", currentMachineText(search.machine)]] as const)
@@ -204,6 +223,28 @@ function ProductionPlanPage() {
               onChange={(value) => setSearch({ from: value })}
             />
             <DateFilter label="Due by" value={to} onChange={(value) => setSearch({ to: value })} />
+            <ClientOnly
+              fallback={
+                <SelectFilter label="Customer" value={undefined} options={[]} onChange={() => {}} />
+              }
+            >
+              <CustomerFilter
+                value={customerCode}
+                typed={search.customer}
+                onChange={(customer) => setSearch({ customer })}
+              />
+            </ClientOnly>
+            <SearchFilter
+              label="Sales order"
+              placeholder="Order number"
+              className="grid w-full gap-1.5 sm:w-32"
+              value={orderNo ? String(orderNo) : ""}
+              onChange={(order) => {
+                // Text that is not a number yet is left in the box, not sent.
+                const n = positive(order);
+                if (n !== undefined || order.trim() === "") setSearch({ order: n });
+              }}
+            />
             <SelectFilter
               label="Board"
               value={search.board}
@@ -236,12 +277,48 @@ function ProductionPlanPage() {
               rows={rows}
               columns={columns}
               rowKey={(r) => String(r.woNo)}
-              empty="No jobs due in this range."
+              empty={
+                orderNo
+                  ? `No outstanding jobs for order ${orderNo} due by ${date(to)} with these filters. If it is due later, move Due by later.`
+                  : "No jobs due in this range."
+              }
             />
           )}
         </QueryView>
       </Panel>
     </Page>
+  );
+}
+
+/**
+ * One customer's jobs: picked by name where the account list may be read (`sales.view`), typed
+ * as an account code otherwise (the shop floor).
+ */
+function CustomerFilter({
+  value,
+  typed,
+  onChange,
+}: {
+  /** The account code the plan is narrowed to. */
+  readonly value: string | undefined;
+  /** What the address holds, a code or not: what the typed box shows. */
+  readonly typed: string | undefined;
+  readonly onChange: (value: string | undefined) => void;
+}) {
+  const id = useId();
+  const { canCall } = useAccess();
+  if (!canCall("pageCustomers")) return <CustomerCodeFilter value={typed} onChange={onChange} />;
+  return (
+    <div className="grid w-full gap-1.5 sm:w-64">
+      <Label htmlFor={id}>Customer</Label>
+      <CustomerPicker
+        id={id}
+        value={value ?? null}
+        onChange={(customer) => onChange(customer ?? undefined)}
+        placeholder="All customers"
+        noneLabel="All customers"
+      />
+    </div>
   );
 }
 

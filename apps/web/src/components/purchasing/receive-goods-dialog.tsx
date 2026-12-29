@@ -1,23 +1,40 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   IsoDate,
   isBeyondOverReceiptTolerance,
   isOverReceived,
   isShortBeyondTolerance,
+  itemNumber,
   LB_PER_TON,
   maxReceivableQty,
   type PurchaseOrder,
+  type PurchaseOrderBookLine,
   type PurchaseOrderLine,
+  poLineItemCode,
   refusesBeyondOverReceiptTolerance,
+  supplierPoRef,
 } from "@rl-one/domain";
 import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import {
+  PalletQuantities,
+  type PalletRow,
+  palletSplitOf,
+} from "@/components/production/pallet-quantities";
 import { useGoodsReceived } from "@/components/purchasing/goods-received-toast";
+import {
+  type ToolCheck,
+  ToolingReceiptFields,
+  toolCheckInput,
+  toolCheckOf,
+  toolCheckProblem,
+} from "@/components/purchasing/tooling-receipt";
 import { PartNo } from "@/components/stock/part-no";
 import {
   formatTons,
@@ -37,15 +54,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
-import { formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { outworkKeys } from "@/rpc/outwork";
-import { receiveGoodsAtom } from "@/rpc/purchasing";
+import { purchaseOrderBookLinesAtom, receiveGoodsAtom } from "@/rpc/purchasing";
 
 /**
  * Goods in against one purchase order: how much of each open line arrived, and whether to
  * close a line short. The server books the receipt (GRN) and puts stocked lines into stock.
+ * A stocked line that is not board or rolls can be split over the pallets it came on
+ * (OrderlineBOX `PCKt006a`'s "Qty Of Pallets"); left alone it goes in as one pallet.
  */
 
 const ReceiveLine = Schema.Struct({
@@ -106,6 +127,13 @@ const lineReceipt = (
 };
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
+/**
+ * Whether a line's receipt can be split over pallets: stocked lines only, and never board,
+ * which is kept by the sheet, or rolls, which go in one pallet a roll by weight.
+ */
+const takesPallets = (order: PurchaseOrder, line: PurchaseOrderLine) =>
+  line.partId !== null && order.type !== "board" && !isRoll(line);
+
 /** A quantity in the line's terms: tons for a roll line, else the number and unit. */
 const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
   isRoll(line)
@@ -151,6 +179,41 @@ const checkLine = (
   return { kind: "ok" };
 };
 
+/**
+ * What tells one line from the next on the receipt form. OrderlineBOX's shows the job, the
+ * item (Spec Ref) and the customer a line is for, what was ordered and when it is due; the
+ * order line is RL One's addition, since a job no longer shares its order's number.
+ */
+const lineFacts = (
+  line: PurchaseOrderLine,
+  bought: PurchaseOrderBookLine | undefined,
+): ReadonlyArray<string> => [
+  // As the load tag shows it: the PO number with the item's code (Trello card 120).
+  ...(poLineItemCode(line) === null
+    ? []
+    : [`Load tag ${supplierPoRef(line.poNo, poLineItemCode(line))}`]),
+  ...(line.worksOrderNo === null ? [] : [`Job ${line.worksOrderNo}`]),
+  ...(bought?.linkedOrderNo == null
+    ? []
+    : [
+        bought.linkedOrderLineNo === null
+          ? `Order ${bought.linkedOrderNo}`
+          : `Order ${bought.linkedOrderNo}/${bought.linkedOrderLineNo}`,
+      ]),
+  ...(bought?.customerName ? [bought.customerName] : []),
+  // The item the goods are for, where the line's own part is not it (board for a job).
+  ...(bought?.specNo == null ||
+  [bought.specNo, itemNumber(bought.specNo, bought.specVersionNo)].includes(line.partNo ?? "")
+    ? []
+    : [`Item ${itemNumber(bought.specNo, bought.specVersionNo)}`]),
+  `Ordered ${
+    isRoll(line)
+      ? formatTons(line.quantity / LB_PER_TON)
+      : `${formatNumber(line.quantity)} ${line.unitCode}`
+  }`,
+  ...(line.dueOn === null ? [] : [`Due ${formatDate(line.dueOn)}`]),
+];
+
 const failureMessage = (cause: Cause.Cause<unknown>) =>
   describeCause(cause, {
     OverReceiptRefused: (e) => `Refused: ${e.message}.`,
@@ -173,6 +236,9 @@ export function ReceiveGoodsDialog({
 }) {
   // Complete lines join the form only when asked: receiving on one needs a confirmation.
   const [includeComplete, setIncludeComplete] = useState(false);
+  // With nothing still to come, the complete lines are all there is to receive against.
+  const allComplete = !order.lines.some((l) => l.status === "open" || l.status === "part_received");
+  const withComplete = includeComplete || allComplete;
   return (
     <Dialog
       open={open}
@@ -184,9 +250,9 @@ export function ReceiveGoodsDialog({
       <DialogContent className="sm:max-w-2xl">
         {open && (
           <ReceiveGoodsBody
-            key={includeComplete ? "with-complete" : "open-only"}
             order={order}
-            includeComplete={includeComplete}
+            includeComplete={withComplete}
+            allComplete={allComplete}
             onIncludeCompleteChange={setIncludeComplete}
             onDone={() => onOpenChange(false)}
           />
@@ -199,15 +265,26 @@ export function ReceiveGoodsDialog({
 function ReceiveGoodsBody({
   order,
   includeComplete,
+  allComplete,
   onIncludeCompleteChange,
   onDone,
 }: {
   readonly order: PurchaseOrder;
   readonly includeComplete: boolean;
+  /** No line is still to come: the complete lines show without being asked for. */
+  readonly allComplete: boolean;
   readonly onIncludeCompleteChange: (include: boolean) => void;
   readonly onDone: () => void;
 }) {
   const receiveGoods = useAtomSet(receiveGoodsAtom, { mode: "promiseExit" });
+  // What each line is for, as the PO's page says it: the order line and the customer.
+  const { canCall } = useAccess();
+  const booked = useAtomValue(
+    queryIf(canCall("listPurchaseOrderLines"), () => purchaseOrderBookLinesAtom(order.poNo)),
+  );
+  const lineFor = new Map(
+    (AsyncResult.isSuccess(booked) ? (booked.value ?? []) : []).map((l) => [l.id, l]),
+  );
   const tolerancePct = order.receiptTolerancePct;
   const [serverError, setServerError] = useState<string | null>(null);
   // Lines over the outstanding quantity wait for a second click before they are booked.
@@ -215,24 +292,55 @@ function ReceiveGoodsBody({
   const overConfirmed = useRef(false);
   // One key per dialog: a double submit returns the GRN already made instead of a second one.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const openLines = useMemo(
-    () =>
-      order.lines.filter(
-        (l) =>
-          l.status === "open" ||
-          l.status === "part_received" ||
-          (includeComplete && l.status === "complete"),
-      ),
-    [order.lines, includeComplete],
+  // The lines as the dialog opened, so what is typed stays with its line when somebody else
+  // receives, completes or cancels one meanwhile. Complete ones show only when asked for.
+  const [opened] = useState(() => order.lines.filter((l) => l.status !== "cancelled"));
+  const latest = new Map(order.lines.map((l) => [l.id, l]));
+  const formLines = opened.map((l) => ({
+    line: latest.get(l.id) ?? l,
+    shown: l.status !== "complete" || includeComplete,
+    cancelled: !latest.has(l.id) || latest.get(l.id)?.status === "cancelled",
+  }));
+  const shownCount = formLines.filter((l) => l.shown).length;
+  const hasComplete = opened.some((l) => l.status === "complete");
+
+  // The pallet breakdown typed for a line, by PO line id; a line with none is one pallet.
+  const [palletRows, setPalletRows] = useState<Readonly<Record<number, ReadonlyArray<PalletRow>>>>(
+    {},
   );
-  const hasComplete = order.lines.some((l) => l.status === "complete");
+  // What the receiver checked on each die or plate line (Trello card 114), by PO line id.
+  const [toolChecks, setToolChecks] = useState<Readonly<Record<number, ToolCheck>>>(() =>
+    Object.fromEntries(opened.filter((l) => l.tooling !== null).map((l) => [l.id, toolCheckOf(l)])),
+  );
+  const setToolCheck = (lineId: number, check: ToolCheck) => {
+    setServerError(null);
+    setToolChecks((all) => ({ ...all, [lineId]: check }));
+  };
+  // The line whose breakdown was just put away: its "Split into pallets" takes the focus back.
+  const unsplitLine = useRef<number | null>(null);
+  const setLinePallets = (lineId: number, rows: ReadonlyArray<PalletRow> | null) => {
+    // The breakdown's buttons change it without a change event on the form.
+    setServerError(null);
+    setOverWarning(null);
+    overConfirmed.current = false;
+    unsplitLine.current = rows === null ? lineId : null;
+    setPalletRows((all) => {
+      const { [lineId]: _dropped, ...rest } = all;
+      return rows === null ? rest : { ...rest, [lineId]: rows };
+    });
+  };
+
+  // Once only: a "Split into pallets" that shows again later must not take the focus.
+  useEffect(() => {
+    unsplitLine.current = null;
+  });
 
   const goodsReceived = useGoodsReceived();
   const form = useAppForm({
     defaultValues: {
       supplierAdviceNo: "",
       receivedOn: todayIso(),
-      lines: openLines.map((l) => ({
+      lines: opened.map((l) => ({
         poLineId: l.id,
         quantity:
           isRoll(l) || l.status === "complete"
@@ -247,22 +355,40 @@ function ReceiveGoodsBody({
     validators: { onChange: validator },
     onSubmit: async ({ value }) => {
       setServerError(null);
+      if (value.receivedOn > todayIso()) {
+        setServerError("Goods can't be received on a date still to come.");
+        return;
+      }
       const lines = [];
       const overs: Array<string> = [];
       let refused = false;
       for (const [index, l] of value.lines.entries()) {
-        const poLine = openLines[index]!;
+        const { line: poLine, shown, cancelled } = formLines[index]!;
+        if (!shown) continue;
         const roll = isRoll(poLine);
         const receipt = lineReceipt(l, roll);
+        if (cancelled) {
+          if (!receipt && l.rollWeights.trim() === "") continue;
+          setServerError(
+            `Line ${poLine.lineNo} has been cancelled by somebody else: clear its quantity to book the rest.`,
+          );
+          return;
+        }
         if (roll && l.rollWeights.trim() !== "" && receipt === null) {
           setServerError(
-            `Enter each roll's weight on line ${openLines[index]!.lineNo} in pounds, separated by spaces.`,
+            `Enter each roll's weight on line ${poLine.lineNo} in pounds, separated by spaces.`,
           );
           return;
         }
         const damagedQty = l.damagedQty ?? 0;
         if (!receipt && (damagedQty > 0 || l.damageNote.trim() !== "")) {
           setServerError(`Enter what arrived on line ${poLine.lineNo} as well as the damage.`);
+          return;
+        }
+        if (!receipt && l.markComplete) {
+          setServerError(
+            `Line ${poLine.lineNo}: nothing is received on it, so this receipt can't close it. Untick “Close” and choose Complete in the line's menu on the purchase order.`,
+          );
           return;
         }
         if (receipt) {
@@ -275,6 +401,39 @@ function ReceiveGoodsBody({
           if (l.damageNote.trim() !== "" && damagedQty <= 0) {
             setServerError(`Line ${poLine.lineNo}: enter how much is damaged.`);
             return;
+          }
+          const rows = takesPallets(order, poLine) ? palletRows[poLine.id] : undefined;
+          let pallets: ReadonlyArray<{ quantity: number }> | undefined;
+          if (rows !== undefined) {
+            const split = palletSplitOf(receipt.quantity, 0, rows, () => {});
+            if (!split.valid) {
+              setServerError(`Line ${poLine.lineNo}: ${split.problem}`);
+              return;
+            }
+            // Stock is kept to two decimals, so a finer figure would round on each pallet.
+            if (split.quantities.some((q) => Math.abs(q - Math.round(q * 100) / 100) > 1e-9)) {
+              setServerError(`Line ${poLine.lineNo}: pallet quantities take at most 2 decimals.`);
+              return;
+            }
+            // Exactly, where the table allows half a hundredth.
+            if (Math.abs(split.total - receipt.quantity) > 1e-6) {
+              setServerError(
+                `Line ${poLine.lineNo}: the pallets add up to ${formatNumber(split.total)}, not ${formatNumber(receipt.quantity)}.`,
+              );
+              return;
+            }
+            if (split.quantities.length > 1) {
+              pallets = split.quantities.map((quantity) => ({ quantity }));
+            }
+          }
+          const toolCheck = toolChecks[poLine.id];
+          const damaged = damagedQty >= receipt.quantity;
+          if (poLine.tooling !== null && toolCheck && !damaged) {
+            const problem = toolCheckProblem(poLine, toolCheck);
+            if (problem) {
+              setServerError(problem);
+              return;
+            }
           }
           const check = checkLine(poLine, receipt.quantity, l.markComplete, tolerancePct);
           if (check.kind === "refused") refused = true;
@@ -291,10 +450,14 @@ function ReceiveGoodsBody({
             poLineId: l.poLineId,
             markComplete: l.markComplete,
             ...receipt,
+            ...(pallets ? { pallets } : {}),
             ...(check.kind === "over" ? { acceptOverReceipt: true } : {}),
             ...(wasComplete ? { acceptCompleteLine: true } : {}),
             ...(damagedQty > 0 ? { damagedQty } : {}),
             ...(damagedQty > 0 && l.damageNote.trim() ? { damageNote: l.damageNote.trim() } : {}),
+            ...(poLine.tooling !== null && toolCheck && !damaged
+              ? { tooling: toolCheckInput(poLine, toolCheck) }
+              : {}),
           });
         }
       }
@@ -335,7 +498,11 @@ function ReceiveGoodsBody({
     },
   });
 
-  useDirtyDialog(useFormDirty(form));
+  useDirtyDialog(
+    useFormDirty(form) ||
+      Object.keys(palletRows).length > 0 ||
+      Object.values(toolChecks).some((c) => c.matches !== ""),
+  );
   return (
     <form
       noValidate
@@ -356,6 +523,8 @@ function ReceiveGoodsBody({
           PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
           arrived; tick “Close” to finish a line that came in short. Up to {tolerancePct}% over the
           ordered quantity can be received; whole rolls can go over once you confirm.
+          {formLines.some((l) => l.shown && takesPallets(order, l.line)) &&
+            " A stocked line goes in as one pallet unless you split it."}
         </DialogDescription>
       </DialogHeader>
 
@@ -374,7 +543,12 @@ function ReceiveGoodsBody({
         </form.AppField>
       </div>
 
-      {hasComplete && (
+      {allComplete && (
+        <p className="text-muted-foreground text-sm">
+          Every line is complete. You can still receive against one: it asks you to confirm.
+        </p>
+      )}
+      {hasComplete && !allComplete && (
         <div className="text-muted-foreground flex items-center gap-2 text-sm">
           <Checkbox
             id="receive-include-complete"
@@ -396,142 +570,211 @@ function ReceiveGoodsBody({
             <span className="text-right">Receive</span>
             <span className="text-center">Close</span>
           </div>
-          {openLines.map((line, index) => (
-            <div
-              key={line.id}
-              className="grid grid-cols-[2.25rem_1fr_7rem_8rem_3.5rem] items-center gap-3 border-b px-3 py-2.5 last:border-b-0"
-            >
-              <span className="text-muted-foreground font-mono text-xs">{line.lineNo}</span>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{line.description || "—"}</div>
-                {line.partNo && (
-                  <PartNo
-                    partNo={line.partNo}
-                    inline
-                    className="text-muted-foreground text-[11.5px]"
-                  />
-                )}
-              </div>
-              <span className="text-muted-foreground text-right text-sm tabular">
-                {isRoll(line) ? (
-                  formatTons(line.outstandingQty / LB_PER_TON)
-                ) : (
-                  <>
-                    {formatNumber(line.outstandingQty)}{" "}
-                    <span className="text-xs">{line.unitCode}</span>
-                  </>
-                )}
-              </span>
-              {isRoll(line) ? (
-                <form.Subscribe selector={(s) => s.values.lines[index]?.rollWeights ?? ""}>
-                  {(text) => {
-                    const weights = parseRollWeights(text);
-                    const lbs = weights?.reduce((a, b) => a + b, 0) ?? 0;
-                    return (
-                      <span className="text-right text-sm font-medium tabular">
-                        {lbs > 0 ? formatTons(lbs / LB_PER_TON) : "—"}
-                      </span>
-                    );
-                  }}
-                </form.Subscribe>
-              ) : (
-                <form.Field name={`lines[${index}].quantity`}>
-                  {(field) => {
-                    const invalid = field.state.meta.errors.length > 0;
-                    return (
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="any"
-                        aria-label={`Quantity received for line ${line.lineNo}`}
-                        aria-invalid={invalid || undefined}
-                        value={field.state.value ?? ""}
-                        onBlur={field.handleBlur}
-                        onChange={(e) =>
-                          field.handleChange(
-                            e.target.value === "" ? undefined : e.target.valueAsNumber,
-                          )
-                        }
-                        className={cn("h-8 text-right tabular", invalid && "border-destructive")}
+          {formLines.map(
+            ({ line, shown, cancelled }, index) =>
+              shown && (
+                <div
+                  key={line.id}
+                  className="grid grid-cols-[2.25rem_1fr_7rem_8rem_3.5rem] items-center gap-3 border-b px-3 py-2.5 last:border-b-0"
+                >
+                  <span className="text-muted-foreground font-mono text-xs">{line.lineNo}</span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{line.description || "—"}</div>
+                    {line.partNo && (
+                      <PartNo
+                        partNo={line.partNo}
+                        inline
+                        className="text-muted-foreground text-[11.5px]"
                       />
-                    );
-                  }}
-                </form.Field>
-              )}
-              <form.Field name={`lines[${index}].markComplete`}>
-                {(field) => (
-                  <div className="flex justify-center">
-                    <Checkbox
-                      aria-label={`Close line ${line.lineNo}`}
-                      checked={field.state.value}
-                      onCheckedChange={(v) => field.handleChange(v === true)}
-                    />
+                    )}
+                    <div className="text-muted-foreground text-[11.5px]">
+                      {lineFacts(line, lineFor.get(line.id)).join(" · ")}
+                    </div>
+                    {cancelled && (
+                      <div className="text-critical-ink text-xs">Cancelled by somebody else</div>
+                    )}
                   </div>
-                )}
-              </form.Field>
-              {isRoll(line) && (
-                <form.Field name={`lines[${index}].rollWeights`}>
-                  {(field) => (
-                    <RollWeightsInput
+                  <span className="text-muted-foreground text-right text-sm tabular">
+                    {isRoll(line) ? (
+                      formatTons(line.outstandingQty / LB_PER_TON)
+                    ) : (
+                      <>
+                        {formatNumber(line.outstandingQty)}{" "}
+                        <span className="text-xs">{line.unitCode}</span>
+                      </>
+                    )}
+                  </span>
+                  {isRoll(line) ? (
+                    <form.Subscribe selector={(s) => s.values.lines[index]?.rollWeights ?? ""}>
+                      {(text) => {
+                        const weights = parseRollWeights(text);
+                        const lbs = weights?.reduce((a, b) => a + b, 0) ?? 0;
+                        return (
+                          <span className="text-right text-sm font-medium tabular">
+                            {lbs > 0 ? formatTons(lbs / LB_PER_TON) : "—"}
+                          </span>
+                        );
+                      }}
+                    </form.Subscribe>
+                  ) : (
+                    <form.Field name={`lines[${index}].quantity`}>
+                      {(field) => {
+                        const invalid = field.state.meta.errors.length > 0;
+                        return (
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            aria-label={`Quantity received for line ${line.lineNo}`}
+                            aria-invalid={invalid || undefined}
+                            value={field.state.value ?? ""}
+                            onBlur={field.handleBlur}
+                            onChange={(e) =>
+                              field.handleChange(
+                                e.target.value === "" ? undefined : e.target.valueAsNumber,
+                              )
+                            }
+                            className={cn(
+                              "h-8 text-right tabular",
+                              invalid && "border-destructive",
+                            )}
+                          />
+                        );
+                      }}
+                    </form.Field>
+                  )}
+                  <form.Field name={`lines[${index}].markComplete`}>
+                    {(field) => (
+                      <div className="flex justify-center">
+                        <Checkbox
+                          aria-label={`Close line ${line.lineNo}`}
+                          checked={field.state.value}
+                          onCheckedChange={(v) => field.handleChange(v === true)}
+                        />
+                      </div>
+                    )}
+                  </form.Field>
+                  {isRoll(line) && (
+                    <form.Field name={`lines[${index}].rollWeights`}>
+                      {(field) => (
+                        <RollWeightsInput
+                          line={line}
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={field.handleChange}
+                        />
+                      )}
+                    </form.Field>
+                  )}
+                  <div className="col-span-full -mt-1 flex gap-2 pl-[3rem]">
+                    <form.Field name={`lines[${index}].damagedQty`}>
+                      {(field) => (
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          aria-label={`Damaged quantity on line ${line.lineNo}`}
+                          placeholder={isRoll(line) ? "Damaged lb" : "Damaged"}
+                          value={field.state.value ?? ""}
+                          onBlur={field.handleBlur}
+                          onChange={(e) =>
+                            field.handleChange(
+                              e.target.value === "" ? undefined : e.target.valueAsNumber,
+                            )
+                          }
+                          className="h-8 w-28 text-right tabular"
+                        />
+                      )}
+                    </form.Field>
+                    <form.Field name={`lines[${index}].damageNote`}>
+                      {(field) => (
+                        <Input
+                          aria-label={`Damage note for line ${line.lineNo}`}
+                          placeholder="What was damaged (flags the line to ask for credit)"
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={(e) => field.handleChange(e.target.value)}
+                          className="h-8 min-w-0 flex-1"
+                        />
+                      )}
+                    </form.Field>
+                  </div>
+                  {line.tooling !== null && toolChecks[line.id] && (
+                    <ToolingReceiptFields
+                      poNo={order.poNo}
                       line={line}
-                      value={field.state.value}
-                      onBlur={field.handleBlur}
-                      onChange={field.handleChange}
+                      check={toolChecks[line.id]!}
+                      onChange={(check) => setToolCheck(line.id, check)}
                     />
                   )}
-                </form.Field>
-              )}
-              <div className="col-span-full -mt-1 flex gap-2 pl-[3rem]">
-                <form.Field name={`lines[${index}].damagedQty`}>
-                  {(field) => (
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      aria-label={`Damaged quantity on line ${line.lineNo}`}
-                      placeholder={isRoll(line) ? "Damaged lb" : "Damaged"}
-                      value={field.state.value ?? ""}
-                      onBlur={field.handleBlur}
-                      onChange={(e) =>
-                        field.handleChange(
-                          e.target.value === "" ? undefined : e.target.valueAsNumber,
-                        )
-                      }
-                      className="h-8 w-28 text-right tabular"
-                    />
+                  {takesPallets(order, line) && (
+                    <form.Subscribe selector={(s) => s.values.lines[index]?.quantity ?? 0}>
+                      {(quantity) => {
+                        const rows = palletRows[line.id];
+                        if (rows === undefined) {
+                          return quantity > 0 ? (
+                            <div className="col-span-full -mt-1 pl-[3rem]">
+                              <Button
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                className="h-auto p-0 text-xs"
+                                aria-label={`Split line ${line.lineNo} into pallets`}
+                                // Back from a breakdown: keep the keyboard's place on this line.
+                                autoFocus={unsplitLine.current === line.id}
+                                onClick={() =>
+                                  setLinePallets(line.id, [
+                                    { count: "1", perPallet: String(quantity) },
+                                  ])
+                                }
+                              >
+                                Split into pallets
+                              </Button>
+                            </div>
+                          ) : null;
+                        }
+                        return (
+                          // biome-ignore lint/a11y/useSemanticElements: the breakdown is a fieldset of its own; this names whose it is
+                          <div
+                            role="group"
+                            aria-label={`Pallets for line ${line.lineNo}`}
+                            className="col-span-full pl-[3rem]"
+                          >
+                            <PalletQuantities
+                              autoFocus
+                              split={palletSplitOf(quantity, 0, rows, (next) =>
+                                setLinePallets(line.id, next),
+                              )}
+                            />
+                          </div>
+                        );
+                      }}
+                    </form.Subscribe>
                   )}
-                </form.Field>
-                <form.Field name={`lines[${index}].damageNote`}>
-                  {(field) => (
-                    <Input
-                      aria-label={`Damage note for line ${line.lineNo}`}
-                      placeholder="What was damaged (flags the line to ask for credit)"
-                      value={field.state.value}
-                      onBlur={field.handleBlur}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      className="h-8 min-w-0 flex-1"
-                    />
-                  )}
-                </form.Field>
-              </div>
-              <form.Subscribe selector={(s) => s.values.lines[index]}>
-                {(value) => {
-                  const receipt = value ? lineReceipt(value, isRoll(line)) : null;
-                  if (!value || !receipt) return null;
-                  return (
-                    <LineWarning
-                      line={line}
-                      tolerancePct={tolerancePct}
-                      check={checkLine(line, receipt.quantity, value.markComplete, tolerancePct)}
-                      damaged={(value.damagedQty ?? 0) > 0}
-                    />
-                  );
-                }}
-              </form.Subscribe>
-            </div>
-          ))}
+                  <form.Subscribe selector={(s) => s.values.lines[index]}>
+                    {(value) => {
+                      const receipt = value ? lineReceipt(value, isRoll(line)) : null;
+                      if (!value || !receipt) return null;
+                      return (
+                        <LineWarning
+                          line={line}
+                          tolerancePct={tolerancePct}
+                          check={checkLine(
+                            line,
+                            receipt.quantity,
+                            value.markComplete,
+                            tolerancePct,
+                          )}
+                          damaged={(value.damagedQty ?? 0) > 0}
+                        />
+                      );
+                    }}
+                  </form.Subscribe>
+                </div>
+              ),
+          )}
         </div>
       </div>
 
@@ -588,14 +831,17 @@ function ReceiveGoodsBody({
       <DialogFooter className="items-center sm:justify-between">
         <form.Subscribe
           selector={(s) =>
-            s.values.lines.filter((l, i) => lineReceipt(l, isRoll(openLines[i]!)) !== null).length
+            s.values.lines.filter((l, i) => {
+              const at = formLines[i]!;
+              return at.shown && lineReceipt(l, isRoll(at.line)) !== null;
+            }).length
           }
         >
           {(count) => (
             <span className="text-muted-foreground text-sm">
               {count === 0
                 ? "Nothing to receive yet"
-                : `${count} of ${openLines.length} ${openLines.length === 1 ? "line" : "lines"} on this receipt`}
+                : `${count} of ${shownCount} ${shownCount === 1 ? "line" : "lines"} on this receipt`}
             </span>
           )}
         </form.Subscribe>

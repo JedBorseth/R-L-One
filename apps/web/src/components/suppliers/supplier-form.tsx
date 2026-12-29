@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { ReferenceCode, Supplier } from "@rl-one/domain";
+import {
+  countryOfRegion,
+  type ReferenceCode,
+  regionCountryMismatch,
+  type Supplier,
+} from "@rl-one/domain";
 import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -59,6 +64,17 @@ const DECIMAL = /^\s*\d+(\.\d+)?\s*$/;
 const OPTIONAL_DECIMAL = /^\s*(\d+(\.\d+)?)?\s*$/;
 const OPTIONAL_WHOLE = /^\s*\d*\s*$/;
 
+/** Canada or the US (or not yet typed): the countries whose provinces and states we know. */
+export const knowsRegionsOf = (country: string) =>
+  ["", "CA", "US"].includes(country.trim().toUpperCase());
+
+/**
+ * Why a province or state cannot go with the country typed, when that country is Canada or
+ * the US. A supplier abroad keeps its region as typed: we keep no list of other countries'.
+ */
+export const placeMismatch = (region: string, country: string) =>
+  knowsRegionsOf(country) ? (regionCountryMismatch(region, country) ?? undefined) : undefined;
+
 /** What the supplier form edits; strings throughout so every input stays controlled. */
 const SupplierFormValues = Schema.Struct({
   code: Schema.String.pipe(
@@ -79,6 +95,7 @@ const SupplierFormValues = Schema.Struct({
   homeImport: Schema.Literals(["home", "import"]),
   defaultNominal: Schema.String,
   phone: Schema.String,
+  fax: Schema.String,
   email: optionalEmail,
   poEmail: optionalEmail,
   address: Schema.String.pipe(
@@ -91,6 +108,9 @@ const SupplierFormValues = Schema.Struct({
     Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
   ),
   postcode: Schema.String,
+  country: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/^[A-Za-z]{2}$/, { message: "Two letters, like CA or US" })),
+  ),
   location: LocationText,
   boardMinMsf: Schema.String.pipe(
     Schema.check(Schema.isPattern(DECIMAL, { message: "A number of MSF, like 5" })),
@@ -131,12 +151,14 @@ const emptyValues: SupplierFormValues = {
   homeImport: "home",
   defaultNominal: "",
   phone: "",
+  fax: "",
   email: "",
   poEmail: "",
   address: "",
   city: "",
   region: "",
   postcode: "",
+  country: "CA",
   location: "",
   boardMinMsf: "5",
   boardSmallOrderPremium: "",
@@ -159,12 +181,14 @@ const valuesOf = (s: Supplier): SupplierFormValues => ({
   homeImport: s.homeImport,
   defaultNominal: s.defaultNominal,
   phone: s.phone,
+  fax: s.fax,
   email: s.email,
   poEmail: s.poEmail,
   address: s.addressLines.join("\n"),
   city: s.city,
   region: s.region,
   postcode: s.postcode,
+  country: s.country,
   location: locationText(s.location),
   boardMinMsf: String(s.boardMinMsf),
   boardSmallOrderPremium: s.boardSmallOrderPremium === null ? "" : String(s.boardSmallOrderPremium),
@@ -186,6 +210,7 @@ const fieldsOf = (v: SupplierFormValues) => ({
   homeImport: v.homeImport,
   defaultNominal: v.defaultNominal.trim(),
   phone: v.phone.trim(),
+  fax: v.fax.trim(),
   email: v.email.trim(),
   poEmail: v.poEmail.trim(),
   addressLines: v.address
@@ -195,6 +220,7 @@ const fieldsOf = (v: SupplierFormValues) => ({
   city: v.city.trim(),
   region: v.region.trim().toUpperCase(),
   postcode: v.postcode.trim().toUpperCase(),
+  country: v.country.trim().toUpperCase(),
   location: locationOf(v.location),
   boardMinMsf: Number(v.boardMinMsf),
   boardSmallOrderPremium:
@@ -324,10 +350,13 @@ const SupplierFields = withForm({
           <AppField name="phone">
             {(f) => <f.TextField label="Phone" type="tel" autoComplete="off" />}
           </AppField>
-          <AppField name="email">
-            {(f) => <f.TextField label="Email" type="email" autoComplete="off" />}
+          <AppField name="fax">
+            {(f) => <f.TextField label="Fax" type="tel" autoComplete="off" />}
           </AppField>
         </div>
+        <AppField name="email">
+          {(f) => <f.TextField label="Email" type="email" autoComplete="off" />}
+        </AppField>
         <AppField name="poEmail">
           {(f) => (
             <f.TextField
@@ -416,9 +445,21 @@ const SupplierFields = withForm({
         <AppField name="address">
           {(f) => <f.TextareaField label="Address" rows={3} placeholder="One line per row" />}
         </AppField>
-        <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
+        <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem_6rem]">
           <AppField name="city">{(f) => <f.TextField label="City" autoComplete="off" />}</AppField>
-          <AppField name="region">
+          <AppField
+            name="region"
+            listeners={{
+              // A province or state says which country it is in, unless the supplier is
+              // abroad: another country's region can share its two letters (WA in Australia).
+              onChange: ({ value }) => {
+                const country = countryOfRegion(value);
+                if (country !== null && knowsRegionsOf(form.getFieldValue("country"))) {
+                  form.setFieldValue("country", country);
+                }
+              },
+            }}
+          >
             {(f) => (
               <f.TextField label="Province" autoComplete="off" transform={(v) => v.toUpperCase()} />
             )}
@@ -428,6 +469,25 @@ const SupplierFields = withForm({
               <f.TextField
                 label="Postal code"
                 autoComplete="off"
+                transform={(v) => v.toUpperCase()}
+              />
+            )}
+          </AppField>
+          <AppField
+            name="country"
+            validators={{
+              onChangeListenTo: ["region"],
+              onChange: ({ value, fieldApi }) =>
+                placeMismatch(fieldApi.form.getFieldValue("region"), value),
+              onSubmit: ({ value, fieldApi }) =>
+                placeMismatch(fieldApi.form.getFieldValue("region"), value),
+            }}
+          >
+            {(f) => (
+              <f.TextField
+                label="Country"
+                autoComplete="off"
+                maxLength={2}
                 transform={(v) => v.toUpperCase()}
               />
             )}
@@ -589,7 +649,7 @@ export function EditSupplierSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 sm:max-w-lg">
+      <SheetContent className="w-full gap-0 sm:max-w-xl">
         {open && (
           <EditSupplierForm
             supplier={supplier}

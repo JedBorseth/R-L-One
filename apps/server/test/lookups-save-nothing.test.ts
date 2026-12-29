@@ -181,7 +181,10 @@ const NOT_PLAIN_READS: ReadonlyArray<Lookup> = [
   "previewOrderLineItemChange",
 ];
 
-/** The statements a call sent: each query's text, and `BEGIN`, `COMMIT` and the like. */
+/**
+ * The statements a call sent: each query's text, and the `BEGIN`, `COMMIT` or `ROLLBACK` of its
+ * transactions. The savepoints of nested ones are left out: they save nothing on their own.
+ */
 const recordingStatements = () => {
   const spans: Array<Tracer.NativeSpan> = [];
   const tracer = Tracer.make({
@@ -194,7 +197,11 @@ const recordingStatements = () => {
   const controls = () =>
     spans.flatMap((s) => {
       const operation = s.attributes.get("db.operation.name");
-      return typeof operation === "string" && !s.attributes.has("db.query.text") ? [operation] : [];
+      return typeof operation === "string" &&
+        !s.attributes.has("db.query.text") &&
+        !operation.includes("SAVEPOINT")
+        ? [operation]
+        : [];
     });
   const queries = () =>
     spans.flatMap((s) => {

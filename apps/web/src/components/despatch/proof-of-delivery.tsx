@@ -217,9 +217,11 @@ function DriverRecord({
         <StatusBadge tone={exception ? "warning" : "success"}>
           {DELIVERY_OUTCOME_LABELS[delivery.outcome]}
         </StatusBadge>
-        <span>
-          Received by <span className="font-medium">{delivery.receiverName}</span>
-        </span>
+        {delivery.receiverName && (
+          <span>
+            Received by <span className="font-medium">{delivery.receiverName}</span>
+          </span>
+        )}
       </p>
       {delivery.note && <p className="whitespace-pre-wrap">{delivery.note}</p>}
       <p className="text-muted-foreground text-xs">

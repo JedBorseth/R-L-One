@@ -230,7 +230,7 @@ export class OutworkRepo extends Context.Service<
           yield* sql`
             SELECT o.id FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
             WHERE o.id = ${input.operationId}
-            FOR UPDATE OF o, w
+            FOR UPDATE OF w, o
           `.pipe(Effect.orDie);
           const [step] = yield* sql`
             SELECT o.id, o.wo_no AS "woNo", w.status AS "jobStatus",
@@ -250,7 +250,7 @@ export class OutworkRepo extends Context.Service<
             JOIN parts p ON p.id = w.part_id
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             WHERE o.id = ${input.operationId}
-            FOR UPDATE OF o, w
+            FOR UPDATE OF w, o
           `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);
           if (!step) {
             return yield* new NotFound({

@@ -29,6 +29,7 @@ import {
   priceBooksForIncreasesAtom,
   priceIncreasesKey,
   savePriceIncreaseMutation,
+  seenDraft,
 } from "@/rpc/price-increases";
 import { LabelledField, pctText, roundingOptions } from "./increase-meta";
 
@@ -78,6 +79,8 @@ function SupplierIncreaseForm({
   const booksResult = useAtomValue(priceBooksForIncreasesAtom);
   const books = AsyncResult.isSuccess(booksResult) ? booksResult.value : [];
   const save = useAtomSet(savePriceIncreaseMutation, { mode: "promiseExit" });
+  // The increase as this form opened with it: a save over somebody else's is refused.
+  const [opened] = useState(increase);
   const [bookCode, setBookCode] = useState(increase?.bookCode ?? "");
   const [pct, setPct] = useState<number | null>(increase?.defaultPct ?? null);
   const [effectiveDate, setEffectiveDate] = useState<string>(increase?.effectiveDate ?? todayIso());
@@ -104,7 +107,7 @@ function SupplierIncreaseForm({
     setError(null);
     const exit = await save({
       payload: {
-        ...(increase ? { id: increase.id } : {}),
+        ...(opened ? { id: opened.id, seen: seenDraft(opened) } : {}),
         kind: "supplier",
         name: name.trim() || autoName || "Supplier increase",
         effectiveDate: effectiveDate as IsoDate,

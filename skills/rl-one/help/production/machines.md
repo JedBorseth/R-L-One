@@ -55,6 +55,9 @@ Hourly rates show only to staff with `costs.view`.
 - **Sheet requests** under the list turns on a machine's **Request sheets** button for the
   forklift, one machine at a time (`setup.edit`). See
   [Request sheets and the Forklift screen](forklift.md).
+- **Problems from the shop floor** under that turns on a machine's **Problem** button, one
+  machine at a time, and sets who each kind of problem alerts (`setup.edit`). See
+  [Report a problem from the shop floor](floor-problems.md).
 
 ## Coming from the old system
 
@@ -64,4 +67,5 @@ Replaces Maintain Machines (`WIPm002`) and its alternates (`WIPm002a`).
 
 - [Production calendar](production-calendar.md)
 - [Request sheets and the Forklift screen](forklift.md)
+- [Report a problem from the shop floor](floor-problems.md)
 - [The planning board](planning-board.md)

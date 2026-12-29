@@ -1,14 +1,19 @@
 import {
   type ConfirmedKitPartLine,
   type CurrentUser,
+  convertPrice,
+  HOME_CURRENCY,
+  HOME_PRICE_CURRENCY,
   InvalidState,
   type IsoDate,
   KitPartProposal,
   kitPartBuyQty,
   kitPartPriceEach,
+  moneyText,
   type NewPurchaseOrderLine,
   type NotFound,
   type PurchaseOrder,
+  roundPrice,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -19,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { componentsFor } from "../production/kitCosting.ts";
 import { HELD_QTY, ON_ORDER_QTY, USED_QTY } from "../production/kitRows.ts";
+import { buyingRates, supplierCurrency } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 export interface RaiseKitPartsInput {
@@ -26,8 +32,11 @@ export interface RaiseKitPartsInput {
   readonly notes?: string;
 }
 
+const { exchangeRate: _rate, ...ProposalFields } = KitPartProposal.fields;
 const NeedRow = Schema.Struct({
-  ...KitPartProposal.fields,
+  ...ProposalFields,
+  /** The unit cost is a cost on the kit, in Canadian dollars: not the supplier's own price. */
+  costed: Schema.Boolean,
   requiredBy: Schema.String,
   kind: Schema.String,
   used: Schema.Number,
@@ -82,7 +91,9 @@ export class KitPartPurchasing extends Context.Service<
                    AS "requiredBy",
                  k.supplier_code AS "supplierCode",
                  -- What the supplier charges for one today, else the cost the kit was made up at.
-                 coalesce(sp.price, k.unit_cost)::float8 AS "unitCost",
+                 coalesce(sp.price, k.unit_cost)::float8 AS "unitCost", sp.price IS NULL AS costed,
+                 coalesce((SELECT su.currency_code FROM suppliers su WHERE su.code = k.supplier_code),
+                          ${HOME_CURRENCY}) AS "currencyCode",
                  -- The part's buying terms on the kit's spec version (rl-erp's kit template).
                  coalesce(sc.moq, 0)::float8 AS moq, coalesce(sc.overs_pct, 0)::float8 AS "oversPct",
                  coalesce(sc.setup_cost, 0)::float8 AS "setupCost",
@@ -106,14 +117,22 @@ export class KitPartPurchasing extends Context.Service<
             ${kitWoNos === undefined ? sql`` : sql`AND k.kit_wo_no IN ${sql.in(kitWoNos)}`}
           ORDER BY "requiredBy", k.kit_wo_no, k.seq
         `.pipe(Effect.flatMap(decodeNeeds), Effect.orDie);
-        return needs.flatMap(({ kind, used, held, onOrder, ...need }) => {
+        const rates = yield* buyingRates(sql);
+        return needs.flatMap(({ kind, used, held, onOrder, costed, ...need }) => {
           const requiredQty = componentsFor(need.kitQuantity, need.qtyPerKit);
           const short = round2(requiredQty - used - held - onOrder);
           if (short <= 0) return [];
           // Bought on the part's terms: the overs on top, and at least the minimum order.
           const quantity = kitPartBuyQty(short, need);
+          const currency = rates(need.currencyCode);
+          const unitCost =
+            need.unitCost === null || !costed
+              ? need.unitCost
+              : convertPrice(need.unitCost, HOME_PRICE_CURRENCY, currency);
           const proposal = new KitPartProposal({
             ...need,
+            ...currency,
+            unitCost: unitCost === null ? null : roundPrice(unitCost),
             requiredBy: need.requiredBy as IsoDate,
             requiredQty,
             quantity,
@@ -163,10 +182,8 @@ export class KitPartPurchasing extends Context.Service<
               });
             }
             const { kind, proposal } = need;
-            const proposed =
-              proposal.unitCost === null
-                ? null
-                : kitPartPriceEach(proposal.unitCost, proposal.setupCost, line.quantity);
+            const currency = yield* supplierCurrency(sql, line.supplierCode);
+            const proposed = kitPartPriceEach(proposal, currency, line.quantity);
             const price = line.price ?? proposed;
             if (price === null) {
               return yield* new ValidationFailed({
@@ -195,9 +212,10 @@ export class KitPartPurchasing extends Context.Service<
               // The kit job fixed the version when it was ordered, so that is the one to buy.
               ...(type === "stocked_product" ? { acceptOlderVersion: true } : {}),
             });
-            if (proposal.setupCost > 0 && price === proposed) {
+            const setup = convertPrice(proposal.setupCost, HOME_PRICE_CURRENCY, currency);
+            if (setup !== null && setup > 0 && price === proposed) {
               group.setups.push(
-                `${proposal.partNo}'s price includes its one-time set-up of $${proposal.setupCost.toFixed(2)}.`,
+                `${proposal.partNo}'s price includes its one-time set-up of ${moneyText(setup, currency.currencyCode)}.`,
               );
             }
             group.kits.add(line.kitWoNo);

@@ -230,7 +230,9 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           </div>
           <p className="text-muted-foreground min-h-5 text-sm" aria-live="polite">
             {match
-              ? `${match.description || match.partNo} · ${match.locationCode} · book ${qty(match.bookQty)} ${match.unitCode}${
+              ? `${match.description || match.partNo}${
+                  match.customerRef === null ? "" : ` · ${match.customerRef}`
+                } · ${match.locationCode} · book ${qty(match.bookQty)} ${match.unitCode}${
                   match.countedQty === null ? "" : ` · counted so far ${qty(match.countedQty)}`
                 }`
               : trimmed !== "" && isPalletCode(trimmed)
@@ -315,6 +317,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                     <span className="block font-mono font-medium">{line.partNo}</span>
                     <span className="text-muted-foreground block truncate text-sm">
                       {line.description}
+                      {line.customerRef !== null && ` · ${line.customerRef}`}
                     </span>
                   </span>
                   <span className="text-muted-foreground shrink-0 text-sm tabular-nums">

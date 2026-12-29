@@ -1,6 +1,6 @@
 ---
 title: Change a job's route
-summary: Add a step, change the order of the steps, move a step to another machine, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
+summary: Add a step, change the order of the steps, move a step to another machine, change a step's operation, setup, speed or crew, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
 screens: ["/production/$woNo"]
 roles: [production, manager, admin]
 ---
@@ -47,6 +47,16 @@ It saves straight away. What goes with it:
 
 Step menu → **Change machine** → pick the **New machine** → **Change machine**.
 
+## Change a step's operation, setup, speed or crew
+
+1. Step menu → **Edit step**.
+2. Change what differs on this job: **Operation** (the operation code), **Setup (min)**,
+   **Run speed (/h)** or **Crew**. The machine's standard figures are shown under them.
+3. Press **Save step**.
+
+The step stays on its planned day. Its hours on the job, the planning board and the suggested
+days follow the new figures. Time booked on the step afterwards is costed with its new crew.
+
 ## Remove a step
 
 Step menu → **Remove step** → **Remove step**.
@@ -64,8 +74,14 @@ date.
 
 ## Good to know
 
-- Only a step with nothing booked and not ticked complete can change machine or be removed. A
-  new step can't go before a step that has bookings.
+- Only a step with nothing booked and not ticked complete can be edited, change machine or be
+  removed. A new step can't go before a step that has bookings.
+- **Edit step** is for our own steps, not a supplier's. Its **Operation** list leaves out
+  operations a supplier does: use **Send to a supplier** for those.
+- Figures typed on a step are that job's only. Moving the step to another machine gives it that
+  machine's standard operation, setup, speed and crew again. **Update spec routes and open jobs**
+  on [Machines](machines.md) resets the setup, speed and crew (not the operation) of steps not
+  yet started.
 - A step that is booked, complete, has a timer on it or is out with a supplier stays where it is,
   and nothing can be moved ahead of it.
 - A step on a purchase order has no grip, but other steps can be moved past it until the work is
@@ -73,7 +89,7 @@ date.
 - On a laminated box, a step of the outer always stays after the inner sleeve's.
 - "Someone else changed the steps" means the route was changed while you were looking at it. Check
   it as it is now, then move the step again.
-- A step with a running timer can't change machine, be removed or be completed.
+- A step with a running timer can't change machine or operation, be removed or be completed.
 - If the job's sheet is too big or small for the machine, RL One says how ("The 29.25" × 46"
   sheet is wider than 28" for ZZM1") and names the machines it fits ("Use another machine?"). You
   can still go ahead.
@@ -85,6 +101,9 @@ date.
 
 Replaces move, add and delete operations on Job Status (`PCKt024`). There, a step in the wrong
 place was deleted and added again; here you move it.
+
+**Edit step** replaces Maintain Works Operation (`PCKt001ejx`). Setup is in minutes, where the old
+screen had hours and minutes, and saving a step does not re-plan the job's dates as it did there.
 
 ## Related
 

@@ -25,11 +25,12 @@ Reports → Order reports → **Outstanding orders**. Needs `orders.view`. Value
 ## Columns
 
 Due and Ordered (the sort date first), Customer PO, Order, Customer, Customer name, Item,
-Description, Ordered qty, Shipped, Outstanding, Free stock, Value (with `prices.view`), Job,
-and Routing when ticked.
+Description, Ordered qty, Shipped, Outstanding, Free stock, Value (C$) (with
+`prices.view`), Job, and Routing when ticked.
 
 ## Good to know
 
+- Values are in Canadian dollars; a US dollar order counts at its own exchange rate.
 - Free stock is the part's finished stock not held for a job or kit, so you can see what
   could ship now.
 - For a per-customer total, use [Outstanding by customer](outstanding-orders-by-customer.md).

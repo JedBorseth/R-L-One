@@ -220,7 +220,12 @@ function BalanceLines({
                   onCheckedChange={(v) =>
                     setPicked(
                       v === true
-                        ? new Map(lines.map((l) => [rowKey(l), picked.get(rowKey(l))]))
+                        ? new Map(
+                            lines.map((l) => [
+                              rowKey(l),
+                              picked.has(rowKey(l)) ? picked.get(rowKey(l)) : l.outstanding,
+                            ]),
+                          )
                         : new Map(),
                     )
                   }
@@ -248,7 +253,7 @@ function BalanceLines({
                       onCheckedChange={(v) =>
                         setPicked((prev) => {
                           const next = new Map(prev);
-                          if (v === true) next.set(key, prev.get(key));
+                          if (v === true) next.set(key, l.outstanding);
                           else next.delete(key);
                           return next;
                         })
@@ -284,7 +289,7 @@ function BalanceLines({
                       aria-label={`Ship quantity for line ${ref}`}
                       min={0}
                       step="any"
-                      value={picked.get(key) ?? l.outstanding}
+                      value={picked.has(key) ? (picked.get(key) ?? "") : l.outstanding}
                       onChange={(e) =>
                         setPicked((prev) =>
                           new Map(prev).set(

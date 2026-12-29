@@ -24,6 +24,7 @@ import { Route as StaffConnectClaudeRouteImport } from './routes/_staff/connect-
 import { Route as StaffCrmRouteImport } from './routes/_staff/crm'
 import { Route as StaffDriverRouteImport } from './routes/_staff/driver'
 import { Route as StaffFloorRouteImport } from './routes/_staff/floor'
+import { Route as StaffFloorProblemsRouteImport } from './routes/_staff/floor-problems'
 import { Route as StaffForkliftRouteImport } from './routes/_staff/forklift'
 import { Route as StaffOrderLinesRouteImport } from './routes/_staff/order-lines'
 import { Route as StaffPlanningRouteImport } from './routes/_staff/planning'
@@ -39,6 +40,7 @@ import { Route as OauthSignInRouteImport } from './routes/oauth/sign-in'
 import { Route as QuickbooksCallbackRouteImport } from './routes/quickbooks/callback'
 import { Route as STokenRouteImport } from './routes/s/$token'
 import { Route as StaffBookingsBatchRouteImport } from './routes/_staff/bookings_.batch'
+import { Route as StaffBookingsPrintRouteImport } from './routes/_staff/bookings_.print'
 import { Route as StaffCustomerRequestsIndexRouteImport } from './routes/_staff/customer-requests/index'
 import { Route as StaffCustomerRequestsIdRouteImport } from './routes/_staff/customer-requests/$id'
 import { Route as StaffCustomersIndexRouteImport } from './routes/_staff/customers/index'
@@ -49,6 +51,7 @@ import { Route as StaffDespatchHistoryRouteImport } from './routes/_staff/despat
 import { Route as StaffDespatchRequirementsRouteImport } from './routes/_staff/despatch/requirements'
 import { Route as StaffDespatchesIndexRouteImport } from './routes/_staff/despatches/index'
 import { Route as StaffDespatchesDespatchNoRouteImport } from './routes/_staff/despatches/$despatchNo'
+import { Route as StaffDespatchesPrintRouteImport } from './routes/_staff/despatches/print'
 import { Route as StaffExpectedDeliveriesIndexRouteImport } from './routes/_staff/expected-deliveries/index'
 import { Route as StaffExpectedDeliveriesForkliftRouteImport } from './routes/_staff/expected-deliveries/forklift'
 import { Route as StaffFinanceCalendarRouteImport } from './routes/_staff/finance/calendar'
@@ -135,6 +138,7 @@ import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$par
 import { Route as StaffStockBoardRouteImport } from './routes/_staff/stock/board'
 import { Route as StaffStockBoardTraceRouteImport } from './routes/_staff/stock/board-trace'
 import { Route as StaffStockCustomerLocationsRouteImport } from './routes/_staff/stock/customer-locations'
+import { Route as StaffStockEmptyPalletsRouteImport } from './routes/_staff/stock/empty-pallets'
 import { Route as StaffStockInkRouteImport } from './routes/_staff/stock/ink'
 import { Route as StaffStockInkToOrderRouteImport } from './routes/_staff/stock/ink-to-order'
 import { Route as StaffStockLocatedRouteImport } from './routes/_staff/stock/located'
@@ -150,6 +154,9 @@ import { Route as StaffSupplierInvoicesIdRouteImport } from './routes/_staff/sup
 import { Route as StaffSupplierInvoicesNewRouteImport } from './routes/_staff/supplier-invoices/new'
 import { Route as StaffSuppliersIndexRouteImport } from './routes/_staff/suppliers/index'
 import { Route as StaffSuppliersCodeRouteImport } from './routes/_staff/suppliers/$code'
+import { Route as StaffToOrderIndexRouteImport } from './routes/_staff/to-order/index'
+import { Route as StaffToOrderEmptyPalletsRouteImport } from './routes/_staff/to-order/empty-pallets'
+import { Route as StaffToOrderNotSentRouteImport } from './routes/_staff/to-order/not-sent'
 import { Route as StaffToolingDiesRouteImport } from './routes/_staff/tooling/dies'
 import { Route as StaffToolingPlatesRouteImport } from './routes/_staff/tooling/plates'
 import { Route as StaffToolingToOrderRouteImport } from './routes/_staff/tooling/to-order'
@@ -160,6 +167,7 @@ import { Route as StaffTripsScheduleRouteImport } from './routes/_staff/trips/sc
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
 import { Route as StaffDespatchesDespatchNoPrintRouteImport } from './routes/_staff/despatches/$despatchNo_.print'
+import { Route as StaffDespatchesDraftsIndexRouteImport } from './routes/_staff/despatches/drafts/index'
 import { Route as StaffDespatchesDraftsDraftNoRouteImport } from './routes/_staff/despatches/drafts/$draftNo'
 import { Route as StaffInvoicesInvoiceNoPrintRouteImport } from './routes/_staff/invoices/$invoiceNo_.print'
 import { Route as StaffOrdersOrderNoAcknowledgementRouteImport } from './routes/_staff/orders/$orderNo_.acknowledgement'
@@ -259,6 +267,11 @@ const StaffFloorRoute = StaffFloorRouteImport.update({
   path: '/floor',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffFloorProblemsRoute = StaffFloorProblemsRouteImport.update({
+  id: '/floor-problems',
+  path: '/floor-problems',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffForkliftRoute = StaffForkliftRouteImport.update({
   id: '/forklift',
   path: '/forklift',
@@ -334,6 +347,11 @@ const StaffBookingsBatchRoute = StaffBookingsBatchRouteImport.update({
   path: '/bookings/batch',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffBookingsPrintRoute = StaffBookingsPrintRouteImport.update({
+  id: '/bookings_/print',
+  path: '/bookings/print',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffCustomerRequestsIndexRoute =
   StaffCustomerRequestsIndexRouteImport.update({
     id: '/customer-requests/',
@@ -388,6 +406,11 @@ const StaffDespatchesDespatchNoRoute =
     path: '/despatches/$despatchNo',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffDespatchesPrintRoute = StaffDespatchesPrintRouteImport.update({
+  id: '/despatches/print',
+  path: '/despatches/print',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffExpectedDeliveriesIndexRoute =
   StaffExpectedDeliveriesIndexRouteImport.update({
     id: '/expected-deliveries/',
@@ -842,6 +865,11 @@ const StaffStockCustomerLocationsRoute =
     path: '/stock/customer-locations',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffStockEmptyPalletsRoute = StaffStockEmptyPalletsRouteImport.update({
+  id: '/stock/empty-pallets',
+  path: '/stock/empty-pallets',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffStockInkRoute = StaffStockInkRouteImport.update({
   id: '/stock/ink',
   path: '/stock/ink',
@@ -919,6 +947,22 @@ const StaffSuppliersCodeRoute = StaffSuppliersCodeRouteImport.update({
   path: '/suppliers/$code',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffToOrderIndexRoute = StaffToOrderIndexRouteImport.update({
+  id: '/to-order/',
+  path: '/to-order/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffToOrderEmptyPalletsRoute =
+  StaffToOrderEmptyPalletsRouteImport.update({
+    id: '/to-order/empty-pallets',
+    path: '/to-order/empty-pallets',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffToOrderNotSentRoute = StaffToOrderNotSentRouteImport.update({
+  id: '/to-order/not-sent',
+  path: '/to-order/not-sent',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffToolingDiesRoute = StaffToolingDiesRouteImport.update({
   id: '/tooling/dies',
   path: '/tooling/dies',
@@ -968,6 +1012,12 @@ const StaffDespatchesDespatchNoPrintRoute =
   StaffDespatchesDespatchNoPrintRouteImport.update({
     id: '/despatches/$despatchNo_/print',
     path: '/despatches/$despatchNo/print',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffDespatchesDraftsIndexRoute =
+  StaffDespatchesDraftsIndexRouteImport.update({
+    id: '/despatches/drafts/',
+    path: '/despatches/drafts/',
     getParentRoute: () => StaffRoute,
   } as any)
 const StaffDespatchesDraftsDraftNoRoute =
@@ -1125,6 +1175,7 @@ export interface FileRoutesByFullPath {
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
+  '/floor-problems': typeof StaffFloorProblemsRoute
   '/forklift': typeof StaffForkliftRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
@@ -1140,12 +1191,14 @@ export interface FileRoutesByFullPath {
   '/quickbooks/callback': typeof QuickbooksCallbackRoute
   '/s/$token': typeof STokenRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
+  '/bookings/print': typeof StaffBookingsPrintRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
+  '/despatches/print': typeof StaffDespatchesPrintRoute
   '/expected-deliveries/forklift': typeof StaffExpectedDeliveriesForkliftRoute
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
@@ -1219,6 +1272,7 @@ export interface FileRoutesByFullPath {
   '/stock/board': typeof StaffStockBoardRoute
   '/stock/board-trace': typeof StaffStockBoardTraceRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/empty-pallets': typeof StaffStockEmptyPalletsRoute
   '/stock/ink': typeof StaffStockInkRoute
   '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/stock/located': typeof StaffStockLocatedRoute
@@ -1232,6 +1286,8 @@ export interface FileRoutesByFullPath {
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/to-order/empty-pallets': typeof StaffToOrderEmptyPalletsRoute
+  '/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
   '/tooling/to-order': typeof StaffToolingToOrderRoute
@@ -1259,6 +1315,7 @@ export interface FileRoutesByFullPath {
   '/stock/': typeof StaffStockIndexRoute
   '/supplier-invoices/': typeof StaffSupplierInvoicesIndexRoute
   '/suppliers/': typeof StaffSuppliersIndexRoute
+  '/to-order/': typeof StaffToOrderIndexRoute
   '/trips/': typeof StaffTripsIndexRoute
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/despatches/drafts/$draftNo': typeof StaffDespatchesDraftsDraftNoRoute
@@ -1278,6 +1335,7 @@ export interface FileRoutesByFullPath {
   '/supplier-returns/$returnId/print': typeof StaffSupplierReturnsReturnIdPrintRoute
   '/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
   '/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
+  '/despatches/drafts/': typeof StaffDespatchesDraftsIndexRoute
   '/purchasing/supplier-requests/': typeof StaffPurchasingSupplierRequestsIndexRoute
   '/setup/styles/': typeof StaffSetupStylesIndexRoute
   '/stock/stocktakes/': typeof StaffStockStocktakesIndexRoute
@@ -1300,6 +1358,7 @@ export interface FileRoutesByTo {
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
+  '/floor-problems': typeof StaffFloorProblemsRoute
   '/forklift': typeof StaffForkliftRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
@@ -1316,12 +1375,14 @@ export interface FileRoutesByTo {
   '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
+  '/bookings/print': typeof StaffBookingsPrintRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
+  '/despatches/print': typeof StaffDespatchesPrintRoute
   '/expected-deliveries/forklift': typeof StaffExpectedDeliveriesForkliftRoute
   '/finance/calendar': typeof StaffFinanceCalendarRoute
   '/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
@@ -1395,6 +1456,7 @@ export interface FileRoutesByTo {
   '/stock/board': typeof StaffStockBoardRoute
   '/stock/board-trace': typeof StaffStockBoardTraceRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/empty-pallets': typeof StaffStockEmptyPalletsRoute
   '/stock/ink': typeof StaffStockInkRoute
   '/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/stock/located': typeof StaffStockLocatedRoute
@@ -1408,6 +1470,8 @@ export interface FileRoutesByTo {
   '/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/to-order/empty-pallets': typeof StaffToOrderEmptyPalletsRoute
+  '/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/tooling/dies': typeof StaffToolingDiesRoute
   '/tooling/plates': typeof StaffToolingPlatesRoute
   '/tooling/to-order': typeof StaffToolingToOrderRoute
@@ -1435,6 +1499,7 @@ export interface FileRoutesByTo {
   '/stock': typeof StaffStockIndexRoute
   '/supplier-invoices': typeof StaffSupplierInvoicesIndexRoute
   '/suppliers': typeof StaffSuppliersIndexRoute
+  '/to-order': typeof StaffToOrderIndexRoute
   '/trips': typeof StaffTripsIndexRoute
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/despatches/drafts/$draftNo': typeof StaffDespatchesDraftsDraftNoRoute
@@ -1454,6 +1519,7 @@ export interface FileRoutesByTo {
   '/supplier-returns/$returnId/print': typeof StaffSupplierReturnsReturnIdPrintRoute
   '/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
   '/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
+  '/despatches/drafts': typeof StaffDespatchesDraftsIndexRoute
   '/purchasing/supplier-requests': typeof StaffPurchasingSupplierRequestsIndexRoute
   '/setup/styles': typeof StaffSetupStylesIndexRoute
   '/stock/stocktakes': typeof StaffStockStocktakesIndexRoute
@@ -1478,6 +1544,7 @@ export interface FileRoutesById {
   '/_staff/crm': typeof StaffCrmRoute
   '/_staff/driver': typeof StaffDriverRoute
   '/_staff/floor': typeof StaffFloorRoute
+  '/_staff/floor-problems': typeof StaffFloorProblemsRoute
   '/_staff/forklift': typeof StaffForkliftRoute
   '/_staff/order-lines': typeof StaffOrderLinesRoute
   '/_staff/planning': typeof StaffPlanningRoute
@@ -1494,12 +1561,14 @@ export interface FileRoutesById {
   '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
   '/_staff/bookings_/batch': typeof StaffBookingsBatchRoute
+  '/_staff/bookings_/print': typeof StaffBookingsPrintRoute
   '/_staff/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
   '/_staff/despatch/balance-list': typeof StaffDespatchBalanceListRoute
   '/_staff/despatch/history': typeof StaffDespatchHistoryRoute
   '/_staff/despatch/requirements': typeof StaffDespatchRequirementsRoute
   '/_staff/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
+  '/_staff/despatches/print': typeof StaffDespatchesPrintRoute
   '/_staff/expected-deliveries/forklift': typeof StaffExpectedDeliveriesForkliftRoute
   '/_staff/finance/calendar': typeof StaffFinanceCalendarRoute
   '/_staff/finance/credit-overrides': typeof StaffFinanceCreditOverridesRoute
@@ -1573,6 +1642,7 @@ export interface FileRoutesById {
   '/_staff/stock/board': typeof StaffStockBoardRoute
   '/_staff/stock/board-trace': typeof StaffStockBoardTraceRoute
   '/_staff/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/_staff/stock/empty-pallets': typeof StaffStockEmptyPalletsRoute
   '/_staff/stock/ink': typeof StaffStockInkRoute
   '/_staff/stock/ink-to-order': typeof StaffStockInkToOrderRoute
   '/_staff/stock/located': typeof StaffStockLocatedRoute
@@ -1586,6 +1656,8 @@ export interface FileRoutesById {
   '/_staff/supplier-invoices/$id': typeof StaffSupplierInvoicesIdRoute
   '/_staff/supplier-invoices/new': typeof StaffSupplierInvoicesNewRoute
   '/_staff/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/_staff/to-order/empty-pallets': typeof StaffToOrderEmptyPalletsRoute
+  '/_staff/to-order/not-sent': typeof StaffToOrderNotSentRoute
   '/_staff/tooling/dies': typeof StaffToolingDiesRoute
   '/_staff/tooling/plates': typeof StaffToolingPlatesRoute
   '/_staff/tooling/to-order': typeof StaffToolingToOrderRoute
@@ -1613,6 +1685,7 @@ export interface FileRoutesById {
   '/_staff/stock/': typeof StaffStockIndexRoute
   '/_staff/supplier-invoices/': typeof StaffSupplierInvoicesIndexRoute
   '/_staff/suppliers/': typeof StaffSuppliersIndexRoute
+  '/_staff/to-order/': typeof StaffToOrderIndexRoute
   '/_staff/trips/': typeof StaffTripsIndexRoute
   '/_staff/despatches/$despatchNo_/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/_staff/despatches/drafts/$draftNo': typeof StaffDespatchesDraftsDraftNoRoute
@@ -1632,6 +1705,7 @@ export interface FileRoutesById {
   '/_staff/supplier-returns/$returnId/print': typeof StaffSupplierReturnsReturnIdPrintRoute
   '/_staff/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
   '/_staff/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
+  '/_staff/despatches/drafts/': typeof StaffDespatchesDraftsIndexRoute
   '/_staff/purchasing/supplier-requests/': typeof StaffPurchasingSupplierRequestsIndexRoute
   '/_staff/setup/styles/': typeof StaffSetupStylesIndexRoute
   '/_staff/stock/stocktakes/': typeof StaffStockStocktakesIndexRoute
@@ -1657,6 +1731,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/driver'
     | '/floor'
+    | '/floor-problems'
     | '/forklift'
     | '/order-lines'
     | '/planning'
@@ -1672,12 +1747,14 @@ export interface FileRouteTypes {
     | '/quickbooks/callback'
     | '/s/$token'
     | '/bookings/batch'
+    | '/bookings/print'
     | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/balance-list'
     | '/despatch/history'
     | '/despatch/requirements'
     | '/despatches/$despatchNo'
+    | '/despatches/print'
     | '/expected-deliveries/forklift'
     | '/finance/calendar'
     | '/finance/credit-overrides'
@@ -1751,6 +1828,7 @@ export interface FileRouteTypes {
     | '/stock/board'
     | '/stock/board-trace'
     | '/stock/customer-locations'
+    | '/stock/empty-pallets'
     | '/stock/ink'
     | '/stock/ink-to-order'
     | '/stock/located'
@@ -1764,6 +1842,8 @@ export interface FileRouteTypes {
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
     | '/suppliers/$code'
+    | '/to-order/empty-pallets'
+    | '/to-order/not-sent'
     | '/tooling/dies'
     | '/tooling/plates'
     | '/tooling/to-order'
@@ -1791,6 +1871,7 @@ export interface FileRouteTypes {
     | '/stock/'
     | '/supplier-invoices/'
     | '/suppliers/'
+    | '/to-order/'
     | '/trips/'
     | '/despatches/$despatchNo/print'
     | '/despatches/drafts/$draftNo'
@@ -1810,6 +1891,7 @@ export interface FileRouteTypes {
     | '/supplier-returns/$returnId/print'
     | '/trips/$tripNo/print'
     | '/trips/collections/$tripNo'
+    | '/despatches/drafts/'
     | '/purchasing/supplier-requests/'
     | '/setup/styles/'
     | '/stock/stocktakes/'
@@ -1832,6 +1914,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/driver'
     | '/floor'
+    | '/floor-problems'
     | '/forklift'
     | '/order-lines'
     | '/planning'
@@ -1848,12 +1931,14 @@ export interface FileRouteTypes {
     | '/s/$token'
     | '/'
     | '/bookings/batch'
+    | '/bookings/print'
     | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/balance-list'
     | '/despatch/history'
     | '/despatch/requirements'
     | '/despatches/$despatchNo'
+    | '/despatches/print'
     | '/expected-deliveries/forklift'
     | '/finance/calendar'
     | '/finance/credit-overrides'
@@ -1927,6 +2012,7 @@ export interface FileRouteTypes {
     | '/stock/board'
     | '/stock/board-trace'
     | '/stock/customer-locations'
+    | '/stock/empty-pallets'
     | '/stock/ink'
     | '/stock/ink-to-order'
     | '/stock/located'
@@ -1940,6 +2026,8 @@ export interface FileRouteTypes {
     | '/supplier-invoices/$id'
     | '/supplier-invoices/new'
     | '/suppliers/$code'
+    | '/to-order/empty-pallets'
+    | '/to-order/not-sent'
     | '/tooling/dies'
     | '/tooling/plates'
     | '/tooling/to-order'
@@ -1967,6 +2055,7 @@ export interface FileRouteTypes {
     | '/stock'
     | '/supplier-invoices'
     | '/suppliers'
+    | '/to-order'
     | '/trips'
     | '/despatches/$despatchNo/print'
     | '/despatches/drafts/$draftNo'
@@ -1986,6 +2075,7 @@ export interface FileRouteTypes {
     | '/supplier-returns/$returnId/print'
     | '/trips/$tripNo/print'
     | '/trips/collections/$tripNo'
+    | '/despatches/drafts'
     | '/purchasing/supplier-requests'
     | '/setup/styles'
     | '/stock/stocktakes'
@@ -2009,6 +2099,7 @@ export interface FileRouteTypes {
     | '/_staff/crm'
     | '/_staff/driver'
     | '/_staff/floor'
+    | '/_staff/floor-problems'
     | '/_staff/forklift'
     | '/_staff/order-lines'
     | '/_staff/planning'
@@ -2025,12 +2116,14 @@ export interface FileRouteTypes {
     | '/s/$token'
     | '/_staff/'
     | '/_staff/bookings_/batch'
+    | '/_staff/bookings_/print'
     | '/_staff/customer-requests/$id'
     | '/_staff/customers/$code'
     | '/_staff/despatch/balance-list'
     | '/_staff/despatch/history'
     | '/_staff/despatch/requirements'
     | '/_staff/despatches/$despatchNo'
+    | '/_staff/despatches/print'
     | '/_staff/expected-deliveries/forklift'
     | '/_staff/finance/calendar'
     | '/_staff/finance/credit-overrides'
@@ -2104,6 +2197,7 @@ export interface FileRouteTypes {
     | '/_staff/stock/board'
     | '/_staff/stock/board-trace'
     | '/_staff/stock/customer-locations'
+    | '/_staff/stock/empty-pallets'
     | '/_staff/stock/ink'
     | '/_staff/stock/ink-to-order'
     | '/_staff/stock/located'
@@ -2117,6 +2211,8 @@ export interface FileRouteTypes {
     | '/_staff/supplier-invoices/$id'
     | '/_staff/supplier-invoices/new'
     | '/_staff/suppliers/$code'
+    | '/_staff/to-order/empty-pallets'
+    | '/_staff/to-order/not-sent'
     | '/_staff/tooling/dies'
     | '/_staff/tooling/plates'
     | '/_staff/tooling/to-order'
@@ -2144,6 +2240,7 @@ export interface FileRouteTypes {
     | '/_staff/stock/'
     | '/_staff/supplier-invoices/'
     | '/_staff/suppliers/'
+    | '/_staff/to-order/'
     | '/_staff/trips/'
     | '/_staff/despatches/$despatchNo_/print'
     | '/_staff/despatches/drafts/$draftNo'
@@ -2163,6 +2260,7 @@ export interface FileRouteTypes {
     | '/_staff/supplier-returns/$returnId/print'
     | '/_staff/trips/$tripNo/print'
     | '/_staff/trips/collections/$tripNo'
+    | '/_staff/despatches/drafts/'
     | '/_staff/purchasing/supplier-requests/'
     | '/_staff/setup/styles/'
     | '/_staff/stock/stocktakes/'
@@ -2296,6 +2394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffFloorRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/floor-problems': {
+      id: '/_staff/floor-problems'
+      path: '/floor-problems'
+      fullPath: '/floor-problems'
+      preLoaderRoute: typeof StaffFloorProblemsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/forklift': {
       id: '/_staff/forklift'
       path: '/forklift'
@@ -2401,6 +2506,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffBookingsBatchRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/bookings_/print': {
+      id: '/_staff/bookings_/print'
+      path: '/bookings/print'
+      fullPath: '/bookings/print'
+      preLoaderRoute: typeof StaffBookingsPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/customer-requests/': {
       id: '/_staff/customer-requests/'
       path: '/customer-requests'
@@ -2469,6 +2581,13 @@ declare module '@tanstack/react-router' {
       path: '/despatches/$despatchNo'
       fullPath: '/despatches/$despatchNo'
       preLoaderRoute: typeof StaffDespatchesDespatchNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/despatches/print': {
+      id: '/_staff/despatches/print'
+      path: '/despatches/print'
+      fullPath: '/despatches/print'
+      preLoaderRoute: typeof StaffDespatchesPrintRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/expected-deliveries/': {
@@ -3073,6 +3192,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStockCustomerLocationsRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/stock/empty-pallets': {
+      id: '/_staff/stock/empty-pallets'
+      path: '/stock/empty-pallets'
+      fullPath: '/stock/empty-pallets'
+      preLoaderRoute: typeof StaffStockEmptyPalletsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/stock/ink': {
       id: '/_staff/stock/ink'
       path: '/stock/ink'
@@ -3178,6 +3304,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSuppliersCodeRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/to-order/': {
+      id: '/_staff/to-order/'
+      path: '/to-order'
+      fullPath: '/to-order/'
+      preLoaderRoute: typeof StaffToOrderIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/to-order/empty-pallets': {
+      id: '/_staff/to-order/empty-pallets'
+      path: '/to-order/empty-pallets'
+      fullPath: '/to-order/empty-pallets'
+      preLoaderRoute: typeof StaffToOrderEmptyPalletsRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/to-order/not-sent': {
+      id: '/_staff/to-order/not-sent'
+      path: '/to-order/not-sent'
+      fullPath: '/to-order/not-sent'
+      preLoaderRoute: typeof StaffToOrderNotSentRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/tooling/dies': {
       id: '/_staff/tooling/dies'
       path: '/tooling/dies'
@@ -3246,6 +3393,13 @@ declare module '@tanstack/react-router' {
       path: '/despatches/$despatchNo/print'
       fullPath: '/despatches/$despatchNo/print'
       preLoaderRoute: typeof StaffDespatchesDespatchNoPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/despatches/drafts/': {
+      id: '/_staff/despatches/drafts/'
+      path: '/despatches/drafts'
+      fullPath: '/despatches/drafts/'
+      preLoaderRoute: typeof StaffDespatchesDraftsIndexRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/despatches/drafts/$draftNo': {
@@ -3429,6 +3583,7 @@ interface StaffRouteChildren {
   StaffCrmRoute: typeof StaffCrmRoute
   StaffDriverRoute: typeof StaffDriverRoute
   StaffFloorRoute: typeof StaffFloorRoute
+  StaffFloorProblemsRoute: typeof StaffFloorProblemsRoute
   StaffForkliftRoute: typeof StaffForkliftRoute
   StaffOrderLinesRoute: typeof StaffOrderLinesRoute
   StaffPlanningRoute: typeof StaffPlanningRoute
@@ -3438,12 +3593,14 @@ interface StaffRouteChildren {
   StaffScheduleRoute: typeof StaffScheduleRoute
   StaffIndexRoute: typeof StaffIndexRoute
   StaffBookingsBatchRoute: typeof StaffBookingsBatchRoute
+  StaffBookingsPrintRoute: typeof StaffBookingsPrintRoute
   StaffCustomerRequestsIdRoute: typeof StaffCustomerRequestsIdRoute
   StaffCustomersCodeRoute: typeof StaffCustomersCodeRoute
   StaffDespatchBalanceListRoute: typeof StaffDespatchBalanceListRoute
   StaffDespatchHistoryRoute: typeof StaffDespatchHistoryRoute
   StaffDespatchRequirementsRoute: typeof StaffDespatchRequirementsRoute
   StaffDespatchesDespatchNoRoute: typeof StaffDespatchesDespatchNoRoute
+  StaffDespatchesPrintRoute: typeof StaffDespatchesPrintRoute
   StaffExpectedDeliveriesForkliftRoute: typeof StaffExpectedDeliveriesForkliftRoute
   StaffFinanceCalendarRoute: typeof StaffFinanceCalendarRoute
   StaffFinanceCreditOverridesRoute: typeof StaffFinanceCreditOverridesRoute
@@ -3517,6 +3674,7 @@ interface StaffRouteChildren {
   StaffStockBoardRoute: typeof StaffStockBoardRoute
   StaffStockBoardTraceRoute: typeof StaffStockBoardTraceRoute
   StaffStockCustomerLocationsRoute: typeof StaffStockCustomerLocationsRoute
+  StaffStockEmptyPalletsRoute: typeof StaffStockEmptyPalletsRoute
   StaffStockInkRoute: typeof StaffStockInkRoute
   StaffStockInkToOrderRoute: typeof StaffStockInkToOrderRoute
   StaffStockLocatedRoute: typeof StaffStockLocatedRoute
@@ -3530,6 +3688,8 @@ interface StaffRouteChildren {
   StaffSupplierInvoicesIdRoute: typeof StaffSupplierInvoicesIdRoute
   StaffSupplierInvoicesNewRoute: typeof StaffSupplierInvoicesNewRoute
   StaffSuppliersCodeRoute: typeof StaffSuppliersCodeRoute
+  StaffToOrderEmptyPalletsRoute: typeof StaffToOrderEmptyPalletsRoute
+  StaffToOrderNotSentRoute: typeof StaffToOrderNotSentRoute
   StaffToolingDiesRoute: typeof StaffToolingDiesRoute
   StaffToolingPlatesRoute: typeof StaffToolingPlatesRoute
   StaffToolingToOrderRoute: typeof StaffToolingToOrderRoute
@@ -3555,6 +3715,7 @@ interface StaffRouteChildren {
   StaffStockIndexRoute: typeof StaffStockIndexRoute
   StaffSupplierInvoicesIndexRoute: typeof StaffSupplierInvoicesIndexRoute
   StaffSuppliersIndexRoute: typeof StaffSuppliersIndexRoute
+  StaffToOrderIndexRoute: typeof StaffToOrderIndexRoute
   StaffTripsIndexRoute: typeof StaffTripsIndexRoute
   StaffDespatchesDespatchNoPrintRoute: typeof StaffDespatchesDespatchNoPrintRoute
   StaffDespatchesDraftsDraftNoRoute: typeof StaffDespatchesDraftsDraftNoRoute
@@ -3574,6 +3735,7 @@ interface StaffRouteChildren {
   StaffSupplierReturnsReturnIdPrintRoute: typeof StaffSupplierReturnsReturnIdPrintRoute
   StaffTripsTripNoPrintRoute: typeof StaffTripsTripNoPrintRoute
   StaffTripsCollectionsTripNoRoute: typeof StaffTripsCollectionsTripNoRoute
+  StaffDespatchesDraftsIndexRoute: typeof StaffDespatchesDraftsIndexRoute
   StaffPurchasingSupplierRequestsIndexRoute: typeof StaffPurchasingSupplierRequestsIndexRoute
   StaffSetupStylesIndexRoute: typeof StaffSetupStylesIndexRoute
   StaffStockStocktakesIndexRoute: typeof StaffStockStocktakesIndexRoute
@@ -3593,6 +3755,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffCrmRoute: StaffCrmRoute,
   StaffDriverRoute: StaffDriverRoute,
   StaffFloorRoute: StaffFloorRoute,
+  StaffFloorProblemsRoute: StaffFloorProblemsRoute,
   StaffForkliftRoute: StaffForkliftRoute,
   StaffOrderLinesRoute: StaffOrderLinesRoute,
   StaffPlanningRoute: StaffPlanningRoute,
@@ -3602,12 +3765,14 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffScheduleRoute: StaffScheduleRoute,
   StaffIndexRoute: StaffIndexRoute,
   StaffBookingsBatchRoute: StaffBookingsBatchRoute,
+  StaffBookingsPrintRoute: StaffBookingsPrintRoute,
   StaffCustomerRequestsIdRoute: StaffCustomerRequestsIdRoute,
   StaffCustomersCodeRoute: StaffCustomersCodeRoute,
   StaffDespatchBalanceListRoute: StaffDespatchBalanceListRoute,
   StaffDespatchHistoryRoute: StaffDespatchHistoryRoute,
   StaffDespatchRequirementsRoute: StaffDespatchRequirementsRoute,
   StaffDespatchesDespatchNoRoute: StaffDespatchesDespatchNoRoute,
+  StaffDespatchesPrintRoute: StaffDespatchesPrintRoute,
   StaffExpectedDeliveriesForkliftRoute: StaffExpectedDeliveriesForkliftRoute,
   StaffFinanceCalendarRoute: StaffFinanceCalendarRoute,
   StaffFinanceCreditOverridesRoute: StaffFinanceCreditOverridesRoute,
@@ -3688,6 +3853,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffStockBoardRoute: StaffStockBoardRoute,
   StaffStockBoardTraceRoute: StaffStockBoardTraceRoute,
   StaffStockCustomerLocationsRoute: StaffStockCustomerLocationsRoute,
+  StaffStockEmptyPalletsRoute: StaffStockEmptyPalletsRoute,
   StaffStockInkRoute: StaffStockInkRoute,
   StaffStockInkToOrderRoute: StaffStockInkToOrderRoute,
   StaffStockLocatedRoute: StaffStockLocatedRoute,
@@ -3701,6 +3867,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSupplierInvoicesIdRoute: StaffSupplierInvoicesIdRoute,
   StaffSupplierInvoicesNewRoute: StaffSupplierInvoicesNewRoute,
   StaffSuppliersCodeRoute: StaffSuppliersCodeRoute,
+  StaffToOrderEmptyPalletsRoute: StaffToOrderEmptyPalletsRoute,
+  StaffToOrderNotSentRoute: StaffToOrderNotSentRoute,
   StaffToolingDiesRoute: StaffToolingDiesRoute,
   StaffToolingPlatesRoute: StaffToolingPlatesRoute,
   StaffToolingToOrderRoute: StaffToolingToOrderRoute,
@@ -3726,6 +3894,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffStockIndexRoute: StaffStockIndexRoute,
   StaffSupplierInvoicesIndexRoute: StaffSupplierInvoicesIndexRoute,
   StaffSuppliersIndexRoute: StaffSuppliersIndexRoute,
+  StaffToOrderIndexRoute: StaffToOrderIndexRoute,
   StaffTripsIndexRoute: StaffTripsIndexRoute,
   StaffDespatchesDespatchNoPrintRoute: StaffDespatchesDespatchNoPrintRoute,
   StaffDespatchesDraftsDraftNoRoute: StaffDespatchesDraftsDraftNoRoute,
@@ -3748,6 +3917,7 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffSupplierReturnsReturnIdPrintRoute,
   StaffTripsTripNoPrintRoute: StaffTripsTripNoPrintRoute,
   StaffTripsCollectionsTripNoRoute: StaffTripsCollectionsTripNoRoute,
+  StaffDespatchesDraftsIndexRoute: StaffDespatchesDraftsIndexRoute,
   StaffPurchasingSupplierRequestsIndexRoute:
     StaffPurchasingSupplierRequestsIndexRoute,
   StaffSetupStylesIndexRoute: StaffSetupStylesIndexRoute,

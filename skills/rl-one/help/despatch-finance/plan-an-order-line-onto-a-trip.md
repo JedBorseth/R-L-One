@@ -32,6 +32,12 @@ Delivery and invoicing → Trucks and drivers → **Delivery schedule**, the row
 - Once shipped in full it leaves the trip; its BOL then waits marked "Planned for RT-…".
 - Deleting the trip or marking it done puts lines that didn't ship back to unplanned.
 - Only Planned trips can take lines.
+- The order shows the trip on the line, under its due date
+  ([A sales order](../sales/sales-order-record.md)).
+- Changing the line's due date doesn't move it by itself. Whoever
+  [amends the line](../sales/amend-an-order-line.md) is told it is planned and can take it off
+  the trip, which puts it back to unplanned here. Rescheduling from
+  [Delivery requirements](delivery-requirements.md) leaves it on its trip.
 
 ## Coming from the old system
 

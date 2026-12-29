@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { SupplierAddress } from "@rl-one/domain";
+import { countryOfRegion, type SupplierAddress } from "@rl-one/domain";
 import type * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { EllipsisIcon, MapPinPlusIcon, PencilIcon, Trash2Icon } from "lucide-react";
@@ -35,6 +35,7 @@ import {
   supplierKey,
   updateSupplierAddressAtom,
 } from "@/rpc/suppliers";
+import { knowsRegionsOf, placeMismatch } from "./supplier-form";
 
 const AddressForm = Schema.Struct({
   name: Schema.String.check(Schema.isPattern(/\S/, { message: "Name the address" })),
@@ -46,6 +47,9 @@ const AddressForm = Schema.Struct({
     Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" }),
   ),
   postcode: Schema.String,
+  country: Schema.String.check(
+    Schema.isPattern(/^[A-Za-z]{2}$/, { message: "Two letters, like CA or US" }),
+  ),
   location: LocationText,
   phone: Schema.String,
   active: Schema.Boolean,
@@ -58,9 +62,12 @@ const addressLabel = (a: SupplierAddress) => `${a.number} · ${a.name || "Unname
 export function AddSupplierAddressDialog({
   supplierCode,
   supplierName,
+  supplierCountry,
 }: {
   readonly supplierCode: string;
   readonly supplierName: string;
+  /** The supplier's own country: a new address starts in it. */
+  readonly supplierCountry: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -71,14 +78,20 @@ export function AddSupplierAddressDialog({
           Add address
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Add address</DialogTitle>
           <DialogDescription>
             An order or collection address for {supplierName}. It takes the next number.
           </DialogDescription>
         </DialogHeader>
-        {open && <AddressFields supplierCode={supplierCode} onDone={() => setOpen(false)} />}
+        {open && (
+          <AddressFields
+            supplierCode={supplierCode}
+            supplierCountry={supplierCountry}
+            onDone={() => setOpen(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -115,7 +128,7 @@ export function SupplierAddressActions({ address }: { readonly address: Supplier
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={dialog === "edit"} onOpenChange={setOpen("edit")}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Edit address</DialogTitle>
             <DialogDescription>{label}</DialogDescription>
@@ -193,10 +206,12 @@ function DeleteAddressFields({
 
 function AddressFields({
   supplierCode,
+  supplierCountry,
   address,
   onDone,
 }: {
   readonly supplierCode: string;
+  readonly supplierCountry?: string;
   readonly address?: SupplierAddress;
   readonly onDone: () => void;
 }) {
@@ -209,6 +224,7 @@ function AddressFields({
     city: address?.city ?? "",
     region: address?.region ?? "",
     postcode: address?.postcode ?? "",
+    country: address?.country ?? supplierCountry ?? "CA",
     location: locationText(address?.location ?? null),
     phone: address?.phone ?? "",
     active: address?.active ?? true,
@@ -227,6 +243,7 @@ function AddressFields({
         city: value.city.trim(),
         region: value.region.trim().toUpperCase(),
         postcode: value.postcode.trim().toUpperCase(),
+        country: value.country.trim().toUpperCase(),
         location: locationOf(value.location),
         phone: value.phone.trim(),
       };
@@ -262,11 +279,23 @@ function AddressFields({
         <form.AppField name="address">
           {(f) => <f.TextareaField label="Address" rows={3} placeholder="One line per row" />}
         </form.AppField>
-        <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
+        <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem_6rem]">
           <form.AppField name="city">
             {(f) => <f.TextField label="City" autoComplete="off" />}
           </form.AppField>
-          <form.AppField name="region">
+          <form.AppField
+            name="region"
+            listeners={{
+              // A province or state says which country it is in, unless the address is
+              // abroad: another country's region can share its two letters.
+              onChange: ({ value }) => {
+                const country = countryOfRegion(value);
+                if (country !== null && knowsRegionsOf(form.getFieldValue("country"))) {
+                  form.setFieldValue("country", country);
+                }
+              },
+            }}
+          >
             {(f) => (
               <f.TextField label="Province" autoComplete="off" transform={(v) => v.toUpperCase()} />
             )}
@@ -276,6 +305,25 @@ function AddressFields({
               <f.TextField
                 label="Postal code"
                 autoComplete="off"
+                transform={(v) => v.toUpperCase()}
+              />
+            )}
+          </form.AppField>
+          <form.AppField
+            name="country"
+            validators={{
+              onChangeListenTo: ["region"],
+              onChange: ({ value, fieldApi }) =>
+                placeMismatch(fieldApi.form.getFieldValue("region"), value),
+              onSubmit: ({ value, fieldApi }) =>
+                placeMismatch(fieldApi.form.getFieldValue("region"), value),
+            }}
+          >
+            {(f) => (
+              <f.TextField
+                label="Country"
+                autoComplete="off"
+                maxLength={2}
                 transform={(v) => v.toUpperCase()}
               />
             )}

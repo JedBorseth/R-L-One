@@ -160,6 +160,13 @@ export const zz = (prefix = "") => {
   return code.slice(0, 10);
 };
 
+/**
+ * A board grade no quote asks for, for a price book a test commits. A quote with no supplier
+ * chosen takes the cheapest active book that lists its grade, so a committed book for a real
+ * grade reprices the quotes of every test file running beside it.
+ */
+export const ZZ_GRADE = "ECT9996";
+
 /** An edge crush test no board grade on this database has, for a board nobody lists. */
 export const freeEct = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

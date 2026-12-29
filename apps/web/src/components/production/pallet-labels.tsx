@@ -377,6 +377,15 @@ export const aheadDefaults = (quantity: number, palletQty: number) => {
   return { count, perPallet, last: rest > 0 && rest <= perPallet ? rest : perPallet };
 };
 
+/** A typed whole number from 1 to `max`, else null: nothing is printed on a guess. */
+const wholeOrNull = (text: string, max: number) => {
+  const n = Number(text.trim());
+  return Number.isInteger(n) && n >= 1 && n <= max ? n : null;
+};
+
+/** The most boxes one pallet label counts. */
+const MAX_ON_PALLET = 10_000_000;
+
 const wholeNumber = (text: string, min: number, max: number) =>
   Math.min(max, Math.max(min, Math.trunc(Number(text)) || min));
 
@@ -455,10 +464,21 @@ export function PalletLabelsPrint({
     perPallet: String(defaults.perPallet),
     last: String(defaults.last),
   };
-  const aheadCount = wholeNumber(run.count, 1, MAX_AHEAD_LABELS);
-  const aheadQty = wholeNumber(run.perPallet, 1, 10_000_000);
-  const aheadLast = run.last.trim() === "" ? aheadQty : wholeNumber(run.last, 1, 10_000_000);
-  const aheadRun = options.ahead ? aheadPallets(sheet.partNo, aheadCount, aheadQty, aheadLast) : [];
+  const aheadCount = wholeOrNull(run.count, MAX_AHEAD_LABELS);
+  const aheadQty = wholeOrNull(run.perPallet, MAX_ON_PALLET);
+  const aheadLast = run.last.trim() === "" ? aheadQty : wholeOrNull(run.last, MAX_ON_PALLET);
+  const aheadProblem =
+    aheadCount === null
+      ? `Labels: a whole number from 1 to ${MAX_AHEAD_LABELS}. Print more in another run.`
+      : aheadQty === null
+        ? "Pallet quantity: a whole number above 0."
+        : aheadLast === null
+          ? "Last pallet: a whole number above 0, or blank for a full one."
+          : null;
+  const aheadRun =
+    options.ahead && aheadCount !== null && aheadQty !== null && aheadLast !== null
+      ? aheadPallets(sheet.partNo, aheadCount, aheadQty, aheadLast)
+      : [];
 
   const all = options.ahead ? aheadRun : sheet.pallets;
   const chosen = options.ahead ? aheadRun : onHand.filter((p) => !skipped.has(p.palletId));
@@ -574,6 +594,7 @@ export function PalletLabelsPrint({
               min={1}
               max={MAX_AHEAD_LABELS}
               value={run.count}
+              aria-invalid={aheadCount === null || undefined}
               onChange={(e) => setAhead({ ...run, count: e.target.value })}
               className="w-24 tabular"
             />
@@ -584,6 +605,7 @@ export function PalletLabelsPrint({
               type="number"
               min={1}
               value={run.perPallet}
+              aria-invalid={aheadQty === null || undefined}
               onChange={(e) => setAhead({ ...run, perPallet: e.target.value })}
               className="w-28 tabular"
             />
@@ -594,14 +616,21 @@ export function PalletLabelsPrint({
               type="number"
               min={1}
               value={run.last}
+              aria-invalid={(aheadQty !== null && aheadLast === null) || undefined}
               onChange={(e) => setAhead({ ...run, last: e.target.value })}
               className="w-28 tabular"
             />
           </Label>
-          <span className="text-muted-foreground pb-2 text-sm tabular">
-            {formatInteger((aheadCount - 1) * aheadQty + aheadLast)} of{" "}
-            {formatInteger(sheet.quantity)} on the job
-          </span>
+          {aheadCount !== null && aheadQty !== null && aheadLast !== null ? (
+            <span className="text-muted-foreground pb-2 text-sm tabular">
+              {formatInteger((aheadCount - 1) * aheadQty + aheadLast)} of{" "}
+              {formatInteger(sheet.quantity)} on the job
+            </span>
+          ) : (
+            <span role="alert" className="text-critical-ink pb-2 text-sm">
+              {aheadProblem}
+            </span>
+          )}
           {onHand.length > 0 && (
             <button
               type="button"

@@ -1,4 +1,5 @@
 import { expect, layer } from "@effect/vitest";
+import type { IsoDate } from "@rl-one/domain";
 import {
   businessDate,
   PurchaseInvoiceRpcs,
@@ -265,6 +266,17 @@ layer(TestLive)("supplier returns and invoices", (it) => {
         })
         .pipe(Effect.exit);
       expect(JSON.stringify(refused)).toContain("accept the difference");
+
+      const backwards = yield* invoices
+        .allocatePurchaseInvoice({
+          supplierCode: r.supplierCode,
+          invoiceNo,
+          invoiceDate: TODAY,
+          dueDate: "2020-01-01" as IsoDate,
+          receipts: [{ grnLineId: r.grnLineId }],
+        })
+        .pipe(Effect.exit);
+      expect(JSON.stringify(backwards)).toContain("due date is before the invoice date");
 
       // Split: 4 of the 10 now, with a delivery charge.
       const first = yield* invoices.allocatePurchaseInvoice({

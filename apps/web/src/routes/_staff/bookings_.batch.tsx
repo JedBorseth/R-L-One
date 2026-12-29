@@ -5,9 +5,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, ListPlusIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { countDoubt } from "@/components/floor/count-check";
 import { JobLink } from "@/components/links";
 import {
   type BookingWarning,
@@ -20,6 +21,7 @@ import {
   isComplete,
   shortOfPlan,
 } from "@/components/production/operation-complete";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -62,6 +64,8 @@ export const Route = createFileRoute("/_staff/bookings_/batch")({
 
 /** One line of the batch: an operation and what to book on it. Numbers are as typed. */
 interface Line {
+  /** One per line: booking it again after a dropped connection returns the first booking. */
+  readonly idempotencyKey: string;
   readonly operationId: number;
   readonly woNo: number;
   readonly seq: number;
@@ -98,14 +102,20 @@ const blankLine = {
   error: null,
 } as const;
 
-/** A typed number, or undefined when blank; NaN when it is not a number. */
-const numberOf = (text: string) => (text.trim() === "" ? undefined : Number(text));
+/** A typed number ("1,000" too), or undefined when blank; NaN when it is not a number. */
+const numberOf = (text: string) => {
+  const typed = text.trim();
+  if (typed === "") return undefined;
+  return Number(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(typed) ? typed.replaceAll(",", "") : typed);
+};
+const isBad = (text: string, whole: boolean) => {
+  const n = numberOf(text);
+  return n !== undefined && (!Number.isFinite(n) || n < 0 || (whole && !Number.isInteger(n)));
+};
 const isFilled = (l: Line) => [l.good, l.scrap, l.setup, l.run, l.down].some((t) => t.trim());
 const badNumber = (l: Line) =>
-  [l.good, l.scrap, l.setup, l.run, l.down].some((t) => {
-    const n = numberOf(t);
-    return n !== undefined && (!Number.isFinite(n) || n < 0);
-  });
+  [l.good, l.scrap].some((t) => isBad(t, true)) ||
+  [l.setup, l.run, l.down].some((t) => isBad(t, false));
 
 const DEFAULT = "__batch";
 
@@ -118,7 +128,13 @@ function BatchBookingsPage() {
   const fetchMachine = useAtomSet(fetchMachineJobsAtom, { mode: "promiseExit" });
   const fetchJob = useAtomSet(fetchWorksOrderAtom, { mode: "promiseExit" });
   const book = useAtomSet(bookProductionBatchAtom, { mode: "promiseExit" });
-  const [lines, setLines] = useState<ReadonlyArray<Line>>([]);
+  const [lines, setShown] = useState<ReadonlyArray<Line>>([]);
+  // Jobs are added after a fetch: from the lines as they are then, not as they were at the press.
+  const latest = useRef(lines);
+  const setLines = (next: (rows: ReadonlyArray<Line>) => ReadonlyArray<Line>) => {
+    latest.current = next(latest.current);
+    setShown(latest.current);
+  };
   const [machine, setMachine] = useState("");
   const [through, setThrough] = useState(todayIso());
   const [jobNo, setJobNo] = useState("");
@@ -127,10 +143,13 @@ function BatchBookingsPage() {
   const canBook = canCall("bookProductionBatch");
 
   /** Adds lines for operations not already in the batch. */
-  const addLines = (next: ReadonlyArray<Omit<Line, keyof typeof blankLine>>) => {
-    const have = new Set(lines.map((l) => l.operationId));
+  const addLines = (next: ReadonlyArray<Omit<Line, keyof typeof blankLine | "idempotencyKey">>) => {
+    const have = new Set(latest.current.map((l) => l.operationId));
     const fresh = next.filter((l) => !have.has(l.operationId));
-    setLines([...lines, ...fresh.map((l) => ({ ...l, ...blankLine }))]);
+    setLines((rows) => [
+      ...rows,
+      ...fresh.map((l) => ({ ...l, ...blankLine, idempotencyKey: crypto.randomUUID() })),
+    ]);
     return fresh.length;
   };
 
@@ -216,6 +235,7 @@ function BatchBookingsPage() {
   const submit = async () => {
     const bookings: Array<BookProductionInput> = filled.map((l) => ({
       operationId: l.operationId,
+      idempotencyKey: l.idempotencyKey,
       goodQty: numberOf(l.good) ?? 0,
       operatorCode: l.operatorCode || operator,
       ...(numberOf(l.scrap) !== undefined ? { scrapQty: numberOf(l.scrap)! } : {}),
@@ -245,6 +265,24 @@ function BatchBookingsPage() {
         return result.booking ? [] : [{ ...l, error: result.error }];
       }),
     );
+    // Booked by an earlier press whose answer was lost, then changed on the screen.
+    const earlier = exit.value.filter((r) => {
+      const sent = bookings[r.index]!;
+      return (
+        r.booking !== null &&
+        (r.booking.goodQty !== sent.goodQty || r.booking.scrapQty !== (sent.scrapQty ?? 0))
+      );
+    });
+    for (const r of earlier) {
+      toast.warning(
+        `Job ${filled[r.index]!.woNo} was already booked, as ${qty(r.booking!.goodQty)} good`,
+        {
+          description:
+            "Its first press went through. Correct it on the job if the count has changed.",
+          duration: 20_000,
+        },
+      );
+    }
     const booked = exit.value.filter((r) => r.booking).length;
     const refused = exit.value.length - booked;
     if (refused === 0) toast.success(`Booked ${booked} line${booked === 1 ? "" : "s"}`);
@@ -274,6 +312,10 @@ function BatchBookingsPage() {
             </Link>
           </Button>
         }
+      />
+      <LeaveGuard
+        shouldBlock={() => latest.current.some(isFilled)}
+        description="Some lines are filled in but not booked. Leaving now throws them away."
       />
       <Panel title="Add lines">
         <div className="flex flex-wrap items-end gap-4">
@@ -358,7 +400,7 @@ function BatchBookingsPage() {
           <p role="alert" className="text-critical-ink mb-3 text-sm">
             {missingOperator
               ? "Choose the operator for the batch, or on each line."
-              : "Quantities and hours must be numbers, 0 or more."}
+              : "Good and scrap are whole numbers and hours are numbers, 0 or more: see the boxes marked."}
           </p>
         )}
         {filled.some((l) => l.warning) && (
@@ -372,17 +414,16 @@ function BatchBookingsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Job</TableHead>
-                <TableHead className="text-right">Seq</TableHead>
                 <TableHead>Machine</TableHead>
                 <TableHead>Item</TableHead>
                 <TableHead className="text-right">Left</TableHead>
                 <TableHead>Good</TableHead>
+                <TableHead>Complete</TableHead>
                 <TableHead>Scrap</TableHead>
+                <TableHead>Operator</TableHead>
                 <TableHead>Setup h</TableHead>
                 <TableHead>Run h</TableHead>
                 <TableHead>Down h</TableHead>
-                <TableHead>Operator</TableHead>
-                <TableHead>Complete</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -393,11 +434,17 @@ function BatchBookingsPage() {
                 const complete = isComplete(l.complete, good);
                 const short =
                   isFilled(l) && !badNumber(l) && complete ? shortOfPlan(l, good) : null;
+                const doubt = badNumber(l)
+                  ? null
+                  : countDoubt({ ...l, goodQty: good, scrapQty: numberOf(l.scrap) ?? 0 });
                 const cell = (field: "good" | "scrap" | "setup" | "run" | "down", what: string) => (
                   <TableCell>
                     <Input
                       aria-label={`${what}, ${name}`}
-                      className="h-8 w-20"
+                      className="h-8 w-18"
+                      aria-invalid={
+                        isBad(l[field], field === "good" || field === "scrap") || undefined
+                      }
                       inputMode="decimal"
                       autoComplete="off"
                       value={l[field]}
@@ -409,10 +456,10 @@ function BatchBookingsPage() {
                   <TableRow key={l.operationId} data-line={l.operationId}>
                     <TableCell>
                       <JobLink woNo={l.woNo} />
+                      <span className="text-muted-foreground block text-xs">step {l.seq}</span>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{l.seq}</TableCell>
                     <TableCell>{l.machineCode}</TableCell>
-                    <TableCell className="max-w-56">
+                    <TableCell className="max-w-44">
                       <span className="block truncate">{l.item}</span>
                       {l.error && (
                         <span role="alert" className="text-critical-ink block text-xs">
@@ -436,13 +483,25 @@ function BatchBookingsPage() {
                           {short}
                         </span>
                       )}
+                      {doubt && (
+                        <span
+                          role="status"
+                          className="text-warning-ink block text-xs whitespace-normal"
+                        >
+                          {doubt} Check it before you book.
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{qty(l.remainingQty)}</TableCell>
                     {cell("good", "Good")}
+                    <TableCell>
+                      <Checkbox
+                        aria-label={`Complete, ${name}`}
+                        checked={complete}
+                        onCheckedChange={(v) => change(l.operationId, { complete: v === true })}
+                      />
+                    </TableCell>
                     {cell("scrap", "Scrap")}
-                    {cell("setup", "Setup hours")}
-                    {cell("run", "Run hours")}
-                    {cell("down", "Down hours")}
                     <TableCell>
                       <Select
                         value={l.operatorCode || DEFAULT}
@@ -450,7 +509,7 @@ function BatchBookingsPage() {
                           change(l.operationId, { operatorCode: v === DEFAULT ? "" : v })
                         }
                       >
-                        <SelectTrigger aria-label={`Operator, ${name}`} className="h-8 w-36">
+                        <SelectTrigger aria-label={`Operator, ${name}`} className="h-8 w-32">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -459,13 +518,9 @@ function BatchBookingsPage() {
                         </SelectContent>
                       </Select>
                     </TableCell>
-                    <TableCell>
-                      <Checkbox
-                        aria-label={`Complete, ${name}`}
-                        checked={complete}
-                        onCheckedChange={(v) => change(l.operationId, { complete: v === true })}
-                      />
-                    </TableCell>
+                    {cell("setup", "Setup hours")}
+                    {cell("run", "Run hours")}
+                    {cell("down", "Down hours")}
                     <TableCell>
                       <Button
                         variant="ghost"

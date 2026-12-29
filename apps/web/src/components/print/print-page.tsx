@@ -118,12 +118,12 @@ export function PrintShell({
       )}
     >
       <PrintStyles page={page} />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
-        <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="max-w-full min-w-0 space-y-1">
           {back}
           <h1 className="truncate text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {children}
     </div>

@@ -3,6 +3,7 @@ import { type IsoDate, ProductionReportRpcs, ProductionRpcs } from "@rl-one/doma
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
@@ -79,7 +80,7 @@ const bookedWeek = Effect.gen(function* () {
   // Corrected today, long after the week: still counts on Monday under Alice.
   const correction = yield* production.correctBooking({ bookingId: first.id, goodQty: -100 });
   yield* production.correctBooking({ bookingId: correction.id, scrapQty: 5 });
-  return { reports, y, m1, m2, job, alice, bob, mon, tue, customerCode };
+  return { production, reports, y, m1, m2, job, alice, bob, mon, tue, customerCode };
 });
 
 layer(testLayer(Layer.mergeAll(ProductionHandlers, ProductionReportHandlers)))(
@@ -205,6 +206,67 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ProductionReportHandlers)))(
         expect(line!.areaSqFt).toBeCloseTo(area(700) + area(200), 5);
         const fullCrew = yield* reports.productionValuation({ ...range, fullCrewInSetup: true });
         expect(fullCrew[0]).toMatchObject({ stdLabourHours: 2.8, labourValue: 224 });
+      }),
+    );
+
+    it.effect("counts every blank in a box in the board area made and scrapped", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { reports, y, m1, job } = yield* bookedWeek;
+        const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+        // Each box is two of its blank and one 24" x 12" second component.
+        yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+        const [style] = yield* sql<{ id: number }>`
+          INSERT INTO styles (style_no, flute_code, description)
+          VALUES (${zz("H")}, 'ZZF', 'ZZ two-piece and lid') RETURNING id
+        `;
+        yield* sql`
+          INSERT INTO style_components (style_id, component_no, description, quantity)
+          VALUES (${style!.id}, 1, 'Half', 2), (${style!.id}, 2, 'Lid', 1)
+        `;
+        yield* sql`
+          UPDATE spec_versions v
+          SET style_id = ${style!.id}, blank2_width_16ths = 384, blank2_length_16ths = 192
+          FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${job.partId}
+        `;
+        const boxes = (qty: number) => Math.round(qty * (2 * blankSqFt + 2) * 10) / 10;
+        const made = yield* reports.productionReport(range);
+        expect(made.map((l) => l.areaSqFt)).toEqual([boxes(700), boxes(200)]);
+        const [valued] = yield* reports.productionValuation(range);
+        expect(valued!.areaSqFt).toBeCloseTo(boxes(700) + boxes(200), 5);
+        const waste = yield* reports.productionWaste(range);
+        expect(waste.lines.map((l) => l.scrapAreaSqFt)).toEqual([boxes(5)]);
+      }),
+    );
+
+    it.effect("counts setup on the first booking that stands, not one taken back", () =>
+      Effect.gen(function* () {
+        const { production, reports, y, m2, job, alice, bob, mon } = yield* bookedWeek;
+        const book = (operatorCode: string) =>
+          production.bookProduction({
+            operationId: job.operations.find((o) => o.machineCode === m2)!.id,
+            goodQty: 500,
+            setupHours: 0.5,
+            runHours: 0.5,
+            operatorCode,
+            bookedAt: at(mon),
+          });
+        const mistake = yield* book(alice);
+        yield* production.correctBooking({
+          bookingId: mistake.id,
+          goodQty: -500,
+          setupHours: -0.5,
+          runHours: -0.5,
+        });
+        yield* book(bob);
+        const report = yield* reports.productionEfficiency({
+          from: day(`${y}-03-01`),
+          to: day(`${y}-03-31`),
+          machineCode: m2,
+        });
+        expect(report.lines.map((l) => [l.operatorCode, l.stdSetupHours, l.stdRunHours])).toEqual([
+          [bob, 0.5, 0.5],
+        ]);
       }),
     );
   },

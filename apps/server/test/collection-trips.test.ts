@@ -18,7 +18,7 @@ import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
  * Collection trips (OrderlineBOX PCKm031) and the collection schedule's status and trip
@@ -114,6 +114,30 @@ layer(
         [a.ids[0], trip.tripNo, date],
         [a.ids[1], null, null],
       ]);
+
+      // Where to collect is for staff who see contacts; the shop floor sees whose it is.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE suppliers SET address_lines = ARRAY['7 ZZ Road'], phone = '604-555-0105'
+        WHERE code = ${b.supplierCode}
+      `.pipe(Effect.orDie);
+      yield* sql`
+        UPDATE trips SET notes = 'ZZ ring 604-555-0106' WHERE trip_no = ${trip.tripNo}
+      `.pipe(Effect.orDie);
+      const seen = yield* rpc
+        .getCollectionTrip({ tripNo: trip.tripNo })
+        .pipe(asRoles(["readonly"]));
+      expect(seen.notes).toBe("ZZ ring 604-555-0106");
+      expect(seen.collections[0]!.collectFrom).toMatchObject({
+        lines: ["7 ZZ Road"],
+        phone: "604-555-0105",
+      });
+      const floor = yield* rpc
+        .getCollectionTrip({ tripNo: trip.tripNo })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floor.notes).toBe("ZZ ring [contact hidden]");
+      expect(floor.collections[0]!.supplierCode).toBe(b.supplierCode);
+      expect(floor.collections[0]!.collectFrom).toMatchObject({ lines: [], phone: "" });
 
       // The delivery trips leave it alone.
       expect((yield* delivery.getTripBoard({ date })).trips).toEqual([]);
@@ -315,6 +339,19 @@ layer(
         tripDate: date,
         truckCode: lorry.code,
         poLineIds: [a.ids[0]!],
+      });
+      // Never more than the trip was to collect.
+      const tooMany = yield* driver
+        .confirmCollection({
+          tripNo: trip.tripNo,
+          poLineId: a.ids[0]!,
+          collected: true,
+          quantity: 11,
+        })
+        .pipe(Effect.flip);
+      expect(tooMany).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "Only 10 is to be collected on this trip, not 11",
       });
       const part = yield* driver.confirmCollection({
         tripNo: trip.tripNo,

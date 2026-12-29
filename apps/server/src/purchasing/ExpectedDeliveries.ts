@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { boardLineItemNo } from "./boardLineItem.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ExpectedDelivery));
 const decodeChanges = Schema.decodeUnknownEffect(Schema.Array(ExpectedDeliveryChange));
@@ -147,6 +148,8 @@ export class ExpectedDeliveries extends Context.Service<
                    pk.trip_no AS "collectionTripNo",
                    lc.code AS "customerCode", lc.name AS "customerName",
                    lw.wo_no AS "worksOrderNo", ls.item_no AS "specNo",
+                   ${sql.literal(boardLineItemNo("po"))} AS "itemNo",
+                   l.sent_item_code AS "sentItemCode",
                    jr.run_on::text AS "jobRunOn", jm.machine_code AS "jobMachineCode",
                    e.unload_spot AS "unloadSpot", e.unload_machine_code AS "unloadMachineCode",
                    coalesce(ch.note, '') AS "lastNote", ch.changed_at AS "changedAt",

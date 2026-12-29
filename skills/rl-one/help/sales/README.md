@@ -46,7 +46,7 @@ Tasks:
 - [Add and edit contacts](customer-contacts.md)
 - [Log a call, visit or email](log-customer-contact.md)
 - [Manage delivery addresses](delivery-addresses.md)
-- [Add, edit and complete a CRM task](manage-a-crm-task.md)
+- [Add, edit, complete or delete a CRM task](manage-a-crm-task.md)
 - [Change a customer's prices](change-customer-prices.md)
 - [Set prices for a delivery address](deliver-to-prices.md)
 - [Run a customer price increase](run-a-customer-price-increase.md)
@@ -68,7 +68,9 @@ Tasks:
 ## Words
 
 - **Account code**: a customer's short code, 1 to 10 letters or digits (`ZZACME`). It is how
-  customers are named everywhere in RL One. It can only be changed when a prospect is converted.
+  customers are named everywhere in RL One. It can be changed with **Change code** on the
+  customer's record (`setup.edit`), or when a prospect is converted: see
+  [Change the account code](edit-a-customer.md#change-the-account-code).
 - **Customer / prospect**: the account's **Type**. A prospect is a company being quoted that has
   not ordered yet. It becomes a customer ("Convert to customer") when its first purchase order
   arrives.

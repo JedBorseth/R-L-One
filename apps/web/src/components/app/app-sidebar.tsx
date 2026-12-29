@@ -82,7 +82,9 @@ import {
   pinnable,
   readNavPins,
   rememberNavPins,
+  sidebarActiveTo,
   togglePin,
+  withoutTabs,
   withPins,
 } from "./nav-pins";
 import { showNotificationSettings } from "./notification-settings-store";
@@ -113,18 +115,19 @@ export const AppSidebar = memo(function AppSidebar({
   useEffect(() => setOpenMobile(false), [pathname, setOpenMobile]);
   const [pins, setPins] = useState(readNavPins);
   const onTogglePin = (to: string) => {
-    const next = togglePin(pins, to);
+    // Read now, not when the page opened: another tab may have pinned something since.
+    const next = togglePin(readNavPins(), to);
     setPins(next);
     rememberNavPins(next);
   };
-  const sections = withPins(visibleNavSections(user), pins);
+  const sections = withoutTabs(withPins(visibleNavSections(user), pins));
   // Held here rather than in each group, so one button can fold or open them all.
   const [folds, setFolds] = useState(readNavFolds);
   const changeFolds = (next: NavFolds) => {
     setFolds(next);
     rememberNavFolds(next);
   };
-  const onFold = (key: string, open: boolean) => changeFolds({ ...folds, [key]: open });
+  const onFold = (key: string, open: boolean) => changeFolds({ ...readNavFolds(), [key]: open });
   const allFolds = navFolds(sections);
   const anyOpen = anyFoldOpen(folds, allFolds);
   const foldAllLabel = anyOpen ? "Collapse all sections" : "Expand all sections";
@@ -189,7 +192,7 @@ export const AppSidebar = memo(function AppSidebar({
             <NavSectionGroup
               key={section.label}
               section={section}
-              activeTo={active?.to}
+              activeTo={sidebarActiveTo(active, pins)}
               pins={pins}
               onTogglePin={onTogglePin}
               folds={folds}

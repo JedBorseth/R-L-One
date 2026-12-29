@@ -1,7 +1,8 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
-import { MAX_TAGS, ProductionTagsPrint } from "@/components/production/production-tag";
+import { ProductionTagsPrint } from "@/components/production/production-tag";
+import { MAX_TAGS } from "@/components/production/tag-limit";
 
 /**
  * A job's production tags (Trello card 103), one to a letter page, outside the job page's

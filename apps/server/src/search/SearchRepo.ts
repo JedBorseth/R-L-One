@@ -9,6 +9,7 @@ import {
   type SearchKind,
   type StaffUser,
   sizeSpellings,
+  withoutItemCode,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -46,7 +47,12 @@ const PHONE_KINDS: ReadonlySet<SearchKind> = new Set([
 
 /** The text typed, and how it is looked up. Case and accents are left to SQL's `search_text`. */
 const parseQuery = (query: string) => {
-  const text = query
+  // A board PO as its load tag shows it, the item's code after the number ("70158-Z1014A",
+  // Trello card 120): the PO number alone, typed on its own or among other words.
+  const text = withoutItemCode(query)
+    .split(/\s+/)
+    .map(withoutItemCode)
+    .join(" ")
     // As `search_text` does, but before the text is split into words: "21 x 38" is one.
     .replace(/["″“”]/g, "")
     // Only between plain numbers: "ZZP12X 4471" is a code and a number, not a size.

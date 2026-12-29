@@ -19,7 +19,8 @@ Purchasing → **Goods received**. Needs `purchasing.view`.
   short to ask the supplier to send the rest. See [Supplier follow-ups](supplier-follow-ups.md).
 - **Receipts**: filter by **Supplier code**, **PO no.**, **Received from** / **Received to**.
   Columns: **GRN**, **PO**, **Supplier**, **Received on**, **Advice no.**, **Lines**,
-  **Quantity**. Click a GRN to open it.
+  **Quantity**. Click a GRN to open it. A cancelled receipt stays on the list, marked
+  **Cancelled** with its quantity struck through.
 - **Receive by supplier** books one delivery note across several POs
   ([Receive by supplier](receive-by-supplier.md)).
 

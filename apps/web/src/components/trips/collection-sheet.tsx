@@ -1,17 +1,14 @@
-import {
-  type CollectionTrip,
-  TRIP_STATUS_LABELS,
-  type TripCollection,
-  tripLabel,
-} from "@rl-one/domain";
+import { type CollectionTrip, TRIP_STATUS_LABELS, tripLabel } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { AddressBlock, FactList, Letterhead, PrintSheet } from "@/components/print/print-page";
+import { supplierCalls } from "@/components/trips/collection-calls";
 import { formatDate, qty } from "@/lib/format";
 
 /**
- * A collection trip's collection sheet (OrderlineBOX PCKm031 SupplierSheet): for the driver,
- * each supplier in the order the truck calls, what to pick up there, and a box for who
- * handed it over. Fits one letter page.
+ * A collection trip's collection sheet: for the driver, each supplier in the order the truck
+ * calls, what to pick up there, and a box for who handed it over. Fits one letter page. With
+ * `supplierCode` it is one supplier's own sheet (OrderlineBOX PCKm031 SupplierSheet): only
+ * what the truck collects from them, each call keeping its number on the trip.
  */
 
 function Th({
@@ -41,17 +38,6 @@ function Td({
   );
 }
 
-/** The trip's collections as calls: one per run of lines from the same supplier. */
-export const supplierCalls = (collections: ReadonlyArray<TripCollection>) => {
-  const calls: Array<{ supplierCode: string; lines: Array<TripCollection> }> = [];
-  for (const c of collections) {
-    const last = calls[calls.length - 1];
-    if (last && last.supplierCode === c.supplierCode) last.lines.push(c);
-    else calls.push({ supplierCode: c.supplierCode, lines: [c] });
-  }
-  return calls;
-};
-
 export function CollectionSheetDocument({
   trip,
   supplierCode,
@@ -60,14 +46,22 @@ export function CollectionSheetDocument({
   /** Only this supplier's collections, for a supplier's own sheet. */
   readonly supplierCode?: string | undefined;
 }) {
-  const calls = supplierCalls(trip.collections).filter(
-    (c) => supplierCode === undefined || c.supplierCode === supplierCode,
-  );
+  // A call keeps its number on the trip on a supplier's own sheet: "call 3" is the truck's third.
+  const calls = supplierCalls(trip.collections)
+    .map((call, i) => ({ ...call, callNo: i + 1 }))
+    .filter((c) => supplierCode === undefined || c.supplierCode === supplierCode);
   const lines = calls.flatMap((c) => c.lines);
   const pallets = lines.reduce((n, l) => n + l.pallets, 0);
+  const supplierName = supplierCode === undefined ? undefined : lines[0]?.supplierName;
   return (
-    <PrintSheet label="Collection sheet" onePage>
-      <Letterhead title="Collection sheet" subtitle="Collect in this order.">
+    <PrintSheet
+      label={supplierName ? `Collection sheet for ${supplierName}` : "Collection sheet"}
+      onePage
+    >
+      <Letterhead
+        title="Collection sheet"
+        subtitle={supplierName ? `To collect from ${supplierName}.` : "Collect in this order."}
+      >
         <FactList
           className="sm:justify-end print:justify-end"
           facts={[
@@ -93,10 +87,10 @@ export function CollectionSheetDocument({
           </tr>
         </thead>
         <tbody>
-          {calls.flatMap((call, i) =>
+          {calls.flatMap((call) =>
             call.lines.map((l, j) => (
               <tr key={l.poLineId} className="break-inside-avoid">
-                <Td className="tabular font-semibold">{j === 0 ? i + 1 : ""}</Td>
+                <Td className="tabular font-semibold">{j === 0 ? call.callNo : ""}</Td>
                 <Td>{j === 0 && <AddressBlock address={l.collectFrom} />}</Td>
                 <Td className="tabular">
                   {l.poNo}/{l.lineNo}

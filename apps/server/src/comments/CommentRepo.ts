@@ -220,6 +220,16 @@ export class CommentRepo extends Context.Service<
 
       const add = Effect.fn("CommentRepo.add")(function* (user: StaffUser, input: AddCommentInput) {
         const record = yield* getRecord(input.kind, input.key);
+        if (input.again) {
+          const [last] = yield* selectComments(sql`c.id = (
+            SELECT max(id) FROM comments
+            WHERE record_kind = ${input.kind} AND record_key = ${record.key}
+              AND author_id = ${user.id} AND created_at > now() - interval '1 hour'
+          )`);
+          if (last?.body === input.body.trim()) {
+            return new CommentPosted({ comment: toComment(last), notNotified: [] });
+          }
+        }
         // Everyone in the conversation so far: who commented, and who was mentioned.
         const participants = yield* staffWhere(
           sql,

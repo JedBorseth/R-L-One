@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { newJob, stubPrint } from "./print-helpers.ts";
 import { newQuote, newTaxCode, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -420,6 +421,123 @@ test("warns that goods to another province take the customer's tax code until th
   await lines.getByRole("button", { name: "Save invoice" }).click();
   await expect(lines).toBeHidden();
   await expect(onInvoice).toHaveCount(0);
+});
+
+test("gives a delivery address its own delivery code and zone", async ({ page, request }) => {
+  const tax = await newTaxCode(request, 5);
+  const code = testCode();
+  const delivery = testCode();
+  const zone = testCode();
+  await rpc(request, "upsertReferenceCode", {
+    kind: "delivery_code",
+    code: delivery,
+    description: "ZZ North run",
+  });
+  await rpc(request, "upsertReferenceCode", { kind: "zone", code: zone, description: "ZZ Far" });
+  await rpc(request, "createCustomer", { code, name: "ZZ Zoned Ltd", taxCode: tax.code });
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  const panel = page.getByRole("tabpanel");
+  await panel.getByRole("button", { name: "Add address" }).click();
+  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ North Yard");
+  await dialog.getByLabel("City").fill("Zedton");
+  await choose(page, dialog, "Delivery code", `${delivery} · ZZ North run`);
+  await choose(page, dialog, "Zone", `${zone} · ZZ Far`);
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await expect(dialog).toBeHidden();
+  const card = panel.getByRole("region", { name: "Address 1" });
+  await expect(card).toContainText(`Delivery ${delivery}`);
+  await expect(card).toContainText(`Zone ${zone}`);
+
+  // The dialog opens on what was saved, and a code goes back to the customer's.
+  const openEdit = async () => {
+    await card.getByRole("button", { name: "Actions for ZZ North Yard" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+  };
+  await openEdit();
+  const edit = page.getByRole("dialog", { name: "Edit address 1" });
+  await expect(edit.getByRole("combobox", { name: "Delivery code" })).toContainText(delivery);
+  await choose(page, edit, "Zone", "The customer's zone");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(card).toContainText(`Delivery ${delivery}`);
+  await expect(card).not.toContainText(`Zone ${zone}`);
+
+  // A code retired in Setup stays on the address, and the address still takes other changes.
+  await rpc(request, "setReferenceCodeActive", {
+    kind: "delivery_code",
+    code: delivery,
+    active: false,
+  });
+  await page.reload();
+  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  await openEdit();
+  await expect(edit.getByRole("combobox", { name: "Delivery code" })).toContainText(delivery);
+  await edit.getByLabel("Phone").fill("555-0177");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(card).toContainText("555-0177");
+  await expect(card).toContainText(`Delivery ${delivery}`);
+});
+
+test("puts a delivery address in a US state in the US, and its BOL prints the country", async ({
+  page,
+  request,
+}) => {
+  // A made-up ZZ customer's job, to ship to the new address.
+  const { code, woNo } = await newJob(request);
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  const panel = page.getByRole("tabpanel");
+  await panel.getByRole("button", { name: "Add address" }).click();
+  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Stateside Yard");
+  await dialog.getByLabel("Address", { exact: true }).fill("5 ZZ Border Road");
+  await dialog.getByLabel("City").fill("Zedattle");
+  // The state says which country the address is in.
+  const country = dialog.getByRole("combobox", { name: "Country" });
+  await expect(country).toContainText("Canada (CA)");
+  await dialog.getByLabel("Province / state", { exact: true }).fill("wa");
+  await expect(country).toContainText("United States (US)");
+  // A state with the other country is refused.
+  await choose(page, dialog, "Country", "Canada (CA)");
+  const mismatch = dialog.getByText("WA is a US state: the country is US");
+  await expect(mismatch).toBeVisible();
+  await choose(page, dialog, "Country", "United States (US)");
+  await expect(mismatch).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await expect(dialog).toBeHidden();
+
+  const card = panel.getByRole("region", { name: "Address 1" });
+  await expect(card).toContainText("Zedattle WA");
+  await expect(card.getByText("US", { exact: true })).toBeVisible();
+  const [site] = await rpc<ReadonlyArray<{ readonly id: number; readonly country: string }>>(
+    request,
+    "listDeliveryAddresses",
+    { customerCode: code },
+  );
+  expect(site?.country).toBe("US");
+
+  // The BOL for goods shipped there prints the country under the address.
+  await rpc(request, "bookToStock", { woNo, quantity: 300 });
+  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
+    request,
+    "listDespatchableLines",
+    { customerCode: code },
+  );
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const { despatchNo: no } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+    customerCode: code,
+    deliveryAddressId: site?.id,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 300 }],
+  });
+  await stubPrint(page);
+  await page.goto(`/despatches/${no}/print`);
+  const note = page.getByRole("article", { name: `BOL ${no}` });
+  await expect(note).toContainText("5 ZZ Border Road");
+  await expect(note).toContainText("Zedattle WA");
+  await expect(note.getByText("US", { exact: true }).first()).toBeVisible();
 });
 
 test("adds a delivery address from order entry, warns about the missing PO, and orders to it", async ({

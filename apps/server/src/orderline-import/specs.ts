@@ -386,10 +386,12 @@ const importItemPrefixes = Effect.fn("OrderlineImport.itemPrefixes")(function* (
       "customers",
       code,
       Effect.gen(function* () {
-        if ((yield* ensureCustomer(run, code)) === null) return;
+        // The account's code now: staff may have changed it in RL One since it was imported.
+        const account = yield* ensureCustomer(run, code);
+        if (account === null) return;
         yield* run.sql`
           UPDATE customers SET item_prefix = ${prefix}
-          WHERE code = ${code} AND item_prefix IS NULL
+          WHERE code = ${account} AND item_prefix IS NULL
             AND NOT EXISTS (SELECT 1 FROM customers WHERE item_prefix = ${prefix})
         `;
       }),
@@ -411,6 +413,11 @@ const itemNoFor = (run: Run, specNo: number, customer: string) =>
       const taken = yield* run.sql`
         SELECT id FROM specs WHERE item_no = ${old}
         UNION ALL SELECT id FROM quotes WHERE item_no = ${old} OR reference = ${old}
+        UNION ALL
+        -- A number another item had; one this spec had itself is still its own.
+        SELECT f.spec_id FROM spec_former_item_nos f
+        WHERE f.former_item_no = ${old}
+          AND NOT EXISTS (SELECT 1 FROM specs s WHERE s.id = f.spec_id AND s.spec_no = ${specNo})
       `.pipe(Effect.flatMap(decodeIds));
       if (taken.length === 0) {
         if (run.oldItems.shared.has(specNo))

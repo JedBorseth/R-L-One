@@ -31,7 +31,8 @@ standard.
 
 ## Good to know
 
-- An operation's standard setup counts once, on its first booking.
+- An operation's standard setup counts once, on its first booking (one taken back in full by a
+  correction is passed over).
 - Hours available come from the [production calendar](production-calendar.md).
 - Hand work booked by crew has no hours, so it is left out.
 

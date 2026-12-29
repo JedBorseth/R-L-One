@@ -31,6 +31,7 @@ import {
   ShoppingBagIcon,
   SplitIcon,
   TimerOffIcon,
+  TriangleAlertIcon,
   TruckIcon,
   UndoIcon,
   WrenchIcon,
@@ -54,6 +55,13 @@ interface Queue {
  * the signed-in user's, whose CRM tasks "My follow-ups due" opens.
  */
 const queues = (today: string, email: string): ReadonlyArray<Queue> => [
+  {
+    key: "floorProblemsOpen",
+    label: "Shop floor problems",
+    detail: "reported from the tablets, not fixed",
+    icon: TriangleAlertIcon,
+    link: { to: "/floor-problems" },
+  },
   {
     key: "customerRequests",
     label: "Customer requests",

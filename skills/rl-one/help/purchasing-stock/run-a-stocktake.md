@@ -40,11 +40,32 @@ stocktake at a time.
 ## 3. Watch the progress
 
 **Progress** shows **Lines counted**, **Lines with a variance**, **Counters**, and with costs
-**Variance value** and **Book value**. The **Count list** shows each line's **Location**,
-**Part**, **Unit**, **Book**, **Now**, **Counted**, **Variance**, **Counts**, **Last counted**
-(and with costs **Unit cost**, **Variance value**). Filter: **All**, **Not counted**,
+**Variance value**, **Book value** and **Counted value**. The **Count list** shows each line's
+**Location**, **Part**, **Description**, **Unit**, **Book**, **Now**, **Counted**, **Variance**,
+**Counts**, **Last counted** (and with costs **Unit cost**, **Counted value**, **Variance
+value**). When finished stock is on
+the list it also shows **Customer ref**, the customer's own reference for the item; the printed
+sheets and the CSV export carry it too. Filter: **All**, **Not counted**,
 **Variances**, **Moved**. Stock found off the list shows under "Found during the count" with a
 book of 0. A count entered by mistake can be deleted from the counts list.
+
+## What the stocktake is worth
+
+Values need `costs.view` (Quoting, Purchasing / Stores, Accounts, Manager, Admin); without it
+they are left out of the screen, the print and the CSV.
+
+- **Counted value** is the stock counted, at each line's unit cost: the count times **Unit
+  cost**. Unit cost is the average cost of the line's pallets when the list was frozen, the
+  same cost **Book value** and **Variance value** use. For stock found during the count it is
+  the average cost of the part's pallets anywhere, or the part's own cost when it has none.
+- A line nobody has counted shows a dash, not $0.00, and adds nothing to the totals. A line
+  counted as 0 is worth $0.00.
+- Under each count sheet, **Sheet value** gives that sheet's book, counted and variance
+  values. It covers every line on the sheet, even when a filter hides some. Stock found during
+  the count has its own **Found stock value**.
+- **Counted value** under **Progress** is the whole stocktake.
+- The printed sheets carry the same figures, and the CSV has a **Counted value** column beside
+  **Sheet**, so a spreadsheet can total it by sheet.
 
 ## 4. Post
 
@@ -59,11 +80,16 @@ book of 0. A count entered by mistake can be deleted from the counts list.
 **Cancel stocktake** instead keeps the counts for reference, posts nothing, and frees its parts
 for a new stocktake. **Export CSV** downloads the count list.
 
+A line counted the same as its stock posts no movement. Each part's page lists the stocktakes
+it was on under **Stocktakes**, with its book, count and variance on each, so a count that found
+the stock right still shows there ([Inventory](stock.md#a-parts-page)).
+
 ## Coming from the old system
 
 Replaces stocktake sheets (`PCKp020`, `PCKp021`), Enter Stock Take (`PCKs007`), Import Stock
-Take (`PCKs028`) and the sheet valuations. Counts come in by scan or import, not sheet by sheet;
-posting needs no approval.
+Take (`PCKs028`) and the stocktake valuations (`PCKp029` finished parts, `PCKp030` material):
+the stocktake page values the stock counted by line, by count sheet and in total. Counts come
+in by scan or import, not sheet by sheet; posting needs no approval.
 
 ## Related
 

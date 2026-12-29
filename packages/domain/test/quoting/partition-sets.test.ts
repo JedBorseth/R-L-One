@@ -225,7 +225,9 @@ const ctx: QuotingContext = {
   board: fakeBoard,
   today: "2026-12-18",
 };
-const base = partitionEngine.defaults(ctx);
+// Quoted before slotted or die cut layouts (Trello card 121): no `cutting`, priced as saved
+// (partition-cutting.test.ts has card 121's rules).
+const { cutting: _cutting, ...base } = partitionEngine.defaults(ctx);
 const card = (patch: Partial<PartitionInputs> = {}): PartitionInputs =>
   partitionEngine.normalize(
     {
@@ -365,18 +367,18 @@ describe("partition engine: buying the board", () => {
     expect(roll(45)).toEqual([48, 250, 1250, 5]);
   });
 
-  it("converts several of one piece to a kit, so the job cuts them all", () => {
-    const kit = (long: number, layout: "sets" | "pieces") => {
+  it("converts a partition to one item, its pieces counted underneath, never a kit (card 121)", () => {
+    const item = (long: number, layout: "sets" | "pieces") => {
       const I = card({
         cellType: "custom",
         custom: { long, short: 0, manual: 0 },
         sheet: { ...base.sheet, layout },
       });
       const spec = partitionEngine.toSpec(I, partitionEngine.calc(I, ctx).columns[0]!, ctx);
-      return spec.kit?.pieces.map((p) => [p.key, p.perUnit]);
+      return [spec.kit, spec.piecesPerUnit, spec.partition?.pieces.map((p) => [p.key, p.perUnit])];
     };
-    expect(kit(3, "pieces")).toEqual([["long", 3]]);
-    expect(kit(1, "pieces")).toBeUndefined();
-    expect(kit(3, "sets")).toBeUndefined();
+    expect(item(3, "pieces")).toEqual([undefined, 3, [["long", 3]]]);
+    expect(item(1, "pieces")).toEqual([undefined, 1, [["long", 1]]]);
+    expect(item(3, "sets")).toEqual([undefined, undefined, [["long", 3]]]);
   });
 });

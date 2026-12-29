@@ -63,6 +63,7 @@ import {
   formatInteger,
   formatMoney,
   formatMoneyCompact,
+  formatMoneyIn,
   formatNumber,
   todayIso,
 } from "@/lib/format";
@@ -85,6 +86,8 @@ const despatchSearch = searchParams({
   customer: string,
   /** Ship this order: only its lines are listed, those ready picked ("Ship this order"). */
   order: number,
+  /** Open on this tab: "drafts" for the draft notes. */
+  tab: string,
   ...followSearch,
 });
 
@@ -341,7 +344,7 @@ const readyColumns = readyHelper.columns([
       return v === null ? (
         <span className="text-muted-foreground/60">—</span>
       ) : (
-        <span className="font-medium">{formatMoney(v)}</span>
+        <span className="font-medium">{formatMoneyIn(v, info.row.original.currencyCode)}</span>
       );
     },
     meta: { label: "Value ready", align: "right" },
@@ -516,7 +519,7 @@ function DespatchScreen() {
   const [openDespatch, setOpenDespatch] = useState<number | null>(null);
   /** The BOL just made here: its panel offers to ship another. */
   const [created, setCreated] = useState<number | null>(null);
-  const [tab, setTab] = useState("ready");
+  const [tab, setTab] = useState(search.tab === "drafts" ? "drafts" : "ready");
 
   // Drop selections for lines that are no longer ready (shipped, or the stock went).
   const selectedRows = readyRows?.filter((r) => selected.has(r.id)) ?? [];
@@ -766,6 +769,7 @@ function SelectionBar({
   readonly onDespatch: () => void;
 }) {
   const first = rows[0];
+  // One BOL is in one currency: the server refuses to mix them.
   const value = rows.reduce((sum, r) => sum + (r.valueReady ?? 0), 0);
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4 md:left-[var(--sidebar-width)]">
@@ -776,7 +780,7 @@ function SelectionBar({
         <span className="text-muted-foreground hidden sm:inline">
           {first?.customerName}
           {first && <> · {first.deliverTo}</>}
-          {prices && <> · {formatMoney(value)}</>}
+          {prices && <> · {formatMoneyIn(value, first?.currencyCode ?? "CAD")}</>}
         </span>
         <Button variant="ghost" size="sm" onClick={onClear} aria-label="Clear selection">
           <XIcon />
@@ -805,11 +809,14 @@ function DespatchStats({
   /** The despatches confirmed this week. */
   const thisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
   const ready = readyRows?.filter((r) => r.shipQty > 0);
-  const readyValue = ready?.reduce((s, r) => s + (r.valueReady ?? 0), 0);
+  const readyValue = ready?.reduce((s, r) => s + (r.valueReadyCad ?? 0), 0);
   const readyQty = ready?.reduce((s, r) => s + r.shipQty, 0);
   const customers = ready ? new Set(ready.map((r) => r.customerCode)).size : undefined;
   const late = readyRows?.filter((r) => r.dueBucket === "late");
-  const thisWeekValue = thisWeek?.reduce((s, d) => s + (d.invoiceTotal ?? 0), 0);
+  const thisWeekValue = thisWeek?.reduce(
+    (s, d) => s + (d.invoiceTotal ?? 0) * (d.invoiceExchangeRate ?? 1),
+    0,
+  );
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -828,7 +835,7 @@ function DespatchStats({
           label="Value ready"
           icon={CoinsIcon}
           value={readyValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(readyValue)}
-          footer="At order prices, stock on hand"
+          footer="In C$ at order prices, stock on hand"
         />
       ) : (
         <StatCard
@@ -858,7 +865,7 @@ function DespatchStats({
           thisWeekValue === undefined
             ? undefined
             : prices
-              ? `${formatMoney(thisWeekValue)} invoiced since ${formatDate(weekStart)}`
+              ? `${formatMoney(thisWeekValue)} invoiced, in C$, since ${formatDate(weekStart)}`
               : `since ${formatDate(weekStart)}`
         }
       />

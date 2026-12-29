@@ -424,8 +424,9 @@ default `oversPct` is 0 and migration `20261229010500_quoting_overs_zero` set a 
 (any other stored value was set by hand and stays). A per-line overs typed on a quote still
 works for the quote's own sheet count (Convert never carries overs to the job; see "No overs"
 under Convert). With no overs, the notes and sheet-to-order lines print the sheets with no "+ 0% overs".
-Overs change only the sheets to order, never a quote price, except on a partition with "Cost
-from ordered sheets" ticked: there material is the ordered sheets (overs included) × $/MSF, so
+Overs change only the sheets to order, never a quote price, except on a partition saved before
+card 121 with "Cost from ordered sheets" ticked (a partition quoted slotted or die cut prices
+the sheets it uses, not the sheets ordered; see "Partition cutting"): there material is the ordered sheets (overs included) × $/MSF, so
 dropping overs lowers that cost about in proportion, unless the smaller ordered MSF falls into
 a dearer $/MSF bracket, which can raise it.
 
@@ -436,6 +437,12 @@ drafting), a title, inputs, results, manual price overrides keyed by quantity, n
 customer and for staff, a requirements page (blocks), a status (`draft`, `sent`, `won`, `lost`)
 and an approval status (`none`, `submitted`, `approved`, `changes`, `rejected`). `quote_events`
 records each step with who and when.
+
+**Size.** Every save stores the size the quote's engine describes (`describe().dims`, inside
+dimensions) in `quotes.length_16ths`, `width_16ths` and `depth_16ths`, beside `description`;
+null when the type has no size (kitting, a laminated sheet) or no length and width are typed.
+`searchQuotesBySize` reads them, so Items by size lists the quotes not yet made into items
+under the items (the old system's `PCKe027`, where a quote is a spec).
 
 **Quote numbers.** A quote takes the number its item will have: the customer's letters + that
 customer's own count from 1000, shared with items entered without a quote (CPP1000, CPP1001). The
@@ -460,16 +467,19 @@ every customer (CONTRACT-10 round 22) is gone.
   and `quote_no`.
 
 **Approval.** With `approval.required = "all"` and at least one approver named, a quote needs
-approval unless its author is an approver or its largest break total is under
-`autoApproveUnder`. Until it is approved it cannot be marked sent or won, printed for the
-customer, or converted. The author submits it (with a note); an approver approves, sends it back
-with comments, or rejects it. While submitted, only an approver can edit it. Editing an approved
-quote's inputs or prices as a non-approver puts it back to `none` (event
-`edited_after_approval`). Approvers see each break's margin and a warning under
-`minMarginPct`. With no approvers named, nothing needs approval. An approver is someone named
-in the settings **who also holds `quotes.approve`** (docs/auth.md): a named user whose roles
-lack it can neither decide, edit or withdraw a submitted quote nor see the "awaiting my
-approval" queue. (An author named as an approver still needs no approval for their own quotes.)
+approval unless whoever priced it is an approver or its largest break total is under
+`autoApproveUnder`. Whoever priced it is its author, until someone who isn't an approver
+changes its customer, inputs or prices (`quotes.priced_by`; blank for the author, as on every
+quote made before the column). A change by someone named as an approver at the time leaves it
+as it was: an approver who edits a rep's quote still approves it. Until it is approved it
+cannot be marked sent or won, printed for the customer, or converted. The author submits it
+(with a note); an approver approves, sends it back with comments, or rejects it. While
+submitted, only an approver can edit it. Editing an approved quote's inputs or prices as a
+non-approver puts it back to `none` (event `edited_after_approval`). Approvers see each break's
+margin and a warning under `minMarginPct`. With no approvers named, nothing needs approval. An
+approver is someone named in the settings **who also holds `quotes.approve`** (docs/auth.md): a
+named user whose roles lack it can neither decide, edit or withdraw a submitted quote nor see
+the "awaiting my approval" queue. (They still need no approval for their own quotes.)
 
 **Sending and requoting** (rl-erp round 26). Staff email the quote from their own mailbox
 (printed to PDF, or "Copy quote text" in the send dialog) and record the send: Mark sent asks
@@ -688,10 +698,10 @@ its own). So:
   first) or a bought-in part; a part's supplier and buying terms are set on the item afterwards.
   Components are refused on other quote types and on a bought-in conversion.
 - **Pieces.** A product of pieces that each need their own blank and sheet becomes a kit of an
-  item per piece (`toSpec().kit`): a partition's long and short pieces when each is on its own
-  sheet (whole partitions on one sheet, and a divider pad, stay one item), and a custom quote with two or more board lines (one item per line
-  with a sheet). Several of one piece a unit (a custom line at 2 pieces a unit, a partition of
-  long pieces only) are a kit of that one piece, so its job orders and times them all. Each piece
+  item per piece (`toSpec().kit`): a custom quote with two or more board lines (one item per line
+  with a sheet). A partition is never a kit (Trello card 121): it is one item, its pieces
+  underneath (see "Partition cutting"). Several of one piece a unit (a custom line at 2 pieces a
+  unit) are a kit of that one piece, so its job orders and times them all. Each piece
   item is for the same customer and carries its blank, number out,
   ordered sheet, board, die cut and the steps that cut it, with no depth, so its job prints a
   flat docket and Board to order proposes its board. Its quantity breaks are the kit's times the
@@ -839,6 +849,56 @@ Pads are one piece and lay out as before. `types/partition/sets.ts`:
   partitions a sheet), not a kit of pieces (docs/departures.md, "Partition sheet layout"): a
   step counted in pieces runs at pieces an hour ÷ the pieces it makes a partition. The stock
   sheets card still ranks sheets by each piece's number up.
+
+### Partition cutting
+
+Trello card 121 (December 2026): every partition is one item with one price, and its long and
+short pieces are tracked underneath. This replaces OrderlineBOX's partition kits. A partition
+quote's **Cutting** section picks one of four layouts (`PartitionInputs.cutting`,
+`types/partition/dies.ts`):
+
+| Cut | Pieces | What it means |
+| --- | --- | --- |
+| Slotted | together | Every piece of a partition in strips on one sheet ("Partition sheet layout"), no trim. |
+| Slotted | separately | A sheet for each piece (often a stock sheet), no trim. |
+| Die cut | together | One die making one or more whole partitions; the sheet is the die plus trim. |
+| Die cut | separately | A die for each piece, each with its own number out; the two need not match. |
+
+- **New quotes.** A new partition starts on chipboard, die cut, pieces together, as rl-erp's
+  does (chipboard always die cut, round 18). Switching to corrugated makes it slotted, as
+  rl-erp's slotter tick does; switching back makes it die cut. Either can be changed after.
+- **Trim.** Slotted has none. Die cut has **Trim round the die (each side)**, 0.5" by default
+  (Quoting rates, "Die trim, each side"), so a 20 × 25 die runs on a 21 × 26 sheet. On a custom
+  sheet the die fits within the largest sheet less the trim; on a stock sheet the die fits inside
+  the trim; off a chipboard roll the sheet is a roll width wide and the die's length plus trim
+  long. **Number out on the die** fixes each piece's die (die cut separately); blank = worked out,
+  the most compact grid.
+- **Board.** Corrugated takes a stock sheet that fits or a custom sheet up to the stock sheet
+  size; chipboard takes the stocked roll width and cut length with the least waste (chipboard is
+  never custom board). Chipboard may be slotted: the card's chipboard example has no trim.
+- **Spoilage.** Stock sheets add **Stock sheet spoilage** (5%, Quoting rates) to the sheets to
+  order; ordered (custom) sheets and roll footage add none. Spoilage is not priced: the price
+  carries rl-erp's waste on the layout (10%) as its allowance, as rl-erp does.
+- **Price.** Board is the whole sheets the job uses, ⌈partitions × pieces ÷ number up⌉ ×
+  sheet area × (1 + waste) × $/MSF (chipboard: the roll footage used, by the pound). "Cost from
+  ordered sheets" is not offered. Die cut separately with different pieces needs two dies: the
+  second has its own one-time charge (**New die, short pieces**) and the die cutter's set-up
+  counts twice. The cutting decides the machines: slotted runs on the slotter, die cut on the
+  die cutter.
+- **The card's example** (domain test `partition-cutting.test.ts`): 1,000 of a 12 × 10 × 10,
+  12 cell (2 long + 3 short pieces) is 250 sheets of 40 × 54 slotted together; 334 sheets of
+  25 × 31 and 375 of 21 × 41 die cut separately at 6 and 8 out; chipboard on a 42" roll, 4 up at
+  54" long, 250 cuts = 1,125 ft.
+- **Convert.** One item, never a kit. Together: the item's blank is the first piece and its
+  number out the partitions a sheet. Separately: the long pieces are the item's blank, number out
+  and sheet, the short pieces its second component (`blank2_*`, `sheet2_*`), each with how many a
+  partition takes (`pieces_per_unit`, `pieces2_per_unit`), so Board to order proposes each
+  piece's sheets, and the job sheet and job board show each. The item keeps the pieces and
+  sheets (`spec_versions.partition_pieces`), listed on the item page under **Partition pieces**
+  and on the job sheet's Partition band with the job's sheets. Route steps run in partitions an
+  hour; the slotter and die cutter get a step per piece when the pieces are cut separately.
+- **Saved quotes** (no `cutting`) keep their prices and layout until someone requotes them with
+  **Quote it slotted or die cut**, which picks the cutting from the machines ticked.
 
 ### Stock sheets
 
@@ -1026,16 +1086,28 @@ needs `prices.view`.
   `setSpecPalletPrice` (`prices.edit`) changes it in place at any status, as the minimum order
   values are; new versions and copies take it. A requote that says nothing about pallets leaves
   the item's price as it is. A kit has one for the kit; its pieces have none.
+- **Applying the default to items** (Trello card 123, December 2026). Staff: "make the standard
+  pallet charge for all items $12 each". Items imported from the old system and from old quotes
+  have none. **Apply to items**, beside the pallet prices on Setup › Quoting rates, gives existing
+  items the saved default's price in one go: **only items with no pallet charge** (the default
+  choice) or **all items**, which also replaces free and other prices. The dialog counts the items
+  each choice changes first (`countItemPalletCharges`). `applyItemPalletCharge` needs
+  `setup.edit` and `prices.edit` (managers and admins) and refuses a price that is no longer the
+  default's. It changes every version that is not dead of each item that is not archived, in
+  place as `setSpecPalletPrice` does; order lines keep the copy they took and invoices stay as
+  billed. The change-history trigger records each version in its item's History under whoever
+  applied it. `apps/server/src/quoting/ItemPalletCharges.ts`.
 - **The order.** `SalesOrderRepo.insertLine`, which every way of entering a line goes through,
   copies the item's price onto the line (`sales_order_lines.pallet_price`), so a later change to
-  the item leaves it alone. Staff with `prices.edit` change it on the line. The order's Charges
+  the item leaves it alone. Staff with `prices.edit` change it on the line. Putting the line on
+  another item or version at the new item's price takes its price per pallet too. The order's Charges
   panel and the acknowledgement show `palletEstimate`: whole pallets of the line's quantity × the
   price, labelled an estimate and left out of the total. It is worked out when shown, so it follows
   an amended quantity. With no quantity per pallet it is the price alone.
 - **The invoice** (`DespatchService.palletCharges`). A despatch's invoice gets a "Pallets" charge
   line per order and price, with the pallets as its quantity. A line's pallets are its typed count,
-  else the stock pallets it came from, as on the BOL; the consignment's own count has the last word,
-  so a pallet two lines share is billed once, at the dearer price (`palletsToBill`). Each part
+  else the stock pallets it came from, and the BOL counts the same; the consignment's own count,
+  typed for the whole BOL or by its pallet breakdown, has the last word, so a pallet two lines share is billed once, at the dearer price (`palletsToBill`). Each part
   shipment or call-off bills its own. Make-only lines and free pallets bill none, and so does a
   drop-ship with no count typed: add it by hand. The line is a charge like any other (tax, the
   charges total, credit notes, the accounting export). Its count can be corrected while the
@@ -1126,7 +1198,10 @@ a % per customer (with a reason whenever it differs), is checked for impact (rev
 board cost increase), then approved: it sets those customers' selling prices (spec
 quantity-break prices and customer price bands) to the new prices, keeping what it changed so it
 can be undone, and takes effect on its effective date (orders dated before it keep the old
-prices). This is the old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
+prices). A raised price is rounded as staff and the customer read it: per the item's price unit
+(each, per 100, per 1,000) by the unit price rule above, and a lot's total to the cent. A draft
+saved over one somebody else has changed since it was opened is refused (`seen`). This is the
+old system's "Selling Prices - Global Change" done rl-erp's way. A letter for
 each customer, with their prices before and after, prints from the increase, and order lines can
 be rolled back to the old price as an exception (docs/departures.md, "Price increases
 can be undone, and take effect on their date").
@@ -1138,7 +1213,8 @@ lists each grade's prices before and after. A customer increase (`PCKm004`) can 
 one style, corrugated or non-corrugated products (the style's flag), live or pending specs
 (`specStatus`), specs with stock on hand, and specs raised before a date; a customer price list
 follows its part's spec, and with any limit a list for a part with no spec is left alone.
-Prospects can be covered only when the increase includes them (`includeProspects`).
+Prospects can be covered only when the increase includes them (`includeProspects`). The impact of
+a limited increase counts only the sales of the items it raises.
 
 A customer increase can also be **recorded only** (`recordOnly`), for one the prices already
 include, such as an increase from before RL One: recording it changes no price and sends no
@@ -1162,7 +1238,7 @@ increase, and an item's last order (docs/sales.md, "The last order and the incre
   margin field and (if it has its own rate table) a rates editor in `components/quotes/types/`, registered in
   `QUOTE_TYPE_UI` and `RATES_EDITORS`, and a mapping in `apps/server/src/import-rl-erp/rates.ts`
   if rl-erp has the table.
-- A submitted quote can be taken back by its author or an approver (`withdrawQuote`).
+- A submitted quote can be taken back by its author, whoever priced it or an approver (`withdrawQuote`).
 
 ## Importing from rl-erp
 

@@ -13,6 +13,7 @@ import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
+import { palletPriceText } from "@/lib/pallet-charge";
 import { decideOrderLinePriceChangeAtom, outdatedOrderLinesQuery } from "@/rpc/item-versions";
 import { changeOrderLineItemAtom, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
@@ -281,6 +282,10 @@ function PriceChangeNotice({ change }: { readonly change: OrderLinePriceChange }
     change.oldPrice !== null && change.newPrice !== null
       ? `: ${unitPrice(change.oldPrice, change.priceUnitCode)} now, ${unitPrice(change.newPrice, change.priceUnitCode)} for ${change.toPartNo}`
       : "";
+  const pallets =
+    change.oldPalletPrice !== change.newPalletPrice
+      ? `. Pallets: ${palletPriceText(change.oldPalletPrice)} now, ${palletPriceText(change.newPalletPrice)} for ${change.toPartNo}`
+      : "";
   return (
     <div
       role="status"
@@ -290,7 +295,7 @@ function PriceChangeNotice({ change }: { readonly change: OrderLinePriceChange }
       <BadgeDollarSignIcon className="size-4 shrink-0" />
       <span className="flex-1">
         <span className="font-medium">Line {change.lineNo}: price change awaiting approval</span>
-        {`${prices}. Switched from ${change.fromPartNo}${change.requestedBy ? ` by ${change.requestedBy}` : ""} on ${formatDate(change.requestedAt)}; the line keeps its price until it is approved.`}
+        {`${prices}${pallets}. Switched from ${change.fromPartNo}${change.requestedBy ? ` by ${change.requestedBy}` : ""} on ${formatDate(change.requestedAt)}; the line keeps its price until it is approved.`}
       </span>
       {canCall("decideOrderLinePriceChange") && (
         <span className="flex gap-2">

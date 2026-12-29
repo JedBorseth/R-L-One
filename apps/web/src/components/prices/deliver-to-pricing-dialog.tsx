@@ -2,11 +2,13 @@ import { useAtomSet } from "@effect/atom-react";
 import {
   type CustomerPrice,
   type DeliverToPricing,
+  keptPriceEach,
   marginPctOf,
   markupPctOf,
   priceFromMarginPct,
   priceFromMarkup,
   recostedPrice,
+  shownPriceEach,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { CalculatorIcon } from "lucide-react";
@@ -97,14 +99,17 @@ function PricingBody({
   readonly onDone: () => void;
 }) {
   const [prices, setPrices] = useState<ReadonlyArray<string>>(() =>
-    pricing.bands.map((b) => String(b.priceEach)),
+    pricing.bands.map((b) => String(shownPriceEach(b.priceEach))),
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const approve = useAtomSet(approveDeliverToPricesAtom, { mode: "promiseExit" });
   const parsed = useMemo(
-    () => prices.map((p) => (p.trim() === "" ? Number.NaN : Number(p))),
-    [prices],
+    () =>
+      prices.map((p, i) =>
+        p.trim() === "" ? Number.NaN : keptPriceEach(Number(p), [pricing.bands[i]!.priceEach]),
+      ),
+    [prices, pricing.bands],
   );
   const setAt = (i: number, value: string) =>
     setPrices((all) => all.map((p, j) => (j === i ? value : p)));
@@ -194,6 +199,11 @@ function PricingBody({
             })}
           </TableBody>
         </Table>
+        {pricing.currencyCode === "USD" && (
+          <p className="text-muted-foreground text-xs">
+            Prices and costs are in US dollars. Costs are converted at the US$ selling rate.
+          </p>
+        )}
         {pricing.bands.some((b) => b.costEach === null) && (
           <p className="text-muted-foreground text-xs">
             A band with no cost: the item has no costed quantity break. Cost the item first.
@@ -215,7 +225,9 @@ function PricingBody({
             setPrices(
               pricing.bands.map((b, i) =>
                 b.approvedCostEach !== null && b.costEach !== null
-                  ? String(recostedPrice({ ...b, priceEach: parsed[i] ?? b.priceEach }))
+                  ? String(
+                      shownPriceEach(recostedPrice({ ...b, priceEach: parsed[i] ?? b.priceEach })),
+                    )
                   : (prices[i] ?? ""),
               ),
             )

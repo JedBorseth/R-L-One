@@ -10,6 +10,7 @@ import {
   CheckCheckIcon,
   SettingsIcon,
   SmartphoneIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -55,6 +56,8 @@ const headline = (n: Notification) => {
       return { who, what: "gave you a follow-up on", where: n.recordLabel };
     case "due":
       return { who: "Follow-up due", what: "on", where: n.recordLabel };
+    case "problem":
+      return { who: "Problem reported", what: "on", where: n.recordLabel };
   }
 };
 
@@ -174,6 +177,8 @@ export function NotificationBell() {
                       >
                         {n.kind === "due" ? (
                           <CalendarClockIcon className="size-3.5" />
+                        ) : n.kind === "problem" ? (
+                          <TriangleAlertIcon className="size-3.5" />
                         ) : (
                           initials(who)
                         )}

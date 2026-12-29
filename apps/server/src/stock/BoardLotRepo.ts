@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { LEFTOVERS_FROM } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -35,6 +36,12 @@ export interface MarkRackTrimInput {
   readonly woNo: number;
   readonly poRef: string | null;
   readonly note?: string;
+}
+
+/** The board issued to a job its leftovers were cut from, and how many of its sheets. */
+export interface LeftoversFrom {
+  readonly partId: number;
+  readonly sheets: number;
 }
 
 const decodeLots = Schema.decodeUnknownEffect(Schema.Array(BoardLot));
@@ -56,6 +63,8 @@ const decodeFromPart = Schema.decodeUnknownEffect(
       partNo: Schema.String,
       kind: Schema.String,
       isTrim: Schema.Boolean,
+      width16ths: Schema.NullOr(Schema.Int),
+      length16ths: Schema.NullOr(Schema.Int),
     }),
   ),
 );
@@ -105,6 +114,7 @@ export class BoardLotRepo extends Context.Service<
     readonly setSettings: (input: TrimSettings) => Effect.Effect<TrimSettings>;
     readonly moveToTrim: (
       input: MoveToTrimInput,
+      leftoversFrom?: LeftoversFrom,
     ) => Effect.Effect<
       TrimMove,
       NotFound | InvalidState | ValidationFailed | InsufficientStock,
@@ -320,7 +330,7 @@ export class BoardLotRepo extends Context.Service<
       });
 
       const moveToTrim = Effect.fn("BoardLotRepo.moveToTrim")(
-        function* (input: MoveToTrimInput) {
+        function* (input: MoveToTrimInput, leftoversFrom?: LeftoversFrom) {
           const reason = input.reason?.trim() ?? "";
           const cutOff = yield* settings;
           const below = trimBelowCutOff(cutOff, input);
@@ -340,7 +350,7 @@ export class BoardLotRepo extends Context.Service<
                 message: "Name the job the leftovers are from",
               });
             }
-            if (input.fromPartId !== undefined || input.fromQuantity !== undefined) {
+            if (input.fromPartId !== undefined) {
               return yield* new ValidationFailed({
                 message: "A job's leftovers take no stock board: they were issued to the job",
               });
@@ -350,6 +360,17 @@ export class BoardLotRepo extends Context.Service<
             `.pipe(Effect.flatMap(decodeJob), Effect.orDie);
             if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
             if (poRef === undefined) poRef = null;
+            if (leftoversFrom === undefined) {
+              const [from] = yield* sql<{ partId: number | null }>`
+                SELECT ${sql.literal(LEFTOVERS_FROM(String(job.woNo), String(input.materialId)))}
+                  AS "partId"
+              `.pipe(Effect.orDie);
+              fromPartId = from?.partId ?? null;
+              fromQuantity = input.fromQuantity ?? input.quantity;
+            } else {
+              fromPartId = leftoversFrom.partId;
+              fromQuantity = leftoversFrom.sheets;
+            }
           } else {
             if (input.fromPartId === undefined) {
               return yield* new ValidationFailed({ message: "Choose the stock board to trim" });
@@ -365,7 +386,8 @@ export class BoardLotRepo extends Context.Service<
               });
             }
             const [from] = yield* sql`
-              SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim"
+              SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim",
+                     deckle_16ths AS "width16ths", chop_16ths AS "length16ths"
               FROM parts WHERE id = ${input.fromPartId}
             `.pipe(Effect.flatMap(decodeFromPart), Effect.orDie);
             if (!from) {
@@ -378,6 +400,33 @@ export class BoardLotRepo extends Context.Service<
             }
             fromPartId = from.id;
             fromQuantity = Math.round((input.fromQuantity ?? input.quantity) * 100) / 100;
+            if (!Number.isInteger(fromQuantity)) {
+              return yield* new ValidationFailed({
+                message: "Stock board is taken in whole sheets",
+              });
+            }
+            if (from.width16ths !== null && from.length16ths !== null) {
+              const across = Math.max(from.width16ths, from.length16ths);
+              const along = Math.min(from.width16ths, from.length16ths);
+              const size = `${from.width16ths / 16} × ${from.length16ths / 16} in`;
+              if (
+                Math.max(input.width16ths, input.length16ths) > across ||
+                Math.min(input.width16ths, input.length16ths) > along
+              ) {
+                return yield* new ValidationFailed({
+                  message: `The trimmed size is bigger than the ${size} sheet it is cut from`,
+                });
+              }
+              const most = Math.floor(
+                (fromQuantity * from.width16ths * from.length16ths) /
+                  (input.width16ths * input.length16ths),
+              );
+              if (input.quantity > most) {
+                return yield* new ValidationFailed({
+                  message: `${fromQuantity} ${fromQuantity === 1 ? "sheet" : "sheets"} of ${size} can't make ${input.quantity} trimmed sheets of that size: at most ${most}`,
+                });
+              }
+            }
             const fromPo =
               input.fromPoRef === undefined
                 ? sql`true`
@@ -470,7 +519,9 @@ export class BoardLotRepo extends Context.Service<
       const toRack = Effect.fn("BoardLotRepo.toRack")(
         function* (partId: number, poRefText: string | null) {
           const [part] = yield* sql`
-            SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim" FROM parts WHERE id = ${partId}
+            SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim",
+                   deckle_16ths AS "width16ths", chop_16ths AS "length16ths"
+            FROM parts WHERE id = ${partId}
           `.pipe(Effect.flatMap(decodeFromPart), Effect.orDie);
           if (!part) return yield* new NotFound({ entity: "Part", key: String(partId) });
           if (!part.isTrim) {

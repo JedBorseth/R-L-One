@@ -7,10 +7,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { ListHead } from "@/components/data-table/frozen";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { ListReportBar } from "@/components/report/list-report-bar";
+import type { ReportColumn } from "@/components/report/report";
 import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,13 +26,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { yesNo } from "@/lib/csv";
 import { formatNumber, qty, text } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { wholeListAtom } from "@/lib/paged-list";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { locationCodesAtom, stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
-
-const LIMIT = 500;
 
 const customerLocationSearch = searchParams({
   customer: string,
@@ -97,10 +100,31 @@ const reportColumns: ReadonlyArray<Column<CustomerLocationStockLine>> = [
   { header: "Free", cell: (l) => qty(l.free), numeric: true },
 ];
 
+/** The report as a CSV: the columns on screen as plain values, and the customer's name. */
+const csvColumns: ReadonlyArray<ReportColumn<CustomerLocationStockLine>> = [
+  { header: "Customer", value: (l) => l.customerCode },
+  { header: "Customer name", value: (l) => l.customerName },
+  { header: "Area", value: (l) => l.areaCode },
+  { header: "Part", value: (l) => l.partNo },
+  { header: "Description", value: (l) => l.description },
+  { header: "Customer ref", value: (l) => l.customerRef },
+  { header: "Location", value: (l) => l.locationCode },
+  { header: "At customer", value: (l) => yesNo(l.locationCustomerCode !== null) },
+  { header: "Pallets", value: (l) => l.pallets },
+  { header: "Stock", value: (l) => l.physical },
+  { header: "Allocated", value: (l) => l.allocated },
+  { header: "Free", value: (l) => l.free },
+];
+
+/** "A to B", "from A" or "up to B": a From/To pair as the line over the report says it. */
+const rangeText = (from: string | undefined, to: string | undefined) =>
+  from && to ? `${from} to ${to}` : from ? `from ${from}` : `up to ${to}`;
+
 /**
  * Customer Location Stock (`PCKp048`) and Transfer Customer Location Stock (`PCKt019`):
  * customers' finished stock per location, at RL and at the customers' own sites. With one
- * customer chosen, stock can be moved to another location.
+ * customer chosen, stock can be moved to another location. The report lists every row, a page
+ * at a time, downloads as CSV and prints (the old report's CSV and PDF).
  */
 function CustomerLocationStockPage() {
   const search = Route.useSearch();
@@ -110,8 +134,9 @@ function CustomerLocationStockPage() {
   const { canCall } = useAccess();
 
   const customerCode = accountCode(search.customer);
-  const atom = RlOneClient.query(
-    "customerLocationStock",
+  // Every row that matches, a page at a time: the list has no cap.
+  const atom = wholeListAtom(
+    "pageCustomerLocationStock",
     {
       ...(customerCode ? { customerCode } : {}),
       ...(search.areaFrom ? { areaFrom: search.areaFrom } : {}),
@@ -119,10 +144,20 @@ function CustomerLocationStockPage() {
       ...(search.locFrom ? { locationFrom: search.locFrom } : {}),
       ...(search.locTo ? { locationTo: search.locTo } : {}),
       ...(search.sites ? { customerLocationsOnly: true } : {}),
-      limit: LIMIT,
     },
-    { reactivityKeys: [stockKey] },
+    { reactivityKeys: [stockKey], rowKey },
   );
+  // What the report was run for: printed over the table, where the filters do not print.
+  const criteria = [
+    customerCode ? `Customer ${customerCode}` : "Every customer",
+    ...(search.areaFrom || search.areaTo
+      ? [`Areas ${rangeText(search.areaFrom, search.areaTo)}`]
+      : []),
+    ...(search.locFrom || search.locTo
+      ? [`Locations ${rangeText(search.locFrom, search.locTo)}`]
+      : []),
+    ...(search.sites ? ["Only at customers' sites"] : []),
+  ];
   const canTransfer = canCall("transferCustomerLocationStock") && customerCode !== undefined;
 
   const upper = (value: string) => value.trim().toUpperCase() || undefined;
@@ -135,7 +170,7 @@ function CustomerLocationStockPage() {
         <Link
           to="/stock/locations"
           search={{ view: "bin" }}
-          className="text-primary text-sm underline-offset-4 hover:underline"
+          className="text-primary text-sm underline-offset-4 hover:underline print:hidden"
         >
           Stock by warehouse bin
         </Link>
@@ -143,76 +178,88 @@ function CustomerLocationStockPage() {
     >
       <Section title="Stock by customer and location">
         <div className="space-y-4">
-          <FilterBar>
-            <CustomerCodeFilter
-              value={search.customer}
-              onChange={(customer) => setSearch({ customer })}
-            />
-            <SearchFilter
-              label="From area"
-              value={search.areaFrom ?? ""}
-              placeholder="Sales area"
-              className="grid w-full gap-1.5 sm:w-32"
-              onChange={(next) => setSearch({ areaFrom: upper(next) })}
-            />
-            <SearchFilter
-              label="To area"
-              value={search.areaTo ?? ""}
-              placeholder="Sales area"
-              className="grid w-full gap-1.5 sm:w-32"
-              onChange={(next) => setSearch({ areaTo: upper(next) })}
-            />
-            <SearchFilter
-              label="From location"
-              value={search.locFrom ?? ""}
-              placeholder="Location"
-              className="grid w-full gap-1.5 sm:w-32"
-              onChange={(next) => setSearch({ locFrom: upper(next) })}
-            />
-            <SearchFilter
-              label="To location"
-              value={search.locTo ?? ""}
-              placeholder="Location"
-              className="grid w-full gap-1.5 sm:w-32"
-              onChange={(next) => setSearch({ locTo: upper(next) })}
-            />
-            <CheckboxFilter
-              label="Only at customers' sites"
-              checked={search.sites === true}
-              onChange={(sites) => setSearch({ sites: sites || undefined })}
-            />
-          </FilterBar>
+          {/* The filters do not print: the line over the table says what was asked for. */}
+          <ListHead className="print:hidden">
+            <FilterBar>
+              <CustomerCodeFilter
+                value={search.customer}
+                onChange={(customer) => setSearch({ customer })}
+              />
+              <SearchFilter
+                label="From area"
+                value={search.areaFrom ?? ""}
+                placeholder="Sales area"
+                className="grid w-full gap-1.5 sm:w-32"
+                onChange={(next) => setSearch({ areaFrom: upper(next) })}
+              />
+              <SearchFilter
+                label="To area"
+                value={search.areaTo ?? ""}
+                placeholder="Sales area"
+                className="grid w-full gap-1.5 sm:w-32"
+                onChange={(next) => setSearch({ areaTo: upper(next) })}
+              />
+              <SearchFilter
+                label="From location"
+                value={search.locFrom ?? ""}
+                placeholder="Location"
+                className="grid w-full gap-1.5 sm:w-32"
+                onChange={(next) => setSearch({ locFrom: upper(next) })}
+              />
+              <SearchFilter
+                label="To location"
+                value={search.locTo ?? ""}
+                placeholder="Location"
+                className="grid w-full gap-1.5 sm:w-32"
+                onChange={(next) => setSearch({ locTo: upper(next) })}
+              />
+              <CheckboxFilter
+                label="Only at customers' sites"
+                checked={search.sites === true}
+                onChange={(sites) => setSearch({ sites: sites || undefined })}
+              />
+            </FilterBar>
+          </ListHead>
           {canCall("transferCustomerLocationStock") && customerCode === undefined && (
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-sm print:hidden">
               Choose a customer to move its stock to or from another location.
             </p>
           )}
           <QueryView atom={atom}>
-            {(lines) =>
-              canTransfer ? (
-                <ClientOnly
-                  fallback={
-                    <DataTable
-                      rows={lines}
-                      columns={reportColumns}
-                      rowKey={rowKey}
-                      limit={LIMIT}
-                      empty="No stock matches."
-                    />
-                  }
-                >
-                  <TransferTable lines={lines} customerCode={customerCode} />
-                </ClientOnly>
-              ) : (
-                <DataTable
+            {(lines) => (
+              <div className="space-y-3">
+                <ListReportBar
+                  atom={atom}
+                  name="customer-location-inventory"
+                  criteria={criteria}
                   rows={lines}
-                  columns={reportColumns}
-                  rowKey={rowKey}
-                  limit={LIMIT}
-                  empty="No stock matches."
+                  columns={csvColumns}
                 />
-              )
-            }
+                {canTransfer ? (
+                  <ClientOnly
+                    fallback={
+                      <DataTable
+                        rows={lines}
+                        columns={reportColumns}
+                        rowKey={rowKey}
+                        empty="No stock matches."
+                        printAll
+                      />
+                    }
+                  >
+                    <TransferTable lines={lines} customerCode={customerCode} />
+                  </ClientOnly>
+                ) : (
+                  <DataTable
+                    rows={lines}
+                    columns={reportColumns}
+                    rowKey={rowKey}
+                    empty="No stock matches."
+                    printAll
+                  />
+                )}
+              </div>
+            )}
           </QueryView>
         </div>
       </Section>
@@ -259,6 +306,8 @@ function TransferTable({
     ...reportColumns.filter((c) => c.header !== "Customer" && c.header !== "Area"),
     {
       header: "Transfer to",
+      // Nothing to print: the report prints, the transfer being typed does not.
+      className: "print:hidden",
       cell: (l) => {
         const key = rowKey(l);
         const value = drafts[key]?.to ?? "";
@@ -290,6 +339,7 @@ function TransferTable({
     },
     {
       header: "Quantity",
+      className: "print:hidden",
       cell: (l) => {
         const key = rowKey(l);
         return (
@@ -313,11 +363,11 @@ function TransferTable({
         rows={lines}
         columns={columns}
         rowKey={rowKey}
-        limit={LIMIT}
         empty="This customer has no finished stock."
+        printAll
       />
       {lines.length > 0 && (
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3 print:hidden">
           <span className="text-muted-foreground text-sm">
             {invalid
               ? `${invalid.line.partNo} at ${invalid.line.locationCode}: enter a quantity up to ${formatNumber(invalid.line.physical)}.`

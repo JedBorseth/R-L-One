@@ -4,13 +4,15 @@
  */
 
 /**
- * Spec version `v` names tool `t`: its die or plate reference, trimmed and matched
- * case-insensitively.
+ * Spec version `v` names tool `t`: its die reference for a die, its print reference otherwise,
+ * trimmed and matched case-insensitively. Each arm repeats the expression and condition of its
+ * index (`spec_versions_die_ref_idx`, `spec_versions_print_ref_idx`), so a tool's versions are
+ * looked up; inside a CASE neither index can be used and every version is read for every tool.
  */
-export const VERSION_NAMES_TOOL = `(upper(t.number) = CASE t.kind
-  WHEN 'die' THEN CASE WHEN v.die_ref <> '' THEN upper(btrim(v.die_ref)) END
-  ELSE CASE WHEN v.print_ref <> '' THEN upper(btrim(v.print_ref)) END
-END)`;
+export const VERSION_NAMES_TOOL = `(
+  (t.kind = 'die' AND v.die_ref <> '' AND upper(btrim(v.die_ref)) = upper(t.number))
+  OR (t.kind <> 'die' AND v.print_ref <> '' AND upper(btrim(v.print_ref)) = upper(t.number))
+)`;
 
 /**
  * The `ToolingNeedState` of proposal `n`: dismissed, on a tooling PO line that is not

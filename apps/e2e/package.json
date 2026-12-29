@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "effect-tsgo tsc --noEmit"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

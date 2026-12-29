@@ -1,4 +1,4 @@
-import type { PriceIncrease } from "@rl-one/domain";
+import type { PriceIncrease, PriceIncreaseDraft } from "@rl-one/domain";
 import { customerPricesKey } from "@/rpc/customer-prices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { priceBookKey, priceBooksKey } from "@/rpc/price-books";
@@ -75,3 +75,24 @@ export const undoPriceIncreaseMutation = RlOneClient.mutation("undoPriceIncrease
  * helper pages through live and approved specs to find their customers.
  */
 export const specPageCall = RlOneClient.lookup("listSpecs");
+
+/** What a saved draft says, for `savePriceIncrease` to check that nobody has changed it since. */
+export const seenDraft = (i: PriceIncrease): PriceIncreaseDraft => ({
+  kind: i.kind,
+  name: i.name,
+  effectiveDate: i.effectiveDate,
+  defaultPct: i.defaultPct,
+  bookCode: i.bookCode,
+  recordOnly: i.recordOnly,
+  includeSetup: i.includeSetup,
+  notes: i.notes,
+  customers: i.customers,
+  gradeIds: i.gradeIds,
+  rounding: i.rounding,
+  styleNo: i.styleNo,
+  productType: i.productType,
+  specStatus: i.specStatus,
+  stockedOnly: i.stockedOnly,
+  raisedBefore: i.raisedBefore,
+  includeProspects: i.includeProspects,
+});

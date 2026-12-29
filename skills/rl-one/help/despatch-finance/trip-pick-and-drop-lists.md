@@ -19,7 +19,8 @@ trips**. Needs `despatch.view`.
 The goods in **loading order**, the last drop first, so the first drop comes off the truck
 first. For each BOL line, the pallets it was shipped from and where they are. Then the
 order lines planned on the trip (not shipped yet) with the pallets to pick: the job's first,
-then free stock, oldest first.
+then free stock, oldest first. Stock already at the customer is left out. When two lines
+share a pallet, the second lists what the first leaves on it.
 
 A [collection stop](collection-stops.md) shows as **PICK-UP** in its place, with what to
 collect and how many pallets to leave room for.

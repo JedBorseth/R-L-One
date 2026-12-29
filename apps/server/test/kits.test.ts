@@ -192,6 +192,23 @@ layer(TestLive)("kit RPCs", (it) => {
         assemblySteps: 1,
         labourEach: 1.6,
       });
+      // The assembly labour is a cost; how many kits there are is not.
+      for (const role of ["shopfloor", "sales", "production", "readonly"] as const) {
+        const seen = yield* kits.getKitProgress({ woNo: kitWoNo }).pipe(asRoles([role]));
+        expect(seen, role).toEqual({ ...progress, labourEach: null });
+        const [listed] = yield* kits
+          .listOrderKits({ orderNo: created.order.orderNo })
+          .pipe(asRoles([role]));
+        expect(listed, role).toMatchObject({ woNo: kitWoNo, quantity: 500, labourEach: null });
+      }
+      for (const role of ["manager", "estimating", "purchasing", "accounts"] as const) {
+        const seen = yield* kits.getKitProgress({ woNo: kitWoNo }).pipe(asRoles([role]));
+        expect(seen?.labourEach, role).toBe(1.6);
+        const [listed] = yield* kits
+          .listOrderKits({ orderNo: created.order.orderNo })
+          .pipe(asRoles([role]));
+        expect(listed?.labourEach, role).toBe(1.6);
+      }
       const [boxes, partitions] = progress.components;
       // The 300 in stock are held for the kit; 200 more are made on a job of their own.
       expect(boxes).toMatchObject({
@@ -244,12 +261,10 @@ layer(TestLive)("kit RPCs", (it) => {
         .pipe(Effect.flip);
       expect(nobody._tag).toBe("UnknownReference");
 
-      const some = yield* kits.assembleKits({
-        woNo: kitWoNo,
-        quantity: 200,
-        crewLeadCode: crewLead,
-        crewSize: 4,
-      });
+      const some = yield* kits
+        .assembleKits({ woNo: kitWoNo, quantity: 200, crewLeadCode: crewLead, crewSize: 4 })
+        .pipe(asRoles(["shopfloor"]));
+      expect(some.labourEach).toBeNull();
       expect(some.status).toBe("in_progress");
       const assembled = yield* kits.assembleKits({
         woNo: kitWoNo,
@@ -259,6 +274,7 @@ layer(TestLive)("kit RPCs", (it) => {
         idempotencyKey: `kit-${kitWoNo}`,
       });
       expect(assembled.assembledQty).toBe(500);
+      expect(assembled.labourEach).toBe(1.6);
       expect(assembled.status).toBe("complete");
       expect(assembled.components.map((c) => [c.usedQty, c.onHandQty])).toEqual([
         [500, 0],

@@ -18,6 +18,18 @@ arranged with the supplier), the exchange rate (foreign POs) and **Notes**.
 Click **Save**. On a US$ PO with no exchange rate, the Bank of Canada's latest rate is shown
 under the field: click **Use it** to fill it in.
 
+**Add standard note** beside **Notes** adds a note kept on Setup →
+[Code tables](../general/code-tables.md) → Standard PO notes, after what is already there. The
+button shows only when there is a standard note with text; Admin and Manager add the notes.
+This is how a PO raised from another screen (board from
+Board to order or **Order the board now**, rolls, kit parts, outwork) gets a standard note
+before it is printed; once printed it is locked, so **Unlock** it first.
+
+A sundry PO also has **Sales order**: the order it is bought for. Type another order's number
+to move it, or clear the field to take the PO off the order. The order must exist. A PO
+raised for a job (from **Send to a supplier**, or kit parts to order) has no Sales order
+field: its lines stay with their job's order.
+
 A back-to-back PO also offers **Customer's delivery address**: the supplier delivers to where
 its sales order goes (the order's delivery address, or the customer's account address when the
 order has none). The PO follows the order: if the order is moved to another address, the PO
@@ -29,7 +41,10 @@ printed PO must be unlocked before **Deliver to** can be changed.
 1. Open the line's menu (**Line actions**) and choose **Edit**.
 2. Change the quantity, price, discount, due date or other fields, and **Save**. A board line
    for a job whose item has mill scores has **With mill scores**: untick it to order plain
-   sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)).
+   sheets ([with or without mill scores](order-board-with-or-without-mill-scores.md)). Board is
+   ordered in whole sheets. A line that has a price needs one: type 0 for none. A board line's
+   **Job** is the job its sheets are for (blank for stock sheets); the PO prints that job's
+   [item code](board-po-item-codes.md) after the PO number.
 
 Saving a complete line keeps it complete, unless you raise its quantity above what was
 received, which reopens it.

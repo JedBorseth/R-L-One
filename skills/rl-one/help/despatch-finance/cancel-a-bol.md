@@ -17,7 +17,8 @@ A BOL's page → **Cancel BOL**. Needs `despatch.edit`.
 ## Steps
 
 1. Open the BOL and click **Cancel BOL**.
-2. Read what will happen, type a **Reason** ("Truck did not turn up").
+2. Read what will happen. If the customer has signed for the goods, the dialog says so: record a
+   [return](record-a-customer-return.md) instead if they went. Type a **Reason** ("Truck did not turn up").
 3. Confirm. RL One says "BOL … cancelled" and "Invoice … was voided with it".
 
 ## What happens

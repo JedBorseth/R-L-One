@@ -70,9 +70,9 @@ export interface BoardContextValue {
    * the plan's hours and run order; each cell says how many it leaves out.
    */
   readonly hiddenJobs: ReadonlySet<number>;
-  /** Null when the user can't change a crew (`setMachineCrew`). */
+  /** Resolves true once saved. Null when the user can't change a crew (`setMachineCrew`). */
   readonly onCrewChange:
-    | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => void)
+    | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => Promise<boolean>)
     | null;
 }
 

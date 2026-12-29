@@ -384,6 +384,22 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           lines: [{ invoiceLineId: lineId, quantity: 400 }],
         });
         expect(rest).toMatchObject({ goodsTotal: 800, taxTotal: 104, customerPo: "PO-ZZ1" });
+
+        // Two price credits that take the whole value take the whole tax: 13% of 10.10 is 1.31,
+        // and of 5.05 is 0.66.
+        const odd = yield* client.createManualInvoice({
+          customerCode,
+          lines: [{ description: "ZZ boxes", quantity: 2, price: 5.05 }],
+        });
+        yield* client.issueInvoices({ invoiceNos: [odd.invoiceNo] });
+        const half = client.createCreditNote({
+          invoiceNo: odd.invoiceNo,
+          narrative: "ZZ overcharge",
+          lines: [{ invoiceLineId: odd.lines[0]!.id, quantity: 1, price: 5.05 }],
+        });
+        expect([odd.taxTotal, (yield* half).taxTotal, (yield* half).taxTotal]).toEqual([
+          1.31, 0.66, 0.65,
+        ]);
       }),
     );
 
