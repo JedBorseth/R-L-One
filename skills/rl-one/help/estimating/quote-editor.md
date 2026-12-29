@@ -93,7 +93,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   worked-out size. The quote's **History** records who changed the size and when.
 - **Partition** (partitions): **Cells**, **Length**, **Width** (the box's inside length and
   width), **Height** (the partition's) and **Metric (mm)**, on one line; it wraps on a narrow
-  screen. Under it: sq ft per partition, the cells and their size, and the rule inches.
+  screen. Ticking **Metric (mm)** converts the three sizes to millimetres (14.1875" becomes
+  360.4 mm), and unticking converts them back to inches. Under it: sq ft per partition, the cells and their size, and the rule inches.
 - **Cutting** (partitions): every partition is one item with one price, its long and short
   pieces tracked underneath. **Cut**: **Slotted** (no trim, on the slotter) or **Die cut** (on the
   die cutter, with **Trim round the die (each side)**, 0.5" to start: a 20 × 25 die runs on a

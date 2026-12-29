@@ -3,10 +3,12 @@ import type { BoardSpec } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution, BoardTier } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import {
+  defaultPartitionRates,
   type PartitionInputs,
   partitionEngine,
   partitionRollLayout,
   partitionSheetLayout,
+  partitionWithMetric,
 } from "../../src/quoting/types/partition.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
 
@@ -339,6 +341,18 @@ describe("partition engine", () => {
     ]);
     // The small column is the "<5,000" bracket, $100/MSF; 25,000 sq ft is $75.
     expect(res.columns.map((c) => c.values.msfPrice)).toEqual([100, 90, 75]);
+  });
+
+  it("carries the sizes over when Metric is ticked or unticked", () => {
+    const R = defaultPartitionRates();
+    const inch = inputs({ L: 14.1875, W: 10.625, H: 13.125 });
+    const mm = partitionWithMetric(inch, true, R);
+    expect([mm.mmL, mm.mmW, mm.mmH]).toEqual([360.4, 269.9, 333.4]);
+    expect(partitionWithMetric(mm, false, R)).toMatchObject({ L: 14.1875, W: 10.625, H: 13.125 });
+    // Typed in millimetres, between sixteenths: there and back is still what was typed.
+    const typed = partitionWithMetric({ ...mm, mmL: 361, mmW: 270, mmH: 333 }, false, R);
+    expect(typed.L).toBe(14.2126);
+    expect(partitionWithMetric(typed, true, R)).toMatchObject({ mmL: 361, mmW: 270, mmH: 333 });
   });
 
   it("converts mm and reads a pad as one piece", () => {

@@ -110,6 +110,17 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   expect(metric).not.toBeNull();
   expect(Math.abs((metric?.y ?? 0) - cells)).toBeLessThan(24);
 
+  // Ticking Metric converts the sizes, and unticking brings the same inches back.
+  const sizes = async (length: string, width: string, height: string) => {
+    await expect(page.getByRole("textbox", { name: "Box inside length" })).toHaveValue(length);
+    await expect(page.getByRole("textbox", { name: "Box inside width" })).toHaveValue(width);
+    await expect(page.getByRole("textbox", { name: "Partition height" })).toHaveValue(height);
+  };
+  await page.getByRole("checkbox", { name: "Metric (mm)" }).check();
+  await sizes("304.8", "254", "254");
+  await page.getByRole("checkbox", { name: "Metric (mm)" }).uncheck();
+  await sizes("12", "10", "10");
+
   // Card 54: four rows of 2 long + 3 short pieces, 40 × 54, 4 up.
   const pieces = page.getByRole("group", { name: "Pieces", exact: true });
   await expect(pieces.getByRole("button", { name: "Pieces together" })).toHaveAttribute(
